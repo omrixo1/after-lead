@@ -1,43 +1,91 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, ListTree, Plus, Settings2, Warehouse as WarehouseIcon } from 'lucide-react'
-import { EmptyState, PageHeader, toast } from '@afterlead/ui'
+import {
+  Building2,
+  ListTree,
+  MoreHorizontal,
+  PartyPopper,
+  Pencil,
+  Plus,
+  Power,
+  Printer,
+  Settings2,
+  Warehouse as WarehouseIcon,
+  X,
+} from 'lucide-react'
+import { EmptyState, PageHeader, toast, TweenNumber } from '@afterlead/ui'
+import { normalizeAisle } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStructureSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+  RowActions,
+} from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { cn } from '@/lib/utils'
 import {
   addStructureBins,
   addStructureLevel,
-  createStructureZone,
   fetchStructure,
   renameStructureAisle,
   renameStructureZone,
   structureScopeLocationIds,
+  type WarehouseStructure,
 } from '@/lib/wms-structure-api'
-import { normalizeAisle } from '@afterlead/shared'
 
-import { AddRacksPanel, type RackPrefill } from './AddRacksPanel'
+import { AddShelvesWizard, type WizardPrefill, type WizardResult } from './AddShelvesWizard'
+import { AisleCard, type AisleAction } from './AisleCard'
 import { DeactivateFlow, type DeactivateRequest } from './DeactivateFlow'
-import { LabelFormatSelect } from './LabelFormatSelect'
 import { LocationDrawer } from './LocationDrawer'
 import { NamingRuleDialog } from './NamingRuleEditor'
-import { OnboardingGuide } from './OnboardingGuide'
-import { StructureTree, type TreeAction } from './StructureTree'
+import { FillLegend, ShelfIllustration } from './shelf-visual'
 import { PromptDialog } from './structure-ui'
-import { useCanEditStructure, useLabelFormat, usePrintLabels, useWmsWarehouse } from './structure-utils'
+import {
+  FILL_LABEL,
+  LABEL_FORMATS,
+  useCanEditStructure,
+  useLabelFormat,
+  usePrintLabels,
+  useWmsWarehouse,
+  type LabelFormat,
+} from './structure-utils'
 
 type Prompt =
-  | { kind: 'zoneCreate' }
   | { kind: 'zoneRename'; areaId: string; name: string }
   | { kind: 'aisleRename'; aisle: string }
+  | { kind: 'addLevelAisle'; aisle: string; bins: number }
   | { kind: 'addLevel'; aisle: string; rackNo: number; bins: number }
   | { kind: 'addBins'; aisle: string; rackNo: number; levelNo: number }
   | null
+
+type Tip = { warehouseId: string; aisle: string; from: number; to: number }
+
+function newRackIds(structure: WarehouseStructure | undefined, tip: Tip) {
+  if (!structure) return []
+  return structure.zones.flatMap((z) =>
+    z.aisles
+      .filter((a) => a.aisle === tip.aisle)
+      .flatMap((a) =>
+        a.racks
+          .filter((r) => r.rackNo >= tip.from && r.rackNo <= tip.to)
+          .flatMap((r) => r.levels.flatMap((l) => l.bins.map((b) => b.locationId))),
+      ),
+  )
+}
 
 export function WmsStructurePage() {
   const { token } = useAuth()
@@ -47,45 +95,73 @@ export function WmsStructurePage() {
   const canEdit = useCanEditStructure()
   const { warehouseId, warehouses, loading: whLoading } = useWmsWarehouse()
   const [labelFormat, setLabelFormat] = useLabelFormat()
-  const { print } = usePrintLabels()
-  const formRef = useRef<HTMLDivElement>(null)
-  const [prefill, setPrefill] = useState<RackPrefill | null>(null)
+  const { print, busy: printing } = usePrintLabels()
+  const [wizard, setWizard] = useState<WizardPrefill | null>(null)
+  const [wizardOpen, setWizardOpen] = useState(false)
   const [prompt, setPrompt] = useState<Prompt>(null)
   const [deactivate, setDeactivate] = useState<DeactivateRequest>(null)
   const [ruleOpen, setRuleOpen] = useState(false)
   const [binId, setBinId] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(null)
+  const [highlight, setHighlight] = useState<string | null>(null)
+  const [tip, setTip] = useState<Tip | null>(null)
 
+  const structureKey = scope && warehouseId ? queryKeys.wms.structure(scope, warehouseId) : null
   const structureQ = useQuery({
-    queryKey: scope && warehouseId ? queryKeys.wms.structure(scope, warehouseId) : ['wms', 'structure', 'disabled'],
+    queryKey: structureKey ?? ['wms', 'structure', 'disabled'],
     queryFn: () => fetchStructure(token!, warehouseId!),
-    enabled: Boolean(token && scope && warehouseId),
+    enabled: Boolean(token && structureKey),
   })
   const structure = structureQ.data
 
-  const refresh = useCallback(() => {
-    if (scope) void qc.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
+  const refresh = useCallback(async () => {
+    if (scope) await qc.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
   }, [qc, scope])
   const closeDeactivate = useCallback(() => setDeactivate(null), [])
 
-  const scrollToForm = () => formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  useEffect(() => {
+    if (!highlight) return
+    const id = window.setTimeout(() => setHighlight(null), 6000)
+    return () => window.clearTimeout(id)
+  }, [highlight])
 
-  const onAction = (a: TreeAction) => {
+  const openWizard = (aisle?: string, zone?: string) => {
+    setWizard({ aisle, zone, nonce: Date.now() })
+    setWizardOpen(true)
+  }
+
+  const onCreated = async (r: WizardResult, printNow: boolean) => {
+    toast.success(t('wms.shelves.created', { aisle: r.aisle, n: r.created }), { durationMs: 5000 })
+    await refresh()
+    if (!warehouseId) return
+    const created: Tip = { warehouseId, aisle: r.aisle, from: r.startRack, to: r.startRack + r.rackCount - 1 }
+    setExpanded(null)
+    setHighlight(r.aisle)
+    if (printNow) {
+      setTip(null)
+      const fresh = structureKey ? qc.getQueryData<WarehouseStructure>(structureKey) : undefined
+      await print(newRackIds(fresh, created), labelFormat, `aisle-${r.aisle}`)
+    } else {
+      setTip(created)
+    }
+  }
+
+  const onAction = (a: AisleAction) => {
     switch (a.type) {
-      case 'addRacks':
-        setPrefill({ areaId: a.areaId, aisle: a.aisle || structure?.aisles[0] || 'A', nonce: Date.now() })
-        scrollToForm()
+      case 'addShelves':
+        openWizard(a.aisle)
         break
-      case 'renameZone':
-        setPrompt({ kind: 'zoneRename', areaId: a.areaId, name: a.name })
-        break
-      case 'renameAisle':
-        setPrompt({ kind: 'aisleRename', aisle: a.aisle })
+      case 'addLevelAisle':
+        setPrompt({ kind: 'addLevelAisle', aisle: a.aisle, bins: a.bins })
         break
       case 'addLevel':
         setPrompt({ kind: 'addLevel', aisle: a.aisle, rackNo: a.rackNo, bins: a.bins })
         break
       case 'addBins':
         setPrompt({ kind: 'addBins', aisle: a.aisle, rackNo: a.rackNo, levelNo: a.levelNo })
+        break
+      case 'renameAisle':
+        setPrompt({ kind: 'aisleRename', aisle: a.aisle })
         break
       case 'deactivate':
         setDeactivate({ scope: a.scope, label: a.label })
@@ -102,13 +178,6 @@ export function WmsStructurePage() {
   const submitPrompt = async (value: string) => {
     if (!token || !warehouseId || !prompt) return
     switch (prompt.kind) {
-      case 'zoneCreate': {
-        const z = await createStructureZone(token, warehouseId, value)
-        toast.success(t('wms.structure.zone.created', { name: z.name }))
-        if (scope) await qc.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
-        setPrefill({ areaId: z.id, nonce: Date.now() })
-        return
-      }
       case 'zoneRename':
         await renameStructureZone(token, warehouseId, prompt.areaId, value)
         toast.success(t('wms.structure.saved'))
@@ -118,13 +187,19 @@ export function WmsStructurePage() {
         toast.success(t('wms.structure.rename.aisleDone', { n: r.renamed }))
         break
       }
+      case 'addLevelAisle': {
+        const racks = structure?.zones.flatMap((z) => z.aisles).find((x) => x.aisle === prompt.aisle)?.racks ?? []
+        let created = 0
+        for (const rack of racks) {
+          const r = await addStructureLevel(token, warehouseId, { aisle: prompt.aisle, rackNo: rack.rackNo, bins: Number(value) })
+          created += r.created
+        }
+        toast.success(t('wms.shelves.levelAdded', { n: created }))
+        break
+      }
       case 'addLevel': {
-        const r = await addStructureLevel(token, warehouseId, {
-          aisle: prompt.aisle,
-          rackNo: prompt.rackNo,
-          bins: Number(value),
-        })
-        toast.success(t('wms.structure.form.created', { n: r.created, first: r.first ?? '', last: r.last ?? '' }))
+        const r = await addStructureLevel(token, warehouseId, { aisle: prompt.aisle, rackNo: prompt.rackNo, bins: Number(value) })
+        toast.success(t('wms.shelves.levelAdded', { n: r.created }))
         break
       }
       case 'addBins': {
@@ -134,35 +209,65 @@ export function WmsStructurePage() {
           levelNo: prompt.levelNo,
           count: Number(value),
         })
-        toast.success(t('wms.structure.form.created', { n: r.created, first: r.first ?? '', last: r.last ?? '' }))
+        toast.success(t('wms.shelves.placesAdded', { n: r.created }))
         break
       }
     }
-    refresh()
+    await refresh()
   }
 
   const header = (
     <PageHeader
-      title={t('wms.structure.title')}
+      title={t('wms.shelves.title')}
       actions={
         <>
-          <LabelFormatSelect value={labelFormat} onChange={setLabelFormat} />
-          <Button variant="secondary" onClick={() => setRuleOpen(true)}>
-            <Settings2 className="size-3.5" />
-            {t('wms.structure.rule.button')}
-          </Button>
-          <Button asChild variant="secondary">
-            <Link to="/app/wms/locations">
-              <ListTree className="size-3.5" />
-              {t('nav.warehouse.locations')}
-            </Link>
-          </Button>
-          <Button asChild variant="secondary">
-            <Link to="/app/products/locations">
-              <Building2 className="size-3.5" />
-              {t('nav.products.warehouses')}
-            </Link>
-          </Button>
+          {canEdit && structure?.hasStructure ? (
+            <Button onClick={() => openWizard()}>
+              <Plus className="size-4" />
+              {t('wms.shelves.add')}
+            </Button>
+          ) : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary" size="icon" aria-label={t('wms.shelves.more')}>
+                <MoreHorizontal className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onSelect={() => setRuleOpen(true)}>
+                <Settings2 className="size-3.5" />
+                {t('wms.structure.rule.button')}
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <Printer className="size-3.5" />
+                  {t('wms.structure.labels.size')}
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup value={labelFormat} onValueChange={(v) => setLabelFormat(v as LabelFormat)}>
+                    {LABEL_FORMATS.map((f) => (
+                      <DropdownMenuRadioItem key={f} value={f}>
+                        {f === 'A4' ? t('wms.structure.labels.a4') : f.replace('x', '×')}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem asChild>
+                <Link to="/app/wms/locations">
+                  <ListTree className="size-3.5" />
+                  {t('nav.warehouse.locations')}
+                </Link>
+              </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link to="/app/products/locations">
+                  <Building2 className="size-3.5" />
+                  {t('nav.products.warehouses')}
+                </Link>
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </>
       }
     />
@@ -212,84 +317,166 @@ export function WmsStructurePage() {
   }
 
   const totals = structure.totals
-  const kpis = [
-    { label: t('wms.structure.kpi.bins'), value: totals.bins },
-    { label: t('wms.structure.kpi.empty'), value: totals.emptyBins },
-    { label: t('wms.structure.kpi.full'), value: totals.fullBins },
-    { label: t('wms.structure.kpi.units'), value: totals.onHand },
+  const strip = [
+    { label: t('wms.shelves.strip.places'), value: totals.bins, tone: 'text-neutral-900 dark:text-neutral-50' },
+    { label: t('wms.shelves.strip.used'), value: totals.bins - totals.emptyBins, tone: 'text-emerald-600 dark:text-emerald-400' },
+    { label: t('wms.shelves.strip.free'), value: totals.emptyBins, tone: 'text-sky-600 dark:text-sky-400' },
   ]
-  const hasTree = structure.zones.length > 0
+  const showZones = structure.zones.length > 1 || structure.zones.some((z) => z.areaId)
+  const activeTip = tip?.warehouseId === warehouseId ? tip : null
+  const tipIds = activeTip ? newRackIds(structure, activeTip) : []
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-5">
+    <div className="flex flex-col gap-5 p-4 md:p-5">
       {header}
 
       {!structure.hasStructure ? (
-        <OnboardingGuide
-          hasZone={structure.areas.length > 0}
-          hasRacks={structure.hasStructure}
-          canEdit={canEdit}
-          onAddZone={() => setPrompt({ kind: 'zoneCreate' })}
-          onAddRacks={scrollToForm}
-          onPrint={() => void print(structureScopeLocationIds(structure, {}), labelFormat, 'all')}
-        />
-      ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {kpis.map((k) => (
-            <div
-              key={k.label}
-              className="rounded-xl border border-neutral-200 bg-white px-4 py-3 dark:border-white/[0.08] dark:bg-neutral-900"
-            >
-              <p className="text-[12px] text-neutral-500">{k.label}</p>
-              <p className="mt-0.5 text-[22px] font-semibold tabular-nums">{k.value}</p>
-            </div>
-          ))}
+        <div className="flex flex-col items-center gap-6 rounded-3xl border border-neutral-200 bg-gradient-to-b from-primary/[0.04] to-transparent px-6 py-14 text-center dark:border-white/[0.08]">
+          <div className="w-full max-w-[380px]">
+            <ShelfIllustration type="SHELVING" units={3} levels={3} places={3} height={170} labels={false} demo />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-[24px] font-semibold leading-8">{t('wms.shelves.empty.title')}</h2>
+            <p className="text-[14px] text-neutral-500">
+              {canEdit ? t('wms.shelves.empty.body') : t('wms.structure.emptyReadOnly')}
+            </p>
+          </div>
+          {canEdit ? (
+            <Button size="lg" className="h-12 rounded-xl px-6 text-[15px]" onClick={() => openWizard()}>
+              <Plus className="size-5" />
+              {t('wms.shelves.empty.cta')}
+            </Button>
+          ) : null}
         </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-3 gap-3">
+            {strip.map((s) => (
+              <div
+                key={s.label}
+                className="rounded-2xl border border-neutral-200 bg-white px-5 py-4 dark:border-white/[0.08] dark:bg-neutral-900"
+              >
+                <p className="text-[13px] text-neutral-500">{s.label}</p>
+                <TweenNumber value={s.value} className={cn('mt-0.5 block text-[30px] font-semibold leading-9 tabular-nums', s.tone)} />
+              </div>
+            ))}
+          </div>
+
+          {activeTip ? (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-primary/30 bg-primary/[0.06] px-4 py-3 animate-in fade-in-0 slide-in-from-top-2">
+              <PartyPopper className="size-5 shrink-0 text-primary" />
+              <div className="min-w-0 flex-1">
+                <p className="text-[14px] font-semibold">{t('wms.shelves.tip.title', { aisle: activeTip.aisle })}</p>
+                <p className="text-[13px] text-neutral-600 dark:text-neutral-300">{t('wms.shelves.tip.body')}</p>
+              </div>
+              <Button
+                disabled={!tipIds.length || printing}
+                onClick={() => {
+                  void print(tipIds, labelFormat, `aisle-${activeTip.aisle}`)
+                  setTip(null)
+                }}
+              >
+                <Printer className="size-4" />
+                {t('wms.shelves.tip.print', { n: tipIds.length })}
+              </Button>
+              <Button variant="ghost" size="icon" aria-label={t('wms.shelves.tip.dismiss')} onClick={() => setTip(null)}>
+                <X className="size-4" />
+              </Button>
+            </div>
+          ) : null}
+
+          <FillLegend
+            items={(['empty', 'partial', 'full'] as const).map((f) => ({ fill: f, label: t(FILL_LABEL[f]) }))}
+          />
+
+          {structure.zones.map((zone) => {
+            const zoneName = zone.name ?? t('wms.structure.zone.none')
+            return (
+              <section key={zone.areaId ?? 'none'} className="space-y-3">
+                {showZones ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <h2 className="text-[15px] font-semibold">{zoneName}</h2>
+                    <RowActions label={zoneName}>
+                      {canEdit ? (
+                        <DropdownMenuItem onSelect={() => openWizard(undefined, zone.name ?? undefined)}>
+                          <Plus className="size-3.5" />
+                          {t('wms.shelves.add')}
+                        </DropdownMenuItem>
+                      ) : null}
+                      {canEdit && zone.areaId ? (
+                        <DropdownMenuItem
+                          onSelect={() => setPrompt({ kind: 'zoneRename', areaId: zone.areaId!, name: zone.name ?? '' })}
+                        >
+                          <Pencil className="size-3.5" />
+                          {t('wms.structure.action.rename')}
+                        </DropdownMenuItem>
+                      ) : null}
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          void print(structureScopeLocationIds(structure, { areaId: zone.areaId }), labelFormat, zoneName)
+                        }
+                      >
+                        <Printer className="size-3.5" />
+                        {t('wms.structure.action.printLabels', { n: zone.stats.bins })}
+                      </DropdownMenuItem>
+                      {canEdit && zone.areaId ? (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-rose-600 focus:text-rose-700 dark:text-rose-400"
+                            onSelect={() => setDeactivate({ scope: { areaId: zone.areaId! }, label: zoneName })}
+                          >
+                            <Power className="size-3.5" />
+                            {t('wms.structure.action.deactivate')}
+                          </DropdownMenuItem>
+                        </>
+                      ) : null}
+                    </RowActions>
+                  </div>
+                ) : null}
+                {zone.aisles.length ? (
+                  <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
+                    {zone.aisles.map((a) => (
+                      <AisleCard
+                        key={a.aisle}
+                        aisle={a}
+                        areaId={zone.areaId}
+                        expanded={expanded === a.aisle}
+                        highlight={highlight === a.aisle}
+                        canEdit={canEdit}
+                        onToggle={() => setExpanded((cur) => (cur === a.aisle ? null : a.aisle))}
+                        onAction={onAction}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[13px] text-neutral-500">{t('wms.structure.tree.zoneEmpty')}</p>
+                )}
+              </section>
+            )
+          })}
+
+          {structure.other.locations > 0 ? (
+            <p className="text-[12px] text-neutral-500">
+              <Link to="/app/wms/locations" className="hover:underline">
+                {t('wms.structure.tree.other', { n: structure.other.locations, units: structure.other.onHand })}
+              </Link>
+            </p>
+          ) : null}
+        </>
       )}
 
       {canEdit ? (
-        <AddRacksPanel
-          ref={formRef}
+        <AddShelvesWizard
+          open={wizardOpen}
+          onOpenChange={setWizardOpen}
           warehouseId={warehouseId}
           structure={structure}
-          canEdit={canEdit}
-          prefill={prefill}
-          onAddZone={() => setPrompt({ kind: 'zoneCreate' })}
-          onCreated={refresh}
+          prefill={wizard}
+          onCreated={onCreated}
         />
       ) : null}
 
-      {hasTree ? (
-        <StructureTree
-          key={warehouseId}
-          structure={structure}
-          canEdit={canEdit}
-          onAction={onAction}
-        />
-      ) : canEdit ? null : (
-        <EmptyState icon={WarehouseIcon} title={t('wms.structure.emptyReadOnly')} />
-      )}
-
-      {canEdit && hasTree ? (
-        <div className="flex justify-center">
-          <Button variant="ghost" onClick={() => setPrompt({ kind: 'zoneCreate' })}>
-            <Plus className="size-3.5" />
-            {t('wms.structure.zone.add')}
-          </Button>
-        </div>
-      ) : null}
-
-      <PromptDialog
-        open={prompt?.kind === 'zoneCreate'}
-        onOpenChange={(o) => !o && setPrompt(null)}
-        title={t('wms.structure.zone.addTitle')}
-        description={t('wms.structure.zone.addHelp')}
-        label={t('wms.structure.zone.name')}
-        initialValue=""
-        maxLength={40}
-        submitLabel={t('wms.structure.zone.add')}
-        onSubmit={submitPrompt}
-      />
       <PromptDialog
         open={prompt?.kind === 'zoneRename'}
         onOpenChange={(o) => !o && setPrompt(null)}
@@ -313,15 +500,19 @@ export function WmsStructurePage() {
         onSubmit={submitPrompt}
       />
       <PromptDialog
-        open={prompt?.kind === 'addLevel'}
+        open={prompt?.kind === 'addLevelAisle' || prompt?.kind === 'addLevel'}
         onOpenChange={(o) => !o && setPrompt(null)}
-        title={t('wms.structure.action.addLevel')}
-        description={t('wms.structure.addLevel.help')}
-        label={t('wms.structure.form.bins')}
+        title={
+          prompt?.kind === 'addLevelAisle'
+            ? t('wms.shelves.addLevelAisle.title', { aisle: prompt.aisle })
+            : t('wms.structure.action.addLevel')
+        }
+        description={t(prompt?.kind === 'addLevelAisle' ? 'wms.shelves.addLevelAisle.help' : 'wms.structure.addLevel.help')}
+        label={t('wms.shelves.addLevel.places')}
         type="number"
         min={1}
         max={50}
-        initialValue={prompt?.kind === 'addLevel' ? String(prompt.bins) : '1'}
+        initialValue={prompt?.kind === 'addLevelAisle' || prompt?.kind === 'addLevel' ? String(prompt.bins) : '1'}
         submitLabel={t('wms.structure.action.addLevel')}
         onSubmit={submitPrompt}
       />
@@ -339,7 +530,12 @@ export function WmsStructurePage() {
         onSubmit={submitPrompt}
       />
 
-      <DeactivateFlow warehouseId={warehouseId} request={deactivate} onClose={closeDeactivate} onDone={refresh} />
+      <DeactivateFlow
+        warehouseId={warehouseId}
+        request={deactivate}
+        onClose={closeDeactivate}
+        onDone={() => void refresh()}
+      />
       <NamingRuleDialog open={ruleOpen} onOpenChange={setRuleOpen} canEdit={canEdit} />
       <LocationDrawer
         warehouseId={warehouseId}
