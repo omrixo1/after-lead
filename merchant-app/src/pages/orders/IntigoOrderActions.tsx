@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -245,10 +244,9 @@ export function IntigoOrderActions({
               type="button"
               size="sm"
               variant="primary"
-              disabled={busy}
+              loading={busy}
               onClick={() => onRelance(false)}
             >
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t(ACTION_LABEL[id])}
             </Button>
           ) : (
@@ -296,13 +294,12 @@ export function IntigoOrderActions({
             <Button
               type="button"
               size="sm"
-              disabled={busy}
+              loading={busy}
               onClick={() => {
                 setFeePrompt(null)
                 onRelance(true, feePrompt?.fee)
               }}
             >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
               {t('orders.intigo.relanceSend')}
             </Button>
           </DialogFooter>
@@ -430,10 +427,9 @@ export function IntigoOrderActions({
                 type="button"
                 size="sm"
                 variant={action === 'cancel' ? 'destructive' : 'primary'}
-                disabled={busy}
+                loading={busy}
                 onClick={submit}
               >
-                {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {action === 'exchange' ? t('orders.intigo.create') : t('orders.intigo.apply')}
               </Button>
             </DialogFooter>

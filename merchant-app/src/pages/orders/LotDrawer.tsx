@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 
 import { ActionFooter } from '@/components/ui/action-footer'
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
@@ -19,6 +20,7 @@ import { statusMessageKey } from '@/pages/analytics/analytics-format'
 import { formatLotCod } from '@/pages/orders/LotGroupHeader'
 
 type Props = {
+  open: boolean
   lot: ShipmentLotRow
   busy?: boolean
   canAddOrdersManual: boolean
@@ -66,6 +68,7 @@ function TimelineIcon({ action }: { action: string }) {
 }
 
 export function LotDrawer({
+  open,
   lot,
   busy,
   canAddOrdersManual,
@@ -139,23 +142,23 @@ export function LotDrawer({
   ]
 
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onClick={onClose}>
-      <aside
-        className="flex h-full w-full max-w-[480px] flex-col bg-white shadow-xl dark:bg-neutral-950"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-label={lot.ref}
+    <Sheet open={open} onOpenChange={(next) => !next && onClose()}>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className="w-full gap-0 bg-white p-0 shadow-xl sm:max-w-[480px] dark:bg-neutral-950"
       >
         <header className="shrink-0 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <h2
+                <SheetTitle
                   className="min-w-0 truncate font-mono text-[16px] font-semibold tracking-tight text-neutral-900 dark:text-white"
                   title={lot.ref}
                 >
                   {lot.ref}
-                </h2>
+                </SheetTitle>
                 <span
                   className={cn(
                     'inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[10px] font-semibold uppercase tracking-wide',
@@ -414,8 +417,8 @@ export function LotDrawer({
           }}
           more={moreActions}
         />
-      </aside>
-    </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 

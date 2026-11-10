@@ -11,6 +11,7 @@ export { isMotionTestEnv, useIsRtl, useMotionEnabled } from './motion-env'
 export { MotionRoot } from './MotionRoot'
 export { MotionPage } from './MotionPage'
 export { useScrollRestoration } from './use-scroll-restoration'
+export { useRetainedValue } from './use-retained-value'
 export { AnimatedTabs, type AnimatedTabItem } from './AnimatedTabs'
 
 /** SegmentedControl = AnimatedTabs en variante `pill` (même composant). */

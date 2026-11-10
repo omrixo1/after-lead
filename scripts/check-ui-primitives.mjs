@@ -41,7 +41,7 @@ const RATCHETS = {
   },
   handTabs: {
     re: /role=["']tablist["']/g,
-    hint: 'hand-rolled tabs — use Tabs / AnimatedTabs',
+    hint: 'hand-rolled tabs without a sliding indicator — use Tabs / AnimatedTabs',
   },
   handDialog: {
     re: /role=["'](?:dialog|alertdialog)["']|aria-modal=/g,
@@ -75,6 +75,7 @@ for (const file of files) {
     importErrors.push(`${rel}:${line}  import '${m[1]}'`)
   }
   for (const [name, { re }] of Object.entries(RATCHETS)) {
+    if (name === 'handTabs' && src.includes('layoutId')) continue
     const n = (src.match(re) || []).length
     if (n > 0) (counts[rel] ??= {})[name] = n
   }

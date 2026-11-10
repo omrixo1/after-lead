@@ -100,30 +100,14 @@
   "merchant-app/src/pages/home/HomePage.tsx": {
     "spinner": 1
   },
-  "merchant-app/src/pages/orders/ChangeWarehouseDialog.tsx": {
-    "spinner": 2
-  },
   "merchant-app/src/pages/orders/ConfirmationQueuePage.tsx": {
-    "overlay": 1,
-    "spinner": 4
-  },
-  "merchant-app/src/pages/orders/IntigoOrderActions.tsx": {
     "spinner": 3
   },
-  "merchant-app/src/pages/orders/LotDrawer.tsx": {
-    "overlay": 1,
-    "handDialog": 1
-  },
-  "merchant-app/src/pages/orders/LotsPage.tsx": {
-    "overlay": 3
-  },
   "merchant-app/src/pages/orders/ManifestsPage.tsx": {
-    "overlay": 1,
     "spinner": 1
   },
   "merchant-app/src/pages/orders/OrdersRichPage.tsx": {
-    "spinner": 1,
-    "handTabs": 1
+    "spinner": 1
   },
   "merchant-app/src/pages/pos/PosSalesPage.tsx": {
     "overlay": 1

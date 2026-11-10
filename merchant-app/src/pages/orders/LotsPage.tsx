@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRetainedValue } from '@afterlead/ui'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   MoreHorizontal,
@@ -20,6 +21,14 @@ import {
   type DataColumn,
 } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -134,6 +143,10 @@ export function LotsPage() {
   const [cartonScan, setCartonScan] = useState('')
   const [cartonManualReason, setCartonManualReason] = useState('')
   const [reprintPrompt, setReprintPrompt] = useState<ShipmentLotRow | null>(null)
+  const detailShown = useRetainedValue(detail)
+  const closeShown = useRetainedValue(closePrompt)
+  const cartonShown = useRetainedValue(cartonRemove)
+  const reprintShown = useRetainedValue(reprintPrompt)
   const [allowManualAgents, setAllowManualAgents] = useState(false)
   const [carriers, setCarriers] = useState<CarrierAccount[]>([])
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
@@ -720,132 +733,120 @@ export function LotsPage() {
         </DataTable>
       </div>
 
-      {detail ? (
+      {detailShown ? (
         <LotDrawer
-          lot={detail}
-          busy={busyId === detail.id}
+          open={detail != null}
+          lot={detailShown}
+          busy={busyId === detailShown.id}
           canAddOrdersManual={canAddOrdersManual}
           onClose={closeDetail}
-          onPrintBordereaux={() => void onReprintAllBordereaux(detail)}
-          onPrintLotLabel={() => void onPrint(detail)}
-          onAddOrders={() => void onAddOrders(detail)}
-          onCancelLot={() => void onCancel(detail)}
-          onAskClose={() => askClose(detail)}
-          onRemoveOrder={(orderId) => void onRemoveOrder(detail.id, orderId)}
-          onAskCartonRemove={(orderId, orderRef) => askCartonRemove(detail, orderId, orderRef)}
+          onPrintBordereaux={() => void onReprintAllBordereaux(detailShown)}
+          onPrintLotLabel={() => void onPrint(detailShown)}
+          onAddOrders={() => void onAddOrders(detailShown)}
+          onCancelLot={() => void onCancel(detailShown)}
+          onAskClose={() => askClose(detailShown)}
+          onRemoveOrder={(orderId) => void onRemoveOrder(detailShown.id, orderId)}
+          onAskCartonRemove={(orderId, orderRef) => askCartonRemove(detailShown, orderId, orderRef)}
         />
       ) : null}
 
-      {closePrompt ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
-            <h2 className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</h2>
-            <p className="mt-1 text-[13px] text-neutral-500">
-              {closePrompt.ref} ·{' '}
-              {parcelsCell(closePrompt.orderCount, closePrompt.capacity, closePrompt.boxCount, t)}
-            </p>
-            <label className="mt-3 block text-[12px] font-medium text-neutral-600">
-              {t('lots.boxCountLabel')}
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={closeBoxCount}
-                onChange={(e) => setCloseBoxCount(Math.max(1, Number(e.target.value) || 1))}
-                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
-              />
-            </label>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                onClick={() => setClosePrompt(null)}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-neutral-900 px-3 py-1.5 text-[13px] text-white dark:bg-white dark:text-neutral-900"
-                onClick={() => void confirmClose()}
-              >
-                {t('lots.closeAndPrint')}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <Dialog open={closePrompt != null} onOpenChange={(open) => !open && setClosePrompt(null)}>
+        <DialogContent className="max-w-sm">
+          {closeShown ? (
+            <>
+              <div className="p-4">
+                <DialogTitle className="text-[15px]">{t('lots.closeDialogTitle')}</DialogTitle>
+                <DialogDescription className="mt-1 text-[13px]">
+                  {closeShown.ref} ·{' '}
+                  {parcelsCell(closeShown.orderCount, closeShown.capacity, closeShown.boxCount, t)}
+                </DialogDescription>
+                <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-400">
+                  {t('lots.boxCountLabel')}
+                  <Input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={closeBoxCount}
+                    onChange={(e) => setCloseBoxCount(Math.max(1, Number(e.target.value) || 1))}
+                    className="mt-1"
+                  />
+                </label>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setClosePrompt(null)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button onClick={() => void confirmClose()}>{t('lots.closeAndPrint')}</Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {cartonRemove ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
-            <h2 className="text-[15px] font-semibold">
-              {t('lots.removeFromCartonTitle', { ref: cartonRemove.orderRef })}
-            </h2>
-            <p className="mt-1 text-[13px] text-neutral-500">{t('lots.removeFromCartonHelp')}</p>
-            <label className="mt-3 block text-[12px] font-medium text-neutral-600">
-              {t('lots.scanParcel')}
-              <input
-                value={cartonScan}
-                onChange={(e) => setCartonScan(e.target.value)}
-                placeholder={cartonRemove.orderRef}
-                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
-                autoFocus
-              />
-            </label>
-            <label className="mt-3 block text-[12px] font-medium text-neutral-600">
-              {t('lots.manualReason')}
-              <input
-                value={cartonManualReason}
-                onChange={(e) => setCartonManualReason(e.target.value)}
-                placeholder={t('lots.manualReasonPlaceholder')}
-                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
-              />
-            </label>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                onClick={() => setCartonRemove(null)}
-              >
-                {t('common.cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={!cartonScan.trim() && !cartonManualReason.trim()}
-                className="rounded-lg bg-red-700 px-3 py-1.5 text-[13px] text-white disabled:opacity-40"
-                onClick={() => void confirmCartonRemove()}
-              >
-                {t('lots.confirmRemove')}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <Dialog open={cartonRemove != null} onOpenChange={(open) => !open && setCartonRemove(null)}>
+        <DialogContent className="max-w-sm">
+          {cartonShown ? (
+            <>
+              <div className="p-4">
+                <DialogTitle className="text-[15px]">
+                  {t('lots.removeFromCartonTitle', { ref: cartonShown.orderRef })}
+                </DialogTitle>
+                <DialogDescription className="mt-1 text-[13px]">{t('lots.removeFromCartonHelp')}</DialogDescription>
+                <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-400">
+                  {t('lots.scanParcel')}
+                  <Input
+                    value={cartonScan}
+                    onChange={(e) => setCartonScan(e.target.value)}
+                    placeholder={cartonShown.orderRef}
+                    className="mt-1"
+                    autoFocus
+                  />
+                </label>
+                <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-400">
+                  {t('lots.manualReason')}
+                  <Input
+                    value={cartonManualReason}
+                    onChange={(e) => setCartonManualReason(e.target.value)}
+                    placeholder={t('lots.manualReasonPlaceholder')}
+                    className="mt-1"
+                  />
+                </label>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setCartonRemove(null)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  variant="destructive"
+                  disabled={!cartonScan.trim() && !cartonManualReason.trim()}
+                  onClick={() => void confirmCartonRemove()}
+                >
+                  {t('lots.confirmRemove')}
+                </Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {reprintPrompt ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-xl bg-white p-4 shadow-xl dark:bg-neutral-950">
-            <h2 className="text-[15px] font-semibold">{t('lots.reprintNeededTitle')}</h2>
-            <p className="mt-1 text-[13px] text-neutral-500">{t('lots.reprintNeeded')}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                className="rounded-lg px-3 py-1.5 text-[13px] hover:bg-neutral-100 dark:hover:bg-neutral-800"
-                onClick={() => setReprintPrompt(null)}
-              >
-                {t('lots.later')}
-              </button>
-              <button
-                type="button"
-                className="rounded-lg bg-neutral-900 px-3 py-1.5 text-[13px] text-white dark:bg-white dark:text-neutral-900"
-                onClick={() => void onPrint(reprintPrompt)}
-              >
-                {t('lots.reprintNow')}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <Dialog open={reprintPrompt != null} onOpenChange={(open) => !open && setReprintPrompt(null)}>
+        <DialogContent className="max-w-sm">
+          {reprintShown ? (
+            <>
+              <div className="p-4">
+                <DialogTitle className="text-[15px]">{t('lots.reprintNeededTitle')}</DialogTitle>
+                <DialogDescription className="mt-1 text-[13px]">{t('lots.reprintNeeded')}</DialogDescription>
+              </div>
+              <DialogFooter>
+                <Button variant="ghost" onClick={() => setReprintPrompt(null)}>
+                  {t('lots.later')}
+                </Button>
+                <Button onClick={() => void onPrint(reprintShown)}>{t('lots.reprintNow')}</Button>
+              </DialogFooter>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

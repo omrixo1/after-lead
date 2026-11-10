@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Check, Loader2, Warehouse } from 'lucide-react'
+import { AlertTriangle, Check, Warehouse } from 'lucide-react'
+import { Skeleton } from '@afterlead/ui'
 
+import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import {
   changeOrderWarehouse,
   fetchOrderWarehouseOptions,
   type OrderWarehouseOption,
 } from '@/lib/inventory-api'
-import { cn } from '@/lib/utils'
 import {
   SettingsChoiceCard,
   SettingsModalBody,
   SettingsModalContent,
   SettingsModalFooter,
   SettingsModalHeader,
-  sx,
 } from '@/pages/settings/settings-ui'
 
 type Props = {
@@ -95,9 +95,10 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
         />
         <SettingsModalBody className="space-y-3">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-[13px] text-neutral-500">
-              <Loader2 className="size-4 animate-spin" />
-              Chargement des disponibilités…
+            <div className="space-y-2" aria-busy>
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-14 w-full rounded-xl" />
+              ))}
             </div>
           ) : null}
           {!loading && options.length === 0 && !error ? (
@@ -144,14 +145,14 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
           ) : null}
         </SettingsModalBody>
         <SettingsModalFooter>
-          <button type="button" className={sx.btnSecondary} disabled={busy} onClick={onClose}>
+          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
             Annuler
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className={cn(sx.btnPrimary, 'min-w-[7rem]')}
+            className="min-w-[7rem]"
+            loading={busy}
             disabled={
-              busy ||
               loading ||
               !selectedId ||
               selectedId === currentId ||
@@ -159,9 +160,9 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
             }
             onClick={() => void confirm()}
           >
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+            <Check className="size-3.5" />
             Confirmer
-          </button>
+          </Button>
         </SettingsModalFooter>
       </SettingsModalContent>
     </Dialog>

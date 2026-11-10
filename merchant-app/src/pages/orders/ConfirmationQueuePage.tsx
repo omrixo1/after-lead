@@ -2977,16 +2977,10 @@ export function ConfirmationQueuePage() {
         </DialogContent>
       </Dialog>
 
-      {helpOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={() => setHelpOpen(false)}
-        >
-          <div
-            className={cn('w-full max-w-md rounded-xl border p-5 shadow-xl', dt.surface, dt.headerLine)}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h2 className={cn('text-[16px] font-semibold', dt.primary)}>Raccourcis clavier</h2>
+      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
+        <DialogContent aria-describedby={undefined} className="max-w-md">
+          <div className={cn('p-5', dt.surface)}>
+            <DialogTitle className={cn('text-[16px] font-semibold', dt.primary)}>Raccourcis clavier</DialogTitle>
             <ul className={cn('mt-3 space-y-1.5 text-[13px]', dt.secondary)}>
               <li><kbd className="font-mono">C</kbd> ou <kbd className="font-mono">Entrée</kbd> — Confirmer (menu des statuts, puis 1–3)</li>
               <li><kbd className="font-mono">R</kbd> — Rappeler (puces de délai)</li>
@@ -3006,8 +3000,8 @@ export function ConfirmationQueuePage() {
               Fermer
             </Button>
           </div>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
       <Sheet
         open={editOpen}
@@ -3182,8 +3176,8 @@ function EmptySession({
         {t('confirmationQueue.session.waiting', { count: waiting })}
       </p>
       {closedLabel ? null : (
-        <Button type="button" className="mt-6 h-11 px-8 text-[15px]" disabled={busy} onClick={onStart}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+        <Button type="button" className="mt-6 h-11 px-8 text-[15px]" loading={busy} onClick={onStart}>
+          <Play className="size-4" />
           {t('confirmationQueue.session.start')}
         </Button>
       )}

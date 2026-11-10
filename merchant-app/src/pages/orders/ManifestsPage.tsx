@@ -18,7 +18,8 @@ import {
 } from '@/lib/shipping-api'
 import { buildManifestPrintHtml, printManifestPayload } from '@/print/run-print'
 import { cn } from '@/lib/utils'
-import { SkeletonTable } from '@afterlead/ui'
+import { SkeletonTable, useRetainedValue } from '@afterlead/ui'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
 export function ManifestsPage() {
   const { t } = useI18n()
@@ -37,6 +38,7 @@ export function ManifestsPage() {
     data: ManifestPrintData
     html: string
   } | null>(null)
+  const previewShown = useRetainedValue(preview)
 
   const activeManifestId = searchParams.get('manifest')
 
@@ -291,24 +293,28 @@ export function ManifestsPage() {
         }}
       />
 
-      {preview ? (
-        <div className="fixed inset-0 z-[90] flex flex-col bg-black/50 p-0 sm:p-4 sm:items-center sm:justify-center">
-          <div className="flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl dark:bg-neutral-950 sm:h-[92vh] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10">
+      <Dialog open={preview != null} onOpenChange={(open) => !open && closePreview()}>
+        <DialogContent
+          overlayClassName="z-[90]"
+          className="z-[90] h-full max-h-none w-full max-w-none rounded-none bg-white shadow-2xl sm:h-[92vh] sm:max-w-5xl sm:rounded-2xl dark:bg-neutral-950"
+        >
+          {previewShown ? (
+            <>
             <div className="flex shrink-0 items-center gap-2 border-b border-neutral-200 px-4 py-3 dark:border-white/10">
               <Eye className="size-4 text-neutral-500" />
               <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                  Aperçu — {preview.code}
-                </p>
-                <p className="text-[12px] text-neutral-500">
+                <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+                  Aperçu — {previewShown.code}
+                </DialogTitle>
+                <DialogDescription className="text-[12px] text-neutral-500">
                   Manifeste d’enlèvement (HTML)
-                </p>
+                </DialogDescription>
               </div>
               <button
                 type="button"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-[12px] font-medium dark:border-white/10"
                 onClick={() => {
-                  const m = items.find((x) => x.id === preview.id)
+                  const m = items.find((x) => x.id === previewShown.id)
                   if (m) void onDownloadPdf(m)
                 }}
               >
@@ -318,7 +324,7 @@ export function ManifestsPage() {
               <button
                 type="button"
                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-2.5 text-[12px] font-medium dark:border-white/10"
-                onClick={() => void printManifestPayload(preview.data)}
+                onClick={() => void printManifestPayload(previewShown.data)}
               >
                 <Printer className="size-3.5" />
                 Imprimer
@@ -334,14 +340,15 @@ export function ManifestsPage() {
             </div>
             <div className="min-h-0 flex-1 bg-neutral-100 dark:bg-neutral-900">
               <iframe
-                title={`Aperçu ${preview.code}`}
-                srcDoc={preview.html}
+                title={`Aperçu ${previewShown.code}`}
+                srcDoc={previewShown.html}
                 className="h-full w-full border-0 bg-white"
               />
             </div>
-          </div>
-        </div>
-      ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
