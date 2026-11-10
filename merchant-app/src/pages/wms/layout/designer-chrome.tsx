@@ -25,7 +25,7 @@ import {
   MapPin,
 } from 'lucide-react'
 
-import { Button } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogTitle } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -697,6 +697,7 @@ export function DeleteElementButton({
 }
 
 export function DesignerWizard({
+  open,
   step,
   setStep,
   widthM,
@@ -706,6 +707,7 @@ export function DesignerWizard({
   onPickTemplate,
   onClose,
 }: {
+  open: boolean
   step: number
   setStep: (n: number) => void
   widthM: number
@@ -719,8 +721,12 @@ export function DesignerWizard({
   const total = 4
   const pct = ((step + 1) / total) * 100
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] shadow-2xl">
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        aria-describedby={undefined}
+        overlayClassName="bg-black/45 backdrop-blur-[2px]"
+        className="max-w-lg border-[var(--settings-border)] bg-[var(--card-bg)] shadow-2xl"
+      >
         <div className="h-1 bg-[var(--settings-hover)]">
           <div className="h-full bg-[var(--brand-accent,#f05a28)] transition-all" style={{ width: `${pct}%` }} />
         </div>
@@ -728,12 +734,12 @@ export function DesignerWizard({
           <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
             {t('wms.layout.wizard.stepOf', { n: step + 1, total })}
           </p>
-          <p className="mt-1 text-[17px] font-semibold text-[var(--settings-title)]">
+          <DialogTitle className="mt-1 text-[17px] font-semibold tracking-normal text-[var(--settings-title)]">
             {step === 0 && t('wms.layout.wizard.roomSize')}
             {step === 1 && t('wms.layout.wizard.chooseStart')}
             {step === 2 && t('wms.layout.wizard.placeStorage')}
             {step === 3 && t('wms.layout.wizard.reviewLater')}
-          </p>
+          </DialogTitle>
 
           {step === 0 ? (
             <div className="mt-4 space-y-3">
@@ -835,7 +841,7 @@ export function DesignerWizard({
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

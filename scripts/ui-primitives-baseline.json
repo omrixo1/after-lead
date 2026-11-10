@@ -102,22 +102,6 @@
   "merchant-app/src/pages/wms/WmsWavePage.tsx": {
     "spinner": 1
   },
-  "merchant-app/src/pages/wms/layout/WarehouseLayoutPage.tsx": {
-    "overlay": 1,
-    "handDialog": 2
-  },
-  "merchant-app/src/pages/wms/layout/designer-chrome.tsx": {
-    "overlay": 1
-  },
-  "merchant-app/src/pages/wms/layout/designer/ArrayDialog.tsx": {
-    "overlay": 1
-  },
-  "merchant-app/src/pages/wms/layout/designer/RoomShapeDialog.tsx": {
-    "overlay": 1
-  },
-  "merchant-app/src/pages/wms/layout/designer/Tour.tsx": {
-    "overlay": 1
-  },
   "merchant-app/src/pages/wms/structure/ArchiveEmptyDialog.tsx": {
     "spinner": 1
   },

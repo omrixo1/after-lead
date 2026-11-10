@@ -11,7 +11,7 @@ import {
   type LayoutPoint,
   type LayoutSnapshotMeta,
 } from '@afterlead/shared'
-import { Button } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogTitle, useRetainedValue } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WarehouseLayoutSkeleton } from '@/components/skeletons/page-skeletons'
@@ -221,6 +221,7 @@ export function WarehouseLayoutPage() {
   const [removalBlock, setRemovalBlock] = useState<{
     lines: Array<{ locationId: string; code: string; qty: number; product: string; sku: string }>
   } | null>(null)
+  const removalShown = useRetainedValue(removalBlock)
 
   // live
   const [occupancyBins, setOccupancyBins] = useState<OccupancyBin[]>([])
@@ -1081,17 +1082,17 @@ export function WarehouseLayoutPage() {
           if (key) zoomToElement(key)
         }}
       />
-      {removalBlock ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="w-full max-w-md rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-4 text-[var(--settings-label)] shadow-xl"
-          >
-            <p className="text-[14px] font-semibold">{t('wms.layout.removalTitle')}</p>
+      <Dialog open={removalBlock != null} onOpenChange={(next) => !next && setRemovalBlock(null)}>
+        <DialogContent
+          aria-describedby={undefined}
+          className="max-w-md rounded-xl border-[var(--settings-border)] bg-[var(--card-bg)] p-4 text-[var(--settings-label)]"
+        >
+          {removalShown ? (
+            <>
+            <DialogTitle className="text-[14px] font-semibold tracking-normal">{t('wms.layout.removalTitle')}</DialogTitle>
             <p className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.removalBody')}</p>
             <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
-              {removalBlock.lines.map((line) => (
+              {removalShown.lines.map((line) => (
                 <li
                   key={line.locationId}
                   className="flex items-center justify-between gap-2 rounded-lg border border-[var(--settings-border)] px-2 py-1.5 text-[12px]"
@@ -1128,7 +1129,7 @@ export function WarehouseLayoutPage() {
                 size="sm"
                 variant="outline"
                 onClick={() => {
-                  setHighlightIds(removalBlock.lines.map((l) => l.locationId))
+                  setHighlightIds(removalShown.lines.map((l) => l.locationId))
                   setMode('live')
                   setRemovalBlock(null)
                 }}
@@ -1139,9 +1140,10 @@ export function WarehouseLayoutPage() {
                 {t('wms.layout.dismiss')}
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
       {diffSummary ? (
         <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px]">
           {diffSummary}
@@ -1854,49 +1856,45 @@ export function WarehouseLayoutPage() {
         ) : null}
       </div>
 
-      {showWizard ? (
-        <DesignerWizard
-          step={wizardStep}
-          setStep={setWizardStep}
-          widthM={widthM}
-          heightM={heightM}
-          setWidthM={setWidthM}
-          setHeightM={setHeightM}
-          onPickTemplate={applyTemplate}
-          onClose={() => {
-            setShowWizard(false)
-            if (shouldShowTour()) setShowTour(true)
-          }}
-        />
-      ) : null}
-      {showTour ? (
-        <DesignerTour
-          onClose={() => {
-            markTourDone()
-            setShowTour(false)
-          }}
-        />
-      ) : null}
-      {showArray ? (
-        <ArrayDialog
-          defaultSpacing={MIN_AISLE}
-          onClose={() => setShowArray(false)}
-          onConfirm={runArray}
-        />
-      ) : null}
-      {showShapes ? (
-        <RoomShapeDialog
-          unit={cadUnit}
-          onClose={() => setShowShapes(false)}
-          onApply={(pts) => {
-            commitRoom('Ready room shape', pts)
-            setDrawPoints([])
-            clearDrawPreview()
-            setTool('select')
-            setSelectedWallEdge(null)
-          }}
-        />
-      ) : null}
+      <DesignerWizard
+        open={showWizard}
+        step={wizardStep}
+        setStep={setWizardStep}
+        widthM={widthM}
+        heightM={heightM}
+        setWidthM={setWidthM}
+        setHeightM={setHeightM}
+        onPickTemplate={applyTemplate}
+        onClose={() => {
+          setShowWizard(false)
+          if (shouldShowTour()) setShowTour(true)
+        }}
+      />
+      <DesignerTour
+        open={showTour}
+        onClose={() => {
+          markTourDone()
+          setShowTour(false)
+        }}
+      />
+      <ArrayDialog
+        open={showArray}
+        defaultSpacing={MIN_AISLE}
+        onClose={() => setShowArray(false)}
+        onConfirm={runArray}
+      />
+      <RoomShapeDialog
+        open={showShapes}
+        unit={cadUnit}
+        onClose={() => setShowShapes(false)}
+        onApply={(pts) => {
+          commitRoom('Ready room shape', pts)
+          setDrawPoints([])
+          clearDrawPreview()
+          setTool('select')
+          setSelectedWallEdge(null)
+        }}
+      />
       {shortcutsOpen ? (
         <div className="fixed bottom-12 end-4 z-40 w-64 rounded-xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-3 text-[12px] shadow-xl">
           <p className="font-semibold">{t('wms.layout.shortcuts')}</p>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogTitle } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 import {
@@ -24,15 +24,27 @@ const SHAPE_KEYS: { id: ReadyShapeId; key: 'wms.layout.shape.rectangle' | 'wms.l
   { id: 'triangle', key: 'wms.layout.shape.triangle' },
 ]
 
-export function RoomShapeDialog({
-  unit,
-  onApply,
-  onClose,
-}: {
+type RoomShapeDialogProps = {
   unit: LengthUnit
   onApply: (points: { x: number; y: number }[]) => void
   onClose: () => void
-}) {
+}
+
+export function RoomShapeDialog({ open, ...props }: RoomShapeDialogProps & { open: boolean }) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && props.onClose()}>
+      <DialogContent
+        aria-describedby={undefined}
+        overlayClassName="z-[60]"
+        className="z-[60] max-w-md border-[var(--settings-border)] bg-[var(--card-bg)] p-5"
+      >
+        <RoomShapeForm {...props} />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function RoomShapeForm({ unit, onApply, onClose }: RoomShapeDialogProps) {
   const { t } = useI18n()
   const [id, setId] = useState<ReadyShapeId>('l_shape')
   const [dims, setDims] = useState<ShapeDims>(DEFAULT_SHAPE_DIMS.l_shape)
@@ -58,60 +70,58 @@ export function RoomShapeDialog({
   )
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-[var(--settings-border)] bg-[var(--card-bg)] p-5 shadow-xl">
-        <p className="text-[15px] font-semibold text-[var(--settings-title)]">
-          {t('wms.layout.shapeTitle')}
-        </p>
-        <p className="mt-1 text-[12px] text-[var(--settings-body)]">
-          {t('wms.layout.shapeBody', { unit })}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          {SHAPE_KEYS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => {
-                setId(s.id)
-                setDims(DEFAULT_SHAPE_DIMS[s.id])
-                setDraft({})
-              }}
-              className={`rounded-full px-3 py-1 text-[12px] ${
-                id === s.id
-                  ? 'bg-[var(--settings-primary-soft)] font-semibold text-[var(--settings-title)]'
-                  : 'bg-[var(--settings-hover)] text-[var(--settings-body)]'
-              }`}
-            >
-              {t(s.key)}
-            </button>
-          ))}
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {field('w', t('wms.layout.width'))}
-          {field('d', t('wms.layout.depth'))}
-          {id === 'l_shape' || id === 'u_shape' || id === 't_shape' ? (
-            <>
-              {field('cutW', t('wms.layout.cutW'))}
-              {field('cutD', t('wms.layout.cutD'))}
-            </>
-          ) : null}
-          {id === 'trapezoid' ? field('topW', t('wms.layout.topW')) : null}
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t('wms.layout.cancel')}
-          </Button>
-          <Button
+    <>
+      <DialogTitle className="text-[15px] font-semibold tracking-normal text-[var(--settings-title)]">
+        {t('wms.layout.shapeTitle')}
+      </DialogTitle>
+      <p className="mt-1 text-[12px] text-[var(--settings-body)]">
+        {t('wms.layout.shapeBody', { unit })}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {SHAPE_KEYS.map((s) => (
+          <button
+            key={s.id}
             type="button"
             onClick={() => {
-              onApply(buildReadyShape(id, dims))
-              onClose()
+              setId(s.id)
+              setDims(DEFAULT_SHAPE_DIMS[s.id])
+              setDraft({})
             }}
+            className={`rounded-full px-3 py-1 text-[12px] ${
+              id === s.id
+                ? 'bg-[var(--settings-primary-soft)] font-semibold text-[var(--settings-title)]'
+                : 'bg-[var(--settings-hover)] text-[var(--settings-body)]'
+            }`}
           >
-            {t('wms.layout.applyShape')}
-          </Button>
-        </div>
+            {t(s.key)}
+          </button>
+        ))}
       </div>
-    </div>
+      <div className="mt-4 grid grid-cols-2 gap-3">
+        {field('w', t('wms.layout.width'))}
+        {field('d', t('wms.layout.depth'))}
+        {id === 'l_shape' || id === 'u_shape' || id === 't_shape' ? (
+          <>
+            {field('cutW', t('wms.layout.cutW'))}
+            {field('cutD', t('wms.layout.cutD'))}
+          </>
+        ) : null}
+        {id === 'trapezoid' ? field('topW', t('wms.layout.topW')) : null}
+      </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button type="button" variant="outline" onClick={onClose}>
+          {t('wms.layout.cancel')}
+        </Button>
+        <Button
+          type="button"
+          onClick={() => {
+            onApply(buildReadyShape(id, dims))
+            onClose()
+          }}
+        >
+          {t('wms.layout.applyShape')}
+        </Button>
+      </div>
+    </>
   )
 }
