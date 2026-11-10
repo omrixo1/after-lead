@@ -24,6 +24,7 @@ import {
   type StockShortage,
   type StoredOrderLine,
 } from './inventory.types'
+import { isGiftCardProduct, isPhysicalVariant } from './gift-card'
 import { InventorySettingsService } from './inventory-settings.service'
 import { StockLayerService } from './stock-layer.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
@@ -144,6 +145,7 @@ export class StockService {
               line.lineType !== 'CUSTOM' &&
               line.mappingStatus !== 'CUSTOM' &&
               line.requiresShipping !== false &&
+              !isGiftCardProduct('', line.title ?? '') &&
               Boolean(line.variantId) &&
               line.mappingStatus !== 'UNMAPPED',
           )
@@ -156,7 +158,7 @@ export class StockService {
       where: { tenantId, id: { in: lineVariantIds } },
       include: {
         bundleComponents: true,
-        product: { select: { sellWithoutStock: true } },
+        product: { select: { sellWithoutStock: true, title: true } },
       },
     })
     const variantById = new Map(variants.map((v) => [v.id, v]))
@@ -172,23 +174,24 @@ export class StockService {
         ? []
         : await db.variant.findMany({
             where: { id: { in: componentIds } },
-            include: { product: { select: { sellWithoutStock: true } } },
+            include: { product: { select: { sellWithoutStock: true, title: true } } },
           })
     const componentById = new Map(components.map((c) => [c.id, c]))
 
     for (const line of lines) {
       if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
       // Non physique signalé sur la ligne (carte cadeau…) : jamais de stock.
-      if (line.requiresShipping === false) continue
+      if (line.requiresShipping === false || isGiftCardProduct('', line.title ?? '')) continue
       if (!line.variantId || line.mappingStatus === 'UNMAPPED') continue
       const variant = variantById.get(line.variantId)
       if (!variant) continue
-      // Digital / gift card / requires_shipping=false : hors contrôles stock.
-      if (variant.requiresShipping === false) continue
+      // Digital / gift card / requires_shipping=false (title fallback for older imports): no stock checks.
+      if (!isPhysicalVariant({ requiresShipping: variant.requiresShipping, title: variant.title, productTitle: variant.product?.title })) continue
       if (variant.isBundle && variant.bundleComponents.length) {
         for (const c of variant.bundleComponents) {
           const need = c.qty * line.quantity
           const comp = componentById.get(c.componentVariantId)
+          if (comp && !isPhysicalVariant({ requiresShipping: comp.requiresShipping, title: comp.title, productTitle: comp.product?.title })) continue
           const prev = demand.get(c.componentVariantId)
           // Bundle : Oui si produit composant OU produit parent est ON.
           const sellWithoutStock =

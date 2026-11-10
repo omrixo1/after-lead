@@ -88,4 +88,41 @@ describe('Produits non physiques (carte cadeau)', () => {
     expect([...demand.keys()]).toEqual(['v-phys'])
     expect(demand.get('v-phys')?.qty).toBe(1)
   })
+
+  it('expandDemand ignore une carte cadeau importée avec requiresShipping=true (ancien import)', async () => {
+    const variants = [
+      {
+        id: 'v-gift',
+        title: '$10',
+        requiresShipping: true,
+        isBundle: false,
+        bundleComponents: [],
+        product: { sellWithoutStock: false, title: 'Gift Card' },
+      },
+      {
+        id: 'v-phys',
+        title: 'M',
+        requiresShipping: true,
+        isBundle: false,
+        bundleComponents: [],
+        product: { sellWithoutStock: false, title: 'T-shirt' },
+      },
+    ]
+    const variantFindMany = jest.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+      variants.filter((v) => where.id.in.includes(v.id)),
+    )
+    const db = { variant: { findMany: variantFindMany } }
+    const stock = new StockService(db as never, {} as never, {} as never, {} as never, {} as never, {} as never, {} as never)
+    const demand = await stock.expandDemand(
+      't1',
+      [
+        { title: '$10', quantity: 1, unitPrice: 10, variantId: 'v-gift', mappingStatus: 'MAPPED', requiresShipping: true },
+        { title: 'Carte cadeau', quantity: 1, unitPrice: 50, variantId: 'v-phys', mappingStatus: 'MAPPED' },
+        { title: 'T-shirt', quantity: 2, unitPrice: 30, variantId: 'v-phys', mappingStatus: 'MAPPED' },
+      ],
+      db as never,
+    )
+    expect([...demand.keys()]).toEqual(['v-phys'])
+    expect(demand.get('v-phys')?.qty).toBe(2)
+  })
 })
