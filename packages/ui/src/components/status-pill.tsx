@@ -22,7 +22,8 @@ export function StatusPill({
   /** Couleur custom (ex. étape workflow) — remplace le tone. */
   color?: string | null
   interactive?: boolean
-  icon?: 'check'
+  /** `'check'` (legacy) or a 12px icon node shown instead of the dot. */
+  icon?: 'check' | ReactNode
   className?: string
   title?: string
 }) {
@@ -45,6 +46,10 @@ export function StatusPill({
       {icon === 'check' ? (
         <span className="text-[10px]" aria-hidden>
           ✓
+        </span>
+      ) : icon ? (
+        <span aria-hidden className="inline-flex shrink-0 [&_svg]:size-3 [&_svg]:stroke-[2.25]">
+          {icon}
         </span>
       ) : (
         <span

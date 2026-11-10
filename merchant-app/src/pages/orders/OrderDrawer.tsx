@@ -36,6 +36,12 @@ import {
   type OrderUiStatus,
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
+import { buildNextStatuses } from '@/pages/orders/order-status-menu'
+import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
+import { useAuth } from '@/auth/auth-context'
+import { useWorkflowQuery } from '@/lib/config-queries'
+import { UI_TO_API_STATUS } from '@/lib/orders-api'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
@@ -164,6 +170,8 @@ export function OrderDrawer({
 }: Props) {
   const { t } = useI18n()
   const stageLabel = useStageLabel()
+  const { token } = useAuth()
+  const workflowQ = useWorkflowQuery(token, useQueryScope())
   const [tab, setTab] = useState<TabId>('summary')
 
   const actions = useMemo(() => {
@@ -250,9 +258,18 @@ export function OrderDrawer({
                 <OrderStatusPill
                   label={statusLabel}
                   tone={tone}
-                  icon={order.status === 'paid' ? 'check' : undefined}
-                  actions={actions}
-                  onAction={(a) => onAction(a, order.internalId)}
+                  status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
+                  next={buildNextStatuses({
+                    current: UI_TO_API_STATUS[order.status],
+                    currentStageId: null,
+                    actions,
+                    stages: workflowQ.data?.stages ?? [],
+                    stageLabel,
+                    statusLabel: (status) => t(orderStatusLabelKey(status)),
+                  }).filter((entry) => entry.kind === 'action')}
+                  onSelect={(entry) => {
+                    if (entry.kind === 'action') onAction(entry.action, order.internalId)
+                  }}
                 />
                 {detailLoading ? (
                   <span className="text-[11px] text-neutral-400">…</span>

@@ -66,6 +66,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
+import { buildNextStatuses, type NextStatusEntry } from '@/pages/orders/order-status-menu'
+import { ORDER_UI_STATUS_LABEL_KEY, orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
@@ -311,31 +313,7 @@ const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
   { id: 'cancelled', key: 'orders.cancelled' },
 ]
 
-const STATUS_KEY: Record<Status, MessageKey> = {
-  pending: 'orders.pending',
-  confirmed: 'orders.confirmedSingular',
-  fulfillment: 'orders.atFulfillment',
-  stock: 'orders.stockShort',
-  packing: 'orders.packingSingular',
-  ready: 'orders.ready',
-  rescheduled: 'orders.rescheduledSingular',
-  shipped: 'orders.shippedSingular',
-  delivering: 'orders.inDeliveryNow',
-  deliveryFailed: 'orders.deliveryFailedSingular',
-  delivered: 'orders.deliveredSingular',
-  returnPending: 'orders.returnPending',
-  cancelled: 'orders.cancelledSingular',
-  returnReceived: 'orders.returnReceived',
-  paid: 'orders.paidSingular',
-  unreachable: 'orders.unreachableSingular',
-  storePickup: 'orders.storePickup',
-  returnRequested: 'orders.returnRequested',
-  exchangeRequested: 'orders.exchangeRequested',
-  returnQc: 'orders.returnQc',
-  onHold: 'orders.onHold',
-  partiallyDelivered: 'orders.partiallyDelivered',
-  lost: 'orders.lost',
-}
+const STATUS_KEY: Record<Status, MessageKey> = ORDER_UI_STATUS_LABEL_KEY
 
 const STATUS_TONE: Record<Status, StatusTone> = {
   pending: 'amber',
@@ -1557,22 +1535,34 @@ export function OrdersRichPage() {
     }
   }
 
-  function workflowMoves(order: OrderRow) {
-    const global = UI_TO_API_STATUS[order.status]
-    const allowed = new Set(
-      getOrderActions(toActionContext(order), membershipRole)
-        .map((action) => action.toStatus)
-        .filter((status): status is OrderStatusApi => Boolean(status)),
-    )
-    const blocked = new Set(['AT_FULFILLMENT', 'PACKING', 'READY_TO_SHIP', 'SHIPPED'])
-    return workflowStages
-      .filter(
-        (row) =>
-          row.enabled &&
-          row.id !== order.stageId &&
-          (row.globalStatus === global || (allowed.has(row.globalStatus) && !blocked.has(row.globalStatus))),
-      )
-      .map((row) => ({ id: row.id, label: stageLabel(row) }))
+  function nextStatuses(order: OrderRow): NextStatusEntry[] {
+    return buildNextStatuses({
+      current: UI_TO_API_STATUS[order.status],
+      currentStageId: order.stageId,
+      actions: getOrderActions(toActionContext(order), membershipRole),
+      stages: workflowStages,
+      stageLabel,
+      statusLabel: (status) => t(orderStatusLabelKey(status)),
+    })
+  }
+
+  function selectNextStatus(order: OrderRow, entry: NextStatusEntry) {
+    if (entry.kind === 'action') {
+      executeOrderAction(entry.action, order.internalId)
+      return
+    }
+    if (!token) return
+    void moveOrderToStage(token, order.internalId, entry.stageId)
+      .then(() => loadOrders({ silent: true }))
+      .catch((err) => {
+        setBulkNotice(
+          isPermissionDenied(err)
+            ? t('ordersUi.noPermissionMove')
+            : err instanceof Error
+              ? err.message
+              : t('ordersUi.moveFailed'),
+        )
+      })
   }
 
   async function sendShipper(ids: string[]) {
@@ -3739,24 +3729,9 @@ export function OrdersRichPage() {
                           title={t(STATUS_KEY[order.status])}
                           color={order.stageColor}
                           tone={STATUS_TONE[order.status]}
-                          icon={order.status === 'paid' ? 'check' : undefined}
-                          actions={getOrderActions(toActionContext(order), membershipRole)}
-                          onAction={(a) => executeOrderAction(a, order.internalId)}
-                          moves={workflowMoves(order)}
-                          onMove={(stageId) => {
-                            if (!token) return
-                            void moveOrderToStage(token, order.internalId, stageId)
-                              .then(() => loadOrders({ silent: true }))
-                              .catch((err) => {
-                                setBulkNotice(
-                                  isPermissionDenied(err)
-                                    ? t('ordersUi.noPermissionMove')
-                                    : err instanceof Error
-                                      ? err.message
-                                      : t('ordersUi.moveFailed'),
-                                )
-                              })
-                          }}
+                          status={UI_TO_API_STATUS[order.status] ?? 'PENDING'}
+                          next={nextStatuses(order)}
+                          onSelect={(entry) => selectNextStatus(order, entry)}
                         />
                         {order.status === 'confirmed' &&
                         order.fulfillmentError &&
