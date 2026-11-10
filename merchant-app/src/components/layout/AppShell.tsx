@@ -14,6 +14,7 @@ import {
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
 import { MotionPage, useScrollRestoration } from '@afterlead/ui'
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@afterlead/ui/primitives/hover-card'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -87,6 +88,40 @@ function useBelowLg() {
   return below
 }
 
+type FlyoutItem = { id: string; to: string; end?: boolean; label: string }
+
+function SidebarFlyout({ title, items, children }: { title: string; items: FlyoutItem[]; children: ReactNode }) {
+  const { locale } = useI18n()
+  return (
+    <HoverCard openDelay={60}>
+      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
+      <HoverCardContent side={locale === 'ar' ? 'left' : 'right'} sideOffset={12} className="min-w-[200px]">
+      <p className="px-2 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.04em] text-neutral-500 uppercase dark:text-neutral-400">
+        {title}
+      </p>
+      <nav aria-label={title} className="flex flex-col">
+        {items.map((item) => (
+          <NavLink
+            key={item.id}
+            to={item.to}
+            end={item.end}
+            data-al-item=""
+            className={({ isActive }) =>
+              cn(
+                'flex h-8 items-center rounded-[7px] px-2 text-neutral-700 transition-colors duration-100 hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-200 dark:hover:bg-white/[0.08] dark:hover:text-white',
+                isActive && 'bg-black/[0.05] font-medium text-neutral-900 dark:bg-white/[0.08] dark:text-white',
+              )
+            }
+          >
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
+      </HoverCardContent>
+    </HoverCard>
+  )
+}
+
 function SidebarNavGroup({
   collapsed,
   open,
@@ -97,6 +132,7 @@ function SidebarNavGroup({
   toggleLabel,
   icon,
   homeTo,
+  flyoutItems,
   children,
 }: {
   collapsed: boolean
@@ -108,6 +144,7 @@ function SidebarNavGroup({
   toggleLabel: string
   icon: ReactNode
   homeTo: string
+  flyoutItems: FlyoutItem[]
   children: ReactNode
 }) {
   return (
@@ -120,16 +157,17 @@ function SidebarNavGroup({
     >
       <div ref={anchorRef} className="flex items-center gap-[2px]">
         {collapsed ? (
-          <NavLink
-            to={homeTo}
-            title={title}
-            className={({ isActive }) =>
-              cn(shellNavClass({ isActive: isActive || active, collapsed }), 'min-w-0 flex-1')
-            }
-          >
-            {icon}
-            <span className="sr-only">{title}</span>
-          </NavLink>
+          <SidebarFlyout title={title} items={flyoutItems}>
+            <NavLink
+              to={homeTo}
+              className={({ isActive }) =>
+                cn(shellNavClass({ isActive: isActive || active, collapsed }), 'min-w-0 flex-1')
+              }
+            >
+              {icon}
+              <span className="sr-only">{title}</span>
+            </NavLink>
+          </SidebarFlyout>
         ) : (
           <NavTreeGroupHeader
             tone="dark"
@@ -367,6 +405,9 @@ export function AppShell() {
       </NavTreeLink>
     ))
 
+  const flyout = (items: MerchantNavItem[]): FlyoutItem[] =>
+    items.map((item) => ({ id: item.id, to: item.to, end: item.end, label: t(item.labelKey as MessageKey) }))
+
   const navScrollRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -386,7 +427,7 @@ export function AppShell() {
         sidebar={
           <>
             <SidebarBrand collapsed={collapsed} onToggle={toggle} />
-            <div className="sticky top-0 z-20 shrink-0 bg-[#0a0a0a] pb-1">
+            <div className="sticky top-0 z-20 shrink-0 bg-surface-0 pb-1">
               <SidebarSearch collapsed={collapsed} />
             </div>
             <div className="relative min-h-0 flex-1">
@@ -426,6 +467,7 @@ export function AppShell() {
                       toggleLabel={t('nav.orders.toggle')}
                       icon={<ShoppingCart />}
                       homeTo="/app/orders"
+                      flyoutItems={flyout(ordersChildren)}
                     >
                       {renderItems(ordersChildren)}
                     </SidebarNavGroup>
@@ -442,6 +484,7 @@ export function AppShell() {
                       toggleLabel={t('nav.shipping.toggle')}
                       icon={<Truck />}
                       homeTo={shippingChildren[0]?.to ?? '/app/orders/manifests'}
+                      flyoutItems={flyout(shippingChildren)}
                     >
                       {renderItems(shippingChildren)}
                     </SidebarNavGroup>
@@ -458,6 +501,7 @@ export function AppShell() {
                       toggleLabel={t('nav.warehouse.toggle')}
                       icon={<Warehouse />}
                       homeTo={WMS_HOME_PATH}
+                      flyoutItems={flyout(warehouseChildren)}
                     >
                       {renderItems(warehouseChildren)}
                     </SidebarNavGroup>
@@ -474,6 +518,7 @@ export function AppShell() {
                       toggleLabel={t('nav.products.toggle')}
                       icon={<Package />}
                       homeTo="/app/products"
+                      flyoutItems={flyout(productsChildren)}
                     >
                       {renderItems(productsChildren)}
                     </SidebarNavGroup>
@@ -492,6 +537,7 @@ export function AppShell() {
                       toggleLabel={t('nav.procurement.toggle')}
                       icon={<ClipboardList />}
                       homeTo="/app/products/approvisionnement/fournisseurs"
+                      flyoutItems={flyout(procurementChildren)}
                     >
                       {renderItems(procurementChildren)}
                     </SidebarNavGroup>
@@ -508,6 +554,7 @@ export function AppShell() {
                       toggleLabel={t('nav.analytics.toggle')}
                       icon={<BarChart3 />}
                       homeTo={ANALYTICS_HOME}
+                      flyoutItems={flyout(analyticsChildren)}
                     >
                       {renderItems(analyticsChildren)}
                     </SidebarNavGroup>
@@ -524,6 +571,7 @@ export function AppShell() {
                       toggleLabel={t('nav.finance.toggle')}
                       icon={<Wallet />}
                       homeTo={FINANCE_HOME}
+                      flyoutItems={flyout(financeChildren)}
                     >
                       {renderItems(financeChildren)}
                     </SidebarNavGroup>

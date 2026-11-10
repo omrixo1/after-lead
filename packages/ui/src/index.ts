@@ -35,6 +35,7 @@ export {
 } from './components/status-badge'
 export { Switch, type SwitchProps } from './components/switch'
 export {
+  MenuStringsProvider,
   DropdownMenu,
   DropdownMenuPortal,
   DropdownMenuTrigger,

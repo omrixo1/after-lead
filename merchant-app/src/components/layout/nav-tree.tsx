@@ -584,12 +584,12 @@ export function NavTreeGroupHeader({
         // explicitement avec le même préfixe, sinon fond permanent en thème sombre.
         tone === 'dark'
           ? cn(
-              'hover:bg-white/[0.04] aria-expanded:bg-transparent aria-expanded:hover:bg-white/[0.04] dark:aria-expanded:bg-transparent dark:hover:bg-white/[0.04] dark:aria-expanded:hover:bg-white/[0.04]',
+              'group/navhead hover:bg-white/[0.06] aria-expanded:bg-transparent aria-expanded:hover:bg-white/[0.06] dark:aria-expanded:bg-transparent dark:hover:bg-white/[0.06] dark:aria-expanded:hover:bg-white/[0.06]',
               active
                 ? 'text-white hover:text-white aria-expanded:text-white aria-expanded:hover:text-white dark:hover:text-white dark:aria-expanded:text-white'
                 : 'text-neutral-300 hover:text-neutral-100 aria-expanded:text-neutral-300 aria-expanded:hover:text-neutral-100 dark:hover:text-neutral-100 dark:aria-expanded:text-neutral-300 dark:aria-expanded:hover:text-neutral-100',
             )
-          : 'text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-transparent aria-expanded:text-neutral-900 aria-expanded:hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:aria-expanded:bg-transparent dark:aria-expanded:text-neutral-100 dark:aria-expanded:hover:bg-neutral-800',
+          : 'group/navhead text-neutral-900 hover:bg-neutral-100 hover:text-neutral-900 aria-expanded:bg-transparent aria-expanded:text-neutral-900 aria-expanded:hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-neutral-100 dark:aria-expanded:bg-transparent dark:aria-expanded:text-neutral-100 dark:aria-expanded:hover:bg-neutral-800',
         className,
       )}
     >
@@ -603,8 +603,11 @@ export function NavTreeGroupHeader({
       <ChevronDown
         aria-hidden
         className={cn(
-          'ms-auto size-[14px] shrink-0 text-neutral-500 transition-transform duration-150 motion-reduce:transition-none',
-          open ? 'rotate-180' : 'rotate-0',
+          'ms-auto size-[14px] shrink-0 text-neutral-500 transition-[transform,color] duration-200 ease-out motion-reduce:transition-none',
+          tone === 'dark'
+            ? 'group-hover/navhead:text-neutral-300'
+            : 'group-hover/navhead:text-neutral-700 dark:group-hover/navhead:text-neutral-300',
+          open ? 'rotate-0' : '-rotate-90 group-hover/navhead:-rotate-45 rtl:rotate-90 rtl:group-hover/navhead:rotate-45',
           chevronClassName,
         )}
       />

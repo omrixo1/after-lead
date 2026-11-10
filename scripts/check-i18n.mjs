@@ -160,9 +160,24 @@ const ALLOW_EXACT = new Set([
 const HISTORY_PREFIX =
   /^(Add |Edit |Move |Delete |Duplicate|Rotate|Align|Array|Paste|Nudge|Unlock|Lock|Toggle|Reorder|Rename|Ready |Resize |Angle |Publish|Save|Transform )/
 
+const BARE_UTILITIES = new Set([
+  'flex', 'grid', 'group', 'peer', 'block', 'inline', 'hidden', 'contents', 'truncate', 'relative', 'absolute',
+  'fixed', 'sticky', 'static', 'italic', 'underline', 'uppercase', 'lowercase', 'capitalize', 'border', 'rounded',
+  'shadow', 'transition', 'grow', 'shrink', 'invisible', 'visible', 'antialiased', 'isolate', 'outline', 'ring',
+])
+
+/** Every token is a Tailwind-style utility (`a-b`, `x:y`, `a/b`, `[..]`, or a bare utility). */
+function isClassList(t) {
+  const tokens = t.split(/\s+/)
+  return tokens.every(
+    (tok) => /^!?-?[a-z0-9@][\w\-:/[\].%#(),&>*=_'@~+!]*$/.test(tok) && (/[-:/[]/.test(tok) || BARE_UTILITIES.has(tok)),
+  )
+}
+
 function looksLikeUiCopy(s) {
   const t = s.trim()
   if (t.length < 4) return false
+  if (isClassList(t)) return false
   if (ALLOW_EXACT.has(t)) return false
   if (HISTORY_PREFIX.test(`${t} `)) return false
   if (/^Bearer\b/.test(t)) return false
