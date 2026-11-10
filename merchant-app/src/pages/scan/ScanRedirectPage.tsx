@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { peekScanToken, resolveScan } from '@/lib/scan-api'
 
 /** /s/:token — téléphone → login si besoin → écran adapté. */
@@ -9,18 +10,20 @@ export function ScanRedirectPage() {
   const { token: scanToken } = useParams<{ token: string }>()
   const { token, user } = useAuth()
   const navigate = useNavigate()
-  const [message, setMessage] = useState('Résolution du QR…')
+  const { t } = useI18n()
+  const [message, setMessage] = useState(() => t('scanUi.redirect.resolving'))
   const [cancelled, setCancelled] = useState(false)
 
   useEffect(() => {
     if (!scanToken) return
     let cancelledRun = false
+    const tr = (key: MessageKey) => translate(getAppLocale(), key)
     ;(async () => {
       if (!token || !user) {
         const peek = await peekScanToken(scanToken).catch(() => null)
         if (peek?.kind === 'cancelled') {
           setCancelled(true)
-          setMessage(peek.message || 'ANNULÉE — ne pas livrer')
+          setMessage(peek.message || tr('scanUi.redirect.cancelled'))
           return
         }
         const returnTo = `/s/${scanToken}`
@@ -32,7 +35,7 @@ export function ScanRedirectPage() {
         if (cancelledRun) return
         if (res.kind === 'cancelled') {
           setCancelled(true)
-          setMessage(res.message || 'ANNULÉE — ne pas livrer')
+          setMessage(res.message || tr('scanUi.redirect.cancelled'))
           return
         }
         if (res.kind === 'manifest' && res.manifestId) {
@@ -47,9 +50,9 @@ export function ScanRedirectPage() {
           navigate(`/app/orders?order=${res.orderId}`, { replace: true })
           return
         }
-        setMessage(res.message || 'QR introuvable')
+        setMessage(res.message || tr('scanUi.redirect.notFound'))
       } catch (e) {
-        setMessage(e instanceof Error ? e.message : 'Erreur')
+        setMessage(e instanceof Error ? e.message : tr('common.error'))
       }
     })()
     return () => {
@@ -61,11 +64,11 @@ export function ScanRedirectPage() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-red-600 p-6 text-center text-white">
         <div>
-          <p className="text-2xl font-bold tracking-wide">ANNULÉE</p>
-          <p className="mt-2 text-lg">ne pas livrer</p>
+          <p className="text-2xl font-bold tracking-wide">{t('scanUi.cancelledBig')}</p>
+          <p className="mt-2 text-lg">{t('scanUi.redirect.doNotDeliver')}</p>
           <p className="mt-4 text-sm opacity-90">{message}</p>
           <Link to="/app/orders" className="mt-8 inline-block underline">
-            Retour
+            {t('scanUi.redirect.back')}
           </Link>
         </div>
       </div>

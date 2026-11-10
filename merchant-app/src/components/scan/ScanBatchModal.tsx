@@ -61,7 +61,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
-import { useI18n } from '@/lib/i18n'
+import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { localizeScanVerify } from '@/lib/scan-verify-text'
 
 export type ScanBatchRow = ScanVerifyResult & {
   id: string
@@ -88,22 +89,22 @@ type Props = {
   onValidatedPickup?: (info: { manifestId: string; ok: boolean }) => void
 }
 
-function verificationLabel(v: ScanVerification, message: string) {
+function verificationLabel(v: ScanVerification, message: string, t: (key: MessageKey) => string) {
   switch (v) {
     case 'ok':
       return { text: '✓ OK', tone: 'ok' as const }
     case 'lot':
-      return { text: message || 'Lot', tone: 'ok' as const }
+      return { text: message || t('scanUi.verify.lot'), tone: 'ok' as const }
     case 'already_ready':
-      return { text: message || 'Déjà prête à expédier', tone: 'warn' as const }
+      return { text: message || t('scanUi.verify.alreadyReady'), tone: 'warn' as const }
     case 'revoked':
-      return { text: message || 'Envoi annulé', tone: 'err' as const }
+      return { text: message || t('scanUi.verify.revoked'), tone: 'err' as const }
     case 'cancelled':
-      return { text: message || 'Annulée — ne pas expédier', tone: 'err' as const }
+      return { text: message || t('scanUi.verify.cancelled'), tone: 'err' as const }
     case 'wrong_status':
       return { text: message, tone: 'err' as const }
     default:
-      return { text: message || 'Code inconnu', tone: 'err' as const }
+      return { text: message || t('scanUi.verify.unknown'), tone: 'err' as const }
   }
 }
 
@@ -129,7 +130,7 @@ export function ScanBatchModal({
   const showLotsAdminHint = canManageApps(user)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
-  const [statusMsg, setStatusMsg] = useState('Scannez les colis…')
+  const [statusMsg, setStatusMsg] = useState(() => t('scanUi.scanParcels'))
   const [flashZone, setFlashZone] = useState<'ok' | 'warn' | 'err' | null>(null)
   const freshRowIds = useFreshIds(rows.map((r) => r.id))
   const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
@@ -173,7 +174,7 @@ export function ScanBatchModal({
           void printLabelsFromClick(token, orderIds)
             .then(() => setLotNotice(t('lots.bordereauxPrinted')))
             .catch((e) =>
-              setLotNotice(e instanceof Error ? e.message : 'Impression impossible'),
+              setLotNotice(e instanceof Error ? e.message : t('scanUi.printFailed')),
             )
             .finally(() => setBusy(false))
         },
@@ -233,13 +234,14 @@ export function ScanBatchModal({
     if (seededLotRef.current === seedLotId) return
     seededLotRef.current = seedLotId
     let cancelled = false
+    const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
     void addLotToManifest(token, manifestId, seedLotId)
       .then((added) => {
         if (cancelled) return
         scanBeep(added.failed.length ? 'warn' : 'ok')
         const note = [
-          `Lot ${added.ref} · ${added.ok.length}/${added.total} ajouté(s)`,
-          added.failed.length ? `${added.failed.length} échec(s)` : null,
+          tr('scanUi.lotAdded', { ref: added.ref, ok: added.ok.length, total: added.total }),
+          added.failed.length ? tr('scanUi.failedCount', { count: added.failed.length }) : null,
         ]
           .filter(Boolean)
           .join(' · ')
@@ -266,7 +268,7 @@ export function ScanBatchModal({
           id: `lot-${added.lotId}`,
           at: Date.now(),
           externalNumber: added.ref,
-          customerName: `${added.ok.length} colis`,
+          customerName: tr('lots.parcelsCount', { count: added.ok.length }),
         }
         onRowsChange((prev) => [
           lotRow,
@@ -333,11 +335,11 @@ export function ScanBatchModal({
       ) {
         scanBeep('double')
         setFlashZone('warn')
-        setStatusMsg('Doublon — déjà scanné')
+        setStatusMsg(t('scanUi.duplicate'))
         onRowsChange((prev) =>
           prev.map((r) =>
             r.orderId === res.orderId && r.verification === 'ok'
-              ? { ...r, flash: true, message: 'Doublon — déjà scanné' }
+              ? { ...r, flash: true, message: t('scanUi.duplicate') }
               : r,
           ),
         )
@@ -369,7 +371,7 @@ export function ScanBatchModal({
                   ? e.message
                   : e instanceof Error
                     ? e.message
-                    : 'Lot indisponible'
+                    : t('scanUi.lotUnavailable')
               setLotNotice(msg)
               if (/capacité|LOT_CAPACITY/i.test(msg) && currentLot) {
                 setStatusMsg(msg)
@@ -413,7 +415,7 @@ export function ScanBatchModal({
       onRowsChange((prev) => [row, ...prev])
       window.setTimeout(() => setFlashZone(null), 700)
     },
-    [onRowsChange, rows, lotsEnabled, mode, token, currentLot?.id],
+    [onRowsChange, rows, lotsEnabled, mode, token, currentLot?.id, t],
   )
 
   const processRaw = useCallback(
@@ -458,11 +460,11 @@ export function ScanBatchModal({
                   addOrFlash(activePackOrder)
                   setActivePack(null)
                   setActivePackOrder(null)
-                  setStatusMsg('Colisage OK — ajouté au lot')
+                  setStatusMsg(t('scanUi.packOk'))
                   scanBeep('ok')
                 }
               } catch (e) {
-                setStatusMsg(e instanceof Error ? e.message : 'Clôture colisage refusée')
+                setStatusMsg(e instanceof Error ? e.message : t('scanUi.packCloseRefused'))
                 scanBeep('warn')
                 setFlashZone('warn')
               }
@@ -478,21 +480,21 @@ export function ScanBatchModal({
 
         // Mode vérification contenu d’un lot : on accumulate les scans commande.
         if (mode === 'manifest' && verifyLotId && !parsed.lotToken) {
-          const res = await verifyScan(token, { raw, context: mode })
+          const res = localizeScanVerify(await verifyScan(token, { raw, context: mode }), t)
           if (res.verification === 'ok' && res.orderId) {
             setVerifyScanned((prev) =>
               prev.includes(res.orderId!) ? prev : [...prev, res.orderId!],
             )
             scanBeep('ok')
             setFlashZone('ok')
-            setStatusMsg(`Contrôle lot · ${res.externalNumber || res.orderId}`)
+            setStatusMsg(t('scanUi.lotCheckScan', { ref: res.externalNumber || res.orderId }))
           } else {
             addOrFlash(res)
           }
           return
         }
 
-        const res = await verifyScan(token, { raw, context: mode })
+        const res = localizeScanVerify(await verifyScan(token, { raw, context: mode }), t)
 
         // En préparation + pack verify : bordereau → checklist articles avant lot.
         if (
@@ -513,7 +515,7 @@ export function ScanBatchModal({
             scanBeep('ok')
             setFlashZone('ok')
             setStatusMsg(
-              `Colisage · ${res.externalNumber || res.orderId.slice(-6)} — scannez les articles`,
+              t('scanUi.packScanItems', { ref: res.externalNumber || res.orderId.slice(-6) }),
             )
             return
           } catch (e) {
@@ -529,8 +531,8 @@ export function ScanBatchModal({
             scanBeep(added.failed.length ? 'warn' : 'ok')
             setFlashZone(added.failed.length ? 'warn' : 'ok')
             const note = [
-              `Lot ${added.ref} · ${added.ok.length}/${added.total} ajouté(s)`,
-              added.failed.length ? `${added.failed.length} échec(s)` : null,
+              t('scanUi.lotAdded', { ref: added.ref, ok: added.ok.length, total: added.total }),
+              added.failed.length ? t('scanUi.failedCount', { count: added.failed.length }) : null,
             ]
               .filter(Boolean)
               .join(' · ')
@@ -554,7 +556,7 @@ export function ScanBatchModal({
               id: `lot-${added.lotId}`,
               at: Date.now(),
               externalNumber: added.ref,
-              customerName: `${added.ok.length} colis`,
+              customerName: t('lots.parcelsCount', { count: added.ok.length }),
               message: note,
             }
             onRowsChange((prev) => {
@@ -597,6 +599,7 @@ export function ScanBatchModal({
       packVerifyEnabled,
       activePack,
       activePackOrder,
+      t,
     ],
   )
 
@@ -634,8 +637,8 @@ export function ScanBatchModal({
       }
       const note = [
         `${res.ok.length} OK`,
-        res.failed.length ? `${res.failed.length} échec(s)` : null,
-        ignored > 0 ? `${ignored} ligne(s) ignorée(s)` : null,
+        res.failed.length ? t('scanUi.failedCount', { count: res.failed.length }) : null,
+        ignored > 0 ? t('scanUi.ignoredLines', { count: ignored }) : null,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -649,7 +652,7 @@ export function ScanBatchModal({
             })
             setCurrentLot(lot)
           } catch (e) {
-            setLotNotice(e instanceof Error ? e.message : 'Attache lot échouée')
+            setLotNotice(e instanceof Error ? e.message : t('scanUi.lotAttachFailed'))
           }
         }
         const done = new Set(res.ok.map((o) => o.orderId))
@@ -658,7 +661,7 @@ export function ScanBatchModal({
       }
       return res
     } catch (e) {
-      setActionNotice(e instanceof Error ? e.message : 'Erreur')
+      setActionNotice(e instanceof Error ? e.message : t('common.error'))
       return null
     } finally {
       window.clearTimeout(busyWatch)
@@ -672,7 +675,7 @@ export function ScanBatchModal({
     setActionNotice(null)
     try {
       if (verifyRequiredOnPickup && manifestLots.some((l) => !l.verified)) {
-        setActionNotice('Vérifiez le contenu de chaque lot avant validation')
+        setActionNotice(t('scanUi.verifyLotsFirst'))
         scanBeep('warn')
         return
       }
@@ -693,12 +696,12 @@ export function ScanBatchModal({
         setManifestLots([])
       } else {
         const fails = res.results.filter((r) => !r.ok)
-        setActionNotice(`Validation partielle : ${fails.length} échec(s)`)
+        setActionNotice(t('scanUi.partialValidation', { count: fails.length }))
         scanBeep('warn')
         onValidatedPickup?.({ manifestId, ok: false })
       }
     } catch (e) {
-      setActionNotice(e instanceof Error ? e.message : 'Validation impossible')
+      setActionNotice(e instanceof Error ? e.message : t('scanUi.validationFailed'))
       scanBeep('err')
     } finally {
       setBusy(false)
@@ -721,11 +724,17 @@ export function ScanBatchModal({
       const done = new Set(added.ok.map((o) => o.orderId))
       onRowsChange((prev) => prev.filter((r) => !r.orderId || !done.has(r.orderId)))
       setActionNotice(
-        `${added.ok.length} vers manifeste${added.failed.length ? ` · ${added.failed.length} échec(s)` : ''}${ignored > 0 ? ` · ${ignored} ignorée(s)` : ''}`,
+        [
+          t('scanUi.toManifest', { count: added.ok.length }),
+          added.failed.length ? t('scanUi.failedCount', { count: added.failed.length }) : null,
+          ignored > 0 ? t('scanUi.ignoredCount', { count: ignored }) : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
       )
       onApplied?.({ action: 'add_to_manifest', okCount: added.ok.length })
     } catch (e) {
-      setActionNotice(e instanceof Error ? e.message : 'Erreur')
+      setActionNotice(e instanceof Error ? e.message : t('common.error'))
     } finally {
       setBusy(false)
     }
@@ -767,8 +776,8 @@ export function ScanBatchModal({
         manifestId: manifestId ?? undefined,
       })
       const msg = res.complete
-        ? `${res.ref} complet`
-        : `${res.ref} · ${res.detached.length} manquant(s) détaché(s)${res.alert ? ` — ${res.alert}` : ''}`
+        ? t('scanUi.lotComplete', { ref: res.ref })
+        : `${t('scanUi.lotMissingDetached', { ref: res.ref, count: res.detached.length })}${res.alert ? ` — ${res.alert}` : ''}`
       setVerifyResult(msg)
       setActionNotice(msg)
       setStatusMsg(msg)
@@ -799,18 +808,18 @@ export function ScanBatchModal({
   const batchFooter = useMemo(() => {
     const exportMore = {
       id: 'export',
-      label: 'Exporter la liste',
+      label: t('scanUi.exportList'),
       disabled: rows.length === 0,
       onSelect: exportCsv,
     }
     const clearMore = {
       id: 'clear',
-      label: 'Vider la liste',
+      label: t('scanUi.clearList'),
       disabled: rows.length === 0,
       destructive: true,
       needsConfirm: true,
-      confirmTitle: 'Vider la liste',
-      confirmDescription: 'Supprimer toutes les lignes scannées ?',
+      confirmTitle: t('scanUi.clearList'),
+      confirmDescription: t('scanUi.clearListConfirm'),
       onSelect: () => onRowsChange([]),
     }
 
@@ -818,20 +827,20 @@ export function ScanBatchModal({
       return {
         primary: {
           id: 'mark_ready',
-          label: `Envoyer en Prêt à expédier (${okIds.length})`,
+          label: t('scanUi.markReady', { count: okIds.length }),
           disabled: busy || okIds.length === 0,
           onSelect: () => void runAction('mark_ready'),
         },
         secondary: {
           id: 'reprint',
-          label: `Réimprimer les bordereaux (${okIds.length})`,
+          label: t('scanUi.reprintLabels', { count: okIds.length }),
           disabled: busy || okIds.length === 0,
           onSelect: () => void runAction('reprint'),
         },
         more: [
           {
             id: 'manifest',
-            label: 'Ajouter à un manifeste',
+            label: t('scanUi.addToAManifest'),
             disabled: busy || okIds.length === 0,
             onSelect: () => void packThenManifest(),
           },
@@ -847,7 +856,7 @@ export function ScanBatchModal({
           ? [
               {
                 id: 'finish_verify',
-                label: `Terminer contrôle (${verifyScanned.length})`,
+                label: t('scanUi.finishCheck', { count: verifyScanned.length }),
                 disabled: busy || !token,
                 onSelect: () => void finishLotVerify(),
               },
@@ -866,7 +875,7 @@ export function ScanBatchModal({
         },
         secondary: {
           id: 'add_manifest',
-          label: `Ajouter au manifeste (${okIds.length})`,
+          label: t('scanUi.addToManifest', { count: okIds.length }),
           disabled: busy || okIds.length === 0 || !manifestId,
           onSelect: () => void runAction('add_to_manifest'),
         },
@@ -877,7 +886,7 @@ export function ScanBatchModal({
     return {
       primary: {
         id: 'return_in',
-        label: `Réceptionner — remis en stock (${okIds.length})`,
+        label: t('scanUi.returnRestock', { count: okIds.length }),
         disabled: busy || okIds.length === 0,
         onSelect: () => void runAction('receive_return', { returnMode: 'RETURN_IN' }),
       },
@@ -885,12 +894,12 @@ export function ScanBatchModal({
       more: [
         {
           id: 'return_damaged',
-          label: `Réceptionner — endommagé (${okIds.length})`,
+          label: t('scanUi.returnDamaged', { count: okIds.length }),
           disabled: busy || okIds.length === 0,
           destructive: true,
           needsConfirm: true,
-          confirmTitle: 'Réception endommagée',
-          confirmDescription: 'Marquer ces colis comme endommagés ?',
+          confirmTitle: t('scanUi.returnDamagedTitle'),
+          confirmDescription: t('scanUi.returnDamagedConfirm'),
           onSelect: () => void runAction('receive_return', { returnMode: 'DAMAGED' }),
         },
         exportMore,
@@ -931,15 +940,15 @@ export function ScanBatchModal({
           <div className="min-w-0 flex-1">
             <DialogTitle className="text-[15px] font-semibold tracking-normal">
               {mode === 'pack'
-                ? 'Scanner — En préparation'
+                ? t('scanUi.titlePack')
                 : mode === 'manifest'
                   ? t('orders.scanPickupTitle')
-                  : 'Scanner — Retours'}
+                  : t('scanUi.titleReturns')}
             </DialogTitle>
             <p className="text-[12px] tabular-nums text-neutral-500">
-              {counts.scanned} scannée{counts.scanned > 1 ? 's' : ''}
-              {counts.other ? ` · ${counts.other} déjà prête(s)` : ''}
-              {counts.errors ? ` · ${counts.errors} erreur${counts.errors > 1 ? 's' : ''}` : ''}
+              {t('scanUi.countScanned', { count: counts.scanned })}
+              {counts.other ? ` · ${t('scanUi.countAlreadyReady', { count: counts.other })}` : ''}
+              {counts.errors ? ` · ${t('scanUi.countErrors', { count: counts.errors })}` : ''}
               {' · '}
               {counts.ok} OK
             </p>
@@ -947,11 +956,15 @@ export function ScanBatchModal({
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                 <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
                   {currentLot
-                    ? `Lot en cours : ${currentLot.ref} (${currentLot.carrierName || 'Sans transporteur'} · ${currentLot.warehouseName || '—'}) — ${
-                        currentLot.capacity == null || currentLot.capacity <= 0
-                          ? t('lots.parcelsCount', { count: currentLot.orderCount })
-                          : `${currentLot.orderCount}/${currentLot.capacity} colis`
-                      }`
+                    ? t('scanUi.currentLot', {
+                        ref: currentLot.ref,
+                        carrier: currentLot.carrierName || t('scanUi.noCarrier'),
+                        warehouse: currentLot.warehouseName || '—',
+                        count:
+                          currentLot.capacity == null || currentLot.capacity <= 0
+                            ? t('lots.parcelsCount', { count: currentLot.orderCount })
+                            : t('scanUi.lotFill', { count: currentLot.orderCount, capacity: currentLot.capacity }),
+                      })
                     : t('lots.headerNone')}
                 </span>
                 <button
@@ -965,7 +978,7 @@ export function ScanBatchModal({
                     setNewLotPrompt(true)
                   }}
                 >
-                  Nouveau lot
+                  {t('scanUi.newLot')}
                 </button>
                 <button
                   type="button"
@@ -977,7 +990,7 @@ export function ScanBatchModal({
                     setCloseLotPrompt(true)
                   }}
                 >
-                  Fermer le lot
+                  {t('scanUi.closeLot')}
                 </button>
                 {lotNotice ? <span className="text-amber-700 dark:text-amber-300">{lotNotice}</span> : null}
               </div>
@@ -1000,14 +1013,14 @@ export function ScanBatchModal({
             onClick={() => setCamera((v) => !v)}
           >
             <Camera className="size-3.5" />
-            {camera ? 'Fermer' : 'Caméra'}
+            {camera ? t('common.close') : t('scanUi.camera')}
           </Button>
           <Button
             type="button"
             size="icon"
             variant="secondary"
             onClick={requestClose}
-            aria-label="Fermer"
+            aria-label={t('common.close')}
           >
             <X className="size-4" />
           </Button>
@@ -1034,7 +1047,7 @@ export function ScanBatchModal({
             {statusMsg}
           </p>
           <p className="mt-1 text-[12px] text-neutral-500">
-            Douchette active — pas besoin de cliquer dans un champ
+            {t('scanUi.scannerActive')}
           </p>
           <QrCameraPane
             active={camera}
@@ -1050,8 +1063,9 @@ export function ScanBatchModal({
           <div className="shrink-0 border-b border-neutral-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141414]">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[13px] font-semibold">
-                Checklist colisage ·{' '}
-                {activePackOrder.externalNumber || activePackOrder.orderId?.slice(-6)}
+                {t('scanUi.packChecklist', {
+                  ref: activePackOrder.externalNumber || activePackOrder.orderId?.slice(-6) || '',
+                })}
               </p>
               <button
                 type="button"
@@ -1060,10 +1074,10 @@ export function ScanBatchModal({
                   setActivePack(null)
                   setActivePackOrder(null)
                   setPackWrong(false)
-                  setStatusMsg('Scannez les colis…')
+                  setStatusMsg(t('scanUi.scanParcels'))
                 }}
               >
-                Annuler
+                {t('common.cancel')}
               </button>
             </div>
             <WmsPackPanel
@@ -1087,13 +1101,13 @@ export function ScanBatchModal({
                         addOrFlash(activePackOrder)
                         setActivePack(null)
                         setActivePackOrder(null)
-                        setStatusMsg('Colisage OK — ajouté au lot')
+                        setStatusMsg(t('scanUi.packOk'))
                         scanBeep('ok')
                       }
                     }
                   })
                   .catch((e) => {
-                    setStatusMsg(e instanceof Error ? e.message : 'Motif manquant refusé')
+                    setStatusMsg(e instanceof Error ? e.message : t('scanUi.missingReasonRefused'))
                     scanBeep('err')
                   })
               }}
@@ -1108,14 +1122,14 @@ export function ScanBatchModal({
             <thead className="sticky top-0 z-[1] border-b border-neutral-200 bg-[#fafafa] text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-[#1a1a1a]">
               <tr>
                 <th className="px-2 py-2 font-medium">#</th>
-                <th className="px-2 py-2 font-medium">Réf</th>
-                <th className="px-2 py-2 font-medium">Client</th>
-                <th className="px-2 py-2 font-medium">Téléphone</th>
-                <th className="px-2 py-2 font-medium">Gouvernorat</th>
-                <th className="px-2 py-2 font-medium">Produits</th>
-                <th className="px-2 py-2 text-end font-medium">Total</th>
-                <th className="px-2 py-2 font-medium">Statut actuel</th>
-                <th className="px-2 py-2 font-medium">Vérification</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.ref')}</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.customer')}</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.phone')}</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.governorate')}</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.products')}</th>
+                <th className="px-2 py-2 text-end font-medium">{t('scanUi.col.total')}</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.currentStatus')}</th>
+                <th className="px-2 py-2 font-medium">{t('scanUi.col.verification')}</th>
                 <th className="w-10 px-2 py-2" />
               </tr>
             </thead>
@@ -1123,12 +1137,12 @@ export function ScanBatchModal({
               {rows.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-3 py-10 text-center text-neutral-400">
-                    Aucun scan — commencez à scanner
+                    {t('scanUi.empty')}
                   </td>
                 </tr>
               ) : (
                 rows.map((r, i) => {
-                  const v = verificationLabel(r.verification, r.message)
+                  const v = verificationLabel(r.verification, r.message, t)
                   return (
                     <tr
                       key={r.id}
@@ -1175,7 +1189,7 @@ export function ScanBatchModal({
                               onClick={() => void processRawRef.current(r.raw, { force: true })}
                               className="rounded-md px-1.5 py-0.5 text-[11px] font-medium text-neutral-700 underline-offset-2 hover:underline disabled:opacity-40 dark:text-neutral-200"
                             >
-                              Réessayer
+                              {t('scanUi.retry')}
                             </button>
                           ) : null}
                           {r.orderId ? (
@@ -1188,7 +1202,7 @@ export function ScanBatchModal({
                                 )
                               }}
                             >
-                              Voir
+                              {t('scanUi.view')}
                             </button>
                           ) : null}
                           {r.orderId || r.raw ? (
@@ -1205,12 +1219,12 @@ export function ScanBatchModal({
                                 )
                               }}
                             >
-                              Identifier
+                              {t('scanUi.identify')}
                             </button>
                           ) : null}
                           <button
                             type="button"
-                            aria-label="Retirer"
+                            aria-label={t('scanUi.remove')}
                             onClick={() => onRowsChange((prev) => prev.filter((x) => x.id !== r.id))}
                             className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10"
                           >
@@ -1235,7 +1249,7 @@ export function ScanBatchModal({
           <div className="shrink-0 space-y-2 border-t border-neutral-200 px-4 py-2 dark:border-white/10">
             {ignored > 0 && okIds.length > 0 ? (
               <p className="text-[11px] text-neutral-500">
-                {ignored} ligne{ignored > 1 ? 's' : ''} ignorée{ignored > 1 ? 's' : ''} (hors OK)
+                {t('scanUi.ignoredNotOk', { count: ignored })}
               </p>
             ) : null}
             {actionNotice ? (
@@ -1247,8 +1261,8 @@ export function ScanBatchModal({
               <>
                 {verifyRequiredOnPickup && manifestLots.length > 0 ? (
                   <p className="text-[12px] text-amber-800 dark:text-amber-200">
-                    Vérification contenu obligatoire
-                    {manifestLots.some((l) => !l.verified) ? ' — en attente' : ' — OK'}
+                    {t('scanUi.contentCheckRequired')}
+                    {manifestLots.some((l) => !l.verified) ? ` — ${t('scanUi.pending')}` : ' — OK'}
                   </p>
                 ) : null}
                 {manifestLots.length > 0 ? (
@@ -1262,7 +1276,7 @@ export function ScanBatchModal({
                           setVerifyLotId(lot.lotId)
                           setVerifyScanned([])
                           setVerifyResult(null)
-                          setStatusMsg(`Contrôle ${lot.ref} — scannez chaque colis`)
+                          setStatusMsg(t('scanUi.lotCheckStart', { ref: lot.ref }))
                         }}
                         className={cn(
                           'inline-flex h-9 items-center rounded-lg border px-3 text-[13px] font-medium disabled:opacity-40',
@@ -1271,7 +1285,7 @@ export function ScanBatchModal({
                             : 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100',
                         )}
                       >
-                        {lot.verified ? '✓ ' : ''}Vérifier le contenu · {lot.ref}
+                        {lot.verified ? '✓ ' : ''}{t('scanUi.checkContents', { ref: lot.ref })}
                       </button>
                     ))}
                   </div>
@@ -1298,8 +1312,8 @@ export function ScanBatchModal({
         >
           {cancelBlockShown ? (
             <>
-              <DialogTitle className="text-[42px] font-black tracking-tight text-white">ANNULÉE</DialogTitle>
-              <p className="mt-2 text-[20px] font-semibold">Ne pas expédier</p>
+              <DialogTitle className="text-[42px] font-black tracking-tight text-white">{t('scanUi.cancelledBig')}</DialogTitle>
+              <p className="mt-2 text-[20px] font-semibold">{t('scanUi.doNotShip')}</p>
               <p className="mt-3 text-[14px] text-red-100">
                 {cancelBlockShown.externalNumber || cancelBlockShown.customerName || cancelBlockShown.raw}
               </p>
@@ -1308,7 +1322,7 @@ export function ScanBatchModal({
                 onClick={() => setCancelBlock(null)}
                 className="mt-8 inline-flex h-11 items-center rounded-xl bg-white px-6 text-[14px] font-semibold text-red-900"
               >
-                Compris
+                {t('scanUi.understood')}
               </button>
             </>
           ) : null}
@@ -1321,14 +1335,13 @@ export function ScanBatchModal({
           overlayClassName="z-[95]"
           className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
         >
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">Quitter le scan ?</DialogTitle>
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('scanUi.leaveTitle')}</DialogTitle>
             <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
-              Vous avez {counts.ok} colis scanné{counts.ok > 1 ? 's' : ''} non traité
-              {counts.ok > 1 ? 's' : ''}. La liste sera conservée si vous rouvrez le scan.
+              {t('scanUi.leaveBody', { count: counts.ok })}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setConfirmClose(false)}>
-                Rester
+                {t('scanUi.stay')}
               </Button>
               <Button
                 type="button"
@@ -1337,7 +1350,7 @@ export function ScanBatchModal({
                   onOpenChange(false)
                 }}
               >
-                Quitter
+                {t('scanUi.leave')}
               </Button>
             </div>
         </DialogContent>
@@ -1392,7 +1405,7 @@ export function ScanBatchModal({
                         governorate: full.governorate,
                       })
                       setCurrentLot(next)
-                      setLotNotice(`Lot ${lot.ref} fermé → ${next.ref}`)
+                      setLotNotice(t('scanUi.lotRotated', { ref: lot.ref, next: next.ref }))
                       try {
                         const closedFull = await getShipmentLot(token, lot.id)
                         const orderIds = (closedFull.orders ?? []).map((o) => o.id)
@@ -1409,7 +1422,7 @@ export function ScanBatchModal({
                       }
                     } catch (e) {
                       setLotNotice(
-                        e instanceof Error ? e.message : 'Rotation de lot impossible',
+                        e instanceof Error ? e.message : t('scanUi.lotRotateFailed'),
                       )
                     } finally {
                       setBusy(false)
@@ -1477,7 +1490,7 @@ export function ScanBatchModal({
                       setLotNotice(null)
                     })
                     .catch((e) =>
-                      setLotNotice(e instanceof Error ? e.message : 'Création lot impossible'),
+                      setLotNotice(e instanceof Error ? e.message : t('scanUi.lotCreateFailed')),
                     )
                     .finally(() => setBusy(false))
                 }}
@@ -1533,7 +1546,7 @@ export function ScanBatchModal({
                   })
                     .then(async ({ lot, autoPrint }) => {
                       setCurrentLot(null)
-                      setLotNotice(`Lot ${lot.ref} fermé`)
+                      setLotNotice(t('scanUi.lotClosed', { ref: lot.ref }))
                       if (autoPrint) {
                         const data = await fetchLotPrintData(token, lot.id)
                         printLotLabelHtml(buildLotLabelHtml(data))
@@ -1547,7 +1560,7 @@ export function ScanBatchModal({
                       }
                     })
                     .catch((e) =>
-                      setLotNotice(e instanceof Error ? e.message : 'Fermeture impossible'),
+                      setLotNotice(e instanceof Error ? e.message : t('scanUi.lotCloseFailed')),
                     )
                     .finally(() => setBusy(false))
                 }}

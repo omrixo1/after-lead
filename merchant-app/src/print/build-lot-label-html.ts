@@ -1,4 +1,5 @@
 import type { LotPrintData } from '@/lib/shipping-lots-api'
+import { getAppLocale, translate } from '@/lib/i18n'
 import { printHtmlDocument, type PrintJobResult } from '@/print/run-print'
 
 function esc(s: string) {
@@ -123,7 +124,7 @@ export async function printLotLabelHtml(
   return printHtmlDocument(html, {
     expectedPages: pages,
     pageSelector: '.sheet',
-    toastMessage: `Impression lancée — ${pages} étiquette${pages > 1 ? 's' : ''} lot`,
+    toastMessage: translate(getAppLocale(), 'shippingUi.print.lotLabels', { count: pages }),
     onAfterPrint: opts?.onAfterPrint,
   })
 }

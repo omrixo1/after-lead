@@ -1,3 +1,5 @@
+import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
+
 /**
  * Même logique que backend/src/scan/parse-scan-raw.ts — affichage Réf / dédup.
  */
@@ -72,17 +74,18 @@ export function scanRowRefLabel(row: {
 }
 
 export function userFacingScanError(err: unknown): string {
+  const tr = (key: MessageKey) => translate(getAppLocale(), key)
   const msg = err instanceof Error ? err.message : String(err ?? '')
   if (/timeout|délai|ne répond|AbortError|Failed to fetch|NetworkError|réseau/i.test(msg)) {
-    return 'Le serveur ne répond pas — réessayez'
+    return tr('scanUi.err.serverDown')
   }
   if (/session|401|unauthorized|jeton/i.test(msg)) {
-    return 'Session expirée — reconnectez-vous'
+    return tr('scanUi.err.sessionExpired')
   }
   // Ne jamais remonter les hints techniques (npm run, chemins) dans l’UI.
   if (/npm run|start:dev|backend\/|VITE_|proxy/i.test(msg)) {
-    return 'Le serveur ne répond pas — réessayez'
+    return tr('scanUi.err.serverDown')
   }
   const cleaned = msg.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
-  return cleaned || 'Échec du scan — réessayez'
+  return cleaned || tr('scanUi.err.scanFailed')
 }

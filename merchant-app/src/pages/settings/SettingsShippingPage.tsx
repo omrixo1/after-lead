@@ -19,7 +19,7 @@ import {
   type PrintMode,
   type ShippingSettings,
 } from '@/lib/shipping-api'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import { cn } from '@/lib/utils'
@@ -40,10 +40,10 @@ import {
 
 const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
-const LABEL_FORMATS: Array<{ value: LabelFormat; label: string }> = [
-  { value: 'A6_THERMAL', label: 'A6 thermique 100×150' },
-  { value: 'A4_1', label: 'A4 — 1 / page' },
-  { value: 'A4_4', label: 'A4 — 4 / page' },
+const LABEL_FORMATS: Array<{ value: LabelFormat; label: MessageKey }> = [
+  { value: 'A6_THERMAL', label: 'shippingUi.settings.format.a6' },
+  { value: 'A4_1', label: 'shippingUi.settings.format.a4one' },
+  { value: 'A4_4', label: 'shippingUi.settings.format.a4four' },
 ]
 
 function normalizeSettings(s: ShippingSettings): ShippingSettings {
@@ -111,10 +111,10 @@ export function SettingsShippingPage() {
   useEffect(() => {
     if (shippingQ.isError) {
       setLoadError(
-        shippingQ.error instanceof Error ? shippingQ.error.message : 'Erreur chargement',
+        shippingQ.error instanceof Error ? shippingQ.error.message : t('shippingUi.settings.loadError'),
       )
     }
-  }, [shippingQ.isError, shippingQ.error])
+  }, [shippingQ.isError, shippingQ.error, t])
 
   const load = useCallback(async () => {
     if (!token) return
@@ -133,9 +133,9 @@ export function SettingsShippingPage() {
         setBaseline(norm)
       }
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : 'Erreur chargement')
+      setLoadError(e instanceof Error ? e.message : t('shippingUi.settings.loadError'))
     }
-  }, [token, shippingQ])
+  }, [token, shippingQ, t])
 
   useEffect(() => {
     if (!token) return
@@ -152,9 +152,9 @@ export function SettingsShippingPage() {
       setSettings(next)
       setBaseline(next)
       if (queryScope) invalidateConfig(queryScope)
-      showSuccess('Réglages livraison enregistrés')
+      showSuccess(t('shippingUi.settings.saved'))
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erreur sauvegarde')
+      showError(e instanceof Error ? e.message : t('shippingUi.settings.saveError'))
     } finally {
       setSaving(false)
     }
@@ -167,9 +167,9 @@ export function SettingsShippingPage() {
         error={loadError}
         onRetry={() => void load()}
         skeleton={<SettingsPageSkeleton />}
-        errorTitle="Impossible de charger les réglages de livraison."
+        errorTitle={t('shippingUi.settings.loadFailedTitle')}
         errorMessage={loadError ?? undefined}
-        retryLabel="Réessayer"
+        retryLabel={t('shippingUi.settings.retry')}
       >
         <SettingsPageSkeleton />
       </AsyncBoundary>
@@ -191,7 +191,7 @@ export function SettingsShippingPage() {
       ) : null}
       <SettingsPageHeader
         title={t('settings.nav.shipping')}
-        description="Heure de cutoff et options du bordereau."
+        description={t('shippingUi.settings.description')}
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
@@ -214,12 +214,12 @@ export function SettingsShippingPage() {
       ) : (
       <div className="space-y-5">
         <SettingsSection
-          title="Cutoff & format"
-          description="Heure d’enlèvement et format d’impression thermique."
+          title={t('shippingUi.settings.cutoffSection')}
+          description={t('shippingUi.settings.cutoffSectionHelp')}
         >
           <SettingsField
-            label="Heure de cutoff (enlèvement)"
-            help={`Commandes prêtes après ${settings.dailyCutoffTime} → enlèvement le lendemain.`}
+            label={t('shippingUi.settings.cutoff')}
+            help={t('shippingUi.settings.cutoffHelp', { time: settings.dailyCutoffTime })}
           >
             <Time24Input
               className={sx.control}
@@ -231,8 +231,8 @@ export function SettingsShippingPage() {
             />
           </SettingsField>
           <SettingsField
-            label="Format bordereau"
-            help="Imprimante thermique : choisissez 100×150 mm dans le dialogue d’impression."
+            label={t('shippingUi.settings.labelFormat')}
+            help={t('shippingUi.settings.labelFormatHelp')}
           >
             <select
               className={sx.control}
@@ -246,14 +246,14 @@ export function SettingsShippingPage() {
             >
               {LABEL_FORMATS.map((f) => (
                 <option key={f.value} value={f.value}>
-                  {f.label}
+                  {t(f.label)}
                 </option>
               ))}
             </select>
           </SettingsField>
           <SettingsField
-            label="Mode d’impression"
-            help="Navigateur : dialogue d’impression (défaut). PDF : génère un fichier via le serveur (gros lots / partage)."
+            label={t('shippingUi.settings.printMode')}
+            help={t('shippingUi.settings.printModeHelp')}
           >
             <select
               className={sx.control}
@@ -265,25 +265,25 @@ export function SettingsShippingPage() {
                 )
               }
             >
-              <option value="BROWSER">Navigateur</option>
+              <option value="BROWSER">{t('shippingUi.settings.printBrowser')}</option>
               <option value="PDF">PDF</option>
             </select>
           </SettingsField>
         </SettingsSection>
 
         <SettingsSection
-          title="Expéditeur"
-          description="Provenance des infos affichées sur le bordereau."
+          title={t('shippingUi.settings.sender')}
+          description={t('shippingUi.settings.senderHelp')}
         >
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-3 dark:border-neutral-700 dark:bg-neutral-950/60">
             <p className="text-[13px] text-neutral-800 dark:text-neutral-100">
-              Expéditeur : {senderSummary}
+              {t('shippingUi.settings.senderLine', { sender: senderSummary })}
             </p>
             <Link
               to="/app/settings/entreprise"
               className="mt-1.5 inline-block text-[13px] font-medium text-primary hover:underline"
             >
-              Modifier dans Entreprise
+              {t('shippingUi.settings.editInCompany')}
             </Link>
           </div>
           {!senderReady ? (
@@ -293,13 +293,13 @@ export function SettingsShippingPage() {
             >
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>
-                Infos Entreprise incomplètes
+                {t('shippingUi.settings.companyIncomplete')}
                 {company?.missingSenderFields?.length
                   ? ` (${company.missingSenderFields.join(', ')})`
                   : ''}
-                . L’impression des bordereaux est bloquée.{' '}
+                . {t('shippingUi.settings.printBlocked')}{' '}
                 <Link to="/app/settings/entreprise" className="font-medium underline">
-                  Compléter dans Entreprise
+                  {t('shippingUi.settings.completeInCompany')}
                 </Link>
               </div>
             </div>
@@ -307,12 +307,12 @@ export function SettingsShippingPage() {
         </SettingsSection>
 
         <SettingsSection
-          title="Bordereau — Options"
-          description="Affichage HT/TVA, ouverture du colis (défaut) et décimales. La remarque livreur se saisit par commande."
+          title={t('shippingUi.settings.labelOptions')}
+          description={t('shippingUi.settings.labelOptionsHelp')}
         >
           <SettingsToggleRow
-            label="Afficher HT / TVA"
-            help="Affiche la ligne T.HT et le taux TVA sur le bordereau."
+            label={t('shippingUi.settings.showHtVat')}
+            help={t('shippingUi.settings.showHtVatHelp')}
             checked={settings.showHtVat !== false}
             disabled={!canManage}
             onCheckedChange={(v) =>
@@ -320,8 +320,8 @@ export function SettingsShippingPage() {
             }
           />
           <SettingsField
-            label="Ouverture du colis (par défaut)"
-            help="Surchargeable par l’agent sur chaque commande."
+            label={t('shippingUi.settings.packageOpen')}
+            help={t('shippingUi.settings.packageOpenHelp')}
           >
             <select
               className={sx.control}
@@ -333,11 +333,11 @@ export function SettingsShippingPage() {
                 )
               }
             >
-              <option value="oui">Oui</option>
-              <option value="non">Non</option>
+              <option value="oui">{t('shippingUi.settings.yes')}</option>
+              <option value="non">{t('shippingUi.settings.no')}</option>
             </select>
           </SettingsField>
-          <SettingsField label="Décimales">
+          <SettingsField label={t('shippingUi.settings.decimals')}>
             <select
               className={sx.control}
               disabled={!canManage}
@@ -348,8 +348,8 @@ export function SettingsShippingPage() {
                 )
               }
             >
-              <option value={3}>3 (ex. 79.000)</option>
-              <option value={2}>2 (ex. 79.00)</option>
+              <option value={3}>{t('shippingUi.settings.decimalsExample', { n: 3, sample: '79.000' })}</option>
+              <option value={2}>{t('shippingUi.settings.decimalsExample', { n: 2, sample: '79.00' })}</option>
             </select>
           </SettingsField>
           <SettingsField

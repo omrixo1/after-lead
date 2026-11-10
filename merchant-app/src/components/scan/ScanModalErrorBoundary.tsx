@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { getAppLocale, translate } from '@/lib/i18n'
 
 type ScanRowView = {
   id: string
@@ -31,11 +32,12 @@ export class ScanModalErrorBoundary extends Component<Props, State> {
   render() {
     if (!this.state.failed) return this.props.children
     const rows = this.props.rows
+    const locale = getAppLocale()
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-col items-center gap-3 border-b border-neutral-200 px-4 py-6 text-center dark:border-white/10">
           <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-            Le scanner a rencontré un problème
+            {translate(locale, 'scanUi.crashed')}
           </p>
           <Button
             type="button"
@@ -44,12 +46,12 @@ export class ScanModalErrorBoundary extends Component<Props, State> {
               this.setState({ failed: false })
             }}
           >
-            Réessayer
+            {translate(locale, 'scanUi.retry')}
           </Button>
         </div>
         <ul className="min-h-0 flex-1 overflow-auto px-4 py-2 text-[13px]">
           {rows.length === 0 ? (
-            <li className="py-6 text-center text-neutral-400">Aucun scan</li>
+            <li className="py-6 text-center text-neutral-400">{translate(locale, 'scanUi.noScans')}</li>
           ) : (
             rows.map((r) => (
               <li

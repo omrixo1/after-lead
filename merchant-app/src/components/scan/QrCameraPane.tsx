@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 
 import { releaseHtml5Scanner, type Html5ScannerHandle } from '@/components/scan/html5-qr-camera'
+import { useI18n } from '@/lib/i18n'
 
 type Props = {
   /** Caméra uniquement quand l’utilisateur a activé le bouton. */
@@ -16,6 +17,7 @@ type Props = {
  * `onDecode` passe par une ref : la douchette ne relance pas la caméra.
  */
 export function QrCameraPane({ active, elementId, onDecode, className }: Props) {
+  const { t } = useI18n()
   const onDecodeRef = useRef(onDecode)
   onDecodeRef.current = onDecode
   const hostRef = useRef<HTMLDivElement>(null)
@@ -101,13 +103,13 @@ export function QrCameraPane({ active, elementId, onDecode, className }: Props) 
       <div ref={hostRef} />
       {startError ? (
         <div className="flex flex-col items-center gap-2 bg-neutral-950 px-3 py-4 text-center">
-          <p className="text-[13px] font-medium text-white">Le scanner a rencontré un problème</p>
+          <p className="text-[13px] font-medium text-white">{t('scanUi.crashed')}</p>
           <button
             type="button"
             className="inline-flex h-8 items-center rounded-lg bg-white px-3 text-[12px] font-semibold text-neutral-900"
             onClick={() => setAttempt((n) => n + 1)}
           >
-            Réessayer
+            {t('scanUi.retry')}
           </button>
         </div>
       ) : null}

@@ -172,10 +172,11 @@ function looksLikeUiCopy(s) {
   if (/^[a-z]+(-[a-z0-9:[\]/%.]+)+$/.test(t)) return false
   if (/^[a-z][\w.:-]*$/.test(t)) return false
   if (/^[A-Z0-9_]+$/.test(t)) return false
-  if (/^(flex|grid|group |text-|bg-|border-|border |cursor-|hover:|dark:|ring-|absolute|relative|pointer|font-|min-|max-|w-|h-|ms-|me-|px-|py-|mt-|mb-|rounded|inline|hidden|block|size-|gap-|items-|justify-|shrink|truncate|sr-only)/.test(t))
+  if (/^(flex|grid|group |text-|bg-|border-|border |cursor-|hover:|dark:|ring-|absolute|relative|pointer|font-|min-|max-|w-|h-|ms-|me-|px-|py-|mt-|mb-|rounded|inline|hidden|block|size-|gap-|items-|justify-|shrink|truncate|sr-only|z-|space-|motion-)/.test(t))
     return false
   if (/[{}]|=>|===|\|\||&&|\$\{/.test(t)) return false
   if (/^\)\s|\s=\s*$/.test(t)) return false
+  if (/^[a-z-]+:[^\s:][^;]*(;[a-z-]+:[^;]+)*;?$/.test(t)) return false
   if (/^[,:?;]|\s[?:]\s|[,(]\s*$/.test(s)) return false
   if (/^[\w⌘⇧⌥]+( · [\w⌘⇧⌥]+)+$/.test(t) && t.split(' · ').every((k) => k.length <= 6)) return false
   if (!/[A-Za-zÀ-ÿ]/.test(t)) return false

@@ -19,7 +19,10 @@ import { getShipmentLot, type ShipmentLotRow } from '@/lib/shipping-lots-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
 import { appDateLocale } from '@/lib/date-format'
-import { useI18n } from '@/lib/i18n'
+import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
+import { getAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
+import { shipmentEventText } from '@/lib/shipment-events'
+import { workflowStatusKey } from '@/lib/stage-label'
 
 type SessionEntry = {
   id: string
@@ -51,7 +54,7 @@ function fmtDate(iso?: string | null) {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString(appDateLocale('fr'), {
+  return d.toLocaleString(appDateLocale(getAppLocale()), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -73,6 +76,11 @@ function guidanceClass(tone: OrderLookupGuidance['tone']) {
     default:
       return 'border-neutral-300 bg-neutral-50 text-neutral-800 dark:border-white/15 dark:bg-white/[0.04] dark:text-neutral-200'
   }
+}
+
+function statusText(status: string, t: (key: MessageKey) => string): string {
+  const key = workflowStatusKey(status)
+  return key ? t(key) : status
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -102,21 +110,22 @@ function LotSheet({
   lot: ShipmentLotRow
   onOpen: () => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="space-y-4">
       <div className="rounded-xl border border-sky-500 bg-sky-50 px-3 py-3 text-sky-950 dark:bg-sky-950/40 dark:text-sky-100">
         <p className="flex items-center gap-2 text-[15px] font-semibold leading-snug">
           <Package className="size-4" />
-          Lot {lot.ref}
+          {t('scanUi.lookup.lotTitle', { ref: lot.ref })}
         </p>
         <p className="mt-1 text-[12px] opacity-90">
-          {lot.carrierName || '—'} · {lot.warehouseName || '—'} · {lot.status}
+          {lot.carrierName || '—'} · {lot.warehouseName || '—'} · {t(`lots.status.${lot.status}` as MessageKey)}
         </p>
       </div>
-      <Section title="Contenu">
+      <Section title={t('scanUi.lookup.contents')}>
         <dl className="grid grid-cols-2 gap-2">
           <Kv
-            label="Colis"
+            label={t('scanUi.lookup.parcels')}
             value={
               lot.capacity == null || lot.capacity <= 0
                 ? `${lot.orderCount}`
@@ -131,9 +140,9 @@ function LotSheet({
                 : '—'
             }
           />
-          <Kv label="Cartons" value={String(lot.boxCount)} />
+          <Kv label={t('scanUi.lookup.boxes')} value={String(lot.boxCount)} />
           <Kv
-            label="Créé"
+            label={t('scanUi.lookup.created')}
             value={fmtDate(lot.createdAt)}
           />
         </dl>
@@ -141,14 +150,14 @@ function LotSheet({
           {(lot.orders ?? []).map((o) => (
             <li key={o.id} className="flex justify-between px-2.5 py-1.5 text-[12px]">
               <span className="font-medium">{o.ref || o.id.slice(0, 8)}</span>
-              <span className="text-neutral-500">{o.status}</span>
+              <span className="text-neutral-500">{statusText(o.status, t)}</span>
             </li>
           ))}
         </ul>
       </Section>
       <Button type="button" onClick={onOpen} className="w-full">
         <ExternalLink />
-        Ouvrir le lot
+        {t('scanUi.lookup.openLot')}
       </Button>
     </div>
   )
@@ -165,6 +174,7 @@ function OrderSheet({
   onOpen: () => void
   onCopy: () => void
 }) {
+  const { t } = useI18n()
   const ref = order.externalNumber || order.id.slice(0, 10)
 
   return (
@@ -179,53 +189,53 @@ function OrderSheet({
       <div className="flex flex-wrap gap-2">
         <Button type="button" onClick={onOpen}>
           <ExternalLink />
-          Ouvrir la commande
+          {t('scanUi.lookup.openOrder')}
         </Button>
         <Button type="button" variant="secondary" onClick={onCopy}>
           <Copy />
-          Copier la réf
+          {t('scanUi.lookup.copyRef')}
         </Button>
       </div>
 
-      <Section title="Commande">
+      <Section title={t('scanUi.lookup.order')}>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
-          <Kv label="Réf" value={<span className="font-mono">{ref}</span>} />
+          <Kv label={t('scanUi.col.ref')} value={<span className="font-mono">{ref}</span>} />
           <Kv
-            label="Source"
+            label={t('scanUi.lookup.source')}
             value={order.connection?.name || order.source || '—'}
           />
-          <Kv label="Créée" value={fmtDate(order.createdAt)} />
-          <Kv label="Total" value={money(order.total, order.currency)} />
-          <Kv label="COD" value="Oui" />
-          <Kv label="Paiement" value="COD — à la livraison" />
+          <Kv label={t('scanUi.lookup.orderCreated')} value={fmtDate(order.createdAt)} />
+          <Kv label={t('scanUi.col.total')} value={money(order.total, order.currency)} />
+          <Kv label="COD" value={t('scanUi.lookup.yes')} />
+          <Kv label={t('scanUi.lookup.payment')} value={t('scanUi.lookup.codOnDelivery')} />
         </dl>
       </Section>
 
-      <Section title="Client">
+      <Section title={t('scanUi.lookup.customer')}>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-          <Kv label="Nom" value={order.customerName} />
-          <Kv label="Tél" value={order.phone} />
-          <Kv label="Gouvernorat" value={order.governorate} />
-          <Kv label="Ville" value={order.city} />
+          <Kv label={t('scanUi.lookup.name')} value={order.customerName} />
+          <Kv label={t('scanUi.lookup.phone')} value={order.phone} />
+          <Kv label={t('scanUi.col.governorate')} value={order.governorate} />
+          <Kv label={t('scanUi.lookup.city')} value={order.city} />
           <div className="col-span-2">
-            <Kv label="Adresse" value={order.address} />
+            <Kv label={t('scanUi.lookup.address')} value={order.address} />
           </div>
           <div className="col-span-2">
-            <Kv label="Remarque livraison" value={order.deliveryNote} />
+            <Kv label={t('scanUi.lookup.deliveryNote')} value={order.deliveryNote} />
           </div>
           <Kv
-            label="Ouverture du colis"
+            label={t('scanUi.lookup.packageOpen')}
             value={
-              order.packageOpen == null ? '—' : order.packageOpen ? 'Autorisée' : 'Non'
+              order.packageOpen == null ? '—' : order.packageOpen ? t('scanUi.lookup.allowed') : t('scanUi.lookup.no')
             }
           />
         </dl>
       </Section>
 
-      <Section title="Produits">
+      <Section title={t('scanUi.col.products')}>
         <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-100 dark:divide-white/10 dark:border-white/10">
           {(order.lines ?? []).length === 0 ? (
-            <li className="px-3 py-2 text-[12px] text-neutral-400">Aucun produit</li>
+            <li className="px-3 py-2 text-[12px] text-neutral-400">{t('scanUi.lookup.noProducts')}</li>
           ) : (
             order.lines.map((l, i) => (
               <li key={`${l.sku ?? l.title}-${i}`} className="flex items-center gap-3 px-3 py-2">
@@ -254,21 +264,21 @@ function OrderSheet({
         </ul>
       </Section>
 
-      <Section title="Logistique">
+      <Section title={t('scanUi.lookup.logistics')}>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
-          <Kv label="Entrepôt" value={order.warehouse?.name} />
-          <Kv label="Transporteur" value={order.carrier} />
-          <Kv label="Tracking" value={order.trackingNumber} />
+          <Kv label={t('scanUi.lookup.warehouse')} value={order.warehouse?.name} />
+          <Kv label={t('scanUi.lookup.carrier')} value={order.carrier} />
+          <Kv label={t('scanUi.lookup.tracking')} value={order.trackingNumber} />
           <Kv
-            label="Étiquette"
+            label={t('scanUi.lookup.label')}
             value={
               order.printCount
-                ? `${order.printCount}× · dern. ${fmtDate(order.labelPrintedAt)}`
-                : 'Non imprimée'
+                ? t('scanUi.lookup.printedTimes', { count: order.printCount, date: fmtDate(order.labelPrintedAt) })
+                : t('scanUi.lookup.notPrinted')
             }
           />
           <Kv
-            label="Manifeste"
+            label={t('scanUi.lookup.manifest')}
             value={
               order.manifest
                 ? `#${order.manifest.code} · ${order.manifest.status}`
@@ -276,39 +286,42 @@ function OrderSheet({
             }
           />
           <Kv
-            label="Date manifeste"
+            label={t('scanUi.lookup.manifestDate')}
             value={order.manifest ? fmtDate(order.manifest.createdAt) : '—'}
           />
-          <Kv label="Livreur" value={order.manifest?.courierLabel} />
+          <Kv label={t('scanUi.lookup.courier')} value={order.manifest?.courierLabel} />
         </dl>
         {(order.shipmentEvents?.length ?? 0) > 0 ? (
           <ul className="mt-2 max-h-36 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
-            {order.shipmentEvents!.map((e, i) => (
-              <li key={`${e.at}-${i}`} className="flex gap-2">
-                <span className="shrink-0 tabular-nums text-neutral-400">{fmtDate(e.at)}</span>
-                <span>
-                  <span className="font-medium">{e.label}</span>
-                  {e.detail ? (
-                    <span className="text-neutral-500"> — {e.detail}</span>
-                  ) : null}
-                </span>
-              </li>
-            ))}
+            {order.shipmentEvents!.map((e, i) => {
+              const text = shipmentEventText(e, t)
+              return (
+                <li key={`${e.at}-${i}`} className="flex gap-2">
+                  <span className="shrink-0 tabular-nums text-neutral-400">{fmtDate(e.at)}</span>
+                  <span>
+                    <span className="font-medium">{text.label}</span>
+                    {text.detail ? (
+                      <span className="text-neutral-500"> — {text.detail}</span>
+                    ) : null}
+                  </span>
+                </li>
+              )
+            })}
           </ul>
         ) : null}
       </Section>
 
-      <Section title="Historique">
+      <Section title={t('scanUi.lookup.history')}>
         <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
           {(order.statusHistory ?? []).length === 0 ? (
-            <li className="text-neutral-400">Aucun statut</li>
+            <li className="text-neutral-400">{t('scanUi.lookup.noStatus')}</li>
           ) : (
             order.statusHistory.map((h) => (
               <li key={h.id}>
                 <span className="tabular-nums text-neutral-400">{fmtDate(h.createdAt)}</span>
                 {' · '}
                 <span className="font-medium">
-                  {h.toStatusLabel || h.toStatus}
+                  {workflowStatusKey(h.toStatus) ? statusText(h.toStatus, t) : h.toStatusLabel || h.toStatus}
                 </span>
                 {h.actorName ? (
                   <span className="text-neutral-500"> · {h.actorName}</span>
@@ -323,14 +336,14 @@ function OrderSheet({
         {(order.confirmationAttempts?.length ?? 0) > 0 ? (
           <div className="mt-2">
             <p className="mb-1 text-[11px] font-medium text-neutral-500">
-              Tentatives de confirmation
+              {t('scanUi.lookup.confirmationAttempts')}
             </p>
             <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
               {order.confirmationAttempts!.map((a) => (
                 <li key={a.id}>
                   <span className="tabular-nums text-neutral-400">{fmtDate(a.createdAt)}</span>
                   {' · '}
-                  <span className="font-medium">{a.outcome}</span>
+                  <span className="font-medium">{OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}</span>
                   <span className="text-neutral-500"> · {a.agentName}</span>
                   {a.reason ? (
                     <span className="text-neutral-500"> — {a.reason}</span>
@@ -343,7 +356,7 @@ function OrderSheet({
         {(order.stockMovements?.length ?? 0) > 0 ? (
           <div className="mt-2">
             <p className="mb-1 text-[11px] font-medium text-neutral-500">
-              Mouvements de stock
+              {t('scanUi.lookup.stockMovements')}
             </p>
             <ul className="max-h-28 space-y-1 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
               {order.stockMovements!.map((m) => (
@@ -365,10 +378,10 @@ function OrderSheet({
         ) : null}
       </Section>
 
-      <Section title="Notes">
+      <Section title={t('scanUi.lookup.notes')}>
         <dl className="grid gap-2">
-          <Kv label="Remarque livreur" value={order.deliveryNote} />
-          <Kv label="Note interne" value={order.internalNote} />
+          <Kv label={t('scanUi.lookup.courierNote')} value={order.deliveryNote} />
+          <Kv label={t('scanUi.lookup.internalNote')} value={order.internalNote} />
         </dl>
       </Section>
     </div>
@@ -463,7 +476,7 @@ export function GlobalScanner() {
         const fail: OrderLookupResult = {
           kind: 'not_found',
           code: raw,
-          message: e instanceof Error ? e.message : 'Colis non reconnu',
+          message: e instanceof Error ? e.message : t('scanUi.lookup.notRecognized'),
         }
         setCurrentLot(null)
         setCurrent(fail)
@@ -486,7 +499,7 @@ export function GlobalScanner() {
         setTimeout(() => setFlash(null), 600)
       }
     },
-    [busy, token, value],
+    [busy, token, value, t],
   )
 
   submitRef.current = submit
@@ -562,10 +575,10 @@ export function GlobalScanner() {
         type="button"
         variant="secondary"
         onClick={() => setOpen(true)}
-        title="Identifier un colis (⌘B)"
+        title={t('scanUi.lookup.buttonTitle')}
       >
         <ScanLine />
-        Scanner
+        {t('scanUi.lookup.button')}
         <ButtonKbd>⌘B</ButtonKbd>
       </Button>
 
@@ -595,6 +608,7 @@ export function GlobalScanner() {
                 <button
                   type="button"
                   onClick={close}
+                  aria-label={t('common.close')}
                   className="rounded-md p-1 hover:bg-neutral-100 dark:hover:bg-white/10"
                 >
                   <X className="size-4" />
@@ -621,7 +635,7 @@ export function GlobalScanner() {
                       void submit()
                     }
                   }}
-                  placeholder="Scanner, coller réf / tél / tracking…"
+                  placeholder={t('scanUi.lookup.placeholder')}
                   className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
                   autoComplete="off"
                   autoCorrect="off"
@@ -631,7 +645,7 @@ export function GlobalScanner() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="secondary" size="sm" onClick={() => setCamera((v) => !v)}>
                     <Camera />
-                    {camera ? 'Fermer caméra' : 'Caméra'}
+                    {camera ? t('scanUi.lookup.closeCamera') : t('scanUi.camera')}
                   </Button>
                   <Button
                     type="button"
@@ -639,10 +653,10 @@ export function GlobalScanner() {
                     onClick={() => void submit()}
                     className="ms-auto"
                   >
-                    Identifier
+                    {t('scanUi.identify')}
                   </Button>
                   {copied ? (
-                    <span className="text-[11px] text-emerald-600">Réf copiée</span>
+                    <span className="text-[11px] text-emerald-600">{t('scanUi.lookup.refCopied')}</span>
                   ) : null}
                 </div>
 
@@ -662,7 +676,7 @@ export function GlobalScanner() {
                     className="motion-shake rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30"
                   >
                     <p className="text-[14px] font-semibold text-red-800 dark:text-red-200">
-                      Colis non reconnu
+                      {t('scanUi.lookup.notRecognized')}
                     </p>
                     <p className="mt-1 break-all font-mono text-[12px] text-red-700/80 dark:text-red-300/80">
                       {current.code}
@@ -686,9 +700,9 @@ export function GlobalScanner() {
                 {historyCompact.length > 0 ? (
                   <div className="rounded-xl border border-neutral-100 dark:border-white/10">
                     <div className="flex items-center justify-between border-b border-neutral-100 px-3 py-1.5 text-[11px] text-neutral-500 dark:border-white/10">
-                      <span>Scans de la session</span>
+                      <span>{t('scanUi.lookup.sessionScans')}</span>
                       <span className="tabular-nums">
-                        {session.length} scan{session.length > 1 ? 's' : ''}
+                        {t('scanUi.lookup.scanCount', { count: session.length })}
                       </span>
                     </div>
                     <ul className="max-h-36 overflow-auto text-[12px]">
@@ -727,7 +741,7 @@ export function GlobalScanner() {
 
                 {!current && !currentLot && session.length === 0 ? (
                   <p className="text-center text-[12px] text-neutral-400">
-                    Douchette active — scannez un colis ou un lot pour l’identifier
+                    {t('scanUi.lookup.idle')}
                   </p>
                 ) : null}
               </div>

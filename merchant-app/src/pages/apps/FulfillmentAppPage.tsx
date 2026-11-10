@@ -49,7 +49,7 @@ const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 function ShippingBreadcrumb({ name }: { name: string }) {
   const { t } = useI18n()
   return (
-    <nav aria-label="Fil d’Ariane" className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
+    <nav aria-label={t('shippingUi.app.breadcrumb')} className="mb-4 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
       <Link to="/app/settings/profil" className="hover:text-neutral-700 dark:hover:text-neutral-200">
         {t('nav.settings')}
       </Link>
@@ -65,6 +65,7 @@ function ShippingBreadcrumb({ name }: { name: string }) {
 
 function ShipperConnectPanel() {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const [account, setAccount] = useState<ShipperAccount | null>(null)
   const [loading, setLoading] = useState(true)
@@ -118,7 +119,7 @@ function ShipperConnectPanel() {
                     : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
                 )}
               >
-                {account?.connected ? 'Connecté' : 'Non connecté'}
+                {account?.connected ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
               </span>
             </div>
           </div>
@@ -142,7 +143,7 @@ function ShipperConnectPanel() {
             <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
               <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
                 <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
-                  {account?.connected ? 'Compte' : 'Connexion'}
+                  {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
                 </h2>
               </div>
               <div className="p-5">
@@ -150,13 +151,13 @@ function ShipperConnectPanel() {
                   <div className="space-y-5">
                     <dl className="grid grid-cols-2 gap-3 text-[13px]">
                       <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Organisation</dt>
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.organisation')}</dt>
                         <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
                           {account.orgName || 'Shipper'}
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">Entrepôt</dt>
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.warehouse')}</dt>
                         <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
                           {account.warehouse?.name ?? 'Shipper'}
                         </dd>
@@ -164,15 +165,15 @@ function ShipperConnectPanel() {
                     </dl>
                     <div className="space-y-3 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
                       <SettingRow
-                        title="Envoi automatique"
-                        detail="Chaque commande confirmée part chez Shipper sans action manuelle."
+                        title={t('shippingUi.app.autoSend')}
+                        detail={t('shippingUi.app.autoSendHint')}
                         checked={Boolean(account.autoSend)}
                         disabled={!canManage}
                         onChange={(checked) => saveSetting({ autoSend: checked })}
                       />
                       <SettingRow
-                        title="Priorité au stock Shipper"
-                        detail="Si Shipper a assez de stock, la commande y est routée."
+                        title={t('shippingUi.app.preferStock')}
+                        detail={t('shippingUi.app.preferStockHint')}
                         checked={Boolean(account.preferWhenStock)}
                         disabled={!canManage}
                         onChange={(checked) => saveSetting({ preferWhenStock: checked })}
@@ -189,13 +190,13 @@ function ShipperConnectPanel() {
                           setError(null)
                           setNotice(null)
                           void syncShipper(token)
-                            .then(() => setNotice('Produits et stock synchronisés.'))
+                            .then(() => setNotice(t('shippingUi.app.synced')))
                             .catch((err: Error) => setError(err.message))
                             .finally(() => setBusy(false))
                         }}
                       >
                         <RefreshCw className="size-3.5" />
-                        Synchroniser
+                        {t('shippingUi.app.sync')}
                       </Button>
                       {canManage ? (
                         <Button
@@ -214,7 +215,7 @@ function ShipperConnectPanel() {
                               .finally(() => setBusy(false))
                           }}
                         >
-                          Déconnecter
+                          {t('shippingUi.app.disconnect')}
                         </Button>
                       ) : null}
                     </div>
@@ -232,16 +233,16 @@ function ShipperConnectPanel() {
                         .then((next) => {
                           setAccount(next)
                           setApiKey('')
-                          setNotice('Shipper est connecté.')
+                          setNotice(t('shippingUi.app.shipperConnected'))
                         })
                         .catch((err: Error) => setError(err.message))
                         .finally(() => setBusy(false))
                     }}
                   >
                     <label className="block">
-                      <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">Clé API</span>
+                      <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('shippingUi.app.apiKey')}</span>
                       <span className="mt-1 block text-[12px] leading-4 text-neutral-500">
-                        Tableau de bord Shipper → Intégrations → API.
+                        {t('shippingUi.app.apiKeyHint')}
                       </span>
                       <span className="relative mt-2 block">
                         <input
@@ -249,43 +250,43 @@ function ShipperConnectPanel() {
                           onChange={(e) => setApiKey(e.target.value)}
                           type={showKey ? 'text' : 'password'}
                           autoComplete="off"
-                          placeholder="Collez la clé"
+                          placeholder={t('shippingUi.app.pasteKey')}
                           className={cn(sx.control, 'pe-10')}
                         />
                         <button
                           type="button"
                           className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-neutral-400 hover:text-neutral-700"
                           onClick={() => setShowKey((value) => !value)}
-                          aria-label={showKey ? 'Masquer la clé' : 'Afficher la clé'}
+                          aria-label={showKey ? t('shippingUi.app.hideKey') : t('shippingUi.app.showKey')}
                         >
                           {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
                         </button>
                       </span>
                     </label>
                     <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8} loading={busy}>
-                      Tester et connecter
+                      {t('shippingUi.app.testConnect')}
                     </Button>
                   </form>
                 ) : (
-                  <p className="text-[13px] text-neutral-500">Connexion réservée au propriétaire.</p>
+                  <p className="text-[13px] text-neutral-500">{t('shippingUi.app.ownerOnly')}</p>
                 )}
               </div>
             </div>
 
             <aside className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#242424]">
-              <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">Comment ça marche</h2>
+              <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">{t('shippingUi.app.howItWorks')}</h2>
               <ol className="mt-4 space-y-3 text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
                 <li className="flex gap-2.5">
                   <Step n={1} />
-                  Créez une clé dans le tableau de bord Shipper, puis collez-la ici.
+                  {t('shippingUi.app.step1')}
                 </li>
                 <li className="flex gap-2.5">
                   <Step n={2} />
-                  After Lead crée l’entrepôt Shipper, importe les produits et les délégations.
+                  {t('shippingUi.app.step2')}
                 </li>
                 <li className="flex gap-2.5">
                   <Step n={3} />
-                  Les commandes confirmées s’envoient à Shipper. Pas de bordereau, pas de scan.
+                  {t('shippingUi.app.step3')}
                 </li>
               </ol>
               <a
@@ -294,7 +295,7 @@ function ShipperConnectPanel() {
                 rel="noreferrer"
                 className="mt-5 inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
               >
-                Documentation
+                {t('shippingUi.app.documentation')}
                 <ExternalLink className="size-3.5" />
               </a>
             </aside>
@@ -385,7 +386,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
         setAccounts(rows.items.filter((row) => row.carrierKey === meta.key))
         setWarehouses(wh.map((w) => ({ id: w.id, name: w.name })))
       } catch (e) {
-        if (!cancelled) showError(e instanceof Error ? e.message : 'Erreur')
+        if (!cancelled) showError(e instanceof Error ? e.message : t('common.error'))
       } finally {
         if (!cancelled) setLoading(false)
       }
@@ -412,25 +413,25 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
 
       {meta.comingSoon ? (
         <p className="rounded-xl border border-dashed border-neutral-300 px-4 py-6 text-[13px] text-neutral-500">
-          Bientôt disponible.
+          {t('shippingUi.app.comingSoon')}
         </p>
       ) : loading ? (
-        <p className="text-[13px] text-neutral-500">Chargement…</p>
+        <p className="text-[13px] text-neutral-500">{t('common.loading')}</p>
       ) : (
         <div className="max-w-2xl space-y-3">
           <div className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950">
-            <p className="text-neutral-500">Statut</p>
+            <p className="text-neutral-500">{t('shippingUi.app.status')}</p>
             <p className="mt-1 font-medium text-neutral-900 dark:text-neutral-50">
-              {accounts.some((row) => row.active) ? 'Connecté' : 'Non connecté'}
+              {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
             </p>
             {current ? (
               <p className="mt-2 text-neutral-600 dark:text-neutral-300">
-                Compte : {current.name}
-                {current.isDefault ? ' · transporteur par défaut' : ''}
+                {t('shippingUi.app.accountLine', { name: current.name })}
+                {current.isDefault ? t('shippingUi.app.defaultCarrierSuffix') : ''}
                 {current.warehouseName ? ` · ${current.warehouseName}` : ''}
               </p>
             ) : (
-              <p className="mt-2 text-neutral-500">Aucun compte pour ce transporteur.</p>
+              <p className="mt-2 text-neutral-500">{t('shippingUi.app.noAccount')}</p>
             )}
           </div>
 
@@ -453,7 +454,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
               {canManage ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button type="button" className={cn(sx.btnSecondary, 'size-8 shrink-0 p-0')} aria-label="Actions">
+                    <button type="button" className={cn(sx.btnSecondary, 'size-8 shrink-0 p-0')} aria-label={t('shippingUi.app.actions')}>
                       <MoreHorizontal className="size-4" />
                     </button>
                   </DropdownMenuTrigger>
@@ -463,27 +464,27 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
                         onSelect={() => {
                           void patchCarrierAccount(token!, acc.id, { isDefault: true })
                             .then(() => reload())
-                            .then(() => showSuccess('Transporteur par défaut mis à jour'))
-                            .catch((e) => showError(e instanceof Error ? e.message : 'Erreur'))
+                            .then(() => showSuccess(t('shippingUi.app.defaultUpdated')))
+                            .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
                         }}
                       >
-                        Définir par défaut
+                        {t('shippingUi.app.setDefault')}
                       </DropdownMenuItem>
                     ) : null}
                     <DropdownMenuItem
                       onSelect={() => {
                         void patchCarrierAccount(token!, acc.id, { active: !acc.active })
                           .then(() => reload())
-                          .then(() => showSuccess(acc.active ? 'Compte désactivé' : 'Compte activé'))
-                          .catch((e) => showError(e instanceof Error ? e.message : 'Erreur'))
+                          .then(() => showSuccess(acc.active ? t('shippingUi.app.accountDisabled') : t('shippingUi.app.accountEnabled')))
+                          .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
                       }}
                     >
-                      {acc.active ? 'Désactiver' : 'Activer'}
+                      {acc.active ? t('shippingUi.app.disable') : t('shippingUi.app.enable')}
                     </DropdownMenuItem>
                     {warehouses.length > 0 ? (
                       <>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => setLinkWhId(acc.id)}>Lier à un entrepôt…</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setLinkWhId(acc.id)}>{t('shippingUi.app.linkWarehouseEllipsis')}</DropdownMenuItem>
                       </>
                     ) : null}
                   </DropdownMenuContent>
@@ -499,11 +500,11 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
               onClick={() => {
                 void createCarrierAccount(token!, { carrierKey: meta.key, name: meta.displayName, isDefault: false })
                   .then(() => reload())
-                  .then(() => showSuccess('Compte ajouté'))
-                  .catch((e) => showError(e instanceof Error ? e.message : 'Erreur'))
+                  .then(() => showSuccess(t('shippingUi.app.accountAdded')))
+                  .catch((e) => showError(e instanceof Error ? e.message : t('common.error')))
               }}
             >
-              Connecter
+              {t('shippingUi.app.connect')}
             </button>
           ) : null}
         </div>
@@ -513,9 +514,9 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
 
       <Dialog open={Boolean(linkWhId)} onOpenChange={(open) => !open && setLinkWhId(null)}>
         <SettingsModalContent size="sm">
-          <SettingsModalHeader title="Lier à un entrepôt" description="Optionnel — compte dédié à un entrepôt." />
+          <SettingsModalHeader title={t('shippingUi.app.linkWarehouse')} description={t('shippingUi.app.linkWarehouseHint')} />
           <SettingsModalBody>
-            <SettingsField label="Entrepôt">
+            <SettingsField label={t('shippingUi.app.warehouse')}>
               <select
                 className={sx.control}
                 defaultValue=""
@@ -526,12 +527,12 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
                     .then(() => reload())
                     .then(() => {
                       setLinkWhId(null)
-                      showSuccess(wh ? 'Entrepôt lié' : 'Lien entrepôt retiré')
+                      showSuccess(wh ? t('shippingUi.app.warehouseLinked') : t('shippingUi.app.warehouseUnlinked'))
                     })
-                    .catch((err) => showError(err instanceof Error ? err.message : 'Erreur'))
+                    .catch((err) => showError(err instanceof Error ? err.message : t('common.error')))
                 }}
               >
-                <option value="">Aucun (tous entrepôts)</option>
+                <option value="">{t('shippingUi.app.allWarehouses')}</option>
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -542,7 +543,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
           </SettingsModalBody>
           <SettingsModalFooter>
             <button type="button" className={sx.btnSecondary} onClick={() => setLinkWhId(null)}>
-              Fermer
+              {t('common.close')}
             </button>
           </SettingsModalFooter>
         </SettingsModalContent>

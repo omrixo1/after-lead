@@ -1,5 +1,7 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
+import { NO_SHIPMENT_LABEL_FRAGMENT, NO_SHIPMENT_LABEL_MESSAGE } from '@/lib/shipping-error-patterns'
 import {
   buildLabelsPrintHtml,
   openPrintPreview,
@@ -9,13 +11,11 @@ import {
   showPrintToast,
 } from '@/print/run-print'
 
-/** Aligné backend `NO_SHIPMENT_LABEL_MESSAGE`. */
-export const NO_SHIPMENT_LABEL_MESSAGE =
-  "Cette commande n'a pas de bordereau — renvoyez-la en préparation depuis Confirmées"
+const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 
 /** Erreur backend « pas de bordereau » (message FR côté API). */
 export function isNoShipmentLabelError(raw: string): boolean {
-  return raw.includes("n'a pas de bordereau") || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)
+  return raw.includes(NO_SHIPMENT_LABEL_FRAGMENT) || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)
 }
 import type { PrintLabelsPayload, PrintPickingPayload } from '@/print/types'
 
@@ -327,7 +327,7 @@ export async function createLabelsPrintJob(
     }
     const msg = Array.isArray(data.message)
       ? data.message.join(' ')
-      : data.message || 'Erreur impression'
+      : data.message || tr('shippingUi.print.error')
     if (!res.ok) throw new Error(msg)
     if (data.kind === 'labels' && data.data) {
       return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length }
@@ -454,7 +454,7 @@ export async function printLabelsFromClick(
     const html = buildLabelsPrintHtml(result.data)
     if (opts?.openPreview) {
       openPrintPreview(html)
-      showPrintToast('Aperçu ouvert — utilisez Imprimer')
+      showPrintToast(tr('shippingUi.print.previewOpened'))
       return { kind: 'labels', count: result.count, printed: false }
     }
     if (mode === 'PDF') {
@@ -466,8 +466,8 @@ export async function printLabelsFromClick(
         orderIds: result.data.labels.map((l) => l.orderId),
       })
       downloadPdfBlob(blob, 'bordereaux.pdf')
-      showPrintToast(`PDF téléchargé — ${result.count} bordereaux`)
-      return { kind: 'pdf', count: result.count, printed: true, message: 'PDF téléchargé' }
+      showPrintToast(tr('shippingUi.print.pdfDownloadedCount', { count: result.count }))
+      return { kind: 'pdf', count: result.count, printed: true, message: tr('shippingUi.print.pdfDownloaded') }
     }
     const job = await printLabelsPayload(result.data, {
       onAfterPrint: (ids) => {
@@ -484,7 +484,7 @@ export async function printLabelsFromClick(
   if (result.kind === 'carrier_html') {
     const job = await printHtmlDocument(result.html, {
       expectedPages: result.count,
-      toastMessage: `Impression lancée — ${result.count} bordereaux`,
+      toastMessage: tr('shippingUi.print.labels', { count: result.count }),
       onAfterPrint: () => {
         void markLabelsPrinted(token, orderIds).catch(() => undefined)
       },
@@ -494,7 +494,7 @@ export async function printLabelsFromClick(
   if (result.kind === 'carrier_pdf') {
     return {
       kind: 'carrier_pdf',
-      message: result.message || 'Bordereaux imprimés par le livreur',
+      message: result.message || tr('shippingUi.print.printedByCarrier'),
     }
   }
   // PDF carrier fourni : téléchargement (pas window.open)
@@ -504,7 +504,7 @@ export async function printLabelsFromClick(
     kind: 'pdf',
     count: orderIds.length,
     printed: true,
-    message: 'PDF carrier téléchargé — utilisez le viewer pour imprimer',
+    message: tr('shippingUi.print.carrierPdf'),
   }
 }
 
@@ -637,6 +637,8 @@ export type ScanVerifyResult = {
   lotRef?: string
   orderCount?: number
   orderIds?: string[]
+  removeRefs?: string[]
+  removeTotal?: number
   externalNumber?: string | null
   customerName?: string | null
   phone?: string | null

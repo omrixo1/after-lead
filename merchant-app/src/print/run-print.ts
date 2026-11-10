@@ -1,3 +1,4 @@
+import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 import {
   buildLabelsPrintHtml,
   buildManifestPrintHtml,
@@ -8,6 +9,8 @@ import type {
   PrintManifestPayload,
   PrintPickingPayload,
 } from './types'
+
+const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 
 const IFRAME_ID = 'erp-print-iframe'
 const TOAST_ID = 'erp-print-toast'
@@ -119,7 +122,7 @@ export function getOrCreatePrintIframe(): HTMLIFrameElement {
     iframe = document.createElement('iframe')
     iframe.id = IFRAME_ID
     iframe.setAttribute('aria-hidden', 'true')
-    iframe.setAttribute('title', 'Impression')
+    iframe.setAttribute('title', tr('shippingUi.print.frameTitle'))
     iframe.style.cssText =
       'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;'
     document.body.appendChild(iframe)
@@ -303,22 +306,22 @@ export async function printHtmlDocument(
   // n’est pas fourni et count=0, on autorise s’il y a un body non vide.
   const hasBody = /<body[\s\S]*?<\/body>/i.test(html) && !/<body[^>]*>\s*<\/body>/i.test(html)
   if (pageCount === 0 && opts.expectedPages === 0) {
-    const err = 'Aucun document à imprimer'
+    const err = tr('shippingUi.print.nothing')
     showToast(err)
     return { printed: false, count: 0, error: err }
   }
   if (opts.expectedPages != null && opts.expectedPages <= 0) {
-    const err = 'Aucun document à imprimer'
+    const err = tr('shippingUi.print.nothing')
     showToast(err)
     return { printed: false, count: 0, error: err }
   }
   if (pageCount === 0 && opts.expectedPages != null) {
-    const err = 'Document d’impression vide'
+    const err = tr('shippingUi.print.empty')
     showToast(err)
     return { printed: false, count: 0, error: err }
   }
   if (!html.trim() || (!hasBody && pageCount === 0)) {
-    const err = 'Document d’impression vide'
+    const err = tr('shippingUi.print.empty')
     showToast(err)
     return { printed: false, count: 0, error: err }
   }
@@ -334,12 +337,12 @@ export async function printHtmlDocument(
       const preview = openPrintPreview(html)
       if (preview) {
         if (!opts.silent && opts.toastMessage !== null) {
-          showToast(opts.toastMessage || 'Aperçu ouvert — utilisez Imprimer')
+          showToast(opts.toastMessage || tr('shippingUi.print.previewOpened'))
         }
         return { printed: false, count: pageCount || 1, openedPreview: true }
       }
     }
-    showToast('Impression bloquée — Ouvrir l’aperçu')
+    showToast(tr('shippingUi.print.blocked'))
     cleanupPrintIframe()
     return { printed: false, count: pageCount || 1, error: 'print_unavailable' }
   }
@@ -366,8 +369,8 @@ export async function printHtmlDocument(
       const msg =
         opts.toastMessage ||
         (pageCount > 0
-          ? `Impression lancée — ${pageCount} page${pageCount > 1 ? 's' : ''}`
-          : 'Impression lancée')
+          ? tr('shippingUi.print.startedPages', { count: pageCount })
+          : tr('shippingUi.print.started'))
       showToast(msg)
     }
     return { printed: true, count: pageCount || 1 }
@@ -375,11 +378,11 @@ export async function printHtmlDocument(
     if (opts.allowPreviewFallback !== false) {
       const preview = openPrintPreview(html)
       if (preview) {
-        showToast('Aperçu ouvert — utilisez Imprimer')
+        showToast(tr('shippingUi.print.previewOpened'))
         return { printed: false, count: pageCount || 1, openedPreview: true }
       }
     }
-    showToast('Impression bloquée — Ouvrir l’aperçu')
+    showToast(tr('shippingUi.print.blocked'))
     cleanupPrintIframe()
     return { printed: false, count: pageCount || 1, error: 'print_failed', ...(afterFired ? {} : {}) }
   }
@@ -395,7 +398,7 @@ function chunkArray<T>(items: T[], size: number): T[][] {
 async function confirmNextBatch(current: number, total: number): Promise<boolean> {
   if (total <= 1) return true
   return new Promise((resolve) => {
-    showProgress(`Impression ${current}/${total}`)
+    showProgress(tr('shippingUi.print.batch', { current, total }))
     const bar = document.getElementById(PROGRESS_ID)
     if (!bar) {
       resolve(true)
@@ -408,18 +411,18 @@ async function confirmNextBatch(current: number, total: number): Promise<boolean
     }
     card.innerHTML = ''
     const title = document.createElement('div')
-    title.textContent = `Impression ${current}/${total}`
+    title.textContent = tr('shippingUi.print.batch', { current, total })
     title.style.marginBottom = '0.75rem'
     const row = document.createElement('div')
     row.style.cssText = 'display:flex;gap:0.5rem;justify-content:center'
     const next = document.createElement('button')
     next.type = 'button'
-    next.textContent = current === 1 ? 'Imprimer' : 'Suivant'
+    next.textContent = current === 1 ? tr('shippingUi.print.print') : tr('shippingUi.print.next')
     next.style.cssText =
       'background:#111;color:#fff;border:0;border-radius:0.5rem;padding:0.45rem 0.9rem;font:600 13px system-ui;cursor:pointer'
     const cancel = document.createElement('button')
     cancel.type = 'button'
-    cancel.textContent = 'Annuler'
+    cancel.textContent = tr('shippingUi.print.cancel')
     cancel.style.cssText =
       'background:#f5f5f5;color:#111;border:1px solid #ddd;border-radius:0.5rem;padding:0.45rem 0.9rem;font:600 13px system-ui;cursor:pointer'
     next.onclick = () => {
@@ -448,7 +451,7 @@ export async function printLabelsPayload(
   },
 ): Promise<PrintJobResult> {
   if (!data.labels.length) {
-    showToast('Aucun bordereau à imprimer')
+    showToast(tr('shippingUi.print.noLabels'))
     return { printed: false, count: 0, error: 'empty' }
   }
 
@@ -471,8 +474,8 @@ export async function printLabelsPayload(
       pageSelector: '.label',
       toastMessage:
         batches.length > 1
-          ? `Impression lancée — ${batch.length} bordereaux (${i + 1}/${batches.length})`
-          : `Impression lancée — ${batch.length} bordereau${batch.length > 1 ? 'x' : ''}`,
+          ? tr('shippingUi.print.labelsBatch', { count: batch.length, current: i + 1, total: batches.length })
+          : tr('shippingUi.print.labels', { count: batch.length }),
       silent: opts?.silent,
       onAfterPrint: () => {
         const ids = batch.map((l) => l.orderId)
@@ -506,7 +509,7 @@ export async function printPickingPayload(data: PrintPickingPayload): Promise<Pr
   return printHtmlDocument(html, {
     expectedPages: 1,
     pageSelector: '.doc',
-    toastMessage: 'Impression lancée — liste de préparation',
+    toastMessage: tr('shippingUi.print.picking'),
   })
 }
 
@@ -516,7 +519,7 @@ export async function printManifestPayload(data: PrintManifestPayload): Promise<
   return printHtmlDocument(html, {
     expectedPages: 1,
     pageSelector: 'body',
-    toastMessage: `Impression lancée — manifeste ${data.code}`,
+    toastMessage: tr('shippingUi.print.manifest', { code: data.code }),
   })
 }
 
@@ -533,7 +536,7 @@ export type MixedPrintStep = {
  */
 export async function printMixedJobs(steps: MixedPrintStep[]): Promise<PrintJobResult> {
   if (!steps.length) {
-    showToast('Aucun document à imprimer')
+    showToast(tr('shippingUi.print.nothing'))
     return { printed: false, count: 0, error: 'empty' }
   }
   let printedAny = false
@@ -542,7 +545,7 @@ export async function printMixedJobs(steps: MixedPrintStep[]): Promise<PrintJobR
     const step = steps[i]!
     const ok = await confirmNextBatch(i + 1, steps.length)
     if (!ok) break
-    showProgress(step.title || `Impression ${i + 1}/${steps.length}`)
+    showProgress(step.title || tr('shippingUi.print.batch', { current: i + 1, total: steps.length }))
     const result = await printHtmlDocument(step.html, {
       expectedPages: step.expectedPages,
       pageSelector: step.pageSelector,

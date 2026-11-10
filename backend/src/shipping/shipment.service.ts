@@ -96,6 +96,9 @@ export type ScanVerifyResult = {
   lotRef?: string
   orderCount?: number
   orderIds?: string[]
+  /** Lot scan: refs to pull out of the box (first 5) and their total. */
+  removeRefs?: string[]
+  removeTotal?: number
   externalNumber?: string | null
   customerName?: string | null
   phone?: string | null
@@ -724,6 +727,8 @@ export class ShipmentService {
           lotRef: hit.ref,
           orderCount: orders.length,
           orderIds: orders.map((o) => o.id),
+          removeRefs: flagged.slice(0, 5).map((o) => o.externalNumber || o.id.slice(0, 8)),
+          removeTotal: flagged.length,
         }
       }
 
