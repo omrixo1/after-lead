@@ -45,9 +45,22 @@ export function notifyLocalePrefsChanged(prefs: UserPreferences) {
   window.dispatchEvent(new CustomEvent(LOCALE_PREFS_CHANGED, { detail: prefs }))
 }
 
+/**
+ * Langue connue sans réseau : préférences de la session, sinon la dernière langue
+ * persistée (cache apparence, localStorage) — évite le français au rechargement
+ * le temps que /users/me/preferences réponde.
+ */
 export function readCachedLocale(): AppLocale {
   const cached = sessionCacheGet<UserPreferences>(PREFS_CACHE_NS, PREFS_CACHE_KEY)
-  return normalizeAppLocale(cached?.locale)
+  if (cached?.locale) return normalizeAppLocale(cached.locale)
+  return normalizeAppLocale(readAppearanceCache().user.locale)
+}
+
+function rememberLocale(locale: string | null | undefined) {
+  const cache = readAppearanceCache()
+  const next = normalizeAppLocale(locale)
+  if (cache.user.locale === next) return
+  persistAppearanceCache({ workspace: cache.workspace, user: { ...cache.user, locale: next } })
 }
 
 export async function persistUserLocale(token: string, locale: AppLocale): Promise<UserPreferences> {
@@ -56,11 +69,7 @@ export async function persistUserLocale(token: string, locale: AppLocale): Promi
   applyLocaleAndTimezoneFromPrefs(next)
   notifyLocalePrefsChanged(next)
   // Garde appearance.locale aligné (même source que prefs.locale).
-  const cache = readAppearanceCache()
-  persistAppearanceCache({
-    workspace: cache.workspace,
-    user: { ...cache.user, locale: normalizeAppLocale(next.locale) },
-  })
+  rememberLocale(next.locale)
   return next
 }
 
@@ -81,6 +90,7 @@ export async function ensureLocalePrefsLoaded(token: string): Promise<AppLocale>
     try {
       const prefs = await getPreferences(token)
       sessionCacheSet(PREFS_CACHE_NS, PREFS_CACHE_KEY, prefs)
+      rememberLocale(prefs.locale)
       applyLocaleAndTimezoneFromPrefs(prefs)
       notifyLocalePrefsChanged(prefs)
       return normalizeAppLocale(prefs.locale)
