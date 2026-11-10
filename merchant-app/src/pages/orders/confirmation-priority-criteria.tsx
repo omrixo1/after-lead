@@ -137,7 +137,7 @@ function SortableRow({
       ref={setNodeRef}
       style={style}
       className={cn(
-        'rounded-xl border border-neutral-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-[#1a1a1a]',
+        'rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5',
         isDragging && ['z-10', 'shadow-md'],
         !item.enabled && 'opacity-55',
       )}

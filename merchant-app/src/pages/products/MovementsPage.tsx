@@ -164,7 +164,7 @@ export function MovementsPage() {
   return (
     <section
       className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f7f7f7] px-4 py-3 antialiased dark:bg-[#1a1a1a]',
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-1 px-4 py-3 antialiased',
         dt.primary,
       )}
       style={dtFont}
@@ -276,7 +276,7 @@ export function MovementsPage() {
 
       {error ? <p className="mb-2 text-[13px] text-red-600">{error}</p> : null}
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         {loading ? (
           <div className="p-3">
             <SkeletonTable

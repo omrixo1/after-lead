@@ -271,7 +271,7 @@ export function ShelfIllustration({
               )}
             >
               {Icon ? (
-                <span className="mx-auto mb-0.5 flex size-5 items-center justify-center rounded-full bg-white shadow-sm dark:bg-neutral-900">
+                <span className="mx-auto mb-0.5 flex size-5 items-center justify-center rounded-full bg-surface-2 shadow-sm">
                   <Icon className={cn('size-3.5', look.iconClass)} />
                 </span>
               ) : null}

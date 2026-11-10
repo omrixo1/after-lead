@@ -10,7 +10,7 @@ import { NamingRuleInline } from '@/pages/wms/structure/NamingRuleEditor'
 import { SettingsPageSkeleton, SettingsReadonlyBanner, SettingsSection, sx } from '@/pages/settings/settings-ui'
 
 const linkButtonClass =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800'
+  'inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
 
 /** Inventory & WMS → Location codes: naming rule, tokens and live example (WMS only). */
 export function SettingsLocationCodesPage() {

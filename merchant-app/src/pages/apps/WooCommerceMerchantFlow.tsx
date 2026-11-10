@@ -168,4 +168,4 @@ export function WooCommerceMerchantFlow({
 const WOO_STEPS: MessageKey[] = ['apps.flow.woo.step.site', 'apps.flow.woo.step.keys', 'apps.flow.woo.step.connect']
 
 const inputClass =
-  'h-9 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] outline-none dark:border-neutral-700 dark:bg-neutral-900'
+  'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] outline-none dark:border-neutral-700'

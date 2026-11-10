@@ -238,7 +238,7 @@ export function WmsStructureLocationsPage() {
     <div className="flex flex-col gap-4 p-4 md:p-5">
       {header}
 
-      <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-neutral-900">
+      <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <ListToolbar
           search={search}
           onSearchChange={(v) => {
@@ -318,7 +318,7 @@ export function WmsStructureLocationsPage() {
                 {h.bins.slice(0, 8).map((b) => (
                   <span
                     key={b.code}
-                    className="rounded-md bg-white px-1.5 py-0.5 font-mono text-[11px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)] dark:bg-neutral-900"
+                    className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] shadow-[0_0_0_1px_rgba(0,0,0,0.06)]"
                   >
                     {b.code} · {b.qty}
                   </span>

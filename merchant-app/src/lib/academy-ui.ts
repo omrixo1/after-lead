@@ -19,7 +19,7 @@ export const erpMainScrollStickyTopClass = 'top-0'
 /** Offset sticky depuis le viewport (uniquement si le scroll est sur `body`, pas sur `main`) */
 export const erpTopbarStickyOffsetClass = 'top-[52px]'
 
-export const academyCanvas = 'bg-[var(--brand-canvas)] dark:bg-[var(--brand-black)]'
+export const academyCanvas = 'bg-surface-1'
 
 export const academyCard =
   'rounded-lg border border-[#E2E8F0] bg-white text-[var(--brand-black)] shadow-[0_1px_3px_rgba(252,90,49,0.08)] ring-0 dark:border-border dark:bg-[var(--brand-black)] dark:text-[var(--brand-white)] dark:shadow-none'

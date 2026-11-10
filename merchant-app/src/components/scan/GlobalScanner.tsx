@@ -593,7 +593,7 @@ export function GlobalScanner() {
               inputRef.current?.focus()
             }}
             className={cn(
-              'z-[80] max-h-[92vh] max-w-xl border-neutral-200 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950',
+              'z-[80] max-h-[92vh] max-w-xl border-surface-border bg-surface-2 shadow-2xl',
               flash === 'ok' && 'ring-4 ring-emerald-400',
               flash === 'err' && 'ring-4 ring-red-500',
             )}

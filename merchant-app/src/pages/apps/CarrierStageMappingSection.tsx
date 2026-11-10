@@ -39,7 +39,7 @@ function statusLabelKey(status: OrderStatusApi): MessageKey {
 }
 
 const SELECT_CLASS =
-  'h-9 w-auto min-w-[220px] rounded-lg border border-neutral-300 bg-white px-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:focus:ring-white/15'
+  'h-9 w-auto min-w-[220px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-[13px] text-neutral-800 outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 disabled:opacity-50 dark:border-neutral-600 dark:text-neutral-100 dark:focus:ring-white/15'
 
 export type CarrierMappingAccount = { id: string; label: string }
 
@@ -121,7 +121,7 @@ export function CarrierStageMappingSection({ token, accounts, canManage }: Props
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
+      <section className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
         <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
           <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
             {t('settings.carrierStages.defaultTitle')}
@@ -289,7 +289,7 @@ function AccountSection({
   const newStageOptions = visibleStagesForStatus(stages, newStatus)
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
+    <section className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
       <Button
         type="button"
         variant="ghost"

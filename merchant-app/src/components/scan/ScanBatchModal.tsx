@@ -932,7 +932,7 @@ export function ScanBatchModal({
           contentRef.current?.focus()
         }}
         onInteractOutside={(e) => e.preventDefault()}
-        className="z-[90] h-dvh max-h-dvh w-screen max-w-none rounded-none border-0 bg-white shadow-2xl dark:bg-neutral-950 sm:h-[90vh] sm:max-h-[90vh] sm:w-[90vw] sm:max-w-[90vw] sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10"
+        className="z-[90] h-dvh max-h-dvh w-screen max-w-none rounded-none border-0 bg-surface-2 shadow-2xl sm:h-[90vh] sm:max-h-[90vh] sm:w-[90vw] sm:max-w-[90vw] sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10"
       >
         <ScanModalErrorBoundary rows={rows} onRetry={() => setCamera(false)}>
         {/* Header */}
@@ -1061,7 +1061,7 @@ export function ScanBatchModal({
         </div>
 
         {mode === 'pack' && activePack && activePackOrder ? (
-          <div className="shrink-0 border-b border-neutral-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141414]">
+          <div className="shrink-0 border-b border-neutral-200 bg-surface-2 px-4 py-3 dark:border-white/10">
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-[13px] font-semibold">
                 {t('scanUi.packChecklist', {
@@ -1334,7 +1334,7 @@ export function ScanBatchModal({
         <DialogContent
           aria-describedby={undefined}
           overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+          className="z-[95] max-w-sm bg-surface-2 p-5"
         >
             <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('scanUi.leaveTitle')}</DialogTitle>
             <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
@@ -1364,7 +1364,7 @@ export function ScanBatchModal({
         <DialogContent
           aria-describedby={undefined}
           overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+          className="z-[95] max-w-sm bg-surface-2 p-5"
         >
           {capacityFullShown ? (
             <>
@@ -1443,7 +1443,7 @@ export function ScanBatchModal({
         <DialogContent
           aria-describedby={undefined}
           overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+          className="z-[95] max-w-sm bg-surface-2 p-5"
         >
             <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.newLotTitle')}</DialogTitle>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
@@ -1506,7 +1506,7 @@ export function ScanBatchModal({
         <DialogContent
           aria-describedby={undefined}
           overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+          className="z-[95] max-w-sm bg-surface-2 p-5"
         >
           {closeLotShown ? (
             <>

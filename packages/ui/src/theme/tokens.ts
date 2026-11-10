@@ -17,13 +17,17 @@ export const typo = {
 } as const
 
 export const surface = {
-  /** Fond de page légèrement plus sombre que la carte. */
-  page: 'bg-neutral-100 dark:bg-neutral-950',
-  /** Carte / panneau principal. */
-  card: 'rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none',
-  cardFlat: 'rounded-xl border border-neutral-200 bg-white dark:border-white/[0.08] dark:bg-neutral-900',
+  /** surface-0: app frame + sidebar. */
+  frame: 'bg-surface-0',
+  /** surface-1: page background, one step lighter than the sidebar. */
+  page: 'bg-surface-1',
+  /** surface-2: card / table / panel (elevated). */
+  card: 'rounded-xl border border-surface-border bg-surface-2 shadow-card',
+  cardFlat: 'rounded-xl border border-surface-border bg-surface-2',
+  /** surface-3: menus, popovers, toasts. */
+  overlay: 'rounded-[10px] border border-surface-border bg-surface-3 shadow-pop',
   inset: 'bg-neutral-50 dark:bg-white/[0.04]',
-  divider: 'border-neutral-200 dark:border-white/[0.08]',
+  divider: 'border-surface-border',
 } as const
 
 export const space = {

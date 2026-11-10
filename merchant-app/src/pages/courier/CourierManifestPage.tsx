@@ -37,8 +37,8 @@ export function CourierManifestPage() {
   }
 
   return (
-    <div className="mx-auto min-h-dvh max-w-lg bg-neutral-50 pb-10 dark:bg-neutral-950">
-      <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-neutral-900">
+    <div className="mx-auto min-h-dvh max-w-lg bg-surface-1 pb-10">
+      <header className="sticky top-0 z-10 border-b border-neutral-200 bg-surface-2 px-4 py-3 dark:border-white/10">
         <p className="text-[11px] uppercase tracking-wide text-neutral-500">{t('courierUi.route')}</p>
         <h1 className="text-[18px] font-semibold">{data.code}</h1>
         <p className="text-[13px] text-neutral-500">

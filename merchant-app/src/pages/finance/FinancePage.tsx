@@ -150,7 +150,7 @@ export function FinancePage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {isOwner && path === 'salaires' ? (
-              <label className="flex items-center gap-2.5 rounded-xl border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900">
+              <label className="flex items-center gap-2.5 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2 text-[13px]">
                 <Switch
                   checked={adminsPayroll}
                   onCheckedChange={async (next) => {
@@ -542,7 +542,7 @@ function ExpensesPanel({
     <div className="flex flex-col gap-4">
       <div className="grid gap-3 sm:grid-cols-2">
         <FinanceMoneyKpi label={t('finance.kpi.expenses')} millimes={total} />
-        <div className="flex h-full flex-col rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="flex h-full flex-col rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
           <p className="text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
             {t('finance.col.category')}
           </p>

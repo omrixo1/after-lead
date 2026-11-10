@@ -151,7 +151,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
 
   if (external) {
     return (
-      <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-5">
         <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
           {warehouse.name}
         </h3>
@@ -213,7 +213,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
         <SkeletonTable rows={8} />
       ) : (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[220px_1fr]">
-          <aside className="rounded-xl border border-neutral-200 bg-white p-3 text-sm dark:border-neutral-700 dark:bg-neutral-900">
+          <aside className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-3 text-sm">
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
               {t('wms.locations.tree')}
             </p>

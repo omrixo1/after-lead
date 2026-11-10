@@ -1,6 +1,5 @@
 import { Skeleton, SkeletonForm, SkeletonTable } from '@afterlead/ui'
 
-import { cn } from '@/lib/utils'
 
 /**
  * Skeleton des pages Réglages, bâti sur les primitives @afterlead/ui :
@@ -29,10 +28,7 @@ export function SettingsPageSkeleton({
         {Array.from({ length: sections }).map((_, s) => (
           <section
             key={s}
-            className={cn(
-              'rounded-xl border border-neutral-200 bg-white p-5 sm:p-6',
-              'dark:border-neutral-700 dark:bg-neutral-900',
-            )}
+            className="rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6"
           >
             <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
               <div className="w-full shrink-0 space-y-2 lg:w-[280px]">

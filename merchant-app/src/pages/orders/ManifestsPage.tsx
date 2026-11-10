@@ -150,7 +150,7 @@ export function ManifestsPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 bg-neutral-100 p-4 dark:bg-neutral-950">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 bg-surface-1 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-[22px] font-semibold text-neutral-900 dark:text-neutral-50">
           {t('orders.manifests')}
@@ -204,7 +204,7 @@ export function ManifestsPage() {
       ) : items.length === 0 ? (
         <p className="text-[13px] text-neutral-500">{t('shippingUi.manifests.empty')}</p>
       ) : (
-        <div className="overflow-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
+        <div className="overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
           <table className="w-full min-w-[720px] text-left text-[13px]">
             <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-white/[0.03]">
               <tr>
@@ -297,7 +297,7 @@ export function ManifestsPage() {
       <Dialog open={preview != null} onOpenChange={(open) => !open && closePreview()}>
         <DialogContent
           overlayClassName="z-[90]"
-          className="z-[90] h-full max-h-none w-full max-w-none rounded-none bg-white shadow-2xl sm:h-[92vh] sm:max-w-5xl sm:rounded-2xl dark:bg-neutral-950"
+          className="z-[90] h-full max-h-none w-full max-w-none rounded-none bg-surface-2 shadow-2xl sm:h-[92vh] sm:max-w-5xl sm:rounded-2xl"
         >
           {previewShown ? (
             <>
@@ -339,7 +339,7 @@ export function ManifestsPage() {
                 <X className="size-4" />
               </button>
             </div>
-            <div className="min-h-0 flex-1 bg-neutral-100 dark:bg-neutral-900">
+            <div className="min-h-0 flex-1 bg-surface-1">
               <iframe
                 title={t('shippingUi.manifests.previewTitle', { code: previewShown.code })}
                 srcDoc={previewShown.html}

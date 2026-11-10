@@ -287,8 +287,7 @@ export function SettingsLayout() {
       <div className="flex h-full min-h-0 flex-col md:flex-row">
         <aside
           className={cn(
-            'w-full shrink-0 border-b border-neutral-200 bg-white p-3',
-            'dark:border-neutral-700 dark:bg-neutral-900',
+            'w-full shrink-0 border-b border-surface-border bg-surface-2 p-3',
             'md:sticky md:top-0 md:h-full md:w-[220px] md:overflow-y-auto md:border-b-0 md:border-r md:p-4 md:py-5 md:ps-4 md:pe-2',
           )}
         >

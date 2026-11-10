@@ -105,7 +105,7 @@ export function PosCheckoutPage() {
         ← {t('pos.backToSell')}
       </button>
 
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <p className="text-[13px] text-neutral-500">{t('pos.checkout.due')}</p>
         <p className="mt-1 text-[32px] font-semibold tabular-nums tracking-tight">
           {formatPosMoney(total)}

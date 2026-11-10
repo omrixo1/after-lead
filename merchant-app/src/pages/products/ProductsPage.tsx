@@ -412,7 +412,7 @@ export function ProductsPage() {
   return (
     <section
       className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f7f7f7] px-4 py-3 antialiased dark:bg-[#1a1a1a]',
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-1 px-4 py-3 antialiased',
         dt.primary,
       )}
       style={dtFont}
@@ -1348,7 +1348,7 @@ export function ProductsPage() {
               <p className="text-[12px] font-medium text-neutral-500">{t('productsUi.sync.shop')}</p>
               {connections.length <= 1 && selectedSyncConn ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.03]">
-                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-neutral-700 shadow-sm ring-1 ring-neutral-200/80 dark:bg-[#242424] dark:text-neutral-200 dark:ring-white/10">
+                  <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-neutral-700 shadow-sm ring-1 ring-neutral-200/80 dark:text-neutral-200 dark:ring-white/10">
                     <Store className="size-4" />
                   </span>
                   <div className="min-w-0">

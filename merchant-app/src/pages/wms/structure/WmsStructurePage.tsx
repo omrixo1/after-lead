@@ -396,7 +396,7 @@ export function WmsStructurePage() {
             {strip.map((s) => (
               <div
                 key={s.label}
-                className="rounded-2xl border border-neutral-200 bg-white px-5 py-4 dark:border-white/[0.08] dark:bg-neutral-900"
+                className="rounded-2xl border border-surface-border bg-surface-2 shadow-card px-5 py-4"
               >
                 <p className="text-[13px] text-neutral-500">{s.label}</p>
                 <TweenNumber value={s.value} className={cn('mt-0.5 block text-[30px] font-semibold leading-9 tabular-nums', s.tone)} />

@@ -190,7 +190,7 @@ export function IntigoSettingsPanel() {
 
   if (!loaded) {
     return (
-      <div className="h-[220px] overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="h-[220px] overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <SkeletonForm fields={3} />
       </div>
     )
@@ -198,7 +198,7 @@ export function IntigoSettingsPanel() {
 
   if (!account) {
     return (
-      <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+      <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <div className="grid max-w-md gap-3">
           <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
             {t('settings.integrations.intigo.keyLabel')}
@@ -229,7 +229,7 @@ export function IntigoSettingsPanel() {
 
   return (
     <div className="grid gap-4">
-      <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+      <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <div className="flex flex-wrap items-center gap-3">
           <IntegrationStatusPill status={account.active ? 'connected' : 'disconnected'} />
           <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{account.name}</span>

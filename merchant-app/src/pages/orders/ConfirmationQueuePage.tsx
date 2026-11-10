@@ -792,7 +792,7 @@ function DecisionPanel(props: {
                 type="datetime-local"
                 value={props.customCallback}
                 onChange={(e) => props.onCustomCallbackChange(e.target.value)}
-                className="h-10 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-[#1a1a1a]"
+                className="h-10 rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-white/10"
               />
               <button
                 type="button"
@@ -1767,7 +1767,7 @@ export function ConfirmationQueuePage() {
   const paused = state.state === 'PAUSED'
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 bg-neutral-100 p-4 md:p-5 dark:bg-neutral-950" style={dtFont}>
+    <div className="flex h-full min-h-0 flex-col gap-3 bg-surface-1 p-4 md:p-5" style={dtFont}>
       <header
         className={cn(
           'flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-2.5',
@@ -2105,7 +2105,7 @@ export function ConfirmationQueuePage() {
                     <select
                       value={addressForm.gov}
                       onChange={(e) => setAddressForm((f) => ({ ...f, gov: e.target.value }))}
-                      className="h-10 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
+                      className="h-10 rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-white/10"
                       aria-label={t('confirmationQueue.address.gov')}
                     >
                       <option value="">{t('confirmationQueue.address.gov')}</option>
@@ -2789,7 +2789,7 @@ export function ConfirmationQueuePage() {
           >
             <SheetContent
               side="bottom"
-              className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden rounded-t-2xl bg-white p-0 lg:hidden dark:bg-[#1a1a1a] dark:text-neutral-100"
+              className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden rounded-t-2xl bg-surface-2 p-0 lg:hidden dark:text-neutral-100"
             >
               <SheetHeader className="sr-only">
                 <SheetTitle>{t('confirmationQueue.sheetTitle')}</SheetTitle>
@@ -2996,7 +2996,7 @@ export function ConfirmationQueuePage() {
       >
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 overflow-hidden bg-white p-0 sm:max-w-[440px] dark:bg-[#1a1a1a] dark:text-neutral-100"
+          className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[440px] dark:text-neutral-100"
         >
           <SheetHeader className="border-b border-neutral-100 pe-12 dark:border-white/10">
             <SheetTitle className="text-[16px]">{t('confirmationQueue.edit.title')}</SheetTitle>

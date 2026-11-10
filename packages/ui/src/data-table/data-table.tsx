@@ -106,7 +106,7 @@ export function DataTable({
     <DensityCtx.Provider value={density}>
       <div
         className={cn(
-          !bare && 'overflow-hidden rounded-xl border shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:shadow-none',
+          !bare && 'overflow-hidden rounded-xl border shadow-card',
           !bare && dt.headerLine,
           dt.surface,
         )}
@@ -272,7 +272,7 @@ export function DataTableRow({
       }}
       style={style}
       className={cn(
-        'group relative cursor-pointer bg-white outline-none transition-colors duration-[120ms] ease-out [&>td]:border-b [&>td]:border-neutral-100 focus-visible:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:bg-neutral-900 dark:[&>td]:border-white/[0.06] dark:focus-visible:bg-neutral-900/60 dark:focus-visible:ring-neutral-600',
+        'group relative cursor-pointer bg-surface-2 outline-none transition-colors duration-[120ms] ease-out [&>td]:border-b [&>td]:border-neutral-100 focus-visible:bg-surface-hover focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:[&>td]:border-white/[0.06] dark:focus-visible:ring-neutral-600',
         sizes.row,
         dt.hover,
         entering && !exiting && 'motion-row-enter motion-row-highlight',

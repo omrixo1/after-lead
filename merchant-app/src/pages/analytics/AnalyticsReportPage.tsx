@@ -635,7 +635,7 @@ function CountIconCard({
   icon: LucideIcon
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3 py-3 dark:border-neutral-700 dark:bg-neutral-900">
+    <div className="flex items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-3">
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
         <Icon className="size-4" aria-hidden />
       </span>
@@ -716,7 +716,7 @@ function UpsellKpi({
   children: ReactNode
 }) {
   return (
-    <div className="rounded-xl border border-neutral-200 bg-white px-3 py-3 dark:border-neutral-700 dark:bg-neutral-900">
+    <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-3">
       <p className="mb-1 flex items-center gap-1 text-[12px] text-neutral-500">
         {label}
         <Tip text={tip} />

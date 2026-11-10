@@ -95,7 +95,7 @@ export function LanguageMenu() {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="min-w-[10rem] border border-[#e3e3e3] bg-white text-[#303030] dark:border-white/10 dark:bg-[#1a1a1a] dark:text-[#e3e3e3]"
+        className="min-w-[10rem] border border-surface-border bg-surface-3 text-[#303030] shadow-pop dark:text-[#e3e3e3]"
         style={shopifyFont}
       >
         {APP_LOCALE_OPTIONS.map((option) => {

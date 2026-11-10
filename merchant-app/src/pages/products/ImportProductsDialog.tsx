@@ -136,7 +136,7 @@ export function ImportProductsDialog({
           <p className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('products.import.lead')}</p>
 
           <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800">
+            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800">
               <Upload className="size-3.5" />
               {t('products.import.chooseFile')}
               <input

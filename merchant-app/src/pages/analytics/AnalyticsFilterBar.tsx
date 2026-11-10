@@ -35,7 +35,7 @@ const PRESET_KEY: Record<AnalyticsPreset, MessageKey> = {
 }
 
 const SELECT_CLASS =
-  'h-8 min-w-0 max-w-[160px] rounded-lg border border-neutral-300 bg-white px-2 text-[13px] text-neutral-800 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100'
+  'h-8 min-w-0 max-w-[160px] rounded-lg border border-neutral-300 bg-surface-2 px-2 text-[13px] text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
 
 export function AnalyticsFilterBar({
   filters,
@@ -65,7 +65,7 @@ export function AnalyticsFilterBar({
   const selectedMembers = members.filter((m) => filters.memberIds.includes(m.id))
 
   return (
-    <div className="sticky top-0 z-20 border-b border-neutral-200 bg-white/95 px-4 py-2 backdrop-blur dark:border-neutral-700 dark:bg-neutral-900/95">
+    <div className="sticky top-0 z-20 border-b border-surface-border bg-surface-1/95 px-4 py-2 backdrop-blur">
       <div className="flex min-w-0 flex-nowrap items-center gap-2 overflow-x-auto">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

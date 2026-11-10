@@ -106,7 +106,7 @@ export function ContextScanBar({
         flash === 'ok' && 'border-emerald-400 bg-emerald-50 dark:bg-emerald-950/30',
         flash === 'warn' && 'border-amber-400 bg-amber-50 dark:bg-amber-950/30',
         flash === 'err' && 'border-red-400 bg-red-50 dark:bg-red-950/30',
-        !flash && 'border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]',
+        !flash && 'border-neutral-200 bg-surface-2 dark:border-white/10',
         className,
       )}
     >

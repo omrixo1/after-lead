@@ -300,7 +300,7 @@ export function SettingsSecurityPage() {
                 {backupCodes.map((c) => (
                   <code
                     key={c}
-                    className="rounded-md bg-white px-2 py-1.5 text-center font-mono text-[13px] text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100"
+                    className="rounded-md bg-surface-2 px-2 py-1.5 text-center font-mono text-[13px] text-neutral-900 dark:text-neutral-100"
                   >
                     {c}
                   </code>

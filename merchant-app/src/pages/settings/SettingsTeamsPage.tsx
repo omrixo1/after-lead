@@ -158,7 +158,7 @@ export function SettingsTeamsPage() {
       </div>
 
       {selected.size > 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2">
           <span className="text-[13px] font-medium">{t('settings.teams.selectedCount', { count: selected.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <Button
@@ -186,7 +186,7 @@ export function SettingsTeamsPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full min-w-[640px] text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">

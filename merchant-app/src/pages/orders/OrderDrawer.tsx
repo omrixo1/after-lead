@@ -237,7 +237,7 @@ export function OrderDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 overflow-hidden bg-white p-0 sm:max-w-[480px] dark:bg-neutral-950 dark:text-neutral-100"
+        className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[480px] dark:text-neutral-100"
       >
         {order ? (
           <>

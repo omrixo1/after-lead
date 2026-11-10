@@ -235,7 +235,7 @@ export function ShippingCarriersTab() {
         </Link>
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <label className="flex h-8 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900">
+        <label className="flex h-8 min-w-[220px] flex-1 items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-2 dark:border-neutral-700">
           <Search className="size-3.5 shrink-0 text-neutral-400" />
           <input
             value={query}

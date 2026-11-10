@@ -497,7 +497,7 @@ export function StockActionsDialogs({
     >
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 overflow-hidden bg-white p-0 sm:max-w-[520px] dark:bg-[#1a1a1a]"
+        className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[520px]"
       >
         <SheetHeader className="shrink-0 border-b border-neutral-100 px-5 pb-4 pe-14 pt-5 dark:border-white/[0.08]">
           <SheetTitle className="text-[16px] font-semibold text-neutral-900 dark:text-neutral-100">
@@ -881,7 +881,7 @@ function ModalShell({
   const { t } = useI18n()
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-lg bg-white dark:bg-[#1f1f1f]">
+      <DialogContent className="max-w-lg bg-surface-2">
         <div className="min-h-0 overflow-y-auto p-4">
           <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">{title}</DialogTitle>
           <DialogDescription className="mt-1 text-[12px] text-neutral-500">{subtitle}</DialogDescription>

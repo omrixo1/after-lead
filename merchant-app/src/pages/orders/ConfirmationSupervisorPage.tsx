@@ -111,7 +111,7 @@ export function ConfirmationSupervisorPage() {
   const q = board.queue
 
   return (
-    <section className="flex min-h-0 flex-col gap-3 overflow-auto bg-neutral-100 p-4 dark:bg-neutral-950" style={dtFont}>
+    <section className="flex min-h-0 flex-col gap-3 overflow-auto bg-surface-1 p-4" style={dtFont}>
       <PageHeader
         title={t('supervision.title')}
         className="mb-0"
@@ -179,7 +179,7 @@ export function ConfirmationSupervisorPage() {
       ) : null}
 
       {leaderboard.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
+        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
           <div className="border-b border-neutral-100 px-3 py-2 text-[13px] font-semibold dark:border-white/[0.06]">
             {t('supervision.leaderboard.title')}
           </div>
@@ -216,7 +216,7 @@ export function ConfirmationSupervisorPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
+      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full text-start text-[13px]">
           <thead className="sticky top-0 border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 backdrop-blur-md dark:border-white/[0.08] dark:bg-neutral-900/85">
             <tr>

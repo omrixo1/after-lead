@@ -12,8 +12,8 @@ export function UseAdminPortalPage() {
   const { logout, user } = useAuth()
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4 dark:bg-neutral-950">
-      <div className="w-full max-w-md rounded-2xl border border-neutral-200 bg-white p-8 text-center dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="flex min-h-screen items-center justify-center bg-surface-1 px-4">
+      <div className="w-full max-w-md rounded-2xl border border-surface-border bg-surface-2 shadow-card p-8 text-center">
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-teal-50 text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">
           <Shield className="size-6" />
         </div>

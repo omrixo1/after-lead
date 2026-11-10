@@ -113,7 +113,7 @@ export function AnalyticsSection({
   actions?: ReactNode
 }) {
   return (
-    <section className="rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+    <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
         <div className="min-w-0">
           <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">

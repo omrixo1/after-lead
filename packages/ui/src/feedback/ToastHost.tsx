@@ -23,7 +23,7 @@ const TONE_CLASS: Record<ToastTone, string> = {
     'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/90 dark:text-amber-50',
   info: 'border-sky-200 bg-sky-50 text-sky-950 dark:border-sky-500/30 dark:bg-sky-950/90 dark:text-sky-50',
   loading:
-    'border-neutral-200 bg-white text-neutral-900 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-50',
+    'border-surface-border-strong bg-surface-3 text-neutral-900 dark:text-neutral-50',
 }
 
 function ToastIcon({ tone }: { tone: ToastTone }) {

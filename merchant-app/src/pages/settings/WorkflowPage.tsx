@@ -342,7 +342,7 @@ export function WorkflowPage() {
       ) : null}
 
       {selectedIds.size > 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2">
           <span className="text-[13px] font-medium">{t('settings.workflow.selectedCount', { count: selectedIds.size })}</span>
           <span className="mx-1 h-4 w-px bg-neutral-200 dark:bg-neutral-700" />
           <Button variant="ghost" size="sm" onClick={() => void bulkSetEnabled(true)}>
@@ -370,7 +370,7 @@ export function WorkflowPage() {
         </div>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
           <table className="w-full min-w-[620px] text-[13px]">
             <thead>
@@ -614,7 +614,7 @@ export function WorkflowPage() {
       </Sheet>
 
       <Dialog open={Boolean(moveOrders && draft?.id)} onOpenChange={(open) => !open && setMoveOrders(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
           {moveOrdersShown && draft?.id ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <div className="flex items-start gap-3">
@@ -685,7 +685,7 @@ export function WorkflowPage() {
           void reload()
         }}
       >
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
           {reassignShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <div className="flex items-start gap-3">

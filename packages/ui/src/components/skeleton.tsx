@@ -83,7 +83,7 @@ export function SkeletonCard({
     <div
       aria-hidden
       className={cn(
-        'rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900',
+        'rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card',
         className,
       )}
     >
@@ -103,7 +103,7 @@ export function SkeletonKpi({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        'rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900',
+        'rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card',
         className,
       )}
     >
@@ -238,7 +238,7 @@ export function SkeletonTable({
 
   const inner = (
     <div
-      className="rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900"
+      className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card"
       style={minWidth != null ? { minWidth } : undefined}
       aria-hidden
     >
@@ -263,7 +263,7 @@ export function SkeletonTable({
   return (
     <div
       className={cn(
-        'rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900',
+        'rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card',
         className,
       )}
       aria-hidden
@@ -278,7 +278,7 @@ export function SkeletonListRow({ className }: { className?: string }) {
     <div
       aria-hidden
       className={cn(
-        'flex items-start gap-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900',
+        'flex items-start gap-3 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card',
         className,
       )}
     >

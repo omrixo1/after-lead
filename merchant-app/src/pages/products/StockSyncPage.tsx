@@ -187,7 +187,7 @@ export function StockSyncPage() {
         action={
           <Link
             to="/app/settings/inventaire/source"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
           >
             <Settings2 className="size-3.5" />
             {t('products.stockSync.openSettings')}
@@ -202,7 +202,7 @@ export function StockSyncPage() {
       ) : (
         <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
           <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-white dark:bg-neutral-900">
+            <thead className="sticky top-0 bg-surface-2">
               <tr>
                 <th className={px.th}>{t('products.stockSync.col.channel')}</th>
                 <th className={px.th}>{t('products.stockSync.pushSwitch')}</th>
@@ -281,7 +281,7 @@ export function StockSyncPage() {
                                   {loc.name}
                                 </span>
                                 <select
-                                  className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-white px-1.5 text-[12px] dark:border-neutral-600 dark:bg-neutral-900"
+                                  className="h-7 min-w-0 flex-1 rounded-md border border-neutral-300 bg-surface-2 px-1.5 text-[12px] dark:border-neutral-600"
                                   disabled={!manage || busyId === row.connectionId}
                                   value={row.locationMappings[loc.id] ?? ''}
                                   onChange={(e) =>

@@ -439,7 +439,7 @@ export function LotsPage() {
   ]
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 bg-neutral-100 p-5 dark:bg-neutral-950">
+    <div className="flex h-full min-h-0 flex-col gap-4 bg-surface-1 p-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <h1 className="truncate text-[22px] font-semibold tracking-[-0.02em] text-neutral-900 dark:text-neutral-50">
@@ -474,14 +474,14 @@ export function LotsPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={t('lots.searchPlaceholder')}
-            className="h-10 w-full rounded-[10px] border border-neutral-200 bg-white pe-3 ps-8 text-[13px] dark:border-white/10 dark:bg-neutral-900"
+            className="h-10 w-full rounded-[10px] border border-neutral-200 bg-surface-2 pe-3 ps-8 text-[13px] dark:border-white/10"
           />
         </label>
         <FilterSelect
           value={status}
           onValueChange={(next) => setStatus(next as ShipmentLotStatus | '')}
           aria-label={t('lots.col.status')}
-          className="h-9 max-w-[160px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+          className="h-9 max-w-[160px] rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-neutral-700"
         >
           <FilterSelectItem value="">{t('lots.filterAll')}</FilterSelectItem>
           {LOT_STATUSES.map((s) => (
@@ -494,7 +494,7 @@ export function LotsPage() {
           value={carrierFilter}
           onValueChange={(next) => setCarrierFilter(next)}
           aria-label={t('lots.col.carrier')}
-          className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+          className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-neutral-700"
         >
           <FilterSelectItem value="">{t('lots.filterCarrierAll')}</FilterSelectItem>
           <FilterSelectItem value="none">{t('lots.noCarrier')}</FilterSelectItem>
@@ -508,7 +508,7 @@ export function LotsPage() {
           value={warehouseFilter}
           onValueChange={(next) => setWarehouseFilter(next)}
           aria-label={t('lots.col.warehouse')}
-          className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+          className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-neutral-700"
         >
           <FilterSelectItem value="">{t('lots.filterWarehouseAll')}</FilterSelectItem>
           {warehouses.map((w) => (
@@ -521,7 +521,7 @@ export function LotsPage() {
           value={datePreset}
           onValueChange={(next) => setDatePreset(next as DatePreset)}
           aria-label={t('lots.filterDate')}
-          className="h-9 max-w-[140px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
+          className="h-9 max-w-[140px] rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-neutral-700"
         >
           <FilterSelectItem value="all">{t('lots.filterDate')}</FilterSelectItem>
           <FilterSelectItem value="today">{t('orders.dateToday')}</FilterSelectItem>
@@ -539,7 +539,7 @@ export function LotsPage() {
         </p>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <DataTable
           bare
           columns={columns}
@@ -853,7 +853,7 @@ export function LotsPage() {
 
 function KpiCard({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-xl border border-neutral-200 bg-white px-3 py-2.5 dark:border-neutral-800 dark:bg-neutral-950">
+    <div className="min-w-0 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5">
       <div className="truncate text-[11px] font-medium uppercase tracking-wide text-neutral-500">
         {label}
       </div>

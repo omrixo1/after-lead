@@ -32,11 +32,11 @@
   --radius-lg: 0.75rem; /* 12 cards */
   --radius-pill: 999px;
 
-  /* Surfaces */
-  --page-bg: #f5f5f5; /* neutral-100 */
-  --card-bg: #ffffff;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --card-border: #e5e5e5;
+  /* Surfaces — aliases of the elevation scale in surfaces.css */
+  --page-bg: var(--surface-1);
+  --card-bg: var(--surface-2);
+  --card-shadow: var(--elevation-card);
+  --card-border: var(--surface-border);
 
   /* Merchant default accent (coral) */
   --brand-accent: #f05a28;
@@ -54,25 +54,20 @@
   --settings-nav-item: #404040; /* neutral-700 */
   --settings-nav-group: #737373; /* neutral-500 */
   --settings-border: #e5e5e5; /* neutral-200 */
-  --settings-surface: #ffffff;
+  --settings-surface: var(--surface-2);
   --settings-hover: #f5f5f5; /* neutral-100 */
   --settings-primary-soft: color-mix(in srgb, var(--brand-accent, #f05a28) 10%, white);
 }
 
 .dark,
 [data-theme='dark'] {
-  --page-bg: #0a0a0a; /* neutral-950 */
-  --card-bg: #171717; /* neutral-900 */
-  --card-shadow: none;
-  --card-border: rgba(255, 255, 255, 0.08);
-
   --settings-title: #fafafa;
   --settings-body: #a3a3a3;
   --settings-label: #e5e5e5;
   --settings-nav-item: #d4d4d4;
   --settings-nav-group: #a3a3a3;
   --settings-border: #404040;
-  --settings-surface: #171717;
+  --settings-surface: var(--surface-2);
   --settings-hover: #262626;
   --settings-primary-soft: color-mix(in srgb, var(--brand-accent, #f05a28) 18%, #171717);
 }

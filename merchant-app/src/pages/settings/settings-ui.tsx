@@ -39,10 +39,7 @@ export const sx = {
   sectionDesc: 'mt-1 text-[13px] font-normal leading-5 text-neutral-600 dark:text-neutral-300',
   label: 'text-[13px] font-medium text-neutral-800 dark:text-neutral-100',
   help: 'mt-1 text-[12px] font-normal leading-4 text-neutral-600 dark:text-neutral-300',
-  card: cn(
-    'rounded-xl border border-neutral-200 bg-white p-5 sm:p-6',
-    'dark:border-neutral-700 dark:bg-neutral-900',
-  ),
+  card: 'rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6',
   control: cn(
     'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none',
     'placeholder:text-neutral-400',
@@ -257,7 +254,7 @@ export function SettingsDirtyBar({
             visible ? 'translate-y-0 opacity-100' : '-translate-y-1.5 opacity-0',
             isError
               ? 'border-red-200/80 bg-red-50/90 dark:border-red-500/25 dark:bg-red-950/80'
-              : 'border-neutral-200/80 bg-white/85 dark:border-white/[0.08] dark:bg-[#1a1a1a]/90',
+              : 'border-surface-border bg-surface-2/90 shadow-pop',
           )}
           style={{ transitionDuration: `${DIRTY_BAR_MS}ms` }}
         >
@@ -387,7 +384,7 @@ export function SettingsModalContent({
   return (
     <DialogContent
       className={cn(
-        'gap-0 overflow-hidden border-neutral-200 bg-white p-0 shadow-2xl dark:border-neutral-700 dark:bg-neutral-900',
+        'gap-0 overflow-hidden border-surface-border bg-surface-2 p-0 shadow-2xl',
         size === 'sm' && 'max-w-sm',
         size === 'md' && 'max-w-md',
         size === 'lg' && 'max-w-lg',

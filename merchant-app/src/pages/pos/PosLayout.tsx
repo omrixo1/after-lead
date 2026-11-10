@@ -44,7 +44,7 @@ export function PosLayout() {
   const canSell = can('pos.sell')
   if (loaded && access && !canSell) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-neutral-100 p-6 dark:bg-neutral-950">
+      <div className="flex min-h-screen items-center justify-center bg-surface-1 p-6">
         <p className="text-sm text-neutral-600 dark:text-neutral-300">{t('pos.forbidden')}</p>
       </div>
     )
@@ -68,7 +68,7 @@ export function PosLayout() {
 
   return (
     <TooltipProvider delayDuration={150}>
-      <div className="flex h-dvh overflow-hidden bg-neutral-100 text-neutral-900 dark:bg-neutral-950 dark:text-neutral-50">
+      <div className="flex h-dvh overflow-hidden bg-surface-1 text-neutral-900 dark:text-neutral-50">
         <aside
           className="relative flex w-[84px] shrink-0 flex-col bg-[#141416] text-neutral-200"
           style={{ fontFamily: 'var(--font-sans)' }}

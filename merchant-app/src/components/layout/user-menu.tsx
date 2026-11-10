@@ -92,7 +92,7 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        className="w-[240px] rounded-[10px] border border-[#e3e3e3] bg-white p-1.5 text-[#303030] shadow-[0_8px_24px_rgba(16,24,40,0.08)] dark:border-white/10 dark:bg-[#1c1c1c] dark:text-[#e3e3e3]"
+        className="w-[240px] rounded-[10px] border border-surface-border bg-surface-3 p-1.5 text-[#303030] shadow-pop dark:text-[#e3e3e3]"
         style={shopifyFont}
         align="end"
         side={isTopbar ? 'bottom' : locale === 'ar' ? 'left' : 'right'}

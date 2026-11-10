@@ -108,7 +108,7 @@ export function WmsLabelsPage() {
         <SkeletonTable rows={8} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+          <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
             <h2 className="text-[15px] font-semibold">{t('wms.labels.location')}</h2>
             <ul className="mt-3 max-h-64 space-y-1 overflow-auto text-sm">
               {locRows.map((l) => (
@@ -158,7 +158,7 @@ export function WmsLabelsPage() {
             </div>
           </section>
 
-          <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+          <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
             <h2 className="text-[15px] font-semibold">{t('wms.labels.product')}</h2>
             <label className="mt-3 block text-[12px] text-neutral-500">
               {t('wms.st.labels.variantIds')}

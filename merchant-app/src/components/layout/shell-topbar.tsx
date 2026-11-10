@@ -240,7 +240,7 @@ export function ShellTopbar({ wmsEnabled = false }: Props) {
 
   return (
     <header
-      className="flex h-12 shrink-0 items-center gap-3 border-b border-neutral-200 bg-white px-4 dark:border-white/[0.08] dark:bg-[#1a1a1a]"
+      className="flex h-12 shrink-0 items-center gap-3 border-b border-surface-border bg-surface-1 px-4"
       style={shopifyFont}
     >
       <div className="flex min-w-0 items-center gap-2">

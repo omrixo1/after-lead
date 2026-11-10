@@ -319,7 +319,7 @@ export function SettingsUsersPage() {
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full min-w-[940px] text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
@@ -593,7 +593,7 @@ export function SettingsUsersPage() {
       />
 
       <Dialog open={Boolean(inviteLink)} onOpenChange={(open) => !open && setInviteLink(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
           {inviteLinkShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <DialogTitle className="text-[15px] font-semibold">{t('settings.users.inviteLinkTitle')}</DialogTitle>
@@ -631,7 +631,7 @@ export function SettingsUsersPage() {
       </Dialog>
 
       <Dialog open={Boolean(confirmDelete)} onOpenChange={(open) => !open && setConfirmDelete(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
           {confirmDeleteShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <DialogTitle className="text-[15px] font-semibold">{t('settings.users.deleteTitle')}</DialogTitle>
@@ -665,7 +665,7 @@ export function SettingsUsersPage() {
       </Dialog>
 
       <Dialog open={Boolean(tempPassword)} onOpenChange={(open) => !open && setTempPassword(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
           {tempPasswordShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <DialogTitle className="text-[15px] font-semibold">{t('settings.users.tempPasswordTitle')}</DialogTitle>

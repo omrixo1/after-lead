@@ -353,7 +353,7 @@ export function SettingsSalesChannelsPage() {
   }
 
   const selectClass =
-    'h-9 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-[#242424]'
+    'h-9 w-full rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal outline-none dark:border-white/10'
 
   return (
     <div>

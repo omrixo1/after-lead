@@ -96,7 +96,7 @@ function ShipperConnectPanel() {
   }
 
   return (
-    <section className="min-h-full bg-[#f7f7f7] px-4 py-5 dark:bg-[#1a1a1a]">
+    <section className="min-h-full bg-surface-1 px-4 py-5">
       <div className="mx-auto max-w-3xl">
         <ShippingBreadcrumb name="Shipper" />
 
@@ -137,10 +137,10 @@ function ShipperConnectPanel() {
         ) : null}
 
         {loading ? (
-          <div className="h-56 animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]" />
+          <div className="h-56 animate-pulse rounded-2xl border border-surface-border bg-surface-2 shadow-card" />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-            <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-[#242424]">
+            <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
               <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
                 <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
                   {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
@@ -273,7 +273,7 @@ function ShipperConnectPanel() {
               </div>
             </div>
 
-            <aside className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-[#242424]">
+            <aside className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
               <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">{t('shippingUi.app.howItWorks')}</h2>
               <ol className="mt-4 space-y-3 text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
                 <li className="flex gap-2.5">
@@ -400,7 +400,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
   const current = accounts.find((row) => row.isDefault) ?? accounts[0]
 
   return (
-    <section className="min-h-full bg-[#f7f7f7] px-4 py-4 dark:bg-[#1a1a1a]">
+    <section className="min-h-full bg-surface-1 px-4 py-4">
       <ShippingBreadcrumb name={meta.displayName} />
       <div className="mb-5 flex items-start gap-3">
         <div className="flex size-12 items-center justify-center rounded-xl bg-neutral-100 dark:bg-neutral-800">
@@ -419,7 +419,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
         <p className="text-[13px] text-neutral-500">{t('common.loading')}</p>
       ) : (
         <div className="max-w-2xl space-y-3">
-          <div className="rounded-xl border border-neutral-200 bg-white px-4 py-3 text-[13px] dark:border-neutral-700 dark:bg-neutral-950">
+          <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3 text-[13px]">
             <p className="text-neutral-500">{t('shippingUi.app.status')}</p>
             <p className="mt-1 font-medium text-neutral-900 dark:text-neutral-50">
               {accounts.some((row) => row.active) ? t('shippingUi.app.connected') : t('shippingUi.app.notConnected')}
@@ -439,7 +439,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
             <div
               key={acc.id}
               className={cn(
-                'flex items-center gap-3 rounded-xl border border-neutral-200 bg-white px-3.5 py-3 dark:border-neutral-700 dark:bg-neutral-950',
+                'flex items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3.5 py-3',
                 !acc.active && 'opacity-60',
               )}
             >

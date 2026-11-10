@@ -198,7 +198,7 @@ export function KpiBoardSkeleton({
 export function ConfirmationQueueSkeleton() {
   return (
     <div aria-busy="true" className="flex h-full min-h-[70vh] flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3">
         <Skeleton className="h-5 w-36" />
         <Skeleton className="h-7 w-16 rounded-full" />
         <Skeleton className="h-7 w-16 rounded-full" />
@@ -207,7 +207,7 @@ export function ConfirmationQueueSkeleton() {
         <Skeleton className="h-9 w-28 rounded-lg" />
       </div>
       <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
-        <div className="space-y-2 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 shadow-card p-3">
           <Skeleton className="h-9 w-full rounded-lg" />
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="space-y-2 rounded-lg border border-neutral-100 p-3 dark:border-neutral-800">
@@ -217,7 +217,7 @@ export function ConfirmationQueueSkeleton() {
             </div>
           ))}
         </div>
-        <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
           <div className="flex items-start gap-3">
             <SkeletonAvatar size={48} />
             <div className="flex-1 space-y-2">
@@ -250,7 +250,7 @@ export function WmsStationSkeleton() {
       {Array.from({ length: 4 }).map((_, i) => (
         <div
           key={i}
-          className="space-y-2 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900"
+          className="space-y-2 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
         >
           <Skeleton className="h-4 w-36" />
           <SkeletonText lines={2} />
@@ -269,7 +269,7 @@ export function WmsStructureSkeleton() {
         {Array.from({ length: 2 }).map((_, i) => (
           <div
             key={i}
-            className="flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900"
+            className="flex flex-col gap-4 rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5"
           >
             <div className="flex items-start gap-3">
               <Skeleton className="size-10 shrink-0 rounded-xl" />
@@ -296,7 +296,7 @@ export function WmsStructureSkeleton() {
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="flex items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900"
+            className="flex items-center gap-4 rounded-2xl border border-surface-border bg-surface-2 shadow-card p-4"
           >
             <Skeleton className="size-16 shrink-0 rounded-2xl" />
             <div className="flex min-w-0 flex-1 flex-col gap-2.5">
@@ -344,7 +344,7 @@ export function WarehouseLayoutSkeleton() {
         ))}
       </div>
       <Skeleton className="absolute inset-0 m-0 h-full w-full rounded-none opacity-40" />
-      <div className="absolute end-4 top-20 z-10 w-[280px] space-y-3 rounded-xl border border-neutral-200 bg-white/90 p-4 dark:border-neutral-700 dark:bg-neutral-900/90">
+      <div className="absolute end-4 top-20 z-10 w-[280px] space-y-3 rounded-xl border border-surface-border bg-surface-2/90 p-4 shadow-card">
         <Skeleton className="h-5 w-32" />
         <SkeletonForm fields={4} />
       </div>
@@ -361,7 +361,7 @@ export function TwoPanelFormSkeleton() {
         {Array.from({ length: 2 }).map((_, i) => (
           <div
             key={i}
-            className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900"
+            className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
           >
             <Skeleton className="h-5 w-40" />
             <SkeletonForm fields={4} />
@@ -378,7 +378,7 @@ export function ProcurementPageSkeleton() {
   return (
     <div aria-busy="true" className="space-y-4">
       <PageHeaderSkeleton />
-      <div className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
         <SkeletonForm fields={3} />
       </div>
       <SkeletonTable
@@ -426,7 +426,7 @@ export function SettingsShellSkeleton() {
           <Skeleton className="h-7 w-40" />
           <Skeleton variant="line" className="w-72 max-w-full" />
         </div>
-        <div className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-5">
           <SkeletonForm fields={5} />
         </div>
       </div>
@@ -446,7 +446,7 @@ export function PosSellSkeleton() {
           ))}
         </div>
       </div>
-      <div className="space-y-3 rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
         <Skeleton className="h-5 w-28" />
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="flex items-center gap-2">
@@ -489,7 +489,7 @@ export function CardsPageSkeleton({ cards = 6 }: { cards?: number }) {
         {Array.from({ length: cards }).map((_, i) => (
           <div
             key={i}
-            className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900"
+            className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
           >
             <div className="flex items-center gap-3">
               <SkeletonAvatar size={36} />

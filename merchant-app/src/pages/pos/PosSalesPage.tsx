@@ -73,7 +73,7 @@ export function PosSalesPage() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full min-w-[720px] text-start text-[13px]">
           <thead className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
             <tr>
@@ -112,7 +112,7 @@ export function PosSalesPage() {
       </div>
 
       <Dialog open={closeOpen && summary != null} onOpenChange={setCloseOpen}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-white p-5 dark:bg-neutral-900">
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2 p-5">
           {summaryShown ? (
             <>
             <DialogTitle className="text-[16px] font-semibold tracking-normal">{t('pos.sales.close')}</DialogTitle>
@@ -206,7 +206,7 @@ export function PosSaleDetailPage() {
       >
         ← {t('pos.sales.title')}
       </button>
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+      <div className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <h1 className="text-[18px] font-semibold">{sale.number}</h1>
         <p className="mt-1 text-[13px] text-neutral-500">
           {new Date(sale.createdAt).toLocaleString()} · {sale.customerName}
@@ -255,7 +255,7 @@ function FilterChip({
         'h-8 rounded-full px-3 text-[12px] font-medium',
         active
           ? 'bg-primary text-primary-foreground'
-          : 'border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900',
+          : 'border border-neutral-200 bg-surface-2 dark:border-neutral-700',
       )}
     >
       {children}

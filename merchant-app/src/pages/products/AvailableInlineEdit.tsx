@@ -117,7 +117,7 @@ export function AvailableInlineEdit({
     <div className={cn('space-y-1', className)} onClick={(e) => e.stopPropagation()}>
       <div
         className={cn(
-          'inline-flex items-center gap-1 rounded-xl border border-neutral-300 bg-white dark:border-white/20 dark:bg-[#1a1a1a]',
+          'inline-flex items-center gap-1 rounded-xl border border-neutral-300 bg-surface-2 shadow-card dark:border-white/20',
           size === 'lg' ? 'p-1' : 'p-0.5',
         )}
       >

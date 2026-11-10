@@ -681,7 +681,7 @@ function WizardBody({
         >
           <div className="absolute inset-x-5 top-3 flex items-start justify-between gap-3">
             {step === 'type' ? (
-              <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-[13px] font-medium shadow-sm dark:bg-neutral-900">
+              <span className="inline-flex items-center gap-2 rounded-full bg-surface-2 px-3 py-1 text-[13px] font-medium shadow-sm">
                 <TypeIcon className="size-4 text-neutral-500" />
                 {t(RACK_TYPE_META[type].label)}
               </span>
@@ -689,7 +689,7 @@ function WizardBody({
               <motion.span
                 layout
                 className={cn(
-                  'inline-flex items-center gap-2 rounded-xl border-2 bg-white px-3 py-1 shadow-sm transition-colors dark:bg-neutral-900',
+                  'inline-flex items-center gap-2 rounded-xl border-2 bg-surface-2 px-3 py-1 shadow-sm transition-colors',
                   step === 'where' ? 'border-primary' : 'border-neutral-200 dark:border-white/10',
                 )}
               >

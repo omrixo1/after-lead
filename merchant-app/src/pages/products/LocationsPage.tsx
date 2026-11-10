@@ -307,7 +307,7 @@ export function LocationsPage() {
             {wmsEnabled && !WMS_VISUAL_DESIGNER ? (
               <Link
                 to="/app/wms/structure"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
               >
                 <Rows3 className="size-3.5" />
                 {t('wms.structure.title')}
@@ -315,7 +315,7 @@ export function LocationsPage() {
             ) : null}
             <Link
               to="/app/settings/inventaire/entrepot"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:bg-neutral-900 dark:text-neutral-100 dark:hover:bg-neutral-800"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
             >
               <Settings2 className="size-3.5" />
               {t('products.locations.openSettings')}
@@ -481,7 +481,7 @@ export function LocationsPage() {
       ) : (
         <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
           <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-white dark:bg-neutral-900">
+            <thead className="sticky top-0 bg-surface-2">
               <tr>
                 <th className={px.th}>{t('products.locations.col.name')}</th>
                 <th className={px.th}>{t('products.locations.col.address')}</th>

@@ -33,7 +33,7 @@ export function AreaFlagIcons({ area }: { area: StructureArea }) {
   )
 }
 
-const CARD = 'flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-5 dark:border-white/[0.08] dark:bg-neutral-900'
+const CARD = 'flex flex-col gap-4 rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5'
 
 /** STOCK-GENERAL: everything received but not put on a shelf yet. Always pinned first. */
 export function GeneralStockCard({

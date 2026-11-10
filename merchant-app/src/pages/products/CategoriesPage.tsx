@@ -220,7 +220,7 @@ export function CategoriesPage() {
       ) : (
         <div className={cn(px.card, 'min-h-0 flex-1 overflow-auto')}>
           <table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-white dark:bg-neutral-900">
+            <thead className="sticky top-0 bg-surface-2">
               <tr>
                 <th className={px.th}>{t('products.categories.col.name')}</th>
                 <th className={px.th}>{t('products.categories.col.parent')}</th>

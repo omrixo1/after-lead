@@ -70,7 +70,7 @@ const TXT = {
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="rounded-xl border border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+    <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card p-5">
       <h2 className="mb-4 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
         {title}
       </h2>

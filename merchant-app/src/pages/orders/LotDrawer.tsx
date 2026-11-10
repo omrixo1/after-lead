@@ -147,7 +147,7 @@ export function LotDrawer({
         side="right"
         showCloseButton={false}
         aria-describedby={undefined}
-        className="w-full gap-0 bg-white p-0 shadow-xl sm:max-w-[480px] dark:bg-neutral-950"
+        className="w-full gap-0 bg-surface-2 p-0 shadow-xl sm:max-w-[480px]"
       >
         <header className="shrink-0 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
           <div className="flex items-start gap-3">
@@ -360,7 +360,7 @@ export function LotDrawer({
                   const relative = formatRelativeAgoIso(ev.at, locale)
                   return (
                     <li key={`${ev.action}-${ev.at}-${i}`} className="relative min-w-0 ps-1">
-                      <span className="absolute -start-[21px] top-0.5 inline-flex size-5 items-center justify-center rounded-full bg-white dark:bg-neutral-950">
+                      <span className="absolute -start-[21px] top-0.5 inline-flex size-5 items-center justify-center rounded-full bg-surface-2">
                         <TimelineIcon action={ev.action} />
                       </span>
                       <div className="flex min-w-0 flex-wrap items-center gap-1.5">

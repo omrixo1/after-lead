@@ -3884,7 +3884,7 @@ export function OrdersRichPage() {
         {hoverPreview ? (
           <div
             aria-hidden
-            className="pointer-events-none fixed z-50 w-[292px] rounded-xl border border-neutral-200 bg-white p-3 shadow-xl dark:border-white/10 dark:bg-[#242424]"
+            className="pointer-events-none fixed z-50 w-[292px] rounded-xl border border-surface-border bg-surface-3 p-3 shadow-pop"
             style={{ top: hoverPreview.top, left: hoverPreview.left }}
           >
             <p className={cn('truncate text-[13px] font-semibold', dt.primary)}>
@@ -3926,7 +3926,7 @@ export function OrdersRichPage() {
               aria-label={t('orders.perPage')}
               value={pageSize}
               onValueChange={(next) => patchParams({ pageSize: next }, true)}
-              className="h-8 rounded-md border border-neutral-200 bg-white px-2 text-[12px] font-medium dark:border-white/10 dark:bg-[#242424]"
+              className="h-8 rounded-md border border-neutral-200 bg-surface-2 px-2 text-[12px] font-medium dark:border-white/10"
             >
               {PAGE_SIZES.map((size) => <FilterSelectItem key={size} value={size}>{size}</FilterSelectItem>)}
             </FilterSelect>
@@ -3952,7 +3952,7 @@ export function OrdersRichPage() {
                     dt.nums,
                     item === page
                       ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
-                      : 'border-neutral-200 bg-white hover:bg-neutral-50 dark:border-white/10 dark:bg-[#242424] dark:hover:bg-white/[0.06]',
+                      : 'border-neutral-200 bg-surface-2 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.06]',
                   )}
                 >
                   {item + 1}
@@ -4040,7 +4040,7 @@ export function OrdersRichPage() {
                   {t('orders.prepare.warehouse')}
                 </span>
                 <select
-                  className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-2.5 text-[13px] dark:border-white/15 dark:bg-[#242424]"
+                  className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
                   value={prepareWarehouseChoice}
                   disabled={shipBusy || preparePreviewLoading}
                   onChange={(e) => void changePrepareWarehouse(e.target.value)}
@@ -4072,7 +4072,7 @@ export function OrdersRichPage() {
                 {t('orders.prepare.carrier')}
               </span>
               <select
-                className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-2.5 text-[13px] dark:border-white/15 dark:bg-[#242424]"
+                className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
                 value={prepareCarrierId}
                 disabled={shipBusy}
                 onChange={(e) => {
@@ -4190,7 +4190,7 @@ export function OrdersRichPage() {
                             value={prepareForceReason}
                             onChange={(e) => setPrepareForceReason(e.target.value)}
                             placeholder={t('orders.prepare.forceReasonPlaceholder')}
-                            className="h-9 w-full rounded-lg border border-amber-400/60 bg-white px-2.5 text-[13px] dark:border-amber-500/40 dark:bg-[#242424]"
+                            className="h-9 w-full rounded-lg border border-amber-400/60 bg-surface-2 px-2.5 text-[13px] dark:border-amber-500/40"
                           />
                         </label>
                       </div>
@@ -4530,7 +4530,7 @@ export function OrdersRichPage() {
                   ''
                 }
                 onChange={(e) => setCreateForm((f) => ({ ...f, channelId: e.target.value }))}
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-[#242424] dark:text-neutral-100"
+                className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
               >
                 {channelOptions.channels
                   .filter((c) => c.active)
@@ -4891,7 +4891,7 @@ function PagerBtn({ disabled, onClick, label, children }: { disabled: boolean; o
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-8 items-center justify-center rounded-md border border-neutral-200 bg-white disabled:opacity-40 dark:border-white/10 dark:bg-[#242424]"
+      className="inline-flex size-8 items-center justify-center rounded-md border border-neutral-200 bg-surface-2 disabled:opacity-40 dark:border-white/10"
     >
       {children}
     </button>

@@ -236,7 +236,7 @@ function ProductSearchPicker({
         onChange={(e) => setQ(e.target.value)}
       />
       {hits.length ? (
-        <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-neutral-200 bg-white shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
+        <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-auto rounded-lg border border-neutral-200 bg-surface-2 shadow-lg dark:border-neutral-700">
           {hits.map((h) => {
             const title =
               h.product.title +

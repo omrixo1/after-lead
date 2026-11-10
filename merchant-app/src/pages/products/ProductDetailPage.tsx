@@ -391,10 +391,10 @@ export function ProductDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="flex w-full flex-col gap-0 overflow-hidden bg-white p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[780px] sm:max-w-[780px] dark:bg-[#1a1a1a] dark:text-neutral-100"
+        className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[780px] sm:max-w-[780px] dark:text-neutral-100"
         style={dtFont}
       >
-        <SheetHeader className="sticky top-0 z-10 shrink-0 border-b border-neutral-100 bg-white px-5 pb-4 pe-14 pt-5 dark:border-white/[0.08] dark:bg-[#1a1a1a]">
+        <SheetHeader className="sticky top-0 z-10 shrink-0 border-b border-neutral-100 bg-surface-2 px-5 pb-4 pe-14 pt-5 dark:border-white/[0.08]">
           <SheetTitle className="sr-only">
             {data ? String(data.title ?? '') : t('productsUi.col.product')}
           </SheetTitle>

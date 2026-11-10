@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.css": "./src/tokens.css",
+    "./surfaces.css": "./src/surfaces.css",
     "./motion.css": "./src/motion.css",
     "./primitives/*": "./src/primitives/*.tsx"
   },

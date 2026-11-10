@@ -8,10 +8,10 @@ export const px = {
   title: 'text-[20px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50',
   pageDesc: 'mt-1 max-w-2xl text-[13px] leading-5 text-neutral-500 dark:text-neutral-400',
   kpiCard:
-    'rounded-xl border border-neutral-200 bg-white px-4 py-3.5 dark:border-neutral-700 dark:bg-neutral-900',
+    'rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3.5',
   kpiLabel: 'text-[12px] font-medium text-neutral-500 dark:text-neutral-400',
   kpiValue: 'mt-1 text-[22px] font-semibold leading-7 tabular-nums text-neutral-900 dark:text-neutral-50',
-  card: 'rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900',
+  card: 'rounded-xl border border-surface-border bg-surface-2 shadow-card',
   input:
     'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:focus:border-neutral-400 dark:focus:ring-white/20',
   select:

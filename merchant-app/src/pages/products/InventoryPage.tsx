@@ -488,7 +488,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   return (
     <section
       className={cn(
-        'relative flex h-full min-h-0 flex-col overflow-hidden bg-[#f7f7f7] px-4 py-3 antialiased dark:bg-[#1a1a1a]',
+        'relative flex h-full min-h-0 flex-col overflow-hidden bg-surface-1 px-4 py-3 antialiased',
         dt.primary,
       )}
       style={dtFont}
@@ -629,7 +629,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         ).map((k) => (
           <div
             key={k.label}
-            className="rounded-xl border border-neutral-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-[#242424]"
+            className="rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2.5"
           >
             <p className={cn('text-[11px] font-medium', dt.secondary)}>{k.label}</p>
             <p className={cn('mt-0.5 text-[18px] font-semibold tabular-nums', dt.primary, dt.nums)}>
@@ -723,7 +723,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       </div>
 
       {stockFilter !== 'qc' && selected.size > 0 && canManage && !channelLocked ? (
-        <div className="mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[12px] dark:border-white/10 dark:bg-[#242424]">
+        <div className="mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[12px] dark:border-white/10">
           <span className="font-medium">{t('productsUi.inv.selectedCount', { count: selected.size })}</span>
           <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
             {t('productsUi.inv.receive')}
@@ -774,7 +774,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]">
+      <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         {stockFilter === 'qc' ? (
           qcData == null ? (
             <SkeletonTable rows={6} columns={5} className="p-4" />

@@ -346,7 +346,7 @@ export function SettingsIntegrationDetailPage() {
           </header>
 
           {entry.comingSoon ? (
-            <section className="rounded-2xl border border-dashed border-neutral-200 bg-white p-5 dark:border-neutral-700 dark:bg-neutral-900">
+            <section className="rounded-2xl border border-dashed border-surface-border bg-surface-2 p-5">
               <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
                 {t('settings.integrations.detail.soonBody')}
               </p>
@@ -363,7 +363,7 @@ export function SettingsIntegrationDetailPage() {
               </Button>
             </section>
           ) : isShopify && token ? (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+            <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
               {providerView ? (
                 <ShopifyMerchantFlow
                   token={token}
@@ -378,7 +378,7 @@ export function SettingsIntegrationDetailPage() {
               )}
             </section>
           ) : isWoo && token ? (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+            <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
               <WooCommerceMerchantFlow
                 token={token}
                 manageApps={manage}
@@ -390,7 +390,7 @@ export function SettingsIntegrationDetailPage() {
           ) : isIntigo ? (
             <IntigoSettingsPanel />
           ) : isShipper ? (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+            <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
               {shipper?.connected ? (
                 <div className="grid gap-4">
                   <div className="flex flex-wrap items-center gap-3">
@@ -467,7 +467,7 @@ export function SettingsIntegrationDetailPage() {
               )}
             </section>
           ) : isCarrier ? (
-            <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+            <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
               <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
                 {t('settings.integrations.detail.carrierLead')}
               </p>
@@ -510,7 +510,7 @@ export function SettingsIntegrationDetailPage() {
             </section>
           ) : (
             <div className="grid gap-4">
-              <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+              <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
                 <h2 className="mb-3 text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
                   {t('settings.integrations.detail.accounts')}
                 </h2>
@@ -561,7 +561,7 @@ export function SettingsIntegrationDetailPage() {
               </section>
 
               {manage && entry.authType === 'api_key' ? (
-                <section className="rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+                <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
                   <div className="grid max-w-md gap-3">
                     <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
                       {t('settings.integrations.detail.genericName')}

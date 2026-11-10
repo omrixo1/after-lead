@@ -473,7 +473,7 @@ export function SettingsActivityPage() {
         onRetry={() => void load()}
         skeleton={<SettingsPageSkeleton />}
       >
-        <div className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-neutral-950">
+        <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
           <table className="w-full text-start text-[13px]">
             <thead className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10">
               <tr>

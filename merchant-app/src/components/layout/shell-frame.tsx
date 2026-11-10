@@ -125,17 +125,17 @@ export function ShellFrame({
   const motionEnabled = useMotionEnabled()
 
   return (
-    <div className={cn(academyShell, 'flex h-svh bg-[#0a0a0a]')}>
+    <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
       <motion.aside
         initial={false}
         animate={{ width: collapsed ? 52 : 240 }}
         transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-[#0a0a0a] px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased"
+        className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-surface-0 px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased"
         style={shopifyFont}
       >
         {sidebar}
       </motion.aside>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] bg-[#f7f7f7] dark:bg-[#1a1a1a]">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[12px] bg-surface-1">
         {children}
       </div>
     </div>

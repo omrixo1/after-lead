@@ -6,6 +6,7 @@
 @import './fonts-nunito.css';
 @import './fonts-appearance.css';
 @import '@afterlead/ui/tokens.css';
+@import '@afterlead/ui/surfaces.css';
 @import '@afterlead/ui/motion.css';
 @import '../../packages/ui/src/feedback/feedback.css';
 
@@ -250,11 +251,11 @@
   --sidebar-width-collapsed: var(--erp-sidebar-collapsed-width);
   /* Idea dump compose : en-tête titre (~56px) + barre d’outils (~48px) */
   --idea-dump-compose-chrome-height: 6.5rem;
-  --background: var(--brand-canvas);
+  --background: var(--surface-1);
   --foreground: var(--brand-black);
-  --card: #ffffff;
+  --card: var(--surface-2);
   --card-foreground: var(--brand-black);
-  --popover: #ffffff;
+  --popover: var(--surface-3);
   --popover-foreground: var(--brand-black);
   --primary: var(--brand-orange);
   --primary-foreground: #ffffff;
@@ -313,11 +314,11 @@
 
 .dark {
   --brand-canvas: var(--brand-black);
-  --background: var(--brand-black);
+  --background: var(--surface-1);
   --foreground: var(--brand-white);
-  --card: var(--brand-black);
+  --card: var(--surface-2);
   --card-foreground: var(--brand-white);
-  --popover: #111111;
+  --popover: var(--surface-3);
   --popover-foreground: var(--brand-white);
   --primary: var(--brand-orange);
   --primary-foreground: #ffffff;

@@ -572,7 +572,7 @@ export function SettingsChannelConnectionPage() {
                         .catch((err: Error) => showError(err.message))
                         .finally(() => setBusy(false))
                     }}
-                    className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-[#242424] dark:text-neutral-100"
+                    className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
                   >
                     <option value="">
                       {t('channelsUi.conn.defaultPendingStage')}
@@ -717,7 +717,7 @@ function Card({ children, className }: { children: ReactNode; className?: string
   return (
     <div
       className={cn(
-        'rounded-2xl border border-neutral-200/90 bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-neutral-800 dark:bg-[#242424] dark:shadow-none sm:p-5',
+        'rounded-2xl border border-neutral-200/90 bg-surface-2 p-4 shadow-card dark:border-neutral-800 sm:p-5',
         className,
       )}
     >

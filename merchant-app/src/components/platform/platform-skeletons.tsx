@@ -124,7 +124,7 @@ export function AuditTableSkeleton() {
 export function OutletSkeleton() {
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 p-4 md:p-5" aria-hidden>
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-neutral-200 bg-white px-4 py-3 dark:border-white/[0.08] dark:bg-[#242424]">
+      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3">
         <div className="space-y-2">
           <Skeleton className="h-3 w-16" />
           <Skeleton className="h-4 w-36" />

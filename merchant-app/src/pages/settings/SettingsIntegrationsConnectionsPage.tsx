@@ -195,7 +195,7 @@ export function SettingsIntegrationsConnectionsPage() {
       />
       {!manage ? <SettingsReadonlyBanner /> : null}
 
-      <div className="overflow-x-auto rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="overflow-x-auto rounded-2xl border border-surface-border bg-surface-2 shadow-card">
         <table className="w-full min-w-[900px] text-left text-[13px]">
           <thead>
             <tr className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-white/[0.06]">
