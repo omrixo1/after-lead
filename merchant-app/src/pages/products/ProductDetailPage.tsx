@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ExternalLink, Loader2, Package } from 'lucide-react'
+import { ExternalLink, Package } from 'lucide-react'
+import { Skeleton, SkeletonTable } from '@afterlead/ui'
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
@@ -485,8 +486,10 @@ export function ProductDetailSheet({
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {error ? <p className="mb-3 text-[13px] text-red-600">{error}</p> : null}
             {loading && !data ? (
-              <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
-                <Loader2 className="size-4 animate-spin" /> Chargement…
+              <div className="space-y-3" aria-busy>
+                <Skeleton className="h-16 w-full rounded-xl" />
+                <Skeleton className="h-4 w-2/3" />
+                <SkeletonTable rows={4} columns={3} />
               </div>
             ) : null}
 

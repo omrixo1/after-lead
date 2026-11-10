@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { Link2, Loader2, Plus, RefreshCw } from 'lucide-react'
+import { Link2, Plus, RefreshCw } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -230,8 +230,8 @@ export function CatalogSyncPage() {
         description={t('products.catalogSync.subtitle')}
         action={
           canManage ? (
-            <Button type="button" size="sm" disabled={busy || connections.length === 0} onClick={() => void resyncAll()}>
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            <Button type="button" size="sm" disabled={busy || connections.length === 0} onClick={() => void resyncAll()} loading={busy}>
+              <RefreshCw className="size-3.5" />
               {t('products.catalogSync.action.resyncAll')}
             </Button>
           ) : null

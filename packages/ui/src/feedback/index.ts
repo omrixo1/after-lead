@@ -9,6 +9,7 @@ export {
   type ToastTone,
   type ToastItem,
   type PushToastInput,
+  type ToastAction,
 } from './toast-store'
 export { ToastHost, useToastItems } from './ToastHost'
 export { AsyncButton } from './AsyncButton'

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -324,8 +324,8 @@ function CreateProductForm({
           type="button"
           disabled={busy || !title.trim() || variants.every((v) => !v.sku.trim())}
           onClick={() => void submit()}
+          loading={busy}
         >
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
           {t('products.create.submit')}
         </Button>
       </DialogFooter>

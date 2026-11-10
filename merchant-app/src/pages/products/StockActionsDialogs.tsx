@@ -1,8 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeftRight, Loader2, Minus, Plus, X } from 'lucide-react'
+import { ArrowLeftRight, Minus, Plus, X } from 'lucide-react'
+import { useRetainedValue } from '@afterlead/ui'
 
 import { ActionFooter } from '@/components/ui/action-footer'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Sheet,
   SheetContent,
@@ -23,7 +31,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
-import { btnPrimary, btnSecondary } from '@/pages/products/products-ui'
+import { btnSecondary } from '@/pages/products/products-ui'
 import { sx } from '@/pages/settings/settings-ui'
 
 const ADJUST_REASONS = [
@@ -110,6 +118,7 @@ export function StockActionsDialogs({
   const searchRef = useRef<HTMLInputElement>(null)
   const searchTimer = useRef<number | null>(null)
 
+  const mode = useRetainedValue(open)
   const isDrawer = open === 'receive' || open === 'adjust' || open === 'transfer'
   const multiWh = warehouses.length > 1
   const showWhSelect = open === 'receive' || open === 'adjust' ? multiWh : false
@@ -402,11 +411,12 @@ export function StockActionsDialogs({
     }
   }
 
-  if (!open) return null
+  if (!mode) return null
 
-  if (open === 'csv') {
+  if (mode === 'csv') {
     return (
       <ModalShell
+        open={Boolean(open)}
         title="Import CSV stock"
         subtitle="Colonnes SKU, qty[, warehouse] (code ou nom)."
         onClose={onClose}
@@ -448,7 +458,7 @@ export function StockActionsDialogs({
   }
 
   const copy =
-    open === 'receive'
+    mode === 'receive'
       ? {
           title: 'Réception de stock',
           subtitle: 'Ajoutez les produits reçus et leurs quantités.',
@@ -456,7 +466,7 @@ export function StockActionsDialogs({
           notePlaceholder: 'Fournisseur, n° bon de livraison…',
           primary: (n: number) => `Réceptionner ${n} unité${n !== 1 ? 's' : ''}`,
         }
-      : open === 'transfer'
+      : mode === 'transfer'
         ? {
             title: 'Transfert de stock',
             subtitle: 'Déplacez des produits d’un entrepôt à un autre.',
@@ -500,7 +510,7 @@ export function StockActionsDialogs({
             </p>
           ) : null}
 
-          {open === 'adjust' ? (
+          {mode === 'adjust' ? (
             <label className="block text-[12px]">
               <span className="font-medium text-neutral-600 dark:text-neutral-300">Motif</span>
               <select
@@ -517,7 +527,7 @@ export function StockActionsDialogs({
             </label>
           ) : null}
 
-          {open === 'transfer' ? (
+          {mode === 'transfer' ? (
             <div className="flex items-end gap-2">
               <label className="min-w-0 flex-1 text-[12px]">
                 <span className="font-medium text-neutral-600 dark:text-neutral-300">De</span>
@@ -612,7 +622,7 @@ export function StockActionsDialogs({
                 {hits.map((h) => {
                   const sub = variantSubtitle(h.title)
                   const srcAvail = availIn(h.byWarehouse, sourceWhId, h.available)
-                  const disabled = open === 'transfer' && srcAvail <= 0
+                  const disabled = mode === 'transfer' && srcAvail <= 0
                   return (
                     <li key={h.id}>
                       <button
@@ -653,7 +663,7 @@ export function StockActionsDialogs({
           <ul className="space-y-2">
             {lines.map((line) => {
               const sub = variantSubtitle(line.variantTitle)
-              const over = open === 'transfer' && line.qty > line.sourceAvailable
+              const over = mode === 'transfer' && line.qty > line.sourceAvailable
               return (
                 <li
                   key={line.variantId}
@@ -673,7 +683,7 @@ export function StockActionsDialogs({
                           <p className="text-[11px] text-neutral-500">SKU {line.sku}</p>
                         ) : null}
                         <p className="mt-1 text-[12px] text-neutral-600 dark:text-neutral-400">
-                          {open === 'transfer' ? (
+                          {mode === 'transfer' ? (
                             <span className="tabular-nums">
                               {fromWh?.name ?? 'Source'} {line.sourceAvailable} →{' '}
                               {Math.max(0, line.sourceAvailable - line.qty)}
@@ -681,7 +691,7 @@ export function StockActionsDialogs({
                               {toWh?.name ?? 'Destination'} {line.destAvailable} →{' '}
                               {line.destAvailable + line.qty}
                             </span>
-                          ) : open === 'adjust' ? (
+                          ) : mode === 'adjust' ? (
                             <span className="tabular-nums">
                               Nouvelle quantité : {line.sourceAvailable} → {line.qty}
                             </span>
@@ -717,7 +727,7 @@ export function StockActionsDialogs({
                           setLines((prev) =>
                             prev.map((l) => {
                               if (l.variantId !== line.variantId) return l
-                              if (open === 'adjust') {
+                              if (mode === 'adjust') {
                                 return { ...l, qty: Math.max(0, l.qty - 1) }
                               }
                               return { ...l, qty: Math.max(1, l.qty - 1) }
@@ -740,8 +750,8 @@ export function StockActionsDialogs({
                           setLines((prev) =>
                             prev.map((l) => {
                               if (l.variantId !== line.variantId) return l
-                              if (open === 'adjust') return { ...l, qty: Math.max(0, n) }
-                              if (open === 'transfer') {
+                              if (mode === 'adjust') return { ...l, qty: Math.max(0, n) }
+                              if (mode === 'transfer') {
                                 return { ...l, qty: Math.max(1, n) }
                               }
                               return { ...l, qty: Math.max(1, n) }
@@ -756,7 +766,7 @@ export function StockActionsDialogs({
                           setLines((prev) =>
                             prev.map((l) => {
                               if (l.variantId !== line.variantId) return l
-                              if (open === 'transfer') {
+                              if (mode === 'transfer') {
                                 return {
                                   ...l,
                                   qty: Math.min(l.sourceAvailable, l.qty + 1),
@@ -769,7 +779,7 @@ export function StockActionsDialogs({
                       >
                         <Plus className="size-3.5" />
                       </button>
-                      {open === 'adjust' ? (
+                      {mode === 'adjust' ? (
                         <span className="ms-1 text-[11px] text-neutral-500">nouvelle qté</span>
                       ) : null}
                     </div>
@@ -831,7 +841,7 @@ export function StockActionsDialogs({
               Boolean(lockedReason) ||
               !lines.length ||
               hasQtyError ||
-              (open === 'transfer' && (!fromId || !toId || fromId === toId)),
+              (mode === 'transfer' && (!fromId || !toId || fromId === toId)),
             onSelect: () => void submit(),
           }}
         />
@@ -852,6 +862,7 @@ function Thumb({ src }: { src: string | null | undefined }) {
 }
 
 function ModalShell({
+  open,
   title,
   subtitle,
   children,
@@ -861,6 +872,7 @@ function ModalShell({
   error,
   lockedReason,
 }: {
+  open: boolean
   title: string
   subtitle: string
   children: React.ReactNode
@@ -871,67 +883,28 @@ function ModalShell({
   lockedReason?: string | null
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-lg rounded-xl border border-neutral-200 bg-white p-4 shadow-lg dark:border-white/10 dark:bg-[#1f1f1f]">
-        <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">{title}</h2>
-        <p className="mt-1 text-[12px] text-neutral-500">{subtitle}</p>
-        {lockedReason ? (
-          <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
-            {lockedReason}
-          </p>
-        ) : null}
-        {children}
-        {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
-        <div className="mt-4 flex justify-end gap-2">
-          <button type="button" className={btnSecondary} onClick={onClose} disabled={busy}>
-            Annuler
-          </button>
-          <button
-            type="button"
-            className={btnPrimary}
-            onClick={onSubmit}
-            disabled={busy || Boolean(lockedReason)}
-          >
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            Valider
-          </button>
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="max-w-lg bg-white dark:bg-[#1f1f1f]">
+        <div className="min-h-0 overflow-y-auto p-4">
+          <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">{title}</DialogTitle>
+          <DialogDescription className="mt-1 text-[12px] text-neutral-500">{subtitle}</DialogDescription>
+          {lockedReason ? (
+            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+              {lockedReason}
+            </p>
+          ) : null}
+          {children}
+          {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
         </div>
-      </div>
-    </div>
+        <DialogFooter>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+            Annuler
+          </Button>
+          <Button type="button" onClick={onSubmit} loading={busy} disabled={Boolean(lockedReason)}>
+            Valider
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
-}
-
-export function StockSuccessToast({
-  message,
-  onDismiss,
-}: {
-  message: string
-  onDismiss: () => void
-}) {
-  useEffect(() => {
-    const t = window.setTimeout(onDismiss, 6000)
-    return () => window.clearTimeout(t)
-  }, [onDismiss])
-  return (
-    <div className="fixed bottom-4 end-4 z-[60] flex max-w-sm items-center gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-3 shadow-lg dark:border-emerald-900/40 dark:bg-[#1f1f1f]">
-      <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">{message}</p>
-        <Link
-          to="/app/products/movements"
-          className="text-[12px] font-medium text-[var(--brand-orange)] underline-offset-2 hover:underline"
-          onClick={onDismiss}
-        >
-          Voir les mouvements
-        </Link>
-      </div>
-      <button type="button" className="text-neutral-400 hover:text-neutral-700" onClick={onDismiss}>
-        <X className="size-4" />
-      </button>
-    </div>
-  )
-}
-
-/** @deprecated use StockSuccessToast */
-export function StockReceiveToast(props: { onDismiss: () => void }) {
-  return <StockSuccessToast message="Stock réceptionné" onDismiss={props.onDismiss} />
 }

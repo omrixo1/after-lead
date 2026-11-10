@@ -115,6 +115,18 @@ function ToastCard({
               ×{item.count}
             </span>
           ) : null}
+          {item.action ? (
+            <button
+              type="button"
+              className="ms-2 font-semibold underline-offset-2 hover:underline"
+              onClick={() => {
+                item.action?.onClick()
+                dismissToast(item.id)
+              }}
+            >
+              {item.action.label}
+            </button>
+          ) : null}
         </p>
         <IconButton
           icon={<X className="size-3.5" />}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Loader2, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -174,8 +174,8 @@ export function CategoriesPage() {
         description={t('products.categories.subtitle')}
         action={
           <>
-            <Button type="button" variant="secondary" size="sm" onClick={() => void runShopifyImport()} disabled={importing}>
-              {importing ? <Loader2 className="size-3.5 animate-spin" /> : <Upload className="size-3.5" />}
+            <Button type="button" variant="secondary" size="sm" onClick={() => void runShopifyImport()} loading={importing}>
+              <Upload className="size-3.5" />
               {t('products.categories.importShopify')}
             </Button>
             <Button type="button" size="sm" onClick={() => setForm(EMPTY_FORM)}>
@@ -343,8 +343,7 @@ export function CategoriesPage() {
             <Button type="button" variant="secondary" onClick={() => setForm(null)}>
               {t('common.cancel')}
             </Button>
-            <Button type="button" onClick={() => void submitForm()} disabled={saving || !form?.name.trim()}>
-              {saving ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            <Button type="button" onClick={() => void submitForm()} disabled={saving || !form?.name.trim()} loading={saving}>
               {t('common.save')}
             </Button>
           </DialogFooter>

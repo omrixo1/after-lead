@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Loader2, Upload } from 'lucide-react'
+import { Upload } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -270,8 +270,8 @@ export function ImportProductsDialog({
             type="button"
             disabled={busy || !mapping || mapping.sku < 0 || rawRows.length === 0}
             onClick={() => void runImport()}
+            loading={busy}
           >
-            {busy ? <Loader2 className="size-3.5 animate-spin" /> : null}
             {t('products.import.start')}
           </Button>
         </DialogFooter>

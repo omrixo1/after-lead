@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ChevronDown,
   Download,
   History,
-  Loader2,
   MoreHorizontal,
   PackagePlus,
   Search,
@@ -12,7 +11,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable } from '@afterlead/ui'
+import { SkeletonTable, toast } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -53,7 +52,7 @@ import {
 import { variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
-import { StockActionsDialogs, StockSuccessToast } from '@/pages/products/StockActionsDialogs'
+import { StockActionsDialogs } from '@/pages/products/StockActionsDialogs'
 import { WarehouseStockChevron } from '@/pages/products/WarehouseStockChevron'
 import {
   btnGhostIcon,
@@ -108,7 +107,15 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     | undefined
   >()
   const [includeNonPhysical, setIncludeNonPhysical] = useState(false)
-  const [successToast, setSuccessToast] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const showSuccessToast = useCallback(
+    (message: string) =>
+      toast.success(message, {
+        durationMs: 6000,
+        action: { label: t('inventory.toast.viewMovements'), onClick: () => navigate('/app/products/movements') },
+      }),
+    [navigate, t],
+  )
   const [bucketAction, setBucketAction] = useState<{
     row: StockVariantRow
     from: StockBucket
@@ -213,7 +220,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         })
         done += 1
       }
-      setSuccessToast(t('inventory.qc.movedToast', { count: done, action: actionLabel }))
+      showSuccessToast(t('inventory.qc.movedToast', { count: done, action: actionLabel }))
     } catch (err) {
       setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
@@ -290,7 +297,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         reason: bucketAction.label,
       })
       setBucketAction(null)
-      setSuccessToast(
+      showSuccessToast(
         res.moved > 0
           ? `${res.moved} article${res.moved > 1 ? 's' : ''} — ${bucketAction.label.toLowerCase()}`
           : 'Rien à déplacer',
@@ -749,11 +756,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-neutral-200 bg-white dark:border-white/10 dark:bg-[#242424]">
         {stockFilter === 'qc' ? (
           qcData == null ? (
-            <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
-              <Loader2 className="size-4 animate-spin" /> {t('common.loading')}
-            </div>
+            <SkeletonTable rows={6} columns={5} className="p-4" />
           ) : (
-            <table className="w-full text-left text-[12.5px]">
+            <table className="async-boundary-enter w-full text-left text-[12.5px]">
               <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#2a2a2a]">
                 <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
                   <th className="w-10 px-3 py-2.5">
@@ -1086,9 +1091,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           onDone={(meta) => {
             setSelected(new Set())
             void reload()
-            if (meta?.kind === 'receive') setSuccessToast('Stock réceptionné')
-            else if (meta?.kind === 'transfer') setSuccessToast('Stock transféré')
-            else if (meta?.kind === 'adjust') setSuccessToast('Stock ajusté')
+            if (meta?.kind === 'receive') showSuccessToast('Stock réceptionné')
+            else if (meta?.kind === 'transfer') showSuccessToast('Stock transféré')
+            else if (meta?.kind === 'adjust') showSuccessToast('Stock ajusté')
           }}
           lockedReason={
             channelLocked
@@ -1096,9 +1101,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               : null
           }
         />
-      ) : null}
-      {successToast ? (
-        <StockSuccessToast message={successToast} onDismiss={() => setSuccessToast(null)} />
       ) : null}
 
       <Dialog open={Boolean(bucketAction)} onOpenChange={(o) => { if (!o) setBucketAction(null) }}>

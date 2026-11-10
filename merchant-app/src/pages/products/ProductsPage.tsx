@@ -9,7 +9,6 @@ import {
   EyeOff,
   GitCompareArrows,
   Link2,
-  Loader2,
   MoreHorizontal,
   Package,
   Plus,
@@ -18,6 +17,8 @@ import {
   Store,
   Upload,
 } from 'lucide-react'
+
+import { SkeletonTable } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -44,6 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { Switch } from '@/components/ui/switch'
@@ -1124,9 +1126,7 @@ export function ProductsPage() {
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
             {compareBusy ? (
-              <div className={cn('flex items-center justify-center gap-2 py-16 text-[13px]', dt.secondary)}>
-                <Loader2 className="size-4 animate-spin" /> Comparaison en cours…
-              </div>
+              <SkeletonTable rows={5} columns={4} />
             ) : compare ? (
               <div className="flex flex-col gap-4">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1424,32 +1424,18 @@ export function ProductsPage() {
 
           <DialogFooter className="border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06]">
             {syncResult ? (
-              <button type="button" className={btnPrimary} onClick={() => setSyncOpen(false)}>
+              <Button type="button" onClick={() => setSyncOpen(false)}>
                 Terminé
-              </button>
+              </Button>
             ) : (
               <>
-                <button
-                  type="button"
-                  className={btnSecondary}
-                  disabled={busy}
-                  onClick={() => setSyncOpen(false)}
-                >
+                <Button type="button" variant="secondary" disabled={busy} onClick={() => setSyncOpen(false)}>
                   Annuler
-                </button>
-                <button
-                  type="button"
-                  className={btnPrimary}
-                  disabled={busy || !connections.length}
-                  onClick={runSync}
-                >
-                  {busy ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="size-3.5" />
-                  )}
+                </Button>
+                <Button type="button" loading={busy} disabled={!connections.length} onClick={runSync}>
+                  <RefreshCw className="size-3.5" />
                   {busy ? 'Synchronisation…' : 'Synchroniser'}
-                </button>
+                </Button>
               </>
             )}
           </DialogFooter>

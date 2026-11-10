@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Loader2, RefreshCw, Settings2 } from 'lucide-react'
+import { ArrowRight, RefreshCw, Settings2 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -359,12 +359,9 @@ export function StockSyncPage() {
                       size="sm"
                       disabled={busyId === row.connectionId || row.connectionStatus !== 'CONNECTED'}
                       onClick={() => void syncNow(row)}
+                      loading={busyId === row.connectionId}
                     >
-                      {busyId === row.connectionId ? (
-                        <Loader2 className="size-3.5 animate-spin" />
-                      ) : (
-                        <RefreshCw className="size-3.5" />
-                      )}
+                      <RefreshCw className="size-3.5" />
                       {t('products.stockSync.syncNow')}
                     </Button>
                   </td>

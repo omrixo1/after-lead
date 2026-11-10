@@ -7,7 +7,6 @@ import {
   Building2,
   LayoutGrid,
   Rows3,
-  Loader2,
   Pencil,
   Plus,
   RotateCcw,
@@ -335,8 +334,7 @@ export function LocationsPage() {
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">
           <span className="min-w-0 flex-1">{t('products.locations.boutiqueBanner')}</span>
           {canManage ? (
-            <Button type="button" variant="secondary" size="sm" disabled={syncBusy} onClick={() => void resync()}>
-              {syncBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
+            <Button type="button" variant="secondary" size="sm" loading={syncBusy} onClick={() => void resync()}>
               {t('products.locations.resync')}
             </Button>
           ) : null}
@@ -822,8 +820,8 @@ export function LocationsPage() {
                   : !editor?.name?.trim() || !editor?.governorate?.trim())
               }
               onClick={() => void submitEditor()}
+              loading={edBusy}
             >
-              {edBusy ? <Loader2 className="size-3.5 animate-spin" /> : null}
               {t('common.save')}
             </Button>
           </DialogFooter>

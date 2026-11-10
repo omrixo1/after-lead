@@ -1,5 +1,8 @@
 export type ToastTone = 'success' | 'error' | 'warning' | 'info' | 'loading'
 
+/** Lien d’action dans le toast (ex. « Voir les mouvements ») — ferme le toast au clic. */
+export type ToastAction = { label: string; onClick: () => void }
+
 export type ToastItem = {
   id: string
   tone: ToastTone
@@ -11,6 +14,7 @@ export type ToastItem = {
   durationMs: number
   /** When tone is loading, resolve to this tone later via update. */
   sticky?: boolean
+  action?: ToastAction
 }
 
 type Listener = () => void
@@ -51,6 +55,7 @@ export type PushToastInput = {
   durationMs?: number
   id?: string
   sticky?: boolean
+  action?: ToastAction
 }
 
 export function pushToast(input: PushToastInput): string {
@@ -74,6 +79,7 @@ export function pushToast(input: PushToastInput): string {
     createdAt: Date.now(),
     durationMs: input.durationMs ?? DEFAULT_DURATION[input.tone],
     sticky: input.sticky ?? input.tone === 'loading',
+    action: input.action,
   }
   items = [next, ...items].slice(0, MAX_VISIBLE + 2)
   // Keep only MAX_VISIBLE non-sticky + allow loading
@@ -118,16 +124,16 @@ export function clearToasts(): void {
   emit()
 }
 
+type ToastOptions = { durationMs?: number; action?: ToastAction }
+
 /** Imperative API used across apps. */
 export const toast = {
-  success: (message: string, opts?: { durationMs?: number }) =>
-    pushToast({ tone: 'success', message, durationMs: opts?.durationMs }),
-  error: (message: string, opts?: { durationMs?: number }) =>
-    pushToast({ tone: 'error', message, durationMs: opts?.durationMs }),
-  warning: (message: string, opts?: { durationMs?: number }) =>
-    pushToast({ tone: 'warning', message, durationMs: opts?.durationMs }),
-  info: (message: string, opts?: { durationMs?: number }) =>
-    pushToast({ tone: 'info', message, durationMs: opts?.durationMs }),
+  success: (message: string, opts?: ToastOptions) =>
+    pushToast({ tone: 'success', message, ...opts }),
+  error: (message: string, opts?: ToastOptions) => pushToast({ tone: 'error', message, ...opts }),
+  warning: (message: string, opts?: ToastOptions) =>
+    pushToast({ tone: 'warning', message, ...opts }),
+  info: (message: string, opts?: ToastOptions) => pushToast({ tone: 'info', message, ...opts }),
   loading: (message: string) => pushToast({ tone: 'loading', message, sticky: true }),
   update: updateToast,
   dismiss: dismissToast,
