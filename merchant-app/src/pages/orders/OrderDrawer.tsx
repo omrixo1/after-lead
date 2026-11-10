@@ -40,7 +40,8 @@ import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
-import { useStageLabel } from '@/lib/stage-label'
+import { shipmentEventText } from '@/lib/shipment-events'
+import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 
 export type OrderDrawerRow = {
@@ -680,19 +681,22 @@ export function OrderDrawer({
                   ) : null}
                   {(detail?.shipmentEvents?.length ?? 0) > 0 ? (
                     <ul className="mt-3 max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
-                      {detail!.shipmentEvents!.map((e, i) => (
-                        <li key={`${e.at}-${i}`} className="flex gap-2">
-                          <span className={cn('shrink-0', dt.nums, dt.secondary)}>
-                            {fmtDate(e.at)}
-                          </span>
-                          <span>
-                            <span className="font-medium">{e.label}</span>
-                            {e.detail ? (
-                              <span className="text-neutral-500"> — {e.detail}</span>
-                            ) : null}
-                          </span>
-                        </li>
-                      ))}
+                      {detail!.shipmentEvents!.map((e, i) => {
+                        const text = shipmentEventText(e, t)
+                        return (
+                          <li key={`${e.at}-${i}`} className="flex gap-2">
+                            <span className={cn('shrink-0', dt.nums, dt.secondary)}>
+                              {fmtDate(e.at)}
+                            </span>
+                            <span>
+                              <span className="font-medium">{text.label}</span>
+                              {text.detail ? (
+                                <span className="text-neutral-500"> — {text.detail}</span>
+                              ) : null}
+                            </span>
+                          </li>
+                        )
+                      })}
                     </ul>
                   ) : null}
                 </Section>
@@ -719,7 +723,7 @@ export function OrderDrawer({
                             </span>
                             {' · '}
                             <span className="font-medium">
-                              {h.toStatusLabel || h.toStatus}
+                              {orderStatusText(h.toStatus, t, h.toStatusLabel)}
                             </span>
                             {h.actorName ? (
                               <span className="text-neutral-500"> · {h.actorName}</span>

@@ -114,6 +114,18 @@ const LIST_SELECT = {
   lot: { select: { id: true, ref: true, status: true } },
 } satisfies Prisma.OrderSelect
 
+/** Shipment timeline entry; `kind` + params let clients translate, `label`/`detail` stay as FR fallback. */
+export type ShipmentTimelineEvent = {
+  at: string
+  kind: 'label_printed' | 'manifest' | 'synced' | 'carrier_status' | 'status' | 'carrier_event'
+  label: string
+  detail?: string | null
+  status?: string
+  code?: string
+  count?: number
+  tracking?: string
+}
+
 export type OrdersListQuery = {
   tenantId: string
   /** Acteur pour l’enforcement des accès équipes (étapes vues, assignées). */
@@ -560,11 +572,14 @@ export class OrdersService {
             orderBy: { createdAt: 'desc' },
             take: 30,
           })
-        ).map((ev) => ({
-          at: ev.createdAt.toISOString(),
-          label: ev.message || ev.rawStatus,
-          detail: ev.rawStatus,
-        })),
+        ).map(
+          (ev): ShipmentTimelineEvent => ({
+            at: ev.createdAt.toISOString(),
+            kind: 'carrier_event',
+            label: ev.message || ev.rawStatus,
+            detail: ev.rawStatus,
+          }),
+        ),
       ],
     }
   }
@@ -585,10 +600,12 @@ export class OrdersService {
     },
     manifest: { code: string; scannedAt: string; status: string } | null,
   ) {
-    const events: Array<{ at: string; label: string; detail?: string | null }> = []
+    const events: ShipmentTimelineEvent[] = []
     if (detail.labelPrintedAt) {
       events.push({
         at: detail.labelPrintedAt,
+        kind: 'label_printed',
+        count: detail.printCount || undefined,
         label: 'Étiquette imprimée',
         detail: detail.printCount ? `${detail.printCount} impression(s)` : null,
       })
@@ -596,6 +613,9 @@ export class OrdersService {
     if (manifest) {
       events.push({
         at: manifest.scannedAt,
+        kind: 'manifest',
+        code: manifest.code,
+        status: manifest.status,
         label: `Ajoutée au manifeste #${manifest.code}`,
         detail: manifest.status,
       })
@@ -603,6 +623,8 @@ export class OrdersService {
     if (detail.shipmentSyncedAt) {
       events.push({
         at: detail.shipmentSyncedAt,
+        kind: 'synced',
+        tracking: detail.trackingNumber || undefined,
         label: 'Expédition synchronisée',
         detail: detail.trackingNumber ? `Tracking ${detail.trackingNumber}` : null,
       })
@@ -610,6 +632,7 @@ export class OrdersService {
     if (detail.carrierStatusRaw && detail.carrierUpdatedAt) {
       events.push({
         at: detail.carrierUpdatedAt,
+        kind: 'carrier_status',
         label: 'Statut transporteur',
         detail: detail.carrierStatusRaw,
       })
@@ -625,6 +648,8 @@ export class OrdersService {
       ) {
         events.push({
           at: h.createdAt,
+          kind: 'status',
+          status: h.toStatus,
           label: ORDER_STATUS_LABEL_FR[h.toStatus as OrderStatus] ?? h.toStatus,
           detail: h.reason,
         })

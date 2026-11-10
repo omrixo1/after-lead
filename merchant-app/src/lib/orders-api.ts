@@ -1,6 +1,7 @@
 import type { StageNameI18n } from '@afterlead/shared'
 
 import { apiFetch } from '@/lib/api'
+import type { ShipmentTimelineEvent } from '@/lib/shipment-events'
 import { getApiFetchBase } from '@/lib/api-base'
 import { formatMoney } from '@/lib/money'
 
@@ -188,7 +189,7 @@ export type OrderDetail = OrderListItem & {
     warehouse: { id: string; name: string; code: string | null } | null
     variant: { id: string; sku: string | null; title: string } | null
   }>
-  shipmentEvents?: Array<{ at: string; label: string; detail?: string | null }>
+  shipmentEvents?: ShipmentTimelineEvent[]
   carrierStatus?: {
     raw: string | null
     status: string | null
@@ -320,7 +321,7 @@ export type OrderLookupOrder = OrderDetail & {
     scannedAt: string
     courierLabel: string | null
   } | null
-  shipmentEvents?: Array<{ at: string; label: string; detail?: string | null }>
+  shipmentEvents?: ShipmentTimelineEvent[]
   statusHistory: Array<{
     id: string
     fromStatus: OrderStatusApi | null

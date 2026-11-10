@@ -12,6 +12,12 @@ export function workflowStatusKey(status: string | null | undefined): MessageKey
   return status && STAGE_STATUS_LABELS[status] ? (`workflow.status.${status}` as MessageKey) : null
 }
 
+/** Translated label of an order status; falls back to the server label, then the raw code. */
+export function orderStatusText(status: string, t: Translate, fallback?: string | null): string {
+  const key = workflowStatusKey(status)
+  return key ? t(key) : fallback || status
+}
+
 export function stageLabel(stage: StageLabelSource, locale: AppLocale, t: Translate): string {
   return resolveStageName(stage, locale, (status) => {
     const key = workflowStatusKey(status)
