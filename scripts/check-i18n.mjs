@@ -1,13 +1,16 @@
 #!/usr/bin/env node
 /**
- * CI: i18n hygiene for the merchant app (whole frontend).
+ * CI: i18n hygiene for the merchant app and the admin console.
  *
- * 1) FR / EN / AR key parity: lib/i18n.ts + every lib/*-messages.ts (`X_I18N = { fr, en, ar }`).
- * 2) Hardcoded user-visible strings in every .tsx under merchant-app/src
- *    (quoted literals + JSX text), ratcheted against scripts/i18n-baseline.json:
+ * 1) FR / EN / AR key parity per app: lib/i18n.ts + every lib/*-messages.ts (`X_I18N = { fr, en, ar }`).
+ * 2) Hardcoded user-visible strings in every .tsx and .ts under <app>/src
+ *    (quoted literals + JSX text; .ts files: quoted/template literals only),
+ *    ratcheted against the app's baseline file:
  *    - a file may never have MORE candidates than its baseline (new copy must use t()),
  *    - a file with FEWER candidates must lower its baseline (`--update-baseline`),
- *    - STRICT_DIRS (WMS) must have zero, whatever the baseline says.
+ *    - strictDirs (merchant WMS .tsx) must have zero, whatever the baseline says.
+ *    Files holding persisted/matched data values (never rendered) opt out with a
+ *    first-lines comment containing `i18n-ignore-file`.
  *
  * Flags: --audit (per-module report), --list <path-substring> (print hits), --update-baseline.
  */
@@ -16,11 +19,28 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const appSrc = path.join(root, 'merchant-app/src')
-const libDir = path.join(appSrc, 'lib')
-const baselinePath = path.join(root, 'scripts/i18n-baseline.json')
-const STRICT_DIRS = ['pages/wms/', 'components/wms/']
-const SKIP = [/\.test\.tsx$/, /^pages\/e2e\//]
+const TARGETS = [
+  {
+    name: 'merchant-app',
+    src: path.join(root, 'merchant-app/src'),
+    baseline: path.join(root, 'scripts/i18n-baseline.json'),
+    strictDirs: ['pages/wms/', 'components/wms/'],
+  },
+  {
+    name: 'admin-dashboard',
+    src: path.join(root, 'admin-dashboard/src'),
+    baseline: path.join(root, 'scripts/i18n-baseline-admin.json'),
+    strictDirs: [],
+  },
+]
+const SKIP = [
+  /\.(test|spec)\.tsx?$/,
+  /\.d\.ts$/,
+  /^pages\/e2e\//,
+  /^test\//,
+  /^lib\/i18n\.ts$/,
+  /^lib\/[^/]+-messages\.ts$/,
+]
 
 const args = process.argv.slice(2)
 const audit = args.includes('--audit')
@@ -52,7 +72,7 @@ function checkParity(fr, en, ar, file) {
 }
 
 /** lib/i18n.ts: top-level `  fr: {` / `  en: {` / `  ar: {` blocks, keys at 4-space indent. */
-function mainDictionaryKeys() {
+function mainDictionaryKeys(libDir) {
   const lines = fs.readFileSync(path.join(libDir, 'i18n.ts'), 'utf8').split('\n')
   const start = (loc) => lines.findIndex((l) => l === `  ${loc}: {`)
   const fr = start('fr')
@@ -85,23 +105,27 @@ function moduleDictionaryKeys(src) {
   return fr && en && ar ? { fr, en, ar } : null
 }
 
-let keyCount = 0
-const main = mainDictionaryKeys()
-if (!main) fail('check-i18n: failed to parse lib/i18n.ts locales')
-else {
-  keyCount += main.fr.size
-  checkParity(main.fr, main.en, main.ar, 'i18n.ts')
-}
-for (const name of fs.readdirSync(libDir).filter((n) => n.endsWith('-messages.ts'))) {
-  const src = fs.readFileSync(path.join(libDir, name), 'utf8')
-  if (!/_I18N\s*=\s*\{/.test(src)) continue
-  const dict = moduleDictionaryKeys(src)
-  if (!dict) {
-    fail(`check-i18n: failed to parse locales in lib/${name}`)
-    continue
+function checkTargetParity(target) {
+  const libDir = path.join(target.src, 'lib')
+  let keyCount = 0
+  const main = mainDictionaryKeys(libDir)
+  if (!main) fail(`check-i18n: failed to parse ${target.name} lib/i18n.ts locales`)
+  else {
+    keyCount += main.fr.size
+    checkParity(main.fr, main.en, main.ar, `${target.name} i18n.ts`)
   }
-  keyCount += dict.fr.size
-  checkParity(dict.fr, dict.en, dict.ar, name)
+  for (const name of fs.readdirSync(libDir).filter((n) => n.endsWith('-messages.ts'))) {
+    const src = fs.readFileSync(path.join(libDir, name), 'utf8')
+    if (!/_I18N\s*=\s*\{/.test(src)) continue
+    const dict = moduleDictionaryKeys(src)
+    if (!dict) {
+      fail(`check-i18n: failed to parse locales in ${target.name} lib/${name}`)
+      continue
+    }
+    keyCount += dict.fr.size
+    checkParity(dict.fr, dict.en, dict.ar, `${target.name} ${name}`)
+  }
+  return keyCount
 }
 
 // ---------------------------------------------------------------- 2) hardcoded strings
@@ -169,6 +193,8 @@ const SKIP_JSX_LINE = /^\s*import\b|from ['"]|console\.(log|warn|error|info)/
 
 function scanFile(file) {
   const src = fs.readFileSync(file, 'utf8')
+  if (/i18n-ignore-file/.test(src.split('\n').slice(0, 5).join('\n'))) return []
+  const jsx = file.endsWith('.tsx')
   const stripped = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:])\/\/.*$/gm, '$1')
   const lines = stripped.split('\n')
   const hits = []
@@ -185,6 +211,7 @@ function scanFile(file) {
         if (words && looksLikeUiCopy(text)) hits.push({ line: i + 1, text })
       }
     }
+    if (!jsx) continue
     for (const m of line.matchAll(/(?<![=-])>([^<>{}]*[A-Za-zÀ-ÿ]{3,}[^<>{}]*)</g)) {
       const text = m[1].trim()
       if (text && !/[=;]|^\w+\s*\(/.test(text) && looksLikeUiCopy(text)) hits.push({ line: i + 1, text })
@@ -203,77 +230,84 @@ function walk(dir, out = []) {
   for (const name of fs.readdirSync(dir)) {
     const p = path.join(dir, name)
     if (fs.statSync(p).isDirectory()) walk(p, out)
-    else if (name.endsWith('.tsx')) out.push(p)
+    else if (/\.tsx?$/.test(name)) out.push(p)
   }
   return out
 }
 
-const counts = {}
-const allHits = []
-for (const file of walk(appSrc)) {
-  const rel = path.relative(appSrc, file).split(path.sep).join('/')
-  if (SKIP.some((re) => re.test(rel))) continue
-  const hits = scanFile(file)
-  if (!hits.length) continue
-  counts[rel] = hits.length
-  for (const h of hits) allHits.push({ file: rel, ...h })
-}
+const summaries = []
+for (const target of TARGETS) {
+  const keyCount = checkTargetParity(target)
+  const label = (rel) => (target.name === 'merchant-app' ? rel : `${target.name}/${rel}`)
+  const isStrict = (f) => f.endsWith('.tsx') && target.strictDirs.some((d) => f.startsWith(d))
 
-if (updateBaseline) {
-  const sorted = Object.fromEntries(
-    Object.entries(counts)
-      .filter(([f]) => !STRICT_DIRS.some((d) => f.startsWith(d)))
-      .sort(([a], [b]) => a.localeCompare(b)),
-  )
-  fs.writeFileSync(baselinePath, `${JSON.stringify(sorted, null, 2)}\n`)
-  console.log(`check-i18n: baseline written (${Object.keys(sorted).length} files)`)
-}
-
-const baseline = fs.existsSync(baselinePath) ? JSON.parse(fs.readFileSync(baselinePath, 'utf8')) : {}
-const grew = []
-const shrank = []
-for (const [file, n] of Object.entries(counts)) {
-  const strict = STRICT_DIRS.some((d) => file.startsWith(d))
-  const allowed = strict ? 0 : (baseline[file] ?? 0)
-  if (n > allowed) grew.push({ file, n, allowed })
-  else if (n < allowed) shrank.push({ file, n, allowed })
-}
-for (const [file, allowed] of Object.entries(baseline)) {
-  if (!(file in counts) && allowed > 0) shrank.push({ file, n: 0, allowed })
-}
-
-if (grew.length) {
-  fail(`\nHardcoded UI strings above baseline (${grew.length} file(s)) — use t() with FR/EN/AR keys:`)
-  for (const g of grew) {
-    console.error(`  ${g.file}: ${g.n} (allowed ${g.allowed})`)
-    for (const h of allHits.filter((x) => x.file === g.file).slice(0, 12)) console.error(`    :${h.line}  "${h.text}"`)
+  const counts = {}
+  const allHits = []
+  for (const file of walk(target.src)) {
+    const rel = path.relative(target.src, file).split(path.sep).join('/')
+    if (SKIP.some((re) => re.test(rel))) continue
+    const hits = scanFile(file)
+    if (!hits.length) continue
+    counts[rel] = hits.length
+    for (const h of hits) allHits.push({ file: rel, ...h })
   }
-}
-if (shrank.length && !updateBaseline) {
-  fail(`\nBaseline is stale (${shrank.length} file(s) improved) — run: npm run i18n:baseline`)
-  for (const s of shrank.slice(0, 20)) console.error(`  ${s.file}: ${s.n} (baseline ${s.allowed})`)
-}
 
-if (listFilter) {
-  for (const h of allHits.filter((x) => x.file.includes(listFilter))) console.log(`${h.file}:${h.line}  "${h.text}"`)
-}
+  if (updateBaseline) {
+    const sorted = Object.fromEntries(
+      Object.entries(counts)
+        .filter(([f]) => !isStrict(f))
+        .sort(([a], [b]) => a.localeCompare(b)),
+    )
+    fs.writeFileSync(target.baseline, `${JSON.stringify(sorted, null, 2)}\n`)
+    console.log(`check-i18n: ${target.name} baseline written (${Object.keys(sorted).length} files)`)
+  }
 
-if (audit) {
-  const byModule = new Map()
+  const baseline = fs.existsSync(target.baseline) ? JSON.parse(fs.readFileSync(target.baseline, 'utf8')) : {}
+  const grew = []
+  const shrank = []
   for (const [file, n] of Object.entries(counts)) {
-    const parts = file.split('/')
-    const mod = parts[0] === 'pages' || parts[0] === 'components' ? `${parts[0]}/${parts[1]}` : parts[0]
-    byModule.set(mod, (byModule.get(mod) || 0) + n)
+    const allowed = isStrict(file) ? 0 : (baseline[file] ?? 0)
+    if (n > allowed) grew.push({ file, n, allowed })
+    else if (n < allowed) shrank.push({ file, n, allowed })
   }
-  console.log('\n--- i18n audit (candidate literals per module) ---')
-  for (const [mod, n] of [...byModule.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${mod}: ${n}`)
+  for (const [file, allowed] of Object.entries(baseline)) {
+    if (!(file in counts) && allowed > 0) shrank.push({ file, n: 0, allowed })
+  }
+
+  if (grew.length) {
+    fail(`\n${target.name}: hardcoded UI strings above baseline (${grew.length} file(s)) — use t() with FR/EN/AR keys:`)
+    for (const g of grew) {
+      console.error(`  ${label(g.file)}: ${g.n} (allowed ${g.allowed})`)
+      for (const h of allHits.filter((x) => x.file === g.file).slice(0, 12)) console.error(`    :${h.line}  "${h.text}"`)
+    }
+  }
+  if (shrank.length && !updateBaseline) {
+    fail(`\n${target.name}: baseline is stale (${shrank.length} file(s) improved) — run: npm run i18n:baseline`)
+    for (const s of shrank.slice(0, 20)) console.error(`  ${label(s.file)}: ${s.n} (baseline ${s.allowed})`)
+  }
+
+  if (listFilter) {
+    for (const h of allHits.filter((x) => label(x.file).includes(listFilter))) console.log(`${label(h.file)}:${h.line}  "${h.text}"`)
+  }
+
+  if (audit) {
+    const byModule = new Map()
+    for (const [file, n] of Object.entries(counts)) {
+      const parts = file.split('/')
+      const mod = parts[0] === 'pages' || parts[0] === 'components' ? `${parts[0]}/${parts[1]}` : parts[0]
+      byModule.set(mod, (byModule.get(mod) || 0) + n)
+    }
+    console.log(`\n--- i18n audit: ${target.name} (candidate literals per module) ---`)
+    for (const [mod, n] of [...byModule.entries()].sort((a, b) => b[1] - a[1])) console.log(`  ${mod}: ${n}`)
+  }
+
+  const total = Object.values(counts).reduce((a, b) => a + b, 0)
+  const strictNote = target.strictDirs.length ? `, 0 in ${target.strictDirs.join(', ')} .tsx` : ''
+  summaries.push(`${target.name}: ${keyCount} keys × FR/EN/AR in parity; ${total} legacy literal(s) frozen in baseline${strictNote}`)
 }
 
-const total = Object.values(counts).reduce((a, b) => a + b, 0)
 if (failed) {
   console.error('\ncheck-i18n: FAILED')
   process.exit(1)
 }
-console.log(
-  `check-i18n: OK (${keyCount} keys × FR/EN/AR in parity; ${total} legacy literal(s) frozen in baseline, 0 in ${STRICT_DIRS.join(', ')})`,
-)
+console.log(`check-i18n: OK (${summaries.join(' | ')})`)

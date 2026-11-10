@@ -1,3 +1,4 @@
+// i18n-ignore-file — CSV header aliases matched against user files, never rendered.
 export type ImportFieldKey = 'title' | 'variant' | 'sku' | 'barcode' | 'price' | 'cost' | 'category' | 'stock'
 
 /** En-têtes CSV/Excel reconnus (FR/EN) pour l’auto-mapping des colonnes à l’import. */

@@ -1,4 +1,4 @@
-/** Motifs d’ajustement envoyés tels quels à l’API (stockés dans les mouvements — donnée, non traduite). */
+/** Motifs d’ajustement envoyés tels quels à l’API (stockés dans les mouvements — donnée, non traduite). i18n-ignore-file */
 export const ADJUST_REASON_IDS = {
   inventory: 'Inventaire',
   breakage: 'Casse',
