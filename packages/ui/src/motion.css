@@ -1,12 +1,12 @@
 /**
  * Mouvement After Lead — CSS partagé (marchand + admin).
- * Cas triviaux en CSS, le reste via Motion (voir ./tokens.ts).
- * Durées : fast 120 ms · base 180 ms · slow 260 ms.
+ * Cas triviaux en CSS, le reste via Motion (voir ./motion/tokens.ts).
+ * Durées : fast 120 ms · base 200 ms · slow 300 ms.
  */
 :root {
   --motion-duration-fast: 120ms;
-  --motion-duration-base: 180ms;
-  --motion-duration-slow: 260ms;
+  --motion-duration-base: 200ms;
+  --motion-duration-slow: 300ms;
   --motion-ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --motion-ease-emphasized: cubic-bezier(0.3, 0, 0, 1);
   --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -22,6 +22,308 @@
 }
 .motion-press:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+/*
+ * Primitives @afterlead/ui : chaque surface porte un attribut data-al-* et
+ * Radix fournit data-state / data-side. Radix attend la fin de l’animation
+ * `closed` avant de démonter. Couche `components` : une classe utilitaire
+ * passée par une page garde la priorité.
+ */
+@layer components {
+  /* Menus, selects, popovers, infobulles : fondu + 4 px depuis l’ancre. */
+  [data-al-pop] {
+    --al-pop-x: 0px;
+    --al-pop-y: 0px;
+  }
+  [data-al-pop][data-side='bottom'] {
+    --al-pop-y: -4px;
+  }
+  [data-al-pop][data-side='top'] {
+    --al-pop-y: 4px;
+  }
+  [data-al-pop][data-side='left'] {
+    --al-pop-x: 4px;
+  }
+  [data-al-pop][data-side='right'] {
+    --al-pop-x: -4px;
+  }
+  [data-al-pop]:not([data-state='closed']) {
+    animation: al-pop-in var(--motion-duration-fast) var(--motion-ease-standard);
+  }
+  [data-al-pop][data-state='closed'] {
+    animation: al-pop-out 100ms var(--motion-ease-exit) forwards;
+  }
+
+  /* Éléments de menu : entrée décalée de 15 ms (12 premiers, puis plafonné). */
+  [data-al-pop]:not([data-state='closed']) [data-al-item] {
+    animation: al-item-in var(--motion-duration-fast) var(--motion-ease-standard) both;
+  }
+  [data-al-pop] [data-al-item]:nth-child(2) { animation-delay: 15ms; }
+  [data-al-pop] [data-al-item]:nth-child(3) { animation-delay: 30ms; }
+  [data-al-pop] [data-al-item]:nth-child(4) { animation-delay: 45ms; }
+  [data-al-pop] [data-al-item]:nth-child(5) { animation-delay: 60ms; }
+  [data-al-pop] [data-al-item]:nth-child(6) { animation-delay: 75ms; }
+  [data-al-pop] [data-al-item]:nth-child(7) { animation-delay: 90ms; }
+  [data-al-pop] [data-al-item]:nth-child(8) { animation-delay: 105ms; }
+  [data-al-pop] [data-al-item]:nth-child(9) { animation-delay: 120ms; }
+  [data-al-pop] [data-al-item]:nth-child(10) { animation-delay: 135ms; }
+  [data-al-pop] [data-al-item]:nth-child(11) { animation-delay: 150ms; }
+  [data-al-pop] [data-al-item]:nth-child(n + 12) { animation-delay: 165ms; }
+
+  /* Fond des modales et panneaux. */
+  [data-al-backdrop]:not([data-state='closed']) {
+    animation: al-fade-in var(--motion-duration-base) var(--motion-ease-standard);
+  }
+  [data-al-backdrop][data-state='closed'] {
+    animation: al-fade-out var(--motion-duration-base) var(--motion-ease-exit) forwards;
+  }
+
+  /* Modales : fondu + échelle 0.96 → 1, fermeture inverse. */
+  [data-al-dialog]:not([data-state='closed']) {
+    animation: al-dialog-in var(--motion-duration-base) var(--motion-ease-standard);
+  }
+  [data-al-dialog][data-state='closed'] {
+    animation: al-dialog-out 150ms var(--motion-ease-exit) forwards;
+  }
+
+  /* Panneaux latéraux : glissement depuis le bord (côté physique, RTL résolu en JS). */
+  [data-al-sheet] {
+    --al-sheet-from: translate3d(100%, 0, 0);
+  }
+  [data-al-sheet][data-side='left'] {
+    --al-sheet-from: translate3d(-100%, 0, 0);
+  }
+  [data-al-sheet][data-side='top'] {
+    --al-sheet-from: translate3d(0, -100%, 0);
+  }
+  [data-al-sheet][data-side='bottom'] {
+    --al-sheet-from: translate3d(0, 100%, 0);
+  }
+  [data-al-sheet]:not([data-state='closed']) {
+    animation: al-sheet-in var(--motion-duration-slow) var(--motion-ease-emphasized);
+  }
+  [data-al-sheet][data-state='closed'] {
+    animation: al-sheet-out var(--motion-duration-base) var(--motion-ease-exit) forwards;
+  }
+
+  /* Accordéons / collapsibles : hauteur mesurée par Radix, sans saut. */
+  [data-slot='collapsible-content'] {
+    overflow: hidden;
+  }
+  [data-slot='collapsible-content'][data-state='open'] {
+    animation: al-collapse-down var(--motion-duration-base) var(--motion-ease-standard);
+  }
+  [data-slot='collapsible-content'][data-state='closed'] {
+    animation: al-collapse-up var(--motion-duration-fast) var(--motion-ease-exit);
+  }
+
+  /* Onglets : le contenu actif arrive en fondu. */
+  [data-slot='tabs-content'][data-state='active'] {
+    animation: al-fade-in var(--motion-duration-base) var(--motion-ease-standard);
+  }
+
+  /* Cartes cliquables : légère élévation (ombre en opacité, pas de repeinte). */
+  .al-hover-lift {
+    position: relative;
+    cursor: pointer;
+    transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
+  }
+  .al-hover-lift::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow:
+      inset 0 0 0 1px rgb(0 0 0 / 0.06),
+      0 6px 18px rgb(0 0 0 / 0.08);
+    opacity: 0;
+    transition: opacity var(--motion-duration-fast) var(--motion-ease-standard);
+  }
+  .dark .al-hover-lift::after {
+    box-shadow:
+      inset 0 0 0 1px rgb(255 255 255 / 0.08),
+      0 6px 18px rgb(0 0 0 / 0.4);
+  }
+  .al-hover-lift:hover {
+    transform: translateY(-1px);
+  }
+  .al-hover-lift:hover::after {
+    opacity: 1;
+  }
+
+  /* Lignes de tableau retirées : fondu + glissement, puis repli (FLIP en JS). */
+  .al-row-exit {
+    animation: al-row-exit var(--motion-duration-fast) var(--motion-ease-exit) forwards;
+    pointer-events: none;
+  }
+
+  /* Icône de bouton qui change (spinner → coche). */
+  .al-icon-swap {
+    animation: al-icon-swap 180ms var(--motion-ease-emphasized);
+  }
+
+  /* Illustration d’état vide. */
+  .al-empty-in {
+    animation: al-empty-in var(--motion-duration-slow) var(--motion-ease-emphasized) both;
+  }
+}
+
+/* Chevrons : toute rotation (classes rotate-*) devient fluide ; rotation auto des collapsibles. */
+@layer base {
+  svg.lucide-chevron-down,
+  svg.lucide-chevron-right,
+  svg.lucide-chevron-up,
+  svg.lucide-chevron-left {
+    transition: rotate var(--motion-duration-base) var(--motion-ease-standard);
+  }
+  [aria-expanded='true'][data-state='open'] > svg.lucide-chevron-down,
+  [aria-expanded='true'][data-state='open'] [data-al-chevron].lucide-chevron-down {
+    rotate: 180deg;
+  }
+  [aria-expanded='true'][data-state='open'] > svg.lucide-chevron-right,
+  [aria-expanded='true'][data-state='open'] [data-al-chevron].lucide-chevron-right {
+    rotate: 90deg;
+  }
+}
+
+@keyframes al-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes al-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes al-pop-in {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0);
+  }
+}
+@keyframes al-pop-out {
+  to {
+    opacity: 0;
+    transform: translate3d(var(--al-pop-x), var(--al-pop-y), 0);
+  }
+}
+@keyframes al-item-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -2px, 0);
+  }
+}
+@keyframes al-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+@keyframes al-dialog-out {
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+/* Pas de `from` en sortie : le panneau repart de sa position glissée au doigt. */
+@keyframes al-sheet-in {
+  from {
+    transform: var(--al-sheet-from);
+  }
+}
+@keyframes al-sheet-out {
+  to {
+    transform: var(--al-sheet-from);
+  }
+}
+@keyframes al-collapse-down {
+  from {
+    height: 0;
+    opacity: 0;
+  }
+  to {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+}
+@keyframes al-collapse-up {
+  from {
+    height: var(--radix-collapsible-content-height);
+    opacity: 1;
+  }
+  to {
+    height: 0;
+    opacity: 0;
+  }
+}
+@keyframes al-row-exit {
+  to {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0);
+  }
+}
+@keyframes al-icon-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-45deg);
+  }
+}
+@keyframes al-empty-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+/* Animations réduites : fondu seulement (réglage Apparence ou préférence système). */
+@layer components {
+  :root[data-motion='reduced'] [data-al-pop]:not([data-state='closed']),
+  :root[data-motion='reduced'] [data-al-dialog]:not([data-state='closed']),
+  :root[data-motion='reduced'] [data-al-sheet]:not([data-state='closed']) {
+    animation: al-fade-in var(--motion-duration-fast) linear;
+  }
+  :root[data-motion='reduced'] [data-al-pop][data-state='closed'],
+  :root[data-motion='reduced'] [data-al-dialog][data-state='closed'],
+  :root[data-motion='reduced'] [data-al-sheet][data-state='closed'] {
+    animation: al-fade-out var(--motion-duration-fast) linear forwards;
+  }
+  :root[data-motion='reduced'] [data-al-item],
+  :root[data-motion='reduced'] [data-slot='collapsible-content'],
+  :root[data-motion='reduced'] .al-row-exit,
+  :root[data-motion='reduced'] .al-icon-swap,
+  :root[data-motion='reduced'] .al-empty-in {
+    animation: none;
+  }
+  :root[data-motion='reduced'] .al-hover-lift,
+  :root[data-motion='reduced'] .al-hover-lift:hover {
+    transform: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion='normal']) [data-al-pop]:not([data-state='closed']),
+    :root:not([data-motion='normal']) [data-al-dialog]:not([data-state='closed']),
+    :root:not([data-motion='normal']) [data-al-sheet]:not([data-state='closed']) {
+      animation: al-fade-in var(--motion-duration-fast) linear;
+    }
+    :root:not([data-motion='normal']) [data-al-pop][data-state='closed'],
+    :root:not([data-motion='normal']) [data-al-dialog][data-state='closed'],
+    :root:not([data-motion='normal']) [data-al-sheet][data-state='closed'] {
+      animation: al-fade-out var(--motion-duration-fast) linear forwards;
+    }
+    :root:not([data-motion='normal']) [data-al-item],
+    :root:not([data-motion='normal']) [data-slot='collapsible-content'],
+    :root:not([data-motion='normal']) .al-row-exit,
+    :root:not([data-motion='normal']) .al-icon-swap,
+    :root:not([data-motion='normal']) .al-empty-in {
+      animation: none;
+    }
+    :root:not([data-motion='normal']) .al-hover-lift,
+    :root:not([data-motion='normal']) .al-hover-lift:hover {
+      transform: none;
+    }
+  }
 }
 
 /* Nouvelle ligne (flux temps réel) : glissement + fondu, transform/opacity. */
@@ -70,6 +372,11 @@
 
 .motion-row-highlight {
   animation: motion-highlight 1.2s ease-out;
+}
+.motion-row-enter.motion-row-highlight {
+  animation:
+    motion-row-enter var(--motion-duration-base) var(--motion-ease-standard),
+    motion-highlight 1.2s ease-out;
 }
 
 /* Pulsation douce d’arrière-plan (nouvelle ligne, 1,2 s). */
@@ -203,8 +510,7 @@
 [data-motion='reduced'] .motion-flash-warn,
 [data-motion='reduced'] .motion-flash-err,
 [data-motion='reduced'] .motion-shake,
-[data-motion='reduced'] .motion-shimmer::after,
-[data-motion='reduced'] .async-boundary-enter {
+[data-motion='reduced'] .motion-shimmer::after {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -216,8 +522,7 @@
   :root:not([data-motion='normal']) .motion-flash-warn,
   :root:not([data-motion='normal']) .motion-flash-err,
   :root:not([data-motion='normal']) .motion-shake,
-  :root:not([data-motion='normal']) .motion-shimmer::after,
-  :root:not([data-motion='normal']) .async-boundary-enter {
+  :root:not([data-motion='normal']) .motion-shimmer::after {
     animation: none !important;
   }
   :root:not([data-motion='normal']) .motion-press,

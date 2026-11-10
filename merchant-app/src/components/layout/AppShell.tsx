@@ -11,9 +11,9 @@ import {
   Wallet,
   Warehouse,
 } from 'lucide-react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 
-import { MotionPage } from '@afterlead/ui'
+import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -160,6 +160,8 @@ export function AppShell() {
   const belowLg = useBelowLg()
   const collapsed = collapsedPref || belowLg
   const location = useLocation()
+  const mainRef = useRef<HTMLElement>(null)
+  useScrollRestoration(mainRef, location.pathname, useNavigationType())
   const queryScope = useQueryScope()
   const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const shipSettingsQ = useShippingSettingsQuery(token, queryScope)
@@ -573,7 +575,7 @@ export function AppShell() {
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <main className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-auto">
             <MotionPage routeKey={location.pathname} className="h-full">
               {location.pathname.startsWith('/app/wms') && invSettingsQ.isSuccess && !wmsEnabled ? (
                 <WmsDisabledPage />

@@ -1,12 +1,13 @@
 import { motion } from 'motion/react'
 import type { ReactNode } from 'react'
 
-import { useMotionEnabled } from './motion-env'
+import { isMotionTestEnv, useMotionEnabled } from './motion-env'
 import { MOTION_EASE, MOTION_DURATION } from './tokens'
 
 /**
- * Transition de page : le contenu glisse de 6 px en fondu (180 ms),
+ * Transition de page : le contenu glisse de 6 px en fondu (200 ms),
  * l’ossature (sidebar, header) reste fixe — aucun décalage de layout.
+ * Animations réduites : fondu seul.
  * À monter avec une `key` liée à la route (premier segment de préférence).
  */
 export function MotionPage({
@@ -19,16 +20,17 @@ export function MotionPage({
   className?: string
 }) {
   const enabled = useMotionEnabled()
+  const testEnv = isMotionTestEnv()
   return (
     <motion.div
       key={routeKey}
       className={className}
-      initial={enabled ? { opacity: 0, y: 6 } : false}
+      initial={testEnv ? false : { opacity: 0, y: enabled ? 6 : 0 }}
       animate={{ opacity: 1, y: 0 }}
       transition={
-        enabled
-          ? { duration: MOTION_DURATION.base, ease: MOTION_EASE.standard }
-          : { duration: 0 }
+        testEnv
+          ? { duration: 0 }
+          : { duration: enabled ? MOTION_DURATION.base : MOTION_DURATION.fast, ease: MOTION_EASE.standard }
       }
     >
       {children}

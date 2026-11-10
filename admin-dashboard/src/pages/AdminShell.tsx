@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { NavLink, Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Navigate, Outlet, useLocation, useNavigationType } from 'react-router-dom'
 
-import { MotionPage } from '@afterlead/ui'
+import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 import {
   Activity,
   Bug,
@@ -85,6 +85,8 @@ function adminNavClass({ isActive, collapsed }: { isActive: boolean; collapsed: 
 export function AdminShell() {
   const { user, status, token } = useAuth()
   const location = useLocation()
+  const mainRef = useRef<HTMLElement>(null)
+  useScrollRestoration(mainRef, location.pathname, useNavigationType())
   const { t } = useI18n()
   const { collapsed, toggle } = useSidebarCollapsed()
   const [requestCount, setRequestCount] = useState(0)
@@ -180,7 +182,7 @@ export function AdminShell() {
         }
       >
         <ShellTopbar />
-        <main className="min-h-0 flex-1 overflow-auto p-5">
+        <main ref={mainRef} className="min-h-0 flex-1 overflow-auto p-5">
           <MotionPage routeKey={location.pathname}>
             <Outlet />
           </MotionPage>

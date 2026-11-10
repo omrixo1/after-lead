@@ -31,6 +31,21 @@ function computeEnabled(): boolean {
   return true
 }
 
+/** Vrai quand <html dir="rtl"> (arabe) : les glissements latéraux sont inversés. */
+export function useIsRtl(): boolean {
+  const [rtl, setRtl] = useState<boolean>(
+    () => typeof document !== 'undefined' && document.documentElement.dir === 'rtl',
+  )
+  useEffect(() => {
+    const sync = () => setRtl(document.documentElement.dir === 'rtl')
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['dir'] })
+    return () => observer.disconnect()
+  }, [])
+  return rtl
+}
+
 /** Vrai si les animations Motion peuvent jouer (sinon tout est instantané / opacité seule). */
 export function useMotionEnabled(): boolean {
   const [enabled, setEnabled] = useState<boolean>(() => computeEnabled())

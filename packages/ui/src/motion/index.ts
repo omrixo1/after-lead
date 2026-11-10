@@ -4,10 +4,13 @@ export {
   MOTION_SPRING,
   MOTION_INSTANT,
   MOTION_TRANSITION,
+  MOTION_STAGGER_MS,
+  MOTION_MAX_ANIMATED_ROWS,
 } from './tokens'
-export { isMotionTestEnv, useMotionEnabled } from './motion-env'
+export { isMotionTestEnv, useIsRtl, useMotionEnabled } from './motion-env'
 export { MotionRoot } from './MotionRoot'
 export { MotionPage } from './MotionPage'
+export { useScrollRestoration } from './use-scroll-restoration'
 export { AnimatedTabs, type AnimatedTabItem } from './AnimatedTabs'
 
 /** SegmentedControl = AnimatedTabs en variante `pill` (même composant). */
