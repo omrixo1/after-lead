@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import type { MessageKey } from '@/lib/i18n'
 
 export type ConfirmationPrefs = {
   q?: string
@@ -687,21 +688,21 @@ export function whatsappUrl(phoneE164: string): string {
   return `https://wa.me/${withCc}`
 }
 
-export const OUTCOME_LABELS: Record<string, string> = {
-  confirmed: 'Confirmée',
-  recall: 'Rappeler',
-  postpone: 'Rappeler',
-  hesitant: 'Hésitant',
-  no_answer: 'Ne répond pas',
-  busy: 'Occupé',
-  phone_off: 'Tél. éteint',
-  cancelled: 'Annulée',
-  price_refuse: 'Refus prix',
-  delivery_refuse: 'Refus livraison',
-  fake_number: 'Faux numéro',
-  wrong_number: 'Faux numéro',
-  duplicate: 'Doublon',
-  product_unavailable: 'Produit indisponible',
-  out_of_zone: 'Hors zone',
-  test_order: 'Commande test',
+export const OUTCOME_LABEL_KEYS: Partial<Record<string, MessageKey>> = {
+  confirmed: 'confirmationQueue.outcome.confirmed',
+  recall: 'confirmationQueue.outcome.recall',
+  postpone: 'confirmationQueue.outcome.recall',
+  hesitant: 'confirmationQueue.outcome.hesitant',
+  no_answer: 'confirmationQueue.outcome.noAnswer',
+  busy: 'confirmationQueue.outcome.busy',
+  phone_off: 'confirmationQueue.outcome.phoneOff',
+  cancelled: 'confirmationQueue.outcome.cancelled',
+  price_refuse: 'confirmationQueue.outcome.priceRefuse',
+  delivery_refuse: 'confirmationQueue.outcome.deliveryRefuse',
+  fake_number: 'confirmationQueue.outcome.fakeNumber',
+  wrong_number: 'confirmationQueue.outcome.fakeNumber',
+  duplicate: 'confirmationQueue.outcome.duplicate',
+  product_unavailable: 'confirmationQueue.outcome.productUnavailable',
+  out_of_zone: 'confirmationQueue.outcome.outOfZone',
+  test_order: 'confirmationQueue.outcome.testOrder',
 }

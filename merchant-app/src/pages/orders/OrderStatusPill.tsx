@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import type { OrderAction } from '@/pages/orders/order-actions'
+import { useI18n } from '@/lib/i18n'
 
 type Props = {
   label: string
@@ -36,6 +37,7 @@ export function OrderStatusPill({
   moves,
   onMove,
 }: Props) {
+  const { t } = useI18n()
   const stageActions = actions.filter(
     (a) => a.id !== 'view' && a.id !== 'call' && a.id !== 'whatsapp' && a.id !== 'identify',
   )
@@ -80,7 +82,7 @@ export function OrderStatusPill({
         {moveItems.length > 0 ? <DropdownMenuSeparator /> : null}
         {moveItems.length > 0 ? (
           <div className="px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
-            Déplacer vers…
+            {t('ordersUi.moveTo')}
           </div>
         ) : null}
         {moveItems.map((move) => (

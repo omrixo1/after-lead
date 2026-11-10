@@ -591,6 +591,9 @@ export const MANIFEST_STATUS_FR: Record<string, string> = {
   DONE: 'Terminé',
 }
 
+/** `entityType` des entrées du journal d’activité pour une commande. */
+export const ORDER_ACTIVITY_ENTITY = 'Order'
+
 /** Compat : ancien nom de fichier. */
 export type DrawerUiStatus = OrderUiStatus
 export type DrawerActionId = OrderActionId

@@ -198,11 +198,11 @@ export function LotsPage() {
       })
       setItems(res.items)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('lotsUi.error'))
     } finally {
       setLoading(false)
     }
-  }, [token, status, qDebounced, carrierFilter, warehouseFilter])
+  }, [token, status, qDebounced, carrierFilter, warehouseFilter, t])
 
   useEffect(() => {
     void load()
@@ -261,7 +261,7 @@ export function LotsPage() {
         { replace: true },
       )
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('lotsUi.error'))
     } finally {
       setBusyId(null)
     }
@@ -290,7 +290,7 @@ export function LotsPage() {
       await loadKpis()
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Impression impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.printFailed'))
     } finally {
       setBusyId(null)
     }
@@ -308,7 +308,7 @@ export function LotsPage() {
       }
       await printLabelsFromClick(token, ids)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Impression impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.printFailed'))
     } finally {
       setBusyId(null)
     }
@@ -336,7 +336,7 @@ export function LotsPage() {
       await loadKpis()
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Fermeture impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.closeFailed'))
     } finally {
       setBusyId(null)
     }
@@ -352,7 +352,7 @@ export function LotsPage() {
       await loadKpis()
       if (detail?.id === lot.id) setDetail(await getShipmentLot(token, lot.id))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Annulation impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.cancelFailed'))
     } finally {
       setBusyId(null)
     }
@@ -367,7 +367,7 @@ export function LotsPage() {
       await load()
       await loadKpis()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Retrait impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.removeFailed'))
     } finally {
       setBusyId(null)
     }
@@ -395,7 +395,7 @@ export function LotsPage() {
       await loadKpis()
       setReprintPrompt(updated)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Retrait impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.removeFailed'))
     } finally {
       setBusyId(null)
     }
@@ -420,7 +420,7 @@ export function LotsPage() {
       await load()
       await loadKpis()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Ajout impossible')
+      setError(e instanceof Error ? e.message : t('lotsUi.addFailed'))
     } finally {
       setBusyId(null)
     }

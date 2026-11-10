@@ -12,6 +12,11 @@ import {
 /** Aligné backend `NO_SHIPMENT_LABEL_MESSAGE`. */
 export const NO_SHIPMENT_LABEL_MESSAGE =
   "Cette commande n'a pas de bordereau — renvoyez-la en préparation depuis Confirmées"
+
+/** Erreur backend « pas de bordereau » (message FR côté API). */
+export function isNoShipmentLabelError(raw: string): boolean {
+  return raw.includes("n'a pas de bordereau") || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)
+}
 import type { PrintLabelsPayload, PrintPickingPayload } from '@/print/types'
 
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'

@@ -77,6 +77,13 @@ export type StockLinePreview = {
   byWarehouse?: Array<{ warehouseId: string; warehouseName: string; available: number }>
 }
 
+/** Libellés renvoyés par l’API pour une ligne sans variante liée (contrat backend, non traduits). */
+const UNMAPPED_STOCK_LABELS = new Set(['Non lié', 'Custom'])
+
+export function isUnmappedStockLine(line: Pick<StockLinePreview, 'mappingStatus' | 'label'>): boolean {
+  return line.mappingStatus === 'UNMAPPED' || UNMAPPED_STOCK_LABELS.has(line.label)
+}
+
 export type StockPreviewResult = {
   lines: StockLinePreview[]
   willAwaitStock: boolean

@@ -4,6 +4,7 @@ import { Skeleton } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
+import { useI18n } from '@/lib/i18n'
 import {
   changeOrderWarehouse,
   fetchOrderWarehouseOptions,
@@ -26,6 +27,7 @@ type Props = {
 }
 
 export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged }: Props) {
+  const { t } = useI18n()
   const [options, setOptions] = useState<OrderWarehouseOption[]>([])
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -52,7 +54,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
         setSelectedId(current?.warehouseId ?? null)
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Impossible de charger les entrepôts')
+        if (!cancelled) setError(e instanceof Error ? e.message : t('changeWarehouse.loadFailed'))
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -60,7 +62,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
     return () => {
       cancelled = true
     }
-  }, [open, orderId, token])
+  }, [open, orderId, token, t])
 
   async function confirm() {
     if (!orderId || !selectedId || selectedId === currentId) {
@@ -69,7 +71,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
     }
     const opt = options.find((o) => o.warehouseId === selectedId)
     if (!opt?.ok) {
-      setError('Stock insuffisant sur cet entrepôt pour cette commande.')
+      setError(t('changeWarehouse.insufficientHere'))
       return
     }
     setBusy(true)
@@ -79,7 +81,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
       onChanged(selectedId, opt.name)
       onClose()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Changement d’entrepôt impossible')
+      setError(e instanceof Error ? e.message : t('changeWarehouse.failed'))
     } finally {
       setBusy(false)
     }
@@ -90,8 +92,8 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
       <SettingsModalContent size="md">
         <SettingsModalHeader
           icon={<Warehouse className="size-5" />}
-          title="Changer d’entrepôt"
-          description="Libère la réservation actuelle puis réserve le stock sur l’entrepôt choisi."
+          title={t('changeWarehouse.title')}
+          description={t('changeWarehouse.desc')}
         />
         <SettingsModalBody className="space-y-3">
           {loading ? (
@@ -102,20 +104,22 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
             </div>
           ) : null}
           {!loading && options.length === 0 && !error ? (
-            <p className="py-6 text-center text-[13px] text-neutral-500">Aucun entrepôt actif.</p>
+            <p className="py-6 text-center text-[13px] text-neutral-500">{t('changeWarehouse.none')}</p>
           ) : null}
           {!loading
             ? options.map((o) => {
                 const selected = selectedId === o.warehouseId
-                const label = `${o.name}${o.isDefault ? ' (défaut)' : ''}${o.selected ? ' — actuel' : ''}`
+                const label = `${o.name}${o.isDefault ? t('changeWarehouse.defaultSuffix') : ''}${o.selected ? t('changeWarehouse.currentSuffix') : ''}`
                 const desc = o.ok
-                  ? `Dispo. min. lignes : ${o.available}`
+                  ? t('changeWarehouse.minAvailable', { count: o.available })
                   : o.shortages.length
-                    ? `Manque : ${o.shortages
-                        .slice(0, 2)
-                        .map((s) => `${s.title || s.sku || 'article'} (${s.available}/${s.need})`)
-                        .join(', ')}${o.shortages.length > 2 ? '…' : ''}`
-                    : 'Stock insuffisant'
+                    ? t('changeWarehouse.missing', {
+                        items: `${o.shortages
+                          .slice(0, 2)
+                          .map((s) => `${s.title || s.sku || t('changeWarehouse.item')} (${s.available}/${s.need})`)
+                          .join(', ')}${o.shortages.length > 2 ? '…' : ''}`,
+                      })
+                    : t('changeWarehouse.insufficient')
                 return (
                   <div key={o.warehouseId} className="space-y-1">
                     <SettingsChoiceCard
@@ -128,7 +132,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
                     {o.externalLocationMissing ? (
                       <p className="flex items-center gap-1.5 px-1 text-[11px] text-amber-700 dark:text-amber-300">
                         <AlertTriangle className="size-3 shrink-0" />
-                        Emplacement boutique manquant — synchro inventaire canal limitée.
+                        {t('changeWarehouse.locationMissing')}
                       </p>
                     ) : null}
                   </div>
@@ -146,7 +150,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
         </SettingsModalBody>
         <SettingsModalFooter>
           <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>
-            Annuler
+            {t('common.cancel')}
           </Button>
           <Button
             type="button"
@@ -161,7 +165,7 @@ export function ChangeWarehouseDialog({ open, orderId, token, onClose, onChanged
             onClick={() => void confirm()}
           >
             <Check className="size-3.5" />
-            Confirmer
+            {t('changeWarehouse.confirm')}
           </Button>
         </SettingsModalFooter>
       </SettingsModalContent>

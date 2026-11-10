@@ -37,6 +37,7 @@ import {
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
 import { fetchOrderSources } from '@/lib/orders-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export const DEFAULT_PRIORITY_ORDER: PriorityOrderItem[] = [
@@ -50,32 +51,14 @@ export const DEFAULT_PRIORITY_ORDER: PriorityOrderItem[] = [
 
 const CRITERION_META: Record<
   PriorityCriterionKey,
-  { label: string; help: string }
+  { label: MessageKey; help: MessageKey | null }
 > = {
-  callbacks: {
-    label: 'Rappels programmés',
-    help: 'Clients à rappeler à l’heure convenue.',
-  },
-  new_orders: {
-    label: 'Nouvelles commandes',
-    help: 'Commandes jamais appelées, appelées dans l’ordre d’arrivée.',
-  },
-  sla_waiting: {
-    label: 'Commandes en attente depuis longtemps',
-    help: '',
-  },
-  retries: {
-    label: 'Clients déjà appelés sans réponse',
-    help: 'Les moins relancés d’abord.',
-  },
-  amount: {
-    label: 'Montant élevé',
-    help: 'À égalité, les plus grosses commandes d’abord.',
-  },
-  store: {
-    label: 'Boutique prioritaire',
-    help: 'En cas d’égalité, privilégier une boutique.',
-  },
+  callbacks: { label: 'callPriority.callbacks.label', help: 'callPriority.callbacks.help' },
+  new_orders: { label: 'callPriority.newOrders.label', help: 'callPriority.newOrders.help' },
+  sla_waiting: { label: 'callPriority.slaWaiting.label', help: null },
+  retries: { label: 'callPriority.retries.label', help: 'callPriority.retries.help' },
+  amount: { label: 'callPriority.amount.label', help: 'callPriority.amount.help' },
+  store: { label: 'callPriority.store.label', help: 'callPriority.store.help' },
 }
 
 function normalizeOrder(raw: PriorityOrderItem[] | undefined | null): PriorityOrderItem[] {
@@ -134,6 +117,7 @@ function SortableRow({
   onParams: (params: PriorityOrderItem['params']) => void
   onStore: (storeId: string) => void
 }) {
+  const { t } = useI18n()
   const meta = CRITERION_META[item.key]
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.key,
@@ -154,7 +138,7 @@ function SortableRow({
       style={style}
       className={cn(
         'rounded-xl border border-neutral-200 bg-white px-3 py-2.5 dark:border-white/10 dark:bg-[#1a1a1a]',
-        isDragging && 'z-10 shadow-md',
+        isDragging && ['z-10', 'shadow-md'],
         !item.enabled && 'opacity-55',
       )}
     >
@@ -165,7 +149,7 @@ function SortableRow({
             'mt-0.5 cursor-grab touch-none px-0.5 text-neutral-400 active:cursor-grabbing',
             readOnly && 'cursor-default opacity-40',
           )}
-          aria-label="Réordonner"
+          aria-label={t('callPriority.reorder')}
           disabled={readOnly}
           {...attributes}
           {...listeners}
@@ -179,11 +163,11 @@ function SortableRow({
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-                {meta.label}
+                {t(meta.label)}
               </p>
               {item.key === 'sla_waiting' ? (
                 <p className="mt-0.5 text-[12px] text-neutral-500">
-                  depuis plus de{' '}
+                  {t('callPriority.sla.before')}{' '}
                   <input
                     type="number"
                     min={1}
@@ -198,22 +182,22 @@ function SortableRow({
                     }
                     className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-[12px] outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950"
                   />{' '}
-                  heures
+                  {t('callPriority.hours')}
                 </p>
               ) : (
-                <p className="mt-0.5 text-[12px] text-neutral-500">{meta.help}</p>
+                <p className="mt-0.5 text-[12px] text-neutral-500">{meta.help ? t(meta.help) : ''}</p>
               )}
             </div>
             <Switch
               checked={item.enabled}
               disabled={readOnly}
               onCheckedChange={onToggle}
-              aria-label={meta.label}
+              aria-label={t(meta.label)}
             />
           </div>
           {item.key === 'callbacks' ? (
             <p className="mt-1.5 text-[12px] text-neutral-500">
-              Un rappel en retard de plus de{' '}
+              {t('callPriority.callbacks.before')}{' '}
               <input
                 type="number"
                 min={0}
@@ -229,7 +213,7 @@ function SortableRow({
                 }
                 className="mx-0.5 inline-block h-7 w-14 rounded-md border border-neutral-300 bg-white px-1.5 text-center text-[12px] outline-none focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15 disabled:opacity-50 dark:border-neutral-500 dark:bg-neutral-950"
               />{' '}
-              heures passe après les nouvelles commandes.
+              {t('callPriority.callbacks.after')}
             </p>
           ) : null}
           {item.key === 'store' && stores.length >= 2 ? (
@@ -239,7 +223,7 @@ function SortableRow({
               onChange={(e) => onStore(e.target.value)}
               className="mt-1.5 h-8 w-full max-w-xs rounded-md border border-neutral-200 px-2 text-[12px] disabled:opacity-50 dark:border-white/10 dark:bg-[#242424]"
             >
-              <option value="">Choisir une boutique</option>
+              <option value="">{t('callPriority.chooseStore')}</option>
               {stores.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -261,6 +245,7 @@ export function CallOrderPriorityEditor({
   readOnly = false,
   embedded = false,
 }: EditorProps) {
+  const { t } = useI18n()
   const order = useMemo(
     () => normalizeOrder(settings.priorityOrder),
     [settings.priorityOrder],
@@ -308,14 +293,14 @@ export function CallOrderPriorityEditor({
     <div className={cn('space-y-4', embedded && 'space-y-3')}>
       <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-white/10">
         <div>
-          <p className="text-[13px] font-medium">Priorisation intelligente</p>
+          <p className="text-[13px] font-medium">{t('callPriority.smart.title')}</p>
           {prioritizeOn ? (
             <p className="mt-0.5 text-[12px] text-neutral-500">
-              Les critères ci-dessous définissent qui est appelé en premier.
+              {t('callPriority.smart.on')}
             </p>
           ) : (
             <p className="mt-0.5 text-[12px] text-neutral-500">
-              Les commandes sont appelées dans l’ordre d’arrivée.
+              {t('callPriority.smart.off')}
             </p>
           )}
         </div>
@@ -328,7 +313,7 @@ export function CallOrderPriorityEditor({
 
       {!prioritizeOn ? (
         <p className="rounded-xl border border-dashed border-neutral-200 px-3 py-2.5 text-[12px] text-neutral-500 dark:border-white/10">
-          Activez pour personnaliser l’ordre.
+          {t('callPriority.smart.enableHint')}
         </p>
       ) : (
       <div>
@@ -393,6 +378,7 @@ export function PriorityCriteriaDialog({
   onSaved,
 }: DialogProps) {
   const { user } = useAuth()
+  const { t } = useI18n()
   const [settings, setSettings] = useState<TenantConfirmationSettings | null>(null)
   const [stores, setStores] = useState<Array<{ id: string; name: string; status: string }>>([])
   const [loading, setLoading] = useState(false)
@@ -440,7 +426,7 @@ export function PriorityCriteriaDialog({
       onSaved?.(next)
       onOpenChange(false)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('callPriority.error'))
     } finally {
       setSaving(false)
     }
@@ -462,17 +448,17 @@ export function PriorityCriteriaDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] max-w-md gap-0 overflow-y-auto p-0 sm:max-w-lg">
         <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-          <DialogTitle className="text-[16px]">Ordre des appels</DialogTitle>
+          <DialogTitle className="text-[16px]">{t('callPriority.dialog.title')}</DialogTitle>
           <DialogDescription className="text-[12px]">
             {readOnly
-              ? 'Réglé par votre responsable'
-              : 'Choisissez quelles commandes vos agents appellent en premier.'}
+              ? t('callPriority.dialog.managed')
+              : t('callPriority.dialog.desc')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="px-5 py-4">
           {loading || !settings ? (
-            <p className="text-[13px] text-neutral-500">Chargement…</p>
+            <p className="text-[13px] text-neutral-500">{t('callPriority.loading')}</p>
           ) : (
             <>
               <CallOrderPriorityEditor
@@ -483,7 +469,7 @@ export function PriorityCriteriaDialog({
               />
               {error ? <p className="mt-3 text-[12px] text-red-600">{error}</p> : null}
               {readOnly && user?.membershipRole === 'AGENT' ? (
-                <p className="mt-3 text-[11px] text-neutral-500">Réglé par votre responsable</p>
+                <p className="mt-3 text-[11px] text-neutral-500">{t('callPriority.dialog.managed')}</p>
               ) : null}
             </>
           )}
@@ -492,26 +478,26 @@ export function PriorityCriteriaDialog({
         {readOnly ? (
           <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
-              Fermer
+              {t('callPriority.close')}
             </Button>
           </DialogFooter>
         ) : (
           <ActionFooter
             primary={{
               id: 'save',
-              label: saving ? 'Enregistrement…' : 'Enregistrer',
+              label: saving ? t('common.saving') : t('common.save'),
               disabled: saving || loading || !settings,
               onSelect: () => void save(),
             }}
             secondary={{
               id: 'cancel',
-              label: 'Annuler',
+              label: t('common.cancel'),
               onSelect: () => onOpenChange(false),
             }}
             more={[
               {
                 id: 'reset',
-                label: 'Réinitialiser l’ordre recommandé',
+                label: t('callPriority.reset'),
                 onSelect: resetRecommended,
               },
             ]}

@@ -133,7 +133,7 @@ export function LotDrawer({
             destructive: true,
             needsConfirm: true,
             confirmTitle: t('lots.cancel'),
-            confirmDescription: 'Cette action est définitive. Continuer ?',
+            confirmDescription: t('lotsUi.destructiveConfirm'),
             confirmLabel: t('lots.cancel'),
             onSelect: onCancelLot,
           },

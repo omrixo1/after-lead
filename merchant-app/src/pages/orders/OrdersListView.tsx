@@ -195,7 +195,7 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
                     primary={formatOrderRef(row.externalNumber, row.id)}
                     secondary={
                       row.externalChangedAt
-                        ? `${row.customerName || '—'} · Modifiée sur la boutique`
+                        ? t('ordersUi.changedOnShopSuffix', { name: row.customerName || '—' })
                         : row.customerName || '—'
                     }
                   />

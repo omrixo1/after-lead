@@ -111,7 +111,7 @@ import {
   markOrdersPacked,
   downloadLabelsPdf,
   downloadPdfBlob,
-  NO_SHIPMENT_LABEL_MESSAGE,
+  isNoShipmentLabelError,
   printLabelsFromClick,
   printPickingFromClick,
   fetchPreparePrerequisites,
@@ -488,6 +488,7 @@ function resolveChannelKind(item: {
 }
 
 function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
+  const { t } = useI18n()
   const title =
     kind === 'shopify'
       ? 'Shopify'
@@ -496,8 +497,8 @@ function ChannelMark({ kind }: { kind?: OrderRow['channelKind'] }) {
         : kind === 'pos'
           ? 'POS'
           : kind === 'manual'
-            ? 'Manuel'
-            : 'Canal'
+            ? t('orders.source.manual')
+            : t('orders.filterChannel')
   if (kind === 'shopify') {
     return (
       <span title={title} className="inline-flex size-3.5 shrink-0 items-center justify-center" aria-hidden>
@@ -878,8 +879,8 @@ export function OrdersRichPage() {
       durationMs: 12000,
       action:
         (action ?? 'retry-print') === 'prepare'
-          ? { label: 'Envoyer en préparation', onClick: () => void openPrepareDialog(ids) }
-          : { label: 'Réessayer', onClick: () => retryLabelPrint(ids) },
+          ? { label: t('ordersUi.sendToPrepare'), onClick: () => void openPrepareDialog(ids) }
+          : { label: t('ordersUi.retry'), onClick: () => retryLabelPrint(ids) },
     })
   }
   function retryLabelPrint(ids: string[]) {
@@ -888,20 +889,18 @@ export function OrdersRichPage() {
     void printLabelsFromClick(token, ids)
       .then((labelRes) => {
         if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-          setBulkNotice(labelRes.message || 'Bordereau prêt')
+          setBulkNotice(labelRes.message || t('ordersUi.labelReady'))
         } else {
-          setBulkNotice(
-            `${labelRes.count ?? ids.length} bordereau${(labelRes.count ?? ids.length) > 1 ? 'x' : ''}`,
-          )
+          setBulkNotice(t('ordersUi.labelsCount', { count: labelRes.count ?? ids.length }))
         }
         void loadOrders({ silent: true })
       })
       .catch((err) => {
         const raw = err instanceof Error ? err.message : ''
-        if (raw.includes("n'a pas de bordereau")) {
-          setBulkNotice(NO_SHIPMENT_LABEL_MESSAGE, ids, 'prepare')
+        if (isNoShipmentLabelError(raw)) {
+          setBulkNotice(t('ordersUi.noShipmentLabel'), ids, 'prepare')
         } else {
-          setBulkNotice('Impossible de générer le bordereau. Réessayez.', ids)
+          setBulkNotice(t('ordersUi.labelGenerateFailed'), ids)
         }
       })
       .finally(() => setShipBusy(false))
@@ -1267,12 +1266,12 @@ export function OrdersRichPage() {
           const created = await createManifest(token, {})
           mid = typeof created.id === 'string' ? created.id : null
         }
-        if (!mid) throw new Error('Impossible de créer un manifeste')
+        if (!mid) throw new Error(t('ordersUi.manifestCreateFailed'))
         setPickupManifestId(mid)
         setPickupSeedLotId(opts?.lotId ?? null)
         setPickupScanOpen(true)
       } catch (e) {
-        window.alert(e instanceof Error ? e.message : 'Scan enlèvement impossible')
+        window.alert(e instanceof Error ? e.message : t('ordersUi.pickupScanFailed'))
       } finally {
         setPickupBusy(false)
       }
@@ -1576,12 +1575,12 @@ export function OrdersRichPage() {
       const failed = res.results.filter((row) => !row.ok)
       setBulkNotice(
         failed.length
-          ? failed.map((row) => row.error || 'Erreur Shipper').join(' · ')
-          : 'Envoyé à Shipper',
+          ? failed.map((row) => row.error || t('ordersUi.shipperError')).join(' · ')
+          : t('ordersUi.shipperSent'),
       )
       await loadOrders({ silent: true })
     } catch (err) {
-      setBulkNotice(err instanceof Error ? err.message : 'Erreur Shipper')
+      setBulkNotice(err instanceof Error ? err.message : t('ordersUi.shipperError'))
     }
   }
 
@@ -1589,10 +1588,10 @@ export function OrdersRichPage() {
     if (!token) return
     try {
       await cancelShipperOrder(token, orderId)
-      setBulkNotice('Annulée chez Shipper')
+      setBulkNotice(t('ordersUi.shipperCancelled'))
       await loadOrders({ silent: true })
     } catch (err) {
-      setBulkNotice(err instanceof Error ? err.message : 'Erreur Shipper')
+      setBulkNotice(err instanceof Error ? err.message : t('ordersUi.shipperError'))
     }
   }
 
@@ -1793,20 +1792,20 @@ export function OrdersRichPage() {
       let cod: { codAmount?: number; codReference?: string } = {}
       if (apiStatus === 'PAID') {
         // Encaissement COD manuel : montant reversé + référence (responsables uniquement côté API).
-        const amountRaw = window.prompt('Encaissement COD — montant reversé par le transporteur (TND) :')
+        const amountRaw = window.prompt(t('ordersUi.codAmountPrompt'))
         if (amountRaw == null) throw new Error('cancelled')
-        const reference = window.prompt('Référence du versement (bordereau, virement…) :')
+        const reference = window.prompt(t('ordersUi.codReferencePrompt'))
         if (reference == null || !reference.trim()) throw new Error('cancelled')
         cod = { codAmount: Number(amountRaw.replace(',', '.')), codReference: reference.trim() }
       }
       const res = await patchOrderStatus(token, internalId, apiStatus, reason, { source, ...cod })
       if (res.appliedStatus === 'AWAITING_STOCK' && status === 'confirmed') {
-        setBulkNotice('Commande passée en attente de stock')
+        setBulkNotice(t('ordersUi.movedToAwaitingStock'))
       }
       void loadOrders({ silent: true })
     } catch (err) {
       if (isPermissionDenied(err)) {
-        setBulkNotice('Vous n’avez pas la permission de modifier cette commande dans cette étape.')
+        setBulkNotice(t('ordersUi.noPermissionEdit'))
       }
       if (prevStatus != null) {
         const rollback = prevStatus
@@ -1852,14 +1851,14 @@ export function OrdersRichPage() {
         if (source !== 'bulk' && autoAdvance) advancePending(orderId)
         return
       case 'postpone': {
-        const reason = window.prompt('Motif du report (optionnel)') ?? undefined
+        const reason = window.prompt(t('ordersUi.postponeReasonPrompt')) ?? undefined
         void applyApiStatus(orderId, 'POSTPONED', source, reason || undefined)
         if (source !== 'bulk' && autoAdvance) advancePending(orderId)
         return
       }
       case 'cancel': {
-        if (!window.confirm('Annuler cette commande ?')) return
-        const reason = window.prompt("Motif d'annulation (optionnel)") ?? undefined
+        if (!window.confirm(t('ordersUi.cancelOrderConfirm'))) return
+        const reason = window.prompt(t('ordersUi.cancelReasonPrompt')) ?? undefined
         void applyApiStatus(orderId, 'CANCELLED', source, reason || undefined)
         if (source !== 'bulk' && autoAdvance) advancePending(orderId)
         return
@@ -1888,7 +1887,7 @@ export function OrdersRichPage() {
         void shipPrintSelected()
         return
       case 'cancel_shipment':
-        if (!window.confirm("Annuler l'envoi (bordereau) ?")) return
+        if (!window.confirm(t('ordersUi.cancelShipmentConfirm'))) return
         setSelected(new Set([orderId]))
         void shipCancelSelected()
         return
@@ -1929,10 +1928,10 @@ export function OrdersRichPage() {
       return
     }
     if (action.destructive && action.id === 'cancel') {
-      if (!window.confirm(`Annuler ${ids.length} commande(s) ?`)) return
+      if (!window.confirm(t('ordersUi.cancelOrdersConfirm', { count: ids.length }))) return
     }
     if (action.id === 'cancel_shipment') {
-      if (!window.confirm(`Annuler l'envoi pour ${ids.length} commande(s) ?`)) return
+      if (!window.confirm(t('ordersUi.cancelShipmentsConfirm', { count: ids.length }))) return
       void shipCancelSelected()
       return
     }
@@ -2121,7 +2120,7 @@ export function OrdersRichPage() {
       setPrepareOpen(true)
       void refreshPreparePrerequisites({ warehouseChoice: choice, carrierId })
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur chargement transporteurs')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.carriersLoadError'))
     } finally {
       setShipBusy(false)
     }
@@ -2241,7 +2240,7 @@ export function OrdersRichPage() {
         } catch (e) {
           setPrepareProgress(null)
           setShipBusy(false)
-          setBulkNotice(e instanceof Error ? e.message : 'Forçage impossible')
+          setBulkNotice(e instanceof Error ? e.message : t('ordersUi.forceFailed'))
           return
         }
       }
@@ -2267,7 +2266,7 @@ export function OrdersRichPage() {
         if (preview && !preview.stockOk) {
           allFailed.push({
             orderId: id,
-            reason: `${preview.reason ?? 'Stock insuffisant'} — ${staysLabel}`,
+            reason: `${preview.reason ?? t('ordersUi.insufficientStock')} — ${staysLabel}`,
             externalNumber: preview.externalNumber,
           })
           processed += 1
@@ -2283,7 +2282,7 @@ export function OrdersRichPage() {
           } catch (e) {
             allFailed.push({
               orderId: id,
-              reason: `${e instanceof Error ? e.message : 'Déplacement impossible'} — ${staysLabel}`,
+              reason: `${e instanceof Error ? e.message : t('ordersUi.moveFailed')} — ${staysLabel}`,
               externalNumber: preview.externalNumber,
             })
             processed += 1
@@ -2327,18 +2326,18 @@ export function OrdersRichPage() {
         try {
           const labelRes = await printLabelsFromClick(token, allOk)
           if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-            setBulkNotice(labelRes.message || 'Bordereaux imprimés par le livreur')
+            setBulkNotice(labelRes.message || t('ordersUi.labelsPrintedByCarrier'))
           }
         } catch (printErr) {
           const raw = printErr instanceof Error ? printErr.message : ''
-          if (raw.includes("n'a pas de bordereau") || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)) {
-            setBulkNotice(NO_SHIPMENT_LABEL_MESSAGE, allOk, 'prepare')
+          if (isNoShipmentLabelError(raw)) {
+            setBulkNotice(t('ordersUi.noShipmentLabel'), allOk, 'prepare')
           } else {
             const friendly = /bordereau|code-barres|QR/i.test(raw)
               ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
               : ''
             setBulkNotice(
-              friendly || 'Impossible de générer le bordereau. Réessayez.',
+              friendly || t('ordersUi.labelGenerateFailed'),
               allOk,
             )
           }
@@ -2351,10 +2350,10 @@ export function OrdersRichPage() {
         })
       }
       const parts = [
-        allOk.length ? `${allOk.length} envoyée${allOk.length > 1 ? 's' : ''} en préparation` : null,
-        allFailed.length ? `${allFailed.length} échec${allFailed.length > 1 ? 's' : ''}` : null,
+        allOk.length ? t('ordersUi.sentToPrepare', { count: allOk.length }) : null,
+        allFailed.length ? t('ordersUi.failuresCount', { count: allFailed.length }) : null,
       ].filter(Boolean)
-      setBulkNotice(parts.join(' — ') || 'Rien à traiter')
+      setBulkNotice(parts.join(' — ') || t('ordersUi.nothingToProcess'))
       if (allFailed.length === 0) {
         setPrepareOpen(false)
       setSelected(new Set())
@@ -2362,7 +2361,7 @@ export function OrdersRichPage() {
       }
       void loadOrders({ silent: true })
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur préparation')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.prepareError'))
     } finally {
       setShipBusy(false)
     }
@@ -2377,17 +2376,17 @@ export function OrdersRichPage() {
       const res = await markOrdersPacked(token, ids)
       setBulkNotice(
         [
-          res.ok.length ? `${res.ok.length} emballée${res.ok.length > 1 ? 's' : ''}` : null,
-          res.failed.length ? `${res.failed.length} échec${res.failed.length > 1 ? 's' : ''}` : null,
+          res.ok.length ? t('ordersUi.packedCount', { count: res.ok.length }) : null,
+          res.failed.length ? t('ordersUi.failuresCount', { count: res.failed.length }) : null,
         ]
           .filter(Boolean)
-          .join(' — ') || 'Rien à emballer',
+          .join(' — ') || t('ordersUi.nothingToPack'),
       )
       setSelected(new Set())
       setSelectAllMatching(false)
       void loadOrders({ silent: true })
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur emballage')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.packError'))
     } finally {
       setShipBusy(false)
     }
@@ -2403,21 +2402,21 @@ export function OrdersRichPage() {
     try {
       const labelRes = await printLabelsFromClick(token, ids)
       if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-        setBulkNotice(labelRes.message || 'Bordereaux imprimés par le livreur')
+        setBulkNotice(labelRes.message || t('ordersUi.labelsPrintedByCarrier'))
       } else {
-        setBulkNotice(`${labelRes.count ?? ids.length} bordereau(x)`)
+        setBulkNotice(t('ordersUi.labelsCount', { count: labelRes.count ?? ids.length }))
       }
       void loadOrders({ silent: true })
     } catch (e) {
       const raw = e instanceof Error ? e.message : ''
-      if (raw.includes("n'a pas de bordereau") || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)) {
-        setBulkNotice(NO_SHIPMENT_LABEL_MESSAGE, ids, 'prepare')
+      if (isNoShipmentLabelError(raw)) {
+        setBulkNotice(t('ordersUi.noShipmentLabel'), ids, 'prepare')
       } else {
         const friendly = /bordereau|code-barres|QR/i.test(raw)
           ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
           : ''
         setBulkNotice(
-          friendly || 'Impossible de générer le bordereau. Réessayez.',
+          friendly || t('ordersUi.labelGenerateFailed'),
           ids,
         )
       }
@@ -2435,13 +2434,13 @@ export function OrdersRichPage() {
     try {
       const labelRes = await downloadLabelsPdf(token, ids)
       if (labelRes.kind === 'json' && labelRes.data.printedByCarrier) {
-        setBulkNotice(labelRes.data.message || 'Bordereaux imprimés par le livreur')
+        setBulkNotice(labelRes.data.message || t('ordersUi.labelsPrintedByCarrier'))
       } else if (labelRes.kind === 'pdf') {
         downloadPdfBlob(labelRes.blob, 'bordereaux.pdf')
-        setBulkNotice('PDF téléchargé')
+        setBulkNotice(t('ordersUi.pdfDownloaded'))
       }
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur téléchargement PDF')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.pdfDownloadError'))
     } finally {
       setShipBusy(false)
     }
@@ -2459,7 +2458,7 @@ export function OrdersRichPage() {
         statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
       })
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur liste préparation')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.pickListError'))
     } finally {
       window.clearTimeout(busyWatch)
       setShipBusy(false)
@@ -2483,7 +2482,10 @@ export function OrdersRichPage() {
         }
       }
       setBulkNotice(
-        [ok ? `${ok} annulée${ok > 1 ? 's' : ''}` : null, failed ? `${failed} échec${failed > 1 ? 's' : ''}` : null]
+        [
+          ok ? t('ordersUi.bulkCancelledCount', { count: ok }) : null,
+          failed ? t('ordersUi.bulkFailedCount', { count: failed }) : null,
+        ]
           .filter(Boolean)
           .join(', '),
       )
@@ -2502,12 +2504,12 @@ export function OrdersRichPage() {
     setShipBusy(true)
     try {
       await createManifest(token, { orderIds: ids })
-      setBulkNotice(`Manifeste créé avec ${ids.length} colis`)
+      setBulkNotice(t('ordersUi.manifestCreated', { count: ids.length }))
       setSelected(new Set())
       setSelectAllMatching(false)
       window.location.assign('/app/orders/manifests')
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur manifeste')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
     } finally {
       setShipBusy(false)
     }
@@ -2531,7 +2533,7 @@ export function OrdersRichPage() {
       setSelectAllMatching(true)
       setMatchingTotal(res.total)
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : 'Erreur sélection')
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.selectionError'))
     } finally {
       setShipBusy(false)
     }
@@ -2563,7 +2565,7 @@ export function OrdersRichPage() {
       if (returnDialog.mode === 'bulk') {
         setSelected(new Set())
         setBulkNotice(
-          [ok ? `${ok} retour${ok > 1 ? 's' : ''} enregistré${ok > 1 ? 's' : ''}` : null, failed ? `${failed} échec${failed > 1 ? 's' : ''}` : null]
+          [ok ? t('ordersUi.returnsSaved', { count: ok }) : null, failed ? t('ordersUi.failuresCount', { count: failed }) : null]
             .filter(Boolean)
             .join(', '),
         )
@@ -2617,7 +2619,7 @@ export function OrdersRichPage() {
         total: totalNum,
         lines: [
           {
-            title: createForm.variantLabel || createForm.productTitle.trim() || 'Produit',
+            title: createForm.variantLabel || createForm.productTitle.trim() || t('ordersUi.defaultLineTitle'),
             quantity: 1,
             unitPrice: totalNum,
             variantId: createForm.variantId || undefined,
@@ -3451,7 +3453,7 @@ export function OrdersRichPage() {
                             g.orders.map((o) => o.internalId),
                           ).catch((e) =>
                             window.alert(
-                              e instanceof Error ? e.message : 'Impression impossible',
+                              e instanceof Error ? e.message : t('ordersUi.printFailed'),
                             ),
                           )
                         }
@@ -3465,7 +3467,7 @@ export function OrdersRichPage() {
                             .then((data) => printLotLabelHtml(buildLotLabelHtml(data)))
                             .catch((e) =>
                               window.alert(
-                                e instanceof Error ? e.message : 'Impression impossible',
+                                e instanceof Error ? e.message : t('ordersUi.printFailed'),
                               ),
                             )
                         }
@@ -3489,7 +3491,7 @@ export function OrdersRichPage() {
                           void cancelShipmentLot(token, g.lotId)
                             .then(() => loadOrders({ silent: true }))
                             .catch((e) =>
-                              window.alert(e instanceof Error ? e.message : 'Annulation impossible'),
+                              window.alert(e instanceof Error ? e.message : t('ordersUi.cancelFailed')),
                             )
                         }
                       : undefined
@@ -3528,7 +3530,7 @@ export function OrdersRichPage() {
                 }}
                 className={cn(
                   highlighted && 'bg-amber-50/80 dark:bg-amber-950/30',
-                  fresh && 'motion-row-enter motion-row-highlight',
+                  fresh && ['motion-row-enter', 'motion-row-highlight'],
                   groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
                   rowExiting && motionEnabled && 'lot-row-exit',
                 )}
@@ -3573,10 +3575,10 @@ export function OrdersRichPage() {
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <span className="inline-flex text-amber-600 dark:text-amber-400">
-                                    <StickyNote aria-label="Remarque livreur" />
+                                    <StickyNote aria-label={t('ordersUi.courierNote')} />
                                   </span>
                                 </TooltipTrigger>
-                                <TooltipContent>{`Remarque livreur : ${order.notes.trim()}`}</TooltipContent>
+                                <TooltipContent>{t('ordersUi.courierNoteWith', { note: order.notes.trim() })}</TooltipContent>
                               </Tooltip>
                             ) : null}
                             {(order.printCount ?? 0) > 1 ? (
@@ -3671,11 +3673,11 @@ export function OrdersRichPage() {
                                       className="inline-flex h-5 shrink-0 items-center rounded-full bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
                                       title={
                                         order.nonPhysicalOnly
-                                          ? 'Que des produits non physiques : hors stock, rien à expédier'
-                                          : 'Contient un produit non physique : exclu du stock et de l’expédition'
+                                          ? t('ordersUi.nonPhysicalOnlyTitle')
+                                          : t('ordersUi.nonPhysicalSomeTitle')
                                       }
                                     >
-                                      Non physique
+                                      {t('ordersUi.nonPhysical')}
                                     </span>
                                   ) : null
                                 }
@@ -3733,10 +3735,10 @@ export function OrdersRichPage() {
                               .catch((err) => {
                                 setBulkNotice(
                                   isPermissionDenied(err)
-                                    ? 'Vous n’avez pas la permission de déplacer cette commande vers cette étape.'
+                                    ? t('ordersUi.noPermissionMove')
                                     : err instanceof Error
                                       ? err.message
-                                      : 'Déplacement impossible',
+                                      : t('ordersUi.moveFailed'),
                                 )
                               })
                           }}
@@ -3756,7 +3758,7 @@ export function OrdersRichPage() {
                             className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950/50 dark:text-red-200"
                             title={order.shipmentLastError}
                           >
-                            Erreur sync
+                            {t('ordersUi.syncError')}
                           </span>
                         ) : null}
                       </div>
@@ -4074,7 +4076,7 @@ export function OrdersRichPage() {
                         {a.name}
                         {a.isDefault ? ` ${t('orders.prepare.carrierDefault')}` : ''}
                         {a.warehouseName ? ` · ${a.warehouseName}` : ''}
-                        {a.carrierKey === 'shipper' ? ' · Shipper' : ''}
+                        {a.carrierKey === 'shipper' ? t('ordersUi.viaShipper') : ''}
                         {est
                           ? ` · ${est.deliveryFee.toFixed(3)} TND`
                           : ''}
@@ -4415,7 +4417,7 @@ export function OrdersRichPage() {
                 : d,
             )
           }
-          setBulkNotice(`Entrepôt mis à jour : ${warehouseName}`)
+          setBulkNotice(t('ordersUi.warehouseUpdated', { name: warehouseName }))
           void loadOrders()
         }}
       />
@@ -4423,15 +4425,12 @@ export function OrdersRichPage() {
       <Dialog open={confirmMarkPacked} onOpenChange={setConfirmMarkPacked}>
         <DialogContent className="max-w-sm p-5">
           <DialogHeader>
-            <DialogTitle>Marquer emballées sans scan ?</DialogTitle>
-            <DialogDescription>
-              Réservé aux commandes dont le bordereau ne peut pas être scanné.
-              Préférez le mode scan QR / Code128.
-            </DialogDescription>
+            <DialogTitle>{t('ordersUi.markPacked.title')}</DialogTitle>
+            <DialogDescription>{t('ordersUi.markPacked.desc')}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:justify-end">
             <Button type="button" variant="secondary" onClick={() => setConfirmMarkPacked(false)}>
-              Annuler
+              {t('common.cancel')}
             </Button>
             <Button
               type="button"
@@ -4441,7 +4440,7 @@ export function OrdersRichPage() {
                 void shipMarkPacked()
               }}
             >
-              Confirmer
+              {t('ordersUi.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -4478,38 +4477,38 @@ export function OrdersRichPage() {
         <DialogContent className="max-w-md p-5">
           <DialogHeader>
             <DialogTitle>{t('orders.create')}</DialogTitle>
-            <DialogDescription>Nom, téléphone, ville, total et produit.</DialogDescription>
+            <DialogDescription>{t('ordersUi.create.desc')}</DialogDescription>
           </DialogHeader>
           <div className="mt-3 grid gap-2">
             <input
               value={createForm.name}
               onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder="Nom client"
+              placeholder={t('ordersUi.create.namePh')}
               className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
             <input
               value={createForm.phone}
               onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}
-              placeholder="Téléphone"
+              placeholder={t('ordersUi.create.phonePh')}
               className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
             <input
               value={createForm.city}
               onChange={(e) => setCreateForm((f) => ({ ...f, city: e.target.value }))}
-              placeholder="Ville / gouvernorat"
+              placeholder={t('ordersUi.create.cityPh')}
               className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
             <input
               value={createForm.total}
               onChange={(e) => setCreateForm((f) => ({ ...f, total: e.target.value }))}
-              placeholder="Total"
+              placeholder={t('ordersUi.create.totalPh')}
               inputMode="decimal"
               className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
             <label className="grid gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
-              Canal de vente
+              {t('ordersUi.create.channel')}
               <select
-                aria-label="Canal de vente"
+                aria-label={t('ordersUi.create.channel')}
                 value={
                   createForm.channelId ||
                   channelOptions.channels.find((c) => c.isDefault)?.id ||
@@ -4526,7 +4525,7 @@ export function OrdersRichPage() {
                       <option key={c.id} value={c.id}>
                         {c.name}
                         {boutique ? ` — ${boutique.name}` : ''}
-                        {c.isDefault ? ' (par défaut)' : ''}
+                        {c.isDefault ? t('ordersUi.create.defaultSuffix') : ''}
                       </option>
                     )
                   })}
@@ -4552,7 +4551,7 @@ export function OrdersRichPage() {
                     )
                   }
                 }}
-                placeholder="Produit (SKU / nom catalogue)"
+                placeholder={t('ordersUi.create.productPh')}
                 className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
               />
             <button
@@ -4565,12 +4564,12 @@ export function OrdersRichPage() {
                   )
                 }}
               >
-                Chercher catalogue
+                {t('ordersUi.create.searchCatalog')}
               </button>
               {createForm.variantId ? (
                 <p className="text-[12px] text-emerald-700">
-                  Lié : {createForm.variantLabel}
-                  {createForm.available != null ? ` · dispo ${createForm.available}` : ''}
+                  {t('ordersUi.create.linked', { label: createForm.variantLabel })}
+                  {createForm.available != null ? t('ordersUi.create.available', { count: createForm.available }) : ''}
                 </p>
               ) : null}
               {variantPicks.length ? (
@@ -4614,7 +4613,7 @@ export function OrdersRichPage() {
                           {v.title ? ` — ${v.title}` : ''}
                           {v.sku ? ` (${v.sku})` : ''}
                         </span>
-                        <span className="shrink-0 text-neutral-500">Choisir</span>
+                        <span className="shrink-0 text-neutral-500">{t('ordersUi.create.pick')}</span>
                       </button>
                     </li>
                   ))}
@@ -4641,10 +4640,8 @@ export function OrdersRichPage() {
       >
         <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Réception retour</DialogTitle>
-            <DialogDescription>
-              Pour chaque ligne : remis en stock ou endommagé (ledger seulement).
-            </DialogDescription>
+            <DialogTitle>{t('ordersUi.return.title')}</DialogTitle>
+            <DialogDescription>{t('ordersUi.return.desc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             {returnDialog?.orders.map((order) => (
@@ -4653,7 +4650,7 @@ export function OrdersRichPage() {
                   <p className="text-[12px] font-semibold text-neutral-500">{order.label}</p>
                 ) : null}
                 {order.lines.length === 0 ? (
-                  <p className="text-[13px] text-neutral-400">Aucune ligne catalogue</p>
+                  <p className="text-[13px] text-neutral-400">{t('ordersUi.return.noLines')}</p>
                 ) : (
                   order.lines.map((line) => {
                     const key = `${order.internalId}:${line.lineIndex}`
@@ -4680,7 +4677,7 @@ export function OrdersRichPage() {
                               setReturnModes((m) => ({ ...m, [key]: 'RETURN_IN' }))
                             }
                           >
-                            Remis en stock
+                            {t('ordersUi.return.restock')}
                           </button>
                           <button
                             type="button"
@@ -4694,7 +4691,7 @@ export function OrdersRichPage() {
                               setReturnModes((m) => ({ ...m, [key]: 'DAMAGED' }))
                             }
                           >
-                            Endommagé
+                            {t('ordersUi.return.damaged')}
                           </button>
               </div>
                       </div>
@@ -4706,10 +4703,10 @@ export function OrdersRichPage() {
           </div>
           <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => setReturnDialog(null)}>
-              Annuler
+              {t('common.cancel')}
             </Button>
             <Button type="button" disabled={returnSaving} onClick={() => void confirmReturns()}>
-              {returnSaving ? 'Enregistrement…' : 'Confirmer le retour'}
+              {returnSaving ? t('common.saving') : t('ordersUi.return.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

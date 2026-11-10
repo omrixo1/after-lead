@@ -17,7 +17,7 @@ export function ReturnsPage() {
       <div className="flex shrink-0 items-center gap-2 px-4 pt-3 md:px-6">
         <Button type="button" onClick={() => setScanOpen(true)}>
           <ScanLine />
-          Scanner
+          {t('returnsUi.scan')}
           {rows.length > 0 ? (
             <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
               {rows.length}

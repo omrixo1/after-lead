@@ -149,11 +149,7 @@ export function LotGroupHeaderBar({
         'hover:bg-neutral-100/80 dark:hover:bg-neutral-900/80',
         className,
       )}
-      style={
-        isLot
-          ? { borderLeft: `3px solid ${accent}` }
-          : { borderLeft: '3px solid transparent' }
-      }
+      style={{ borderLeft: `3px solid ${isLot ? accent : 'transparent'}` }}
     >
       {showCheckbox ? (
         <input

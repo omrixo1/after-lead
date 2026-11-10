@@ -25,6 +25,8 @@ export function appDateLocale(
   }
 }
 
+export const TUNIS_TIME_ZONE = 'Africa/Tunis'
+
 /** Locale de date pour la langue actuellement choisie dans l’application. */
 export function currentAppDateLocale(numbering?: AppNumberingSystem): string {
   // Chiffres arabes uniquement si l’utilisateur les a choisis (Réglages →

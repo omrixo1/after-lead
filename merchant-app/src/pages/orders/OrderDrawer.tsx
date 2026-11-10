@@ -18,7 +18,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
-import { OUTCOME_LABELS } from '@/lib/confirmation-api'
+import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
 import { formatMoney } from '@/lib/money'
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils'
 import {
   getOrderActions,
   MANIFEST_STATUS_FR,
+  ORDER_ACTIVITY_ENTITY,
   notesEditable,
   showLogisticsTab,
   showPhoneCallActions,
@@ -266,17 +267,17 @@ export function OrderDrawer({
                 ) : null}
                 {order.externalChangedAt || detail?.externalChangedAt ? (
                   <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-                    Modifiée sur la boutique
+                    {t('orderDrawer.changedOnShop')}
                   </span>
                 ) : null}
                 {detail?.probableDuplicate ? (
                   <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
-                    Doublon probable
+                    {t('orderDrawer.probableDuplicate')}
                   </span>
                 ) : null}
                 {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
                   <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
-                    Réimprimé ×{order.printCount ?? detail?.printCount}
+                    {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
                   </span>
                 ) : null}
               </SheetDescription>
@@ -287,41 +288,43 @@ export function OrderDrawer({
             {order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
               <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
                 {shortages?.length
-                  ? `En attente de : ${shortages
-                      .map((s) => `${s.title} (${s.available} dispo)`)
-                      .join(', ')}`
-                  : order.stockHoldReason || detail?.stockHoldReason || 'En attente de stock'}
+                  ? t('orderDrawer.waitingFor', {
+                      items: shortages
+                        .map((s) => t('orderDrawer.shortageItem', { title: s.title, count: s.available }))
+                        .join(', '),
+                    })
+                  : order.stockHoldReason || detail?.stockHoldReason || t('orderDrawer.awaitingStock')}
               </div>
             ) : null}
 
             {order.shipmentLastError ? (
               <div className="border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
-                Erreur sync : {order.shipmentLastError}
+                {t('orderDrawer.syncError', { error: order.shipmentLastError })}
               </div>
             ) : null}
 
             <div className="flex shrink-0 gap-1 border-b border-neutral-100 px-3 pt-2 dark:border-neutral-800">
               {(
                 [
-                  { id: 'summary' as const, label: 'Résumé' },
+                  { id: 'summary' as const, label: t('orderDrawer.tab.summary') },
                   ...(showLogistics
-                    ? [{ id: 'logistics' as const, label: 'Logistique' }]
+                    ? [{ id: 'logistics' as const, label: t('orderDrawer.tab.logistics') }]
                     : []),
-                  { id: 'history' as const, label: 'Historique' },
+                  { id: 'history' as const, label: t('orderDrawer.tab.history') },
                 ] as const
-              ).map((t) => (
+              ).map((tab) => (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setTab(t.id)}
+                  onClick={() => setTab(tab.id)}
                   className={cn(
                     'rounded-t-lg px-3 py-2 text-[12px] font-medium',
-                    activeTab === t.id
+                    activeTab === tab.id
                       ? 'bg-neutral-100 text-neutral-900 dark:bg-white/10 dark:text-white'
                       : 'text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
                   )}
                 >
-                  {t.label}
+                  {tab.label}
                 </button>
               ))}
             </div>
@@ -338,7 +341,7 @@ export function OrderDrawer({
                         <Button asChild size="lg" className="h-9 flex-1">
                           <a href={`tel:+216${phoneDigits(order.phone)}`}>
                             <Phone />
-                            Appeler
+                            {t('orderDrawer.call')}
                           </a>
                         </Button>
                         <Button
@@ -364,7 +367,7 @@ export function OrderDrawer({
                   ) : null}
 
                   {locationParts.length > 0 ? (
-                    <Section title="Client">
+                    <Section title={t('orderDrawer.customer')}>
                       <p className="font-medium">{order.customer}</p>
                       {!showPhone && order.phone ? (
                         <p className={cn(dt.nums, dt.secondary)}>{order.phone}</p>
@@ -375,7 +378,7 @@ export function OrderDrawer({
                     </Section>
                   ) : null}
 
-                  <Section title="Produits">
+                  <Section title={t('orderDrawer.products')}>
                     <ul className="space-y-2">
                       {lines.length === 0 ? (
                         <li className="text-neutral-400">—</li>
@@ -418,7 +421,7 @@ export function OrderDrawer({
                                   <span className="text-[12px] text-neutral-500">
                                     {p.variant ? `${p.variant} · ` : ''}×{p.qty}
                                     {showStock && p.stock?.available != null
-                                      ? ` · dispo ${p.stock.available}`
+                                      ? t('orderDrawer.available', { count: p.stock.available })
                                       : showStock && p.stock?.label
                                         ? ` · ${p.stock.label}`
                                         : ''}
@@ -432,19 +435,19 @@ export function OrderDrawer({
                       )}
                     </ul>
                     <div className="mt-2 flex justify-between text-[13px]">
-                      <span className="text-neutral-500">Frais de livraison</span>
+                      <span className="text-neutral-500">{t('orderDrawer.deliveryFee')}</span>
                       <span className={dt.nums}>{order.fee}</span>
                     </div>
                     <div className="mt-1 flex justify-between text-[14px] font-semibold">
-                      <span>Total</span>
+                      <span>{t('orderDrawer.total')}</span>
                       <span className={dt.nums}>{order.total}</span>
                     </div>
                   </Section>
 
                   <div>
                     <label className="mb-1 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                      Remarque livreur
-                      <span className="ms-1 font-normal text-neutral-400">(imprimée)</span>
+                      {t('orderDrawer.courierNote')}
+                      <span className="ms-1 font-normal text-neutral-400">{t('orderDrawer.printed')}</span>
                     </label>
                     <textarea
                       value={drawerNotes}
@@ -452,16 +455,14 @@ export function OrderDrawer({
                       onChange={(e) => onNotesChange(e.target.value)}
                       onBlur={onNotesBlur}
                       rows={2}
-                      placeholder="ex. appeler avant, après 17h"
+                      placeholder={t('orderDrawer.courierNotePh')}
                       className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
                     />
                   </div>
                   <div>
                     <label className="mb-1 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                      Note interne
-                      <span className="ms-1 font-normal text-neutral-400">
-                        (jamais imprimée)
-                      </span>
+                      {t('orderDrawer.internalNote')}
+                      <span className="ms-1 font-normal text-neutral-400">{t('orderDrawer.neverPrinted')}</span>
                     </label>
                     <textarea
                       value={drawerInternalNote}
@@ -469,20 +470,20 @@ export function OrderDrawer({
                       onChange={(e) => onInternalNoteChange(e.target.value)}
                       onBlur={onInternalNoteBlur}
                       rows={2}
-                      placeholder="Visible uniquement en interne"
+                      placeholder={t('orderDrawer.internalNotePh')}
                       className="w-full resize-none rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] outline-none focus:border-neutral-400 disabled:opacity-50 dark:border-white/10 dark:bg-white/[0.04]"
                     />
                   </div>
                   <label className="flex items-center justify-between gap-3 text-[13px]">
                     <span className="min-w-0 font-medium text-neutral-800 dark:text-neutral-100">
-                      Autoriser l’ouverture du colis
+                      {t('orderDrawer.allowOpening')}
                     </span>
                     <Switch
                       checked={packageOpenChecked}
                       disabled={!canEditNotes}
                       disabledReason={
                         !canEditNotes
-                          ? 'Notes non modifiables à ce statut'
+                          ? t('orderDrawer.notesLocked')
                           : undefined
                       }
                       onCheckedChange={onPackageOpenChange}
@@ -492,10 +493,10 @@ export function OrderDrawer({
               ) : null}
 
               {activeTab === 'logistics' && showLogistics ? (
-                <Section title="Logistique">
+                <Section title={t('orderDrawer.tab.logistics')}>
                   <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">Entrepôt</dt>
+                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.warehouse')}</dt>
                       <dd className="flex flex-wrap items-center gap-2">
                         <span>
                           {detail?.warehouse?.name || order.warehouseName || '—'}
@@ -509,14 +510,14 @@ export function OrderDrawer({
                               if (a) onAction(a, order.internalId)
                             }}
                           >
-                            Changer…
+                            {t('orderDrawer.change')}
                           </button>
                         ) : null}
                       </dd>
                     </div>
                     <div>
                       <dt className="text-[10px] uppercase text-neutral-400">
-                        Transporteur
+                        {t('orderDrawer.carrier')}
                       </dt>
                       <dd>
                         {detail?.carrier ||
@@ -527,7 +528,7 @@ export function OrderDrawer({
                     {detail?.carrierStatus?.raw ? (
                       <div>
                         <dt className="text-[10px] uppercase text-neutral-400">
-                          Statut transporteur
+                          {t('orderDrawer.carrierStatus')}
                         </dt>
                         <dd>
                           <code className="rounded bg-neutral-100 px-1 py-0.5 text-[11px] dark:bg-white/10">
@@ -539,20 +540,20 @@ export function OrderDrawer({
                     {detail?.carrierStatus?.stageName ? (
                       <div>
                         <dt className="text-[10px] uppercase text-neutral-400">
-                          Étape correspondante
+                          {t('orderDrawer.matchingStage')}
                         </dt>
                         <dd>{detail.carrierStatus.stageName}</dd>
                       </div>
                     ) : null}
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">Tracking</dt>
+                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.tracking')}</dt>
                       <dd className={dt.nums}>
                         {detail?.trackingNumber || order.trackingNumber || '—'}
                       </dd>
                     </div>
                     {detail?.lot?.ref || order.lotRef ? (
                       <div>
-                        <dt className="text-[10px] uppercase text-neutral-400">Lot</dt>
+                        <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.lot')}</dt>
                         <dd>
                           <Link
                             to={`/app/orders/lots?lot=${encodeURIComponent(detail?.lot?.id || order.lotId || '')}`}
@@ -564,15 +565,18 @@ export function OrderDrawer({
                       </div>
                     ) : null}
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">Bordereau</dt>
+                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.label')}</dt>
                       <dd>
                         {(detail?.printCount ?? order.printCount ?? 0) > 0
-                          ? `${detail?.printCount ?? order.printCount}× · dern. ${fmtDate(detail?.labelPrintedAt ?? order.labelPrintedAt)}`
-                          : 'Non imprimé'}
+                          ? t('orderDrawer.labelPrinted', {
+                              count: detail?.printCount ?? order.printCount ?? 0,
+                              date: fmtDate(detail?.labelPrintedAt ?? order.labelPrintedAt),
+                            })
+                          : t('orderDrawer.notPrinted')}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10px] uppercase text-neutral-400">Manifeste</dt>
+                      <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.manifest')}</dt>
                       <dd>
                         {detail?.manifest
                           ? `#${detail.manifest.code} · ${MANIFEST_STATUS_FR[detail.manifest.status] ?? detail.manifest.status}`
@@ -581,7 +585,7 @@ export function OrderDrawer({
                     </div>
                     <div>
                       <dt className="text-[10px] uppercase text-neutral-400">
-                        Date manifeste
+                        {t('orderDrawer.manifestDate')}
                       </dt>
                       <dd>
                         {detail?.manifest
@@ -598,22 +602,22 @@ export function OrderDrawer({
                       {(
                         [
                           {
-                            label: 'Frais de livraison',
+                            label: t('orderDrawer.deliveryFee'),
                             fee: detail?.deliveryFee,
                             source: detail?.deliveryFeeSource,
                           },
                           {
-                            label: 'Frais de retour',
+                            label: t('orderDrawer.returnFee'),
                             fee: detail?.returnFee,
                             source: detail?.returnFeeSource,
                           },
                           {
-                            label: 'Frais de relance',
+                            label: t('orderDrawer.relanceFee'),
                             fee: detail?.relanceFees,
                             source: detail?.relanceFeesSource,
                           },
                           {
-                            label: 'Autres frais',
+                            label: t('orderDrawer.otherFees'),
                             fee: detail?.otherFees,
                             source: detail?.otherFeesSource,
                           },
@@ -637,8 +641,8 @@ export function OrderDrawer({
                                   )}
                                 >
                                   {row.source === 'API' || row.source === 'MANUAL'
-                                    ? 'Réel'
-                                    : 'Estimé'}
+                                    ? t('orderDrawer.actual')
+                                    : t('orderDrawer.estimated')}
                                 </span>
                               ) : null}
                             </dd>
@@ -646,7 +650,7 @@ export function OrderDrawer({
                         ))}
                       {detail?.costDiscrepancy ? (
                         <div className="col-span-2 text-[12px] text-amber-700 dark:text-amber-300">
-                          Écart de coût
+                          {t('orderDrawer.costDiscrepancy')}
                           {detail.costDiscrepancyAmount != null
                             ? ` · ${formatMoney(detail.costDiscrepancyAmount)}`
                             : ''}
@@ -688,17 +692,17 @@ export function OrderDrawer({
 
               {activeTab === 'history' ? (
                 <>
-                  <Section title="Journal d’activité">
+                  <Section title={t('orderDrawer.activityLog')}>
                     {order.internalId ? (
-                      <ActivityHistoryPanel entityType="Order" entityId={order.internalId} />
+                      <ActivityHistoryPanel entityType={ORDER_ACTIVITY_ENTITY} entityId={order.internalId} />
                     ) : (
                       <p className="text-[12px] text-neutral-400">—</p>
                     )}
                   </Section>
-                  <Section title="Statuts">
+                  <Section title={t('orderDrawer.statuses')}>
                     <ul className="max-h-48 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
                       {(detail?.statusHistory ?? []).length === 0 ? (
-                        <li className="text-neutral-400">Aucun historique</li>
+                        <li className="text-neutral-400">{t('orderDrawer.noHistory')}</li>
                       ) : (
                         detail!.statusHistory.map((h) => (
                           <li key={h.id}>
@@ -720,10 +724,10 @@ export function OrderDrawer({
                       )}
                     </ul>
                   </Section>
-                  <Section title="Confirmation">
+                  <Section title={t('orderDrawer.confirmation')}>
                     <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
                       {(detail?.confirmationAttempts ?? []).length === 0 ? (
-                        <li className="text-neutral-400">Aucune tentative</li>
+                        <li className="text-neutral-400">{t('orderDrawer.noAttempts')}</li>
                       ) : (
                         detail!.confirmationAttempts!.map((a) => (
                           <li key={a.id}>
@@ -732,7 +736,7 @@ export function OrderDrawer({
                             </span>
                             {' · '}
                             <span className="font-medium">
-                              {OUTCOME_LABELS[a.outcome] || a.outcome}
+                              {OUTCOME_LABEL_KEYS[a.outcome] ? t(OUTCOME_LABEL_KEYS[a.outcome]!) : a.outcome}
                             </span>
                             <span className="text-neutral-500"> · {a.agentName}</span>
                             {a.reason ? (
@@ -743,7 +747,7 @@ export function OrderDrawer({
                       )}
                     </ul>
                   </Section>
-                  <Section title="Mouvements de stock">
+                  <Section title={t('orderDrawer.stockMovements')}>
                     <ul className="max-h-40 space-y-1.5 overflow-auto rounded-lg border border-neutral-100 p-2 text-[12px] dark:border-white/10">
                       {(detail?.stockMovements ?? []).length === 0 ? (
                         <li className="text-neutral-400">{t('products.movements.empty')}</li>
@@ -808,7 +812,7 @@ export function OrderDrawer({
                   needsConfirm: Boolean(a.destructive && !a.needsDialog),
                   confirmTitle: a.destructive ? a.label : undefined,
                   confirmDescription: a.destructive
-                    ? 'Cette action est définitive. Continuer ?'
+                    ? t('orderDrawer.destructiveConfirm')
                     : undefined,
                   confirmLabel: a.destructive ? a.label : undefined,
                   onSelect: () => onAction(a, order.internalId),
@@ -819,7 +823,7 @@ export function OrderDrawer({
         ) : (
           <div className="flex items-center justify-center p-8 text-neutral-400">
             <X className="me-2 size-4" />
-            Chargement…
+            {t('orderDrawer.loading')}
           </div>
         )}
       </SheetContent>
