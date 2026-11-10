@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { fetchAppReceipts, retryAppReceipt, type WebhookReceiptRow } from '@/lib/apps-api'
@@ -7,7 +6,7 @@ import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/plat
 import { listAiErrors, type AiErrorEventRow } from '@/lib/admin-ai-api'
 import { apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
-import { PageHeader } from '@afterlead/ui'
+import { PageHeader, SkeletonTable } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
 type AppsAlert = {
@@ -327,9 +326,7 @@ export function MonitoringPage() {
 
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {!receipts.length && !error ? (
-        <div className="flex items-center gap-2 text-sm text-neutral-500">
-          <Loader2 className="size-4 animate-spin" /> Chargement…
-        </div>
+        <SkeletonTable rows={6} columns={3} />
       ) : (
         <ul className="divide-y divide-neutral-100 rounded-2xl border border-neutral-200 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
           {receipts.map((row) => (

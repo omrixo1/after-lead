@@ -1,4 +1,4 @@
-import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { Eye, EyeOff } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 
@@ -268,15 +268,8 @@ export function LoginPage() {
               error={turnstileError}
             />
 
-            <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit}>
-              {submitting ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" aria-hidden />
-                  Signing in...
-                </>
-              ) : (
-                'Continue with email'
-              )}
+            <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
+              Continue with email
             </Button>
           </form>
         </div>

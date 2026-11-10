@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
+import { SkeletonForm } from '@afterlead/ui'
 import { useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -71,9 +71,7 @@ export function MerchantAiQuotaTab({ tenantId }: { tenantId: string }) {
 
   if (detailQ.isLoading) {
     return (
-      <p className="flex items-center gap-2 text-sm text-neutral-500">
-        <Loader2 className="size-4 animate-spin" /> Chargement quotas IA…
-      </p>
+      <SkeletonForm fields={4} />
     )
   }
 

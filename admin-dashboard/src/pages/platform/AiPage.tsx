@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Loader2, Sparkles } from 'lucide-react'
+import { AlertTriangle, Sparkles } from 'lucide-react'
+import { SkeletonForm } from '@afterlead/ui'
 import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -236,9 +237,7 @@ export function AiPage() {
 
   if (!draft && settingsQ.isLoading) {
     return (
-      <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin" /> Chargement config IA…
-      </p>
+      <SkeletonForm fields={6} columns={2} />
     )
   }
 

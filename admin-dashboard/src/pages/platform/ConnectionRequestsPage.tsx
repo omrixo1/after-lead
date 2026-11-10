@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Check, ClipboardCopy, Loader2 } from 'lucide-react'
+import { SkeletonTable, SkeletonCard } from '@afterlead/ui'
+import { Check, ClipboardCopy } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -72,9 +73,7 @@ export function ConnectionRequestsPage() {
       </div>
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {loading ? (
-        <div className="flex items-center gap-2 text-sm text-neutral-500">
-          <Loader2 className="size-4 animate-spin" /> Chargement…
-        </div>
+        <SkeletonTable rows={6} columns={5} />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
           <table className="w-full text-[13px]">
@@ -180,9 +179,7 @@ export function ConnectionRequestDetailPage() {
         {error ? (
           <p className="text-sm text-red-600">{error}</p>
         ) : (
-          <div className="flex items-center gap-2 text-sm text-neutral-500">
-            <Loader2 className="size-4 animate-spin" /> Chargement…
-          </div>
+          <SkeletonCard lines={4} />
         )}
       </div>
     )

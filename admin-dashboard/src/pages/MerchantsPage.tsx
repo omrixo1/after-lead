@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { Loader2, Plus, Stethoscope } from 'lucide-react'
+import { Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { PageHeader, SkeletonTable } from '@afterlead/ui'
+import { PageHeader, SkeletonTable, SkeletonText } from '@afterlead/ui'
 import { MerchantAiQuotaTab } from '@/pages/platform/MerchantAiQuotaTab'
 import {
   Dialog,
@@ -665,9 +665,7 @@ export function MerchantDetailPage() {
                 </DialogDescription>
               </DialogHeader>
               {webhookBusy && !webhookCheck ? (
-                <div className="flex items-center gap-2 py-6 text-[13px] text-neutral-500">
-                  <Loader2 className="size-4 animate-spin" /> Chargement…
-                </div>
+                <SkeletonText lines={3} className="py-6" />
               ) : webhookCheck ? (
                 <div className="space-y-3 text-[13px]">
                   <div>

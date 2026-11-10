@@ -1,5 +1,6 @@
-import { Bug } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+
+import { toast } from '@afterlead/ui'
 
 import { BugReportDialog } from '@/components/bug-report/BugReportDialog'
 import { ensureBugConsoleRing } from '@/lib/bug-report/rings'
@@ -30,7 +31,6 @@ export function BugReportProvider({
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [detail, setDetail] = useState<BugReportOpenDetail>({})
-  const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
     ensureBugConsoleRing()
@@ -55,12 +55,6 @@ export function BugReportProvider({
     return () => window.removeEventListener('keydown', onKey)
   }, [openBugReport])
 
-  useEffect(() => {
-    if (!toast) return
-    const id = window.setTimeout(() => setToast(null), 4500)
-    return () => window.clearTimeout(id)
-  }, [toast])
-
   const value = useMemo(() => ({ openBugReport }), [openBugReport])
 
   return (
@@ -73,19 +67,8 @@ export function BugReportProvider({
         prefillsDescription={detail.prefillsDescription}
         sourceApp={sourceApp}
         endpoint={endpoint}
-        onSuccess={(ref) => setToast(t('bugReport.success', { ref }))}
+        onSuccess={(ref) => toast.success(t('bugReport.success', { ref }))}
       />
-      {toast ? (
-        <div
-          role="status"
-          className="fixed bottom-4 left-1/2 z-[80] max-w-md -translate-x-1/2 rounded-lg border border-teal-200 bg-white px-4 py-2.5 text-[13px] shadow-lg dark:border-teal-900 dark:bg-neutral-900"
-        >
-          <span className="mr-2 inline-flex size-5 items-center justify-center rounded-full bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200">
-            <Bug className="size-3" />
-          </span>
-          {toast}
-        </div>
-      ) : null}
     </BugReportCtx.Provider>
   )
 }

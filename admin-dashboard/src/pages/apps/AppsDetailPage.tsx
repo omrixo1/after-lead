@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Copy, Loader2, Plug, RefreshCw, RotateCcw, Stethoscope, Store, Webhook } from 'lucide-react'
+import { SkeletonTable, SkeletonText } from '@afterlead/ui'
+import { ArrowLeft, Copy, Plug, RefreshCw, RotateCcw, Stethoscope, Store, Webhook } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { DataTable, DataTableCell, DataTableRow, dt as tone, dtFont, type DataColumn } from '@/components/data-table'
@@ -319,10 +320,7 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
             flush
           >
             {loading ? (
-              <div className="flex items-center justify-center gap-2 py-16 text-neutral-500">
-                <Loader2 className="size-4 animate-spin" />
-                {t('common.loading')}
-              </div>
+              <SkeletonTable rows={4} columns={columns.length} />
             ) : (
               <DataTable bare columns={columns} label={t('apps.connections')} isEmpty={rows.length === 0} empty={t('apps.noConnections')}>
                 {rows.map((row) => (
@@ -587,10 +585,7 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
             </DialogDescription>
           </DialogHeader>
           {webhookBusy && !webhookCheck ? (
-            <div className="flex items-center gap-2 py-6 text-[13px] text-neutral-500">
-              <Loader2 className="size-4 animate-spin" />
-              {t('common.loading')}
-            </div>
+            <SkeletonText lines={3} className="py-6" />
           ) : webhookCheck ? (
             <div className="space-y-3">
               <div>

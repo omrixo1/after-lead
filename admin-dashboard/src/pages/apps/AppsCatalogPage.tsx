@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Button, IconButton } from '@/components/ui/button'
+import { SkeletonCard } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, Loader2, Search, X } from 'lucide-react'
+import { ArrowUpRight, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt as tone, dtFont } from '@/components/data-table'
@@ -137,9 +138,10 @@ export function AppsCatalogPage({ scope }: { scope: AppsScope }) {
       ) : null}
 
       {loading ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-neutral-500">
-          <Loader2 className="size-4 animate-spin" />
-          {t('common.loading')}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 6 }, (_, i) => (
+            <SkeletonCard key={i} lines={2} />
+          ))}
         </div>
       ) : error ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
