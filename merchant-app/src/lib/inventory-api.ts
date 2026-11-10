@@ -1445,6 +1445,28 @@ export function printWmsProductLabels(
   return wmsLabelPdf(token, '/inventory/wms/labels/products', { variantIds, format })
 }
 
+/** Warehouses the signed-in user may work in (`all` = no restriction). */
+export type WmsWarehouseScope = {
+  all: boolean
+  reason: 'admin' | 'manager' | 'unassigned' | 'assigned'
+  warehouseIds: string[]
+}
+
+export function fetchMyWmsWarehouses(token: string) {
+  return apiFetch<WmsWarehouseScope>('/inventory/wms/my-warehouses', { token })
+}
+
+export type WmsUnassignedStaff = {
+  userId: string
+  email: string
+  name: string | null
+  role: string
+}
+
+export function fetchWmsUnassignedStaff(token: string) {
+  return apiFetch<{ items: WmsUnassignedStaff[] }>('/inventory/wms/staff-unassigned', { token })
+}
+
 export function fetchWmsStaff(token: string, userId: string) {
   return apiFetch<{
     items: Array<{

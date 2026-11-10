@@ -94,6 +94,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { key: 'wms.labels' },
       { key: 'wms.move' },
       { key: 'wms.counts' },
+      { key: 'wms.all_warehouses' },
       { key: 'wms.layout' },
     ],
   },

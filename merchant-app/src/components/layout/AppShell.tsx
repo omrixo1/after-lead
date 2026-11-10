@@ -40,6 +40,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
+import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { useNavGroupState } from '@/lib/nav-groups'
@@ -570,6 +571,7 @@ export function AppShell() {
       >
         <ShellTopbar wmsEnabled={wmsEnabled} />
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
+        {wmsEnabled && location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main className="min-h-0 min-w-0 flex-1 overflow-auto">
             <MotionPage routeKey={location.pathname} className="h-full">

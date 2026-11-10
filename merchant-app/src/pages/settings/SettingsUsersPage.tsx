@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Crown, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
 
@@ -33,8 +34,11 @@ import {
   type WorkTeamDetailed,
 } from '@/lib/team-api'
 import { fetchAgentScores, pinAgentTier, type AgentScoreRow } from '@/lib/confirmation-api'
+import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n } from '@/lib/i18n'
+import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import {
   SettingsPageHeader,
@@ -44,6 +48,7 @@ import {
 } from '@/pages/settings/settings-ui'
 import { canManageTeam } from '@/auth/access'
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
+import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 
 const PAGE_SIZE = 10
 
@@ -238,6 +243,10 @@ export function SettingsUsersPage() {
           </Button>
         }
       />
+
+      <div className="mb-4 empty:hidden">
+        <UnassignedStaffBanner inline />
+      </div>
 
       {isOwner && teamAiUsage ? (
         <section className="mb-4 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
@@ -786,6 +795,9 @@ function UserDrawer({
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
+  const scope = useQueryScope()
+  const queryClient = useQueryClient()
+  const wmsEnabled = useInventorySettingsQuery(token, scope).data?.wmsEnabled === true
   const [email, setEmail] = useState('')
   const [isAdmin, setIsAdmin] = useState(false)
   const [teamIds, setTeamIds] = useState<string[]>([])
@@ -795,6 +807,7 @@ function UserDrawer({
   const [formError, setFormError] = useState<string | null>(null)
   const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])
   const [staffWhIds, setStaffWhIds] = useState<string[]>([])
+  const [staffLoadedFor, setStaffLoadedFor] = useState<string | null>(null)
 
   const member = state?.mode === 'edit' ? state.member : null
 
@@ -812,6 +825,8 @@ function UserDrawer({
       setEmail(state.member.user.email)
       setIsAdmin(state.member.role === 'OWNER' || state.member.role === 'TENANT_ADMIN')
       setTeamIds(state.member.teams.map((team) => team.id))
+      setStaffWhIds([])
+      setStaffLoadedFor(null)
       if (token) {
         void import('@/lib/inventory-api').then(({ fetchWarehouses, fetchWmsStaff }) =>
           Promise.all([
@@ -824,6 +839,7 @@ function UserDrawer({
                 .map((w) => ({ id: w.id, name: w.name })),
             )
             setStaffWhIds(staff.items.map((i) => i.warehouseId))
+            setStaffLoadedFor(state.member.user.id)
           }),
         )
       }
@@ -857,14 +873,20 @@ function UserDrawer({
         onInviteCreated?.(created.inviteLink)
       } else {
         const target = state.member
+        const wasAdmin = target.role === 'OWNER' || target.role === 'TENANT_ADMIN'
         const role: MembershipRole = isAdmin
           ? target.role === 'OWNER'
             ? 'OWNER'
             : 'TENANT_ADMIN'
-          : 'AGENT'
+          : wasAdmin
+            ? 'AGENT'
+            : target.role
         if (role !== target.role) await updateTeamRole(token, target.id, role)
-        const { setWmsStaff } = await import('@/lib/inventory-api')
-        await setWmsStaff(token, target.user.id, staffWhIds)
+        if (staffLoadedFor === target.user.id) {
+          const { setWmsStaff } = await import('@/lib/inventory-api')
+          await setWmsStaff(token, target.user.id, staffWhIds)
+          if (scope) void queryClient.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
+        }
         // Synchronise l’appartenance aux équipes.
         for (const team of teams) {
           const has = team.members.some((m) => m.id === target.user.id)
@@ -1019,7 +1041,21 @@ function UserDrawer({
                 {stageHelp ? <p className="mt-2 text-[12px] leading-5 text-neutral-500">{stageHelp}</p> : null}
               </div>
 
-              {member ? (
+              {!member && wmsEnabled && !isAdmin ? (
+                <div>
+                  <span className={sx.label}>{t('wms.staff.warehouses')}</span>
+                  <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.inviteHint')}</p>
+                </div>
+              ) : null}
+
+              {member && wmsEnabled && isAdmin ? (
+                <div>
+                  <span className={sx.label}>{t('wms.staff.warehouses')}</span>
+                  <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.adminAll')}</p>
+                </div>
+              ) : null}
+
+              {member && wmsEnabled && !isAdmin ? (
                 <div>
                   <span className={sx.label}>
                     {t('wms.staff.warehouses')}{' '}
@@ -1028,6 +1064,11 @@ function UserDrawer({
                     </span>
                   </span>
                   <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.hint')}</p>
+                  {staffLoadedFor === member.user.id && staffWhIds.length === 0 && warehouses.length > 1 ? (
+                    <p className="mt-2 rounded-lg border border-amber-500/30 bg-amber-500/[0.08] px-3 py-2 text-[12px] text-amber-900 dark:text-amber-100">
+                      {t('wms.staff.noneWarning')}
+                    </p>
+                  ) : null}
                   <div className="mt-2 space-y-1.5">
                     {warehouses.map((wh) => {
                       const checked = staffWhIds.includes(wh.id)
