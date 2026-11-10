@@ -138,10 +138,11 @@ export function aggregatePrepareShortages(
 /** Regroupe les échecs identiques (ex. N× infos Entreprise). */
 export function groupPrepareFailures(
   failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>,
+  emptyReasonLabel = '—',
 ): Array<{ reason: string; count: number; samples: string[] }> {
   const map = new Map<string, { reason: string; count: number; samples: string[] }>()
   for (const f of failed) {
-    const reason = f.reason.trim() || 'Erreur'
+    const reason = f.reason.trim() || emptyReasonLabel
     const label = f.externalNumber || f.orderId.slice(-8)
     const prev = map.get(reason)
     if (prev) {

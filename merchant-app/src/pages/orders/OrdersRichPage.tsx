@@ -2971,7 +2971,11 @@ export function OrdersRichPage() {
                     className="inline-flex items-center rounded-md bg-violet-50 px-1.5 py-0.5 font-medium text-violet-800 dark:bg-violet-950/40 dark:text-violet-200"
                     title={`${n.title}${n.sku ? ` (${n.sku})` : ''}`}
                   >
-                    {n.title} : {n.available} dispo, {n.need} demandé{n.need > 1 ? 's' : ''}
+                    {t(n.need > 1 ? 'ordersUi.purchaseNeedMany' : 'ordersUi.purchaseNeedOne', {
+                      title: n.title,
+                      available: n.available,
+                      need: n.need,
+                    })}
                   </span>
                 ))}
                 {purchaseNeeds.length > 8 ? (
@@ -4252,7 +4256,7 @@ export function OrdersRichPage() {
                 </div>
                 {prepareProgress.failed.length > 0 && prepareProgress.phase === 'done' ? (
                   <ul className="max-h-36 space-y-2 overflow-auto">
-                    {groupPrepareFailures(prepareProgress.failed).map((g) => {
+                    {groupPrepareFailures(prepareProgress.failed, t('common.error')).map((g) => {
                       const company = isCompanyPrepareFailure(g.reason)
                       const warehouse = isWarehousePrepareFailure(g.reason)
                       const carrier = isCarrierPrepareFailure(g.reason)

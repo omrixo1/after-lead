@@ -201,7 +201,7 @@ export function useConfirmationSettings(opts: ConfirmationLoadOpts = {}) {
       setBaseline(next)
       showSuccess(t('settings.confirmation.updated'))
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erreur'
+      const msg = err instanceof Error ? err.message : t('common.error')
       setError(msg)
       showError(msg)
     } finally {

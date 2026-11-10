@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
+import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
 import {
   fetchAllUpsellOffers,
@@ -165,8 +166,8 @@ function InlineNum({
         onChange(Number(raw))
       }}
       className={cn(
-        'mx-1 inline-flex h-8 rounded-md border border-neutral-300 bg-white px-2 text-center text-[13px] font-semibold text-neutral-900 outline-none',
-        'focus:border-neutral-500 focus:ring-2 focus:ring-neutral-900/15',
+        ['mx-1', 'inline-flex', 'h-8', 'rounded-md', 'border', 'border-neutral-300', 'bg-white', 'px-2', 'text-center', 'text-[13px]', 'font-semibold', 'text-neutral-900', 'outline-none'],
+        ['focus:border-neutral-500', 'focus:ring-2', 'focus:ring-neutral-900/15'],
         'dark:border-neutral-500 dark:bg-neutral-950 dark:text-neutral-100',
         width,
       )}
@@ -189,6 +190,7 @@ function ProductSearchPicker({
   picked?: { title: string; imageUrl?: string | null } | null
   onClear?: () => void
 }) {
+  const { t } = useI18n()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<VariantSearchHit[]>([])
 
@@ -215,7 +217,7 @@ function ProductSearchPicker({
             type="button"
             className="rounded p-0.5 text-neutral-400 hover:bg-neutral-200 hover:text-neutral-700 dark:hover:bg-white/10"
             onClick={onClear}
-            aria-label="Clear"
+            aria-label={t('ordersUi.clearSelection')}
           >
             <X className="size-3.5" />
           </button>
@@ -238,7 +240,7 @@ function ProductSearchPicker({
           {hits.map((h) => {
             const title =
               h.product.title +
-              (h.title && h.title !== 'Default Title' ? ` — ${h.title}` : '')
+              (!isDefaultVariantTitle(h.title) ? ` — ${h.title}` : '')
             return (
               <li key={h.id}>
                 <button
@@ -907,7 +909,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                                             variantId: h.id,
                                             title:
                                               h.product.title +
-                                              (h.title && h.title !== 'Default Title'
+                                              (!isDefaultVariantTitle(h.title)
                                                 ? ` — ${h.title}`
                                                 : ''),
                                             imageUrl: h.imageUrl ?? h.product.imageUrl,

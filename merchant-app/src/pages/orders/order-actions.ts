@@ -594,8 +594,7 @@ export const MANIFEST_STATUS_KEYS: Partial<Record<string, MessageKey>> = {
   DONE: 'shippingUi.manifestStatus.DONE',
 }
 
-/** `entityType` des entrées du journal d’activité pour une commande. */
-export const ORDER_ACTIVITY_ENTITY = 'Order'
+export { ORDER_ACTIVITY_ENTITY } from '@/lib/activity-entities'
 
 /** Compat : ancien nom de fichier. */
 export type DrawerUiStatus = OrderUiStatus

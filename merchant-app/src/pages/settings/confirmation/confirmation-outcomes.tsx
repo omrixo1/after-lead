@@ -109,7 +109,7 @@ export function OutcomeSummaryRow({
             <span
               className={cn(
                 'min-w-0 flex-1 break-words text-[13px] text-neutral-500 dark:text-neutral-400',
-                'line-clamp-2 sm:line-clamp-1',
+                ['line-clamp-2', 'sm:line-clamp-1'],
               )}
             >
               {sentence}

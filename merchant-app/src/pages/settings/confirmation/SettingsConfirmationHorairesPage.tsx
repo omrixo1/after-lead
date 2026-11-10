@@ -214,7 +214,7 @@ export function SettingsConfirmationHorairesPage() {
               >
                 {CONFIRMATION_TIMEZONES.map((tz) => (
                   <option key={tz.value} value={tz.value}>
-                    {tz.label}
+                    {t(tz.labelKey)}
                   </option>
                 ))}
                 {!CONFIRMATION_TIMEZONES.some((tz) => tz.value === settings.timezone) &&

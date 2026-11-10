@@ -1,17 +1,19 @@
 /** Constantes et helpers partagés des sous-pages Confirmation. */
+import { TUNIS_TIME_ZONE } from '@/lib/date-format'
+import type { MessageKey } from '@/lib/i18n'
 
 export const MANAGERS = new Set(['OWNER', 'TENANT_ADMIN'])
 
-export const CONFIRMATION_TIMEZONES = [
-  { value: 'Africa/Tunis', label: 'Tunis (UTC+1)' },
-  { value: 'Africa/Algiers', label: 'Alger (UTC+1)' },
-  { value: 'Africa/Casablanca', label: 'Casablanca (UTC+0/+1)' },
-  { value: 'Africa/Tripoli', label: 'Tripoli (UTC+2)' },
-  { value: 'Europe/Paris', label: 'Paris (UTC+1/+2)' },
-  { value: 'Europe/Brussels', label: 'Bruxelles (UTC+1/+2)' },
-  { value: 'Europe/London', label: 'Londres (UTC+0/+1)' },
-  { value: 'UTC', label: 'UTC' },
-] as const
+export const CONFIRMATION_TIMEZONES: ReadonlyArray<{ value: string; labelKey: MessageKey }> = [
+  { value: TUNIS_TIME_ZONE, labelKey: 'confirmationSettings.tz.tunis' },
+  { value: 'Africa/Algiers', labelKey: 'confirmationSettings.tz.algiers' },
+  { value: 'Africa/Casablanca', labelKey: 'confirmationSettings.tz.casablanca' },
+  { value: 'Africa/Tripoli', labelKey: 'confirmationSettings.tz.tripoli' },
+  { value: 'Europe/Paris', labelKey: 'confirmationSettings.tz.paris' },
+  { value: 'Europe/Brussels', labelKey: 'confirmationSettings.tz.brussels' },
+  { value: 'Europe/London', labelKey: 'confirmationSettings.tz.london' },
+  { value: 'UTC', labelKey: 'confirmationSettings.tz.utc' },
+]
 
 export const ALL_DAY_START = '00:00'
 export const ALL_DAY_END = '24:00'

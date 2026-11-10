@@ -155,7 +155,7 @@ export function AssignToLotDialog({
       printBordereaux: boolean
     },
   ): Promise<ShipmentLotRow> {
-    if (!token) throw new Error('Non authentifié')
+    if (!token) throw new Error(t('shippingUi.manifests.notAuthenticated'))
     let lotId = opts.lotId
     if (lotId === 'new') {
       const created = await createShipmentLot(token, {
