@@ -446,7 +446,7 @@ function RemittancesPanel({
                 className={financeInputClass}
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
-                placeholder="NID / réf. virement"
+                placeholder={t('financeUi.referencePh')}
               />
             </FinanceField>
             <Button type="submit" disabled={busy}>
@@ -843,7 +843,7 @@ function PayrollPanel({
                     </p>
                   </div>
                   <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-neutral-600 shadow-sm dark:bg-neutral-800 dark:text-neutral-300">
-                    {e.active === false ? 'Inactif' : 'Actif'}
+                    {e.active === false ? t('financeUi.inactive') : t('financeUi.active')}
                   </span>
                 </div>
                 <p className="mt-3 text-[20px] font-semibold tabular-nums tracking-tight">

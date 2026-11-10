@@ -13,6 +13,7 @@ import { EmptyState, KpiCard, Skeleton, SkeletonKpi } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { millimesToLabel } from '@/lib/finance-api'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 export const FINANCE_KPI_GRID = 'grid grid-cols-2 gap-3 xl:grid-cols-4'
@@ -33,7 +34,7 @@ export function FinanceSection({
   return (
     <section
       className={cn(
-        'overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900',
+        ['overflow-hidden', 'rounded-xl', 'border', 'border-neutral-200', 'bg-white', 'dark:border-neutral-700', 'dark:bg-neutral-900'],
         className,
       )}
     >
@@ -150,6 +151,7 @@ export function FinanceMonthlyBars({
 }: {
   rows: Array<{ month: string; revenue: number; costs: number; net: number }>
 }) {
+  const { t } = useI18n()
   if (rows.length === 0) return null
   const max = Math.max(1, ...rows.flatMap((r) => [r.revenue, r.costs, Math.abs(r.net)]))
   return (
@@ -165,9 +167,9 @@ export function FinanceMonthlyBars({
         </div>
       ))}
       <div className="flex flex-wrap gap-4 pt-1 text-[11px] text-neutral-500">
-        <LegendDot color="#16a34a" label="CA" />
-        <LegendDot color="#a3a3a3" label="Coûts" />
-        <LegendDot color="#0f766e" label="Net" />
+        <LegendDot color="#16a34a" label={t('financeUi.legend.revenue')} />
+        <LegendDot color="#a3a3a3" label={t('financeUi.legend.costs')} />
+        <LegendDot color="#0f766e" label={t('financeUi.legend.net')} />
       </div>
     </div>
   )
@@ -195,6 +197,7 @@ function LegendDot({ color, label }: { color: string; label: string }) {
 }
 
 export function FinanceMatchBadge({ status }: { status: string }) {
+  const { t } = useI18n()
   const tone =
     status === 'MATCHED'
       ? 'emerald'
@@ -202,7 +205,11 @@ export function FinanceMatchBadge({ status }: { status: string }) {
         ? 'amber'
         : 'neutral'
   const label =
-    status === 'MATCHED' ? 'Apparié' : status === 'PARTIAL' ? 'Partiel' : 'Non apparié'
+    status === 'MATCHED'
+      ? t('financeUi.match.matched')
+      : status === 'PARTIAL'
+        ? t('financeUi.match.partial')
+        : t('financeUi.match.unmatched')
   return (
     <span
       className={cn(
