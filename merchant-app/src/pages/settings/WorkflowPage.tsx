@@ -16,7 +16,6 @@ import {
   Check,
   ChevronDown,
   GripVertical,
-  Loader2,
   Plus,
   Search,
 } from 'lucide-react'
@@ -539,8 +538,8 @@ export function WorkflowPage() {
                     {t('common.cancel')}
                   </Button>
                   <Button variant="primary" type="submit"
-                    disabled={!dirty || !draft.name.trim() || saving}>
-                    {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+                    disabled={!dirty || !draft.name.trim() || saving}
+                    loading={saving}>
                     {saving ? t('common.saving') : draft.id ? t('common.save') : t('settings.workflow.createStage')}
                   </Button>
                 </div>

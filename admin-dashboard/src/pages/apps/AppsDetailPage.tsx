@@ -301,8 +301,8 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                 <Field label="Consumer secret">
                   <input value={form.consumerSecret} onChange={(e) => setForm((f) => ({ ...f, consumerSecret: e.target.value }))} className={inputClass} type="password" autoComplete="new-password" />
                 </Field>
-                <Button type="button" className="w-full" disabled={busy || !effectiveTenant || meta?.comingSoon} onClick={() => void onConnectWoo()}>
-                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Plug className="size-4" />}
+                <Button type="button" className="w-full" disabled={busy || !effectiveTenant || meta?.comingSoon} onClick={() => void onConnectWoo()} loading={busy}>
+                  <Plug className="size-4" />
                   {t('apps.connect')}
                 </Button>
               </div>
@@ -393,12 +393,9 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                                   .catch((err: Error) => setError(err.message))
                                   .finally(() => setDiagnoseBusy(false))
                               }}
+                              loading={diagnoseBusy && selectedId === row.id}
                             >
-                              {diagnoseBusy && selectedId === row.id ? (
-                                <Loader2 className="size-3.5 animate-spin" />
-                              ) : (
-                                <Stethoscope className="size-3.5" />
-                              )}
+                              <Stethoscope className="size-3.5" />
                               Diagnostiquer
                             </Button>
                             <Button
@@ -694,8 +691,9 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                   .catch((err: Error) => setError(err.message))
                   .finally(() => setWebhookBusy(false))
               }}
+              loading={webhookBusy}
             >
-              {webhookBusy ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+              <RefreshCw className="size-4" />
               {t('apps.reregisterWebhooks')}
             </Button>
           </DialogFooter>

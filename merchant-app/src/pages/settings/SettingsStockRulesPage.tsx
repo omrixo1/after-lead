@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Loader2, Plus } from 'lucide-react'
+import { ArrowRight, Plus } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -490,10 +490,9 @@ export function SettingsStockRulesPage() {
                   {t('common.cancel')}
                 </Button>
                 <Button variant="primary" type="button"
-                  disabled={savingDraft}
+                  loading={savingDraft}
                   onClick={() => void saveDraft()}
                 >
-                  {savingDraft ? <Loader2 className="size-4 animate-spin" /> : null}
                   {draft.id ? t('common.save') : t('settings.stockRules.createRule')}
                 </Button>
               </div>

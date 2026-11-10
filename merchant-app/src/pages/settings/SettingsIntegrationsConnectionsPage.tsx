@@ -358,8 +358,8 @@ export function SettingsIntegrationsConnectionsPage() {
                 size="sm"
                 disabled={deleteState.checking || deleteState.busy}
                 onClick={() => void confirmDelete()}
+                loading={deleteState.busy}
               >
-                {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {blockReason
                   ? t('settings.integrations.deleteForce')
                   : t('settings.integrations.action.delete')}

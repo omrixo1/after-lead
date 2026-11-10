@@ -497,12 +497,9 @@ export function MerchantDetailPage() {
                               .catch((err: Error) => setError(err.message))
                               .finally(() => setDiagnoseBusy(false))
                           }}
+                          loading={diagnoseBusy && selectedConnId === c.id}
                         >
-                          {diagnoseBusy && selectedConnId === c.id ? (
-                            <Loader2 className="size-3.5 animate-spin" />
-                          ) : (
-                            <Stethoscope className="size-3.5" />
-                          )}
+                          <Stethoscope className="size-3.5" />
                           Diagnostiquer
                         </Button>
                         {(c.status === 'CONNECTED' || c.status === 'ERROR') ? (

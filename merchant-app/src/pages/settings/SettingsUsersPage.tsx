@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { Crown, Loader2, MoreHorizontal, Plus, Search } from 'lucide-react'
+import { Crown, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
@@ -1119,8 +1119,8 @@ function UserDrawer({
               <Button variant="primary" type="button"
                 disabled={busy || (state.mode === 'invite' && !email.trim())}
                 onClick={() => void save()}
+                loading={busy}
               >
-                {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('common.save')}
               </Button>
             </div>

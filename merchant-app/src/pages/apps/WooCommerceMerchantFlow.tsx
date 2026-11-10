@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Loader2, Plug } from 'lucide-react'
+import { Check, Plug } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { connectApp } from '@/lib/apps-api'
@@ -147,8 +147,9 @@ export function WooCommerceMerchantFlow({
               className="flex-1"
               disabled={busy || !form.consumerKey || !form.consumerSecret}
               onClick={() => void testAndConnect()}
+              loading={busy}
             >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Plug className="size-4" />}
+              <Plug className="size-4" />
               Tester et connecter
             </Button>
           </div>

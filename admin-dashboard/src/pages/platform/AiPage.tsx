@@ -267,18 +267,16 @@ export function AiPage() {
           <Button
             type="button"
             variant="outline"
-            disabled={testMut.isPending}
+            loading={testMut.isPending}
             onClick={() => testMut.mutate()}
           >
-            {testMut.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
             Tester la connexion
           </Button>
           <Button
             type="button"
-            disabled={saveMut.isPending}
+            loading={saveMut.isPending}
             onClick={() => saveMut.mutate()}
           >
-            {saveMut.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
             Enregistrer
           </Button>
         </div>
@@ -550,8 +548,8 @@ export function AiPage() {
               size="sm"
               disabled={quotasMut.isPending || !quotaDraft.length}
               onClick={() => quotasMut.mutate()}
+              loading={quotasMut.isPending}
             >
-              {quotasMut.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
               Enregistrer quotas
             </Button>
           </div>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Check, Loader2, RotateCcw, ScanBarcode } from 'lucide-react'
+import { Check, RotateCcw, ScanBarcode } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -126,8 +126,9 @@ export function WmsPackPanel({
               className="flex-1"
               disabled={busy || pack.status === 'PASSED' || !pack.allDone}
               onClick={onComplete}
+              loading={busy}
             >
-              {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              <Check className="size-4" />
               {t('wms.st.pack.validate')}
             </Button>
           ) : null}

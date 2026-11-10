@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
+import { Check, ChevronLeft, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
@@ -270,14 +270,10 @@ export function WmsPickPage() {
               <div className="mt-3 flex gap-2">
                 <Button
                   className="flex-1"
-                  disabled={busy === nextLine.id}
+                  loading={busy === nextLine.id}
                   onClick={() => void confirm(nextLine)}
                 >
-                  {busy === nextLine.id ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <Check className="size-4" />
-                  )}
+                  <Check className="size-4" />
                   {t('wms.st.confirm')}
                 </Button>
                 <Button

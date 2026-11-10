@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -243,12 +243,9 @@ export function AgentPriorityEditor({
                   size="sm"
                   disabled={readOnly || recalculating}
                   onClick={onRecalculate}
+                  loading={recalculating}
                 >
-                  {recalculating ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <RefreshCw className="size-3.5" />
-                  )}
+                  <RefreshCw className="size-3.5" />
                   {recalculating
                     ? t('settings.agentPriority.recalculating')
                     : t('settings.agentPriority.recalc')}

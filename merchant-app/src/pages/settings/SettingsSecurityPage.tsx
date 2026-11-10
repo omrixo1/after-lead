@@ -244,8 +244,7 @@ export function SettingsSecurityPage() {
             ) : null}
             <span className="flex-1" />
             {!status.enabled && !setup ? (
-              <Button variant="primary" type="button" disabled={busy !== null} onClick={() => void startSetup()}>
-                {busy === 'begin' ? <Loader2 className="size-4 animate-spin" /> : null}
+              <Button variant="primary" type="button" disabled={busy !== null} onClick={() => void startSetup()} loading={busy === 'begin'}>
                 {t('settings.security.totpEnable')}
               </Button>
             ) : null}
@@ -282,8 +281,8 @@ export function SettingsSecurityPage() {
                 <Button variant="primary" type="button"
                   disabled={busy !== null || code.trim().length < 6}
                   onClick={() => void confirmEnable()}
+                  loading={busy === 'enable'}
                 >
-                  {busy === 'enable' ? <Loader2 className="size-4 animate-spin" /> : null}
                   {t('settings.security.totpConfirmEnable')}
                 </Button>
                 <Button variant="secondary" type="button" onClick={() => setSetup(null)}>
@@ -333,8 +332,8 @@ export function SettingsSecurityPage() {
               <Button variant="secondary" type="button"
                 disabled={busy !== null || regenCode.trim().length < 6}
                 onClick={() => void doRegenerate()}
+                loading={busy === 'regen'}
               >
-                {busy === 'regen' ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('settings.security.totpRegenerate')}
               </Button>
             </div>
@@ -437,8 +436,8 @@ export function SettingsSecurityPage() {
                   <Button variant="secondary" type="button"
                     disabled={busy !== null}
                     onClick={() => void doRevokeOthers()}
+                    loading={busy === 'revoke-others'}
                   >
-                    {busy === 'revoke-others' ? <Loader2 className="size-4 animate-spin" /> : null}
                     {t('settings.security.revokeOthers')}
                   </Button>
                 </div>

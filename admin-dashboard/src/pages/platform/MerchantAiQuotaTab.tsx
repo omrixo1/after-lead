@@ -157,8 +157,8 @@ export function MerchantAiQuotaTab({ tenantId }: { tenantId: string }) {
             size="sm"
             disabled={bulkMut.isPending || !bulkDaily.trim()}
             onClick={() => bulkMut.mutate(Number(bulkDaily))}
+            loading={bulkMut.isPending}
           >
-            {bulkMut.isPending ? <Loader2 className="size-4 animate-spin" /> : null}
             Appliquer à tous
           </Button>
         </div>

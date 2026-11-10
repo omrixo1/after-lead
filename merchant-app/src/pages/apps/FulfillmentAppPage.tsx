@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, ExternalLink, Eye, EyeOff, Loader2, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
+import { ChevronRight, ExternalLink, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -182,7 +182,7 @@ function ShipperConnectPanel() {
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={busy}
+                        loading={busy}
                         onClick={() => {
                           if (!token) return
                           setBusy(true)
@@ -194,7 +194,7 @@ function ShipperConnectPanel() {
                             .finally(() => setBusy(false))
                         }}
                       >
-                        {busy ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                        <RefreshCw className="size-3.5" />
                         Synchroniser
                       </Button>
                       {canManage ? (
@@ -262,8 +262,7 @@ function ShipperConnectPanel() {
                         </button>
                       </span>
                     </label>
-                    <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8}>
-                      {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+                    <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8} loading={busy}>
                       Tester et connecter
                     </Button>
                   </form>

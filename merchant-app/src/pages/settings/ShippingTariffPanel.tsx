@@ -321,8 +321,7 @@ export function ShippingTariffPanel({
       </SettingsField>
 
       {canManage ? (
-        <Button type="button" disabled={saving} onClick={() => void save()}>
-          {saving ? <Loader2 className="size-4 animate-spin" /> : null}
+        <Button type="button" loading={saving} onClick={() => void save()}>
           {t('settings.shipping.tariff.publish')}
         </Button>
       ) : null}

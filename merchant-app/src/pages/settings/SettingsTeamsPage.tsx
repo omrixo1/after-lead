@@ -3,7 +3,6 @@ import { Button, IconButton } from '@/components/ui/button'
 import {
   ChevronDown,
   HelpCircle,
-  Loader2,
   MoreHorizontal,
   Plus,
   Search,
@@ -740,8 +739,7 @@ function TeamDrawer({
           >
             {t('common.cancel')}
           </Button>
-          <Button variant="primary" type="button" disabled={busy || !draft.name.trim()} onClick={() => void save()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+          <Button variant="primary" type="button" disabled={busy || !draft.name.trim()} onClick={() => void save()} loading={busy}>
             {t('common.save')}
           </Button>
         </div>

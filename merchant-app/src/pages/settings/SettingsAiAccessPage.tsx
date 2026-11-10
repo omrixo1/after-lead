@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Sparkles } from 'lucide-react'
+import { Sparkles } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
@@ -409,8 +409,7 @@ export function SettingsAiAccessPage() {
       </SettingsSection>
 
       <div className="flex justify-end">
-        <Button type="button" onClick={() => void save()} disabled={busy}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+        <Button type="button" onClick={() => void save()} loading={busy}>
           {t('assistant.access.save')}
         </Button>
       </div>

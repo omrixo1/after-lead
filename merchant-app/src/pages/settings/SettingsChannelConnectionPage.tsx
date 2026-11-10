@@ -9,7 +9,6 @@ import {
   CheckCircle2,
   ChevronRight,
   ExternalLink,
-  Loader2,
   MoreHorizontal,
   Package,
   RefreshCw,
@@ -317,8 +316,8 @@ export function SettingsChannelConnectionPage() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           {connection ? (
-            <Button type="button" disabled={syncing} onClick={() => void syncNow()}>
-              {syncing ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
+            <Button type="button" loading={syncing} onClick={() => void syncNow()}>
+              <RefreshCw className="size-4" />
               Synchroniser maintenant
             </Button>
           ) : null}
@@ -680,8 +679,7 @@ export function SettingsChannelConnectionPage() {
             <Button type="button" variant="outline" onClick={() => setConfirmDisconnect(false)}>
               Annuler
             </Button>
-            <Button type="button" variant="destructive" disabled={busy} onClick={() => void disconnect()}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <Button type="button" variant="destructive" loading={busy} onClick={() => void disconnect()}>
               Déconnecter
             </Button>
           </DialogFooter>
@@ -857,8 +855,7 @@ function ShopifyConnectState({
               className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
             />
           </label>
-          <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+          <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit} loading={busy}>
             Continuer
           </Button>
         </div>

@@ -213,12 +213,10 @@ export function IntigoSettingsPanel() {
             </span>
           </label>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" disabled={busy || !apiKey.trim()} onClick={onTest}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <Button type="button" variant="secondary" size="sm" disabled={busy || !apiKey.trim()} onClick={onTest} loading={busy}>
               {t('settings.integrations.intigo.test')}
             </Button>
-            <Button type="button" size="sm" disabled={busy || !apiKey.trim()} onClick={onConnect}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <Button type="button" size="sm" disabled={busy || !apiKey.trim()} onClick={onConnect} loading={busy}>
               {t('settings.integrations.intigo.connect')}
             </Button>
           </div>
@@ -376,8 +374,7 @@ export function IntigoSettingsPanel() {
             />
           </SettingsField>
           <div className="flex flex-wrap gap-2 pt-3">
-            <Button type="button" size="sm" disabled={busy} onClick={persistSettings}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <Button type="button" size="sm" loading={busy} onClick={persistSettings}>
               {t('settings.integrations.intigo.save')}
             </Button>
             <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onSyncRegions}>
@@ -420,8 +417,7 @@ export function IntigoSettingsPanel() {
               <option value={2}>{t('settings.integrations.intigo.financeTransfer')}</option>
               <option value={1}>{t('settings.integrations.intigo.financeCash')}</option>
             </select>
-            <Button type="button" size="sm" disabled={busy} onClick={onCreatePayment}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <Button type="button" size="sm" loading={busy} onClick={onCreatePayment}>
               {t('settings.integrations.intigo.financeAsk')}
             </Button>
           </div>

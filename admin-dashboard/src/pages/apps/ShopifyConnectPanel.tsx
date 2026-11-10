@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Copy, Eye, EyeOff, Loader2, Plug } from 'lucide-react'
+import { Check, Copy, Eye, EyeOff, Plug } from 'lucide-react'
 
 import { Button, IconButton } from '@/components/ui/button'
 import { SegmentedControl } from '@afterlead/ui'
@@ -231,8 +231,8 @@ export function ShopifyConnectPanel({ token, tenantId, onConnected, onError }: P
         </>
       )}
 
-      <Button type="button" className="w-full" disabled={!canSubmit} onClick={() => void onSubmit()}>
-        {busy ? <Loader2 className="size-4 animate-spin" /> : <Plug className="size-4" />}
+      <Button type="button" className="w-full" disabled={!canSubmit} onClick={() => void onSubmit()} loading={busy}>
+        <Plug className="size-4" />
         {mode === 'oauth' ? t('apps.saveGenerateLink') : t('apps.connect')}
       </Button>
 

@@ -454,8 +454,8 @@ export function SettingsIntegrationDetailPage() {
                     className="w-fit"
                     disabled={busy || !shipperKey.trim()}
                     onClick={() => void submitShipperConnect()}
+                    loading={busy}
                   >
-                    {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                     {t('settings.integrations.detail.shipperConnect')}
                   </Button>
                 </div>
@@ -592,10 +592,9 @@ export function SettingsIntegrationDetailPage() {
                       type="button"
                       size="sm"
                       className="w-fit"
-                      disabled={busy}
+                      loading={busy}
                       onClick={() => void submitGenericConnect()}
                     >
-                      {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                       {t('settings.integrations.connect')}
                     </Button>
                   </div>
@@ -648,8 +647,8 @@ export function SettingsIntegrationDetailPage() {
                 size="sm"
                 disabled={deleteState.checking || deleteState.busy}
                 onClick={() => void confirmDelete()}
+                loading={deleteState.busy}
               >
-                {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {blockReason
                   ? t('settings.integrations.deleteForce')
                   : t('settings.integrations.action.delete')}

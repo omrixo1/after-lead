@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
+import { Check, ChevronLeft, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
@@ -229,8 +229,8 @@ export function WmsPutawayPage() {
                     onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
                   />
                 </label>
-                <Button className="mt-3 w-full" disabled={busy} onClick={() => void confirm()}>
-                  {busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+                <Button className="mt-3 w-full" loading={busy} onClick={() => void confirm()}>
+                  <Check className="size-4" />
                   {t('wms.st.putaway.confirm')}
                 </Button>
               </>

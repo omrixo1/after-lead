@@ -10,7 +10,7 @@
     "spinner": 1
   },
   "admin-dashboard/src/pages/MerchantsPage.tsx": {
-    "spinner": 2
+    "spinner": 1
   },
   "admin-dashboard/src/pages/MonitoringPage.tsx": {
     "spinner": 1
@@ -19,22 +19,19 @@
     "spinner": 1
   },
   "admin-dashboard/src/pages/apps/AppsDetailPage.tsx": {
-    "spinner": 5
-  },
-  "admin-dashboard/src/pages/apps/ShopifyConnectPanel.tsx": {
-    "spinner": 1
+    "spinner": 2
   },
   "admin-dashboard/src/pages/auth/GoogleCallbackPage.tsx": {
     "spinner": 1
   },
   "admin-dashboard/src/pages/platform/AiPage.tsx": {
-    "spinner": 4
+    "spinner": 1
   },
   "admin-dashboard/src/pages/platform/ConnectionRequestsPage.tsx": {
     "spinner": 2
   },
   "admin-dashboard/src/pages/platform/MerchantAiQuotaTab.tsx": {
-    "spinner": 2
+    "spinner": 1
   },
   "merchant-app/src/components/ask-ai/ask-ai-composer.tsx": {
     "spinner": 1
@@ -60,9 +57,6 @@
   "merchant-app/src/components/scan/ScanBatchModal.tsx": {
     "overlay": 6
   },
-  "merchant-app/src/components/wms/WmsPackPanel.tsx": {
-    "spinner": 1
-  },
   "merchant-app/src/pages/LoginPage.tsx": {
     "spinner": 2
   },
@@ -76,13 +70,7 @@
   "merchant-app/src/pages/apps/AppsDetailPage.tsx": {
     "spinner": 1
   },
-  "merchant-app/src/pages/apps/FulfillmentAppPage.tsx": {
-    "spinner": 2
-  },
   "merchant-app/src/pages/apps/ShopifyMerchantFlow.tsx": {
-    "spinner": 3
-  },
-  "merchant-app/src/pages/apps/WooCommerceMerchantFlow.tsx": {
     "spinner": 1
   },
   "merchant-app/src/pages/auth/GoogleCallbackPage.tsx": {
@@ -115,44 +103,13 @@
   "merchant-app/src/pages/pos/PosSellPage.tsx": {
     "overlay": 1
   },
-  "merchant-app/src/pages/products/CatalogSyncPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/products/CategoriesPage.tsx": {
-    "spinner": 2
-  },
-  "merchant-app/src/pages/products/CreateProductDialog.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/products/ImportProductsDialog.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/products/InventoryPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/products/LocationsPage.tsx": {
-    "spinner": 2
-  },
-  "merchant-app/src/pages/products/ProductDetailPage.tsx": {
-    "spinner": 1
-  },
   "merchant-app/src/pages/products/ProductsPage.tsx": {
-    "spinner": 3
-  },
-  "merchant-app/src/pages/products/StockActionsDialogs.tsx": {
-    "overlay": 1,
-    "spinner": 1
-  },
-  "merchant-app/src/pages/products/StockSyncPage.tsx": {
     "spinner": 1
   },
   "merchant-app/src/pages/settings/ChannelsGroupLayout.tsx": {
     "handTabs": 1
   },
   "merchant-app/src/pages/settings/IntigoSettingsPanel.tsx": {
-    "spinner": 5
-  },
-  "merchant-app/src/pages/settings/SettingsAiAccessPage.tsx": {
     "spinner": 1
   },
   "merchant-app/src/pages/settings/SettingsAppearancePage.tsx": {
@@ -161,16 +118,10 @@
   "merchant-app/src/pages/settings/SettingsBoutiquesPage.tsx": {
     "spinner": 1
   },
-  "merchant-app/src/pages/settings/SettingsChannelConnectionPage.tsx": {
-    "spinner": 3
-  },
   "merchant-app/src/pages/settings/SettingsIntegrationDetailPage.tsx": {
-    "spinner": 4
+    "spinner": 1
   },
   "merchant-app/src/pages/settings/SettingsIntegrationsConnectionsPage.tsx": {
-    "spinner": 2
-  },
-  "merchant-app/src/pages/settings/SettingsPresencePage.tsx": {
     "spinner": 1
   },
   "merchant-app/src/pages/settings/SettingsProfilePage.tsx": {
@@ -181,33 +132,22 @@
     "handTabs": 1
   },
   "merchant-app/src/pages/settings/SettingsSecurityPage.tsx": {
-    "spinner": 5
+    "spinner": 1
   },
   "merchant-app/src/pages/settings/SettingsShippingPage.tsx": {
     "handTabs": 1
   },
-  "merchant-app/src/pages/settings/SettingsStockRulesPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/SettingsTeamsPage.tsx": {
-    "spinner": 1
-  },
   "merchant-app/src/pages/settings/SettingsUsersPage.tsx": {
-    "overlay": 3,
-    "spinner": 1
+    "overlay": 3
   },
   "merchant-app/src/pages/settings/ShippingTariffPanel.tsx": {
-    "spinner": 2
+    "spinner": 1
   },
   "merchant-app/src/pages/settings/UpsellPointsSettingsSection.tsx": {
     "spinner": 1
   },
   "merchant-app/src/pages/settings/WorkflowPage.tsx": {
-    "overlay": 2,
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/agent-priority-editor.tsx": {
-    "spinner": 1
+    "overlay": 2
   },
   "merchant-app/src/pages/wms/WmsLabelsPage.tsx": {
     "spinner": 1
@@ -216,12 +156,6 @@
     "spinner": 1
   },
   "merchant-app/src/pages/wms/WmsMovePage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/WmsPickPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/WmsPutawayPage.tsx": {
     "spinner": 1
   },
   "merchant-app/src/pages/wms/WmsWavePage.tsx": {

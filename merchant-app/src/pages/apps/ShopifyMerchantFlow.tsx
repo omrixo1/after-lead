@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ExternalLink, Loader2, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { Check, ExternalLink, MoreHorizontal, RefreshCw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -92,8 +92,7 @@ export function ShopifyMerchantFlow({
               onChange={setShop}
               placeholder="ma-boutique.myshopify.com"
             />
-            <Button type="button" className="w-full" disabled={busy || !shop.trim()} onClick={() => void submitRequest()}>
-              {busy ? <Loader2 className="size-4 animate-spin" /> : null}
+            <Button type="button" className="w-full" disabled={busy || !shop.trim()} onClick={() => void submitRequest()} loading={busy}>
               Continuer
             </Button>
           </div>
@@ -277,7 +276,7 @@ export function StoreCard({
             <Button
               type="button"
               className="flex-1"
-              disabled={busy}
+              loading={busy}
               onClick={() => {
                 setBusy(true)
                 reauthorizeShopifyConnection(token, store.id)
@@ -299,7 +298,7 @@ export function StoreCard({
                   .finally(() => setBusy(false))
               }}
             >
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <ExternalLink className="size-3.5" />}
+              <ExternalLink className="size-3.5" />
               Reconnecter la boutique
             </Button>
           ) : (
