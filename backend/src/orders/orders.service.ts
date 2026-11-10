@@ -31,6 +31,8 @@ import type { ReturnLineDecision, TransitionSource } from './order-transition.ty
 import { TN_GOVERNORATES } from './tn-governorates'
 
 const PAGE_SIZES = new Set([25, 50, 100])
+/** Lignes renvoyées dans linesSummary.items (survol « +N »). */
+const LIST_LINE_ITEMS_MAX = 12
 
 const LIST_SELECT = {
   id: true,
@@ -45,6 +47,7 @@ const LIST_SELECT = {
   shippingFee: true,
   isCod: true,
   paymentMethod: true,
+  attemptCount: true,
   customerName: true,
   customerPhone: true,
   customerPhone2: true,
@@ -192,18 +195,42 @@ export class OrdersService {
         ),
       ),
     ]
-    const nonPhysicalVariantIds = new Set(
+    // Doublon probable : même téléphone sur une autre commande des dernières 48 h (règle de getById).
+    const pagePhones = [...new Set(rows.map((r) => r.customerPhone).filter(Boolean))]
+    const [nonPhysicalRows, phonePeers] = await Promise.all([
       pageVariantIds.length
-        ? (
-            await this.prisma.variant.findMany({
-              where: { tenantId: args.tenantId, id: { in: pageVariantIds }, requiresShipping: false },
-              select: { id: true },
-            })
-          ).map((v) => v.id)
-        : [],
-    )
+        ? this.prisma.variant.findMany({
+            where: { tenantId: args.tenantId, id: { in: pageVariantIds }, requiresShipping: false },
+            select: { id: true },
+          })
+        : Promise.resolve([]),
+      pagePhones.length
+        ? this.prisma.order.findMany({
+            where: {
+              tenantId: args.tenantId,
+              customerPhone: { in: pagePhones },
+              createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
+            },
+            take: 1000,
+            select: { id: true, customerPhone: true },
+          })
+        : Promise.resolve([]),
+    ])
+    const nonPhysicalVariantIds = new Set(nonPhysicalRows.map((v) => v.id))
+    const peersByPhone = new Map<string, Set<string>>()
+    for (const peer of phonePeers) {
+      const ids = peersByPhone.get(peer.customerPhone) ?? new Set<string>()
+      ids.add(peer.id)
+      peersByPhone.set(peer.customerPhone, ids)
+    }
 
-    const items = rows.map((row) => this.toListRow(row, nonPhysicalVariantIds))
+    const items = rows.map((row) => {
+      const peers = peersByPhone.get(row.customerPhone)
+      return {
+        ...this.toListRow(row, nonPhysicalVariantIds),
+        probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
+      }
+    })
 
     return {
       items,
@@ -987,6 +1014,7 @@ export class OrdersService {
       currency: row.currency,
       shippingFee: Number(row.shippingFee),
       isCod: row.isCod,
+      attemptCount: typeof row.attemptCount === 'number' ? row.attemptCount : 0,
       warehouseId: row.warehouseId ?? row.warehouse?.id ?? null,
       warehouse: row.warehouse
         ? { id: row.warehouse.id, name: row.warehouse.name, code: row.warehouse.code }
@@ -1016,6 +1044,12 @@ export class OrdersService {
         // Produits non physiques (carte cadeau…) présents / seuls dans la commande.
         hasNonPhysical: lines.some(isNonPhysical),
         nonPhysicalOnly: lines.length > 0 && lines.every(isNonPhysical),
+        items: lines.slice(0, LIST_LINE_ITEMS_MAX).map((l) => ({
+          title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
+          qty: Number(l.quantity) || 0,
+          imageUrl: l.catalogImageUrl || l.imageUrl || null,
+          nonPhysical: isNonPhysical(l),
+        })),
       },
       status: row.status,
       stageId: (row.stageId as string | null | undefined) ?? null,

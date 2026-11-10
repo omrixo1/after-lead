@@ -47,6 +47,10 @@ export type OrderListItem = {
   currency: string
   shippingFee: number
   isCod: boolean
+  /** Tentatives d’appel sans contact (confirmation). */
+  attemptCount?: number
+  /** Même téléphone sur une autre commande des dernières 48 h. */
+  probableDuplicate?: boolean
   warehouseId?: string | null
   warehouse?: { id: string; name: string; code: string | null } | null
   carrierAccountId?: string | null
@@ -61,6 +65,8 @@ export type OrderListItem = {
     /** Produits non physiques (carte cadeau…) présents / seuls. */
     hasNonPhysical?: boolean
     nonPhysicalOnly?: boolean
+    /** Lignes (plafonnées) pour le survol « +N ». */
+    items?: Array<{ title: string; qty: number; imageUrl?: string | null; nonPhysical?: boolean }>
   }
   status: OrderStatusApi
   stageId?: string | null
