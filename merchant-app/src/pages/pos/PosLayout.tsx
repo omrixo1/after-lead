@@ -105,7 +105,7 @@ export function PosLayout() {
                     className={({ isActive }) =>
                       cn(
                         'group relative flex flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center transition-[background,color,box-shadow,transform] duration-200',
-                        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#fc5a31]/50',
+                        ['focus-visible:outline-none', 'focus-visible:ring-2', 'focus-visible:ring-[#fc5a31]/50'],
                         isActive
                           ? 'bg-white/[0.1] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]'
                           : 'text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-100 active:scale-[0.98]',
@@ -157,7 +157,7 @@ export function PosLayout() {
                   className={cn(
                     'group flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-neutral-500 transition-[background,color] duration-200',
                     'hover:bg-white/[0.05] hover:text-neutral-200',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/20',
+                    ['focus-visible:outline-none', 'focus-visible:ring-2', 'focus-visible:ring-white/20'],
                   )}
                   onClick={() => navigate('/app')}
                 >
