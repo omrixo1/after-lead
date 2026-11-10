@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
+import { MANUAL_DEFAULT_VARIANT_TITLE } from '@/lib/variant-display'
 import {
   createProduct,
   fetchCategories,
@@ -116,7 +117,7 @@ function CreateProductForm({
     const payloadVariants = variants
       .filter((v) => v.sku.trim())
       .map((v) => ({
-        title: v.title.trim() || 'Défaut',
+        title: v.title.trim() || MANUAL_DEFAULT_VARIANT_TITLE,
         sku: v.sku.trim(),
         barcode: v.barcode.trim() || undefined,
         price: v.price.trim() ? Number(v.price.replace(',', '.')) : undefined,

@@ -30,16 +30,18 @@ import {
 } from '@/lib/inventory-api'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { variantSubtitle } from '@/lib/variant-display'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { ADJUST_REASON_IDS } from '@/pages/products/stock-adjust-reasons'
 import { cn } from '@/lib/utils'
 import { btnSecondary } from '@/pages/products/products-ui'
 import { sx } from '@/pages/settings/settings-ui'
 
-const ADJUST_REASONS = [
-  { id: 'Inventaire', label: 'Inventaire' },
-  { id: 'Casse', label: 'Casse' },
-  { id: 'Perte', label: 'Perte' },
-  { id: 'Correction', label: 'Correction' },
-] as const
+const ADJUST_REASONS: Array<{ id: string; label: MessageKey }> = [
+  { id: ADJUST_REASON_IDS.inventory, label: 'productsUi.stock.reason.inventory' },
+  { id: ADJUST_REASON_IDS.breakage, label: 'productsUi.stock.reason.breakage' },
+  { id: ADJUST_REASON_IDS.loss, label: 'productsUi.stock.reason.loss' },
+  { id: ADJUST_REASON_IDS.correction, label: 'productsUi.stock.reason.correction' },
+]
 
 export type StockDrawerKind = 'receive' | 'adjust' | 'transfer' | 'csv'
 
@@ -102,13 +104,14 @@ export function StockActionsDialogs({
   initialLines,
   defaultWarehouseId,
 }: Props) {
+  const { t } = useI18n()
   const [lines, setLines] = useState<LineDraft[]>([])
   const [search, setSearch] = useState('')
   const [hits, setHits] = useState<VariantSearchHit[]>([])
   const [searchOpen, setSearchOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [noteOpen, setNoteOpen] = useState(false)
-  const [adjustReason, setAdjustReason] = useState<string>('Inventaire')
+  const [adjustReason, setAdjustReason] = useState<string>(ADJUST_REASON_IDS.inventory)
   const [csv, setCsv] = useState('sku,qty,warehouse\n')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -145,7 +148,7 @@ export function StockActionsDialogs({
     setHits([])
     setReason('')
     setNoteOpen(false)
-    setAdjustReason('Inventaire')
+    setAdjustReason(ADJUST_REASON_IDS.inventory)
     setError(null)
     if (isDrawer) {
       window.setTimeout(() => searchRef.current?.focus(), 80)
@@ -170,7 +173,7 @@ export function StockActionsDialogs({
           const dest = l.destAvailable ?? availIn(l.byWarehouse, toId, 0)
           return {
             variantId: l.variantId,
-            productTitle: l.productTitle || l.label || 'Produit',
+            productTitle: l.productTitle || l.label || t('productsUi.stock.productFallback'),
             variantTitle: l.variantTitle || '',
             sku: l.sku ?? null,
             imageUrl: l.imageUrl ?? null,
@@ -353,10 +356,10 @@ export function StockActionsDialogs({
         onClose()
         return
       }
-      if (!lines.length) throw new Error('Ajoutez au moins un produit')
+      if (!lines.length) throw new Error(t('productsUi.stock.addOneProduct'))
       if (open === 'transfer') {
-        if (!fromId || !toId || fromId === toId) throw new Error('Choisissez deux entrepôts différents')
-        if (hasQtyError) throw new Error('Quantité supérieure au stock source')
+        if (!fromId || !toId || fromId === toId) throw new Error(t('productsUi.stock.twoWarehouses'))
+        if (hasQtyError) throw new Error(t('productsUi.stock.overSource'))
         const parsed = lines.map((l) => ({
           variantId: l.variantId,
           qty: Math.max(1, Math.min(l.sourceAvailable, Math.trunc(l.qty))),
@@ -392,7 +395,7 @@ export function StockActionsDialogs({
             qty: Math.trunc(l.qty) - l.sourceAvailable,
           }))
           .filter((l) => l.qty !== 0)
-        if (!parsed.length) throw new Error('Aucune modification de quantité')
+        if (!parsed.length) throw new Error(t('productsUi.stock.noChange'))
         await adjustStock(token, {
           lines: parsed,
           reason: adjustReason,
@@ -405,7 +408,7 @@ export function StockActionsDialogs({
         onClose()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
       setBusy(false)
     }
@@ -417,8 +420,8 @@ export function StockActionsDialogs({
     return (
       <ModalShell
         open={Boolean(open)}
-        title="Import CSV stock"
-        subtitle="Colonnes SKU, qty[, warehouse] (code ou nom)."
+        title={t('productsUi.stock.csvTitle')}
+        subtitle={t('productsUi.stock.csvSubtitle')}
         onClose={onClose}
         busy={busy}
         error={error}
@@ -427,7 +430,7 @@ export function StockActionsDialogs({
       >
         {warehouses.length ? (
           <label className="mt-3 block text-[12px]">
-            <span className="text-neutral-500">Entrepôt</span>
+            <span className="text-neutral-500">{t('productsUi.stock.warehouse')}</span>
             <select
               className={cn(sx.control, 'mt-1')}
               value={fromId}
@@ -436,7 +439,7 @@ export function StockActionsDialogs({
               {warehouses.map((w) => (
                 <option key={w.id} value={w.id}>
                   {w.name}
-                  {w.isDefault ? ' (défaut)' : ''}
+                  {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
                 </option>
               ))}
             </select>
@@ -449,7 +452,7 @@ export function StockActionsDialogs({
         />
         <input
           className={cn(sx.control, 'mt-3')}
-          placeholder="Note (optionnel)"
+          placeholder={t('productsUi.stock.noteOptional')}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
         />
@@ -460,26 +463,26 @@ export function StockActionsDialogs({
   const copy =
     mode === 'receive'
       ? {
-          title: 'Réception de stock',
-          subtitle: 'Ajoutez les produits reçus et leurs quantités.',
-          noteHint: 'Ajouter une note (fournisseur, n° bon de livraison)',
-          notePlaceholder: 'Fournisseur, n° bon de livraison…',
-          primary: (n: number) => `Réceptionner ${n} unité${n !== 1 ? 's' : ''}`,
+          title: t('productsUi.stock.receive.title'),
+          subtitle: t('productsUi.stock.receive.subtitle'),
+          noteHint: t('productsUi.stock.receive.noteHint'),
+          notePlaceholder: t('productsUi.stock.receive.notePh'),
+          primary: (n: number) => t('productsUi.stock.receive.primary', { count: n }),
         }
       : mode === 'transfer'
         ? {
-            title: 'Transfert de stock',
-            subtitle: 'Déplacez des produits d’un entrepôt à un autre.',
-            noteHint: 'Ajouter une note',
-            notePlaceholder: 'Motif du transfert…',
-            primary: (n: number) => `Transférer ${n} unité${n !== 1 ? 's' : ''}`,
+            title: t('productsUi.stock.transfer.title'),
+            subtitle: t('productsUi.stock.transfer.subtitle'),
+            noteHint: t('productsUi.stock.addNote'),
+            notePlaceholder: t('productsUi.stock.transfer.notePh'),
+            primary: (n: number) => t('productsUi.stock.transfer.primary', { count: n }),
           }
         : {
-            title: 'Ajustement de stock',
-            subtitle: 'Corrigez les quantités et indiquez le motif.',
-            noteHint: 'Ajouter une note',
-            notePlaceholder: 'Détail…',
-            primary: () => 'Valider l’ajustement',
+            title: t('productsUi.stock.adjust.title'),
+            subtitle: t('productsUi.stock.adjust.subtitle'),
+            noteHint: t('productsUi.stock.addNote'),
+            notePlaceholder: t('productsUi.stock.adjust.notePh'),
+            primary: () => t('productsUi.stock.adjust.primary'),
           }
 
   const fromWh = warehouses.find((w) => w.id === fromId)
@@ -512,7 +515,7 @@ export function StockActionsDialogs({
 
           {mode === 'adjust' ? (
             <label className="block text-[12px]">
-              <span className="font-medium text-neutral-600 dark:text-neutral-300">Motif</span>
+              <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.reason')}</span>
               <select
                 className={cn(sx.control, 'mt-1 h-10')}
                 value={adjustReason}
@@ -520,7 +523,7 @@ export function StockActionsDialogs({
               >
                 {ADJUST_REASONS.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.label}
+                    {t(r.label)}
                   </option>
                 ))}
               </select>
@@ -530,7 +533,7 @@ export function StockActionsDialogs({
           {mode === 'transfer' ? (
             <div className="flex items-end gap-2">
               <label className="min-w-0 flex-1 text-[12px]">
-                <span className="font-medium text-neutral-600 dark:text-neutral-300">De</span>
+                <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.from')}</span>
                 <select
                   className={cn(sx.control, 'mt-1 h-10')}
                   value={fromId}
@@ -552,14 +555,14 @@ export function StockActionsDialogs({
               <button
                 type="button"
                 className={cn(btnSecondary, 'mb-0 size-10 shrink-0 p-0')}
-                title="Inverser"
+                title={t('productsUi.stock.swap')}
                 onClick={swapWarehouses}
                 disabled={warehouses.length < 2}
               >
                 <ArrowLeftRight className="size-4" />
               </button>
               <label className="min-w-0 flex-1 text-[12px]">
-                <span className="font-medium text-neutral-600 dark:text-neutral-300">Vers</span>
+                <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.to')}</span>
                 <select
                   className={cn(sx.control, 'mt-1 h-10')}
                   value={toId}
@@ -577,7 +580,7 @@ export function StockActionsDialogs({
 
           {showWhSelect ? (
             <label className="block text-[12px]">
-              <span className="font-medium text-neutral-600 dark:text-neutral-300">Entrepôt</span>
+              <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.warehouse')}</span>
               <select
                 className={cn(sx.control, 'mt-1 h-10')}
                 value={fromId}
@@ -586,7 +589,7 @@ export function StockActionsDialogs({
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
-                    {w.isDefault ? ' (défaut)' : ''}
+                    {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
                   </option>
                 ))}
               </select>
@@ -603,7 +606,7 @@ export function StockActionsDialogs({
               <input
                 ref={searchRef}
                 className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
-                placeholder="Ajouter un produit…"
+                placeholder={t('productsUi.stock.addProductPh')}
                 value={search}
                 onChange={(e) => runSearch(e.target.value)}
                 onKeyDown={(e) => void onSearchKeyDown(e)}
@@ -646,10 +649,10 @@ export function StockActionsDialogs({
                             ) : null}
                           </p>
                           <p className="truncate text-[11px] text-neutral-500">
-                            {h.sku ? `SKU ${h.sku}` : 'Sans SKU'}
+                            {h.sku ? t('productsUi.stock.sku', { sku: h.sku }) : t('productsUi.stock.noSku')}
                             {' · '}
-                            Dispo {srcAvail}
-                            {disabled ? ' · indisponible ici' : ''}
+                            {t('productsUi.stock.available', { count: srcAvail })}
+                            {disabled ? t('productsUi.stock.unavailableHere') : ''}
                           </p>
                         </div>
                       </button>
@@ -680,38 +683,38 @@ export function StockActionsDialogs({
                           ) : null}
                         </p>
                         {line.sku ? (
-                          <p className="text-[11px] text-neutral-500">SKU {line.sku}</p>
+                          <p className="text-[11px] text-neutral-500">{t('productsUi.stock.sku', { sku: line.sku })}</p>
                         ) : null}
                         <p className="mt-1 text-[12px] text-neutral-600 dark:text-neutral-400">
                           {mode === 'transfer' ? (
                             <span className="tabular-nums">
-                              {fromWh?.name ?? 'Source'} {line.sourceAvailable} →{' '}
+                              {fromWh?.name ?? t('productsUi.stock.source')} {line.sourceAvailable} →{' '}
                               {Math.max(0, line.sourceAvailable - line.qty)}
                               {' · '}
-                              {toWh?.name ?? 'Destination'} {line.destAvailable} →{' '}
+                              {toWh?.name ?? t('productsUi.stock.destination')} {line.destAvailable} →{' '}
                               {line.destAvailable + line.qty}
                             </span>
                           ) : mode === 'adjust' ? (
                             <span className="tabular-nums">
-                              Nouvelle quantité : {line.sourceAvailable} → {line.qty}
+                              {t('productsUi.stock.newQty', { from: line.sourceAvailable, to: line.qty })}
                             </span>
                           ) : (
                             <span className="tabular-nums">
-                              Stock actuel : {line.sourceAvailable} →{' '}
+                              {t('productsUi.stock.currentStock', { from: line.sourceAvailable })}{' '}
                               {line.sourceAvailable + line.qty}
                             </span>
                           )}
                         </p>
                         {over ? (
                           <p className="mt-0.5 text-[11px] font-medium text-red-600">
-                            Max {line.sourceAvailable} dans l’entrepôt source
+                            {t('productsUi.stock.maxInSource', { count: line.sourceAvailable })}
                           </p>
                         ) : null}
                       </div>
                       <button
                         type="button"
                         className="rounded-md p-1 text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-white/10"
-                        aria-label="Retirer"
+                        aria-label={t('productsUi.stock.remove')}
                         onClick={() =>
                           setLines((prev) => prev.filter((l) => l.variantId !== line.variantId))
                         }
@@ -780,7 +783,7 @@ export function StockActionsDialogs({
                         <Plus className="size-3.5" />
                       </button>
                       {mode === 'adjust' ? (
-                        <span className="ms-1 text-[11px] text-neutral-500">nouvelle qté</span>
+                        <span className="ms-1 text-[11px] text-neutral-500">{t('productsUi.stock.newQtyShort')}</span>
                       ) : null}
                     </div>
                   </div>
@@ -789,7 +792,7 @@ export function StockActionsDialogs({
             })}
             {!lines.length ? (
               <li className="rounded-xl border border-dashed border-neutral-200 px-3 py-8 text-center text-[13px] text-neutral-500 dark:border-white/10">
-                Recherchez un produit ou scannez un code-barres.
+                {t('productsUi.stock.emptyLines')}
               </li>
             ) : null}
           </ul>
@@ -814,22 +817,15 @@ export function StockActionsDialogs({
 
           {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
 
-          <p className="text-[12px] text-neutral-500">
-            <span className="font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
-              {totals.units}
-            </span>{' '}
-            unité{totals.units !== 1 ? 's' : ''} ·{' '}
-            <span className="font-semibold tabular-nums text-neutral-800 dark:text-neutral-200">
-              {totals.products}
-            </span>{' '}
-            produit{totals.products !== 1 ? 's' : ''}
+          <p className="text-[12px] tabular-nums text-neutral-500">
+            {t('productsUi.stock.totals', { units: totals.units, products: totals.products })}
           </p>
         </div>
 
         <ActionFooter
           secondary={{
             id: 'cancel',
-            label: 'Annuler',
+            label: t('common.cancel'),
             disabled: busy,
             onSelect: onClose,
           }}
@@ -882,6 +878,7 @@ function ModalShell({
   error: string | null
   lockedReason?: string | null
 }) {
+  const { t } = useI18n()
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-lg bg-white dark:bg-[#1f1f1f]">
@@ -898,10 +895,10 @@ function ModalShell({
         </div>
         <DialogFooter>
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-            Annuler
+            {t('common.cancel')}
           </Button>
           <Button type="button" onClick={onSubmit} loading={busy} disabled={Boolean(lockedReason)}>
-            Valider
+            {t('productsUi.stock.confirm')}
           </Button>
         </DialogFooter>
       </DialogContent>

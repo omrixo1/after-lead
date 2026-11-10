@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pencil } from 'lucide-react'
 
 import { dt } from '@/components/data-table'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 function availTone(available: number, reorderPoint: number) {
@@ -26,6 +27,7 @@ export function AvailableInlineEdit({
   className?: string
   onSave: (nextAvailable: number) => void
 }) {
+  const { t } = useI18n()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(String(value))
   const [localError, setLocalError] = useState<string | null>(null)
@@ -45,11 +47,11 @@ export function AvailableInlineEdit({
   function commit() {
     const next = Math.trunc(Number(draft))
     if (!Number.isFinite(next)) {
-      setLocalError('Nombre invalide')
+      setLocalError(t('productsUi.avail.invalid'))
       return
     }
     if (next < 0 && !sellWithoutStock) {
-      setLocalError('Le disponible ne peut pas être négatif (activez « Vendre sans stock »).')
+      setLocalError(t('productsUi.avail.negative'))
       return
     }
     if (next === value) {
@@ -89,7 +91,7 @@ export function AvailableInlineEdit({
           setLocalError(null)
           setEditing(true)
         }}
-        title="Modifier le disponible"
+        title={t('productsUi.avail.edit')}
       >
         <span
           className={cn(
@@ -128,7 +130,7 @@ export function AvailableInlineEdit({
           )}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => bump(-1)}
-          aria-label="Diminuer"
+          aria-label={t('productsUi.avail.decrease')}
         >
           −
         </button>
@@ -169,7 +171,7 @@ export function AvailableInlineEdit({
           )}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => bump(1)}
-          aria-label="Augmenter"
+          aria-label={t('productsUi.avail.increase')}
         >
           +
         </button>

@@ -31,7 +31,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { fetchOrderSources } from '@/lib/orders-api'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import {
+  BUCKET_MOVE_REASONS,
+  MANUAL_CORRECTION_REASON,
+  type BucketMoveAction,
+} from '@/pages/products/stock-adjust-reasons'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
@@ -67,6 +72,12 @@ type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
 
 /** `counts` : même liste, entrée « Comptages & ajustements » (Entrepôt) — action principale = ajuster. */
+const BUCKET_LABEL_KEYS: Record<BucketMoveAction, MessageKey> = {
+  release: 'productsUi.inv.bucket.release',
+  markDamaged: 'productsUi.inv.bucket.markDamaged',
+  scrap: 'productsUi.inv.bucket.scrap',
+}
+
 export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'counts' } = {}) {
   const { token, user } = useAuth()
   const { t } = useI18n()
@@ -120,7 +131,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     row: StockVariantRow
     from: StockBucket
     to: StockBucket
-    label: string
+    labelKey: MessageKey
+    reason: string
     maxQty: number
     warehouseId?: string
   } | null>(null)
@@ -169,7 +181,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       setInvSettings(settings)
       setWarehouses(whs.filter((w) => !w.archivedAt))
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
       setLoading(false)
     }
@@ -259,7 +271,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     row: StockVariantRow,
     from: StockBucket,
     to: StockBucket,
-    label: string,
+    action: BucketMoveAction,
   ) {
     const whRow = (row.byWarehouse ?? []).find((w) =>
       from === 'QC' ? (w.qualityControl ?? 0) > 0 : from === 'ENDOMMAGE' ? (w.damaged ?? 0) > 0 : true,
@@ -270,7 +282,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       row,
       from,
       to,
-      label,
+      labelKey: BUCKET_LABEL_KEYS[action],
+      reason: BUCKET_MOVE_REASONS[action],
       maxQty,
       warehouseId: warehouseId || whRow?.warehouseId || invSettings?.defaultWarehouse?.id,
     })
@@ -282,7 +295,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     if (!token || !bucketAction) return
     const qty = Math.floor(Number(bucketQty) || 0)
     if (qty <= 0 || qty > bucketAction.maxQty) {
-      setBucketError(`Quantité entre 1 et ${bucketAction.maxQty}`)
+      setBucketError(t('productsUi.inv.qtyRange', { max: bucketAction.maxQty }))
       return
     }
     setBucketBusy(true)
@@ -294,17 +307,20 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         fromBucket: bucketAction.from,
         toBucket: bucketAction.to,
         qty,
-        reason: bucketAction.label,
+        reason: bucketAction.reason,
       })
       setBucketAction(null)
       showSuccessToast(
         res.moved > 0
-          ? `${res.moved} article${res.moved > 1 ? 's' : ''} — ${bucketAction.label.toLowerCase()}`
-          : 'Rien à déplacer',
+          ? t('productsUi.inv.bucketMoved', {
+              count: res.moved,
+              action: t(bucketAction.labelKey).toLowerCase(),
+            })
+          : t('productsUi.inv.nothingToMove'),
       )
       void reload()
     } catch (err) {
-      setBucketError(err instanceof Error ? err.message : 'Erreur')
+      setBucketError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
       setBucketBusy(false)
     }
@@ -348,7 +364,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     try {
       await adjustStock(token, {
         lines: [{ variantId: row.variantId, qty: delta }],
-        reason: 'Correction manuelle',
+        reason: MANUAL_CORRECTION_REASON,
         warehouseId: targetWarehouseId || warehouseId || undefined,
       })
       void reload()
@@ -360,7 +376,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             : r,
         ),
       )
-      setError(err instanceof Error ? err.message : 'Erreur stock')
+      setError(err instanceof Error ? err.message : t('productsUi.inv.stockError'))
     }
   }
 
@@ -376,7 +392,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       setItems((prevRows) =>
         prevRows.map((r) => (r.variantId === row.variantId ? { ...r, reorderPoint: prev } : r)),
       )
-      setError(err instanceof Error ? err.message : 'Erreur seuil')
+      setError(err instanceof Error ? err.message : t('productsUi.inv.reorderError'))
     }
   }
 
@@ -454,13 +470,18 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const sourceLabel = useMemo(() => {
     if (!invSettings) return '…'
     if (invSettings.stockSourceMode === 'CHANNEL') {
-      const name = invSettings.masterConnection?.name ?? 'boutique'
+      const name = invSettings.masterConnection?.name ?? t('productsUi.sourceShopFallback')
       const provider = invSettings.masterConnection?.provider
-      const providerLabel = provider === 'woocommerce' ? 'WooCommerce' : provider === 'shopify' ? 'Shopify' : provider ?? 'boutique'
+      const providerLabel =
+        provider === 'woocommerce'
+          ? 'WooCommerce'
+          : provider === 'shopify'
+            ? 'Shopify'
+            : (provider ?? t('productsUi.sourceShopFallback'))
       return `${name} (${providerLabel})`
     }
     return 'After Lead'
-  }, [invSettings])
+  }, [invSettings, t])
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
 
@@ -475,10 +496,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={cn('text-[15px] font-semibold leading-5', dt.primary)}>
-            {mode === 'counts' ? t('nav.warehouse.counts') : 'Inventaire'}
+            {mode === 'counts' ? t('nav.warehouse.counts') : t('productsUi.inv.title')}
           </h1>
           <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
-            Source du stock :{' '}
+            {t('productsUi.inv.stockSource')}{' '}
             <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
               {sourceLabel}
             </span>
@@ -509,7 +530,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 {warehouses.map((w) => (
                   <FilterSelectItem key={w.id} value={w.id}>
                     {w.name}
-                    {w.isDefault ? ' (défaut)' : ''}
+                    {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
                   </FilterSelectItem>
                 ))}
               </FilterSelect>
@@ -538,13 +559,13 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               }}
             >
               <PackagePlus className="size-3.5" />
-              Réception de stock
+              {t('productsUi.inv.receiveStock')}
             </button>
           ) : null}
           {canManage ? (
             <DropdownMenu>
               <DropdownMenuTrigger className={btnSecondary}>
-                Actions
+                {t('productsUi.actions')}
                 <ChevronDown className="size-3.5 opacity-60" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-48">
@@ -557,7 +578,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                       }}
                     >
                       <SlidersHorizontal className="size-3.5" />
-                      Ajustement
+                      {t('productsUi.inv.adjustment')}
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onSelect={() => {
@@ -566,7 +587,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                       }}
                     >
                       <Upload className="size-3.5" />
-                      Import CSV
+                      {t('productsUi.inv.importCsv')}
                     </DropdownMenuItem>
                     {canTransfer ? (
                       <DropdownMenuItem
@@ -576,14 +597,14 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                         }}
                       >
                         <SlidersHorizontal className="size-3.5" />
-                        Transfert
+                        {t('productsUi.inv.transfer')}
                       </DropdownMenuItem>
                     ) : null}
                   </>
                 ) : null}
                 <DropdownMenuItem onSelect={() => exportCsv()}>
                   <Download className="size-3.5" />
-                  Export CSV
+                  {t('productsUi.inv.exportCsv')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -593,7 +614,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
 
       {channelLocked ? (
         <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
-          Mode boutique — stock en lecture seule. Modifiez le stock dans la boutique ({sourceLabel}).
+          {t('productsUi.inv.channelLocked', { source: sourceLabel })}
         </div>
       ) : null}
 
@@ -601,9 +622,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         {(
           [
             { label: t('products.inventory.kpi.products'), value: stats?.trackedProducts ?? '—', hint: null as string | null },
-            { label: 'En stock', value: stats?.inStock ?? '—', hint: null },
-            { label: 'Stock bas', value: stats?.lowStock ?? '—', hint: null },
-            { label: 'Rupture', value: stats?.outOfStock ?? '—', hint: null },
+            { label: t('productsUi.filter.inStock'), value: stats?.inStock ?? '—', hint: null },
+            { label: t('productsUi.kpi.lowStock'), value: stats?.lowStock ?? '—', hint: null },
+            { label: t('productsUi.kpi.outOfStock'), value: stats?.outOfStock ?? '—', hint: null },
           ] as const
         ).map((k) => (
           <div
@@ -626,17 +647,17 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
           <input
             className={cn(searchField, 'ps-8')}
-            placeholder="Nom, SKU, code-barres…"
+            placeholder={t('productsUi.searchPh')}
             value={qDraft}
             onChange={(e) => setQDraft(e.target.value)}
           />
         </div>
         {(
           [
-            ['all', 'Tous'],
-            ['in', 'En stock'],
-            ['low', 'Stock bas'],
-            ['out', 'Rupture'],
+            ['all', t('productsUi.filter.all')],
+            ['in', t('productsUi.filter.inStock')],
+            ['low', t('productsUi.kpi.lowStock')],
+            ['out', t('productsUi.kpi.outOfStock')],
             ['qc', t('inventory.qc.tab')],
           ] as const
         ).map(([id, label]) => (
@@ -667,7 +688,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             setPage(1)
           }}
         >
-          <FilterSelectItem value="">Tous les canaux</FilterSelectItem>
+          <FilterSelectItem value="">{t('productsUi.inv.allChannels')}</FilterSelectItem>
           {connections.map((c) => (
             <FilterSelectItem key={c.id} value={c.id}>
               {c.name}
@@ -682,9 +703,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             setPage(1)
           }}
         >
-          <FilterSelectItem value="name">Tri : nom</FilterSelectItem>
-          <FilterSelectItem value="available">Tri : disponible</FilterSelectItem>
-          <FilterSelectItem value="lastMovement">Tri : dernier mouvement</FilterSelectItem>
+          <FilterSelectItem value="name">{t('productsUi.inv.sort.name')}</FilterSelectItem>
+          <FilterSelectItem value="available">{t('productsUi.inv.sort.available')}</FilterSelectItem>
+          <FilterSelectItem value="lastMovement">{t('productsUi.inv.sort.lastMovement')}</FilterSelectItem>
         </FilterSelect>
         </>
         ) : null}
@@ -697,26 +718,26 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               setPage(1)
             }}
           />
-          Afficher les produits non physiques
+          {t('productsUi.inv.showNonPhysical')}
         </label>
       </div>
 
       {stockFilter !== 'qc' && selected.size > 0 && canManage && !channelLocked ? (
         <div className="mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[12px] dark:border-white/10 dark:bg-[#242424]">
-          <span className="font-medium">{selected.size} sélectionné(s)</span>
+          <span className="font-medium">{t('productsUi.inv.selectedCount', { count: selected.size })}</span>
           <button type="button" className={btnSecondary} onClick={() => openBulk('receive')}>
-            Réception
+            {t('productsUi.inv.receive')}
           </button>
           <button type="button" className={btnSecondary} onClick={() => openBulk('adjust')}>
-            Ajustement
+            {t('productsUi.inv.adjustment')}
           </button>
           {canTransfer ? (
             <button type="button" className={btnSecondary} onClick={() => openBulk('transfer')}>
-              Transfert
+              {t('productsUi.inv.transfer')}
             </button>
           ) : null}
           <button type="button" className={btnGhostIcon} onClick={() => setSelected(new Set())}>
-            Annuler
+            {t('common.cancel')}
           </button>
         </div>
       ) : null}
@@ -856,13 +877,13 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 <th className="w-10 px-3 py-2.5">
                   <input type="checkbox" checked={allSelected} onChange={toggleAll} />
                 </th>
-                <th className="px-3 py-2.5 font-semibold">Produit</th>
+                <th className="px-3 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
                 <th className="px-3 py-2.5 font-semibold">SKU</th>
                 <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Engagé</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Disponible</th>
-                <th className="px-3 py-2.5 text-end font-semibold">En main</th>
-                <th className="px-3 py-2.5 text-end font-semibold">Seuil</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.committed')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.available')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.onHand')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.reorder')}</th>
                 <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
                 <th className="w-10 px-2 py-2.5" />
               </tr>
@@ -990,44 +1011,44 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   </td>
                   <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
-                      <DropdownMenuTrigger className={cn(btnGhostIcon, 'size-8')} aria-label="Actions">
+                      <DropdownMenuTrigger className={cn(btnGhostIcon, 'size-8')} aria-label={t('productsUi.actions')}>
                         <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-44">
                         <DropdownMenuItem onSelect={() => setDetailId(r.productId)}>
-                          Voir le produit
+                          {t('productsUi.inv.viewProduct')}
                         </DropdownMenuItem>
                         {canManage && !channelLocked ? (
                           <>
                             <DropdownMenuItem onSelect={() => openReceiveForRow(r)}>
                               <PackagePlus className="size-3.5" />
-                              + Réception
+                              {t('productsUi.inv.receiveRow')}
                             </DropdownMenuItem>
                             {canTransfer ? (
                               <DropdownMenuItem onSelect={() => openTransferForRow(r)}>
                                 <SlidersHorizontal className="size-3.5" />
-                                Transférer
+                                {t('productsUi.inv.transferRow')}
                               </DropdownMenuItem>
                             ) : null}
                             {(r.qualityControl ?? 0) > 0 ? (
                               <>
                                 <DropdownMenuItem
-                                  onSelect={() => openBucketAction(r, 'QC', 'DISPONIBLE', 'Remettre en vente')}
+                                  onSelect={() => openBucketAction(r, 'QC', 'DISPONIBLE', 'release')}
                                 >
-                                  Contrôle qualité OK — remettre en vente
+                                  {t('productsUi.inv.qcOk')}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem
-                                  onSelect={() => openBucketAction(r, 'QC', 'ENDOMMAGE', 'Marquer endommagé')}
+                                  onSelect={() => openBucketAction(r, 'QC', 'ENDOMMAGE', 'markDamaged')}
                                 >
-                                  Contrôle qualité KO — endommagé
+                                  {t('productsUi.inv.qcKo')}
                                 </DropdownMenuItem>
                               </>
                             ) : null}
                             {(r.damaged ?? 0) > 0 ? (
                               <DropdownMenuItem
-                                onSelect={() => openBucketAction(r, 'ENDOMMAGE', 'RETIRE', 'Mettre au rebut')}
+                                onSelect={() => openBucketAction(r, 'ENDOMMAGE', 'RETIRE', 'scrap')}
                               >
-                                Endommagé — mettre au rebut
+                                {t('productsUi.inv.damagedScrap')}
                               </DropdownMenuItem>
                             ) : null}
                           </>
@@ -1040,7 +1061,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               {!items.length ? (
                 <tr>
                   <td colSpan={10} className={cn('px-3 py-10 text-center text-[13px]', dt.secondary)}>
-                    Aucune variante
+                    {t('productsUi.inv.noVariants')}
                   </td>
                 </tr>
               ) : null}
@@ -1052,7 +1073,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       {stockFilter !== 'qc' ? (
       <div className="mt-2 flex shrink-0 items-center justify-between gap-2 text-[12px]">
         <span className={dt.secondary}>
-          {total} variante{total !== 1 ? 's' : ''}
+          {t('productsUi.inv.variantsTotal', { count: total })}
         </span>
         <div className="flex items-center gap-2">
           <button
@@ -1061,7 +1082,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
           >
-            Précédent
+            {t('productsUi.inv.previous')}
           </button>
           <span className={cn('tabular-nums', dt.nums)}>
             {page} / {pageCount}
@@ -1072,7 +1093,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             disabled={page >= pageCount}
             onClick={() => setPage((p) => p + 1)}
           >
-            Suivant
+            {t('productsUi.inv.next')}
           </button>
         </div>
       </div>
@@ -1091,13 +1112,15 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           onDone={(meta) => {
             setSelected(new Set())
             void reload()
-            if (meta?.kind === 'receive') showSuccessToast('Stock réceptionné')
-            else if (meta?.kind === 'transfer') showSuccessToast('Stock transféré')
-            else if (meta?.kind === 'adjust') showSuccessToast('Stock ajusté')
+            if (meta?.kind === 'receive') showSuccessToast(t('productsUi.inv.received'))
+            else if (meta?.kind === 'transfer') showSuccessToast(t('productsUi.inv.transferred'))
+            else if (meta?.kind === 'adjust') showSuccessToast(t('productsUi.inv.adjusted'))
           }}
           lockedReason={
             channelLocked
-              ? `Stock géré par ${invSettings?.masterConnection?.name ?? 'la boutique'} — modifiez-le dans la boutique`
+              ? t('productsUi.inv.lockedReason', {
+                  source: invSettings?.masterConnection?.name ?? t('productsUi.inv.theStore'),
+                })
               : null
           }
         />
@@ -1106,15 +1129,18 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       <Dialog open={Boolean(bucketAction)} onOpenChange={(o) => { if (!o) setBucketAction(null) }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>{bucketAction?.label}</DialogTitle>
+            <DialogTitle>{bucketAction ? t(bucketAction.labelKey) : null}</DialogTitle>
             <DialogDescription>
               {bucketAction
-                ? `${bucketAction.row.productTitle} — ${bucketAction.maxQty} article${bucketAction.maxQty > 1 ? 's' : ''} en attente. Le déplacement est écrit dans le registre des mouvements.`
+                ? t('productsUi.inv.bucketDesc', {
+                    product: bucketAction.row.productTitle,
+                    count: bucketAction.maxQty,
+                  })
                 : ''}
             </DialogDescription>
           </DialogHeader>
           <label className="block">
-            <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">Quantité</span>
+            <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('productsUi.inv.quantity')}</span>
             <input
               type="number"
               min={1}
@@ -1127,7 +1153,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           {bucketError ? <p className="text-[13px] text-red-600">{bucketError}</p> : null}
           <DialogFooter>
             <button type="button" className={btnSecondary} onClick={() => setBucketAction(null)}>
-              Annuler
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -1135,7 +1161,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               disabled={bucketBusy}
               onClick={() => void confirmBucketAction()}
             >
-              {bucketBusy ? 'En cours…' : 'Confirmer'}
+              {bucketBusy ? t('productsUi.inv.inProgress') : t('productsUi.inv.confirm')}
             </button>
           </DialogFooter>
         </DialogContent>

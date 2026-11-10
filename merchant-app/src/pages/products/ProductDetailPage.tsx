@@ -7,7 +7,9 @@ import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { isDefaultVariantTitle } from '@/lib/variant-display'
+import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { dt, dtFont } from '@/components/data-table'
 import {
@@ -118,32 +120,31 @@ type OrdersSection = {
 
 const MOVE_FILTER_TYPES = ['RECEIVE', 'ADJUST', 'RESERVE', 'RELEASE', 'SHIP', 'RETURN_IN', 'DAMAGED'] as const
 
-const ORDER_STATUS_FR: Record<string, { label: string; tone: string }> = {
-  PENDING: { label: 'En attente', tone: 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200' },
-  CONFIRMED: { label: 'Confirmée', tone: 'bg-blue-100 text-blue-900 dark:bg-blue-950/50 dark:text-blue-200' },
-  AWAITING_STOCK: { label: 'Attente stock', tone: 'bg-violet-100 text-violet-900 dark:bg-violet-950/50 dark:text-violet-200' },
-  PACKING: { label: 'En préparation', tone: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' },
-  READY_TO_SHIP: { label: 'Prêt à expédier', tone: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200' },
-  POSTPONED: { label: 'Reportée', tone: 'bg-orange-100 text-orange-900 dark:bg-orange-950/50 dark:text-orange-200' },
-  SHIPPED: { label: 'Expédiée', tone: 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200' },
-  OUT_FOR_DELIVERY: { label: 'En livraison', tone: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950/50 dark:text-cyan-200' },
-  DELIVERY_FAILED: { label: 'Échec livraison', tone: 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200' },
-  DELIVERED: { label: 'Livrée', tone: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200' },
-  PAID: { label: 'Encaissement reçu', tone: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200' },
-  CANCELLED: { label: 'Annulée', tone: 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200' },
-  RETURN_IN_TRANSIT: { label: 'Retour en cours', tone: 'bg-rose-100 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200' },
-  RETURNED: { label: 'Retournée', tone: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200' },
-  UNREACHABLE: { label: 'Injoignable', tone: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200' },
+const ORDER_STATUS_TONE: Record<string, string> = {
+  PENDING: 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200',
+  CONFIRMED: 'bg-blue-100 text-blue-900 dark:bg-blue-950/50 dark:text-blue-200',
+  AWAITING_STOCK: 'bg-violet-100 text-violet-900 dark:bg-violet-950/50 dark:text-violet-200',
+  PACKING: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200',
+  READY_TO_SHIP: 'bg-indigo-100 text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200',
+  POSTPONED: 'bg-orange-100 text-orange-900 dark:bg-orange-950/50 dark:text-orange-200',
+  SHIPPED: 'bg-sky-100 text-sky-900 dark:bg-sky-950/50 dark:text-sky-200',
+  OUT_FOR_DELIVERY: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-950/50 dark:text-cyan-200',
+  DELIVERY_FAILED: 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200',
+  DELIVERED: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200',
+  PAID: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200',
+  CANCELLED: 'bg-red-100 text-red-900 dark:bg-red-950/50 dark:text-red-200',
+  RETURN_IN_TRANSIT: 'bg-rose-100 text-rose-900 dark:bg-rose-950/50 dark:text-rose-200',
+  RETURNED: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200',
+  UNREACHABLE: 'bg-stone-100 text-stone-800 dark:bg-stone-900/50 dark:text-stone-200',
 }
 
 function StatusPill({ status }: { status: string }) {
-  const meta = ORDER_STATUS_FR[status] ?? {
-    label: status,
-    tone: 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
-  }
+  const { t } = useI18n()
+  const tone = ORDER_STATUS_TONE[status] ?? 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-300'
+  const label = (t(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
   return (
-    <span className={cn('inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium', meta.tone)}>
-      {meta.label}
+    <span className={cn('inline-flex rounded-md px-1.5 py-0.5 text-[11px] font-medium', tone)}>
+      {label}
     </span>
   )
 }
@@ -169,7 +170,7 @@ function shopifyAdminProductUrl(shopDomain: string | undefined, externalProductI
 }
 
 function isDefaultTitle(title: string) {
-  return !title.trim() || /^default\s*title$/i.test(title.trim())
+  return isDefaultVariantTitle(title)
 }
 
 export function ProductDetailSheet({
@@ -206,9 +207,14 @@ export function ProductDetailSheet({
   const [aliasDraft, setAliasDraft] = useState('')
 
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
-  const channelName = invSettings?.masterConnection?.name ?? 'la boutique'
+  const channelName = invSettings?.masterConnection?.name ?? t('productsUi.inv.theStore')
+  const channelProvider = invSettings?.masterConnection?.provider
+  const channelProviderLabel =
+    channelProvider === 'woocommerce' ? 'WooCommerce' : channelProvider === 'shopify' ? 'Shopify' : channelProvider
   const channelLockMsg = channelLocked
-    ? `Stock géré par ${channelName}${invSettings?.masterConnection?.provider ? ` (${invSettings.masterConnection.provider === 'woocommerce' ? 'WooCommerce' : invSettings.masterConnection.provider === 'shopify' ? 'Shopify' : invSettings.masterConnection.provider})` : ''}. Modifiez-le dans la boutique.`
+    ? t('productsUi.detail.lockMsg', {
+        source: channelProviderLabel ? `${channelName} (${channelProviderLabel})` : channelName,
+      })
     : null
 
   async function reload() {
@@ -390,9 +396,9 @@ export function ProductDetailSheet({
       >
         <SheetHeader className="sticky top-0 z-10 shrink-0 border-b border-neutral-100 bg-white px-5 pb-4 pe-14 pt-5 dark:border-white/[0.08] dark:bg-[#1a1a1a]">
           <SheetTitle className="sr-only">
-            {data ? String(data.title ?? '') : 'Produit'}
+            {data ? String(data.title ?? '') : t('productsUi.col.product')}
           </SheetTitle>
-          <SheetDescription className="sr-only">Détail produit et stock</SheetDescription>
+          <SheetDescription className="sr-only">{t('productsUi.detail.srDesc')}</SheetDescription>
           {data ? (
             <div className="flex items-start gap-4">
               <div className="flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-black/[0.04] dark:bg-white/10 dark:ring-white/10">
@@ -415,7 +421,7 @@ export function ProductDetailSheet({
                         : 'bg-neutral-200 text-neutral-700 dark:bg-white/10 dark:text-neutral-300',
                     )}
                   >
-                    {status === 'ACTIVE' ? 'Actif' : 'Archivé'}
+                    {status === 'ACTIVE' ? t('productsUi.status.active') : t('productsUi.status.archived')}
                   </span>
                   {channels.map((c) => (
                     <span
@@ -433,7 +439,7 @@ export function ProductDetailSheet({
                       rel="noreferrer"
                       className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-neutral-600 underline-offset-2 hover:bg-neutral-100 hover:underline dark:text-neutral-300 dark:hover:bg-white/10"
                     >
-                      Voir sur Shopify
+                      {t('productsUi.detail.viewOnShopify')}
                       <ExternalLink className="size-3" />
                     </a>
                   ) : null}
@@ -442,7 +448,7 @@ export function ProductDetailSheet({
             </div>
           ) : (
             <div className={cn('text-[16px] font-semibold', dt.primary)}>
-              {loading ? 'Chargement…' : 'Produit'}
+              {loading ? t('productsUi.detail.loading') : t('productsUi.col.product')}
             </div>
           )}
         </SheetHeader>
@@ -460,10 +466,10 @@ export function ProductDetailSheet({
             >
               {(
                 [
-                  ['stock', 'Stock'],
-                  ['commandes', 'Commandes'],
-                  ['historique', 'Historique'],
-                  ['details', 'Détails'],
+                  ['stock', t('productsUi.detail.tab.stock')],
+                  ['commandes', t('productsUi.detail.tab.orders')],
+                  ['historique', t('productsUi.detail.tab.history')],
+                  ['details', t('productsUi.detail.tab.details')],
                 ] as const
               ).map(([value, label]) => (
                 <TabsTrigger
@@ -473,7 +479,7 @@ export function ProductDetailSheet({
                     'h-8 flex-none rounded-none border-0 bg-transparent px-3 text-[12.5px] font-medium',
                     'text-neutral-500 shadow-none hover:text-neutral-900',
                     'dark:text-neutral-400 dark:hover:text-neutral-100',
-                    'data-active:bg-transparent data-active:text-neutral-900 data-active:shadow-none',
+                    ['data-active:bg-transparent', 'data-active:text-neutral-900', 'data-active:shadow-none'],
                     'dark:data-active:bg-transparent dark:data-active:text-neutral-100',
                   )}
                 >
@@ -506,7 +512,7 @@ export function ProductDetailSheet({
                           rel="noreferrer"
                           className="mt-1.5 inline-flex items-center gap-1 font-medium underline-offset-2 hover:underline"
                         >
-                          Ouvrir dans Shopify <ExternalLink className="size-3" />
+                          {t('productsUi.detail.openInShopify')} <ExternalLink className="size-3" />
                         </a>
                       ) : null}
                     </div>
@@ -521,7 +527,7 @@ export function ProductDetailSheet({
                         )}
                       >
                         <div className={cn('text-[12px] font-medium tracking-wide', dt.secondary)}>
-                          Disponible
+                          {t('productsUi.detail.available')}
                         </div>
                         <div className="mt-1">
                           <Tooltip>
@@ -540,11 +546,11 @@ export function ProductDetailSheet({
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">
                               {channelLocked
-                                ? 'Stock géré par la boutique'
+                                ? t('productsUi.detail.managedByStore')
                                 : warehouseBreakdownTitle(totals.byWarehouse) ||
-                                  'Total tous entrepôts'}
+                                  t('productsUi.detail.allWarehouses')}
                               <p className="mt-1 text-[11px] opacity-80">
-                                Modifier le stock depuis Inventaire
+                                {t('productsUi.detail.editFromInventory')}
                               </p>
                             </TooltipContent>
                           </Tooltip>
@@ -555,7 +561,7 @@ export function ProductDetailSheet({
                               dt.secondary,
                             )}
                           >
-                            Gérer dans Inventaire →
+                            {t('productsUi.detail.manageInInventory')}
                           </Link>
                         </div>
                       </div>
@@ -564,11 +570,11 @@ export function ProductDetailSheet({
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div className={cn('cursor-help text-[12px] font-medium', dt.secondary)}>
-                                Réservé
+                                {t('productsUi.detail.reserved')}
                               </div>
                             </TooltipTrigger>
                             <TooltipContent>
-                              Quantité déjà réservée par des commandes confirmées.
+                              {t('productsUi.detail.reservedHelp')}
                             </TooltipContent>
                           </Tooltip>
                           <div
@@ -585,10 +591,10 @@ export function ProductDetailSheet({
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <div className={cn('cursor-help text-[12px] font-medium', dt.secondary)}>
-                                Physique
+                                {t('productsUi.detail.physical')}
                               </div>
                             </TooltipTrigger>
-                            <TooltipContent>Physique = Disponible + Réservé</TooltipContent>
+                            <TooltipContent>{t('productsUi.detail.physicalHelp')}</TooltipContent>
                           </Tooltip>
                           <div
                             className={cn(
@@ -601,7 +607,7 @@ export function ProductDetailSheet({
                           </div>
                         </div>
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
-                          <div className={cn('text-[12px] font-medium', dt.secondary)}>Valeur</div>
+                          <div className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.value')}</div>
                           <div
                             className={cn(
                               'mt-1.5 text-[22px] font-semibold leading-none tabular-nums',
@@ -610,7 +616,7 @@ export function ProductDetailSheet({
                             )}
                           >
                             {totals.valueBasis === 'cost'
-                              ? `${totals.value.toLocaleString('fr-TN', {
+                              ? `${totals.value.toLocaleString(currentAppDateLocale(), {
                                   minimumFractionDigits: 0,
                                   maximumFractionDigits: 3,
                                 })}`
@@ -618,10 +624,10 @@ export function ProductDetailSheet({
                           </div>
                           <p className={cn('mt-1.5 text-[11px]', dt.secondary)}>
                             {totals.valueBasis === 'cost'
-                              ? 'stock × coût'
+                              ? t('productsUi.detail.valueBasis')
                               : totals.valueBasis === 'missing'
-                                ? 'Renseignez les coûts'
-                                : 'Coût manquant'}
+                                ? t('productsUi.detail.fillCosts')
+                                : t('productsUi.detail.missingCost')}
                           </p>
                         </div>
                       </div>
@@ -630,10 +636,9 @@ export function ProductDetailSheet({
 
                   <div className="flex items-start justify-between gap-3 rounded-2xl border border-neutral-200 px-4 py-3.5 dark:border-white/10">
                     <div className="min-w-0 pe-2">
-                      <div className={cn('text-[13px] font-semibold', dt.primary)}>Actif</div>
+                      <div className={cn('text-[13px] font-semibold', dt.primary)}>{t('productsUi.detail.active')}</div>
                       <p className={cn('mt-1 text-[12px] leading-relaxed', dt.secondary)}>
-                        Visible dans le catalogue. Archivé = masqué (sans effet sur la file
-                        d&apos;appels).
+                        {t('productsUi.detail.activeHelp')}
                       </p>
                     </div>
                     <Switch
@@ -654,37 +659,37 @@ export function ProductDetailSheet({
                           })
                           .finally(() => setBusy(false))
                       }}
-                      aria-label="Actif"
+                      aria-label={t('productsUi.detail.active')}
                     />
                   </div>
 
                   <div>
                     <div className="mb-2 flex items-baseline justify-between gap-2">
                       <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
-                        {multiVariant ? `Variantes (${variants.length})` : 'Détail stock'}
+                        {multiVariant ? t('productsUi.detail.variants', { count: variants.length }) : t('productsUi.detail.stockDetail')}
                       </h3>
                       <Link
                         to="/app/products/inventory"
                         className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
                       >
-                        Ajuster dans Inventaire →
+                        {t('productsUi.detail.adjustInInventory')}
                       </Link>
                     </div>
                   <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
                     <table className="w-full min-w-[560px] text-left text-[13px]">
                       <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
                         <tr>
-                          <th className="px-3.5 py-3">Variante</th>
+                          <th className="px-3.5 py-3">{t('productsUi.compare.col.variant')}</th>
                           <th className="px-3.5 py-3">SKU</th>
-                          <th className="px-3.5 py-3">Code-barres</th>
-                          <th className="px-3.5 py-3">Prix</th>
-                          <th className="px-3.5 py-3" title="Coût d’achat — éditable ici ou dans Inventaire">
-                            Coût
+                          <th className="px-3.5 py-3">{t('productsUi.detail.col.barcode')}</th>
+                          <th className="px-3.5 py-3">{t('productsUi.detail.col.price')}</th>
+                          <th className="px-3.5 py-3" title={t('productsUi.detail.col.costTitle')}>
+                            {t('productsUi.detail.col.cost')}
                           </th>
-                          <th className="px-3.5 py-3">Disponible</th>
-                          <th className="px-3.5 py-3">Réservé</th>
-                          <th className="px-3.5 py-3">Physique</th>
-                          <th className="px-3.5 py-3">Seuil</th>
+                          <th className="px-3.5 py-3">{t('productsUi.detail.available')}</th>
+                          <th className="px-3.5 py-3">{t('productsUi.detail.reserved')}</th>
+                          <th className="px-3.5 py-3">{t('productsUi.detail.physical')}</th>
+                          <th className="px-3.5 py-3">{t('productsUi.inv.col.reorder')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -700,7 +705,7 @@ export function ProductDetailSheet({
                             v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ??
                             0
                           const label =
-                            singleDefaultVariant || isDefaultTitle(v.title) ? 'Produit' : v.title
+                            singleDefaultVariant || isDefaultTitle(v.title) ? t('productsUi.col.product') : v.title
                           return (
                             <tr
                               key={v.id}
@@ -711,14 +716,14 @@ export function ProductDetailSheet({
                                 {label}
                                 {v.isBundle ? (
                                   <span className="ms-1 text-[10px] font-medium text-neutral-500">
-                                    pack
+                                    {t('productsUi.detail.pack')}
                                   </span>
                                 ) : null}
                               </td>
                               <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                                 <InlineText
                                   value={v.sku ?? ''}
-                                  placeholder="Ajouter un SKU"
+                                  placeholder={t('productsUi.detail.addSku')}
                                   disabled={!canManage}
                                   mono
                                   onSave={async (sku) => {
@@ -740,7 +745,7 @@ export function ProductDetailSheet({
                               <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
                                 <InlineText
                                   value={v.barcode ?? ''}
-                                  placeholder="EAN / code"
+                                  placeholder={t('productsUi.detail.barcodePh')}
                                   disabled={!canManage}
                                   mono
                                   onSave={async (barcode) => {
@@ -803,9 +808,9 @@ export function ProductDetailSheet({
                                     </TooltipTrigger>
                                     <TooltipContent className="max-w-xs">
                                       {channelLocked
-                                        ? 'Stock géré par la boutique'
+                                        ? t('productsUi.detail.managedByStore')
                                         : warehouseBreakdownTitle(v.byWarehouse) ||
-                                          'Disponible'}
+                                          t('productsUi.detail.available')}
                                     </TooltipContent>
                                   </Tooltip>
                                 </TooltipProvider>
@@ -836,7 +841,7 @@ export function ProductDetailSheet({
                   {selectedVariantId && canManage ? (
                     <div className="mt-4 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
                       <p className="text-[12px] font-semibold text-neutral-700 dark:text-neutral-200">
-                        Alias code-barres
+                        {t('productsUi.detail.aliases')}
                       </p>
                       <ul className="mt-2 space-y-1 text-[12px] font-mono text-neutral-600 dark:text-neutral-300">
                         {aliases.map((a) => (
@@ -846,13 +851,13 @@ export function ProductDetailSheet({
                           </li>
                         ))}
                         {aliases.length === 0 ? (
-                          <li className="font-sans text-neutral-400">Aucun alias</li>
+                          <li className="font-sans text-neutral-400">{t('productsUi.detail.noAlias')}</li>
                         ) : null}
                       </ul>
                       <div className="mt-2 flex gap-2">
                         <input
                           className="h-8 flex-1 rounded-md border px-2 font-mono text-[12px]"
-                          placeholder="Nouvel alias"
+                          placeholder={t('productsUi.detail.newAlias')}
                           value={aliasDraft}
                           onChange={(e) => setAliasDraft(e.target.value)}
                         />
@@ -872,11 +877,11 @@ export function ProductDetailSheet({
                                 setAliasDraft('')
                               })
                               .catch((e) =>
-                                setError(e instanceof Error ? e.message : 'Alias refusé'),
+                                setError(e instanceof Error ? e.message : t('productsUi.detail.aliasRejected')),
                               )
                           }}
                         >
-                          Ajouter
+                          {t('productsUi.detail.add')}
                         </button>
                       </div>
                     </div>
@@ -887,17 +892,15 @@ export function ProductDetailSheet({
                 <TabsContent value="commandes" className="mt-0 space-y-5 outline-none">
                   {ordersSection?.reservedMismatch.length ? (
                     <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-800 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
-                      Écart de réservation détecté
+                      {t('productsUi.detail.reservationMismatch')}
                     </p>
                   ) : (
-                    <p className={cn('text-[12px]', dt.secondary)}>Réservations cohérentes</p>
+                    <p className={cn('text-[12px]', dt.secondary)}>{t('productsUi.detail.reservationsOk')}</p>
                   )}
 
                   <div>
                     <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
-                      Réservé par {ordersSection?.openReservations.length ?? 0} commande
-                      {(ordersSection?.openReservations.length ?? 0) > 1 ? 's' : ''} ouverte
-                      {(ordersSection?.openReservations.length ?? 0) > 1 ? 's' : ''}
+                      {t('productsUi.detail.reservedBy', { count: ordersSection?.openReservations.length ?? 0 })}
                     </h3>
                     <ul className="mt-2 space-y-1.5">
                       {(ordersSection?.openReservations ?? []).map((o) => (
@@ -926,14 +929,14 @@ export function ProductDetailSheet({
                       ))}
                       {!ordersSection?.openReservations.length ? (
                         <li className={cn('px-2 py-3 text-[13px]', dt.secondary)}>
-                          Aucune réservation ouverte
+                          {t('productsUi.detail.noOpenReservation')}
                         </li>
                       ) : null}
                     </ul>
                   </div>
 
                   <div>
-                    <h3 className={cn('text-[13px] font-semibold', dt.primary)}>Récentes</h3>
+                    <h3 className={cn('text-[13px] font-semibold', dt.primary)}>{t('productsUi.detail.recent')}</h3>
                     <ul className="mt-2 space-y-1.5">
                       {(ordersSection?.recent ?? []).map((o, i) => (
                         <li key={`${o.orderId}-r${i}`}>
@@ -958,7 +961,7 @@ export function ProductDetailSheet({
                       ))}
                       {!ordersSection?.recent.length ? (
                         <li className={cn('px-2 py-3 text-[13px]', dt.secondary)}>
-                          Aucune commande récente avec ce produit
+                          {t('productsUi.detail.noRecentOrders')}
                         </li>
                       ) : null}
                     </ul>
@@ -987,7 +990,7 @@ export function ProductDetailSheet({
                       >
                         {variants.map((v) => (
                           <FilterSelectItem key={v.id} value={v.id}>
-                            {singleDefaultVariant || isDefaultTitle(v.title) ? 'Produit' : v.title}
+                            {singleDefaultVariant || isDefaultTitle(v.title) ? t('productsUi.col.product') : v.title}
                           </FilterSelectItem>
                         ))}
                       </FilterSelect>
@@ -1005,7 +1008,7 @@ export function ProductDetailSheet({
                             <span className="text-[13px] font-medium">{movementTypeLabel(t, m.type)}</span>
                             <span
                               className={cn(
-                                'tabular-nums text-[13px] font-semibold',
+                                ['tabular-nums', 'text-[13px]', 'font-semibold'],
                                 m.qty >= 0 ? 'text-emerald-600' : 'text-red-600',
                                 dt.nums,
                               )}
@@ -1015,7 +1018,7 @@ export function ProductDetailSheet({
                             </span>
                             {m.stockAfter != null ? (
                               <span className={cn('text-[12px]', dt.secondary)}>
-                                → stock {m.stockAfter}
+                                {t('productsUi.detail.stockAfter', { count: m.stockAfter })}
                               </span>
                             ) : null}
                           </div>
@@ -1037,8 +1040,7 @@ export function ProductDetailSheet({
                     ))}
                     {!movements.length ? (
                       <li className={cn('rounded-xl border border-dashed px-4 py-10 text-center text-[13px]', dt.secondary, dt.headerLine)}>
-                        Aucun mouvement pour le moment. Les réceptions, ajustements et réservations
-                        apparaîtront ici.
+                        {t('productsUi.detail.noMovements')}
                       </li>
                     ) : null}
                   </ul>
@@ -1047,7 +1049,7 @@ export function ProductDetailSheet({
                 <TabsContent value="details" className="mt-0 space-y-4 outline-none">
                   <div className="space-y-3">
                     <label className="block">
-                      <span className={cn('text-[12px] font-medium', dt.secondary)}>Titre</span>
+                      <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.title')}</span>
                       <input
                         className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
                         value={detailDraft.title}
@@ -1067,7 +1069,7 @@ export function ProductDetailSheet({
                       />
                     </label>
                     <label className="block">
-                      <span className={cn('text-[12px] font-medium', dt.secondary)}>Description</span>
+                      <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.description')}</span>
                       <textarea
                         className="mt-1 min-h-[88px] w-full rounded-lg border border-neutral-200 px-3 py-2 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
                         value={detailDraft.description}
@@ -1089,7 +1091,7 @@ export function ProductDetailSheet({
                       />
                     </label>
                     <label className="block">
-                      <span className={cn('text-[12px] font-medium', dt.secondary)}>Catégorie</span>
+                      <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.category')}</span>
                       <select
                         className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
                         value={String((data?.categoryId as string | null) ?? '')}
@@ -1105,7 +1107,7 @@ export function ProductDetailSheet({
                             .catch((err: Error) => setError(err.message))
                         }}
                       >
-                        <option value="">Sans catégorie</option>
+                        <option value="">{t('productsUi.detail.noCategory')}</option>
                         {categories.map((c) => (
                           <option key={c.id} value={c.id}>
                             {c.name}
@@ -1115,7 +1117,7 @@ export function ProductDetailSheet({
                     </label>
                     {imageUrl ? (
                       <div>
-                        <span className={cn('text-[12px] font-medium', dt.secondary)}>Image</span>
+                        <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.image')}</span>
                         <img
                           src={imageUrl}
                           alt=""
@@ -1156,7 +1158,7 @@ export function ProductDetailSheet({
                   ) : null}
 
                   <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
-                    <h3 className="text-[13px] font-semibold">Mappings canaux</h3>
+                    <h3 className="text-[13px] font-semibold">{t('productsUi.detail.channelMappings')}</h3>
                     <ul className="mt-2 space-y-2 text-[12px]">
                       {variants.flatMap((v) =>
                         (v.mappings ?? []).map((m) => (
@@ -1165,16 +1167,20 @@ export function ProductDetailSheet({
                             className="rounded-lg bg-neutral-50 px-2.5 py-2 dark:bg-white/[0.04]"
                           >
                             <div className="font-medium">
-                              {m.connection?.name ?? 'Canal'}
-                              {m.connection?.provider === 'shopify' ? ' · Shopify' : ''}
+                              {m.connection?.name ?? t('productsUi.detail.channelFallback')}
+                              {m.connection?.provider === 'shopify' ? ` · ${integrationLabel('shopify', t)}` : ''}
                             </div>
                             <div className={dt.secondary}>
-                              Produit {m.externalProductId ?? '—'} · Variante {m.externalVariantId}
+                              {t('productsUi.detail.mappingIds', {
+                                product: m.externalProductId ?? '—',
+                                variant: m.externalVariantId,
+                              })}
                             </div>
                             {m.connection?.lastSyncAt ? (
                               <div className={dt.secondary}>
-                                Dernière sync ·{' '}
-                                {new Date(m.connection.lastSyncAt).toLocaleString(currentAppDateLocale())}
+                                {t('productsUi.detail.lastSync', {
+                                  date: new Date(m.connection.lastSyncAt).toLocaleString(currentAppDateLocale()),
+                                })}
                               </div>
                             ) : null}
                           </li>
@@ -1182,7 +1188,7 @@ export function ProductDetailSheet({
                       )}
                       {!variants.some((v) => (v.mappings?.length ?? 0) > 0) &&
                       !channelLinks.length ? (
-                        <li className={dt.secondary}>Aucun mapping canal</li>
+                        <li className={dt.secondary}>{t('productsUi.detail.noMapping')}</li>
                       ) : null}
                       {channelLinks.map((c) => (
                         <li
@@ -1190,11 +1196,16 @@ export function ProductDetailSheet({
                           className="rounded-lg bg-neutral-50 px-2.5 py-2 dark:bg-white/[0.04]"
                         >
                           <div className="font-medium">
-                            {c.connection?.name ?? 'Canal'} · produit {c.externalProductId}
+                            {t('productsUi.detail.channelProduct', {
+                              channel: c.connection?.name ?? t('productsUi.detail.channelFallback'),
+                              product: c.externalProductId,
+                            })}
                           </div>
                           {c.connection?.lastSyncAt ? (
                             <div className={dt.secondary}>
-                              Dernière sync · {new Date(c.connection.lastSyncAt).toLocaleString(currentAppDateLocale())}
+                              {t('productsUi.detail.lastSync', {
+                                date: new Date(c.connection.lastSyncAt).toLocaleString(currentAppDateLocale()),
+                              })}
                             </div>
                           ) : null}
                         </li>
@@ -1319,6 +1330,7 @@ function BundleEditor({
     components: Array<{ componentVariantId: string; qty: number }>,
   ) => Promise<void>
 }) {
+  const { t } = useI18n()
   const isBundle = Boolean(variant.isBundle || (variant.bundleComponents?.length ?? 0) > 0)
   const [packOn, setPackOn] = useState(isBundle)
   useEffect(() => setPackOn(isBundle), [isBundle, variant.id])
@@ -1327,9 +1339,9 @@ function BundleEditor({
     <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-[13px] font-semibold">Ce produit est un pack</h3>
+          <h3 className="text-[13px] font-semibold">{t('productsUi.detail.bundle.title')}</h3>
           <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
-            Réserver le pack réserve chaque composant × quantité.
+            {t('productsUi.detail.bundle.desc')}
           </p>
         </div>
         <Switch
@@ -1365,20 +1377,20 @@ function BundleEditor({
                       void onSave(variant.id, next)
                     }}
                   >
-                    Retirer
+                    {t('productsUi.detail.bundle.remove')}
                   </button>
                 ) : null}
               </li>
             ))}
             {!variant.bundleComponents?.length ? (
-              <li className={dt.secondary}>Aucun composant</li>
+              <li className={dt.secondary}>{t('productsUi.detail.bundle.none')}</li>
             ) : null}
           </ul>
           {canManage ? (
             <div className="space-y-2">
               <input
                 className="h-9 w-full rounded-lg border border-neutral-200 px-2.5 text-[12px] dark:border-white/10 dark:bg-white/[0.04]"
-                placeholder="Ajouter un composant (SKU / nom)…"
+                placeholder={t('productsUi.detail.bundle.addPh')}
                 value={bundleSearch}
                 onChange={(e) => onSearch(e.target.value)}
               />

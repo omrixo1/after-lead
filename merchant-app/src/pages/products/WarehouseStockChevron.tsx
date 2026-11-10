@@ -4,6 +4,7 @@ import { ChevronDown } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { AvailableInlineEdit } from '@/pages/products/AvailableInlineEdit'
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 /** Total + ▾ breakdown par entrepôt ; édition inline par ligne si multi-WH. */
@@ -27,6 +28,7 @@ export function WarehouseStockChevron({
   onSaveWarehouse: (warehouseId: string, nextAvailable: number) => void
   className?: string
 }) {
+  const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const rows = byWarehouse?.filter((w) => w.warehouseId) ?? []
   const multi = !singleWarehouseId && rows.length > 1
@@ -97,7 +99,7 @@ export function WarehouseStockChevron({
           </ul>
           {multi ? (
             <p className="mt-2 border-t border-neutral-100 pt-1.5 text-[10px] text-neutral-400 dark:border-white/10">
-              Total en lecture seule — éditez par entrepôt
+              {t('productsUi.stockChevron.readOnly')}
             </p>
           ) : null}
         </PopoverContent>

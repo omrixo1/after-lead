@@ -70,6 +70,7 @@ function VariantCombobox({
   token: string
   onPick: (hit: VariantSearchHit) => void
 }) {
+  const { t } = useI18n()
   const [q, setQ] = useState('')
   const [hits, setHits] = useState<VariantSearchHit[]>([])
   const [open, setOpen] = useState(false)
@@ -90,7 +91,7 @@ function VariantCombobox({
       <PopoverTrigger asChild>
         <input
           className={financeInputClass}
-          placeholder="SKU / produit…"
+          placeholder={t('productsUi.procurement.searchPh')}
           value={q}
           onChange={(e) => {
             setQ(e.target.value)

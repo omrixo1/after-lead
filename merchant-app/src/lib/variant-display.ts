@@ -1,6 +1,9 @@
 /** Titre Shopify mono-variante — ne jamais l’afficher en UI. */
 export const SHOPIFY_DEFAULT_VARIANT_TITLE = 'Default Title'
 
+/** Titre enregistré pour la variante unique d’un produit créé à la main (donnée, non traduite). */
+export const MANUAL_DEFAULT_VARIANT_TITLE = 'Défaut'
+
 export function isDefaultVariantTitle(title: string | null | undefined): boolean {
   const t = (title ?? '').trim()
   return !t || /^default(\s*title)?$/i.test(t)

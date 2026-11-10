@@ -68,6 +68,8 @@ import {
   type ProductStats,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
+import { currentAppDateLocale } from '@/lib/date-format'
+import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
 import { ImportProductsDialog } from '@/pages/products/ImportProductsDialog'
@@ -85,7 +87,7 @@ type ProductStatusFilter = 'ACTIVE' | 'ARCHIVED'
 
 function formatPrice(n: number | null | undefined) {
   if (n == null || !Number.isFinite(n)) return '—'
-  return n.toLocaleString('fr-TN', { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+  return n.toLocaleString(currentAppDateLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 }
 
 function stockTone(available: number | null | undefined, lowStock: boolean): 'green' | 'orange' | 'red' {
@@ -242,7 +244,7 @@ export function ProductsPage() {
       setPageCount(res.pageCount)
       if (st) setStats(st)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
       setLoading(false)
       setReloading(false)
@@ -294,24 +296,24 @@ export function ProductsPage() {
                 return next
               })
             }}
-            aria-label="Tout sélectionner"
+            aria-label={t('productsUi.selectAll')}
             className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
             onClick={(e) => e.stopPropagation()}
           />
         ),
       },
-      { id: 'product', header: 'Produit', width: '30%' },
+      { id: 'product', header: t('productsUi.col.product'), width: '30%' },
       { id: 'category', header: t('products.catalog.col.category'), width: '14%' },
-      { id: 'inventory', header: 'Inventaire', width: '24%' },
+      { id: 'inventory', header: t('productsUi.col.inventory'), width: '24%' },
     ]
-    if (showChannels) cols.push({ id: 'channels', header: 'Canaux', width: '10%' })
+    if (showChannels) cols.push({ id: 'channels', header: t('productsUi.col.channels'), width: '10%' })
     cols.push(
-      { id: 'status', header: 'Statut', width: '96px' },
+      { id: 'status', header: t('productsUi.col.status'), width: '96px' },
       { id: 'actions', header: '', width: '48px' },
     )
     return cols
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showChannels, allVisibleSelected, someVisibleSelected, visibleIds])
+  }, [showChannels, allVisibleSelected, someVisibleSelected, visibleIds, t])
 
   function toggleSelected(id: string) {
     setSelected((current) => {
@@ -341,8 +343,8 @@ export function ProductsPage() {
     }
     setBulkBusy(false)
     setSelected(new Set())
-    if (fail === 0) toast.success(`${label} : ${ok} produit${ok > 1 ? 's' : ''}`)
-    else toast.warning(`${label} : ${ok} ok, ${fail} échec${fail > 1 ? 's' : ''}`)
+    if (fail === 0) toast.success(t('productsUi.bulkDone', { label, count: ok }))
+    else toast.warning(t('productsUi.bulkPartial', { label, ok, failed: fail }))
     void reload({ soft: true })
   }
 
@@ -389,7 +391,7 @@ export function ProductsPage() {
         })
         void reload({ soft: true })
       })
-      .catch((err: Error) => setError(err.message || 'Échec sync catalogue'))
+      .catch((err: Error) => setError(err.message || t('productsUi.syncFailed')))
       .finally(() => setBusy(false))
   }
 
@@ -420,7 +422,7 @@ export function ProductsPage() {
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            aria-label="Actualiser"
+            aria-label={t('productsUi.refresh')}
             disabled={loading || reloading}
             onClick={() => void reload({ soft: true })}
             className={btnGhostIcon}
@@ -428,19 +430,19 @@ export function ProductsPage() {
             <RefreshIcon spinning={loading || reloading} />
           </button>
           <h1 className={cn('shrink-0 text-[14px] font-semibold leading-none', dt.primary)}>
-            Catalogue
+            {t('productsUi.title')}
           </h1>
           <span className={cn('shrink-0 text-[12px] leading-none', dt.secondary, dt.nums)}>
-            {total} produit{total !== 1 ? 's' : ''}
+            {t('productsUi.count', { count: total })}
           </span>
           {invSettings ? (
             <Link
               to="/app/settings/inventaire/source"
               className="min-w-0 truncate text-[11px] font-medium leading-none text-neutral-500 underline-offset-2 hover:text-neutral-800 hover:underline dark:text-neutral-400 dark:hover:text-neutral-200"
             >
-              Source :{' '}
+              {t('productsUi.source')}{' '}
               {invSettings.stockSourceMode === 'CHANNEL'
-                ? `${invSettings.masterConnection?.name ?? 'boutique'}`
+                ? `${invSettings.masterConnection?.name ?? t('productsUi.sourceShopFallback')}`
                 : 'After Lead'}
             </Link>
           ) : null}
@@ -464,7 +466,7 @@ export function ProductsPage() {
                       const url = URL.createObjectURL(blob)
                       const a = document.createElement('a')
                       a.href = url
-                      a.download = 'catalogue.csv'
+                      a.download = t('productsUi.csvFileName')
                       a.click()
                       URL.revokeObjectURL(url)
                     })
@@ -481,19 +483,19 @@ export function ProductsPage() {
             </>
           ) : null}
           <Link to="/app/products/inventory" className={btnSecondary}>
-            Gérer le stock →
+            {t('productsUi.manageStock')}
           </Link>
           {canManage ? (
             <DropdownMenu>
               <DropdownMenuTrigger className={btnSecondary}>
-                Actions
+                {t('productsUi.actions')}
                 <ChevronDown className="size-3.5 opacity-60" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {connections.length ? (
                   <DropdownMenuItem onSelect={() => openSyncDialog()}>
                     <RefreshCw className="size-3.5" />
-                    Sync catalogue
+                    {t('productsUi.syncCatalog')}
                   </DropdownMenuItem>
                 ) : null}
                 {connections.length ? (
@@ -509,13 +511,13 @@ export function ProductsPage() {
                         .finally(() => setCompareBusy(false))
                     }}
                   >
-                    Comparer avec la boutique
+                    {t('productsUi.compareWithShop')}
                   </DropdownMenuItem>
                 ) : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => navigate('/app/products/catalog-sync')}>
                   <Link2 className="size-3.5" />
-                  Synchronisation catalogue
+                  {t('productsUi.catalogSync')}
                   {(stats?.unmapped ?? 0) > 0 ? (
                     <span className={cn('ms-auto rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', dt.nums)}>
                       {stats!.unmapped}
@@ -534,7 +536,7 @@ export function ProductsPage() {
           [
             {
               key: 'active' as const,
-              label: 'Produits',
+              label: t('productsUi.kpi.products'),
               value: stats?.activeProducts ?? '—',
               onClick: () => {
                 setStatusFilter('ACTIVE')
@@ -545,13 +547,13 @@ export function ProductsPage() {
             },
             {
               key: 'low' as const,
-              label: 'Stock bas',
+              label: t('productsUi.kpi.lowStock'),
               value: stats?.lowStock ?? '—',
               onClick: () => applyKpiFilter('low'),
             },
             {
               key: 'out' as const,
-              label: 'Rupture',
+              label: t('productsUi.kpi.outOfStock'),
               value: stats?.outOfStock ?? '—',
               onClick: () => applyKpiFilter('out'),
             },
@@ -594,7 +596,7 @@ export function ProductsPage() {
             <input
               value={qDraft}
               onChange={(e) => setQDraft(e.target.value)}
-              placeholder="Nom, SKU, code-barres…"
+              placeholder={t('productsUi.searchPh')}
               className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
             />
           </label>
@@ -602,9 +604,11 @@ export function ProductsPage() {
 
           {connections.length > 0 ? (
             <>
-              <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Canal</span>
+              <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+                {t('productsUi.filter.channel')}
+              </span>
               <FilterSelect
-                aria-label="Boutique"
+                aria-label={t('productsUi.filter.shop')}
                 className={cn(filterSelect, 'h-7 max-w-[160px] rounded-full py-0 text-[12px]')}
                 value={connectionId}
                 onValueChange={(next) => {
@@ -612,7 +616,7 @@ export function ProductsPage() {
                   setPage(1)
                 }}
               >
-                <FilterSelectItem value="">Toutes</FilterSelectItem>
+                <FilterSelectItem value="">{t('productsUi.filter.allShops')}</FilterSelectItem>
                 {connections.map((c) => (
                   <FilterSelectItem key={c.id} value={c.id}>
                     {c.name}
@@ -622,12 +626,14 @@ export function ProductsPage() {
             </>
           ) : null}
 
-          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Statut</span>
+          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+            {t('productsUi.filter.status')}
+          </span>
           <button type="button" className={chip(statusFilter === 'ACTIVE')} onClick={() => { setStatusFilter('ACTIVE'); setPage(1) }}>
-            Actif
+            {t('productsUi.status.active')}
           </button>
           <button type="button" className={chip(statusFilter === 'ARCHIVED')} onClick={() => { setStatusFilter('ARCHIVED'); setPage(1) }}>
-            Archivé
+            {t('productsUi.status.archived')}
           </button>
 
           {categories.length > 0 ? (
@@ -654,18 +660,20 @@ export function ProductsPage() {
             </>
           ) : null}
 
-          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Stock</span>
+          <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
+            {t('productsUi.filter.stock')}
+          </span>
           <button type="button" className={chip(stockFilter === 'all')} onClick={() => { setStockFilter('all'); setPage(1) }}>
-            Tous
+            {t('productsUi.filter.all')}
           </button>
           <button type="button" className={chip(stockFilter === 'in')} onClick={() => { setStockFilter('in'); setPage(1) }}>
-            En stock
+            {t('productsUi.filter.inStock')}
           </button>
           <button type="button" className={chip(stockFilter === 'low')} onClick={() => { setStockFilter('low'); setPage(1) }}>
-            Bas
+            {t('productsUi.filter.low')}
           </button>
           <button type="button" className={chip(stockFilter === 'out')} onClick={() => { setStockFilter('out'); setPage(1) }}>
-            Rupture
+            {t('productsUi.kpi.outOfStock')}
           </button>
 
           <button
@@ -676,7 +684,7 @@ export function ProductsPage() {
               setPage(1)
             }}
           >
-            Non liés
+            {t('productsUi.filter.unlinked')}
             {(stats?.unmapped ?? 0) > 0 ? (
               <span className={cn('rounded-full bg-black/10 px-1 text-[10px] dark:bg-white/20', dt.nums)}>{stats!.unmapped}</span>
             ) : null}
@@ -687,7 +695,7 @@ export function ProductsPage() {
           <div className="flex items-center justify-between gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-300">
             <span>{error}</span>
             <button type="button" className={btnSecondary} onClick={() => void reload()}>
-              Réessayer
+              {t('productsUi.retry')}
             </button>
           </div>
         ) : null}
@@ -712,17 +720,17 @@ export function ProductsPage() {
           <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-3 py-16', dt.secondary)}>
             <Package className="size-8 opacity-40" />
             <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('products.empty')}</p>
-            <p className="max-w-sm text-center text-[12px]">Synchronisez votre boutique pour importer le catalogue.</p>
+            <p className="max-w-sm text-center text-[12px]">{t('productsUi.emptyHint')}</p>
             {canManage && connections.length ? (
               <button type="button" className={btnPrimary} onClick={() => openSyncDialog()}>
                 <RefreshCw className="size-3.5" />
-                Synchronisez votre boutique
+                {t('productsUi.emptyAction')}
               </button>
             ) : null}
           </div>
         ) : filteredEmpty ? (
           <div className={cn('flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-16', dt.secondary)}>
-            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">Aucun produit pour ces filtres</p>
+            <p className="text-[14px] font-medium text-neutral-800 dark:text-neutral-200">{t('productsUi.emptyFiltered')}</p>
             <button
               type="button"
               className={btnSecondary}
@@ -736,22 +744,21 @@ export function ProductsPage() {
                 setPage(1)
               }}
             >
-              Réinitialiser les filtres
+              {t('productsUi.resetFilters')}
             </button>
           </div>
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-auto">
-            <DataTable bare columns={columns} label="Produits" density="comfortable">
+            <DataTable bare columns={columns} label={t('productsUi.kpi.products')} density="comfortable">
               {items.map((p) => {
                 const open = expanded.has(p.id)
                 const canExpand = p.variantsCount > 1
                 const tone = stockTone(p.available, p.lowStock)
                 const subtitle =
                   p.variantsCount > 1
-                    ? `${p.variantsCount} variantes`
-                    : p.variants?.[0]?.title &&
-                        !/^default(\s*title)?$/i.test(String(p.variants[0].title).trim())
+                    ? t('productsUi.variantsCount', { count: p.variantsCount })
+                    : p.variants?.[0]?.title && !isDefaultVariantTitle(String(p.variants[0].title))
                       ? p.variants[0].title
                       : null
 
@@ -768,7 +775,7 @@ export function ProductsPage() {
                           checked={selected.has(p.id)}
                           onClick={(e) => e.stopPropagation()}
                           onChange={() => toggleSelected(p.id)}
-                          aria-label={`Sélectionner ${p.title}`}
+                          aria-label={t('productsUi.select', { name: p.title })}
                           className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
                         />
                       </DataTableCell>
@@ -796,7 +803,7 @@ export function ProductsPage() {
                                 {canExpand ? (
                                   <button
                                     type="button"
-                                    aria-label={open ? 'Replier' : 'Déplier'}
+                                    aria-label={open ? t('productsUi.collapse') : t('productsUi.expand')}
                                     className={cn(btnGhostIcon, 'size-7')}
                                     onClick={(e) => toggleExpand(p.id, e)}
                                   >
@@ -828,18 +835,18 @@ export function ProductsPage() {
                         <span className="inline-flex items-center gap-1.5">
                           <StockDot tone={tone} />
                           <span className={cn('text-[13px]', dt.primary)}>
-                            {p.available == null ? '—' : p.available} en stock
+                            {t('productsUi.inStockCount', { count: p.available == null ? '—' : p.available })}
                             <span className={cn('text-neutral-500 dark:text-neutral-400', dt.nums)}>
-                              {' '}· {p.variantsCount} variante{p.variantsCount > 1 ? 's' : ''}
+                              {' '}· {t('productsUi.variantsCount', { count: p.variantsCount })}
                             </span>
                           </span>
                           {p.available == null ? (
                             <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                              Non suivi
+                              {t('productsUi.untracked')}
                             </span>
                           ) : p.outOfStock || p.available <= 0 ? (
                             <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
-                              Rupture
+                              {t('productsUi.kpi.outOfStock')}
                             </span>
                           ) : null}
                         </span>
@@ -862,30 +869,27 @@ export function ProductsPage() {
                               : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
                           )}
                         >
-                          {p.status === 'ACTIVE' ? 'Actif' : 'Archivé'}
+                          {p.status === 'ACTIVE' ? t('productsUi.status.active') : t('productsUi.status.archived')}
                         </span>
                       </DataTableCell>
                       <DataTableCell className="overflow-visible">
                         <DropdownMenu>
                           <DropdownMenuTrigger
-                            aria-label="Actions"
-                            className={cn(
-                              btnGhostIcon,
-                              'opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100',
-                            )}
+                            aria-label={t('productsUi.actions')}
+                            className={cn(btnGhostIcon, ['opacity-0', 'group-hover:opacity-100', 'data-[state=open]:opacity-100'])}
                             onClick={(e) => e.stopPropagation()}
                           >
                             <MoreHorizontal className="size-4" />
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenuItem onSelect={() => openProduct(p.id)}>Voir</DropdownMenuItem>
+                            <DropdownMenuItem onSelect={() => openProduct(p.id)}>{t('productsUi.view')}</DropdownMenuItem>
                             {canManage ? (
                               <>
                                 <DropdownMenuItem onSelect={() => navigate('/app/products/inventory')}>
-                                  Gérer le stock →
+                                  {t('productsUi.manageStock')}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onSelect={() => openProduct(p.id)}>
-                                  Historique
+                                  {t('productsUi.history')}
                                 </DropdownMenuItem>
                                 {p.status !== 'ARCHIVED' ? (
                                   <>
@@ -896,7 +900,7 @@ export function ProductsPage() {
                                         void archiveProduct(token, p.id).then(() => reload({ soft: true }))
                                       }}
                                     >
-                                      Archiver
+                                      {t('productsUi.archive')}
                                     </DropdownMenuItem>
                                   </>
                                 ) : null}
@@ -915,7 +919,7 @@ export function ProductsPage() {
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
                                 <div className="flex min-w-0 items-center gap-2 ps-[3.25rem]">
-                                  <span className={cn('truncate text-[13px]', dt.primary)}>{v.title || 'Variante'}</span>
+                                  <span className={cn('truncate text-[13px]', dt.primary)}>{v.title || t('productsUi.variantFallback')}</span>
                                   <span className={cn('shrink-0 font-mono text-[11px]', dt.nums, dt.secondary)}>
                                     {v.sku || '—'}
                                   </span>
@@ -927,7 +931,7 @@ export function ProductsPage() {
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
                                 {v.inventoryTracked === false ? (
-                                  <span className={cn('text-[12px]', dt.tertiary)}>Non suivi</span>
+                                  <span className={cn('text-[12px]', dt.tertiary)}>{t('productsUi.untracked')}</span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5">
                                     <StockDot tone={vt} />
@@ -935,17 +939,17 @@ export function ProductsPage() {
                                       {v.available}
                                     </span>
                                     <span className={cn('text-[12px] text-neutral-500', dt.nums)}>
-                                      · {v.onHand} en main
+                                      {t('productsUi.onHand', { count: v.onHand ?? '—' })}
                                       {invSettings?.stockSourceMode !== 'CHANNEL' && v.reserved
-                                        ? ` · ${v.reserved} rés.`
+                                        ? t('productsUi.reservedShort', { count: v.reserved })
                                         : ''}
                                     </span>
                                     {canManage && invSettings?.stockSourceMode !== 'CHANNEL' ? (
                                       <input
                                         type="number"
                                         min={0}
-                                        title="Seuil de réappro"
-                                        aria-label={`Seuil réappro ${v.title}`}
+                                        title={t('productsUi.reorderPoint')}
+                                        aria-label={t('productsUi.reorderPointFor', { name: v.title })}
                                         defaultValue={v.reorderPoint}
                                         className="h-7 w-14 rounded border border-neutral-200 bg-white px-1.5 text-[11px] tabular-nums outline-none dark:border-white/10 dark:bg-white/[0.04]"
                                         onClick={(e) => e.stopPropagation()}
@@ -957,7 +961,9 @@ export function ProductsPage() {
                                         }}
                                       />
                                     ) : (
-                                      <span className={cn('text-[11px]', dt.tertiary)}>seuil {v.reorderPoint}</span>
+                                      <span className={cn('text-[11px]', dt.tertiary)}>
+                                        {t('productsUi.reorderShort', { count: v.reorderPoint })}
+                                      </span>
                                     )}
                                   </span>
                                 )}
@@ -978,7 +984,7 @@ export function ProductsPage() {
             {selected.size > 0 ? (
               <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-neutral-200 bg-neutral-50/90 px-3 py-2 dark:border-white/[0.08] dark:bg-white/[0.03]">
                 <span className={cn('me-1 text-[13px] font-medium', dt.primary, dt.nums)}>
-                  {selected.size} sélectionné{selected.size > 1 ? 's' : ''}
+                  {t('productsUi.selectedCount', { count: selected.size })}
                 </span>
                 {canManage ? (
                   <>
@@ -987,20 +993,20 @@ export function ProductsPage() {
                       disabled={bulkBusy}
                       className={btnSecondary}
                       onClick={() =>
-                        void runBulk('Activation', (id) => patchProduct(token!, id, { status: 'ACTIVE' }))
+                        void runBulk(t('productsUi.bulk.activation'), (id) => patchProduct(token!, id, { status: 'ACTIVE' }))
                       }
                     >
-                      Activer
+                      {t('productsUi.bulk.activate')}
                     </button>
                     <button
                       type="button"
                       disabled={bulkBusy}
                       className={btnSecondary}
                       onClick={() =>
-                        void runBulk('Archivage', (id) => patchProduct(token!, id, { status: 'ARCHIVED' }))
+                        void runBulk(t('productsUi.bulk.archiving'), (id) => patchProduct(token!, id, { status: 'ARCHIVED' }))
                       }
                     >
-                      Archiver
+                      {t('productsUi.archive')}
                     </button>
                     <span className="mx-1 hidden h-5 w-px bg-neutral-300 sm:inline-block dark:bg-white/15" aria-hidden />
                     <span className={cn('text-[12px] font-medium', dt.secondary)}>
@@ -1047,18 +1053,22 @@ export function ProductsPage() {
                   className="ms-auto text-[12px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
                   onClick={() => setSelected(new Set())}
                 >
-                  Annuler
+                  {t('common.cancel')}
                 </button>
               </div>
             ) : null}
 
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
               <span className={cn('text-[12px]', dt.secondary, dt.nums)}>
-                {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} sur {total}
+                {t('productsUi.range', {
+                  from: (page - 1) * pageSize + 1,
+                  to: Math.min(page * pageSize, total),
+                  total,
+                })}
               </span>
               <div className="flex items-center gap-2">
                 <FilterSelect
-                  aria-label="Par page"
+                  aria-label={t('productsUi.perPage')}
                   className={filterSelect}
                   value={pageSize}
                   onValueChange={(next) => {
@@ -1068,12 +1078,12 @@ export function ProductsPage() {
                 >
                   {[25, 50, 100].map((n) => (
                     <FilterSelectItem key={n} value={n}>
-                      {n} / page
+                      {t('productsUi.perPageOption', { count: n })}
                     </FilterSelectItem>
                   ))}
                 </FilterSelect>
                 <button type="button" className={btnSecondary} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  Préc.
+                  {t('productsUi.prev')}
                 </button>
                 <span className={cn('text-[12px]', dt.nums, dt.secondary)}>
                   {page} / {pageCount}
@@ -1084,7 +1094,7 @@ export function ProductsPage() {
                   disabled={page >= pageCount}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Suiv.
+                  {t('productsUi.next')}
                 </button>
               </div>
             </div>
@@ -1100,9 +1110,9 @@ export function ProductsPage() {
                 <GitCompareArrows className="size-4" strokeWidth={2.25} />
               </span>
               <div className="min-w-0 space-y-1">
-                <DialogTitle className="text-[16px]">Comparer avec la boutique</DialogTitle>
+                <DialogTitle className="text-[16px]">{t('productsUi.compareWithShop')}</DialogTitle>
                 <DialogDescription className="text-[12px] leading-relaxed">
-                  Écarts de stock et variantes non suivies entre la boutique et After Lead.
+                  {t('productsUi.compare.desc')}
                 </DialogDescription>
               </div>
             </div>
@@ -1124,29 +1134,33 @@ export function ProductsPage() {
                   {(
                     [
                       {
-                        label: 'Comparées',
+                        key: 'compared',
+                        label: t('productsUi.compare.compared'),
                         value: compare.compared,
                         tone: 'neutral' as const,
                       },
                       {
-                        label: 'Écarts',
+                        key: 'mismatches',
+                        label: t('productsUi.compare.mismatches'),
                         value: compare.mismatches,
                         tone: compare.mismatches ? ('warn' as const) : ('ok' as const),
                       },
                       {
-                        label: 'Non suivis',
+                        key: 'untracked',
+                        label: t('productsUi.compare.untracked'),
                         value: compare.untracked,
                         tone: compare.untracked ? ('muted' as const) : ('ok' as const),
                       },
                       {
-                        label: 'Absents AL',
+                        key: 'missing',
+                        label: t('productsUi.compare.missing'),
                         value: compare.missingInAfterLead,
                         tone: compare.missingInAfterLead ? ('warn' as const) : ('ok' as const),
                       },
                     ] as const
                   ).map((kpi) => (
                     <div
-                      key={kpi.label}
+                      key={kpi.key}
                       className={cn(
                         'rounded-xl border px-3 py-2.5',
                         kpi.tone === 'warn' &&
@@ -1185,10 +1199,10 @@ export function ProductsPage() {
                         <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         <div className="min-w-0 text-[13px]">
                           <p className="font-semibold text-emerald-900 dark:text-emerald-100">
-                            Aucun écart à signaler
+                            {t('productsUi.compare.noGaps')}
                           </p>
                           <p className="mt-0.5 text-emerald-800/90 dark:text-emerald-200/90">
-                            Les stocks suivis correspondent entre la boutique et After Lead.
+                            {t('productsUi.compare.noGapsDesc')}
                           </p>
                         </div>
                       </div>
@@ -1198,9 +1212,9 @@ export function ProductsPage() {
                     <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-white/10">
                       <div className="flex items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/80 px-3.5 py-2 dark:border-white/[0.06] dark:bg-white/[0.03]">
                         <p className={cn('text-[12px] font-medium', dt.secondary)}>
-                          {issueRows.length} ligne{issueRows.length !== 1 ? 's' : ''} à revoir
+                          {t('productsUi.compare.rowsToReview', { count: issueRows.length })}
                           {compare.rows.filter((r) => r.mismatch || !r.inventoryTracked).length > 100
-                            ? ' (100 max)'
+                            ? t('productsUi.compare.max100')
                             : ''}
                         </p>
                       </div>
@@ -1208,9 +1222,9 @@ export function ProductsPage() {
                         <table className="w-full text-left text-[12.5px]">
                           <thead className="sticky top-0 z-[1] bg-[#fafafa] dark:bg-[#242424]">
                             <tr className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                              <th className="px-3.5 py-2.5 font-semibold">Produit</th>
-                              <th className="px-3 py-2.5 font-semibold">Variante</th>
-                              <th className="px-3 py-2.5 text-end font-semibold">Boutique</th>
+                              <th className="px-3.5 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
+                              <th className="px-3 py-2.5 font-semibold">{t('productsUi.compare.col.variant')}</th>
+                              <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.compare.col.shop')}</th>
                               <th className="px-3 py-2.5 text-end font-semibold">After Lead</th>
                               <th className="px-3.5 py-2.5 text-end font-semibold">Δ</th>
                             </tr>
@@ -1236,8 +1250,7 @@ export function ProductsPage() {
                                   </span>
                                 </td>
                                 <td className={cn('max-w-[140px] truncate px-3 py-2.5', dt.secondary)}>
-                                  {r.variantTitle &&
-                                  !/^default(\s*title)?$/i.test(String(r.variantTitle).trim())
+                                  {r.variantTitle && !isDefaultVariantTitle(String(r.variantTitle))
                                     ? r.variantTitle
                                     : '—'}
                                 </td>
@@ -1246,7 +1259,7 @@ export function ProductsPage() {
                                     (r.shopifyAvailable ?? '—')
                                   ) : (
                                     <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                                      Non suivi
+                                      {t('productsUi.untracked')}
                                     </span>
                                   )}
                                 </td>
@@ -1280,13 +1293,13 @@ export function ProductsPage() {
                 })()}
               </div>
             ) : (
-              <p className={cn('py-10 text-center text-[13px]', dt.secondary)}>Aucun résultat</p>
+              <p className={cn('py-10 text-center text-[13px]', dt.secondary)}>{t('productsUi.compare.noResult')}</p>
             )}
           </div>
 
           <DialogFooter className="shrink-0 border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06] sm:justify-end">
             <button type="button" className={btnSecondary} onClick={() => setCompareOpen(false)}>
-              Fermer
+              {t('productsUi.close')}
             </button>
           </DialogFooter>
         </DialogContent>
@@ -1304,10 +1317,9 @@ export function ProductsPage() {
       >
         <DialogContent className="max-w-md gap-0 p-0 sm:max-w-lg">
           <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-            <DialogTitle className="text-[16px]">Synchroniser le catalogue</DialogTitle>
+            <DialogTitle className="text-[16px]">{t('productsUi.sync.title')}</DialogTitle>
             <DialogDescription className="text-[12px] leading-relaxed">
-              Met à jour les produits et variantes depuis la boutique. Le stock After Lead n’est pas
-              écrasé, sauf si vous activez l’import ci-dessous.
+              {t('productsUi.sync.desc')}
             </DialogDescription>
           </DialogHeader>
 
@@ -1317,28 +1329,23 @@ export function ProductsPage() {
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <div className="min-w-0 text-[13px]">
                   <p className="font-semibold text-emerald-900 dark:text-emerald-100">
-                    Synchronisation terminée
+                    {t('productsUi.sync.done')}
                   </p>
                   <p className="mt-1 text-emerald-800/90 dark:text-emerald-200/90">
-                    <span className="tabular-nums font-medium">{syncResult.products}</span> produit
-                    {syncResult.products !== 1 ? 's' : ''} ·{' '}
-                    <span className="tabular-nums font-medium">{syncResult.variants}</span> variante
-                    {syncResult.variants !== 1 ? 's' : ''}
-                    {importStock ? (
-                      <>
-                        {' '}
-                        ·{' '}
-                        <span className="tabular-nums font-medium">{syncResult.stockImported}</span>{' '}
-                        niveau{syncResult.stockImported !== 1 ? 'x' : ''} de stock importé
-                      </>
-                    ) : null}
+                    <span className="tabular-nums">
+                      {t('productsUi.sync.resultProducts', { count: syncResult.products })} ·{' '}
+                      {t('productsUi.sync.resultVariants', { count: syncResult.variants })}
+                      {importStock
+                        ? ` · ${t('productsUi.sync.resultStock', { count: syncResult.stockImported })}`
+                        : null}
+                    </span>
                   </p>
                 </div>
               </div>
             ) : null}
 
             <div className="space-y-2">
-              <p className="text-[12px] font-medium text-neutral-500">Boutique</p>
+              <p className="text-[12px] font-medium text-neutral-500">{t('productsUi.sync.shop')}</p>
               {connections.length <= 1 && selectedSyncConn ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.03]">
                   <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white text-neutral-700 shadow-sm ring-1 ring-neutral-200/80 dark:bg-[#242424] dark:text-neutral-200 dark:ring-white/10">
@@ -1390,18 +1397,17 @@ export function ProductsPage() {
             >
               <div className="min-w-0 pr-2">
                 <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">
-                  Importer le stock de la boutique
+                  {t('productsUi.sync.importStock')}
                 </p>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-neutral-500">
-                  Remplit uniquement les quantités encore vides dans After Lead. Les stocks déjà
-                  saisis ne sont pas modifiés.
+                  {t('productsUi.sync.importStockDesc')}
                 </p>
               </div>
               <Switch
                 checked={importStock}
                 disabled={busy || Boolean(syncResult)}
                 onCheckedChange={setImportStock}
-                aria-label="Importer le stock de la boutique"
+                aria-label={t('productsUi.sync.importStock')}
               />
             </div>
           </div>
@@ -1409,16 +1415,16 @@ export function ProductsPage() {
           <DialogFooter className="border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06]">
             {syncResult ? (
               <Button type="button" onClick={() => setSyncOpen(false)}>
-                Terminé
+                {t('productsUi.sync.finished')}
               </Button>
             ) : (
               <>
                 <Button type="button" variant="secondary" disabled={busy} onClick={() => setSyncOpen(false)}>
-                  Annuler
+                  {t('common.cancel')}
                 </Button>
                 <Button type="button" loading={busy} disabled={!connections.length} onClick={runSync}>
                   <RefreshCw className="size-3.5" />
-                  {busy ? 'Synchronisation…' : 'Synchroniser'}
+                  {busy ? t('productsUi.sync.running') : t('productsUi.sync.run')}
                 </Button>
               </>
             )}

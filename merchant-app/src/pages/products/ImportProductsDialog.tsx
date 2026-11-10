@@ -17,8 +17,9 @@ import {
 } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { px } from '@/pages/products/products-shared'
+import { IMPORT_COLUMN_ALIASES as ALIASES } from '@/pages/products/import-column-aliases'
 
-type FieldKey = 'title' | 'variant' | 'sku' | 'barcode' | 'price' | 'cost' | 'category' | 'stock'
+import type { ImportFieldKey as FieldKey } from '@/pages/products/import-column-aliases'
 
 const FIELDS: FieldKey[] = ['title', 'variant', 'sku', 'barcode', 'price', 'cost', 'category', 'stock']
 
@@ -33,16 +34,6 @@ const FIELD_LABEL: Record<FieldKey, MessageKey> = {
   stock: 'products.import.field.stock',
 }
 
-const ALIASES: Record<FieldKey, string[]> = {
-  title: ['title', 'nom', 'name', 'produit', 'product', 'titre'],
-  variant: ['variant', 'variante', 'option', 'taille', 'couleur'],
-  sku: ['sku', 'reference', 'référence', 'ref', 'code'],
-  barcode: ['barcode', 'code-barres', 'codebarres', 'ean', 'gtin'],
-  price: ['price', 'prix', 'tarif', 'prix de vente'],
-  cost: ['cost', 'cout', 'coût', "prix d'achat", 'achat'],
-  category: ['category', 'categorie', 'catégorie', 'famille'],
-  stock: ['stock', 'quantite', 'quantité', 'qty', 'qté', 'inventaire'],
-}
 
 function guessMapping(headers: string[]): Record<FieldKey, number> {
   const normalized = headers.map((h) => h.trim().toLowerCase())
@@ -89,7 +80,7 @@ export function ImportProductsDialog({
       const [head, ...rest] = matrix
       const hdrs = (head ?? []).map((c) => String(c ?? ''))
       const rows = rest
-        .filter((r) => r.some((c) => String(c ?? '').trim() !== ''))
+        .filter((r) => r.some((c) => String(c ?? '').trim().length > 0))
         .map((r) => hdrs.map((_, i) => String(r[i] ?? '')))
       setFileName(file.name)
       setHeaders(hdrs)
