@@ -15,6 +15,7 @@ import {
   useFreshIds,
   useMotionEnabled,
   RefreshIcon,
+  toast,
 } from '@afterlead/ui'
 import {
   ChevronDown,
@@ -861,19 +862,48 @@ export function OrdersRichPage() {
   }
   const [createOpen, setCreateOpen] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [bulkNotice, setBulkNoticeState] = useState<string | null>(null)
-  const [printRetryIds, setPrintRetryIds] = useState<string[] | null>(null)
-  const [noticeAction, setNoticeAction] = useState<'retry-print' | 'prepare' | null>(null)
   function setBulkNotice(
     message: string | null,
     retryIds?: string[] | null,
     action?: 'retry-print' | 'prepare' | null,
   ) {
-    setBulkNoticeState(message)
-    setPrintRetryIds(retryIds?.length ? retryIds : null)
-    setNoticeAction(
-      action ?? (retryIds?.length ? 'retry-print' : null),
-    )
+    if (!message) return
+    const ids = retryIds?.length ? retryIds : null
+    if (!ids) {
+      toast.info(message)
+      return
+    }
+    toast.warning(message, {
+      durationMs: 12000,
+      action:
+        (action ?? 'retry-print') === 'prepare'
+          ? { label: 'Envoyer en préparation', onClick: () => void openPrepareDialog(ids) }
+          : { label: 'Réessayer', onClick: () => retryLabelPrint(ids) },
+    })
+  }
+  function retryLabelPrint(ids: string[]) {
+    if (!token || ids.length === 0) return
+    setShipBusy(true)
+    void printLabelsFromClick(token, ids)
+      .then((labelRes) => {
+        if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
+          setBulkNotice(labelRes.message || 'Bordereau prêt')
+        } else {
+          setBulkNotice(
+            `${labelRes.count ?? ids.length} bordereau${(labelRes.count ?? ids.length) > 1 ? 'x' : ''}`,
+          )
+        }
+        void loadOrders({ silent: true })
+      })
+      .catch((err) => {
+        const raw = err instanceof Error ? err.message : ''
+        if (raw.includes("n'a pas de bordereau")) {
+          setBulkNotice(NO_SHIPMENT_LABEL_MESSAGE, ids, 'prepare')
+        } else {
+          setBulkNotice('Impossible de générer le bordereau. Réessayez.', ids)
+        }
+      })
+      .finally(() => setShipBusy(false))
   }
   const [shipBusy, setShipBusy] = useState(false)
   const [selectAllMatching, setSelectAllMatching] = useState(false)
@@ -4596,66 +4626,6 @@ export function OrdersRichPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      {bulkNotice ? (
-        <div className="fixed top-16 start-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-[13px] font-medium text-amber-950 shadow-lg dark:border-amber-600 dark:bg-amber-950 dark:text-amber-50">
-          <span>{bulkNotice}</span>
-          {printRetryIds?.length && noticeAction === 'prepare' ? (
-            <button
-              type="button"
-              className="rounded-md bg-amber-950 px-2 py-1 text-[12px] font-semibold text-amber-50 dark:bg-amber-100 dark:text-amber-950"
-              disabled={shipBusy}
-              onClick={() => {
-                const ids = printRetryIds
-                setBulkNotice(null)
-                if (!ids?.length) return
-                void openPrepareDialog(ids)
-              }}
-            >
-              Envoyer en préparation
-            </button>
-          ) : printRetryIds?.length ? (
-            <button
-              type="button"
-              className="rounded-md bg-amber-950 px-2 py-1 text-[12px] font-semibold text-amber-50 dark:bg-amber-100 dark:text-amber-950"
-              onClick={() => {
-                const ids = printRetryIds
-                setBulkNotice(null)
-                if (!token || ids.length === 0) return
-                setShipBusy(true)
-                void printLabelsFromClick(token, ids)
-                  .then((labelRes) => {
-                    if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-                      setBulkNotice(labelRes.message || 'Bordereau prêt')
-                    } else {
-                      setBulkNotice(
-                        `${labelRes.count ?? ids.length} bordereau${(labelRes.count ?? ids.length) > 1 ? 'x' : ''}`,
-                      )
-                    }
-                    void loadOrders({ silent: true })
-                  })
-                  .catch((err) => {
-                    const raw = err instanceof Error ? err.message : ''
-                    if (raw.includes("n'a pas de bordereau")) {
-                      setBulkNotice(NO_SHIPMENT_LABEL_MESSAGE, ids, 'prepare')
-                    } else {
-                      setBulkNotice(
-                        'Impossible de générer le bordereau. Réessayez.',
-                        ids,
-                      )
-                    }
-                  })
-                  .finally(() => setShipBusy(false))
-              }}
-            >
-              Réessayer
-            </button>
-          ) : null}
-          <button type="button" className="opacity-60 hover:opacity-100" onClick={() => setBulkNotice(null)}>
-            <X className="size-3.5" />
-          </button>
-                </div>
-      ) : null}
 
       <Dialog
         open={returnDialog != null}

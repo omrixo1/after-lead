@@ -18,7 +18,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable, RefreshIcon } from '@afterlead/ui'
+import { SkeletonTable, RefreshIcon, toast } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -195,7 +195,6 @@ export function ProductsPage() {
   const [invSettings, setInvSettings] = useState<InventorySettings | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [bulkBusy, setBulkBusy] = useState(false)
-  const [bulkNotice, setBulkNotice] = useState<string | null>(null)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const showChannels = connections.length > 0
@@ -255,12 +254,6 @@ export function ProductsPage() {
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, categoryFilter, page, pageSize])
-
-  useEffect(() => {
-    if (!bulkNotice) return
-    const t = setTimeout(() => setBulkNotice(null), 3200)
-    return () => clearTimeout(t)
-  }, [bulkNotice])
 
   useEffect(() => {
     if (!token) return
@@ -348,11 +341,8 @@ export function ProductsPage() {
     }
     setBulkBusy(false)
     setSelected(new Set())
-    setBulkNotice(
-      fail === 0
-        ? `${label} : ${ok} produit${ok > 1 ? 's' : ''}`
-        : `${label} : ${ok} ok, ${fail} échec${fail > 1 ? 's' : ''}`,
-    )
+    if (fail === 0) toast.success(`${label} : ${ok} produit${ok > 1 ? 's' : ''}`)
+    else toast.warning(`${label} : ${ok} ok, ${fail} échec${fail > 1 ? 's' : ''}`)
     void reload({ soft: true })
   }
 
@@ -1039,7 +1029,7 @@ export function ProductsPage() {
                         setBulkBusy(true)
                         void assignCategory(token, ids, assignCatId || null)
                           .then(() => {
-                            setBulkNotice(t('products.catalog.assigned', { count: ids.length }))
+                            toast.success(t('products.catalog.assigned', { count: ids.length }))
                             setSelected(new Set())
                             void reload({ soft: true })
                           })
@@ -1059,12 +1049,6 @@ export function ProductsPage() {
                 >
                   Annuler
                 </button>
-              </div>
-            ) : null}
-
-            {bulkNotice ? (
-              <div className="shrink-0 border-t border-emerald-200 bg-emerald-50 px-3 py-1.5 text-[12px] font-medium text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/30 dark:text-emerald-200">
-                {bulkNotice}
               </div>
             ) : null}
 
@@ -1454,7 +1438,7 @@ export function ProductsPage() {
         onOpenChange={setCreateOpen}
         token={token}
         onCreated={() => {
-          setBulkNotice(t('products.create.created'))
+          toast.success(t('products.create.created'))
           void reload({ soft: true })
         }}
         onError={setError}

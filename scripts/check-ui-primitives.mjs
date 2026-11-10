@@ -39,6 +39,10 @@ const RATCHETS = {
     re: /\[\s*toast\w*\s*,\s*setToast\w*\s*\]\s*=\s*useState/g,
     hint: 'local toast state — use toast() from @afterlead/ui',
   },
+  floatingNotice: {
+    re: /\bfixed\b[^"'`\n]*\b(?:top|bottom)-\d+[^"'`\n]*\b(?:left|start)-1\/2\b/g,
+    hint: 'floating notice bar — use toast() from @afterlead/ui (supports an action)',
+  },
   handTabs: {
     re: /role=["']tablist["']/g,
     hint: 'hand-rolled tabs without a sliding indicator — use Tabs / AnimatedTabs',

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -61,6 +62,7 @@ export function PosSettingsPage() {
       })
       setReg(next)
       setSaved(true)
+      toast.success(t('pos.settings.saved'))
       window.setTimeout(() => setSaved(false), 2000)
     } finally {
       setSaving(false)
@@ -153,11 +155,14 @@ export function PosSettingsPage() {
       </div>
 
       <div className="flex justify-end gap-2">
-        {saved ? (
-          <span className="self-center text-[12px] text-emerald-600">{t('pos.settings.saved')}</span>
-        ) : null}
-        <Button type="button" variant="primary" disabled={saving} onClick={() => void save()}>
-          {saving ? t('common.saving') : t('common.save')}
+        <Button
+          type="button"
+          variant="primary"
+          loading={saving}
+          feedback={saved ? 'success' : null}
+          onClick={() => void save()}
+        >
+          {t('common.save')}
         </Button>
       </div>
     </div>

@@ -45,7 +45,7 @@ import {
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { TweenNumber, useMotionEnabled, Spinner } from '@afterlead/ui'
+import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { fetchShipperDivisions } from '@/lib/shipper-api'
@@ -246,8 +246,6 @@ const btnSoft =
 function money(n: number, currency = 'TND') {
   return formatMoney(n, currency)
 }
-
-type UndoToast = { attemptId: string; label: string; expiresAt: number }
 
 type SessionEndSummary = {
   agentName: string
@@ -942,8 +940,7 @@ export function ConfirmationQueuePage() {
   const [offersLoading, setOffersLoading] = useState(false)
   const [endSummary, setEndSummary] = useState<SessionEndSummary | null>(null)
   const [customCallback, setCustomCallback] = useState('')
-  const [undo, setUndo] = useState<UndoToast | null>(null)
-  const undoTimer = useRef<number | null>(null)
+  const undoToastId = useRef<string | null>(null)
   const tenantSettings: TenantConfirmationSettings | null = confSettingsQ.data ?? null
   const governorates = sourcesQ.data?.governorates ?? []
   const [soundOn, setSoundOn] = useState(() => {
@@ -1239,7 +1236,7 @@ export function ConfirmationQueuePage() {
 
   useEffect(() => {
     return () => {
-      if (undoTimer.current) window.clearTimeout(undoTimer.current)
+      if (undoToastId.current) toast.dismiss(undoToastId.current)
     }
   }, [])
 
@@ -1275,10 +1272,14 @@ export function ConfirmationQueuePage() {
   }
 
   function scheduleUndo(attemptId: string, label: string, expiresAtIso: string) {
-    if (undoTimer.current) window.clearTimeout(undoTimer.current)
-    const expiresAt = new Date(expiresAtIso).getTime()
-    setUndo({ attemptId, label, expiresAt })
-    undoTimer.current = window.setTimeout(() => setUndo(null), Math.max(0, expiresAt - Date.now()))
+    if (undoToastId.current) toast.dismiss(undoToastId.current)
+    undoToastId.current = null
+    const remainingMs = new Date(expiresAtIso).getTime() - Date.now()
+    if (remainingMs <= 0) return
+    undoToastId.current = toast.success(`${label} enregistré`, {
+      durationMs: remainingMs,
+      action: { label: 'Annuler', onClick: () => void onUndo(attemptId) },
+    })
   }
 
   async function onStart() {
@@ -1370,13 +1371,12 @@ export function ConfirmationQueuePage() {
     })
   }
 
-  async function onUndo() {
-    if (!token || !undo) return
+  async function onUndo(attemptId: string) {
+    if (!token) return
+    undoToastId.current = null
     await run(async () => {
-      const res = await undoConfirmationAttempt(token, undo.attemptId)
+      const res = await undoConfirmationAttempt(token, attemptId)
       setOrder(res.order)
-      setUndo(null)
-      if (undoTimer.current) window.clearTimeout(undoTimer.current)
       await refreshSession()
     })
   }
@@ -2831,21 +2831,6 @@ export function ConfirmationQueuePage() {
           </Sheet>
         </div>
       )}
-
-      {undo ? (
-        <div className="fixed bottom-24 left-1/2 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-center gap-3 rounded-xl border border-neutral-200 bg-neutral-900 px-4 py-3 text-[13px] text-white shadow-xl lg:bottom-6 lg:w-auto dark:border-white/10">
-          <span>
-            {undo.label} enregistré
-          </span>
-          <button
-            type="button"
-            onClick={() => void onUndo()}
-            className="rounded-md bg-white/15 px-3 py-1 font-semibold hover:bg-white/25"
-          >
-            Annuler
-          </button>
-        </div>
-      ) : null}
 
       <Dialog open={offersOpen} onOpenChange={setOffersOpen}>
         <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[440px]">
