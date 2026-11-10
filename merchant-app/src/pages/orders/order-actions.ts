@@ -1,6 +1,6 @@
 import type { MembershipRole } from '@/auth/types'
 import type { OrderStatusApi } from '@/lib/orders-api'
-import type { MessageKey } from '@/lib/i18n'
+import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 
 /** Statuts UI alignés OrdersRichPage. */
 export type OrderUiStatus =
@@ -168,6 +168,8 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'start_return',
 ])
 
+const tr = (key: MessageKey) => translate(getAppLocale(), key)
+
 function isManager(role: MembershipRole | null | undefined): boolean {
   return role === 'OWNER' || role === 'TENANT_ADMIN'
 }
@@ -193,7 +195,7 @@ function pushDelete(
   if (canDelete(order, role)) {
     actions.push({
       id: 'delete',
-      label: 'Supprimer la commande',
+      label: tr('orderActions.delete'),
       icon: 'trash',
       destructive: true,
       needsDialog: 'delete',
@@ -225,42 +227,42 @@ export function getOrderActions(
     case 'rescheduled':
       actions.push({
         id: 'confirm',
-        label: 'Confirmer',
+        label: tr('orderActions.confirm'),
         icon: 'check',
         primary: true,
         toStatus: 'CONFIRMED',
       })
       actions.push({
         id: 'postpone',
-        label: 'Reporter',
+        label: tr('orderActions.postpone'),
         icon: 'clock',
         needsDialog: 'postpone',
         toStatus: 'POSTPONED',
       })
       actions.push({
         id: 'open_call_queue',
-        label: 'Ouvrir dans la file d’appels',
+        label: tr('orderActions.openCallQueue'),
         icon: 'phone',
       })
       actions.push({
         id: 'mark_unreachable',
-        label: 'Marquer injoignable',
+        label: tr('orderActions.markUnreachable'),
         icon: 'phone',
         toStatus: 'UNREACHABLE',
       })
       actions.push({
         id: 'cancel',
-        label: 'Annuler la commande',
+        label: tr('orderActions.cancel'),
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',
         toStatus: 'CANCELLED',
       })
       if (phone) {
-        actions.push({ id: 'call', label: 'Appeler', icon: 'phone' })
+        actions.push({ id: 'call', label: tr('orderActions.call'), icon: 'phone' })
         actions.push({ id: 'whatsapp', label: 'WhatsApp', icon: 'message' })
       }
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
@@ -268,14 +270,14 @@ export function getOrderActions(
       if (order.fulfillmentProvider === 'shipper') {
         actions.push({
           id: 'send_shipper',
-          label: 'Envoyer à Shipper',
+          label: tr('orderActions.sendShipper'),
           icon: 'package',
           primary: true,
         })
       } else {
         actions.push({
           id: 'send_packing',
-          label: 'Envoyer en préparation',
+          label: tr('orderActions.sendPacking'),
           icon: 'package',
           primary: true,
         })
@@ -283,41 +285,41 @@ export function getOrderActions(
       if (manage) {
         actions.push({
           id: 'change_warehouse',
-          label: 'Changer d’entrepôt',
+          label: tr('orderActions.changeWarehouse'),
           icon: 'warehouse',
           needsDialog: 'warehouse',
         })
       }
       actions.push({
         id: 'cancel',
-        label: 'Annuler la commande',
+        label: tr('orderActions.cancel'),
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',
         toStatus: 'CANCELLED',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
     case 'confirmed':
       actions.push({
         id: 'mark_store_pickup',
-        label: 'Retrait sur place',
+        label: tr('orderActions.storePickup'),
         icon: 'package',
         toStatus: 'STORE_PICKUP',
       })
       if (order.fulfillmentProvider === 'shipper') {
         actions.push({
           id: 'send_shipper',
-          label: 'Envoyer à Shipper',
+          label: tr('orderActions.sendShipper'),
           icon: 'package',
           primary: true,
         })
       } else {
         actions.push({
           id: 'send_packing',
-          label: 'Envoyer en préparation',
+          label: tr('orderActions.sendPacking'),
           icon: 'package',
           primary: true,
         })
@@ -325,184 +327,184 @@ export function getOrderActions(
       if (manage) {
         actions.push({
           id: 'change_warehouse',
-          label: 'Changer d’entrepôt',
+          label: tr('orderActions.changeWarehouse'),
           icon: 'warehouse',
           needsDialog: 'warehouse',
         })
       }
       actions.push({
         id: 'cancel',
-        label: 'Annuler la commande',
+        label: tr('orderActions.cancel'),
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',
         toStatus: 'CANCELLED',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
     case 'fulfillment':
       actions.push({
         id: 'cancel_shipper',
-        label: 'Annuler chez Shipper',
+        label: tr('orderActions.cancelShipper'),
         icon: 'x',
         destructive: true,
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
     case 'packing':
       actions.push({
         id: 'reprint',
-        label: 'Réimprimer le bordereau',
+        label: tr('orderActions.reprintLabel'),
         icon: 'printer',
       })
       if (manage) {
         actions.push({
           id: 'cancel_shipment',
-          label: 'Annuler l’envoi',
+          label: tr('orderActions.cancelShipment'),
           icon: 'x',
           destructive: true,
           needsDialog: 'cancel_shipment',
         })
       }
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
     case 'ready':
       actions.push({
         id: 'mark_store_pickup',
-        label: 'Retrait sur place',
+        label: tr('orderActions.storePickup'),
         icon: 'package',
         toStatus: 'STORE_PICKUP',
       })
       actions.push({
         id: 'reprint',
-        label: 'Réimprimer',
+        label: tr('orderActions.reprint'),
         icon: 'printer',
       })
       actions.push({
         id: 'add_manifest',
-        label: 'Ajouter à un manifeste',
+        label: tr('orderActions.addManifest'),
         icon: 'truck',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
     case 'storePickup':
       actions.push({
         id: 'mark_delivered',
-        label: 'Marquer livrée',
+        label: tr('orderActions.markDelivered'),
         icon: 'check',
         primary: true,
         toStatus: 'DELIVERED',
       })
       actions.push({
         id: 'cancel',
-        label: 'Annuler la commande',
+        label: tr('orderActions.cancel'),
         icon: 'x',
         destructive: true,
         needsDialog: 'reason',
         toStatus: 'CANCELLED',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
 
     case 'delivered':
     case 'paid':
       actions.push({
         id: 'request_return',
-        label: 'Demander un retour',
+        label: tr('orderActions.requestReturn'),
         icon: 'rotate',
         toStatus: 'RETURN_REQUESTED',
       })
       actions.push({
         id: 'request_exchange',
-        label: 'Demander un échange',
+        label: tr('orderActions.requestExchange'),
         icon: 'rotate',
         toStatus: 'EXCHANGE_REQUESTED',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
-      actions.push({ id: 'identify', label: 'Identifier', icon: 'scan' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
+      actions.push({ id: 'identify', label: tr('orderActions.identify'), icon: 'scan' })
       break
 
     case 'returnRequested':
       actions.push({
         id: 'start_return',
-        label: 'Colis parti en retour',
+        label: tr('orderActions.startReturn'),
         icon: 'package',
         primary: true,
         toStatus: 'RETURN_IN_TRANSIT',
       })
       actions.push({
         id: 'withdraw_request',
-        label: 'Annuler la demande',
+        label: tr('orderActions.withdrawRequest'),
         icon: 'x',
         toStatus: 'DELIVERED',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
 
     case 'exchangeRequested':
       actions.push({
         id: 'accept_exchange',
-        label: 'Accepter l’échange',
+        label: tr('orderActions.acceptExchange'),
         icon: 'check',
         primary: true,
         toStatus: 'RETURN_REQUESTED',
       })
       actions.push({
         id: 'withdraw_request',
-        label: 'Annuler la demande',
+        label: tr('orderActions.withdrawRequest'),
         icon: 'x',
         toStatus: 'DELIVERED',
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
 
     case 'returnQc':
       actions.push({
         id: 'receive_return',
-        label: 'Contrôle : remis en stock / endommagé',
+        label: tr('orderActions.returnQc'),
         icon: 'package',
         primary: true,
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
 
     case 'shipped':
     case 'delivering':
     case 'returnReceived':
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
-      actions.push({ id: 'identify', label: 'Identifier', icon: 'scan' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
+      actions.push({ id: 'identify', label: tr('orderActions.identify'), icon: 'scan' })
       break
 
     case 'deliveryFailed':
       actions.push({
         id: 'open_delivery_retry',
-        label: 'Ouvrir dans la relance livraison',
+        label: tr('orderActions.openDeliveryRetry'),
         icon: 'map',
         primary: true,
       })
       if (phone) {
-        actions.push({ id: 'call', label: 'Appeler', icon: 'phone' })
+        actions.push({ id: 'call', label: tr('orderActions.call'), icon: 'phone' })
         actions.push({ id: 'whatsapp', label: 'WhatsApp', icon: 'message' })
       }
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
 
     case 'returnPending':
       actions.push({
         id: 'receive_return',
-        label: 'Réceptionner le retour',
+        label: tr('orderActions.receiveReturn'),
         icon: 'package',
         primary: true,
       })
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
 
     case 'cancelled':
@@ -510,18 +512,18 @@ export function getOrderActions(
       if (manage) {
         actions.push({
           id: 'reactivate',
-          label: 'Réactiver',
+          label: tr('orderActions.reactivate'),
           icon: 'rotate',
           primary: true,
           toStatus: 'PENDING',
         })
       }
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
 
     default:
-      actions.push({ id: 'view', label: 'Voir', icon: 'eye' })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       break
   }
 

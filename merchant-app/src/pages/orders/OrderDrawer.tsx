@@ -175,7 +175,7 @@ export function OrderDrawer({
       },
       role,
     )
-  }, [order, detail, role])
+  }, [order, detail, role, t])
 
   const footerActions = useMemo(
     () =>

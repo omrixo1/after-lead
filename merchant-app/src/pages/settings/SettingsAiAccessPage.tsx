@@ -10,7 +10,7 @@ import {
   type AiAccessSubject,
   type AiDataScopes,
 } from '@/lib/ask-ai-api'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SettingsPageSkeleton } from '@/pages/settings/settings-page-skeleton'
 import {
@@ -21,10 +21,10 @@ import {
 
 type RoleKey = 'OWNER' | 'TENANT_ADMIN' | 'AGENT'
 
-const ROLE_LABELS: Record<RoleKey, string> = {
-  OWNER: 'Propriétaire',
-  TENANT_ADMIN: 'Admin',
-  AGENT: 'Agent',
+const ROLE_LABELS: Record<RoleKey, MessageKey> = {
+  OWNER: 'settings.account.roleOwner',
+  TENANT_ADMIN: 'settings.account.roleAdmin',
+  AGENT: 'settings.account.roleAgent',
 }
 
 function ScopeEditors({
@@ -245,7 +245,7 @@ export function SettingsAiAccessPage() {
                   : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/5',
               )}
             >
-              {ROLE_LABELS[r]}
+              {t(ROLE_LABELS[r])}
             </button>
           ))}
         </div>

@@ -62,8 +62,8 @@ export function AssignToLotDialog({
   const defaultCapacity = settings?.lotsDefaultCapacity ?? 30
 
   const groups = useMemo(
-    () => groupOrdersForLot(orders, groupByGov),
-    [orders, groupByGov],
+    () => groupOrdersForLot(orders, groupByGov, t('lots.noCarrier')),
+    [orders, groupByGov, t],
   )
   const conflict = groups.length > 1
 

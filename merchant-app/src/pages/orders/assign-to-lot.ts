@@ -49,6 +49,7 @@ export function lotGroupKey(
 export function groupOrdersForLot(
   orders: LotAssignableOrder[],
   groupByGov: boolean,
+  noCarrierLabel = '—',
 ): LotConflictGroup[] {
   const map = new Map<string, LotConflictGroup>()
   for (const o of orders) {
@@ -62,7 +63,7 @@ export function groupOrdersForLot(
     map.set(key, {
       key,
       carrierAccountId: o.carrierAccountId ?? null,
-      carrierLabel: o.carrier?.trim() || 'Sans transporteur',
+      carrierLabel: o.carrier?.trim() || noCarrierLabel,
       warehouseId: o.warehouseId ?? null,
       warehouseLabel: o.warehouseName?.trim() || '—',
       governorate: groupByGov ? o.governorate ?? null : null,

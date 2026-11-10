@@ -355,6 +355,7 @@ function SettingRow({
 export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
   if (meta.key === 'shipper') return <ShipperConnectPanel />
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const [accounts, setAccounts] = useState<CarrierAccount[]>([])
@@ -444,8 +445,8 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">{acc.name}</p>
                 <p className="text-[12px] text-neutral-500">
-                  {acc.isDefault ? 'Par défaut · ' : ''}
-                  {acc.active ? 'Actif' : 'Inactif'}
+                  {acc.isDefault ? `${t('orderActions.accountDefault')} · ` : ''}
+                  {acc.active ? t('orderActions.accountActive') : t('orderActions.accountInactive')}
                   {acc.warehouseName ? ` · ${acc.warehouseName}` : ''}
                 </p>
               </div>
