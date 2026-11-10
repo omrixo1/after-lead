@@ -1,4 +1,7 @@
+import { useId } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
+import { motion } from 'motion/react'
+import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
 
 import { cn } from '@/lib/utils'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
@@ -10,6 +13,8 @@ const TABS = [
 
 /** Groupe « Canaux » : Boutiques (marques) · Canaux de vente. */
 export function ChannelsGroupLayout() {
+  const indicatorId = useId()
+  const motionEnabled = useMotionEnabled()
   return (
     <div className={sx.page}>
       <SettingsPageHeader
@@ -29,14 +34,26 @@ export function ChannelsGroupLayout() {
             role="tab"
             className={({ isActive }) =>
               cn(
-                '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[13.5px] font-medium transition-colors',
+                'relative shrink-0 whitespace-nowrap px-3 py-2 text-[13.5px] font-medium transition-colors',
                 isActive
-                  ? 'border-primary text-neutral-900 dark:text-neutral-50'
-                  : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
+                  ? 'text-neutral-900 dark:text-neutral-50'
+                  : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
               )
             }
           >
-            {tab.label}
+            {({ isActive }) => (
+              <>
+                {isActive ? (
+                  <motion.span
+                    layoutId={indicatorId}
+                    aria-hidden
+                    className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-primary"
+                    transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+                  />
+                ) : null}
+                {tab.label}
+              </>
+            )}
           </NavLink>
         ))}
       </div>

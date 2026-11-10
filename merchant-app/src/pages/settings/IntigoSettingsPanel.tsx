@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -31,6 +31,7 @@ import {
   SettingsToggleRow,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
+import { SkeletonForm } from '@afterlead/ui'
 
 const inputClass =
   'h-9 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100'
@@ -189,8 +190,8 @@ export function IntigoSettingsPanel() {
 
   if (!loaded) {
     return (
-      <div className="flex h-[220px] items-center justify-center rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
-        <Loader2 className="size-5 animate-spin text-neutral-400" />
+      <div className="h-[220px] overflow-hidden rounded-2xl border border-neutral-200 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">
+        <SkeletonForm fields={3} />
       </div>
     )
   }

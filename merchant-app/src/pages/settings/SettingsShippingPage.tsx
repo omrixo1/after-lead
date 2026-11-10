@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertTriangle } from 'lucide-react'
 
-import { AsyncBoundary } from '@afterlead/ui'
+import { AsyncBoundary, AnimatedTabs } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Time24Input } from '@/components/ui/time-24-input'
@@ -195,39 +195,19 @@ export function SettingsShippingPage() {
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
-      <div
-        role="tablist"
-        aria-label={t('settings.nav.shipping')}
-        className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-700"
-      >
-        {(
-          [
-            { id: 'options', label: t('settings.shipping.tab.options') },
-            { id: 'transporteurs', label: t('settings.shipping.tab.carriers') },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            onClick={() =>
-              setSearchParams(
-                item.id === 'transporteurs' ? { tab: 'transporteurs' } : {},
-                { replace: true },
-              )
-            }
-            className={cn(
-              '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-[13.5px] font-medium transition-colors',
-              tab === item.id
-                ? 'border-primary text-neutral-900 dark:text-neutral-50'
-                : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <AnimatedTabs
+        variant="underline"
+        ariaLabel={t('settings.nav.shipping')}
+        className="mb-6 flex w-full gap-1 overflow-x-auto border-neutral-200 dark:border-neutral-700"
+        itemClassName="shrink-0 px-3 py-2 text-[13.5px]"
+        indicatorClassName="bg-primary"
+        items={[
+          { id: 'options', label: t('settings.shipping.tab.options') },
+          { id: 'transporteurs', label: t('settings.shipping.tab.carriers') },
+        ]}
+        value={tab}
+        onChange={(id) => setSearchParams(id === 'transporteurs' ? { tab: 'transporteurs' } : {}, { replace: true })}
+      />
 
       {tab === 'transporteurs' ? (
         <ShippingCarriersTab />

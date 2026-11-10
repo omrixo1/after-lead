@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bell, ChevronRight, Loader2, RefreshCw, Trash2, Truck } from 'lucide-react'
+import { Bell, ChevronRight, RefreshCw, Trash2, Truck } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -48,6 +48,7 @@ import {
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
+import { SkeletonForm } from '@afterlead/ui'
 
 const NOTIFY_KEY = 'apps.notify'
 
@@ -373,7 +374,7 @@ export function SettingsIntegrationDetailPage() {
                   onDisconnect={onShopifyDisconnect}
                 />
               ) : (
-                <Loader2 className="size-4 animate-spin text-neutral-400" />
+                <SkeletonForm fields={3} />
               )}
             </section>
           ) : isWoo && token ? (

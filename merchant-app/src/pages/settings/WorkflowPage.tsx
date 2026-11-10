@@ -44,6 +44,8 @@ import {
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import { SettingsPageSkeleton, sx } from '@/pages/settings/settings-ui'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useRetainedValue } from '@afterlead/ui'
 
 function statusLabelKey(status: OrderStatusApi): MessageKey {
   return `workflow.status.${status}` as MessageKey
@@ -95,10 +97,12 @@ export function WorkflowPage() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [moveOrders, setMoveOrders] = useState<{ targetId: string } | null>(null)
+  const moveOrdersShown = useRetainedValue(moveOrders)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   const [dirty, setDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [reassign, setReassign] = useState<{ ids: string[]; count: number } | null>(null)
+  const reassignShown = useRetainedValue(reassign)
   const [reassignTo, setReassignTo] = useState('')
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
 
@@ -552,143 +556,155 @@ export function WorkflowPage() {
         </SheetContent>
       </Sheet>
 
-      {moveOrders && draft?.id ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <div className="flex items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                <AlertTriangle className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold">{t('settings.workflow.moveFirst.title')}</p>
-                <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  {t('settings.workflow.moveFirst.body', {
-                    name: stages.find((stage) => stage.id === draft.id)?.name ?? '',
-                    count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
-                    status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
-                  })}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 space-y-2">
-              {stages
-                .filter((stage) => {
-                  const source = stages.find((row) => row.id === draft.id)
-                  return source && stage.id !== source.id && stage.globalStatus === source.globalStatus && stage.enabled
-                })
-                .map((stage) => {
-                  const selected = moveOrders.targetId === stage.id
-                  return (
-                    <Button
-                      key={stage.id}
-                      variant="ghost"
-                      aria-pressed={selected}
-                      className={cn(
-                        'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
-                        selected
-                          ? 'border-primary/40 bg-primary/5'
-                          : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
-                      )}
-                      onClick={() => setMoveOrders({ targetId: stage.id })}
-                    >
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
-                      {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                    </Button>
-                  )
-                })}
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => setMoveOrders(null)}>
-                {t('settings.workflow.back')}
-              </Button>
-              <Button variant="primary" type="button"
-                disabled={!moveOrders.targetId || saving}
-                onClick={() => void persistDraft(moveOrders.targetId)}
-              >
-                {t('settings.workflow.moveAndSave')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {reassign ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <div className="flex items-start gap-3">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                <AlertTriangle className="size-4" />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[15px] font-semibold">{t('settings.workflow.deleteStage.title')}</p>
-                <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  {t('settings.workflow.deleteStage.body', {
-                    name: stages.find((stage) => stage.id === reassign.ids[0])?.name ?? '',
-                    count: reassign.count,
-                    status: t(statusLabelKey(stages.find((stage) => stage.id === reassign.ids[0])?.globalStatus ?? 'PENDING')),
-                  })}
-                  {reassign.ids.length > 1 ? t('settings.workflow.deleteStage.more', { count: reassign.ids.length - 1 }) : ''}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 space-y-2">
-              {stages
-                .filter((stage) => {
-                  const source = stages.find((row) => row.id === reassign.ids[0])
-                  return source && stage.id !== source.id && stage.globalStatus === source.globalStatus && stage.enabled
-                })
-                .map((stage) => {
-                  const selected = reassignTo === stage.id
-                  return (
-                    <Button
-                      key={stage.id}
-                      variant="ghost"
-                      aria-pressed={selected}
-                      className={cn(
-                        'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
-                        selected
-                          ? 'border-primary/40 bg-primary/5'
-                          : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
-                      )}
-                      onClick={() => setReassignTo(stage.id)}
-                    >
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
-                      {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
-                    </Button>
-                  )
-                })}
-              <Button
-                variant="ghost"
-                aria-pressed={reassignTo === '__system__'}
-                className={cn(
-                  'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
-                  reassignTo === '__system__'
-                    ? 'border-primary/40 bg-primary/5'
-                    : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
-                )}
-                onClick={() => setReassignTo('__system__')}
-              >
-                <span className="size-2.5 shrink-0 rounded-full bg-neutral-400" />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium">{t('settings.workflow.systemFallback')}</span>
-                  <span className="block text-[12px] text-neutral-500">{t('settings.workflow.systemFallbackHint')}</span>
+      <Dialog open={Boolean(moveOrders && draft?.id)} onOpenChange={(open) => !open && setMoveOrders(null)}>
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+          {moveOrdersShown && draft?.id ? (
+            <div className="min-h-0 overflow-y-auto p-5">
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                  <AlertTriangle className="size-4" />
                 </span>
-                {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
-              </Button>
+                <div className="min-w-0">
+                  <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.moveFirst.title')}</DialogTitle>
+                  <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                    {t('settings.workflow.moveFirst.body', {
+                      name: stages.find((stage) => stage.id === draft.id)?.name ?? '',
+                      count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
+                      status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
+                    })}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2">
+                {stages
+                  .filter((stage) => {
+                    const source = stages.find((row) => row.id === draft.id)
+                    return source && stage.id !== source.id && stage.globalStatus === source.globalStatus && stage.enabled
+                  })
+                  .map((stage) => {
+                    const selected = moveOrdersShown.targetId === stage.id
+                    return (
+                      <Button
+                        key={stage.id}
+                        variant="ghost"
+                        aria-pressed={selected}
+                        className={cn(
+                          'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
+                          selected
+                            ? 'border-primary/40 bg-primary/5'
+                            : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
+                        )}
+                        onClick={() => setMoveOrders({ targetId: stage.id })}
+                      >
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
+                        {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                      </Button>
+                    )
+                  })}
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="secondary" type="button" onClick={() => setMoveOrders(null)}>
+                  {t('settings.workflow.back')}
+                </Button>
+                <Button variant="primary" type="button"
+                  disabled={!moveOrdersShown.targetId || saving}
+                  onClick={() => void persistDraft(moveOrdersShown.targetId)}
+                >
+                  {t('settings.workflow.moveAndSave')}
+                </Button>
+              </div>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
-                {t('common.cancel')}
-              </Button>
-              <Button variant="primary" type="button" disabled={!reassignTo} onClick={() => void confirmReassign()}>
-                {t('settings.workflow.moveAndDelete')}
-              </Button>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(reassign)}
+        onOpenChange={(open) => {
+          if (open) return
+          setReassign(null)
+          setReassignTo('')
+          void reload()
+        }}
+      >
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+          {reassignShown ? (
+            <div className="min-h-0 overflow-y-auto p-5">
+              <div className="flex items-start gap-3">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                  <AlertTriangle className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.deleteStage.title')}</DialogTitle>
+                  <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                    {t('settings.workflow.deleteStage.body', {
+                      name: stages.find((stage) => stage.id === reassignShown.ids[0])?.name ?? '',
+                      count: reassignShown.count,
+                      status: t(statusLabelKey(stages.find((stage) => stage.id === reassignShown.ids[0])?.globalStatus ?? 'PENDING')),
+                    })}
+                    {reassignShown.ids.length > 1 ? t('settings.workflow.deleteStage.more', { count: reassignShown.ids.length - 1 }) : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-4 space-y-2">
+                {stages
+                  .filter((stage) => {
+                    const source = stages.find((row) => row.id === reassignShown.ids[0])
+                    return source && stage.id !== source.id && stage.globalStatus === source.globalStatus && stage.enabled
+                  })
+                  .map((stage) => {
+                    const selected = reassignTo === stage.id
+                    return (
+                      <Button
+                        key={stage.id}
+                        variant="ghost"
+                        aria-pressed={selected}
+                        className={cn(
+                          'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
+                          selected
+                            ? 'border-primary/40 bg-primary/5'
+                            : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
+                        )}
+                        onClick={() => setReassignTo(stage.id)}
+                      >
+                        <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
+                        {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                      </Button>
+                    )
+                  })}
+                <Button
+                  variant="ghost"
+                  aria-pressed={reassignTo === '__system__'}
+                  className={cn(
+                    'flex h-auto w-full items-center justify-start gap-2 whitespace-normal rounded-xl border px-3 py-2.5 text-start font-normal transition-colors active:scale-100',
+                    reassignTo === '__system__'
+                      ? 'border-primary/40 bg-primary/5'
+                      : 'border-neutral-200 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-800',
+                  )}
+                  onClick={() => setReassignTo('__system__')}
+                >
+                  <span className="size-2.5 shrink-0 rounded-full bg-neutral-400" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] font-medium">{t('settings.workflow.systemFallback')}</span>
+                    <span className="block text-[12px] text-neutral-500">{t('settings.workflow.systemFallbackHint')}</span>
+                  </span>
+                  {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
+                </Button>
+              </div>
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="secondary" type="button" onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
+                  {t('common.cancel')}
+                </Button>
+                <Button variant="primary" type="button" disabled={!reassignTo} onClick={() => void confirmReassign()}>
+                  {t('settings.workflow.moveAndDelete')}
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

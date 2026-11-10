@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -40,6 +40,7 @@ import {
   SettingsToast,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
+import { SkeletonTable } from '@afterlead/ui'
 
 const USED_BY_LABEL: Record<string, MessageKey> = {
   sales_channel: 'settings.integrations.usedBy.sales_channel',
@@ -305,8 +306,8 @@ export function SettingsIntegrationsConnectionsPage() {
             ) : null}
             {loading ? (
               <tr>
-                <td colSpan={7} className="px-4 py-10 text-center text-neutral-400">
-                  <Loader2 className="inline size-4 animate-spin" />
+                <td colSpan={7} className="px-4 py-3">
+                  <SkeletonTable rows={3} columns={6} />
                 </td>
               </tr>
             ) : null}

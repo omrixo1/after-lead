@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Plus, Store } from 'lucide-react'
+import { Plus, Store } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -33,6 +33,7 @@ import {
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
 import { appDateLocale } from '@/lib/date-format'
+import { Button } from '@/components/ui/button'
 
 type Draft = {
   id?: string
@@ -312,15 +313,13 @@ export function SettingsBoutiquesPage() {
                 >
                   Annuler
                 </button>
-                <button
+                <Button
                   type="button"
-                  disabled={saving}
+                  loading={saving}
                   onClick={() => void save()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white disabled:opacity-60"
                 >
-                  {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                   Enregistrer
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}

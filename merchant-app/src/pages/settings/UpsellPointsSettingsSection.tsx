@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronDown, HelpCircle, Loader2, Plus, X } from 'lucide-react'
+import { ChevronDown, HelpCircle, Plus, X } from 'lucide-react'
 
-import { Button } from '@afterlead/ui'
+import { Button, SkeletonForm } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -489,9 +489,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
         />
 
         {!rules ? (
-          <p className="flex items-center gap-2 text-sm text-neutral-500">
-            <Loader2 className="size-4 animate-spin" /> {t('common.loading')}
-          </p>
+          <SkeletonForm fields={4} />
         ) : (
           <>
             {/* 1. Top enable card */}

@@ -23,6 +23,8 @@ export function AnimatedTabs({
   variant = 'pill',
   ariaLabel,
   className,
+  itemClassName,
+  indicatorClassName,
 }: {
   items: AnimatedTabItem[]
   value: string
@@ -30,6 +32,10 @@ export function AnimatedTabs({
   variant?: 'pill' | 'underline'
   ariaLabel?: string
   className?: string
+  /** Taille/espacement des onglets (ex. onglets de page plus grands). */
+  itemClassName?: string
+  /** Couleur de l’indicateur glissant (ex. `bg-primary`). */
+  indicatorClassName?: string
 }) {
   const enabled = useMotionEnabled()
   const layoutId = useId()
@@ -69,6 +75,7 @@ export function AnimatedTabs({
                       ? 'text-neutral-900 dark:text-neutral-50'
                       : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
                   ),
+              itemClassName,
             )}
           >
             {active ? (
@@ -80,6 +87,7 @@ export function AnimatedTabs({
                   variant === 'pill'
                     ? 'inset-0 rounded-full bg-neutral-900 dark:bg-neutral-100'
                     : 'inset-x-2 -bottom-px h-0.5 rounded-full bg-neutral-900 dark:bg-neutral-100',
+                  indicatorClassName,
                 )}
                 transition={enabled ? MOTION_SPRING.snappy : { duration: 0 }}
               />

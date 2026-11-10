@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Copy, Loader2, ShieldCheck, ShieldOff } from 'lucide-react'
+import { Copy, ShieldCheck, ShieldOff } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
@@ -422,9 +422,9 @@ export function SettingsSecurityPage() {
                     {!s.current ? (
                       <Button variant="secondary" type="button"
                         disabled={busy !== null}
+                        loading={busy === `revoke-${s.id}`}
                         onClick={() => void doRevoke(s.id)}
                       >
-                        {busy === `revoke-${s.id}` ? <Loader2 className="size-4 animate-spin" /> : null}
                         {t('settings.security.revoke')}
                       </Button>
                     ) : null}

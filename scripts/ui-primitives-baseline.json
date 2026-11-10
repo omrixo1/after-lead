@@ -106,49 +106,6 @@
   "merchant-app/src/pages/products/ProductsPage.tsx": {
     "spinner": 1
   },
-  "merchant-app/src/pages/settings/ChannelsGroupLayout.tsx": {
-    "handTabs": 1
-  },
-  "merchant-app/src/pages/settings/IntigoSettingsPanel.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/SettingsAppearancePage.tsx": {
-    "handTabs": 1
-  },
-  "merchant-app/src/pages/settings/SettingsBoutiquesPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/SettingsIntegrationDetailPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/SettingsIntegrationsConnectionsPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/SettingsProfilePage.tsx": {
-    "spinner": 5
-  },
-  "merchant-app/src/pages/settings/SettingsSalesChannelsPage.tsx": {
-    "spinner": 3,
-    "handTabs": 1
-  },
-  "merchant-app/src/pages/settings/SettingsSecurityPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/SettingsShippingPage.tsx": {
-    "handTabs": 1
-  },
-  "merchant-app/src/pages/settings/SettingsUsersPage.tsx": {
-    "overlay": 3
-  },
-  "merchant-app/src/pages/settings/ShippingTariffPanel.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/UpsellPointsSettingsSection.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/settings/WorkflowPage.tsx": {
-    "overlay": 2
-  },
   "merchant-app/src/pages/wms/WmsLabelsPage.tsx": {
     "spinner": 1
   },

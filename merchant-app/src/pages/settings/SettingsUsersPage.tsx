@@ -49,6 +49,8 @@ import {
 import { canManageTeam } from '@/auth/access'
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { useRetainedValue } from '@afterlead/ui'
 
 const PAGE_SIZE = 10
 
@@ -138,9 +140,12 @@ export function SettingsUsersPage() {
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [backupsFor, setBackupsFor] = useState<string | null>(null)
   const [inviteLink, setInviteLink] = useState<string | null>(null)
+  const inviteLinkShown = useRetainedValue(inviteLink)
   const [confirmDelete, setConfirmDelete] = useState<SettingsUserRow | null>(null)
+  const confirmDeleteShown = useRetainedValue(confirmDelete)
   const [copied, setCopied] = useState(false)
   const [tempPassword, setTempPassword] = useState<string | null>(null)
+  const tempPasswordShown = useRetainedValue(tempPassword)
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const isOwner =
@@ -587,92 +592,98 @@ export function SettingsUsersPage() {
         }}
       />
 
-      {inviteLink ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">{t('settings.users.inviteLinkTitle')}</p>
-            <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-              {t('settings.users.inviteLinkBody')}
-            </p>
-            <div className="mt-4 flex gap-2">
-              <input
-                readOnly
-                value={inviteLink}
-                className={cn(sx.control, 'min-w-0 flex-1')}
-                onFocus={(event) => event.target.select()}
-              />
-              <Button variant="primary" type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(inviteLink)
-                    setCopied(true)
-                  } catch {
-                    setCopied(false)
-                  }
-                }}
-              >
-                {copied ? t('settings.users.copied') : t('settings.users.copyLink')}
-              </Button>
+      <Dialog open={Boolean(inviteLink)} onOpenChange={(open) => !open && setInviteLink(null)}>
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+          {inviteLinkShown ? (
+            <div className="min-h-0 overflow-y-auto p-5">
+              <DialogTitle className="text-[15px] font-semibold">{t('settings.users.inviteLinkTitle')}</DialogTitle>
+              <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                {t('settings.users.inviteLinkBody')}
+              </p>
+              <div className="mt-4 flex gap-2">
+                <input
+                  readOnly
+                  value={inviteLinkShown}
+                  className={cn(sx.control, 'min-w-0 flex-1')}
+                  onFocus={(event) => event.target.select()}
+                />
+                <Button variant="primary" type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(inviteLinkShown)
+                      setCopied(true)
+                    } catch {
+                      setCopied(false)
+                    }
+                  }}
+                >
+                  {copied ? t('settings.users.copied') : t('settings.users.copyLink')}
+                </Button>
+              </div>
+              <div className="mt-5 flex justify-end">
+                <Button variant="secondary" type="button" onClick={() => setInviteLink(null)}>
+                  {t('common.close')}
+                </Button>
+              </div>
             </div>
-            <div className="mt-5 flex justify-end">
-              <Button variant="secondary" type="button" onClick={() => setInviteLink(null)}>
-                {t('common.close')}
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {confirmDelete ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">{t('settings.users.deleteTitle')}</p>
-            <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-              {t('settings.users.deleteBody', { name: confirmDelete.user.fullName || confirmDelete.user.email })}
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <Button variant="secondary" type="button" onClick={() => setConfirmDelete(null)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={async () => {
-                  if (!token) return
-                  try {
-                    await deleteTeamMember(token, confirmDelete.id)
-                    setConfirmDelete(null)
-                    await reload()
-                  } catch (err) {
-                    setError(err instanceof Error ? err.message : t('common.error'))
-                    setConfirmDelete(null)
-                  }
-                }}
-              >
-                {t('common.delete')}
-              </Button>
+      <Dialog open={Boolean(confirmDelete)} onOpenChange={(open) => !open && setConfirmDelete(null)}>
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+          {confirmDeleteShown ? (
+            <div className="min-h-0 overflow-y-auto p-5">
+              <DialogTitle className="text-[15px] font-semibold">{t('settings.users.deleteTitle')}</DialogTitle>
+              <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                {t('settings.users.deleteBody', { name: confirmDeleteShown.user.fullName || confirmDeleteShown.user.email })}
+              </p>
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="secondary" type="button" onClick={() => setConfirmDelete(null)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button
+                  variant="destructive"
+                  onClick={async () => {
+                    if (!token) return
+                    try {
+                      await deleteTeamMember(token, confirmDeleteShown.id)
+                      setConfirmDelete(null)
+                      await reload()
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : t('common.error'))
+                      setConfirmDelete(null)
+                    }
+                  }}
+                >
+                  {t('common.delete')}
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {tempPassword ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">{t('settings.users.tempPasswordTitle')}</p>
-            <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-              {t('settings.users.tempPasswordBody')}
-            </p>
-            <p className="mt-3 select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
-              {tempPassword}
-            </p>
-            <div className="mt-5 flex justify-end">
-              <Button variant="primary" type="button" onClick={() => setTempPassword(null)}>
-                {t('settings.users.done')}
-              </Button>
+      <Dialog open={Boolean(tempPassword)} onOpenChange={(open) => !open && setTempPassword(null)}>
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-white dark:bg-neutral-900">
+          {tempPasswordShown ? (
+            <div className="min-h-0 overflow-y-auto p-5">
+              <DialogTitle className="text-[15px] font-semibold">{t('settings.users.tempPasswordTitle')}</DialogTitle>
+              <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                {t('settings.users.tempPasswordBody')}
+              </p>
+              <p className="mt-3 select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
+                {tempPasswordShown}
+              </p>
+              <div className="mt-5 flex justify-end">
+                <Button variant="primary" type="button" onClick={() => setTempPassword(null)}>
+                  {t('settings.users.done')}
+                </Button>
+              </div>
             </div>
-          </div>
-        </div>
-      ) : null}
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

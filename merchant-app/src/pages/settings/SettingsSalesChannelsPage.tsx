@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -50,6 +50,8 @@ import {
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
 import { appDateLocale } from '@/lib/date-format'
+import { Button } from '@/components/ui/button'
+import { AnimatedTabs } from '@afterlead/ui'
 
 // Le canal « Manuel » est le canal système du tenant : il existe toujours
 // déjà et n’apparaît donc pas parmi les intégrations créables.
@@ -383,35 +385,16 @@ export function SettingsSalesChannelsPage() {
 
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div
-            role="tablist"
-            aria-label="Filtre des canaux"
-            className="inline-flex rounded-lg border border-neutral-200 p-0.5 dark:border-white/10"
-          >
-            {(
-              [
-                { id: false, label: 'Canaux' },
-                { id: true, label: 'Archivés' },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.label}
-                type="button"
-                role="tab"
-                aria-selected={showArchived === tab.id}
-                onClick={() => setShowArchived(tab.id)}
-                className={cn(
-                  'h-7 rounded-md px-2.5 text-[12.5px] font-medium transition-colors',
-                  showArchived === tab.id
-                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
-                )}
-              >
-                {tab.label}
-                {tab.id && archivedItems.length > 0 ? ` (${archivedItems.length})` : ''}
-              </button>
-            ))}
-          </div>
+          <AnimatedTabs
+            ariaLabel="Filtre des canaux"
+            itemClassName="text-[12.5px]"
+            items={[
+              { id: 'active', label: 'Canaux' },
+              { id: 'archived', label: 'Archivés', count: archivedItems.length > 0 ? archivedItems.length : undefined },
+            ]}
+            value={showArchived ? 'archived' : 'active'}
+            onChange={(id) => setShowArchived(id === 'archived')}
+          />
           <p className="hidden text-[13px] text-neutral-500 lg:block dark:text-neutral-400">
             Un canal = une source de commandes.
           </p>
@@ -717,15 +700,13 @@ export function SettingsSalesChannelsPage() {
                 >
                   Annuler
                 </button>
-                <button
+                <Button
                   type="button"
-                  disabled={saving}
+                  loading={saving}
                   onClick={() => void save()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white disabled:opacity-60"
                 >
-                  {saving ? <Loader2 className="size-4 animate-spin" /> : null}
                   Enregistrer
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -920,17 +901,16 @@ export function SettingsSalesChannelsPage() {
                 Annuler
               </button>
               {deleteState.channel.isDefault ? (
-                <button
+                <Button
                   type="button"
                   disabled={deleteState.busy || !deleteState.newDefaultId}
                   onClick={() => void changeDefaultThenContinue()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-[13px] font-medium text-white disabled:opacity-60"
+                  loading={deleteState.busy}
                 >
-                  {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
                   Définir par défaut et continuer
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button variant="destructive"
                   type="button"
                   disabled={
                     deleteState.busy ||
@@ -940,15 +920,14 @@ export function SettingsSalesChannelsPage() {
                       !deleteState.targetId)
                   }
                   onClick={() => void confirmDelete()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                  loading={deleteState.busy}
                 >
-                  {deleteState.busy ? <Loader2 className="size-4 animate-spin" /> : null}
                   {deleteState.channel.ordersCount === 0
                     ? 'Supprimer définitivement'
                     : deleteState.mode === 'archive'
                       ? 'Archiver le canal'
                       : 'Transférer puis supprimer'}
-                </button>
+                </Button>
               )}
             </DialogFooter>
           </DialogContent>

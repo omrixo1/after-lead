@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Plus, Trash2 } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button, IconButton } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import {
   SettingsToggleRow,
   sx,
 } from '@/pages/settings/settings-ui'
+import { SkeletonForm } from '@afterlead/ui'
 
 type Scope =
   | { carrierAccountId: string }
@@ -150,10 +151,7 @@ export function ShippingTariffPanel({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 py-4 text-[13px] text-neutral-500">
-        <Loader2 className="size-4 animate-spin" />
-        {t('common.loading')}
-      </div>
+      <SkeletonForm fields={3} className="py-4" />
     )
   }
 

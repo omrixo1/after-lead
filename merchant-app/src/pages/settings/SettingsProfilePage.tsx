@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Check, Loader2, Trash2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
@@ -28,6 +28,7 @@ import {
   useSettingsToast,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
+import { Button } from '@/components/ui/button'
 
 const PHONE_RE = /^(\+216|00216)?\s*([24579]\d{7})$/
 
@@ -336,15 +337,13 @@ export function SettingsProfilePage() {
               <div className={sx.label}>{t('settings.account.avatar')}</div>
               <p className={sx.help}>{t('settings.account.avatarHelp')}</p>
               <div className="mt-2 flex flex-wrap gap-2">
-                <button
+                <Button variant="secondary"
                   type="button"
-                  className={sx.btnSecondary}
-                  disabled={avatarBusy}
+                  loading={avatarBusy}
                   onClick={() => fileRef.current?.click()}
                 >
-                  {avatarBusy ? <Loader2 className="size-4 animate-spin" /> : null}
                   {t('settings.account.avatarChange')}
-                </button>
+                </Button>
                 {account.avatarDataUrl ? (
                   <button
                     type="button"
@@ -455,15 +454,14 @@ export function SettingsProfilePage() {
                 <p className="py-1 text-[12px] text-red-600 dark:text-red-400">{emailError}</p>
               ) : null}
               <div className="flex gap-2 py-2">
-                <button
+                <Button
                   type="button"
-                  className={sx.btnPrimary}
                   disabled={emailBusy || !newEmail.trim() || !emailPassword}
                   onClick={() => void submitEmailChange()}
+                  loading={emailBusy}
                 >
-                  {emailBusy ? <Loader2 className="size-4 animate-spin" /> : null}
                   {t('settings.account.sendVerification')}
-                </button>
+                </Button>
                 <button
                   type="button"
                   className={sx.btnSecondary}
@@ -563,15 +561,14 @@ export function SettingsProfilePage() {
           </label>
           {pwError ? <p className="py-1 text-[12px] text-red-600 dark:text-red-400">{pwError}</p> : null}
           <div className="py-2">
-            <button
+            <Button
               type="button"
-              className={sx.btnPrimary}
               disabled={pwBusy || !pwValid}
               onClick={() => void submitPassword()}
+              loading={pwBusy}
             >
-              {pwBusy ? <Loader2 className="size-4 animate-spin" /> : null}
               {t('settings.account.changePassword')}
-            </button>
+            </Button>
           </div>
         </SettingsSection>
 
@@ -648,15 +645,14 @@ export function SettingsProfilePage() {
                     </option>
                   ))}
                 </select>
-                <button
+                <Button variant="secondary"
                   type="button"
-                  className={sx.btnSecondary}
                   disabled={transferBusy || !transferTarget}
                   onClick={() => void doTransfer()}
+                  loading={transferBusy}
                 >
-                  {transferBusy ? <Loader2 className="size-4 animate-spin" /> : null}
                   {t('settings.account.transfer')}
-                </button>
+                </Button>
               </div>
             </div>
           ) : null}
@@ -673,15 +669,13 @@ export function SettingsProfilePage() {
               <span className="text-[13px] font-medium text-red-700 dark:text-red-300">
                 {t('settings.account.leaveConfirm')}
               </span>
-              <button
+              <Button variant="destructive"
                 type="button"
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3.5 text-[13px] font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                disabled={leaveBusy}
+                loading={leaveBusy}
                 onClick={() => void doLeave()}
               >
-                {leaveBusy ? <Loader2 className="size-4 animate-spin" /> : null}
                 {t('settings.account.leave')}
-              </button>
+              </Button>
               <button type="button" className={sx.btnSecondary} onClick={() => setLeaveConfirming(false)}>
                 {t('common.cancel')}
               </button>
