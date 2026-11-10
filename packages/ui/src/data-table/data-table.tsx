@@ -77,6 +77,7 @@ export function DataTable({
   label,
   bare = false,
   density = 'comfortable',
+  renderSkeletonCell,
 }: {
   columns: DataColumn[]
   loading?: boolean
@@ -88,6 +89,8 @@ export function DataTable({
   label: string
   bare?: boolean
   density?: TableDensity
+  /** Contenu de chargement par colonne (sinon avatar + deux lignes). */
+  renderSkeletonCell?: (column: DataColumn, rowIndex: number) => ReactNode
 }) {
   const sizes = dtDensity[density]
   const motionEnabled = useMotionEnabled()
@@ -160,13 +163,17 @@ export function DataTable({
                             column.sticky && cn(dt.stickyCell, dt.surface),
                           )}
                         >
-                          <div className="flex items-center gap-2.5">
-                            <div className="size-8 shrink-0 animate-pulse rounded-full bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                            <div className="min-w-0 flex-1 space-y-1.5">
-                              <div className="h-3 max-w-[70%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
-                              <div className="h-2.5 max-w-[40%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                          {renderSkeletonCell ? (
+                            renderSkeletonCell(column, index)
+                          ) : (
+                            <div className="flex items-center gap-2.5">
+                              <div className="size-8 shrink-0 animate-pulse rounded-full bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                              <div className="min-w-0 flex-1 space-y-1.5">
+                                <div className="h-3 max-w-[70%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                                <div className="h-2.5 max-w-[40%] animate-pulse rounded-md bg-neutral-100 motion-reduce:animate-none dark:bg-white/10" />
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </td>
                       ))}
                     </tr>
@@ -202,6 +209,7 @@ export function DataTableRow({
   onOpen,
   onMouseEnter,
   onMouseLeave,
+  onMouseOver,
   className,
   style,
   children,
@@ -210,6 +218,7 @@ export function DataTableRow({
   onOpen?: () => void
   onMouseEnter?: (event: React.MouseEvent<HTMLTableRowElement>) => void
   onMouseLeave?: () => void
+  onMouseOver?: (event: React.MouseEvent<HTMLTableRowElement>) => void
   className?: string
   style?: CSSProperties
   children: ReactNode
@@ -263,6 +272,7 @@ export function DataTableRow({
       data-state={selected ? 'selected' : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
+      onMouseOver={onMouseOver}
       onClick={(event) => {
         if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, label')) return
         onOpen?.()
@@ -279,7 +289,8 @@ export function DataTableRow({
         exiting && 'al-row-exit',
         selected && dt.selected,
         selected &&
-          'before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:z-[3] before:w-0.5 before:bg-blue-600 dark:before:bg-blue-400',
+          // Sur le <tr>, un ::before devient une cellule anonyme (Chromium) et décale la ligne.
+          '[&>td:first-child]:before:pointer-events-none [&>td:first-child]:before:absolute [&>td:first-child]:before:inset-y-0 [&>td:first-child]:before:start-0 [&>td:first-child]:before:z-[3] [&>td:first-child]:before:w-0.5 [&>td:first-child]:before:bg-blue-600 dark:[&>td:first-child]:before:bg-blue-400',
         className,
       )}
     >

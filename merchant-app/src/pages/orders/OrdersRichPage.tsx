@@ -1,17 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
 import type { StageNameI18n } from '@afterlead/shared'
 
 import {
   AnimatedTabs,
-  EntityCell,
-  FlagIcons,
   LocationCell,
   MOTION_SPRING,
   PageShell,
-  PhoneCell,
-  ProductStack,
   SurfaceCard,
   useFreshIds,
   useMotionEnabled,
@@ -19,14 +15,28 @@ import {
   toast,
 } from '@afterlead/ui'
 import {
+  AlarmClock,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CloudAlert,
+  CopyX,
   Filter,
+  GripVertical,
+  Hourglass,
   LayoutGrid,
+  MapPinOff,
   MoreHorizontal,
+  PhoneMissed,
+  PhoneOff,
+  Pin,
+  PinOff,
   Plus,
   Printer,
+  PrinterCheck,
+  RotateCcw,
+  Rows3,
+  Rows4,
   ScanLine,
   Search,
   StickyNote,
@@ -37,7 +47,6 @@ import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
-  CellAmount,
   CellDate,
   DataTable,
   DataTableCell,
@@ -60,7 +69,15 @@ import {
   type OrderActionContext,
 } from '@/pages/orders/order-actions'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button, IconButton } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -68,6 +85,28 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
 import { buildNextStatuses, type NextStatusEntry } from '@/pages/orders/order-status-menu'
 import { ORDER_UI_STATUS_LABEL_KEY, orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
+import {
+  applyTabPrefs,
+  canMoveTab,
+  EMPTY_TAB_PREFS,
+  FIXED_TAB_ID,
+  isPinned,
+  moveTab,
+  reorderTab,
+  togglePin,
+  useUserPref,
+  type TabPrefs,
+} from '@/pages/orders/order-list-prefs'
+import {
+  ORDER_ACTION_ICON,
+  OrderClientCell,
+  OrderFlagsCell,
+  OrderProductsCell,
+  OrderSkeletonCell,
+  OrderTotalCell,
+  RowQuickActions,
+  type OrderFlag,
+} from '@/pages/orders/order-list-cells'
 import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
@@ -238,6 +277,11 @@ type OrderRow = {
   /** Canal pour le logo à côté de la ref. */
   channelKind?: 'shopify' | 'woocommerce' | 'manual' | 'pos' | 'other'
   products: ProductLine[]
+  /** Paiement à la livraison (sinon déjà payée en ligne). */
+  isCod?: boolean
+  /** Appels sans contact (confirmation). */
+  attemptCount?: number
+  probableDuplicate?: boolean
   /** Au moins un produit non physique (carte cadeau…) dans la commande. */
   hasNonPhysical?: boolean
   /** Tous les produits sont non physiques : rien à expédier. */
@@ -284,8 +328,12 @@ type OrderRow = {
 }
 
 const LS_PAGE = 'orders.pageSize'
-const LS_COLS_PREFIX = 'orders.visibleCols.v2.'
+const LS_COLS_PREFIX = 'orders.visibleCols.v3.'
+/** v2 : colonne Téléphone séparée, sans colonne Alertes (migré en v3). */
+const LS_COLS_PREFIX_V2 = 'orders.visibleCols.v2.'
 const LS_DENSITY = 'orders.tableDensity'
+const PREF_DENSITY = 'orders.density'
+const PREF_TABS = 'orders.tabs'
 const LS_GROUP_BY_LOT = 'orders.groupByLot'
 const LS_COLLAPSED_LOTS = 'orders.collapsedLotKeys'
 const LS_LOT_COLLAPSE_SEEN = 'orders.lotCollapseSeen'
@@ -349,7 +397,7 @@ const STAGE_SET = new Set<string>([
 type ToggleColId =
   | 'client'
   | 'ref'
-  | 'phone'
+  | 'flags'
   | 'gov'
   | 'total'
   | 'products'
@@ -381,14 +429,14 @@ const TOGGLE_COLS: Array<{
   sticky?: boolean
   defaultOn: boolean
 }> = [
-  { id: 'client', key: 'orders.col.client', width: '22%', sticky: true, defaultOn: true },
+  { id: 'client', key: 'orders.col.client', width: '23%', sticky: true, defaultOn: true },
   { id: 'ref', key: 'orders.col.ref', width: '80px', defaultOn: false },
-  { id: 'phone', key: 'orders.col.phone', width: '140px', defaultOn: true },
-  { id: 'gov', key: 'orders.col.governorate', width: '14%', defaultOn: true },
-  { id: 'total', key: 'orders.col.total', width: '110px', align: 'end', defaultOn: true },
-  { id: 'products', key: 'orders.col.products', width: '18%', defaultOn: true },
+  { id: 'products', key: 'orders.col.products', width: '21%', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
-  { id: 'status', key: 'orders.col.status', width: '150px', defaultOn: true },
+  { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
+  { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
+  { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '120px', defaultOn: true },
   { id: 'carrier', key: 'orders.col.carrier', width: '110px', defaultOn: false },
   { id: 'lot', key: 'orders.col.lot', width: '120px', defaultOn: false },
   { id: 'brand', key: 'orders.col.brand', width: '110px', defaultOn: false },
@@ -412,16 +460,16 @@ const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) =
 
 /** Colonnes par défaut par onglet (simplifiées). */
 const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
-  ready: ['client', 'phone', 'gov', 'total', 'lot', 'status', 'created'],
-  packing: ['client', 'phone', 'gov', 'total', 'lot', 'status', 'created'],
-  confirmed: ['client', 'phone', 'gov', 'total', 'products', 'status', 'created'],
-  stock: ['client', 'phone', 'gov', 'total', 'products', 'status', 'created'],
-  pending: ['client', 'phone', 'gov', 'total', 'products', 'status', 'created'],
-  rescheduled: ['client', 'phone', 'gov', 'total', 'status', 'created'],
-  shipped: ['client', 'phone', 'gov', 'total', 'carrier', 'status', 'created'],
-  delivering: ['client', 'phone', 'gov', 'total', 'carrier', 'status', 'created'],
-  deliveryFailed: ['client', 'phone', 'gov', 'total', 'carrier', 'status', 'created'],
-  returns: ['client', 'phone', 'gov', 'total', 'status', 'created'],
+  ready: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
+  packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
+  confirmed: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  stock: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  pending: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  rescheduled: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  shipped: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
+  delivering: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
+  deliveryFailed: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
+  returns: ['client', 'gov', 'total', 'status', 'flags', 'created'],
 }
 
 function defaultColsForStage(stage: Stage): Set<ToggleColId> {
@@ -581,7 +629,22 @@ function displayOrderId(item: OrderListItem) {
 function mapListItem(item: OrderListItem): OrderRow {
   const ago = agoFrom(item.createdAt)
   const products: ProductLine[] = []
-  if (item.linesSummary.count > 0 || item.linesSummary.title) {
+  const lineItems = item.linesSummary.items ?? []
+  if (lineItems.length > 0) {
+    for (const [index, line] of lineItems.entries()) {
+      products.push({
+        name: displayProductTitle(line.title) || '—',
+        qty: line.qty || 1,
+        price: '',
+        imageUrl: line.imageUrl ?? undefined,
+        variantId: index === 0 ? item.linesSummary.variantId ?? undefined : undefined,
+        nonPhysical: Boolean(line.nonPhysical),
+      })
+    }
+    for (let i = lineItems.length; i < item.linesSummary.count; i++) {
+      products.push({ name: '…', qty: 1, price: '' })
+    }
+  } else if (item.linesSummary.count > 0 || item.linesSummary.title) {
     products.push({
       name: displayProductTitle(item.linesSummary.title) || '—',
       qty: item.linesSummary.qty || 1,
@@ -627,6 +690,9 @@ function mapListItem(item: OrderListItem): OrderRow {
     sourceRaw: item.source || null,
     channelKind: resolveChannelKind(item),
     products,
+    isCod: item.isCod,
+    attemptCount: item.attemptCount ?? 0,
+    probableDuplicate: Boolean(item.probableDuplicate),
     hasNonPhysical: Boolean(item.linesSummary.hasNonPhysical),
     nonPhysicalOnly: Boolean(item.linesSummary.nonPhysicalOnly),
     attempts: [],
@@ -806,11 +872,14 @@ export function OrdersRichPage() {
   const [scope, setScope] = useState<Scope>('all')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [visibleCols, setVisibleCols] = useState<Set<ToggleColId>>(() => new Set(DEFAULT_VISIBLE))
-  const [tableDensity, setTableDensity] = useState<'comfortable' | 'compact'>(() =>
-    readLs<'comfortable' | 'compact'>(LS_DENSITY, 'comfortable'),
+  const [tableDensity, setTableDensity] = useUserPref<'comfortable' | 'compact'>(
+    PREF_DENSITY,
+    queryScope,
+    'comfortable',
+    LS_DENSITY,
   )
+  const [tabPrefs, setTabPrefs] = useUserPref<TabPrefs>(PREF_TABS, queryScope, EMPTY_TAB_PREFS)
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [tabOverflowStart, setTabOverflowStart] = useState(99)
   const colsStageRef = useRef<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(() => searchParams.get('order'))
   const [detail, setDetail] = useState<OrderDetail | null>(null)
@@ -1029,9 +1098,6 @@ export function OrdersRichPage() {
     localStorage.setItem(LS_PAGE, JSON.stringify(pageSize))
   }, [pageSize])
 
-  useEffect(() => {
-    localStorage.setItem(LS_DENSITY, JSON.stringify(tableDensity))
-  }, [tableDensity])
 
   useEffect(() => {
     const id = window.setInterval(() => {
@@ -1106,7 +1172,12 @@ export function OrdersRichPage() {
     const key = `${LS_COLS_PREFIX}${stage}`
     if (colsStageRef.current === key) return
     colsStageRef.current = key
-    const saved = readLs<ToggleColId[] | null>(key, null)
+    const legacy = readLs<string[] | null>(`${LS_COLS_PREFIX_V2}${stage}`, null)
+    const saved =
+      readLs<ToggleColId[] | null>(key, null) ??
+      (legacy?.length
+        ? ([...legacy.filter((id) => id !== 'phone'), 'flags'] as ToggleColId[])
+        : null)
     if (saved?.length) {
       const valid = saved.filter((id) => TOGGLE_COLS.some((c) => c.id === id))
       const next = new Set(valid)
@@ -1122,22 +1193,35 @@ export function OrdersRichPage() {
     localStorage.setItem(colsStageRef.current, JSON.stringify([...visibleCols]))
   }, [visibleCols])
 
+  const tabIds = tabSteps.map((s) => s.id)
+  const tabIdsKey = tabIds.join('|')
+  const tabById = new Map(tabSteps.map((s) => [s.id, s] as const))
+  const orderedTabs = applyTabPrefs(tabIds, tabPrefs).flatMap((id) => {
+    const step = tabById.get(id)
+    return step ? [step] : []
+  })
+  const [tabEdges, setTabEdges] = useState({ start: false, end: false })
+  const [dragTabId, setDragTabId] = useState<string | null>(null)
+  const [dropTabId, setDropTabId] = useState<string | null>(null)
+
+  const measureTabEdges = useCallback(() => {
+    const el = tabScroll.current
+    if (!el) return
+    const max = el.scrollWidth - el.clientWidth
+    const pos = Math.abs(el.scrollLeft)
+    const start = Math.round(pos) > 2
+    const end = Math.round(max - pos) > 2
+    setTabEdges((prev) => (prev.start === start && prev.end === end ? prev : { start, end }))
+  }, [])
+
   useEffect(() => {
     const el = tabScroll.current
     if (!el) return
-    const measure = () => {
-      const avg = 118
-      const count = Math.min(
-        tabSteps.length,
-        Math.max(2, Math.floor(Math.max(0, el.clientWidth - 96) / avg)),
-      )
-      setTabOverflowStart(count)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
+    measureTabEdges()
+    const ro = new ResizeObserver(measureTabEdges)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [tabSteps])
+  }, [measureTabEdges, tabIdsKey])
 
   // Sync TanStack list → local rows (keeps highlight / optimistic helpers working).
   useEffect(() => {
@@ -2655,6 +2739,107 @@ export function OrdersRichPage() {
     return order.status === 'pending' && ((order.agoUnit === 'hours' && order.agoCount >= 24) || order.agoUnit === 'days')
   }
 
+  /** Alertes de la ligne, triées par gravité (rouge → neutre). */
+  function orderFlags(order: OrderRow): OrderFlag[] {
+    const flags: OrderFlag[] = []
+    const syncError =
+      order.status === 'confirmed'
+        ? order.shipmentLastError ||
+          (order.fulfillmentError && order.fulfillmentError !== 'SENDING' ? order.fulfillmentError : null)
+        : null
+    if (syncError) {
+      flags.push({ id: 'sync', icon: CloudAlert, tone: 'red', label: t('ordersUi.flag.syncError', { error: syncError }) })
+    }
+    if (isUrgent(order)) {
+      flags.push({ id: 'sla', icon: AlarmClock, tone: 'red', label: t('ordersUi.flag.slaLate') })
+    }
+    if (order.probableDuplicate) {
+      flags.push({ id: 'duplicate', icon: CopyX, tone: 'violet', label: t('ordersUi.flag.duplicate') })
+    }
+    if (
+      (order.status === 'pending' || order.status === 'rescheduled' || order.status === 'stock') &&
+      !order.confirmedAt
+    ) {
+      flags.push(
+        (order.attemptCount ?? 0) > 0
+          ? {
+              id: 'unanswered',
+              icon: PhoneMissed,
+              tone: 'amber',
+              label: t('ordersUi.flag.unanswered', { count: order.attemptCount ?? 0 }),
+            }
+          : { id: 'notCalled', icon: PhoneOff, tone: 'blue', label: t('ordersUi.flag.notCalled') },
+      )
+    }
+    if (order.status === 'stock' && order.stockHoldReason) {
+      flags.push({ id: 'stock', icon: Hourglass, tone: 'amber', label: order.stockHoldReason })
+    }
+    if (order.districtFallback) {
+      flags.push({
+        id: 'address',
+        icon: MapPinOff,
+        tone: 'amber',
+        label: t('ordersUi.flag.districtFallback', { district: order.districtFallback }),
+      })
+    } else if (!order.governorate || !order.city || order.city === '—' || !order.address.trim()) {
+      flags.push({ id: 'address', icon: MapPinOff, tone: 'amber', label: t('ordersUi.flag.addressIncomplete') })
+    }
+    if ((order.status === 'packing' || order.status === 'ready') && order.shipmentSyncedAt && !order.labelPrintedAt) {
+      flags.push({ id: 'notPrinted', icon: Printer, tone: 'amber', label: t('ordersUi.flag.notPrinted') })
+    }
+    if ((order.printCount ?? 0) > 1) {
+      flags.push({
+        id: 'reprinted',
+        icon: PrinterCheck,
+        tone: 'neutral',
+        label: t('orders.badge.reprinted', { count: order.printCount ?? 0 }),
+      })
+    }
+    if (order.notes?.trim()) {
+      flags.push({
+        id: 'note',
+        icon: StickyNote,
+        tone: 'neutral',
+        label: t('ordersUi.courierNoteWith', { note: order.notes.trim() }),
+      })
+    }
+    return flags
+  }
+
+  type TabStep = (typeof tabSteps)[number]
+  function isTabActive(step: TabStep) {
+    if (step.stageId) return searchParams.get('stageId') === step.stageId
+    if (workflowStages.length) return !searchParams.get('stageId') && stageParam === 'all'
+    return stage === step.id
+  }
+  function tabCount(step: TabStep) {
+    if (step.stageId) return byStage[step.stageId] ?? 0
+    return step.id === 'all' ? stageCounts.all : stageCounts[step.ui]
+  }
+  function openTab(step: TabStep) {
+    patchParams(
+      {
+        status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
+        stageId: step.stageId,
+        stockKind: step.ui === 'stock' ? (stockKind === 'all' ? null : stockKind) : null,
+      },
+      true,
+    )
+  }
+  function scrollTabs(direction: -1 | 1) {
+    const el = tabScroll.current
+    if (!el) return
+    const rtl = getComputedStyle(el).direction === 'rtl'
+    el.scrollBy({ left: direction * (rtl ? -1 : 1) * Math.max(160, el.clientWidth * 0.6), behavior: 'smooth' })
+  }
+
+  /** Actions rapides au survol : confirmer, appeler, imprimer (selon le statut et le rôle). */
+  const QUICK_ACTION_IDS = ['confirm', 'call', 'reprint'] as const
+  function quickActions(order: OrderRow) {
+    const acts = getOrderActions(toActionContext(order), membershipRole)
+    return QUICK_ACTION_IDS.flatMap((id) => acts.filter((a) => a.id === id))
+  }
+
   function navigateOrder(delta: number) {
     if (!openId) return
     const index = pageRows.findIndex((o) => o.internalId === openId)
@@ -2838,110 +3023,216 @@ export function OrdersRichPage() {
         </div>
       </div>
 
-      <SurfaceCard className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {/* Tabs */}
-        <div className="relative shrink-0 border-b border-neutral-200 dark:border-white/[0.08]">
-          <div ref={tabScroll} role="tablist" className="flex items-center gap-0.5 overflow-hidden px-3">
-            {tabSteps.slice(0, tabOverflowStart).map((step) => {
-              const active = step.stageId
-                ? searchParams.get('stageId') === step.stageId
-                : workflowStages.length
-                  ? !searchParams.get('stageId') && stageParam === 'all'
-                  : stage === step.id
-              const count = step.stageId
-                ? (byStage[step.stageId] ?? 0)
-                : step.id === 'all'
-                  ? stageCounts.all
-                  : stageCounts[step.ui]
-              const zero = step.id !== 'all' && count === 0
-              return (
-                <button
-                  key={step.id}
-                  type="button"
-                  role="tab"
-                  data-tab-chip
-                  aria-selected={active}
-                  onClick={() =>
-                    patchParams(
-                      {
-                        status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
-                        stageId: step.stageId,
-                        stockKind: step.ui === 'stock' ? (stockKind === 'all' ? null : stockKind) : null,
-                      },
-                      true,
-                    )
-                  }
-                  className={cn(
-                    'relative inline-flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-[13px] leading-5 whitespace-nowrap transition-colors duration-[120ms]',
-                    active
-                      ? 'font-semibold text-neutral-900 dark:text-neutral-50'
-                      : zero
-                        ? 'font-medium text-neutral-400/70 dark:text-neutral-600'
-                        : 'font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
-                  )}
-                >
-                  {active ? (
-                    <motion.span
-                      layoutId="orders-stage-underline"
-                      aria-hidden
-                      className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-blue-600 dark:bg-blue-400"
-                      transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-                    />
-                  ) : null}
-                  {step.color ? (
-                    <span className="size-1.5 rounded-full" style={{ background: step.color }} />
-                  ) : null}
-                  {step.label}
-                  <PulseCount
-                    value={count}
-                    className={cn(
-                      'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums',
-                      active
-                        ? 'bg-blue-600/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300'
-                        : zero
-                          ? 'bg-neutral-100 text-neutral-400 dark:bg-white/5 dark:text-neutral-600'
-                          : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-400',
-                    )}
-                  />
-                </button>
-              )
-            })}
-            {tabOverflowStart < tabSteps.length ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger className="inline-flex h-11 shrink-0 items-center gap-1 px-2.5 text-[13px] font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400">
-                  {t('orders.tabsMore')}
-                  <ChevronDown className="size-3.5" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="max-h-80 overflow-auto">
-                  {tabSteps.slice(tabOverflowStart).map((step) => {
-                    const count = step.stageId
-                      ? (byStage[step.stageId] ?? 0)
-                      : step.id === 'all'
-                        ? stageCounts.all
-                        : stageCounts[step.ui]
-                    return (
-                      <DropdownMenuItem
-                        key={step.id}
-                        onSelect={() =>
-                          patchParams(
-                            {
-                              status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
-                              stageId: step.stageId,
-                              stockKind:
-                                step.ui === 'stock' ? (stockKind === 'all' ? null : stockKind) : null,
-                            },
-                            true,
-                          )
-                        }
+      <SurfaceCard className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {/* Tabs — défilement horizontal, fondus, épinglage / réorganisation par utilisateur */}
+        <div className="relative flex shrink-0 items-stretch border-b border-surface-border">
+          <div className="relative min-w-0 flex-1">
+            <div
+              ref={tabScroll}
+              role="tablist"
+              onScroll={measureTabEdges}
+              className="flex items-center gap-0.5 overflow-x-auto scroll-smooth px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {orderedTabs.map((step, index) => {
+                const active = isTabActive(step)
+                const count = tabCount(step)
+                const zero = step.id !== FIXED_TAB_ID && count === 0
+                const pinned = isPinned(tabPrefs, step.id)
+                const movable = step.id !== FIXED_TAB_ID
+                const lastPinned = pinned && !isPinned(tabPrefs, orderedTabs[index + 1]?.id ?? '')
+                return (
+                  <ContextMenu key={step.id}>
+                    <ContextMenuTrigger asChild disabled={!movable}>
+                      <button
+                        type="button"
+                        role="tab"
+                        data-tab-chip
+                        aria-selected={active}
+                        draggable={movable}
+                        ref={(el) => {
+                          if (el && active) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+                        }}
+                        onClick={() => openTab(step)}
+                        onDragStart={(e) => {
+                          if (!movable) return
+                          e.dataTransfer.effectAllowed = 'move'
+                          e.dataTransfer.setData('text/plain', step.id)
+                          setDragTabId(step.id)
+                        }}
+                        onDragOver={(e) => {
+                          if (!dragTabId || !movable || dragTabId === step.id) return
+                          e.preventDefault()
+                          e.dataTransfer.dropEffect = 'move'
+                          if (dropTabId !== step.id) setDropTabId(step.id)
+                        }}
+                        onDragLeave={() => setDropTabId((id) => (id === step.id ? null : id))}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          if (dragTabId) setTabPrefs((prev) => reorderTab(tabIds, prev, dragTabId, step.id))
+                          setDragTabId(null)
+                          setDropTabId(null)
+                        }}
+                        onDragEnd={() => {
+                          setDragTabId(null)
+                          setDropTabId(null)
+                        }}
+                        className={cn(
+                          'relative inline-flex h-11 shrink-0 items-center gap-1.5 px-2.5 text-[13px] leading-5 whitespace-nowrap transition-[color,opacity] duration-[120ms]',
+                          active
+                            ? 'font-semibold text-neutral-900 dark:text-neutral-50'
+                            : zero
+                              ? 'font-medium text-neutral-400/70 dark:text-neutral-600'
+                              : 'font-medium text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
+                          dragTabId === step.id && 'opacity-40',
+                          dropTabId === step.id &&
+                            'before:absolute before:inset-y-2.5 before:start-0 before:w-0.5 before:rounded-full before:bg-blue-500',
+                          lastPinned && 'me-1.5 after:absolute after:inset-y-3 after:-end-1 after:w-px after:bg-surface-border',
+                        )}
                       >
-                        <span className="min-w-0 flex-1 truncate">{step.label}</span>
-                        <span className="ms-3 tabular-nums text-neutral-400">{count}</span>
-                      </DropdownMenuItem>
-                    )
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : null}
+                        {active ? (
+                          <motion.span
+                            layoutId="orders-stage-underline"
+                            aria-hidden
+                            className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-blue-600 dark:bg-blue-400"
+                            transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+                          />
+                        ) : null}
+                        {pinned ? <Pin className="size-3 shrink-0 text-neutral-400" aria-hidden /> : null}
+                        {step.color ? (
+                          <span className="size-1.5 rounded-full" style={{ background: step.color }} />
+                        ) : null}
+                        {step.label}
+                        <PulseCount
+                          value={count}
+                          className={cn(
+                            'inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums',
+                            active
+                              ? 'bg-blue-600/10 text-blue-700 dark:bg-blue-400/15 dark:text-blue-300'
+                              : zero
+                                ? 'bg-neutral-100 text-neutral-400 dark:bg-white/5 dark:text-neutral-600'
+                                : 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-400',
+                          )}
+                        />
+                      </button>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem onSelect={() => setTabPrefs((prev) => togglePin(prev, step.id))}>
+                        {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
+                        {pinned ? t('ordersUi.tabs.unpin') : t('ordersUi.tabs.pin')}
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={!canMoveTab(tabIds, tabPrefs, step.id, -1)}
+                        onSelect={() => setTabPrefs((prev) => moveTab(tabIds, prev, step.id, -1))}
+                      >
+                        <ChevronLeft className="rtl:rotate-180" aria-hidden />
+                        {t('ordersUi.tabs.moveStart')}
+                      </ContextMenuItem>
+                      <ContextMenuItem
+                        disabled={!canMoveTab(tabIds, tabPrefs, step.id, 1)}
+                        onSelect={() => setTabPrefs((prev) => moveTab(tabIds, prev, step.id, 1))}
+                      >
+                        <ChevronRight className="rtl:rotate-180" aria-hidden />
+                        {t('ordersUi.tabs.moveEnd')}
+                      </ContextMenuItem>
+                      <ContextMenuSeparator />
+                      <ContextMenuItem onSelect={() => setTabPrefs(EMPTY_TAB_PREFS)}>
+                        <RotateCcw aria-hidden />
+                        {t('ordersUi.tabs.reset')}
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                )
+              })}
+            </div>
+            <div
+              aria-hidden={!tabEdges.start}
+              className={cn(
+                'pointer-events-none absolute inset-y-0 start-0 flex w-12 items-center bg-gradient-to-r from-surface-2 via-surface-2/80 to-transparent transition-opacity duration-[160ms] rtl:bg-gradient-to-l',
+                tabEdges.start ? 'opacity-100' : 'opacity-0',
+              )}
+            >
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={t('ordersUi.tabs.scrollStart')}
+                onClick={() => scrollTabs(-1)}
+                className={cn(
+                  'ms-1 inline-flex size-6 items-center justify-center rounded-md text-neutral-500 hover:bg-surface-hover hover:text-neutral-900 dark:hover:text-neutral-100',
+                  tabEdges.start && 'pointer-events-auto',
+                )}
+              >
+                <ChevronLeft className="size-4 rtl:rotate-180" />
+              </button>
+            </div>
+            <div
+              aria-hidden={!tabEdges.end}
+              className={cn(
+                'pointer-events-none absolute inset-y-0 end-0 flex w-12 items-center justify-end bg-gradient-to-l from-surface-2 via-surface-2/80 to-transparent transition-opacity duration-[160ms] rtl:bg-gradient-to-r',
+                tabEdges.end ? 'opacity-100' : 'opacity-0',
+              )}
+            >
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-label={t('ordersUi.tabs.scrollEnd')}
+                onClick={() => scrollTabs(1)}
+                className={cn(
+                  'me-1 inline-flex size-6 items-center justify-center rounded-md text-neutral-500 hover:bg-surface-hover hover:text-neutral-900 dark:hover:text-neutral-100',
+                  tabEdges.end && 'pointer-events-auto',
+                )}
+              >
+                <ChevronRight className="size-4 rtl:rotate-180" />
+              </button>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center border-s border-surface-border px-1.5">
+            <DropdownMenu>
+              <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-neutral-500 hover:bg-surface-hover hover:text-neutral-800 data-[state=open]:bg-surface-hover dark:text-neutral-400 dark:hover:text-neutral-200">
+                {t('orders.tabsMore')}
+                <ChevronDown className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
+                {tabPrefs.pinned.some((id) => tabById.has(id)) ? (
+                  <>
+                    <DropdownMenuLabel>{t('ordersUi.tabs.pinned')}</DropdownMenuLabel>
+                    {orderedTabs
+                      .filter((step) => isPinned(tabPrefs, step.id))
+                      .map((step) => (
+                        <DropdownMenuItem key={`pin-${step.id}`} textValue={step.label} onSelect={() => openTab(step)}>
+                          <Pin aria-hidden />
+                          <span className="min-w-0 flex-1 truncate">{step.label}</span>
+                          <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
+                        </DropdownMenuItem>
+                      ))}
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
+                <DropdownMenuLabel>{t('ordersUi.tabs.allTabs')}</DropdownMenuLabel>
+                {orderedTabs.map((step) => (
+                  <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
+                    {step.color ? (
+                      <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
+                    ) : (
+                      <LayoutGrid aria-hidden />
+                    )}
+                    <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-semibold')}>{step.label}</span>
+                    <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={!tabPrefs.pinned.length && !tabPrefs.order.length}
+                  onSelect={() => setTabPrefs(EMPTY_TAB_PREFS)}
+                >
+                  <RotateCcw aria-hidden />
+                  {t('ordersUi.tabs.reset')}
+                </DropdownMenuItem>
+                <p className="flex items-start gap-1.5 px-2 pt-1 pb-1.5 text-[11px] leading-4 text-neutral-400">
+                  <GripVertical className="mt-px size-3 shrink-0" aria-hidden />
+                  {t('ordersUi.tabs.hint')}
+                </p>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
@@ -3140,6 +3431,43 @@ export function OrdersRichPage() {
                 ) : null}
               </Button>
             ) : null}
+            <div
+              role="radiogroup"
+              aria-label={t('orders.density')}
+              className="inline-flex h-8 items-center gap-0.5 rounded-lg border border-surface-border bg-surface-1 p-0.5"
+            >
+              {(
+                [
+                  { id: 'comfortable', icon: Rows3, label: t('ordersUi.density.comfortable') },
+                  { id: 'compact', icon: Rows4, label: t('ordersUi.density.compact') },
+                ] as const
+              ).map((option) => {
+                const on = tableDensity === option.id
+                const Icon = option.icon
+                return (
+                  <Tooltip key={option.id}>
+                    <TooltipTrigger asChild>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        aria-label={option.label}
+                        onClick={() => setTableDensity(option.id)}
+                        className={cn(
+                          'inline-flex size-[26px] items-center justify-center rounded-md transition-colors duration-[120ms]',
+                          on
+                            ? 'bg-surface-2 text-neutral-900 shadow-card dark:text-neutral-50'
+                            : 'text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
+                        )}
+                      >
+                        <Icon className="size-3.5" aria-hidden />
+                      </button>
+                    </TooltipTrigger>
+                    <TooltipContent>{option.label}</TooltipContent>
+                  </Tooltip>
+                )
+              })}
+            </div>
             <DropdownMenu>
               <DropdownMenuTrigger
                 className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-500 hover:bg-neutral-100 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-400 dark:hover:bg-white/10"
@@ -3175,7 +3503,7 @@ export function OrdersRichPage() {
                     </label>
                   ))}
                 </div>
-                <DropdownMenuSeparator />
+                {lotsEnabled && (stage === 'packing' || stage === 'ready') ? <DropdownMenuSeparator /> : null}
                 {lotsEnabled && (stage === 'packing' || stage === 'ready') ? (
                   <DropdownMenuItem
                     onSelect={(e) => {
@@ -3189,177 +3517,20 @@ export function OrdersRichPage() {
                     </span>
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem
-                  onSelect={(e) => {
-                    e.preventDefault()
-                    setTableDensity((d) => (d === 'comfortable' ? 'compact' : 'comfortable'))
-                  }}
-                >
-                  <span className="flex-1">{t('orders.density')}</span>
-                  <span className="text-[11px] text-neutral-400">
-                    {tableDensity === 'compact'
-                      ? t('orders.densityCompact')
-                      : t('orders.densityComfortable')}
-                  </span>
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
 
-        {/* Bulk bar — max 3 actions + Plus */}
-        {selected.size > 0 ? (
-          <div className="z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-white/[0.08] dark:bg-white/[0.03]">
-            <span className={cn('me-1 text-[13px] font-medium', dt.primary, dt.nums)}>
-              {t('orders.bulk.selectedCount', { count: selectAllMatching ? matchingTotal || selected.size : selected.size })}
-            </span>
-            {!selectAllMatching && total > selected.size ? (
-              <button
-                type="button"
-                disabled={shipBusy}
-                onClick={() => void selectAllMatchingFilters()}
-                className="text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
-              >
-                {t('orders.bulk.selectAllMatching', { total })}
-              </button>
-            ) : null}
-            {(() => {
-              type BulkItem = {
-                id: string
-                label: string
-                danger?: boolean
-                disabled?: boolean
-                primary?: boolean
-                run: () => void
-              }
-              const items: BulkItem[] = []
-              if (lotsEnabled && canAssignLotManual && stage === 'packing') {
-                items.push({
-                  id: 'lot-pack',
-                  label: t('lots.assignBulkPack'),
-                  primary: true,
-                  disabled: shipBusy,
-                  run: () => {
-                    setAssignLotMode('pack')
-                    setAssignLotOrders(selectedOrders)
-                    setAssignLotOpen(true)
-                  },
-                })
-              }
-              if (lotsEnabled && canAssignLotManual && stage === 'ready') {
-                items.push({
-                  id: 'lot-ready',
-                  label: t('lots.assignBulkReady'),
-                  primary: true,
-                  disabled: shipBusy || selectedOrders.every((o) => Boolean(o.lotId)),
-                  run: () => {
-                    const loose = selectedOrders.filter((o) => !o.lotId)
-                    if (!loose.length) return
-                    setAssignLotMode('ready')
-                    setAssignLotOrders(loose)
-                    setAssignLotOpen(true)
-                  },
-                })
-              }
-              if (stage === 'confirmed') {
-                items.push({
-                  id: 'picking',
-                  label: t('orders.bulk.printPickingList'),
-                  disabled: shipBusy,
-                  run: () => void shipPrintPickingSelected(),
-                })
-              }
-              for (const a of bulkActions.filter((x) => !x.destructive)) {
-                items.push({
-                  id: a.id,
-                  label: a.label,
-                  disabled: shipBusy,
-                  run: () => executeBulkAction(a),
-                })
-              }
-              if (stage === 'packing') {
-                items.push({
-                  id: 'mark-packed',
-                  label: t('orders.bulk.markPackedNoScan'),
-                  disabled: shipBusy,
-                  run: () => setConfirmMarkPacked(true),
-                })
-                items.push({
-                  id: 'pdf',
-                  label: t('orders.bulk.downloadPdf'),
-                  disabled: shipBusy,
-                  run: () => void shipDownloadLabelsPdf(),
-                })
-              }
-              const destructive = bulkActions.filter((x) => x.destructive)
-              const primary = items.slice(0, 3)
-              const overflow = items.slice(3)
-              return (
-                <>
-                  {primary.map((item) => (
-                    <BulkBtn
-                      key={item.id}
-                      primary={item.primary}
-                      danger={item.danger}
-                      disabled={item.disabled}
-                      onClick={item.run}
-                    >
-                      {item.label}
-                    </BulkBtn>
-                  ))}
-                  {overflow.length > 0 || destructive.length > 0 ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium dark:border-white/10 dark:bg-white/[0.04]">
-                        {t('orders.bulk.more')}
-                        <ChevronDown className="size-3.5" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        {overflow.map((item) => (
-                          <DropdownMenuItem
-                            key={item.id}
-                            disabled={item.disabled}
-                            onSelect={() => item.run()}
-                          >
-                            {item.label}
-                          </DropdownMenuItem>
-                        ))}
-                        {destructive.length > 0 ? <DropdownMenuSeparator /> : null}
-                        {destructive.map((a) => (
-                          <DropdownMenuItem
-                            key={a.id}
-                            className="text-red-600 focus:text-red-600"
-                            disabled={shipBusy}
-                            onSelect={() => executeBulkAction(a)}
-                          >
-                            {a.label}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : null}
-                </>
-              )
-            })()}
-            <button
-              type="button"
-              onClick={() => {
-                setSelected(new Set())
-                setSelectAllMatching(false)
-              }}
-              className="ms-auto text-[12px] text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-            >
-              {t('orders.bulk.clear')}
-            </button>
-          </div>
-        ) : null}
-
-        <div className="min-h-0 flex-1 overflow-auto">
+        <div className={cn('min-h-0 flex-1 overflow-auto', selected.size > 0 && 'pb-20')}>
         <DataTable
           bare
           density={tableDensity}
           columns={columns}
           label={t('nav.orders.list')}
           loading={listBusy}
+          skeletonRows={10}
+          renderSkeletonCell={(column, index) => <OrderSkeletonCell columnId={column.id} index={index} />}
           isEmpty={!listBusy && pageRows.length === 0}
           empty={
             showConnectEmpty ? (
@@ -3512,7 +3683,6 @@ export function OrdersRichPage() {
             }
             const order = item.order
             const money = splitMoney(order.total)
-            const extra = Math.max(0, order.products.length - 1)
             const productItems = order.products.filter((p) => p.name !== '…')
             const highlighted = highlightedIds.has(order.internalId)
             const fresh = freshRowIds.has(order.internalId)
@@ -3525,6 +3695,14 @@ export function OrdersRichPage() {
                 selected={selected.has(order.internalId)}
                 onMouseEnter={(event) => armHoverPreview(order, event)}
                 onMouseLeave={clearHoverPreview}
+                onMouseOver={(event) => {
+                  if (
+                    event.target instanceof Element &&
+                    event.target.closest('button,a,input,[role=img],[data-slot=hover-card-content]')
+                  ) {
+                    clearHoverPreview()
+                  }
+                }}
                 onOpen={() => {
                   clearHoverPreview()
                   openOrderDrawer(order.internalId)
@@ -3566,154 +3744,49 @@ export function OrdersRichPage() {
                     stickyLeft={col.sticky ? selectColWidthPx : undefined}
                   >
                     {col.id === 'client' ? (
-                      <EntityCell
+                      <OrderClientCell
                         name={order.customer}
+                        orderNumber={visibleCols.has('ref') ? undefined : order.id}
+                        channel={<ChannelMark kind={order.channelKind} />}
+                        phone={order.phone}
                         className={cn(groupKey && 'ps-6')}
-                        onClick={() => openOrderDrawer(order.internalId)}
-                        flags={
-                          <FlagIcons>
-                            {order.notes?.trim() ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="inline-flex text-amber-600 dark:text-amber-400">
-                                    <StickyNote aria-label={t('ordersUi.courierNote')} />
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent>{t('ordersUi.courierNoteWith', { note: order.notes.trim() })}</TooltipContent>
-                              </Tooltip>
-                            ) : null}
-                            {(order.printCount ?? 0) > 1 ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span className="inline-flex text-neutral-500 dark:text-neutral-400">
-                                    <Printer aria-label={t('orders.badge.reprinted', { count: order.printCount ?? 0 })} />
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  {t('orders.badge.reprinted', { count: order.printCount ?? 0 })}
-                                </TooltipContent>
-                              </Tooltip>
-                            ) : null}
-                            {order.status === 'stock' ? (
-                              <span
-                                className={cn(
-                                  'inline-flex shrink-0 rounded px-1 py-0.5 text-[10px] font-semibold',
-                                  order.confirmedAt
-                                    ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200'
-                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200',
-                                )}
-                              >
-                                {order.confirmedAt
-                                  ? t('orders.stockChipConfirmed')
-                                  : t('orders.stockChipUncalled')}
-                              </span>
-                            ) : null}
-                            {(order.status === 'packing' || order.status === 'ready') &&
-                            order.shipmentSyncedAt &&
-                            !order.labelPrintedAt ? (
-                              <span className="inline-flex shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                                {t('orders.badge.notPrinted')}
-                              </span>
-                            ) : null}
-                            {order.districtFallback ? (
-                              <span className="inline-flex shrink-0 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                                {t('orders.intigo.districtFallback')}
-                              </span>
-                            ) : null}
-                          </FlagIcons>
-                        }
-                        secondary={
-                          <>
-                            {order.status === 'stock' && order.stockHoldReason ? (
-                              <span className="block max-w-full truncate" title={order.stockHoldReason}>
-                                {order.stockHoldReason}
-                              </span>
-                            ) : null}
-                            {!visibleCols.has('ref') ? (
-                              <span className="flex items-center gap-1">
-                                <ChannelMark kind={order.channelKind} />
-                                <span className="font-mono">#{order.id}</span>
-                              </span>
-                            ) : null}
-                          </>
-                        }
+                        onOpen={() => openOrderDrawer(order.internalId)}
                       />
                     ) : col.id === 'ref' ? (
                       <span className={cn('inline-flex items-center gap-1.5 font-mono text-[12px] font-medium', dt.nums, dt.secondary)}>
                         <ChannelMark kind={order.channelKind} />
                         <span>#{order.id}</span>
                       </span>
-                    ) : col.id === 'phone' ? (
-                      <PhoneCell phone={order.phone} />
+                    ) : col.id === 'flags' ? (
+                      <OrderFlagsCell flags={orderFlags(order)} />
                     ) : col.id === 'gov' ? (
                       <LocationCell governorate={order.governorate} city={order.city} />
                     ) : col.id === 'total' ? (
-                      <CellAmount value={money.amount} currency={money.currency} zero={money.zero} />
+                      <OrderTotalCell
+                        amount={money.amount}
+                        currency={money.currency}
+                        zero={money.zero}
+                        cod={order.isCod !== false}
+                      />
                     ) : col.id === 'products' ? (
-                      order.products.length > 0 ? (
-                        <Popover>
-                          <PopoverTrigger asChild>
-                            <button type="button" className="max-w-full text-start">
-                              <ProductStack
-                                items={productItems.length ? productItems : [order.products[0]!]}
-                                extraLabel={
-                                  extra > 0 ? (
-                                    <span
-                                      className={cn(
-                                        'inline-flex h-5 shrink-0 items-center rounded-full bg-neutral-100 px-1.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
-                                        dt.nums,
-                                      )}
-                                    >
-                                      {t('orders.moreProducts', { count: extra })}
-                                    </span>
-                                  ) : null
-                                }
-                                trailing={
-                                  order.hasNonPhysical ? (
-                                    <span
-                                      className="inline-flex h-5 shrink-0 items-center rounded-full bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
-                                      title={
-                                        order.nonPhysicalOnly
-                                          ? t('ordersUi.nonPhysicalOnlyTitle')
-                                          : t('ordersUi.nonPhysicalSomeTitle')
-                                      }
-                                    >
-                                      {t('ordersUi.nonPhysical')}
-                                    </span>
-                                  ) : null
-                                }
-                              />
-                            </button>
-                          </PopoverTrigger>
-                          <PopoverContent align="start" className="w-72 p-2">
-                            <ul className="flex flex-col gap-2">
-                              {order.products.filter((p) => p.name !== '…').map((p, i) => (
-                                <li key={`${p.name}-${i}`} className="flex items-center gap-2.5">
-                                  <span className="inline-flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-neutral-200 bg-neutral-100 text-[10px] font-semibold text-neutral-500 dark:border-white/10 dark:bg-white/10">
-                                    {p.imageUrl ? (
-                                      <img src={p.imageUrl} alt="" className="size-full object-cover" />
-                                    ) : (
-                                      p.name.slice(0, 2).toUpperCase()
-                                    )}
-                                  </span>
-                                  <span className="min-w-0 flex-1">
-                                    <span className={cn('block text-[13px] font-medium', dt.truncate, dt.primary)}>{p.name}</span>
-                                    <span className={cn('block text-[12px]', dt.secondary)}>
-                                      {p.variant && !/^default(\s*title)?$/i.test(p.variant.trim())
-                                        ? `${p.variant} · `
-                                        : ''}
-                                      ×{p.qty}
-                                    </span>
-                                  </span>
-                                  <span className={cn('text-[12px] font-medium', dt.nums)}>{p.price}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          </PopoverContent>
-                        </Popover>
-                      ) : (
-                        <span className={dt.tertiary}>—</span>
-                      )
+                      <OrderProductsCell
+                        items={productItems}
+                        count={order.products.length}
+                        trailing={
+                          order.hasNonPhysical ? (
+                            <span
+                              className="inline-flex h-5 shrink-0 items-center rounded-full bg-violet-100 px-1.5 text-[11px] font-medium text-violet-800 dark:bg-violet-500/15 dark:text-violet-200"
+                              title={
+                                order.nonPhysicalOnly
+                                  ? t('ordersUi.nonPhysicalOnlyTitle')
+                                  : t('ordersUi.nonPhysicalSomeTitle')
+                              }
+                            >
+                              {t('ordersUi.nonPhysical')}
+                            </span>
+                          ) : null
+                        }
+                      />
                     ) : col.id === 'productNames' ? (
                       <span className={cn('text-[13px]', dt.truncate, order.products.length ? dt.primary : dt.tertiary)} title={order.products.map((p) => p.name).join(', ')}>
                         {order.products.length ? order.products.filter((p) => p.name !== '…').map((p) => p.name).join(', ') : '—'}
@@ -3733,24 +3806,6 @@ export function OrdersRichPage() {
                           next={nextStatuses(order)}
                           onSelect={(entry) => selectNextStatus(order, entry)}
                         />
-                        {order.status === 'confirmed' &&
-                        order.fulfillmentError &&
-                        order.fulfillmentError !== 'SENDING' ? (
-                          <span
-                            className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800"
-                            title={order.fulfillmentError}
-                          >
-                            {order.fulfillmentError}
-                          </span>
-                        ) : null}
-                        {order.status === 'confirmed' && order.shipmentLastError ? (
-                          <span
-                            className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-800 dark:bg-red-950/50 dark:text-red-200"
-                            title={order.shipmentLastError}
-                          >
-                            {t('ordersUi.syncError')}
-                          </span>
-                        ) : null}
                       </div>
                     ) : col.id === 'carrier' ? (
                       order.status === 'fulfillment' ? (
@@ -3811,44 +3866,36 @@ export function OrdersRichPage() {
                     ) : null}
                   </DataTableCell>
                 ))}
-                <DataTableCell className="w-12 px-2 text-right align-middle overflow-visible">
+                <DataTableCell className={cn(dt.stickyCell, 'end-0 overflow-visible px-2 text-end align-middle')}>
+                  <div className="relative inline-flex">
+                    <RowQuickActions
+                      actions={quickActions(order)}
+                      onRun={(a) => executeOrderAction(a, order.internalId)}
+                    />
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         aria-label={t('orders.actions')}
-                      className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:hover:bg-white/10 dark:hover:text-neutral-100"
+                        className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 data-[state=open]:bg-neutral-100 dark:hover:bg-white/10 dark:hover:text-neutral-100 dark:data-[state=open]:bg-white/10"
                       >
                         <MoreHorizontal className="size-4" />
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                      {(() => {
-                        const acts = getOrderActions(toActionContext(order), membershipRole)
-                        const normal = acts.filter((a) => !a.destructive)
-                        const destructive = acts.filter((a) => a.destructive)
-                        return (
-                          <>
-                            {normal.map((a) => (
-                              <DropdownMenuItem
-                                key={a.id}
-                                onSelect={() => executeOrderAction(a, order.internalId)}
-                              >
-                                {a.label}
-                        </DropdownMenuItem>
-                            ))}
-                            {destructive.length > 0 ? <DropdownMenuSeparator /> : null}
-                            {destructive.map((a) => (
-                              <DropdownMenuItem
-                                key={a.id}
-                                variant="destructive"
-                                onSelect={() => executeOrderAction(a, order.internalId)}
-                              >
-                                {a.label}
-                        </DropdownMenuItem>
-                            ))}
-                          </>
-                        )
-                      })()}
+                      <DropdownMenuContent align="end" className="min-w-[200px]">
+                        {getOrderActions(toActionContext(order), membershipRole).map((a) => {
+                          const Icon = ORDER_ACTION_ICON[a.icon]
+                          return (
+                            <DropdownMenuItem
+                              key={a.id}
+                              variant={a.destructive ? 'destructive' : undefined}
+                              onSelect={() => executeOrderAction(a, order.internalId)}
+                            >
+                              <Icon aria-hidden />
+                              {a.label}
+                            </DropdownMenuItem>
+                          )
+                        })}
                       </DropdownMenuContent>
                     </DropdownMenu>
+                  </div>
                 </DataTableCell>
               </DataTableRow>
             )
@@ -3943,6 +3990,176 @@ export function OrdersRichPage() {
             </PagerBtn>
           </div>
         </div>
+        <AnimatePresence>
+          {selected.size > 0 ? (
+            <motion.div
+              key="bulk-bar"
+              role="toolbar"
+              aria-label={t('orders.bulk.selectedCount', { count: selected.size })}
+              initial={motionEnabled ? { opacity: 0, y: 24 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              exit={motionEnabled ? { opacity: 0, y: 24 } : { opacity: 0 }}
+              transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
+              className="pointer-events-auto absolute inset-x-0 bottom-14 z-30 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-3 p-1.5 shadow-pop"
+            >
+            <span
+              className={cn(
+                'inline-flex h-8 items-center gap-2 rounded-lg bg-blue-600/10 ps-1.5 pe-2.5 text-[13px] font-semibold text-blue-800 dark:bg-blue-400/15 dark:text-blue-200',
+                dt.nums,
+              )}
+            >
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-blue-600 px-1 text-[11px] text-white dark:bg-blue-400 dark:text-neutral-950">
+                {selectAllMatching ? matchingTotal || selected.size : selected.size}
+              </span>
+              {t('orders.bulk.selectedCount', { count: selectAllMatching ? matchingTotal || selected.size : selected.size })}
+            </span>
+            {!selectAllMatching && total > selected.size ? (
+              <button
+                type="button"
+                disabled={shipBusy}
+                onClick={() => void selectAllMatchingFilters()}
+                className="text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+              >
+                {t('orders.bulk.selectAllMatching', { total })}
+              </button>
+            ) : null}
+            {(() => {
+              type BulkItem = {
+                id: string
+                label: string
+                danger?: boolean
+                disabled?: boolean
+                primary?: boolean
+                run: () => void
+              }
+              const items: BulkItem[] = []
+              if (lotsEnabled && canAssignLotManual && stage === 'packing') {
+                items.push({
+                  id: 'lot-pack',
+                  label: t('lots.assignBulkPack'),
+                  primary: true,
+                  disabled: shipBusy,
+                  run: () => {
+                    setAssignLotMode('pack')
+                    setAssignLotOrders(selectedOrders)
+                    setAssignLotOpen(true)
+                  },
+                })
+              }
+              if (lotsEnabled && canAssignLotManual && stage === 'ready') {
+                items.push({
+                  id: 'lot-ready',
+                  label: t('lots.assignBulkReady'),
+                  primary: true,
+                  disabled: shipBusy || selectedOrders.every((o) => Boolean(o.lotId)),
+                  run: () => {
+                    const loose = selectedOrders.filter((o) => !o.lotId)
+                    if (!loose.length) return
+                    setAssignLotMode('ready')
+                    setAssignLotOrders(loose)
+                    setAssignLotOpen(true)
+                  },
+                })
+              }
+              if (stage === 'confirmed') {
+                items.push({
+                  id: 'picking',
+                  label: t('orders.bulk.printPickingList'),
+                  disabled: shipBusy,
+                  run: () => void shipPrintPickingSelected(),
+                })
+              }
+              for (const a of bulkActions.filter((x) => !x.destructive)) {
+                items.push({
+                  id: a.id,
+                  label: a.label,
+                  disabled: shipBusy,
+                  run: () => executeBulkAction(a),
+                })
+              }
+              if (stage === 'packing') {
+                items.push({
+                  id: 'mark-packed',
+                  label: t('orders.bulk.markPackedNoScan'),
+                  disabled: shipBusy,
+                  run: () => setConfirmMarkPacked(true),
+                })
+                items.push({
+                  id: 'pdf',
+                  label: t('orders.bulk.downloadPdf'),
+                  disabled: shipBusy,
+                  run: () => void shipDownloadLabelsPdf(),
+                })
+              }
+              const destructive = bulkActions.filter((x) => x.destructive)
+              const primary = items.slice(0, 3)
+              const overflow = items.slice(3)
+              return (
+                <>
+                  {primary.map((item) => (
+                    <BulkBtn
+                      key={item.id}
+                      primary={item.primary}
+                      danger={item.danger}
+                      disabled={item.disabled}
+                      onClick={item.run}
+                    >
+                      {item.label}
+                    </BulkBtn>
+                  ))}
+                  {overflow.length > 0 || destructive.length > 0 ? (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-lg border border-surface-border bg-surface-2 px-2.5 text-[12px] font-medium hover:bg-surface-hover">
+                        {t('orders.bulk.more')}
+                        <ChevronDown className="size-3.5" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="center" side="top">
+                        {overflow.map((item) => (
+                          <DropdownMenuItem
+                            key={item.id}
+                            disabled={item.disabled}
+                            onSelect={() => item.run()}
+                          >
+                            {item.label}
+                          </DropdownMenuItem>
+                        ))}
+                        {destructive.length > 0 ? <DropdownMenuSeparator /> : null}
+                        {destructive.map((a) => (
+                          <DropdownMenuItem
+                            key={a.id}
+                            variant="destructive"
+                            disabled={shipBusy}
+                            onSelect={() => executeBulkAction(a)}
+                          >
+                            {a.label}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  ) : null}
+                </>
+              )
+            })()}
+            <span aria-hidden className="mx-0.5 h-5 w-px bg-surface-border" />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t('orders.bulk.clear')}
+                  onClick={() => {
+                    setSelected(new Set())
+                    setSelectAllMatching(false)
+                  }}
+                  className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 hover:bg-surface-hover hover:text-neutral-900 dark:hover:text-neutral-100"
+                >
+                  <X className="size-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>{t('orders.bulk.clear')}</TooltipContent>
+            </Tooltip>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
       </SurfaceCard>
 
       <Dialog
@@ -4897,7 +5114,7 @@ function BulkBtn({
           ? 'bg-red-50 text-red-700 hover:bg-red-100 dark:bg-red-950/40 dark:text-red-300'
           : primary
             ? 'bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900 dark:hover:bg-neutral-100'
-            : 'border border-neutral-200 bg-white hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04]',
+            : 'border border-surface-border bg-surface-2 hover:bg-surface-hover',
       )}
     >
       {children}

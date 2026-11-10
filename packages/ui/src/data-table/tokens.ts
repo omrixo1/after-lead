@@ -7,10 +7,10 @@ export const dtFont = {
 export type TableDensity = 'compact' | 'comfortable'
 
 export const dtDensity = {
-  /** 44px compact */
-  compact: { row: 'h-11', cell: 'h-11', header: 'h-9' },
-  /** 60px comfortable */
-  comfortable: { row: 'h-[60px]', cell: 'h-[60px]', header: 'h-10' },
+  /** 40px compact */
+  compact: { row: 'h-10', cell: 'h-10', header: 'h-9' },
+  /** 52px comfortable */
+  comfortable: { row: 'h-[52px]', cell: 'h-[52px]', header: 'h-10' },
 } as const
 
 export const dt = {
