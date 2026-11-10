@@ -36,8 +36,6 @@
   "pages/analytics/AnalyticsReportPage.tsx": 1,
   "pages/apps/AppsDetailPage.tsx": 3,
   "pages/apps/FulfillmentAppPage.tsx": 57,
-  "pages/apps/ShopifyMerchantFlow.tsx": 33,
-  "pages/apps/WooCommerceMerchantFlow.tsx": 19,
   "pages/auth/GoogleCallbackPage.tsx": 3,
   "pages/auth/NoWorkspacePage.tsx": 3,
   "pages/auth/SignupCompletePage.tsx": 12,

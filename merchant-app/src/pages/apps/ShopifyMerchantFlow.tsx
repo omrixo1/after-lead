@@ -17,10 +17,17 @@ import {
   type ConnectionRequestView,
   type MerchantConnectionCard,
 } from '@/lib/apps-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import { cn } from '@/lib/utils'
 import { currentAppDateLocale } from '@/lib/date-format'
 
-const STEPS = ['Demande', 'Préparation', 'Installation', 'Connecté'] as const
+const STEPS: MessageKey[] = [
+  'apps.flow.shopify.step.request',
+  'apps.flow.shopify.step.prep',
+  'apps.flow.shopify.step.install',
+  'apps.flow.shopify.step.connected',
+]
 
 function stepIndex(state: ConnectionRequestView['state']) {
   if (state === 'CONNECTED' || state === 'ERROR') return 3
@@ -48,6 +55,7 @@ export function ShopifyMerchantFlow({
   onError: (message: string) => void
   onDisconnect: (row: MerchantConnectionCard) => void
 }) {
+  const { t } = useI18n()
   const [shop, setShop] = useState('')
   const [busy, setBusy] = useState(false)
   const active = stepIndex(view.state)
@@ -73,7 +81,7 @@ export function ShopifyMerchantFlow({
       await createConnectionRequest(token, 'shopify', { externalAccountId: shop })
       onChanged()
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Erreur')
+      onError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setBusy(false)
     }
@@ -87,18 +95,18 @@ export function ShopifyMerchantFlow({
         manageApps ? (
           <div className="max-w-xl space-y-3">
             <Field
-              label="Domaine Shopify"
-              hint="Paramètres → Domaines"
+              label={t('apps.flow.shopify.domain')}
+              hint={t('apps.flow.shopify.domainHint')}
               value={shop}
               onChange={setShop}
-              placeholder="ma-boutique.myshopify.com"
+              placeholder={t('apps.flow.shopify.domainPlaceholder')}
             />
             <Button type="button" className="w-full" disabled={busy || !shop.trim()} onClick={() => void submitRequest()} loading={busy}>
-              Continuer
+              {t('apps.flow.continue')}
             </Button>
           </div>
         ) : (
-          <Empty>Aucune boutique connectée.</Empty>
+          <Empty>{t('apps.flow.shopify.noStore')}</Empty>
         )
       ) : null}
 
@@ -106,7 +114,9 @@ export function ShopifyMerchantFlow({
         <StatusBlock
           tone="amber"
           title={view.request.externalAccountId}
-          meta={`Demande reçue · ${new Date(view.request.createdAt).toLocaleDateString(currentAppDateLocale())}`}
+          meta={t('apps.flow.shopify.requestReceived', {
+            date: new Date(view.request.createdAt).toLocaleDateString(currentAppDateLocale()),
+          })}
           actions={
             manageApps ? (
               <Button
@@ -122,7 +132,7 @@ export function ShopifyMerchantFlow({
                     .finally(() => setBusy(false))
                 }}
               >
-                Annuler
+                {t('common.cancel')}
               </Button>
             ) : null
           }
@@ -133,24 +143,24 @@ export function ShopifyMerchantFlow({
         <StatusBlock
           tone="blue"
           title={view.request.externalAccountId}
-          meta="Notre équipe configure votre boutique"
+          meta={t('apps.flow.shopify.teamConfiguring')}
         />
       ) : null}
 
       {view.state === 'READY_TO_INSTALL' ? (
         <div className="max-w-xl space-y-3">
-          <StatusBlock tone="blue" title="Prêt à installer" meta="Validez l’app dans Shopify" />
+          <StatusBlock tone="blue" title={t('apps.flow.shopify.readyTitle')} meta={t('apps.flow.shopify.readyMeta')} />
           {manageApps && view.installUrl ? (
             <Button
               type="button"
               className="h-10 w-full"
               onClick={() => window.open(view.installUrl!, '_blank', 'noopener,noreferrer')}
             >
-              Installer
+              {t('apps.flow.shopify.install')}
               <ExternalLink className="size-3.5" />
             </Button>
           ) : (
-            <Empty>Lien d’installation en cours…</Empty>
+            <Empty>{t('apps.flow.shopify.installPending')}</Empty>
           )}
         </div>
       ) : null}
@@ -185,7 +195,7 @@ export function ShopifyMerchantFlow({
 
       {!showStoreList && view.state === 'DISCONNECTED' && !view.store && view.request ? (
         <div className="space-y-3">
-          <StatusBlock tone="red" title={view.request.externalAccountId} meta="Déconnectée" />
+          <StatusBlock tone="red" title={view.request.externalAccountId} meta={t('apps.flow.shopify.status.disconnected')} />
           {manageApps ? (
             <Button
               type="button"
@@ -200,7 +210,7 @@ export function ShopifyMerchantFlow({
                   .finally(() => setBusy(false))
               }}
             >
-              Relancer
+              {t('apps.flow.shopify.requestAgain')}
             </Button>
           ) : null}
         </div>
@@ -224,6 +234,7 @@ export function StoreCard({
   onError: (m: string) => void
   onDisconnect: (row: MerchantConnectionCard) => void
 }) {
+  const { t, locale } = useI18n()
   const [busy, setBusy] = useState(false)
 
   const pill = displayPill(store.displayStatus)
@@ -242,20 +253,24 @@ export function StoreCard({
                 pill.className,
               )}
             >
-              {pill.label}
+              {t(pill.label)}
             </span>
           </div>
           <p className="mt-0.5 truncate text-[12px] text-neutral-500">{store.externalAccountId}</p>
           <p className="mt-1 text-[12px] text-neutral-600 dark:text-neutral-400">
-            Dernière mise à jour {formatLastUpdated(store.lastUpdatedAt)}
+            {t('apps.flow.shopify.lastUpdated', {
+              when: store.lastUpdatedAt
+                ? formatRelativeAgoIso(store.lastUpdatedAt, locale)
+                : t('apps.flow.shopify.never'),
+            })}
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2">
-        <Stat label="Commandes aujourd’hui" value={store.ordersToday} />
-        <Stat label="Commandes totales" value={store.ordersTotal} />
-        <Stat label="Produits synchronisés" value={store.productsSynced} />
+        <Stat label={t('apps.flow.shopify.ordersToday')} value={store.ordersToday} />
+        <Stat label={t('apps.flow.shopify.ordersTotal')} value={store.ordersTotal} />
+        <Stat label={t('apps.flow.shopify.productsSynced')} value={store.productsSynced} />
       </div>
 
       <p
@@ -283,13 +298,13 @@ export function StoreCard({
                 reauthorizeShopifyConnection(token, store.id)
                   .then((res) => {
                     if (res.needsAdminPrep) {
-                      onError(res.message || 'Reconnexion à préparer par notre équipe')
+                      onError(res.message || t('apps.flow.shopify.reconnectPrep'))
                       onChanged()
                       return
                     }
                     const url = res.installUrl || res.authorizeUrl
                     if (!url) {
-                      onError('Lien de reconnexion indisponible')
+                      onError(t('apps.flow.shopify.reconnectUnavailable'))
                       return
                     }
                     window.open(url, '_blank', 'noopener,noreferrer')
@@ -300,7 +315,7 @@ export function StoreCard({
               }}
             >
               <ExternalLink className="size-3.5" />
-              Reconnecter la boutique
+              {t('apps.flow.shopify.reconnect')}
             </Button>
           ) : (
             <Button
@@ -317,14 +332,14 @@ export function StoreCard({
               }}
             >
               <RefreshIcon spinning={busy} />
-              Synchroniser maintenant
+              {t('apps.flow.shopify.syncNow')}
             </Button>
           )}
 
           {store.status !== 'DISCONNECTED' ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="icon" className="size-8 shrink-0" aria-label="Plus d’actions">
+                <Button type="button" variant="outline" size="icon" className="size-8 shrink-0" aria-label={t('apps.flow.shopify.moreActions')}>
                   <MoreHorizontal className="size-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -333,7 +348,7 @@ export function StoreCard({
                   variant="destructive"
                   onClick={() => onDisconnect(store)}
                 >
-                  Déconnecter
+                  {t('apps.flow.shopify.disconnect')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -344,49 +359,34 @@ export function StoreCard({
   )
 }
 
-function displayPill(status: MerchantConnectionCard['displayStatus']) {
+function displayPill(status: MerchantConnectionCard['displayStatus']): { label: MessageKey; className: string } {
   switch (status) {
     case 'connected':
       return {
-        label: 'Connectée',
+        label: 'apps.flow.shopify.status.connected',
         className: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
       }
     case 'sync_late':
       return {
-        label: 'Synchronisation en retard',
+        label: 'apps.flow.shopify.status.syncLate',
         className: 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200',
       }
     case 'disconnected':
       return {
-        label: 'Déconnectée',
+        label: 'apps.flow.shopify.status.disconnected',
         className: 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
       }
     case 'action_required':
     default:
       return {
-        label: 'Action requise',
+        label: 'apps.flow.shopify.status.actionRequired',
         className: 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300',
       }
   }
 }
 
-function formatDurationFr(ms: number): string {
-  const min = Math.max(1, Math.round(Math.max(0, ms) / 60_000))
-  if (min < 60) return `${min} min`
-  const h = Math.floor(min / 60)
-  if (h < 48) return `${h} h`
-  return `${Math.floor(h / 24)} j`
-}
-
-function formatLastUpdated(iso: string | null): string {
-  if (!iso) return 'jamais'
-  const ms = Date.now() - new Date(iso).getTime()
-  if (!Number.isFinite(ms) || ms < 0) return 'à l’instant'
-  if (ms < 60_000) return 'à l’instant'
-  return `il y a ${formatDurationFr(ms)}`
-}
-
 function Stepper({ active, error = false }: { active: number; error?: boolean }) {
+  const { t } = useI18n()
   const allDone = active >= STEPS.length - 1 && !error
   return (
     <ol className="flex items-center gap-0">
@@ -417,7 +417,7 @@ function Stepper({ active, error = false }: { active: number; error?: boolean })
                   current || done ? 'text-neutral-800 dark:text-neutral-200' : 'text-neutral-400',
                 )}
               >
-                {label}
+                {t(label)}
               </span>
             </div>
             {i < STEPS.length - 1 ? (
