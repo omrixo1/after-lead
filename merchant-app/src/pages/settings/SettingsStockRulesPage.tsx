@@ -20,6 +20,7 @@ import {
 } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import {
   STOCK_BUCKETS,
   STOCK_RULE_ACTION_IDS,
@@ -81,6 +82,7 @@ function statusLabelKey(status: OrderStatusApi): MessageKey {
 export function SettingsStockRulesPage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const canManage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
@@ -396,7 +398,7 @@ export function SettingsStockRulesPage() {
                         .filter((s) => s.enabled)
                         .map((stage) => (
                           <option key={stage.id} value={`stage:${stage.id}`}>
-                            {stage.name}
+                            {stageLabel(stage)}
                           </option>
                         ))}
                     </optgroup>

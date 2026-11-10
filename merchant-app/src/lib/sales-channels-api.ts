@@ -1,3 +1,5 @@
+import type { StageNameI18n } from '@afterlead/shared'
+
 import { apiFetch } from '@/lib/api'
 import type { MessageKey } from '@/lib/i18n'
 
@@ -185,7 +187,13 @@ export type ChannelOverview = {
     ordersCount: number
     createdAt: string
   }
-  incomingStages: Array<{ id: string; name: string; isDefault: boolean }>
+  incomingStages: Array<{
+    id: string
+    name: string
+    nameI18n?: StageNameI18n
+    globalStatus: string
+    isDefault: boolean
+  }>
   connection: {
     id: string
     provider: string

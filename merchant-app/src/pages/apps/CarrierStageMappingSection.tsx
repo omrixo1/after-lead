@@ -12,6 +12,7 @@ import {
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import { cn } from '@/lib/utils'
 import {
   defaultStageForStatus,
@@ -174,6 +175,7 @@ function StageSummaryRow({
   status,
 }: SharedProps & { scopeAccountId: string | null; status: OrderStatusApi }) {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const [editing, setEditing] = useState(false)
 
   const explicitId = valueFor(scopeAccountId, status, null) || null
@@ -185,7 +187,7 @@ function StageSummaryRow({
   const emptyOptionLabel =
     scopeAccountId === null
       ? defaultStage
-        ? `${defaultStage.name} ${t('settings.carrierStages.defaultSuffix')}`
+        ? `${stageLabel(defaultStage)} ${t('settings.carrierStages.defaultSuffix')}`
         : t('settings.carrierStages.defaultOption')
       : t('settings.carrierStages.inheritOption')
 
@@ -202,7 +204,7 @@ function StageSummaryRow({
       </span>
       <span className="min-w-0 flex-1 whitespace-nowrap text-[13px] text-neutral-500 dark:text-neutral-400">
         {resulting ? (
-          <>→ {resulting.name}</>
+          <>→ {stageLabel(resulting)}</>
         ) : (
           t('settings.carrierStages.noStage')
         )}
@@ -221,7 +223,7 @@ function StageSummaryRow({
             <option value="">{emptyOptionLabel}</option>
             {options.map((stage) => (
               <option key={stage.id} value={stage.id}>
-                {stage.name}
+                {stageLabel(stage)}
               </option>
             ))}
           </select>
@@ -264,6 +266,7 @@ function AccountSection({
   ...shared
 }: SharedProps & { account: CarrierMappingAccount; mappings: CarrierStageMapping[] }) {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const [open, setOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [newStatus, setNewStatus] = useState<OrderStatusApi>('SHIPPED')
@@ -273,6 +276,10 @@ function AccountSection({
   const [rawStageChoice, setRawStageChoice] = useState('')
 
   const { stages, canManage, valueFor, save } = shared
+  const stageNameById = (stageId: string) => {
+    const stage = stages.find((row) => row.id === stageId)
+    return stage ? stageLabel(stage) : t('settings.carrierStages.deletedStage')
+  }
   const overrides = CARRIER_STATUSES.filter((status) => valueFor(account.id, status, null))
   const addableStatuses = CARRIER_STATUSES.filter(
     (status) => !valueFor(account.id, status, null) && hasStageChoice(stages, status),
@@ -358,7 +365,7 @@ function AccountSection({
                       <option value="">{t('settings.carrierStages.choose')}</option>
                       {newStageOptions.map((stage) => (
                         <option key={stage.id} value={stage.id}>
-                          {stage.name}
+                          {stageLabel(stage)}
                         </option>
                       ))}
                     </select>
@@ -406,7 +413,7 @@ function AccountSection({
                         <code className="rounded bg-neutral-200/70 px-1 py-0.5 text-[11.5px] dark:bg-white/10">
                           {row.rawStatus}
                         </code>{' '}
-                        → {stages.find((stage) => stage.id === row.stageId)?.name ?? t('settings.carrierStages.deletedStage')}
+                        → {stageNameById(row.stageId)}
                       </span>
                       {canManage ? (
                         <Button
@@ -461,7 +468,7 @@ function AccountSection({
                       <option value="">{t('settings.carrierStages.choose')}</option>
                       {rawStageOptions.map((stage) => (
                         <option key={stage.id} value={stage.id}>
-                          {stage.name}
+                          {stageLabel(stage)}
                         </option>
                       ))}
                     </select>

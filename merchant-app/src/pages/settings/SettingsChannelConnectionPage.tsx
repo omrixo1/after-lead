@@ -55,6 +55,7 @@ import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
 import { SettingsToast, useSettingsToast } from '@/pages/settings/settings-ui'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 
 function tr(key: MessageKey, vars?: Record<string, string | number>): string {
   return translate(getAppLocale(), key, vars)
@@ -112,6 +113,7 @@ function HealthIcon({ state }: { state: 'ok' | 'warn' | 'error' }) {
  */
 export function SettingsChannelConnectionPage() {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const { channelId = '' } = useParams()
   const navigate = useNavigate()
   const { token, user } = useAuth()
@@ -574,11 +576,11 @@ export function SettingsChannelConnectionPage() {
                   >
                     <option value="">
                       {t('channelsUi.conn.defaultPendingStage')}
-                      {defaultIncomingStage ? ` (${defaultIncomingStage.name})` : ''}
+                      {defaultIncomingStage ? ` (${stageLabel(defaultIncomingStage)})` : ''}
                     </option>
                     {overview.incomingStages.map((stage) => (
                       <option key={stage.id} value={stage.id}>
-                        {stage.name}
+                        {stageLabel(stage)}
                         {stage.isDefault ? t('channelsUi.conn.defaultStageSuffix') : ''}
                       </option>
                     ))}

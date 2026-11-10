@@ -1,3 +1,5 @@
+import type { StageNameI18n } from '@afterlead/shared'
+
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
 import { formatMoney } from '@/lib/money'
@@ -62,6 +64,8 @@ export type OrderListItem = {
   status: OrderStatusApi
   stageId?: string | null
   stageName?: string | null
+  stageNameI18n?: StageNameI18n | null
+  stageStatus?: OrderStatusApi | null
   stageColor?: string | null
   confirmedAt?: string | null
   carrier?: string | null
@@ -190,6 +194,8 @@ export type OrderDetail = OrderListItem & {
     status: string | null
     stageId: string | null
     stageName: string | null
+    stageNameI18n?: StageNameI18n | null
+    stageStatus?: OrderStatusApi | null
   } | null
 }
 

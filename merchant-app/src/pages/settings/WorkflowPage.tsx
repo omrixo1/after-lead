@@ -21,7 +21,10 @@ import {
 } from 'lucide-react'
 
 import { ApiError } from '@/lib/api'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { isDefaultStageName, STAGE_STATUS_LABELS, type AppLocale, type StageNameI18n } from '@afterlead/shared'
+
+import { translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { stageLabel as resolveStageLabel, useStageLabel } from '@/lib/stage-label'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -70,15 +73,22 @@ type GlobalRow = {
 
 type Draft = {
   id?: string
+  /** Empty for a stage that still has its default name (shown translated). */
   name: string
+  nameI18n: Record<AppLocale, string>
   description: string
   color: string
   globalStatus: OrderStatusApi
   isDefault: boolean
 }
 
+const STAGE_LOCALES: AppLocale[] = ['fr', 'en', 'ar']
+
+const emptyNameI18n = (): Record<AppLocale, string> => ({ fr: '', en: '', ar: '' })
+
 const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
   name: '',
+  nameI18n: emptyNameI18n(),
   description: '',
   color,
   globalStatus: status,
@@ -88,6 +98,7 @@ const emptyDraft = (color: string, status: OrderStatusApi): Draft => ({
 export function WorkflowPage() {
   const { token } = useAuth()
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [palette, setPalette] = useState<string[]>([])
   const [globals, setGlobals] = useState<GlobalRow[]>([])
@@ -136,9 +147,12 @@ export function WorkflowPage() {
     const needle = query.trim().toLowerCase()
     if (!needle) return stages
     return stages.filter(
-      (stage) => stage.name.toLowerCase().includes(needle) || t(statusLabelKey(stage.globalStatus)).toLowerCase().includes(needle),
+      (stage) => stageLabel(stage).toLowerCase().includes(needle) || t(statusLabelKey(stage.globalStatus)).toLowerCase().includes(needle),
     )
-  }, [stages, query, t])
+  }, [stages, query, t, stageLabel])
+
+  const draftOriginal = draft?.id ? stages.find((stage) => stage.id === draft.id) : undefined
+  const reassignFirst = reassignShown ? stages.find((stage) => stage.id === reassignShown.ids[0]) : undefined
 
 
   function openCreate(status?: OrderStatusApi) {
@@ -151,7 +165,8 @@ export function WorkflowPage() {
   function openEdit(stage: WorkflowStage) {
     setDraft({
       id: stage.id,
-      name: stage.name,
+      name: isDefaultStageName(stage.name, stage.globalStatus) ? '' : stage.name,
+      nameI18n: { ...emptyNameI18n(), ...stage.nameI18n },
       description: stage.description,
       color: stage.color,
       globalStatus: stage.globalStatus,
@@ -176,8 +191,20 @@ export function WorkflowPage() {
     setSaving(true)
     setSaveError(null)
     try {
+      const original = draft.id ? stages.find((stage) => stage.id === draft.id) : undefined
+      const name =
+        draft.name.trim() ||
+        (original && original.globalStatus === draft.globalStatus
+          ? original.name
+          : (STAGE_STATUS_LABELS[draft.globalStatus]?.fr ?? draft.globalStatus))
+      const nameI18n: StageNameI18n = {}
+      for (const locale of STAGE_LOCALES) {
+        const value = draft.nameI18n[locale].trim()
+        if (value) nameI18n[locale] = value
+      }
       const body = {
-        name: draft.name,
+        name,
+        nameI18n,
         description: draft.description,
         color: draft.color,
         globalStatus: draft.globalStatus,
@@ -413,7 +440,7 @@ export function WorkflowPage() {
               className="flex h-full min-h-0 flex-col"
               onSubmit={(event) => {
                 event.preventDefault()
-                if (dirty && draft.name.trim() && !saving) void saveDraft()
+                if (dirty && (draft.id || draft.name.trim()) && !saving) void saveDraft()
               }}
             >
               <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
@@ -428,17 +455,47 @@ export function WorkflowPage() {
               <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
                 <label className="block">
                   <span className={sx.label}>
-                    {t('settings.workflow.field.name')} <span className="text-red-600">*</span>
+                    {t('settings.workflow.field.name')} {draft.id ? null : <span className="text-red-600">*</span>}
                   </span>
                   <input
                     className={cn(sx.control, 'mt-1.5')}
                     value={draft.name}
                     autoFocus
                     maxLength={60}
-                    placeholder={t('settings.workflow.namePlaceholder')}
+                    placeholder={draft.id ? t(statusLabelKey(draft.globalStatus)) : t('settings.workflow.namePlaceholder')}
                     onChange={(event) => { setDraft({ ...draft, name: event.target.value }); setDirty(true) }}
                   />
+                  {draft.id ? <span className={sx.help}>{t('settings.workflow.nameDefaultHelp')}</span> : null}
                 </label>
+
+                <div className="block">
+                  <span className={sx.label}>{t('settings.workflow.field.nameI18n')}</span>
+                  <div className="mt-1.5 space-y-2">
+                    {STAGE_LOCALES.map((locale) => (
+                      <label key={locale} className="flex items-center gap-2">
+                        <span className="w-8 shrink-0 text-[12px] font-medium uppercase text-neutral-500">{locale}</span>
+                        <input
+                          className={sx.control}
+                          dir={locale === 'ar' ? 'rtl' : 'ltr'}
+                          lang={locale}
+                          value={draft.nameI18n[locale]}
+                          maxLength={60}
+                          aria-label={t('settings.workflow.nameInLocale', { locale: locale.toUpperCase() })}
+                          placeholder={resolveStageLabel(
+                            { name: draft.name, globalStatus: draft.globalStatus },
+                            locale,
+                            (key) => translate(locale, key),
+                          )}
+                          onChange={(event) => {
+                            setDraft({ ...draft, nameI18n: { ...draft.nameI18n, [locale]: event.target.value } })
+                            setDirty(true)
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <span className={sx.help}>{t('settings.workflow.nameI18nHelp')}</span>
+                </div>
 
                 <label className="block">
                   <span className={sx.label}>{t('settings.workflow.field.description')}</span>
@@ -542,12 +599,12 @@ export function WorkflowPage() {
                     {t('common.cancel')}
                   </Button>
                   <Button variant="primary" type="submit"
-                    disabled={!dirty || !draft.name.trim() || saving}
+                    disabled={!dirty || (!draft.id && !draft.name.trim()) || saving}
                     loading={saving}>
                     {saving ? t('common.saving') : draft.id ? t('common.save') : t('settings.workflow.createStage')}
                   </Button>
                 </div>
-                {!draft.name.trim() ? (
+                {!draft.id && !draft.name.trim() ? (
                   <p className="mt-2 text-end text-[12px] text-neutral-400">{t('settings.workflow.nameRequired')}</p>
                 ) : null}
               </div>
@@ -568,7 +625,7 @@ export function WorkflowPage() {
                   <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.moveFirst.title')}</DialogTitle>
                   <p className="mt-1 text-[13px] leading-5 text-neutral-500">
                     {t('settings.workflow.moveFirst.body', {
-                      name: stages.find((stage) => stage.id === draft.id)?.name ?? '',
+                      name: draftOriginal ? stageLabel(draftOriginal) : '',
                       count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
                       status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
                     })}
@@ -597,7 +654,7 @@ export function WorkflowPage() {
                         onClick={() => setMoveOrders({ targetId: stage.id })}
                       >
                         <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stageLabel(stage)}</span>
                         {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
                       </Button>
                     )
@@ -639,7 +696,7 @@ export function WorkflowPage() {
                   <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.deleteStage.title')}</DialogTitle>
                   <p className="mt-1 text-[13px] leading-5 text-neutral-500">
                     {t('settings.workflow.deleteStage.body', {
-                      name: stages.find((stage) => stage.id === reassignShown.ids[0])?.name ?? '',
+                      name: reassignFirst ? stageLabel(reassignFirst) : '',
                       count: reassignShown.count,
                       status: t(statusLabelKey(stages.find((stage) => stage.id === reassignShown.ids[0])?.globalStatus ?? 'PENDING')),
                     })}
@@ -669,7 +726,7 @@ export function WorkflowPage() {
                         onClick={() => setReassignTo(stage.id)}
                       >
                         <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stage.name}</span>
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{stageLabel(stage)}</span>
                         {selected ? <Check className="size-4 shrink-0 text-primary" /> : null}
                       </Button>
                     )
@@ -821,6 +878,7 @@ function FlatStageRow({
   onToggle: (enabled: boolean) => void
 }) {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const { attributes, listeners, setNodeRef, transform, transition } = useSortable({ id: stage.id })
   return (
     <tr
@@ -852,7 +910,7 @@ function FlatStageRow({
         <input
           type="checkbox"
           className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-          aria-label={t('settings.workflow.selectStage', { name: stage.name })}
+          aria-label={t('settings.workflow.selectStage', { name: stageLabel(stage) })}
           checked={checked}
           onChange={(event) => onCheck(event.target.checked)}
         />
@@ -860,7 +918,7 @@ function FlatStageRow({
       <td className="px-3 py-2">
         <span className="flex items-center gap-2">
           <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} aria-hidden />
-          <span className="truncate text-[13px] font-medium">{stage.name}</span>
+          <span className="truncate text-[13px] font-medium">{stageLabel(stage)}</span>
           {stage.isDefault && showDefaultBadge ? (
             <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
               {t('settings.workflow.defaultBadge')}
@@ -898,7 +956,7 @@ function FlatStageRow({
           size="sm"
           checked={stage.enabled}
           onCheckedChange={onToggle}
-          aria-label={t('settings.workflow.showAsTab', { name: stage.name })}
+          aria-label={t('settings.workflow.showAsTab', { name: stageLabel(stage) })}
         />
       </td>
     </tr>

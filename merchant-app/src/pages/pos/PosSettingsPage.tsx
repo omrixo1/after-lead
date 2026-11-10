@@ -5,22 +5,24 @@ import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { getPosRegister, patchPosRegister, type PosRegister } from '@/lib/pos-api'
 import { fetchBoutiques } from '@/lib/sales-channels-api'
-import { fetchWorkflow } from '@/lib/workflow-api'
+import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { usePosDeviceKey } from '@/pages/pos/pos-device'
 
 type Opt = { id: string; name: string }
 
 export function PosSettingsPage() {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const { token } = useAuth()
   const deviceKey = usePosDeviceKey()
   const [reg, setReg] = useState<PosRegister | null>(null)
   const [boutiques, setBoutiques] = useState<Opt[]>([])
   const [warehouses, setWarehouses] = useState<Opt[]>([])
-  const [stages, setStages] = useState<Opt[]>([])
+  const [stages, setStages] = useState<WorkflowStage[]>([])
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
 
@@ -38,7 +40,7 @@ export function PosSettingsPage() {
       setWarehouses((w ?? []).map((x) => ({ id: x.id, name: x.name })))
       const stageItems =
         wf?.stages?.filter((x) => x.globalStatus === 'DELIVERED' && x.enabled !== false) ?? []
-      setStages(stageItems.map((x) => ({ id: x.id, name: x.name })))
+      setStages(stageItems)
     })()
   }, [token, deviceKey])
 
@@ -121,7 +123,7 @@ export function PosSettingsPage() {
           <option value="">{t('pos.settings.stageDefault')}</option>
           {stages.map((s) => (
             <option key={s.id} value={s.id}>
-              {s.name}
+              {stageLabel(s)}
             </option>
           ))}
         </select>

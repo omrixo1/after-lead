@@ -31,8 +31,9 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import type { CallOutcomeRule } from '@/lib/confirmation-api'
-import { useI18n } from '@/lib/i18n'
+import { OUTCOME_LABEL_KEYS, type CallOutcomeRule } from '@/lib/confirmation-api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useStageLabel, workflowStatusKey } from '@/lib/stage-label'
 import { cn } from '@/lib/utils'
 import {
   defaultRuleFor,
@@ -62,6 +63,11 @@ const OUTCOME_ICONS: Record<string, { icon: ComponentType<{ className?: string }
   out_of_zone: { icon: MapPinOff, className: 'text-neutral-400' },
   do_not_call: { icon: Ban, className: 'text-neutral-400' },
   product_unavailable: { icon: PackageX, className: 'text-neutral-400' },
+}
+
+function outcomeLabel(rule: CallOutcomeRule, t: (key: MessageKey) => string): string {
+  const key = OUTCOME_LABEL_KEYS[rule.outcome]
+  return key ? t(key) : rule.label.replace(/\s*\(.*\)$/, '')
 }
 
 /**
@@ -95,7 +101,7 @@ export function OutcomeSummaryRow({
       <span className="flex min-w-0 shrink items-center gap-2 sm:max-w-[40%]">
         <Icon className={cn('size-4 shrink-0', meta.className)} />
         <span className="truncate whitespace-nowrap text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
-          {rule.label.replace(/\s*\(.*\)$/, '')}
+          {outcomeLabel(rule, t)}
         </span>
         {customized ? (
           <span className="shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
@@ -138,10 +144,13 @@ export function OutcomeSummaryRow({
 }
 
 function StageOptions({ stages, includeId }: { stages: WorkflowStage[]; includeId?: string | null }) {
+  const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const groups = new Map<string, { label: string; stages: WorkflowStage[] }>()
   for (const stage of stages) {
     if (!stage.enabled && stage.id !== includeId) continue
-    const group = groups.get(stage.globalStatus) ?? { label: stage.globalLabel, stages: [] }
+    const statusKey = workflowStatusKey(stage.globalStatus)
+    const group = groups.get(stage.globalStatus) ?? { label: statusKey ? t(statusKey) : stage.globalLabel, stages: [] }
     group.stages.push(stage)
     groups.set(stage.globalStatus, group)
   }
@@ -151,7 +160,7 @@ function StageOptions({ stages, includeId }: { stages: WorkflowStage[]; includeI
         <optgroup key={group.label} label={group.label}>
           {group.stages.map((stage) => (
             <option key={stage.id} value={stage.id}>
-              {stage.name}
+              {stageLabel(stage)}
             </option>
           ))}
         </optgroup>
@@ -178,6 +187,7 @@ export function OutcomeRuleDrawer({
   onApply: (next: CallOutcomeRule) => void
 }) {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const [draft, setDraft] = useState<CallOutcomeRule>(() => {
     const base = { ...rule }
     if (isRetryOutcome(base.outcome) && !base.failureStageId && !base.failureStatus) {
@@ -191,8 +201,12 @@ export function OutcomeRuleDrawer({
   )
   const retry = isRetryOutcome(draft.outcome)
   const failureMissing = retry && !draft.failureStageId && !draft.failureStatus
-  const sentence = outcomeSentence(draft, stages, statusLabels, (key, vars) =>
-    t(key as 'settings.outcomes.title', vars),
+  const sentence = outcomeSentence(
+    draft,
+    stages,
+    statusLabels,
+    (key, vars) => t(key as 'settings.outcomes.title', vars),
+    stageLabel,
   )
   const delayValue = unit === 'h' ? Math.round(draft.delayMinutes / 60) : draft.delayMinutes
 
@@ -217,7 +231,7 @@ export function OutcomeRuleDrawer({
     <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
       <SheetContent side="right" className="w-full sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>{rule.label.replace(/\s*\(.*\)$/, '')}</SheetTitle>
+          <SheetTitle>{outcomeLabel(rule, t)}</SheetTitle>
           <SheetDescription className="rounded-lg bg-neutral-50 px-3 py-2 text-[13px] text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
             {sentence}
           </SheetDescription>
@@ -412,6 +426,7 @@ export function OutcomesList({
   onEdit: (index: number) => void
 }) {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   return (
     <div>
       <div className="mb-2 flex justify-end">
@@ -441,8 +456,12 @@ export function OutcomesList({
                   key={rule.outcome}
                   rule={rule}
                   customized={isCustomized(rule, defaults)}
-                  sentence={outcomeSentence(rule, stages, statusLabels, (key, vars) =>
-                    t(key as 'settings.outcomes.title', vars),
+                  sentence={outcomeSentence(
+                    rule,
+                    stages,
+                    statusLabels,
+                    (key, vars) => t(key as 'settings.outcomes.title', vars),
+                    stageLabel,
                   )}
                   disabled={!canManage}
                   onEdit={() => onEdit(index)}
@@ -466,8 +485,12 @@ export function OutcomesList({
                   key={rule.outcome}
                   rule={rule}
                   customized={isCustomized(rule, defaults)}
-                  sentence={outcomeSentence(rule, stages, statusLabels, (key, vars) =>
-                    t(key as 'settings.outcomes.title', vars),
+                  sentence={outcomeSentence(
+                    rule,
+                    stages,
+                    statusLabels,
+                    (key, vars) => t(key as 'settings.outcomes.title', vars),
+                    stageLabel,
                   )}
                   disabled={!canManage}
                   onEdit={() => onEdit(index)}

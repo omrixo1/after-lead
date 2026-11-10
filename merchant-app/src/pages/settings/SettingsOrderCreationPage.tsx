@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
@@ -22,6 +23,7 @@ import {
 export function SettingsOrderCreationPage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const canManage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
 
@@ -128,7 +130,7 @@ export function SettingsOrderCreationPage() {
               <option value="">{t('settings.orderCreation.defaultPending', { status: t('workflow.status.PENDING') })}</option>
               {pendingStages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
-                  {stage.name}
+                  {stageLabel(stage)}
                 </option>
               ))}
             </select>

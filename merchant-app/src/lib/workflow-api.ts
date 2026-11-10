@@ -1,9 +1,13 @@
+import type { StageNameI18n } from '@afterlead/shared'
+
 import { apiFetch } from '@/lib/api'
 import type { OrderStatusApi } from '@/lib/orders-api'
 
 export type WorkflowStage = {
   id: string
   name: string
+  /** Per-language display overrides (empty = custom name or status label). */
+  nameI18n?: StageNameI18n
   description: string
   color: string
   globalStatus: OrderStatusApi
@@ -43,6 +47,7 @@ export function createStage(
   token: string,
   body: {
     name: string
+    nameI18n?: StageNameI18n
     description?: string
     color: string
     globalStatus: OrderStatusApi
@@ -59,6 +64,7 @@ export function updateStage(
   id: string,
   body: Partial<{
     name: string
+    nameI18n: StageNameI18n
     description: string
     color: string
     globalStatus: OrderStatusApi

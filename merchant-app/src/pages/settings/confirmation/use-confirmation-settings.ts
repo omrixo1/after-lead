@@ -15,6 +15,7 @@ import { fetchOrderSources } from '@/lib/orders-api'
 import { fetchWorkTeamsDetailed } from '@/lib/team-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { useI18n } from '@/lib/i18n'
+import { workflowStatusKey } from '@/lib/stage-label'
 import {
   useSettingsDirty,
   useSettingsToast,
@@ -51,7 +52,15 @@ export function useConfirmationSettings(opts: ConfirmationLoadOpts = {}) {
   const [settings, setSettings] = useState<TenantConfirmationSettings | null>(null)
   const [baseline, setBaseline] = useState<TenantConfirmationSettings | null>(null)
   const [stages, setStages] = useState<WorkflowStage[]>([])
-  const [statusLabels, setStatusLabels] = useState<Record<string, string>>({})
+  const [rawStatusLabels, setStatusLabels] = useState<Record<string, string>>({})
+  const statusLabels = useMemo(() => {
+    const labels: Record<string, string> = {}
+    for (const [status, label] of Object.entries(rawStatusLabels)) {
+      const key = workflowStatusKey(status)
+      labels[status] = key ? t(key) : label
+    }
+    return labels
+  }, [rawStatusLabels, t])
   const [assignmentCounts, setAssignmentCounts] = useState<
     Array<{ userId: string; name: string; openCount: number }>
   >([])

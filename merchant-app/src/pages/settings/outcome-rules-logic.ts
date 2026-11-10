@@ -70,13 +70,15 @@ export function stageNameFor(
   stageId: string | null,
   status: string | null,
   statusLabels: Record<string, string>,
+  labelOf: (stage: WorkflowStage) => string = (stage) => stage.name,
 ): string | null {
   if (stageId) {
     const stage = stages.find((s) => s.id === stageId)
-    if (stage) return stage.name
+    if (stage) return labelOf(stage)
   }
   if (status) {
-    return defaultStageForStatus(stages, status)?.name ?? statusLabels[status] ?? status
+    const fallback = defaultStageForStatus(stages, status)
+    return fallback ? labelOf(fallback) : (statusLabels[status] ?? status)
   }
   return null
 }
@@ -103,8 +105,9 @@ export function outcomeSentence(
   stages: WorkflowStage[],
   statusLabels: Record<string, string>,
   t: Translate,
+  labelOf?: (stage: WorkflowStage) => string,
 ): string {
-  const target = stageNameFor(stages, rule.targetStageId, rule.targetStatus, statusLabels)
+  const target = stageNameFor(stages, rule.targetStageId, rule.targetStatus, statusLabels, labelOf)
   if (!isRetryOutcome(rule.outcome) && !rule.retryable) {
     return target ? t('settings.outcomes.sentence.stage', { stage: target }) : ''
   }
@@ -115,7 +118,7 @@ export function outcomeSentence(
   const when = rule.countsAsNoContact
     ? t('settings.outcomes.sentence.newCallIn', { delay })
     : t('settings.outcomes.sentence.callbackIn', { delay })
-  const failure = stageNameFor(stages, rule.failureStageId, rule.failureStatus, statusLabels)
+  const failure = stageNameFor(stages, rule.failureStageId, rule.failureStatus, statusLabels, labelOf)
   const tooMany =
     rule.failureStatus === 'CANCELLED' &&
     (rule.outcome === 'recall' || rule.outcome === 'hesitant' || rule.outcome === 'postpone')

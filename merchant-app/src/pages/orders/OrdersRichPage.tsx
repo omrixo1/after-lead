@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { motion } from 'motion/react'
+import type { StageNameI18n } from '@afterlead/shared'
 
 import {
   AnimatedTabs,
@@ -64,6 +65,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
@@ -267,6 +269,8 @@ type OrderRow = {
   stockHoldReason?: string | null
   stageId?: string | null
   stageName?: string | null
+  stageNameI18n?: StageNameI18n | null
+  stageStatus?: string | null
   stageColor?: string | null
   shortages?: Array<{
     variantId: string
@@ -673,6 +677,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     shortages: item.shortages ?? null,
     stageId: item.stageId ?? null,
     stageName: item.stageName ?? null,
+    stageNameI18n: item.stageNameI18n ?? null,
+    stageStatus: item.stageStatus ?? item.status,
     stageColor: item.stageColor ?? null,
   }
 }
@@ -771,6 +777,7 @@ function PulseCount({ value, className }: { value: number; className?: string })
 
 export function OrdersRichPage() {
   const { t, locale } = useI18n()
+  const stageLabel = useStageLabel()
   const { token, user } = useAuth()
   const navigate = useNavigate()
   const manageApps = canManageApps(user)
@@ -1075,7 +1082,7 @@ export function OrdersRichPage() {
           .sort((a, b) => a.position - b.position)
           .map((row) => ({
             id: row.id,
-            label: row.name,
+            label: stageLabel(row),
             stageId: row.id,
             ui: (API_TO_UI_STATUS[row.globalStatus] as Stage) || 'all',
             color: row.color,
@@ -1565,7 +1572,7 @@ export function OrdersRichPage() {
           row.id !== order.stageId &&
           (row.globalStatus === global || (allowed.has(row.globalStatus) && !blocked.has(row.globalStatus))),
       )
-      .map((row) => ({ id: row.id, label: row.name }))
+      .map((row) => ({ id: row.id, label: stageLabel(row) }))
   }
 
   async function sendShipper(ids: string[]) {
@@ -3724,7 +3731,11 @@ export function OrdersRichPage() {
                     ) : col.id === 'status' ? (
                       <div className="flex flex-wrap items-center gap-1">
                         <OrderStatusPill
-                          label={order.stageName || t(STATUS_KEY[order.status])}
+                          label={
+                            order.stageName
+                              ? stageLabel({ name: order.stageName, globalStatus: order.stageStatus, nameI18n: order.stageNameI18n })
+                              : t(STATUS_KEY[order.status])
+                          }
                           title={t(STATUS_KEY[order.status])}
                           color={order.stageColor}
                           tone={STATUS_TONE[order.status]}

@@ -30,6 +30,7 @@ import {
   type WorkTeamDetailed,
 } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import { useMyAccess } from '@/lib/use-my-access'
 import {
   ALL_PERMISSION_KEYS,
@@ -382,6 +383,7 @@ function TeamDrawer({
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ name: true, members: true, permissions: true, stages: true })
   const [memberQuery, setMemberQuery] = useState('')
   const [busy, setBusy] = useState(false)
@@ -706,14 +708,14 @@ function TeamDrawer({
                             <td className="px-3 py-2">
                               <span className="flex items-center gap-2">
                                 <span className="size-2.5 shrink-0 rounded-full" style={{ background: stage.color }} />
-                                <span className="truncate">{stage.name}</span>
+                                <span className="truncate">{stageLabel(stage)}</span>
                               </span>
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <Switch size="sm" checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={t('settings.teams.viewStage', { name: stage.name })} />
+                              <Switch size="sm" checked={row.canView || row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canView: checked })} aria-label={t('settings.teams.viewStage', { name: stageLabel(stage) })} />
                             </td>
                             <td className="px-2 py-2 text-center">
-                              <Switch size="sm" checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={t('settings.teams.manageStage', { name: stage.name })} />
+                              <Switch size="sm" checked={row.canManage} onCheckedChange={(checked) => setStage(stage.id, { canManage: checked })} aria-label={t('settings.teams.manageStage', { name: stageLabel(stage) })} />
                             </td>
                           </tr>
                         )

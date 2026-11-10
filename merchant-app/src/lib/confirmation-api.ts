@@ -705,4 +705,6 @@ export const OUTCOME_LABEL_KEYS: Partial<Record<string, MessageKey>> = {
   product_unavailable: 'confirmationQueue.outcome.productUnavailable',
   out_of_zone: 'confirmationQueue.outcome.outOfZone',
   test_order: 'confirmationQueue.outcome.testOrder',
+  rejected: 'confirmationQueue.outcome.rejected',
+  do_not_call: 'confirmationQueue.outcome.doNotCall',
 }

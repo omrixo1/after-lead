@@ -40,6 +40,7 @@ import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
+import { useStageLabel } from '@/lib/stage-label'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 
 export type OrderDrawerRow = {
@@ -161,6 +162,7 @@ export function OrderDrawer({
   onCarrierActionDone,
 }: Props) {
   const { t } = useI18n()
+  const stageLabel = useStageLabel()
   const [tab, setTab] = useState<TabId>('summary')
 
   const actions = useMemo(() => {
@@ -542,7 +544,13 @@ export function OrderDrawer({
                         <dt className="text-[10px] uppercase text-neutral-400">
                           {t('orderDrawer.matchingStage')}
                         </dt>
-                        <dd>{detail.carrierStatus.stageName}</dd>
+                        <dd>
+                          {stageLabel({
+                            name: detail.carrierStatus.stageName,
+                            globalStatus: detail.carrierStatus.stageStatus,
+                            nameI18n: detail.carrierStatus.stageNameI18n,
+                          })}
+                        </dd>
                       </div>
                     ) : null}
                     <div>
