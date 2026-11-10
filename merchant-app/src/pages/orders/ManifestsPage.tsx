@@ -5,7 +5,8 @@ import { Download, Eye, Lock, Plus, Printer, ScanLine, X } from 'lucide-react'
 import { useAuth } from '@/auth/auth-context'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import { Button, IconButton } from '@/components/ui/button'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { MANIFEST_STATUS_KEYS } from '@/pages/orders/order-actions'
 import {
   createManifest,
   downloadManifestPdf,
@@ -58,11 +59,11 @@ export function ManifestsPage() {
       const res = await fetchManifests(token)
       setItems(res.items)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('shippingUi.manifests.error'))
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [token, t])
 
   useEffect(() => {
     void load()
@@ -72,15 +73,15 @@ export function ManifestsPage() {
     if (!token) return
     try {
       await createManifest(token, {})
-      setNotice('Manifeste créé — ajoutez des commandes synchronisées depuis Prêt à expédier.')
+      setNotice(t('shippingUi.manifests.created'))
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur création')
+      setError(e instanceof Error ? e.message : t('shippingUi.manifests.createError'))
     }
   }
 
   async function loadPrintData(m: ShippingManifestListItem) {
-    if (!token) throw new Error('Non authentifié')
+    if (!token) throw new Error(t('shippingUi.manifests.notAuthenticated'))
     const data = await fetchManifestPrintData(token, m.id)
     return { data, html: buildManifestPrintHtml(data) }
   }
@@ -92,7 +93,7 @@ export function ManifestsPage() {
       const { data, html } = await loadPrintData(m)
       setPreview({ id: m.id, code: m.code, data, html })
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Impossible d’ouvrir l’aperçu')
+      setError(e instanceof Error ? e.message : t('shippingUi.manifests.previewError'))
     } finally {
       setBusyId(null)
     }
@@ -105,7 +106,7 @@ export function ManifestsPage() {
       const { data } = await loadPrintData(m)
       await printManifestPayload(data)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Impression impossible')
+      setError(e instanceof Error ? e.message : t('shippingUi.manifests.printError'))
     } finally {
       setBusyId(null)
     }
@@ -117,9 +118,9 @@ export function ManifestsPage() {
     setError(null)
     try {
       const blob = await downloadManifestPdf(token, m.id)
-      downloadPdfBlob(blob, `manifeste-${m.code}.pdf`)
+      downloadPdfBlob(blob, t('shippingUi.manifests.pdfFileName', { code: m.code }))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Téléchargement PDF impossible')
+      setError(e instanceof Error ? e.message : t('shippingUi.manifests.pdfError'))
     } finally {
       setBusyId(null)
     }
@@ -135,14 +136,14 @@ export function ManifestsPage() {
     try {
       const res = await validateManifest(token, id)
       if (res.validated) {
-        setNotice('Enlèvement validé — commandes passées en Expédié.')
+        setNotice(t('shippingUi.manifests.validated'))
       } else {
         const fails = res.results.filter((r) => !r.ok)
-        setNotice(`Validation partielle : ${fails.length} échec(s).`)
+        setNotice(t('shippingUi.manifests.partial', { count: fails.length }))
       }
       await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur validation')
+      setError(e instanceof Error ? e.message : t('shippingUi.manifests.validateError'))
     } finally {
       setBusyId(null)
     }
@@ -152,17 +153,17 @@ export function ManifestsPage() {
     <div className="flex min-h-0 flex-1 flex-col gap-3 bg-neutral-100 p-4 dark:bg-neutral-950">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="text-[22px] font-semibold text-neutral-900 dark:text-neutral-50">
-          {t('orders.manifests') || 'Manifestes'}
+          {t('orders.manifests')}
         </h1>
         <IconButton
           icon={<RefreshIcon spinning={loading} />}
-          label="Actualiser"
+          label={t('shippingUi.manifests.refresh')}
           variant="secondary"
           onClick={() => void load()}
         />
         <Button type="button" onClick={() => void onCreate()}>
           <Plus />
-          Nouveau manifeste
+          {t('shippingUi.manifests.new')}
         </Button>
         {scanTarget ? (
           <button
@@ -178,7 +179,7 @@ export function ManifestsPage() {
             className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 px-3 text-[12px] font-medium dark:border-white/10"
           >
             <ScanLine className="size-3.5" />
-            Scanner
+            {t('shippingUi.manifests.scan')}
           </button>
         ) : null}
       </div>
@@ -201,17 +202,17 @@ export function ManifestsPage() {
           cellKinds={['long', 'medium', 'badge', 'medium', 'badge']}
         />
       ) : items.length === 0 ? (
-        <p className="text-[13px] text-neutral-500">Aucun manifeste.</p>
+        <p className="text-[13px] text-neutral-500">{t('shippingUi.manifests.empty')}</p>
       ) : (
         <div className="overflow-auto rounded-xl border border-neutral-200 bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)] dark:border-white/[0.08] dark:bg-neutral-900 dark:shadow-none">
           <table className="w-full min-w-[720px] text-left text-[13px]">
             <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-white/[0.03]">
               <tr>
-                <th className="px-3 py-2 font-medium">Code</th>
-                <th className="px-3 py-2 font-medium">Statut</th>
-                <th className="px-3 py-2 font-medium">Colis</th>
-                <th className="px-3 py-2 font-medium">Livreur</th>
-                <th className="px-3 py-2 font-medium">Actions</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.code')}</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.status')}</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.parcels')}</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.courier')}</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.actions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -225,7 +226,7 @@ export function ManifestsPage() {
                 >
                   <td className="px-3 py-2 font-mono font-medium">{m.code}</td>
                   <td className="px-3 py-2">
-                    {m.status}
+                    {MANIFEST_STATUS_KEYS[m.status] ? t(MANIFEST_STATUS_KEYS[m.status] as MessageKey) : m.status}
                     {m.locked ? (
                       <Lock className="ms-1 inline size-3 text-neutral-400" />
                     ) : null}
@@ -241,7 +242,7 @@ export function ManifestsPage() {
                         className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
                       >
                         <Eye className="size-3" />
-                        Aperçu
+                        {t('shippingUi.manifests.preview')}
                       </button>
                       <button
                         type="button"
@@ -250,7 +251,7 @@ export function ManifestsPage() {
                         className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
                       >
                         <Printer className="size-3" />
-                        Imprimer
+                        {t('shippingUi.manifests.print')}
                       </button>
                       <button
                         type="button"
@@ -259,7 +260,7 @@ export function ManifestsPage() {
                         className="inline-flex h-7 items-center gap-1 rounded-md border border-neutral-200 px-2 text-[12px] dark:border-white/10"
                       >
                         <Download className="size-3" />
-                        PDF
+                        {t('shippingUi.manifests.pdf')}
                       </button>
                       {!m.locked ? (
                         <button
@@ -268,7 +269,7 @@ export function ManifestsPage() {
                           onClick={() => void onValidate(m.id)}
                           className="inline-flex h-7 items-center rounded-md bg-neutral-900 px-2 text-[12px] text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                         >
-                          Valider l’enlèvement
+                          {t('shippingUi.manifests.validatePickup')}
                         </button>
                       ) : null}
                     </div>
@@ -288,7 +289,7 @@ export function ManifestsPage() {
         rows={scanRows}
         onRowsChange={setScanRows}
         onApplied={() => {
-          setNotice('Colis ajoutés au manifeste')
+          setNotice(t('shippingUi.manifests.parcelsAdded'))
           void load()
         }}
       />
@@ -304,10 +305,10 @@ export function ManifestsPage() {
               <Eye className="size-4 text-neutral-500" />
               <div className="min-w-0 flex-1">
                 <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                  Aperçu — {previewShown.code}
+                  {t('shippingUi.manifests.previewTitle', { code: previewShown.code })}
                 </DialogTitle>
                 <DialogDescription className="text-[12px] text-neutral-500">
-                  Manifeste d’enlèvement (HTML)
+                  {t('shippingUi.manifests.previewDesc')}
                 </DialogDescription>
               </div>
               <button
@@ -319,7 +320,7 @@ export function ManifestsPage() {
                 }}
               >
                 <Download className="size-3.5" />
-                Télécharger PDF
+                {t('shippingUi.manifests.downloadPdf')}
               </button>
               <button
                 type="button"
@@ -327,11 +328,11 @@ export function ManifestsPage() {
                 onClick={() => void printManifestPayload(previewShown.data)}
               >
                 <Printer className="size-3.5" />
-                Imprimer
+                {t('shippingUi.manifests.print')}
               </button>
               <button
                 type="button"
-                aria-label="Fermer"
+                aria-label={t('shippingUi.manifests.close')}
                 className="inline-flex size-8 items-center justify-center rounded-lg border border-neutral-200 dark:border-white/10"
                 onClick={closePreview}
               >
@@ -340,7 +341,7 @@ export function ManifestsPage() {
             </div>
             <div className="min-h-0 flex-1 bg-neutral-100 dark:bg-neutral-900">
               <iframe
-                title={`Aperçu ${previewShown.code}`}
+                title={t('shippingUi.manifests.previewTitle', { code: previewShown.code })}
                 srcDoc={previewShown.html}
                 className="h-full w-full border-0 bg-white"
               />

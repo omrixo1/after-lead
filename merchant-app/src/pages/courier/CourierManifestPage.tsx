@@ -7,9 +7,17 @@ import {
   type CourierManifestView,
 } from '@/lib/scan-api'
 import { Button } from '@/components/ui/button'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
+function useStatusLabel() {
+  const { t } = useI18n()
+  return (status: string) => (t(`workflow.status.${status}` as MessageKey) as string | undefined) ?? status
+}
+
 export function CourierManifestPage() {
+  const { t } = useI18n()
+  const statusLabel = useStatusLabel()
   const { token } = useParams<{ token: string }>()
   const [data, setData] = useState<CourierManifestView | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -18,23 +26,24 @@ export function CourierManifestPage() {
     if (!token) return
     fetchCourierManifest(token)
       .then(setData)
-      .catch((e) => setError(e instanceof Error ? e.message : 'Erreur'))
-  }, [token])
+      .catch((e) => setError(e instanceof Error ? e.message : t('courierUi.error')))
+  }, [token, t])
 
   if (error) {
     return <div className="p-6 text-center text-red-600">{error}</div>
   }
   if (!data) {
-    return <div className="p-6 text-center text-neutral-500">Chargement…</div>
+    return <div className="p-6 text-center text-neutral-500">{t('courierUi.loading')}</div>
   }
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-neutral-50 pb-10 dark:bg-neutral-950">
       <header className="sticky top-0 z-10 border-b border-neutral-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-neutral-900">
-        <p className="text-[11px] uppercase tracking-wide text-neutral-500">Tournée</p>
+        <p className="text-[11px] uppercase tracking-wide text-neutral-500">{t('courierUi.route')}</p>
         <h1 className="text-[18px] font-semibold">{data.code}</h1>
         <p className="text-[13px] text-neutral-500">
-          {data.carrier ?? 'Livraison'} · {data.items.length} colis
+          {data.carrier ?? t('courierUi.deliveryFallback')} ·{' '}
+          {t('courierUi.parcelsCount', { count: data.items.length })}
         </p>
       </header>
       <ul className="divide-y divide-neutral-200 dark:divide-white/10">
@@ -58,13 +67,13 @@ export function CourierManifestPage() {
                 </div>
                 <div className="text-end">
                   {it.cancelled ? (
-                    <span className="text-[11px] font-bold text-red-600">ANNULÉE</span>
+                    <span className="text-[11px] font-bold text-red-600">{t('courierUi.cancelledBadge')}</span>
                   ) : (
                     <span className="text-[13px] font-semibold text-red-700 tabular-nums">
                       {it.total.toFixed(3)} {it.currency}
                     </span>
                   )}
-                  <p className="text-[11px] text-neutral-400">{it.status}</p>
+                  <p className="text-[11px] text-neutral-400">{statusLabel(it.status)}</p>
                 </div>
               </div>
             </Link>
@@ -76,6 +85,7 @@ export function CourierManifestPage() {
 }
 
 export function CourierOrderPage() {
+  const { t } = useI18n()
   const { token, orderId } = useParams<{ token: string; orderId: string }>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -94,7 +104,7 @@ export function CourierOrderPage() {
       .then((res) => {
         if (res.cancelled) {
           setCancelled(true)
-          setError(res.message || 'ANNULÉE — ne pas livrer')
+          setError(res.message || t('courierUi.cancelledDoNotDeliver'))
         }
         setOrder({
           orderId: res.order.id || orderId,
@@ -112,9 +122,9 @@ export function CourierOrderPage() {
           trackingNumber: res.order.trackingNumber,
         })
       })
-      .catch((e) => setError(e instanceof Error ? e.message : 'Erreur'))
+      .catch((e) => setError(e instanceof Error ? e.message : t('courierUi.error')))
       .finally(() => setLoading(false))
-  }, [token, orderId])
+  }, [token, orderId, t])
 
   async function submit(outcome: 'delivered' | 'failed' | 'postponed') {
     if (!token || !orderId || busy) return
@@ -129,22 +139,22 @@ export function CourierOrderPage() {
       })
       setDone(res.status)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('courierUi.error'))
     } finally {
       setBusy(false)
     }
   }
 
-  if (loading) return <div className="p-6 text-center text-neutral-500">Chargement…</div>
+  if (loading) return <div className="p-6 text-center text-neutral-500">{t('courierUi.loading')}</div>
 
   if (cancelled) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-red-600 p-6 text-center text-white">
         <div>
-          <p className="text-3xl font-bold">ANNULÉE</p>
-          <p className="mt-2 text-lg">ne pas livrer</p>
+          <p className="text-3xl font-bold">{t('courierUi.cancelledBadge')}</p>
+          <p className="mt-2 text-lg">{t('courierUi.doNotDeliver')}</p>
           <Link to={`/courier/m/${token}`} className="mt-8 inline-block underline">
-            Retour tournée
+            {t('courierUi.backToRoute')}
           </Link>
         </div>
       </div>
@@ -152,7 +162,7 @@ export function CourierOrderPage() {
   }
 
   if (!order) {
-    return <div className="p-6 text-center text-red-600">{error || 'Introuvable'}</div>
+    return <div className="p-6 text-center text-red-600">{error || t('courierUi.notFound')}</div>
   }
 
   const mapsQ = encodeURIComponent(
@@ -163,7 +173,7 @@ export function CourierOrderPage() {
     <div className="mx-auto min-h-dvh max-w-lg bg-white pb-10 dark:bg-neutral-950">
       <div className="border-b border-neutral-200 px-4 py-4 dark:border-white/10">
         <Link to={`/courier/m/${token}`} className="text-[12px] text-neutral-500">
-          ← {order.ref ? `#${order.ref}` : 'Tournée'}
+          ← {order.ref ? `#${order.ref}` : t('courierUi.route')}
         </Link>
         <h1 className="mt-1 text-[22px] font-semibold leading-tight">{order.customerName}</h1>
         <p className="mt-1 text-[28px] font-bold tabular-nums tracking-tight">{order.phone}</p>
@@ -171,13 +181,13 @@ export function CourierOrderPage() {
           <Button size="lg" asChild>
             <a href={`tel:${order.phone.replace(/\s/g, '')}`}>
               <Phone className="size-4" />
-              Appeler
+              {t('courierUi.call')}
             </a>
           </Button>
           <Button size="lg" variant="secondary" asChild>
             <a href={`https://maps.google.com/?q=${mapsQ}`} target="_blank" rel="noreferrer">
               <MapPin className="size-4" />
-              Maps
+              {t('courierUi.maps')}
             </a>
           </Button>
         </div>
@@ -185,15 +195,19 @@ export function CourierOrderPage() {
           {[order.address, order.city, order.gov].filter(Boolean).join(' · ')}
         </p>
         <p className="mt-2 text-[20px] font-bold">
-          <span className="text-red-700">COD {order.total.toFixed(3)} {order.currency}</span>
+          <span className="text-red-700">
+            {t('courierUi.cod', { amount: order.total.toFixed(3), currency: order.currency })}
+          </span>
         </p>
       </div>
 
       {done ? (
         <div className="p-6 text-center">
-          <p className="text-[16px] font-semibold text-emerald-700">Mis à jour · {done}</p>
+          <p className="text-[16px] font-semibold text-emerald-700">
+            {t('courierUi.updated', { status: (t(`workflow.status.${done}` as MessageKey) as string | undefined) ?? done })}
+          </p>
           <Link to={`/courier/m/${token}`} className="mt-4 inline-block text-[14px] underline">
-            Colis suivant
+            {t('courierUi.nextParcel')}
           </Link>
         </div>
       ) : (
@@ -205,13 +219,13 @@ export function CourierOrderPage() {
             onClick={() => void submit('delivered')}
             className="flex h-12 w-full items-center justify-center rounded-xl bg-emerald-600 text-[15px] font-semibold text-white disabled:opacity-50"
           >
-            Livré + montant encaissé
+            {t('courierUi.delivered')}
           </button>
           <div className="space-y-2 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
             <input
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="Motif échec / note"
+              placeholder={t('courierUi.failReasonPh')}
               className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-transparent"
             />
             <button
@@ -220,7 +234,7 @@ export function CourierOrderPage() {
               onClick={() => void submit('failed')}
               className="flex h-11 w-full items-center justify-center rounded-xl bg-red-600 text-[14px] font-semibold text-white disabled:opacity-50"
             >
-              Échec (motif)
+              {t('courierUi.failed')}
             </button>
           </div>
           <div className="space-y-2 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
@@ -236,7 +250,7 @@ export function CourierOrderPage() {
               onClick={() => void submit('postponed')}
               className="flex h-11 w-full items-center justify-center rounded-xl border border-neutral-300 text-[14px] font-semibold dark:border-white/20"
             >
-              Reporté (date)
+              {t('courierUi.postponed')}
             </button>
           </div>
         </div>

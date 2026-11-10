@@ -26,7 +26,7 @@ import { displayProductTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import {
   getOrderActions,
-  MANIFEST_STATUS_FR,
+  MANIFEST_STATUS_KEYS,
   ORDER_ACTIVITY_ENTITY,
   notesEditable,
   showLogisticsTab,
@@ -579,7 +579,7 @@ export function OrderDrawer({
                       <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.manifest')}</dt>
                       <dd>
                         {detail?.manifest
-                          ? `#${detail.manifest.code} · ${MANIFEST_STATUS_FR[detail.manifest.status] ?? detail.manifest.status}`
+                          ? `#${detail.manifest.code} · ${MANIFEST_STATUS_KEYS[detail.manifest.status] ? t(MANIFEST_STATUS_KEYS[detail.manifest.status]!) : detail.manifest.status}`
                           : '—'}
                       </dd>
                     </div>

@@ -1,5 +1,6 @@
 import type { MembershipRole } from '@/auth/types'
 import type { OrderStatusApi } from '@/lib/orders-api'
+import type { MessageKey } from '@/lib/i18n'
 
 /** Statuts UI alignés OrdersRichPage. */
 export type OrderUiStatus =
@@ -583,12 +584,12 @@ export function buildDrawerActions(args: {
   )
 }
 
-export const MANIFEST_STATUS_FR: Record<string, string> = {
-  OPEN: 'Ouvert',
-  CLOSED: 'Fermé',
-  VALIDATED: 'Validé',
-  IN_TRANSIT: 'En cours',
-  DONE: 'Terminé',
+export const MANIFEST_STATUS_KEYS: Partial<Record<string, MessageKey>> = {
+  OPEN: 'shippingUi.manifestStatus.OPEN',
+  CLOSED: 'shippingUi.manifestStatus.CLOSED',
+  VALIDATED: 'shippingUi.manifestStatus.VALIDATED',
+  IN_TRANSIT: 'shippingUi.manifestStatus.IN_TRANSIT',
+  DONE: 'shippingUi.manifestStatus.DONE',
 }
 
 /** `entityType` des entrées du journal d’activité pour une commande. */

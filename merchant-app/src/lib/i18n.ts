@@ -11,6 +11,7 @@ import { CONFIRMATION_TEAM_I18N } from '@/lib/confirmation-team-messages'
 import { SETTINGS_INVENTORY_I18N } from '@/lib/settings-inventory-messages'
 import { CONFIRMATION_QUEUE_I18N } from '@/lib/confirmation-queue-messages'
 import { ORDERS_UI_I18N } from '@/lib/orders-messages'
+import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { APPS_FLOW_I18N } from '@/lib/apps-flow-messages'
 
 const messages = {
@@ -757,6 +758,7 @@ const messages = {
     ...SETTINGS_INVENTORY_I18N.fr,
     ...CONFIRMATION_QUEUE_I18N.fr,
     ...ORDERS_UI_I18N.fr,
+    ...SHIPPING_UI_I18N.fr,
     ...APPS_FLOW_I18N.fr,
 
     'finance.payables.title': 'Fournisseurs à payer',
@@ -3859,6 +3861,7 @@ const messages = {
     ...SETTINGS_INVENTORY_I18N.en,
     ...CONFIRMATION_QUEUE_I18N.en,
     ...ORDERS_UI_I18N.en,
+    ...SHIPPING_UI_I18N.en,
     ...APPS_FLOW_I18N.en,
 
     'finance.payables.title': 'Payables',
@@ -6958,6 +6961,7 @@ const messages = {
     ...SETTINGS_INVENTORY_I18N.ar,
     ...CONFIRMATION_QUEUE_I18N.ar,
     ...ORDERS_UI_I18N.ar,
+    ...SHIPPING_UI_I18N.ar,
     ...APPS_FLOW_I18N.ar,
 
     'finance.payables.title': 'الموردون المستحقون',

@@ -9,7 +9,7 @@ export {
   showPhoneCallActions,
   showStockIndicators,
   statusPillReadonly,
-  MANIFEST_STATUS_FR,
+  MANIFEST_STATUS_KEYS,
   type DrawerAction,
   type DrawerActionId,
   type DrawerUiStatus,
