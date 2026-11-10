@@ -36,7 +36,8 @@ export function useWorkflowQuery(token: string | null, scope: QueryScope | null)
     enabled: configEnabled(token, scope),
     staleTime: CONFIG_STALE_MS,
     gcTime: CONFIG_GC_MS,
-    refetchOnMount: true,
+    // Stage names/overrides drive every tab and pill: the disk copy paints first, then is always revalidated.
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false,
   })
 }

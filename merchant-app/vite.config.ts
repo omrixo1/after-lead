@@ -75,6 +75,10 @@ export default defineConfig(({ mode, command }) => {
   plugins: [react(), tailwindcss(), ...productionCompression],
   define: {
     'process.env.NODE_ENV': JSON.stringify(mode === 'production' ? 'production' : 'development'),
+    // Persist buster + query-key scope: unique per build so a deploy never reuses stale cached config.
+    'import.meta.env.VITE_APP_VERSION': JSON.stringify(
+      env.VITE_APP_VERSION?.trim() || (command === 'build' ? `b${Date.now().toString(36)}` : 'dev'),
+    ),
     // Compile-time constant: when off, the 2D/3D designer (konva / three.js) is tree-shaken out.
     'import.meta.env.VITE_WMS_VISUAL_DESIGNER': JSON.stringify(
       env.VITE_WMS_VISUAL_DESIGNER === 'true' ? 'true' : 'false',
