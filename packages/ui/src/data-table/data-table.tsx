@@ -1,6 +1,19 @@
-import { createContext, useContext, type CSSProperties, type ReactNode } from 'react'
+import {
+  Children,
+  createContext,
+  isValidElement,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import { AnimatePresence, usePresence } from 'motion/react'
 
 import { cn } from '../cn'
+import { useMotionEnabled } from '../motion/motion-env'
+import { MOTION_DURATION, MOTION_EASE, MOTION_MAX_ANIMATED_ROWS } from '../motion/tokens'
 
 import { dt, dtDensity, dtFont, type TableDensity } from './tokens'
 
@@ -13,6 +26,45 @@ export type DataColumn = {
 }
 
 const DensityCtx = createContext<TableDensity>('comfortable')
+
+/** Au-delà de ce nombre de lignes ajoutées/retirées d’un coup (filtre, page), pas d’animation. */
+const ROW_BURST_LIMIT = 5
+
+type RowMotion = { enter: boolean; exit: boolean; keyed: boolean }
+const RowMotionCtx = createContext<RowMotion>({ enter: false, exit: false, keyed: false })
+
+/**
+ * Diff des clés de lignes entre deux rendus : les petites mises à jour (SSE, ajout,
+ * suppression) animent ; les remplacements massifs et les grandes listes non.
+ */
+function useRowMotion(children: ReactNode | null, enabled: boolean): RowMotion {
+  const keys: string[] = []
+  let keyed = children != null
+  Children.forEach(children, (child) => {
+    if (!isValidElement(child)) return
+    if (child.key == null) keyed = false
+    else keys.push(child.key)
+  })
+  if (new Set(keys).size !== keys.length) keyed = false
+  const previous = useRef<Set<string> | null>(null)
+  const prev = previous.current
+  let added = 0
+  let removed = 0
+  if (prev) {
+    const current = new Set(keys)
+    for (const key of current) if (!prev.has(key)) added += 1
+    for (const key of prev) if (!current.has(key)) removed += 1
+  }
+  useLayoutEffect(() => {
+    previous.current = children == null ? null : new Set(keys)
+  })
+  const animatable = keyed && enabled && prev != null && keys.length <= MOTION_MAX_ANIMATED_ROWS
+  return {
+    enter: animatable && added <= ROW_BURST_LIMIT,
+    exit: animatable && removed <= ROW_BURST_LIMIT,
+    keyed,
+  }
+}
 
 export function DataTable({
   columns,
@@ -38,6 +90,9 @@ export function DataTable({
   density?: TableDensity
 }) {
   const sizes = dtDensity[density]
+  const motionEnabled = useMotionEnabled()
+  const rows = loading || isEmpty ? null : children
+  const rowMotion = useRowMotion(rows, motionEnabled)
   let stickyLeft = 0
   const stickyOffsets = columns.map((column) => {
     if (!column.sticky) return null
@@ -124,7 +179,15 @@ export function DataTable({
                         </td>
                       </tr>
                     )
-                  : children}
+                  : (
+                      <RowMotionCtx.Provider value={rowMotion}>
+                        {rowMotion.keyed ? (
+                          <AnimatePresence initial={false}>{children}</AnimatePresence>
+                        ) : (
+                          children
+                        )}
+                      </RowMotionCtx.Provider>
+                    )}
             </tbody>
           </table>
         </div>
@@ -153,8 +216,49 @@ export function DataTableRow({
 }) {
   const density = useContext(DensityCtx)
   const sizes = dtDensity[density]
+  const rowMotion = useContext(RowMotionCtx)
+  const [isPresent, safeToRemove] = usePresence()
+  const [entering] = useState(() => rowMotion.enter)
+  const rowRef = useRef<HTMLTableRowElement>(null)
+  const removeRef = useRef(safeToRemove)
+  const exiting = !isPresent && rowMotion.exit
+
+  useLayoutEffect(() => {
+    removeRef.current = safeToRemove
+  })
+
+  useLayoutEffect(() => {
+    if (isPresent) return
+    const remove = () => removeRef.current?.()
+    const row = rowRef.current
+    if (!exiting || !row || typeof row.animate !== 'function') {
+      remove()
+      return
+    }
+    // Repli FLIP : les lignes suivantes remontent (transform seulement) pendant le fondu.
+    const height = row.offsetHeight
+    const followers: Element[] = []
+    for (let el = row.nextElementSibling; el && followers.length < 40; el = el.nextElementSibling) {
+      followers.push(el)
+    }
+    const duration = MOTION_DURATION.base * 1000
+    const animations = followers.map((el) =>
+      el.animate([{ transform: 'translateY(0)' }, { transform: `translateY(${-height}px)` }], {
+        duration,
+        easing: `cubic-bezier(${MOTION_EASE.standard.join(',')})`,
+        fill: 'forwards',
+      }),
+    )
+    const timer = window.setTimeout(remove, duration)
+    return () => {
+      window.clearTimeout(timer)
+      for (const animation of animations) animation.cancel()
+    }
+  }, [isPresent, exiting])
+
   return (
     <tr
+      ref={rowRef}
       tabIndex={0}
       data-state={selected ? 'selected' : undefined}
       onMouseEnter={onMouseEnter}
@@ -171,6 +275,8 @@ export function DataTableRow({
         'group relative cursor-pointer bg-white outline-none transition-colors duration-[120ms] ease-out [&>td]:border-b [&>td]:border-neutral-100 focus-visible:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-neutral-300 focus-visible:ring-inset dark:bg-neutral-900 dark:[&>td]:border-white/[0.06] dark:focus-visible:bg-neutral-900/60 dark:focus-visible:ring-neutral-600',
         sizes.row,
         dt.hover,
+        entering && !exiting && 'motion-row-enter motion-row-highlight',
+        exiting && 'al-row-exit',
         selected && dt.selected,
         selected &&
           'before:pointer-events-none before:absolute before:inset-y-0 before:start-0 before:z-[3] before:w-0.5 before:bg-blue-600 dark:before:bg-blue-400',

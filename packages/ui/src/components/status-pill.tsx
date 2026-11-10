@@ -48,7 +48,7 @@ export function StatusPill({
         </span>
       ) : (
         <span
-          className={cn('size-1.5 shrink-0 rounded-full', !color && soft.dot)}
+          className={cn('al-status-crossfade size-1.5 shrink-0 rounded-full', !color && soft.dot)}
           style={color ? { background: color } : undefined}
           aria-hidden
         />

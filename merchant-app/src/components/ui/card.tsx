@@ -13,6 +13,7 @@ function Card({
       data-size={size}
       className={cn(
         "group/card flex flex-col gap-2 overflow-hidden rounded-lg bg-card py-2 text-sm text-card-foreground ring-1 ring-foreground/10 has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:gap-1.5 data-[size=sm]:py-2 data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
+        props.onClick && "al-hover-lift",
         className
       )}
       {...props}

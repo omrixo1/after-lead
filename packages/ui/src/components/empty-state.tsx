@@ -26,7 +26,7 @@ function EmptyState({
         className,
       )}
     >
-      <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 motion-safe:animate-[al-pulse-once_400ms_ease-out] dark:bg-white/[0.06] dark:text-neutral-500">
+      <span className="mb-4 flex size-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 al-empty-in dark:bg-white/[0.06] dark:text-neutral-500">
         <Icon className="size-7" strokeWidth={1.5} />
       </span>
       <p className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">{title}</p>

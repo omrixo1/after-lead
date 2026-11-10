@@ -12,7 +12,7 @@ import { cn } from "../cn"
  * lg 40px : auth, POS, file de confirmation uniquement.
  */
 const buttonVariants = cva(
-  "group/button relative inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[transform,background-color,color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.2,0,0,1)] outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-neutral-950 active:not-aria-[haspopup]:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "group/button relative inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding font-medium whitespace-nowrap transition-[transform,background-color,color,border-color,box-shadow] duration-150 ease-[cubic-bezier(0.2,0,0,1)] outline-none select-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-blue-400 dark:focus-visible:ring-offset-neutral-950 active:not-aria-[haspopup]:scale-[0.97] disabled:pointer-events-none disabled:opacity-40 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
@@ -64,6 +64,9 @@ const VARIANT_ALIASES: Record<ButtonVariantAlias, "primary" | "secondary"> = {
   default: "primary",
   outline: "secondary",
 }
+
+/** Position du spinner/check à la place de l’icône de tête (padding de chaque taille). */
+const INDICATOR_START = { sm: "start-2.5", md: "start-3", lg: "start-4", xl: "start-4" } as const
 
 export type ButtonProps = React.ComponentProps<"button"> &
   Omit<VariantProps<typeof buttonVariants>, "variant" | "size"> & {
@@ -118,9 +121,16 @@ function Button({
 
   const Comp = asChild ? Slot.Root : "button"
   const isDisabled = disabled || busy
+  const firstChild = React.Children.toArray(children)[0]
+  const leadingIcon = React.isValidElement(firstChild) && typeof firstChild.type !== "string"
+  const indicator = loading ? (
+    <Loader2 className="size-3.5 shrink-0 animate-spin" />
+  ) : feedback === "success" ? (
+    <Check className="size-3.5 shrink-0" />
+  ) : null
   const sharedClassName = cn(
     buttonVariants({ variant: resolvedVariant, size: resolvedSize, className }),
-    (loading || feedback === "success") && !asChild && "[&>svg:first-of-type]:opacity-0",
+    (loading || feedback === "success") && !asChild && leadingIcon && "[&>svg:first-of-type]:opacity-0",
     feedback === "error" && "al-shake",
   )
   const sharedStyle =
@@ -154,19 +164,26 @@ function Button({
       style={sharedStyle}
       {...props}
     >
-      {loading ? (
-        <Loader2
+      {indicator ? (
+        <span
+          key={loading ? "loading" : "success"}
           aria-hidden
-          className="absolute start-3 size-3.5 shrink-0 animate-spin"
-        />
+          data-al-indicator=""
+          className={cn(
+            "al-icon-swap absolute inline-flex",
+            leadingIcon && resolvedSize && resolvedSize in INDICATOR_START
+              ? INDICATOR_START[resolvedSize as keyof typeof INDICATOR_START]
+              : "inset-0 items-center justify-center",
+          )}
+        >
+          {indicator}
+        </span>
       ) : null}
-      {feedback === "success" ? (
-        <Check
-          aria-hidden
-          className="absolute start-3 size-3.5 shrink-0"
-        />
-      ) : null}
-      {children}
+      {indicator && !leadingIcon ? (
+        <span className="inline-flex items-center gap-[inherit] opacity-0">{children}</span>
+      ) : (
+        children
+      )}
     </Comp>
   )
 

@@ -52,6 +52,27 @@ describe('Button universel', () => {
     expect(btn.dataset.loading).toBe('true')
   })
 
+  it('loading sans icône : spinner centré, libellé masqué mais conservé (largeur stable)', () => {
+    const host = render(<Button loading>Envoyer</Button>)
+    const btn = host.querySelector('button')!
+    const indicator = btn.querySelector('[data-al-indicator]')!
+    expect(indicator.className).toContain('inset-0')
+    expect(indicator.querySelector('.animate-spin')).not.toBeNull()
+    const label = Array.from(btn.querySelectorAll('span')).find((s) => s.textContent === 'Envoyer')!
+    expect(label.className).toContain('opacity-0')
+  })
+
+  it('loading avec icône : le spinner prend la place de l’icône de tête', () => {
+    const host = render(
+      <Button loading>
+        <Save /> Envoyer
+      </Button>,
+    )
+    const btn = host.querySelector('button')!
+    expect(btn.querySelector('[data-al-indicator]')!.className).toContain('start-3')
+    expect(btn.className).toContain('[&>svg:first-of-type]:opacity-0')
+  })
+
   it('disabledReason enveloppe le bouton désactivé avec le motif en title', () => {
     const host = render(
       <Button disabled disabledReason="Commande déjà expédiée">

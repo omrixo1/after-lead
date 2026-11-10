@@ -1,7 +1,5 @@
-import { Check, Loader2 } from 'lucide-react'
 import * as React from 'react'
 
-import { cn } from '../cn'
 import { Button, type ButtonProps } from '../components/button'
 
 type Phase = 'idle' | 'loading' | 'success' | 'error'
@@ -14,50 +12,38 @@ export function AsyncButton({
   onAction,
   successHoldMs = 1000,
   children,
-  className,
-  disabled,
   ...props
-}: Omit<ButtonProps, 'loading' | 'onClick'> & {
+}: Omit<ButtonProps, 'loading' | 'feedback' | 'onClick'> & {
   onAction: () => void | Promise<void>
   successHoldMs?: number
 }) {
   const [phase, setPhase] = React.useState<Phase>('idle')
-  const widthRef = React.useRef<HTMLSpanElement>(null)
-  const [width, setWidth] = React.useState<number | null>(null)
+  const timer = React.useRef<number | undefined>(undefined)
 
-  React.useLayoutEffect(() => {
-    if (phase !== 'idle' && widthRef.current && width == null) {
-      setWidth(widthRef.current.offsetWidth)
-    }
-    if (phase === 'idle') setWidth(null)
-  }, [phase, width])
+  React.useEffect(() => () => window.clearTimeout(timer.current), [])
 
   const run = async () => {
     if (phase === 'loading') return
+    window.clearTimeout(timer.current)
     setPhase('loading')
     try {
       await onAction()
       setPhase('success')
-      window.setTimeout(() => setPhase('idle'), successHoldMs)
+      timer.current = window.setTimeout(() => setPhase('idle'), successHoldMs)
     } catch {
       setPhase('error')
-      window.setTimeout(() => setPhase('idle'), 700)
+      timer.current = window.setTimeout(() => setPhase('idle'), 700)
     }
   }
 
   return (
     <Button
       {...props}
-      disabled={disabled || phase === 'loading' || phase === 'success'}
-      className={cn(phase === 'error' && 'al-shake', className)}
-      style={width != null ? { width, minWidth: width } : undefined}
+      loading={phase === 'loading'}
+      feedback={phase === 'success' || phase === 'error' ? phase : null}
       onClick={() => void run()}
     >
-      <span ref={widthRef} className="inline-flex items-center gap-1.5">
-        {phase === 'loading' ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-        {phase === 'success' ? <Check className="size-3.5" aria-hidden /> : null}
-        {phase === 'idle' || phase === 'error' ? children : children}
-      </span>
+      {children}
     </Button>
   )
 }
