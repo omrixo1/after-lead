@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button, Dialog, DialogContent, DialogTitle } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogTitle, WizardProgress, WizardStep } from '@afterlead/ui'
 
 import { useI18n, type MessageKey } from '@/lib/i18n'
 
@@ -50,13 +50,23 @@ function TourSteps({ onClose }: { onClose: () => void }) {
   const current = STEPS[step]!
   return (
     <>
-      <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
-        {t('wms.layout.wizard.stepOf', { n: step + 1, total: STEPS.length })}
-      </p>
-      <DialogTitle className="mt-1 text-[16px] font-semibold tracking-normal text-[var(--settings-title)]">
-        {t(current.title)}
-      </DialogTitle>
-      <p className="mt-2 text-[13px] text-[var(--settings-body)]">{t(current.body)}</p>
+      <WizardProgress
+        value={step + 1}
+        total={STEPS.length}
+        segments
+        className="mb-3"
+        trackClassName="bg-[var(--settings-hover)]"
+        fillClassName="bg-[var(--brand-accent,#f05a28)]"
+      />
+      <WizardStep stepKey={step} index={step}>
+        <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
+          {t('wms.layout.wizard.stepOf', { n: step + 1, total: STEPS.length })}
+        </p>
+        <DialogTitle className="mt-1 text-[16px] font-semibold tracking-normal text-[var(--settings-title)]">
+          {t(current.title)}
+        </DialogTitle>
+        <p className="mt-2 text-[13px] text-[var(--settings-body)]">{t(current.body)}</p>
+      </WizardStep>
       <div className="mt-5 flex justify-between gap-2">
         <button
           type="button"

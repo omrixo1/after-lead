@@ -11,6 +11,8 @@ import {
   type ShipmentLotRow,
 } from '@/lib/shipping-lots-api'
 import type { ShippingSettings } from '@/lib/shipping-api'
+import { WizardStep } from '@afterlead/ui'
+
 import { printLabelsFromClick } from '@/lib/shipping-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { ActionFooter } from '@/components/ui/action-footer'
@@ -268,168 +270,170 @@ export function AssignToLotDialog({
             </p>
           ) : null}
 
-          {step === 'conflict' ? (
-            <>
-              <p className="text-neutral-600 dark:text-neutral-300">
-                {t('lots.assignConflictIntro', { count: orders.length })}
-              </p>
-              <ul className="space-y-2">
-                {groups.map((g) => (
-                  <li
-                    key={g.key}
-                    className="rounded-lg border border-neutral-200 px-3 py-2 dark:border-white/10"
-                  >
-                    <div className="font-medium">
-                      {g.carrierLabel}
-                      <span className="font-normal text-neutral-500">
-                        {' '}
-                        · {g.warehouseLabel}
-                        {g.governorate ? ` · ${g.governorate}` : ''}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-[12px] text-neutral-500">
-                      {t('lots.assignGroupCount', { count: g.orderIds.length })}
-                      {g.orderRefs.length <= 4
-                        ? ` — ${g.orderRefs.join(', ')}`
-                        : ` — ${g.orderRefs.slice(0, 3).join(', ')}…`}
-                    </div>
-                    <button
-                      type="button"
-                      className="mt-1.5 text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
-                      onClick={() => {
-                        setActiveGroup(g)
-                        setLotChoice('new')
-                        setStep('configure')
-                      }}
+          <WizardStep stepKey={step} index={step === 'conflict' ? 0 : 1} className="space-y-3">
+            {step === 'conflict' ? (
+              <>
+                <p className="text-neutral-600 dark:text-neutral-300">
+                  {t('lots.assignConflictIntro', { count: orders.length })}
+                </p>
+                <ul className="space-y-2">
+                  {groups.map((g) => (
+                    <li
+                      key={g.key}
+                      className="rounded-lg border border-neutral-200 px-3 py-2 dark:border-white/10"
                     >
-                      {t('lots.assignThisGroup')}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          ) : activeGroup ? (
-            <>
-              <div className="rounded-lg bg-neutral-50 px-3 py-2 dark:bg-white/[0.04]">
-                <span className="font-medium">{activeGroup.carrierLabel}</span>
-                <span className="text-neutral-500">
-                  {' '}
-                  · {activeGroup.warehouseLabel}
-                  {activeGroup.governorate ? ` · ${activeGroup.governorate}` : ''}
-                </span>
-                <div className="mt-0.5 text-[12px] text-neutral-500">
-                  {t('lots.assignGroupCount', { count: activeGroup.orderIds.length })}
-                </div>
-              </div>
-
-              <fieldset className="space-y-1.5">
-                <legend className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-                  {t('lots.assignLotChoice')}
-                </legend>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="radio"
-                    name="lot-choice"
-                    checked={lotChoice === 'new'}
-                    onChange={() => setLotChoice('new')}
-                  />
-                  {t('lots.assignNewLot')}
-                </label>
-                {openLots.map((lot) => {
-                  const full = wouldExceedLotCapacity(
-                    lot.orderCount,
-                    lot.capacity,
-                    addingCount,
-                  )
-                  return (
-                    <label
-                      key={lot.id}
-                      className={cn(
-                        'flex items-center gap-2',
-                        full && 'opacity-50',
-                      )}
-                    >
-                      <input
-                        type="radio"
-                        name="lot-choice"
-                        disabled={full}
-                        checked={lotChoice === lot.id}
-                        onChange={() => setLotChoice(lot.id)}
-                      />
-                      <span>
-                        {lot.ref}{' '}
-                        <span className="text-neutral-500">
-                          (
-                          {lot.capacity == null || lot.capacity <= 0
-                            ? t('lots.parcelsCount', { count: lot.orderCount })
-                            : `${lot.orderCount}/${lot.capacity}`}
-                          )
-                          {full ? ` — ${t('lots.assignCapacityFull')}` : ''}
+                      <div className="font-medium">
+                        {g.carrierLabel}
+                        <span className="font-normal text-neutral-500">
+                          {' '}
+                          · {g.warehouseLabel}
+                          {g.governorate ? ` · ${g.governorate}` : ''}
                         </span>
-                      </span>
-                    </label>
-                  )
-                })}
-              </fieldset>
+                      </div>
+                      <div className="mt-0.5 text-[12px] text-neutral-500">
+                        {t('lots.assignGroupCount', { count: g.orderIds.length })}
+                        {g.orderRefs.length <= 4
+                          ? ` — ${g.orderRefs.join(', ')}`
+                          : ` — ${g.orderRefs.slice(0, 3).join(', ')}…`}
+                      </div>
+                      <button
+                        type="button"
+                        className="mt-1.5 text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+                        onClick={() => {
+                          setActiveGroup(g)
+                          setLotChoice('new')
+                          setStep('configure')
+                        }}
+                      >
+                        {t('lots.assignThisGroup')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : activeGroup ? (
+              <>
+                <div className="rounded-lg bg-neutral-50 px-3 py-2 dark:bg-white/[0.04]">
+                  <span className="font-medium">{activeGroup.carrierLabel}</span>
+                  <span className="text-neutral-500">
+                    {' '}
+                    · {activeGroup.warehouseLabel}
+                    {activeGroup.governorate ? ` · ${activeGroup.governorate}` : ''}
+                  </span>
+                  <div className="mt-0.5 text-[12px] text-neutral-500">
+                    {t('lots.assignGroupCount', { count: activeGroup.orderIds.length })}
+                  </div>
+                </div>
 
-              {lotChoice === 'new' && capacityLimited ? (
+                <fieldset className="space-y-1.5">
+                  <legend className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+                    {t('lots.assignLotChoice')}
+                  </legend>
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="lot-choice"
+                      checked={lotChoice === 'new'}
+                      onChange={() => setLotChoice('new')}
+                    />
+                    {t('lots.assignNewLot')}
+                  </label>
+                  {openLots.map((lot) => {
+                    const full = wouldExceedLotCapacity(
+                      lot.orderCount,
+                      lot.capacity,
+                      addingCount,
+                    )
+                    return (
+                      <label
+                        key={lot.id}
+                        className={cn(
+                          'flex items-center gap-2',
+                          full && 'opacity-50',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="lot-choice"
+                          disabled={full}
+                          checked={lotChoice === lot.id}
+                          onChange={() => setLotChoice(lot.id)}
+                        />
+                        <span>
+                          {lot.ref}{' '}
+                          <span className="text-neutral-500">
+                            (
+                            {lot.capacity == null || lot.capacity <= 0
+                              ? t('lots.parcelsCount', { count: lot.orderCount })
+                              : `${lot.orderCount}/${lot.capacity}`}
+                            )
+                            {full ? ` — ${t('lots.assignCapacityFull')}` : ''}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </fieldset>
+
+                {lotChoice === 'new' && capacityLimited ? (
+                  <label className="block text-[12px] font-medium text-neutral-600">
+                    {t('lots.settingsCapacity')}
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={capacityOverride}
+                      onChange={(e) => setCapacityOverride(e.target.value)}
+                      className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
+                    />
+                  </label>
+                ) : null}
+
                 <label className="block text-[12px] font-medium text-neutral-600">
-                  {t('lots.settingsCapacity')}
+                  {t('lots.boxCountLabel')}
                   <input
                     type="number"
                     min={1}
-                    max={500}
-                    value={capacityOverride}
-                    onChange={(e) => setCapacityOverride(e.target.value)}
+                    max={50}
+                    value={boxCount}
+                    onChange={(e) => setBoxCount(Math.max(1, Number(e.target.value) || 1))}
                     className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
                   />
                 </label>
-              ) : null}
 
-              <label className="block text-[12px] font-medium text-neutral-600">
-                {t('lots.boxCountLabel')}
-                <input
-                  type="number"
-                  min={1}
-                  max={50}
-                  value={boxCount}
-                  onChange={(e) => setBoxCount(Math.max(1, Number(e.target.value) || 1))}
-                  className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
-                />
-              </label>
+                {capacityBlock ? (
+                  <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+                    {t('lots.assignCapacityFull')}
+                  </p>
+                ) : null}
 
-              {capacityBlock ? (
-                <p className="rounded-lg bg-amber-50 px-3 py-2 text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                  {t('lots.assignCapacityFull')}
-                </p>
-              ) : null}
-
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={closeAfter}
-                  onChange={(e) => setCloseAfter(e.target.checked)}
-                />
-                {t('lots.assignCloseAfter')}
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={printLotLabel}
-                  onChange={(e) => setPrintLotLabel(e.target.checked)}
-                />
-                {t('lots.assignPrintLabel')}
-              </label>
-              <label className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={printBordereaux}
-                  onChange={(e) => setPrintBordereaux(e.target.checked)}
-                />
-                {t('lots.assignPrintBordereaux')}
-              </label>
-            </>
-          ) : null}
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={closeAfter}
+                    onChange={(e) => setCloseAfter(e.target.checked)}
+                  />
+                  {t('lots.assignCloseAfter')}
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={printLotLabel}
+                    onChange={(e) => setPrintLotLabel(e.target.checked)}
+                  />
+                  {t('lots.assignPrintLabel')}
+                </label>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={printBordereaux}
+                    onChange={(e) => setPrintBordereaux(e.target.checked)}
+                  />
+                  {t('lots.assignPrintBordereaux')}
+                </label>
+              </>
+            ) : null}
+          </WizardStep>
 
         </div>
 

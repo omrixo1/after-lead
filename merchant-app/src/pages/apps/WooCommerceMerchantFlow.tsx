@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Check, Plug } from 'lucide-react'
 
+import { WizardStep } from '@afterlead/ui'
+
 import { Button } from '@/components/ui/button'
 import { connectApp } from '@/lib/apps-api'
 import { cn } from '@/lib/utils'
@@ -75,86 +77,88 @@ export function WooCommerceMerchantFlow({
         ))}
       </ol>
 
-      {step === 1 ? (
-        <div className="space-y-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">URL du site</span>
-            <input
-              value={form.siteUrl}
-              onChange={(e) => setForm((f) => ({ ...f, siteUrl: e.target.value }))}
-              placeholder="https://boutique.com"
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Nom (optionnel)</span>
-            <input
-              value={form.name}
-              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-              className={inputClass}
-            />
-          </label>
-          <Button type="button" className="w-full" disabled={!form.siteUrl.trim()} onClick={() => setStep(2)}>
-            Continuer
-          </Button>
-        </div>
-      ) : null}
-
-      {step === 2 ? (
-        <div className="space-y-3 text-[13px] text-neutral-600">
-          <p className="font-medium text-neutral-800">Créer les clés REST dans WooCommerce</p>
-          <ol className="list-decimal space-y-2 pl-5">
-            <li>Ouvrez WooCommerce → Réglages → Avancé → REST API</li>
-            <li>Ajoutez une clé avec permissions Lecture/Écriture</li>
-            <li>Copiez la Consumer key et la Consumer secret</li>
-          </ol>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setStep(1)}>
-              Retour
-            </Button>
-            <Button type="button" className="flex-1" onClick={() => setStep(3)}>
-              J’ai mes clés
+      <WizardStep stepKey={step} index={step}>
+        {step === 1 ? (
+          <div className="space-y-3">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">URL du site</span>
+              <input
+                value={form.siteUrl}
+                onChange={(e) => setForm((f) => ({ ...f, siteUrl: e.target.value }))}
+                placeholder="https://boutique.com"
+                className={inputClass}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">Nom (optionnel)</span>
+              <input
+                value={form.name}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                className={inputClass}
+              />
+            </label>
+            <Button type="button" className="w-full" disabled={!form.siteUrl.trim()} onClick={() => setStep(2)}>
+              Continuer
             </Button>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {step === 3 ? (
-        <div className="space-y-3">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Consumer key</span>
-            <input
-              value={form.consumerKey}
-              onChange={(e) => setForm((f) => ({ ...f, consumerKey: e.target.value }))}
-              className={inputClass}
-            />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-medium">Consumer secret</span>
-            <input
-              type="password"
-              value={form.consumerSecret}
-              onChange={(e) => setForm((f) => ({ ...f, consumerSecret: e.target.value }))}
-              className={inputClass}
-            />
-          </label>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setStep(2)}>
-              Retour
-            </Button>
-            <Button
-              type="button"
-              className="flex-1"
-              disabled={busy || !form.consumerKey || !form.consumerSecret}
-              onClick={() => void testAndConnect()}
-              loading={busy}
-            >
-              <Plug className="size-4" />
-              Tester et connecter
-            </Button>
+        {step === 2 ? (
+          <div className="space-y-3 text-[13px] text-neutral-600">
+            <p className="font-medium text-neutral-800">Créer les clés REST dans WooCommerce</p>
+            <ol className="list-decimal space-y-2 pl-5">
+              <li>Ouvrez WooCommerce → Réglages → Avancé → REST API</li>
+              <li>Ajoutez une clé avec permissions Lecture/Écriture</li>
+              <li>Copiez la Consumer key et la Consumer secret</li>
+            </ol>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setStep(1)}>
+                Retour
+              </Button>
+              <Button type="button" className="flex-1" onClick={() => setStep(3)}>
+                J’ai mes clés
+              </Button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+
+        {step === 3 ? (
+          <div className="space-y-3">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">Consumer key</span>
+              <input
+                value={form.consumerKey}
+                onChange={(e) => setForm((f) => ({ ...f, consumerKey: e.target.value }))}
+                className={inputClass}
+              />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-[13px] font-medium">Consumer secret</span>
+              <input
+                type="password"
+                value={form.consumerSecret}
+                onChange={(e) => setForm((f) => ({ ...f, consumerSecret: e.target.value }))}
+                className={inputClass}
+              />
+            </label>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setStep(2)}>
+                Retour
+              </Button>
+              <Button
+                type="button"
+                className="flex-1"
+                disabled={busy || !form.consumerKey || !form.consumerSecret}
+                onClick={() => void testAndConnect()}
+                loading={busy}
+              >
+                <Plug className="size-4" />
+                Tester et connecter
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </WizardStep>
     </div>
   )
 }

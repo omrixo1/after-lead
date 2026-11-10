@@ -7,8 +7,5 @@
   },
   "merchant-app/src/components/layout/shell-frame.tsx": {
     "layoutAnimation": 1
-  },
-  "merchant-app/src/pages/wms/structure/shelf-visual.tsx": {
-    "layoutAnimation": 3
   }
 }

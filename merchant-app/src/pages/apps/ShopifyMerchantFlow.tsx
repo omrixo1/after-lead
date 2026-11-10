@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, MoreHorizontal } from 'lucide-react'
-import { RefreshIcon } from '@afterlead/ui'
+import { RefreshIcon, WizardProgress } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -401,7 +401,7 @@ function Stepper({ active, error = false }: { active: number; error?: boolean })
             <div className="flex min-w-0 flex-col items-center gap-1.5">
               <span
                 className={cn(
-                  'inline-flex size-7 items-center justify-center rounded-full text-[11px] font-semibold',
+                  'inline-flex size-7 items-center justify-center rounded-full text-[11px] font-semibold transition-[background-color,color,box-shadow] duration-300',
                   isFinalError && 'bg-red-600 text-white ring-4 ring-red-600/15 dark:bg-red-500',
                   isFinalDone && 'bg-emerald-600 text-white dark:bg-emerald-500',
                   done && !isFinalDone && !isFinalError && 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900',
@@ -421,13 +421,11 @@ function Stepper({ active, error = false }: { active: number; error?: boolean })
               </span>
             </div>
             {i < STEPS.length - 1 ? (
-              <div
-                className={cn(
-                  'mx-1 mb-5 h-px flex-1',
-                  i < active || allDone || error
-                    ? 'bg-neutral-900 dark:bg-neutral-100'
-                    : 'bg-neutral-200 dark:bg-white/10',
-                )}
+              <WizardProgress
+                value={i < active || allDone || error ? 1 : 0}
+                total={1}
+                className="mx-1 mb-5 h-px flex-1"
+                fillClassName="bg-neutral-900 dark:bg-neutral-100"
               />
             ) : null}
           </li>

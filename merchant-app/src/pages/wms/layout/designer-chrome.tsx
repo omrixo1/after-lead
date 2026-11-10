@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { motion } from 'motion/react'
 import {
   Box,
   Columns2,
@@ -25,7 +26,17 @@ import {
   MapPin,
 } from 'lucide-react'
 
-import { Button, Dialog, DialogContent, DialogTitle } from '@afterlead/ui'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  MOTION_INSTANT,
+  MOTION_SPRING,
+  WizardProgress,
+  WizardStep,
+  useMotionEnabled,
+} from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -719,7 +730,6 @@ export function DesignerWizard({
 }) {
   const { t } = useI18n()
   const total = 4
-  const pct = ((step + 1) / total) * 100
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
@@ -727,10 +737,13 @@ export function DesignerWizard({
         overlayClassName="bg-black/45 backdrop-blur-[2px]"
         className="max-w-lg border-[var(--settings-border)] bg-[var(--card-bg)] shadow-2xl"
       >
-        <div className="h-1 bg-[var(--settings-hover)]">
-          <div className="h-full bg-[var(--brand-accent,#f05a28)] transition-all" style={{ width: `${pct}%` }} />
-        </div>
-        <div className="p-6">
+        <WizardProgress
+          value={step + 1}
+          total={total}
+          trackClassName="bg-[var(--settings-hover)]"
+          fillClassName="bg-[var(--brand-accent,#f05a28)]"
+        />
+        <WizardStep stepKey={step} index={step} className="p-6">
           <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
             {t('wms.layout.wizard.stepOf', { n: step + 1, total })}
           </p>
@@ -744,10 +757,7 @@ export function DesignerWizard({
           {step === 0 ? (
             <div className="mt-4 space-y-3">
               <div className="flex h-28 items-center justify-center rounded-xl bg-[var(--settings-hover)]">
-                <div
-                  className="rounded border-2 border-dashed border-[var(--settings-border)] bg-[var(--card-bg)]"
-                  style={{ width: Math.min(160, widthM * 6), height: Math.min(90, heightM * 6) }}
-                />
+                <RoomSizePreview widthM={widthM} heightM={heightM} />
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <label className="text-[12px] text-[var(--settings-body)]">
@@ -840,8 +850,34 @@ export function DesignerWizard({
               )}
             </div>
           </div>
-        </div>
+        </WizardStep>
       </DialogContent>
     </Dialog>
+  )
+}
+
+const PREVIEW_W = 160
+const PREVIEW_H = 90
+
+function RoomSizePreview({ widthM, heightM }: { widthM: number; heightM: number }) {
+  const enabled = useMotionEnabled()
+  const scaleX = Math.max(0.05, Math.min(PREVIEW_W, widthM * 6) / PREVIEW_W)
+  const scaleY = Math.max(0.05, Math.min(PREVIEW_H, heightM * 6) / PREVIEW_H)
+  return (
+    <svg viewBox={`-2 -2 ${PREVIEW_W + 4} ${PREVIEW_H + 4}`} className="h-[94px] w-[164px]" aria-hidden>
+      <motion.rect
+        width={PREVIEW_W}
+        height={PREVIEW_H}
+        rx={4}
+        initial={false}
+        animate={{ scaleX, scaleY }}
+        transition={enabled ? MOTION_SPRING.gentle : MOTION_INSTANT}
+        style={{ originX: 0.5, originY: 0.5 }}
+        strokeWidth={2}
+        strokeDasharray="5 4"
+        vectorEffect="non-scaling-stroke"
+        className="fill-[var(--card-bg)] stroke-[var(--settings-border)]"
+      />
+    </svg>
   )
 }

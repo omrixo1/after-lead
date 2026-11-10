@@ -291,10 +291,11 @@ export function ShelfIllustration({
                     <motion.div
                       key={l}
                       layout
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: levelH }}
-                      exit={{ opacity: 0, height: 0 }}
+                      initial={{ opacity: 0, scaleY: 0 }}
+                      animate={{ opacity: 1, scaleY: 1 }}
+                      exit={{ opacity: 0, scaleY: 0 }}
                       transition={MOTION_SPRING.gentle}
+                      style={{ height: levelH, originY: 1 }}
                       className={cn(
                         'flex gap-[3px] px-[3px] transition-colors',
                         look.rail ? 'items-start border-t-4 pt-0.5 pb-1' : 'items-end pb-[3px] pt-1',
