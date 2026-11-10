@@ -43,6 +43,7 @@ export class OrderWorkflowController {
     @Body()
     body: {
       name: string
+      nameI18n?: Record<string, string>
       description?: string
       color: string
       globalStatus: OrderStatus
@@ -72,6 +73,7 @@ export class OrderWorkflowController {
     @Body()
     body: {
       name?: string
+      nameI18n?: Record<string, string>
       description?: string
       color?: string
       globalStatus?: OrderStatus

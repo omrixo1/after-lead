@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
+import { sanitizeStageNameI18n } from '@afterlead/shared'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import {
@@ -92,7 +93,7 @@ const LIST_SELECT = {
   pickupDate: true,
   stageId: true,
   holdResumeStatus: true,
-  stage: { select: { id: true, name: true, color: true, globalStatus: true } },
+  stage: { select: { id: true, name: true, nameI18n: true, color: true, globalStatus: true } },
   createdAt: true,
   updatedAt: true,
   connection: {
@@ -501,7 +502,7 @@ export class OrdersService {
     const currentStage = row.stageId
       ? await this.prisma.orderStage.findUnique({
           where: { id: row.stageId },
-          select: { id: true, name: true },
+          select: { id: true, name: true, nameI18n: true, globalStatus: true },
         })
       : null
 
@@ -513,6 +514,8 @@ export class OrdersService {
         status: latestCarrierEvent?.status ?? null,
         stageId: currentStage?.id ?? null,
         stageName: currentStage?.name ?? null,
+        stageNameI18n: currentStage ? sanitizeStageNameI18n(currentStage.nameI18n) : null,
+        stageStatus: currentStage?.globalStatus ?? null,
       },
       attemptCount,
       callbackAt: callbackAt?.toISOString() ?? null,
@@ -1075,6 +1078,8 @@ export class OrdersService {
       status: row.status,
       stageId: (row.stageId as string | null | undefined) ?? null,
       stageName: (row.stage as { name?: string } | null | undefined)?.name ?? null,
+      stageNameI18n: row.stage ? sanitizeStageNameI18n((row.stage as { nameI18n?: unknown }).nameI18n) : null,
+      stageStatus: (row.stage as { globalStatus?: string } | null | undefined)?.globalStatus ?? null,
       stageColor: (row.stage as { color?: string } | null | undefined)?.color ?? null,
       confirmedAt:
         row.confirmedAt instanceof Date

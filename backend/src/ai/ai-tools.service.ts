@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
+import { resolveStageName, stageStatusLabel, type AppLocale } from '@afterlead/shared'
 import { MembershipRole, Prisma } from '@prisma/client'
 
 import { DashboardService, resolvePeriod } from '../dashboard/dashboard.service'
@@ -22,6 +23,8 @@ export type AiToolActor = {
   permissions: string[]
   /** Scopes effectifs (intersection config IA × permissions app). */
   scopes: AiDataScopes
+  /** Langue de la réponse (libellés d’étape / statut). */
+  locale?: AppLocale
 }
 
 export type AiEntityChip = {
@@ -299,6 +302,7 @@ export class AiToolsService {
         carrierAccountId: true,
         trackingNumber: true,
         carrierStatusRaw: true,
+        stage: { select: { name: true, nameI18n: true, globalStatus: true } },
         statusHistory: {
           orderBy: { createdAt: 'desc' },
           take: 30,
@@ -323,10 +327,15 @@ export class AiToolsService {
       mask || !revealPhone
         ? maskPhones(row.customerPhone ?? '')
         : row.customerPhone
+    const locale = actor.locale ?? 'fr'
+    const { stage, ...orderRow } = row
+    const statusLabel = stageStatusLabel(row.status, locale) ?? row.status
     return {
       ok: true,
       data: {
-        ...row,
+        ...orderRow,
+        statusLabel,
+        stageName: stage ? resolveStageName(stage, locale) : statusLabel,
         customerName: mask ? this.maskName(row.customerName) : row.customerName,
         customerPhone: phone,
         total: row.total != null ? Number(row.total) : null,

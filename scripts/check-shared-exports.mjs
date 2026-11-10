@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const apps = ['merchant-app/src', 'admin-dashboard/src']
 const importRe =
-  /(?:import|export)\s*(?:type\s+)?(?:\{([^}]+)\}|(\*\s+as\s+\w+)|(\w+))\s*from\s*['"]@afterlead\/shared['"]/gs
+  /(?:import|export)\s*(type\s+)?(?:\{([^}]+)\}|(\*\s+as\s+\w+)|(\w+))\s*from\s*['"]@afterlead\/shared['"]/gs
 
 function collectImportedNames(dir) {
   const names = new Set()
@@ -34,16 +34,16 @@ function collectImportedNames(dir) {
       if (!/\.(ts|tsx|js|jsx)$/.test(e.name)) continue
       const src = fs.readFileSync(full, 'utf8')
       for (const m of src.matchAll(importRe)) {
-        if (m[1]) {
-          for (const part of m[1].split(',')) {
-            const cleaned = part
-              .replace(/\btype\b/g, '')
-              .trim()
-              .split(/\s+as\s+/)[0]
-              .trim()
+        // Type-only imports are erased at build time: nothing to resolve at runtime.
+        if (m[1]) continue
+        if (m[2]) {
+          for (const part of m[2].split(',')) {
+            const trimmed = part.trim()
+            if (/^type\s/.test(trimmed)) continue
+            const cleaned = trimmed.split(/\s+as\s+/)[0].trim()
             if (cleaned) names.add(cleaned)
           }
-        } else if (m[3]) {
+        } else if (m[4]) {
           names.add('default')
         }
       }

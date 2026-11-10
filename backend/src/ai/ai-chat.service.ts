@@ -119,6 +119,7 @@ export class AiChatService {
         role: args.role,
         permissions: args.permissions,
         scopes: args.scopes,
+        locale: args.locale,
       }
 
       /** Fast-path intents — before any LLM call. */

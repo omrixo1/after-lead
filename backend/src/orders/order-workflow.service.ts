@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
+import { sanitizeStageNameI18n } from '@afterlead/shared'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import {
@@ -80,6 +81,7 @@ export class OrderWorkflowService {
     tenantId: string,
     input: {
       name: string
+      nameI18n?: unknown
       description?: string
       color: string
       globalStatus: OrderStatus
@@ -101,6 +103,7 @@ export class OrderWorkflowService {
         data: {
           tenantId,
           name,
+          nameI18n: sanitizeStageNameI18n(input.nameI18n),
           description: input.description?.trim() ?? '',
           color: this.color(input.color),
           globalStatus: input.globalStatus,
@@ -120,6 +123,7 @@ export class OrderWorkflowService {
     id: string,
     input: {
       name?: string
+      nameI18n?: unknown
       description?: string
       color?: string
       globalStatus?: OrderStatus
@@ -163,6 +167,7 @@ export class OrderWorkflowService {
         where: { id },
         data: {
           name: input.name?.trim() || undefined,
+          nameI18n: input.nameI18n !== undefined ? sanitizeStageNameI18n(input.nameI18n) : undefined,
           description: input.description != null ? input.description.trim() : undefined,
           color: input.color ? this.color(input.color) : undefined,
           globalStatus: input.globalStatus,
@@ -179,6 +184,7 @@ export class OrderWorkflowService {
     const current = await this.requireStage(tenantId, id)
     const created = await this.create(tenantId, {
       name: `${current.name} (copie)`,
+      nameI18n: current.nameI18n,
       description: current.description,
       color: current.color,
       globalStatus: current.globalStatus,
@@ -437,6 +443,7 @@ export class OrderWorkflowService {
   private present(stage: {
     id: string
     name: string
+    nameI18n: Prisma.JsonValue
     description: string
     color: string
     globalStatus: OrderStatus
@@ -449,6 +456,7 @@ export class OrderWorkflowService {
     return {
       id: stage.id,
       name: stage.name,
+      nameI18n: sanitizeStageNameI18n(stage.nameI18n),
       description: stage.description,
       color: stage.color,
       globalStatus: stage.globalStatus,

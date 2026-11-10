@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
+import { sanitizeStageNameI18n } from '@afterlead/shared'
 import { ConnectionRequestStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { AppRegistry } from '../apps/core/app-registry'
@@ -882,7 +883,7 @@ export class SalesChannelsService {
     const incomingStages = await this.prisma.orderStage.findMany({
       where: { tenantId, globalStatus: 'PENDING', enabled: true, hidden: false },
       orderBy: [{ position: 'asc' }, { name: 'asc' }],
-      select: { id: true, name: true, isDefault: true },
+      select: { id: true, name: true, nameI18n: true, globalStatus: true, isDefault: true },
     })
 
     // Carte santé marchande (mêmes règles que la page Apps).
@@ -943,6 +944,8 @@ export class SalesChannelsService {
       incomingStages: incomingStages.map((s) => ({
         id: s.id,
         name: s.name,
+        nameI18n: sanitizeStageNameI18n(s.nameI18n),
+        globalStatus: s.globalStatus,
         isDefault: s.isDefault,
       })),
       connection: connection

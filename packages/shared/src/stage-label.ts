@@ -8,7 +8,7 @@ export type StageNameI18n = Partial<Record<AppLocale, string>>
 export type StageLabelSource = {
   name: string | null | undefined
   globalStatus: string | null | undefined
-  nameI18n?: StageNameI18n | Record<string, unknown> | null
+  nameI18n?: unknown
 }
 
 /**
