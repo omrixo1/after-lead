@@ -29,6 +29,7 @@ import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
 import { WmsService } from './wms.service'
 import { WmsLabelService } from './wms-label.service'
+import { WarehouseAccessService } from './warehouse-access.service'
 import { WarehouseStaffService } from './warehouse-staff.service'
 import { WarehouseLayoutService } from './warehouse-layout.service'
 import { StockEventsService } from './stock-events.service'
@@ -47,6 +48,7 @@ import { ActivityModule } from '../activity/activity.module'
     WarehouseService,
     WarehouseSelectionService,
     WarehouseStaffService,
+    WarehouseAccessService,
     WmsLocationService,
     WarehouseLayoutService,
     StockEventsService,
@@ -85,6 +87,7 @@ import { ActivityModule } from '../activity/activity.module'
     WarehouseService,
     WarehouseSelectionService,
     WarehouseStaffService,
+    WarehouseAccessService,
     WmsLocationService,
     WarehouseLayoutService,
     StockEventsService,

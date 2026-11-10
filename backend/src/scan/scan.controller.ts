@@ -20,6 +20,10 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { assertInternalDeliveryOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import {
+  WAREHOUSE_FORBIDDEN_MESSAGE,
+  WarehouseAccessService,
+} from '../inventory/warehouse-access.service'
 import { CourierService } from './courier.service'
 import { ScanResolveService } from './scan-resolve.service'
 import { ScanTokenService } from './scan-token.service'
@@ -42,6 +46,7 @@ export class ScanController {
     private readonly courier: CourierService,
     private readonly manifests: ManifestShippingService,
     private readonly tenantContext: TenantContextService,
+    private readonly warehouseAccess: WarehouseAccessService,
   ) {}
 
   @Post('scan/resolve')
@@ -59,7 +64,7 @@ export class ScanController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.resolveSvc.resolve({
+    const hit = await this.resolveSvc.resolve({
       tenantId,
       userId: req.user.sub,
       role: req.user.membershipRole,
@@ -67,6 +72,24 @@ export class ScanController {
       context: body.context,
       manifestId: body.manifestId,
     })
+    const warehouseContext = !body.context || body.context === 'pack' || body.context === 'default'
+    if (
+      warehouseContext &&
+      hit.kind === 'order' &&
+      hit.orderId &&
+      req.user.membershipRole !== MembershipRole.COURIER
+    ) {
+      const scope = await this.warehouseAccess.scopeFor({
+        tenantId,
+        userId: req.user.sub,
+        role: req.user.membershipRole,
+      })
+      const warehouseId = scope.all ? null : await this.warehouseAccess.orderWarehouse(tenantId, hit.orderId)
+      if (!this.warehouseAccess.allows(scope, warehouseId)) {
+        return { kind: 'forbidden' as const, message: WAREHOUSE_FORBIDDEN_MESSAGE }
+      }
+    }
+    return hit
   }
 
   /** Peek public minimal — ne révèle pas de PII ; login requis ensuite côté front. */

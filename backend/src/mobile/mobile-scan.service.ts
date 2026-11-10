@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 import type { ScanAction, ScanResolveDto } from '@afterlead/shared'
 import { MembershipRole } from '@prisma/client'
 
+import { WAREHOUSE_FORBIDDEN_MESSAGE, type WarehouseScope } from '../inventory/warehouse-access.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanResolveService } from '../scan/scan-resolve.service'
 
@@ -22,20 +23,27 @@ export class MobileScanService {
     role: MembershipRole | null | undefined
     raw: string
     context?: string
+    scope?: WarehouseScope
   }): Promise<ScanResolveDto> {
     const raw = args.raw.trim()
     if (!raw) {
       return { entityType: 'not_found', allowedActions: [], message: 'Scan vide' }
     }
 
-    const location = await this.prisma.warehouseLocation.findFirst({
+    const scoped = args.scope && !args.scope.all ? args.scope.warehouseIds : null
+    const locations = await this.prisma.warehouseLocation.findMany({
       where: {
         tenantId: args.tenantId,
         OR: [{ code: raw }, { barcode: raw }],
         active: true,
       },
-      select: { id: true, code: true, barcode: true },
+      select: { id: true, code: true, barcode: true, warehouseId: true },
+      take: 20,
     })
+    const location = scoped ? locations.find((l) => scoped.includes(l.warehouseId)) : locations[0]
+    if (!location && locations.length > 0) {
+      return { entityType: 'forbidden', allowedActions: [], message: WAREHOUSE_FORBIDDEN_MESSAGE }
+    }
     if (location) {
       return {
         entityType: 'location',
@@ -131,6 +139,16 @@ export class MobileScanService {
     if (hit.kind === 'lot') actions.push('attach_lot', 'view_lot')
 
     if (hit.kind === 'order' || hit.kind === 'cancelled') {
+      if (scoped) {
+        const pick = await this.prisma.pickTask.findFirst({
+          where: { tenantId: args.tenantId, orderId: hit.orderId },
+          orderBy: { createdAt: 'desc' },
+          select: { warehouseId: true },
+        })
+        if (pick && !scoped.includes(pick.warehouseId)) {
+          return { entityType: 'forbidden', allowedActions: [], message: WAREHOUSE_FORBIDDEN_MESSAGE }
+        }
+      }
       return {
         entityType: hit.kind === 'cancelled' ? 'cancelled' : 'order',
         id: hit.orderId,

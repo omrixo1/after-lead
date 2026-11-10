@@ -50,6 +50,13 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'wms.move', module: 'wms', moduleLabel: 'WMS', label: 'Déplacer', description: 'Déplacer du stock entre emplacements.' },
   { key: 'wms.counts', module: 'wms', moduleLabel: 'WMS', label: 'Inventaires', description: 'Lancer et valider les inventaires cycliques.' },
   {
+    key: 'wms.all_warehouses',
+    module: 'wms',
+    moduleLabel: 'WMS',
+    label: 'Tous les entrepôts',
+    description: 'Responsable entrepôt : voir et traiter les tâches de tous les entrepôts, sans affectation.',
+  },
+  {
     key: 'wms.layout',
     module: 'wms',
     moduleLabel: 'WMS',

@@ -5,6 +5,7 @@ import type {
   StaffTasksDeltaDto,
 } from '@afterlead/shared'
 
+import { WAREHOUSE_FORBIDDEN_MESSAGE, type WarehouseScope } from '../inventory/warehouse-access.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 @Injectable()
@@ -19,7 +20,14 @@ export class MobileSyncService {
     tenantId: string
     userId: string
     mutation: OfflineMutationInput
+    scope?: WarehouseScope
   }): Promise<OfflineMutationResult> {
+    if (args.scope && !args.scope.all) {
+      const warehouseId = await this.mutationWarehouse(args.tenantId, args.mutation)
+      if (warehouseId && !args.scope.warehouseIds.includes(warehouseId)) {
+        return { status: 'rejected', reason: 'forbidden_warehouse', message: WAREHOUSE_FORBIDDEN_MESSAGE }
+      }
+    }
     const existing = await this.prisma.offlineMutationReceipt.findUnique({
       where: {
         tenantId_userId_clientId: {
@@ -84,6 +92,38 @@ export class MobileSyncService {
     }
   }
 
+  /** Warehouse targeted by an offline mutation (task, location or order), when it can be told. */
+  private async mutationWarehouse(tenantId: string, mutation: OfflineMutationInput): Promise<string | null> {
+    const body = (mutation.body ?? {}) as Record<string, unknown>
+    const str = (key: string) => (typeof body[key] === 'string' ? (body[key] as string) : null)
+    const taskId = str('taskId')
+    if (taskId) {
+      const isPutaway = mutation.endpoint.includes('putaway')
+      const task = isPutaway
+        ? await this.prisma.putawayTask.findFirst({ where: { id: taskId, tenantId }, select: { warehouseId: true } })
+        : await this.prisma.pickTask.findFirst({ where: { id: taskId, tenantId }, select: { warehouseId: true } })
+      if (task) return task.warehouseId
+    }
+    const locationId = str('locationId') ?? str('fromLocationId') ?? str('toLocationId')
+    if (locationId) {
+      const loc = await this.prisma.warehouseLocation.findFirst({
+        where: { id: locationId, tenantId },
+        select: { warehouseId: true },
+      })
+      if (loc) return loc.warehouseId
+    }
+    const orderId = str('orderId')
+    if (orderId) {
+      const pick = await this.prisma.pickTask.findFirst({
+        where: { tenantId, orderId },
+        orderBy: { createdAt: 'desc' },
+        select: { warehouseId: true },
+      })
+      if (pick) return pick.warehouseId
+    }
+    return str('warehouseId')
+  }
+
   private async detectConflict(
     tenantId: string,
     mutation: OfflineMutationInput,
@@ -145,16 +185,19 @@ export class MobileSyncService {
     userId: string
     cursor?: string
     limit?: number
+    scope?: WarehouseScope
   }): Promise<StaffTasksDeltaDto> {
     const limit = Math.min(200, Math.max(1, args.limit ?? 50))
     const since = args.cursor ? new Date(args.cursor) : new Date(0)
     const validSince = Number.isNaN(since.getTime()) ? new Date(0) : since
+    const inScope = args.scope && !args.scope.all ? { warehouseId: { in: args.scope.warehouseIds } } : {}
 
     const pickTasks = await this.prisma.pickTask.findMany({
       where: {
         tenantId: args.tenantId,
         OR: [{ assignedUserId: args.userId }, { assignedUserId: null }],
         updatedAt: { gt: validSince },
+        ...inScope,
       },
       orderBy: { updatedAt: 'asc' },
       take: limit,
@@ -170,6 +213,7 @@ export class MobileSyncService {
       where: {
         tenantId: args.tenantId,
         updatedAt: { gt: validSince },
+        ...inScope,
       },
       orderBy: { updatedAt: 'asc' },
       take: limit,

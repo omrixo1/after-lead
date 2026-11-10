@@ -113,7 +113,7 @@ export class WmsPutawayService {
     })
   }
 
-  async listOpen(tenantId: string, warehouseId?: string) {
+  async listOpen(tenantId: string, warehouseId?: string | { in: string[] }) {
     return this.prisma.putawayTask.findMany({
       where: {
         tenantId,

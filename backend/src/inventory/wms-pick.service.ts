@@ -442,7 +442,10 @@ export class WmsPickService {
     return { variant, targets }
   }
 
-  async listOpenTasks(tenantId: string, opts?: { warehouseId?: string; assignedUserId?: string }) {
+  async listOpenTasks(
+    tenantId: string,
+    opts?: { warehouseId?: string | { in: string[] }; assignedUserId?: string },
+  ) {
     return this.prisma.pickTask.findMany({
       where: {
         tenantId,

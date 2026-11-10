@@ -45,6 +45,7 @@ import { MobilePushService } from './mobile-push.service'
 import { MobileScanService } from './mobile-scan.service'
 import { MobileSyncService } from './mobile-sync.service'
 import { WarehouseLayoutService } from '../inventory/warehouse-layout.service'
+import { WarehouseAccessService } from '../inventory/warehouse-access.service'
 import { WmsStructureService } from '../inventory/wms-structure.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -70,7 +71,16 @@ export class MobileController {
     private readonly turnstile: TurnstileService,
     private readonly warehouseLayout: WarehouseLayoutService,
     private readonly structure: WmsStructureService,
+    private readonly warehouseAccess: WarehouseAccessService,
   ) {}
+
+  private warehouseScope(req: AuthedRequest, tenantId: string) {
+    return this.warehouseAccess.scopeFor({ tenantId, userId: req.user.sub, role: req.user.membershipRole })
+  }
+
+  private async assertWarehouse(req: AuthedRequest, tenantId: string, warehouseId: string) {
+    this.warehouseAccess.assert(await this.warehouseScope(req, tenantId), warehouseId)
+  }
 
   /* --------------------------- App config --------------------------- */
 
@@ -197,6 +207,7 @@ export class MobileController {
       return { entityType: 'not_found', allowedActions: [], message: 'Payload invalide' }
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scope = await this.warehouseScope(req, tenantId)
     return this.withIdempotency({
       req,
       res,
@@ -210,6 +221,7 @@ export class MobileController {
           role: req.user.membershipRole,
           raw: parsed.data.raw,
           context: parsed.data.context,
+          scope,
         }),
     })
   }
@@ -233,6 +245,7 @@ export class MobileController {
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const key = idemKey || parsed.data.idempotencyKey
+    const scope = await this.warehouseScope(req, tenantId)
     return this.withIdempotency({
       req,
       res,
@@ -244,6 +257,7 @@ export class MobileController {
           tenantId,
           userId: req.user.sub,
           mutation: parsed.data,
+          scope,
         }),
     })
   }
@@ -261,6 +275,7 @@ export class MobileController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.sync.tasksDelta({
       tenantId,
+      scope: await this.warehouseScope(req, tenantId),
       userId: req.user.sub,
       cursor,
       limit: limit ? Number(limit) : undefined,
@@ -277,6 +292,7 @@ export class MobileController {
   @RequirePermission('wms.view', 'inventory.view')
   async layoutLive(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.warehouseLayout.getLiveMap(tenantId, warehouseId)
   }
 
@@ -288,6 +304,7 @@ export class MobileController {
   @RequirePermission('wms.view', 'inventory.view')
   async layoutOccupancy(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.warehouseLayout.getOccupancyMap(tenantId, warehouseId)
   }
 
@@ -303,6 +320,7 @@ export class MobileController {
     @Query('q') q?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.warehouseLayout.searchOccupancy(tenantId, warehouseId, q ?? '')
   }
 
@@ -318,6 +336,7 @@ export class MobileController {
     @Param('locationId') locationId: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.warehouseLayout.getBinDetail(tenantId, warehouseId, locationId)
   }
 
@@ -331,6 +350,7 @@ export class MobileController {
   @RequirePermission('wms.view', 'inventory.view')
   async structureTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.structure.getStructure(tenantId, warehouseId)
   }
 
@@ -349,6 +369,7 @@ export class MobileController {
     @Query('q') q?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.structure.listLocations(tenantId, warehouseId, { areaId, aisle, fill, q })
   }
 
@@ -364,6 +385,7 @@ export class MobileController {
     @Param('locationId') locationId: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.structure.getLocationDetail(tenantId, warehouseId, locationId)
   }
 
@@ -380,6 +402,7 @@ export class MobileController {
     @Query('qty') qty?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.structure.suggestPutaway(tenantId, warehouseId, variantId, Number(qty ?? 1))
   }
 

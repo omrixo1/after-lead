@@ -44,6 +44,7 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { WarehouseAccessService } from './warehouse-access.service'
 import { WarehouseStaffService } from './warehouse-staff.service'
 import { WmsLabelService } from './wms-label.service'
 import { WmsPackService } from './wms-pack.service'
@@ -102,9 +103,22 @@ export class InventoryController {
     private readonly wmsPick: WmsPickService,
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
+    private readonly warehouseAccess: WarehouseAccessService,
     private readonly warehouseLayout: WarehouseLayoutService,
     private readonly stockEvents: StockEventsService,
   ) {}
+
+  private warehouseScope(req: AuthedRequest, tenantId: string) {
+    return this.warehouseAccess.scopeFor({ tenantId, userId: req.user.sub, role: req.user.membershipRole })
+  }
+
+  /** 403 when the warehouse is outside the caller's assigned warehouses (no-op when unknown). */
+  private async assertWarehouse(req: AuthedRequest, tenantId: string, warehouseId: string | null | undefined) {
+    await this.warehouseAccess.assertFor(
+      { tenantId, userId: req.user.sub, role: req.user.membershipRole },
+      warehouseId,
+    )
+  }
 
   // ——— WMS Phase 1–2 ———
   @RequirePermission('wms.view', 'inventory.view')
@@ -112,6 +126,7 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
     return this.wms.getTree(tenantId, warehouseId)
   }
 
@@ -399,6 +414,8 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.locationWarehouse(tenantId, body.fromLocationId))
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.locationWarehouse(tenantId, body.toLocationId))
     return this.wms.moveStock({
       tenantId,
       ...body,
@@ -421,6 +438,7 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, body.warehouseId)
     return this.wmsPutaway.createTask(tenantId, {
       ...body,
       assignedUserId: req.user.sub,
@@ -432,7 +450,8 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsListPutaway(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.wmsPutaway.listOpen(tenantId, warehouseId)
+    const scope = await this.warehouseScope(req, tenantId)
+    return this.wmsPutaway.listOpen(tenantId, this.warehouseAccess.listFilter(scope, warehouseId))
   }
 
   @RequirePermission('wms.view', 'inventory.view')
@@ -440,6 +459,7 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsGetPutaway(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.putawayTaskWarehouse(tenantId, taskId))
     return this.wmsPutaway.getTask(tenantId, taskId)
   }
 
@@ -453,6 +473,7 @@ export class InventoryController {
     @Body() body: { qty: number; toLocationId?: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.putawayTaskWarehouse(tenantId, taskId))
     return this.wmsPutaway.confirmLine(tenantId, {
       taskId,
       lineId,
@@ -471,6 +492,7 @@ export class InventoryController {
     @Body() body: { warehouseId: string; orderIds: string[] },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, body.warehouseId)
     return this.wmsPick.createTasksForOrders(tenantId, {
       warehouseId: body.warehouseId,
       orderIds: body.orderIds ?? [],
@@ -503,8 +525,9 @@ export class InventoryController {
     @Query('mine') mine?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scope = await this.warehouseScope(req, tenantId)
     return this.wmsPick.listOpenTasks(tenantId, {
-      warehouseId,
+      warehouseId: this.warehouseAccess.listFilter(scope, warehouseId),
       assignedUserId: mine === '1' ? req.user.sub : undefined,
     })
   }
@@ -514,6 +537,7 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsGetPickTask(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.pickTaskWarehouse(tenantId, taskId))
     return this.wmsPick.getTaskForPick(tenantId, taskId)
   }
 
@@ -527,6 +551,7 @@ export class InventoryController {
     @Body() body: { qty: number },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.pickTaskWarehouse(tenantId, taskId))
     return this.wmsPick.confirmLine(tenantId, {
       taskId,
       lineId,
@@ -549,6 +574,7 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.pickTaskWarehouse(tenantId, taskId))
     return this.wmsPick.shortLine(tenantId, {
       taskId,
       lineId,
@@ -563,6 +589,7 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsWaveConsolidated(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
     return this.wmsPick.getWaveConsolidated(tenantId, waveId)
   }
 
@@ -576,6 +603,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!barcode?.trim()) throw new BadRequestException('barcode requis')
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
     return this.wmsPick.sortToOrderHint(tenantId, waveId, barcode)
   }
 
@@ -585,6 +613,7 @@ export class InventoryController {
   @TenantRoles(...WMS_FLOOR)
   async wmsPackStart(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     return this.wmsPack.startOrGet(tenantId, orderId, req.user.sub)
   }
 
@@ -593,6 +622,7 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsPackGet(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     return this.wmsPack.get(tenantId, orderId)
   }
 
@@ -605,6 +635,7 @@ export class InventoryController {
     @Body() body: { code?: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     if (!body.code?.trim()) throw new BadRequestException('code requis')
     return this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub)
   }
@@ -614,6 +645,7 @@ export class InventoryController {
   @TenantRoles(...WMS_FLOOR)
   async wmsPackComplete(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     return this.wmsPack.complete(tenantId, orderId, req.user.sub)
   }
 
@@ -627,6 +659,7 @@ export class InventoryController {
     @Body() body: { reason?: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     const reason = body.reason as 'RUPTURE' | 'DAMAGED' | 'NOT_FOUND' | undefined
     if (!reason) throw new BadRequestException('reason requis (RUPTURE|DAMAGED|NOT_FOUND)')
     return this.wmsPack.markMissing(tenantId, orderId, { lineId, reason })
@@ -637,6 +670,7 @@ export class InventoryController {
   @TenantRoles(...WMS_FLOOR)
   async wmsPackReset(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     return this.wmsPack.reset(tenantId, orderId)
   }
 
@@ -699,8 +733,18 @@ export class InventoryController {
   @TenantRoles(...WMS_OPS)
   async wmsMyWarehouses(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const ids = await this.warehouseStaff.listWarehouseIdsForUser(tenantId, req.user.sub)
-    return { warehouseIds: ids }
+    const scope = await this.warehouseScope(req, tenantId)
+    return scope.all
+      ? { all: true, reason: scope.reason, warehouseIds: [] as string[] }
+      : { all: false, reason: 'assigned' as const, warehouseIds: scope.warehouseIds }
+  }
+
+  @RequirePermission('users.manage')
+  @Get('wms/staff-unassigned')
+  @TenantRoles(...MANAGERS)
+  async wmsStaffUnassigned(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.warehouseAccess.listUnassignedStaff(tenantId) }
   }
 
   @RequirePermission('wms.labels', 'inventory.view')
@@ -1361,6 +1405,11 @@ export class InventoryController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.reason?.trim()) throw new BadRequestException('Motif requis')
     if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    await this.assertWarehouse(
+      req,
+      tenantId,
+      body.warehouseId ?? (await this.warehouses.getDefaultWarehouse(tenantId))?.id,
+    )
     await this.stock.receive({
       tenantId,
       lines: body.lines,
@@ -1390,6 +1439,8 @@ export class InventoryController {
       throw new BadRequestException('fromWarehouseId et toWarehouseId requis')
     }
     if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    await this.assertWarehouse(req, tenantId, body.fromWarehouseId)
+    await this.assertWarehouse(req, tenantId, body.toWarehouseId)
     return this.stock.transfer({
       tenantId,
       fromWarehouseId: body.fromWarehouseId,
