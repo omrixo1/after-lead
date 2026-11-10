@@ -8,7 +8,8 @@
 const fs = require('fs')
 const path = require('path')
 
-const distRoot = path.join(__dirname, '..', 'dist', 'ops')
+const distDir = process.argv[2] || 'dist'
+const distRoot = path.join(__dirname, '..', distDir, 'ops')
 const required = [
   'shopify-webhooks-audit.js',
   'shopify-webhooks-repair.js',
@@ -18,18 +19,18 @@ const required = [
 if (!fs.existsSync(distRoot)) {
   console.error(`ERROR: missing ${distRoot}`)
   console.error(
-    'src/ops/*.ts must be compiled into dist/ops (check tsconfig.build.json include).',
+    `src/ops/*.ts must be compiled into ${distDir}/ops (check tsconfig.build.json include).`,
   )
   process.exit(1)
 }
 
 const missing = required.filter((name) => !fs.existsSync(path.join(distRoot, name)))
 if (missing.length) {
-  console.error(`ERROR: dist/ops incomplete — missing: ${missing.join(', ')}`)
+  console.error(`ERROR: ${distDir}/ops incomplete — missing: ${missing.join(', ')}`)
   console.error(`Present: ${fs.readdirSync(distRoot).join(', ') || '(empty)'}`)
   process.exit(1)
 }
 
 console.log(
-  `[assert-ops-dist] ok → ${required.map((n) => path.join('dist/ops', n)).join(', ')}`,
+  `[assert-ops-dist] ok → ${required.map((n) => path.join(distDir, 'ops', n)).join(', ')}`,
 )

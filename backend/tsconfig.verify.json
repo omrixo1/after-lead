@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": {
+    "outDir": "./dist-verify"
+  },
+  "exclude": ["node_modules", "dist", "dist-verify", "test", "**/*spec.ts"]
+}

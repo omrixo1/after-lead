@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "nest build && node scripts/copy-ai-intents-asset.js && node scripts/assert-ops-dist.js",
+    "build:verify": "rm -rf dist-verify && tsc -p tsconfig.verify.json && node scripts/assert-ops-dist.js dist-verify",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:prod": "node dist/main",

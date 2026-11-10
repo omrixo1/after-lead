@@ -1,6 +1,8 @@
 # Dépendances / sorties locales
 **/node_modules
 **/dist
+**/dist-verify
+**/dist-staging
 **/.next
 **/coverage
 **/.vite

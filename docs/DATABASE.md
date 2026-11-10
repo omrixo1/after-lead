@@ -62,6 +62,11 @@ npm test                # charge backend/.env.test (jamais .env) + refuse host n
 npm run verify          # idem via test:api
 ```
 
+`npm run verify` peut tourner pendant `npm run dev:api` : le backend est compilé dans
+`backend/dist-verify` (`build:verify`, jamais `backend/dist`), et `@afterlead/shared` est compilé
+dans `dist-staging/` puis synchronisé vers `dist/` fichier par fichier (atomique, seulement si le
+contenu change — `dist/` n’est jamais vidé).
+
 Jest (`jest.setup-env.js` + `PrismaService`) et les scripts d’écriture test
 (`db:seed-10k`, `db:seed-status-fixtures`, `dashboard:perf`) exigent **localhost**
 et un nom de base se terminant par **`_test`**.

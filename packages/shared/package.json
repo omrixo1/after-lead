@@ -14,7 +14,7 @@
     }
   },
   "scripts": {
-    "build": "rm -rf dist && npm run build:esm && npm run build:cjs && node ./scripts/write-cjs-package.mjs",
+    "build": "node ./scripts/build-safe.mjs",
     "build:esm": "tsc -p tsconfig.esm.json",
     "build:cjs": "tsc -p tsconfig.cjs.json",
     "test": "node --test dist/cjs/**/*.test.js 2>/dev/null || true"

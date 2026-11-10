@@ -10,6 +10,8 @@ coverage/
 uploads/
 stats.html
 **/dist/
+**/dist-verify/
+**/dist-staging/
 backend/prisma/_archived_migrations_*
 
 # Local scratch / dumps
