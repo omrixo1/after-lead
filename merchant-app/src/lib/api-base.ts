@@ -2,7 +2,7 @@ import { DEV_API_ORIGIN } from '@/lib/dev-api-port'
 
 /**
  * URL absolue du backend (OAuth Meta, médias Drive, redirections).
- * `VITE_API_URL` dans `merchant-app/.env` — ex. http://localhost:5001 en local.
+ * Build prod : `VITE_API_URL` (build-arg Docker). En dev : DEV_API_ORIGIN (ne pas le définir dans `.env`).
  */
 export function getApiBase(): string {
   const fromEnv = (import.meta.env.VITE_API_URL as string | undefined)?.trim()

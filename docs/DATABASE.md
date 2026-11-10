@@ -66,6 +66,27 @@ Jest (`jest.setup-env.js` + `PrismaService`) et les scripts d’écriture test
 (`db:seed-10k`, `db:seed-status-fixtures`, `dashboard:perf`) exigent **localhost**
 et un nom de base se terminant par **`_test`**.
 
+### Ports dev et serveurs de test temporaires
+
+- **Dev normal** : `npm run dev:api` (Nest, port **5001**) + `npm run dev` (merchant-app 3003) / admin (3004).
+  Le proxy Vite `/api` vise **uniquement** `DEV_API_ORIGIN` (`/dev-api-port.mjs`).
+  Ne pas mettre `VITE_API_URL` / `VITE_DEV_API_PROXY` dans `merchant-app/.env` ou `admin-dashboard/.env` :
+  `VITE_API_URL` n’existe que pour le build prod (build-arg Docker, `docker-compose.prod.yml`).
+- **Serveurs de test** (captures, vérifs UI, scripts Playwright) : jamais sur 5001, jamais sur Supabase.
+
+```bash
+npm run build:api              # le serveur de test lance backend/dist/main
+npm run test-server:api        # API sur TEST_API_PORT (5099), DB locale `afterlead` (dérivée de backend/.env.test)
+npm run test-server:app        # merchant-app sur TEST_APP_PORT (3005) → proxy 5099
+npm run test-server:admin      # admin sur TEST_ADMIN_PORT (3007) → proxy 5099
+# surcharges : TEST_API_PORT, TEST_APP_PORT, TEST_ADMIN_PORT, TEST_DATABASE_URL (Postgres local uniquement)
+```
+
+Garde-fous (`AFTERLEAD_TEST_SERVER=1`) — chacun refuse de démarrer si la cible est le port dev 5001
+ou si `DATABASE_URL` / `DIRECT_URL` n’est pas un Postgres local (Supabase refusé) :
+`scripts/test-server.mjs`, le mode test des `vite.config.ts` (merchant + admin) et le boot Nest
+(`backend/src/common/dev-api-port.ts` → `testServerRefusal`). Données de test : tenant `wms-demo` uniquement.
+
 Pollution e2e sur une DB distante (inventaire dry-run, puis suppression manuelle) :
 
 ```bash

@@ -24,7 +24,7 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
   - Migrations: create them, show me the SQL, commit; the GitHub deploy applies them (backup + migrate deploy). Additive only unless I explicitly approve (DESTRUCTIVE_APPROVED).
   - Never apply anything from backend/prisma/migrations_pending/.
   - Tests (jest/e2e/npm run verify) run ONLY on the local Postgres.app (127.0.0.1/*_test).
- - Never run a temporary API on 5001 (that is the normal dev:api port the app proxies to). Use another port (e.g. 5099) and restart the normal `npm run dev:api` when done.
+ - Never run a temporary API on 5001 (that is the normal dev:api port the app proxies to). Use only `npm run test-server:api|app|admin` (API 5099 on the local DB, app 3005, admin 3007; guarded, see docs/DATABASE.md) and make sure the normal `npm run dev:api` is still up when done.
   - Manual UI tests and screenshots: ONLY on the wms-demo/demo tenant. Never create, edit or publish test data on real tenants (e.g. Vea / Entrepôt principal).
   - Any change to existing prod data: read-only report first, then wait for my explicit OK.
 - Never print secrets (.env values, tokens, keys). Show hosts only.

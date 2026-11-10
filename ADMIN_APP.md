@@ -29,7 +29,7 @@ npm run test:no-platform-in-merchant
 - `CORS_ORIGINS` — origines marchand additionnelles
 
 **admin-dashboard**
-- `VITE_API_URL` / `VITE_DEV_API_PROXY`
+- `VITE_API_URL` — build prod uniquement (build-arg Docker). En dev, le proxy Vite vise toujours `DEV_API_ORIGIN` (`/dev-api-port.mjs`) ; ne pas le mettre dans `.env`.
 - `VITE_TURNSTILE_SITE_KEY`
 - `VITE_ADMIN_PUBLIC_URL`
 

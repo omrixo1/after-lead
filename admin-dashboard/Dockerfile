@@ -34,6 +34,8 @@ COPY packages/shared ./packages/shared
 RUN npm run build -w @afterlead/shared
 
 COPY admin-dashboard ./admin-dashboard
+COPY dev-api-port.mjs ./dev-api-port.mjs
+COPY dev-api-port.d.mts ./dev-api-port.d.mts
 
 WORKDIR /app/admin-dashboard
 RUN npm run build

@@ -7,7 +7,13 @@ import { defineConfig, loadEnv, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import viteCompression from 'vite-plugin-compression'
-import { DEV_API_ORIGIN } from '../dev-api-port.mjs'
+import {
+  DEV_API_ORIGIN,
+  TEST_API_ORIGIN,
+  TEST_APP_PORT,
+  assertNotDevApi,
+  isTestServer,
+} from '../dev-api-port.mjs'
 
 const brotliCompress = promisify(zlib.brotliCompress)
 const STATIC_ASSET_RE = /\.(js|mjs|css|html|json|svg)$/i
@@ -47,15 +53,18 @@ function brotliStaticAssetsPlugin(): Plugin {
   }
 }
 
-// Un seul `merchant-app/.env` pour dev et build prod (pas de .env.production).
-export default defineConfig(({ mode }) => {
+// Proxy dev : uniquement DEV_API_ORIGIN (VITE_API_URL ne sert qu’au build prod via Docker).
+// Serveur de test (`npm run test-server:app`) : uniquement TEST_API_ORIGIN, jamais le port dev.
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
-  const apiUrl = env.VITE_API_URL?.trim()
-  const apiProxyTarget = (
-    apiUrl && /^https?:\/\//i.test(apiUrl)
-      ? apiUrl
-      : env.VITE_DEV_API_PROXY || DEV_API_ORIGIN
-  ).replace(/\/$/, '')
+  const testServer = isTestServer()
+  if (testServer) {
+    assertNotDevApi('TEST_API_PORT', TEST_API_ORIGIN)
+    assertNotDevApi('VITE_API_URL', env.VITE_API_URL?.trim())
+  } else if (command === 'serve' && env.VITE_API_URL?.trim()) {
+    console.warn('[vite] VITE_API_URL is ignored by the dev proxy; remove it from merchant-app/.env.')
+  }
+  const apiProxyTarget = testServer ? TEST_API_ORIGIN : DEV_API_ORIGIN
 
   const productionCompression =
     mode === 'production'
@@ -123,7 +132,8 @@ export default defineConfig(({ mode }) => {
     include: ['src/**/*.test.{ts,tsx}'],
   },
   server: {
-    port: 3003,
+    port: testServer ? TEST_APP_PORT : 3003,
+    strictPort: testServer,
     proxy: {
       '/api': {
         target: apiProxyTarget,

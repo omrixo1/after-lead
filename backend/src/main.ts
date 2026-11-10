@@ -5,6 +5,7 @@ import express from 'express'
 
 import { AppModule } from './app.module'
 import { isBackgroundJobsDisabled } from './common/background-jobs'
+import { testServerRefusal } from './common/dev-api-port'
 import type { RequestWithRawBody } from './common/raw-body'
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter'
 import { ThrottlerExceptionFilter } from './common/filters/throttler-exception.filter'
@@ -29,6 +30,12 @@ function installProcessErrorGuards() {
 }
 
 async function bootstrap() {
+  const refusal = testServerRefusal()
+  if (refusal) {
+    // eslint-disable-next-line no-console
+    console.error(`[test-server] Refusing to start: ${refusal}`)
+    process.exit(1)
+  }
   installProcessErrorGuards()
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,

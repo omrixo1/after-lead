@@ -3,19 +3,30 @@ import path from 'node:path'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import {
+  DEV_API_ORIGIN,
+  TEST_ADMIN_PORT,
+  TEST_API_ORIGIN,
+  assertNotDevApi,
+  isTestServer,
+} from '../dev-api-port.mjs'
 
 function fsExists(rel: string) {
   return fs.existsSync(path.resolve(__dirname, rel))
 }
 
-export default defineConfig(({ mode }) => {
+// Proxy dev : uniquement DEV_API_ORIGIN (VITE_API_URL ne sert qu’au build prod via Docker).
+// Serveur de test (`npm run test-server:admin`) : uniquement TEST_API_ORIGIN, jamais le port dev.
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_')
-  const apiUrl = env.VITE_API_URL?.trim()
-  const apiProxyTarget = (
-    apiUrl && /^https?:\/\//i.test(apiUrl)
-      ? apiUrl
-      : env.VITE_DEV_API_PROXY || 'http://localhost:5001'
-  ).replace(/\/$/, '')
+  const testServer = isTestServer()
+  if (testServer) {
+    assertNotDevApi('TEST_API_PORT', TEST_API_ORIGIN)
+    assertNotDevApi('VITE_API_URL', env.VITE_API_URL?.trim())
+  } else if (command === 'serve' && env.VITE_API_URL?.trim()) {
+    console.warn('[vite] VITE_API_URL is ignored by the dev proxy; remove it from admin-dashboard/.env.')
+  }
+  const apiProxyTarget = testServer ? TEST_API_ORIGIN : DEV_API_ORIGIN
 
   return {
     plugins: [react(), tailwindcss()],
@@ -49,7 +60,8 @@ export default defineConfig(({ mode }) => {
       exclude: ['lucide-react'],
     },
     server: {
-      port: 3004,
+      port: testServer ? TEST_ADMIN_PORT : 3004,
+      strictPort: testServer,
       proxy: {
         '/api': {
           target: apiProxyTarget,
