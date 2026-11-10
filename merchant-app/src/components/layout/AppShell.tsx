@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import {
   BarChart3,
   ClipboardList,
@@ -11,7 +11,7 @@ import {
   Wallet,
   Warehouse,
 } from 'lucide-react'
-import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
 import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 
@@ -162,6 +162,8 @@ export function AppShell() {
   const location = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   useScrollRestoration(mainRef, location.pathname, useNavigationType())
+  const outlet = useOutlet()
+  const locationContext = useContext(UNSAFE_LocationContext)
   const queryScope = useQueryScope()
   const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const shipSettingsQ = useShippingSettingsQuery(token, queryScope)
@@ -575,13 +577,16 @@ export function AppShell() {
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          <main ref={mainRef} className="min-h-0 min-w-0 flex-1 overflow-auto">
+          <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-auto">
             <MotionPage routeKey={location.pathname} className="h-full">
-              {location.pathname.startsWith('/app/wms') && invSettingsQ.isSuccess && !wmsEnabled ? (
-                <WmsDisabledPage />
-              ) : (
-                <Outlet />
-              )}
+              {/* Pinned outlet + location: the leaving page keeps rendering its own route while it fades out. */}
+              <UNSAFE_LocationContext.Provider value={locationContext}>
+                {location.pathname.startsWith('/app/wms') && invSettingsQ.isSuccess && !wmsEnabled ? (
+                  <WmsDisabledPage />
+                ) : (
+                  outlet
+                )}
+              </UNSAFE_LocationContext.Provider>
             </MotionPage>
           </main>
           <AskAiPanel />

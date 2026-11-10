@@ -170,6 +170,13 @@
   }
 }
 
+/* Page sortante (MotionPage, popLayout) : visible pendant son fondu mais jamais cliquable. */
+@layer base {
+  [data-motion-pop-id] {
+    pointer-events: none;
+  }
+}
+
 /* Chevrons : toute rotation (classes rotate-*) devient fluide ; rotation auto des collapsibles. */
 @layer base {
   svg.lucide-chevron-down,

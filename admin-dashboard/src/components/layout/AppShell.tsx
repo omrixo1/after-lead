@@ -1,7 +1,7 @@
 import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 import { AppWindow } from 'lucide-react'
-import { useRef } from 'react'
-import { NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom'
+import { useContext, useRef } from 'react'
+import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
 import { ShellFrame, SidebarBrand, shellNavClass, sidebarFadeClass, useSidebarCollapsed } from '@/components/layout/shell-frame'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
@@ -13,6 +13,8 @@ export function AppShell() {
   const location = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   useScrollRestoration(mainRef, location.pathname, useNavigationType())
+  const outlet = useOutlet()
+  const locationContext = useContext(UNSAFE_LocationContext)
   const { collapsed, toggle } = useSidebarCollapsed()
   return (
     <ShellFrame
@@ -33,9 +35,10 @@ export function AppShell() {
       }
     >
       <ShellTopbar />
-      <main ref={mainRef} className="min-h-0 flex-1 overflow-auto">
+      <main ref={mainRef} className="relative min-h-0 flex-1 overflow-auto">
         <MotionPage routeKey={location.pathname} className="h-full">
-          <Outlet />
+          {/* Pinned outlet + location: the leaving page keeps rendering its own route while it fades out. */}
+          <UNSAFE_LocationContext.Provider value={locationContext}>{outlet}</UNSAFE_LocationContext.Provider>
         </MotionPage>
       </main>
     </ShellFrame>
