@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { ArrowRightLeft, Ban, Loader2 } from 'lucide-react'
-import { ConfirmDialog, toast } from '@afterlead/ui'
+import { ArrowRightLeft, Ban } from 'lucide-react'
+import { ConfirmDialog, toast, Spinner } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -101,7 +101,7 @@ export function DeactivateFlow({
             <DialogTitle>{t('wms.structure.deactivate.checking')}</DialogTitle>
           </DialogHeader>
           <div className="flex justify-center py-6">
-            <Loader2 className="size-5 animate-spin text-neutral-400" />
+            <Spinner className="size-5 text-neutral-400" />
           </div>
         </DialogContent>
       </Dialog>

@@ -9,7 +9,6 @@ import {
   Filter,
   Package,
   PhoneCall,
-  RefreshCw,
   ShoppingCart,
   Truck,
   Users,
@@ -36,6 +35,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
   EmptyState,
+  RefreshIcon,
 } from '@afterlead/ui'
 
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
@@ -638,7 +638,7 @@ export function HomePage() {
             onClick={() => void dashQ.refetch()}
             disabled={loading || refreshing}
           >
-            <RefreshCw className={cn('size-3.5', (loading || refreshing) && 'animate-spin')} aria-hidden />
+            <RefreshIcon spinning={loading || refreshing} />
           </Button>
 
           {data ? (

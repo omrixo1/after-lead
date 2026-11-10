@@ -1,5 +1,5 @@
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@afterlead/ui'
-import { ExternalLink, Loader2, X } from 'lucide-react'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, SkeletonText } from '@afterlead/ui'
+import { ExternalLink, X } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 
 import { LegalBody } from '@/components/auth/legal-doc-ui'
@@ -90,9 +90,7 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
                 <LegalBody>
                   <Suspense
                     fallback={
-                      <div className="flex items-center justify-center gap-2 py-10 text-white/50">
-                        <Loader2 className="size-4 animate-spin" />
-                      </div>
+                      <SkeletonText lines={8} className="py-6" lineClassName="bg-white/10 dark:bg-white/10" />
                     }
                   >
                     <LoginLegalDocBody doc={doc} />

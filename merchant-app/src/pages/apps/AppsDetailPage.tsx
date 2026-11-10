@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, RefreshCw, Store } from 'lucide-react'
+import { ArrowLeft, RefreshCw, Store } from 'lucide-react'
+import { SkeletonTable } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -238,10 +239,7 @@ export function AppsDetailPage() {
           <div className="min-w-0 space-y-4 overflow-hidden">
             <Panel title={t('apps.connections')} meta={`${rows.length}`} flush>
               {loadingRows ? (
-                <div className="flex items-center justify-center gap-2 py-14 text-neutral-500">
-                  <Loader2 className="size-4 animate-spin" />
-                  {t('common.loading')}
-                </div>
+                <SkeletonTable rows={4} />
               ) : (
                 <DataTable bare columns={columns} label={t('apps.connections')} isEmpty={rows.length === 0} empty={t('apps.noConnections')}>
                   {rows.map((row) => (

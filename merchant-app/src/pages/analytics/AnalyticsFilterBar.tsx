@@ -1,4 +1,5 @@
-import { ChevronDown, HelpCircle, RefreshCw, Users } from 'lucide-react'
+import { ChevronDown, HelpCircle, Users } from 'lucide-react'
+import { RefreshIcon } from '@afterlead/ui'
 
 import { Button, IconButton } from '@/components/ui/button'
 import {
@@ -249,7 +250,7 @@ export function AnalyticsFilterBar({
             type="button"
             variant="secondary"
             size="icon-sm"
-            icon={<RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />}
+            icon={<RefreshIcon spinning={loading} />}
             label={t('home.refresh')}
             onClick={onRefresh}
             disabled={loading}

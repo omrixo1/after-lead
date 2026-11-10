@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Loader2, Printer } from 'lucide-react'
+import { Printer } from 'lucide-react'
+import { SkeletonTable } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -104,9 +105,7 @@ export function WmsLabelsPage() {
       ) : null}
 
       {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
+        <SkeletonTable rows={8} />
       ) : (
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-700 dark:bg-neutral-900">

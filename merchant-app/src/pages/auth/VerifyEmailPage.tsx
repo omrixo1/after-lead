@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { CheckCircle2, Loader2, XCircle } from 'lucide-react'
+import { CheckCircle2, XCircle } from 'lucide-react'
+import { Spinner } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 import { confirmEmailChange } from '@/lib/me-api'
@@ -40,7 +41,7 @@ export function VerifyEmailPage() {
         <div className="mt-6 flex flex-col items-center gap-3">
           {state === 'loading' ? (
             <>
-              <Loader2 className="size-8 animate-spin text-neutral-400" />
+              <Spinner className="size-8 text-neutral-400" />
               <p className="text-[14px] text-neutral-600 dark:text-neutral-300">{t('settings.verify.loading')}</p>
             </>
           ) : state === 'success' ? (

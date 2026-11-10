@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -196,15 +195,8 @@ export default function SignupCompletePage() {
             error={turnstileError}
           />
 
-          <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit}>
-            {submitting ? (
-              <>
-                <Loader2 className="size-4 animate-spin" aria-hidden />
-                Création…
-              </>
-            ) : (
-              'Créer mon espace'
-            )}
+          <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
+            Créer mon espace
           </Button>
 
           <p className="text-center text-sm text-white/45">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
+import { ChevronLeft, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
@@ -105,8 +105,8 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
               autoFocus
             />
           </div>
-          <Button onClick={() => void onSortScan()} disabled={loading || !scan.trim()}>
-            {loading ? <Loader2 className="size-4 animate-spin" /> : t('wms.st.wave.resolve')}
+          <Button onClick={() => void onSortScan()} disabled={!scan.trim()} loading={loading}>
+            {t('wms.st.wave.resolve')}
           </Button>
           {sortResult ? (
             <div className="rounded-xl border bg-card p-4">

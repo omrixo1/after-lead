@@ -1,5 +1,5 @@
-import { useMotionEnabled } from '@afterlead/ui'
-import { ArrowUp, Loader2, Settings2, Square } from 'lucide-react'
+import { useMotionEnabled, Spinner } from '@afterlead/ui'
+import { ArrowUp, Settings2, Square } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   useEffect,
@@ -297,7 +297,7 @@ export function AskAiComposer({
                   animate={{ opacity: 1 }}
                   className="absolute inset-0 flex items-center justify-center"
                 >
-                  <Loader2 className="size-4 animate-spin" />
+                  <Spinner />
                 </motion.span>
               ) : (
                 <motion.span

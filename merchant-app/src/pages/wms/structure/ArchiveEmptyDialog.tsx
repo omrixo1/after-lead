@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Loader2 } from 'lucide-react'
-import { toast } from '@afterlead/ui'
+import { toast, SkeletonText } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -78,9 +77,7 @@ export function ArchiveEmptyDialog({
           </DialogDescription>
         </DialogHeader>
         {!data ? (
-          <div className="flex justify-center py-4">
-            <Loader2 className="size-5 animate-spin text-neutral-400" />
-          </div>
+          <SkeletonText lines={3} className="py-4" />
         ) : (
           <div className="space-y-3">
             {n ? (

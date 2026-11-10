@@ -2,80 +2,14 @@
   "admin-dashboard/src/components/layout/shell-frame.tsx": {
     "layoutAnimation": 1
   },
-  "admin-dashboard/src/pages/auth/GoogleCallbackPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/components/ask-ai/ask-ai-composer.tsx": {
-    "spinner": 1
-  },
   "merchant-app/src/components/ask-ai/ask-ai-panel.tsx": {
     "layoutAnimation": 1
-  },
-  "merchant-app/src/components/auth/login-legal-modal.tsx": {
-    "spinner": 1
   },
   "merchant-app/src/components/layout/nav-tree.tsx": {
     "layoutAnimation": 3
   },
   "merchant-app/src/components/layout/shell-frame.tsx": {
     "layoutAnimation": 1
-  },
-  "merchant-app/src/pages/LoginPage.tsx": {
-    "spinner": 2
-  },
-  "merchant-app/src/pages/analytics/AnalyticsFilterBar.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/apps/AppsDetailPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/apps/ShopifyMerchantFlow.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/auth/GoogleCallbackPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/auth/SignupCompletePage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/auth/VerifyEmailPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/finance/FinancePage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/home/HomePage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/orders/ConfirmationQueuePage.tsx": {
-    "spinner": 3
-  },
-  "merchant-app/src/pages/orders/ManifestsPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/orders/OrdersRichPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/products/ProductsPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/WmsLabelsPage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/WmsLocationsPanel.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/WmsMovePage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/WmsWavePage.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/structure/ArchiveEmptyDialog.tsx": {
-    "spinner": 1
-  },
-  "merchant-app/src/pages/wms/structure/DeactivateFlow.tsx": {
-    "spinner": 1
   },
   "merchant-app/src/pages/wms/structure/shelf-visual.tsx": {
     "layoutAnimation": 3

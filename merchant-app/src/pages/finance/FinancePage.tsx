@@ -5,12 +5,11 @@ import {
   Package,
   Plus,
   Receipt,
-  RefreshCw,
   Store,
   Users,
   Wallet,
 } from 'lucide-react'
-import { Switch } from '@afterlead/ui'
+import { Switch, RefreshIcon } from '@afterlead/ui'
 
 import {
   Sheet,
@@ -173,7 +172,7 @@ export function FinancePage() {
                 onClick={() => void loadOverview()}
                 disabled={loading}
               >
-                <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
+                <RefreshIcon spinning={loading} />
                 {t('home.refresh')}
               </Button>
             ) : null}

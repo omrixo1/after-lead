@@ -1,4 +1,4 @@
-import { Loader2 } from 'lucide-react'
+import { Spinner } from '@afterlead/ui'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -50,7 +50,7 @@ export default function GoogleCallbackPage() {
 
   return (
     <div className="flex min-h-svh flex-col items-center justify-center gap-2 bg-[#080808] text-sm text-white/60">
-      <Loader2 className="size-6 animate-spin text-white/80" aria-hidden />
+      <Spinner className="size-6 text-white/80" />
       Connexion Google…
     </div>
   )

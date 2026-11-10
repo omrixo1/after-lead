@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRightLeft, ChevronLeft, Loader2, ScanBarcode } from 'lucide-react'
+import { ArrowRightLeft, ChevronLeft, ScanBarcode } from 'lucide-react'
+import { Spinner } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
@@ -234,7 +235,7 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
             disabled={busy}
           />
         </div>
-        {busy ? <Loader2 className="mt-3 size-5 animate-spin text-muted-foreground" /> : null}
+        {busy ? <Spinner className="mt-3 size-5 text-muted-foreground" /> : null}
       </div>
     </div>
   )

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, ExternalLink, MoreHorizontal, RefreshCw } from 'lucide-react'
+import { Check, ExternalLink, MoreHorizontal } from 'lucide-react'
+import { RefreshIcon } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -315,7 +316,7 @@ export function StoreCard({
                   .finally(() => setBusy(false))
               }}
             >
-              <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
+              <RefreshIcon spinning={busy} />
               Synchroniser maintenant
             </Button>
           )}

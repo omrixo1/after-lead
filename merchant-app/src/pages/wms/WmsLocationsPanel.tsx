@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Loader2, MapPin, Printer, Rows3 } from 'lucide-react'
+import { MapPin, Printer, Rows3 } from 'lucide-react'
+import { SkeletonTable } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -209,9 +210,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       ) : null}
 
       {loading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="size-6 animate-spin text-muted-foreground" />
-        </div>
+        <SkeletonTable rows={8} />
       ) : (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[220px_1fr]">
           <aside className="rounded-xl border border-neutral-200 bg-white p-3 text-sm dark:border-neutral-700 dark:bg-neutral-900">

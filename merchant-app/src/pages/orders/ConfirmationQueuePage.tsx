@@ -15,7 +15,6 @@ import {
   HelpCircle,
   History,
   ListOrdered,
-  Loader2,
   MapPinOff,
   Minus,
   Package,
@@ -46,7 +45,7 @@ import {
 import { Link } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 
-import { TweenNumber, useMotionEnabled } from '@afterlead/ui'
+import { TweenNumber, useMotionEnabled, Spinner } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { fetchShipperDivisions } from '@/lib/shipper-api'
@@ -1751,7 +1750,7 @@ export function ConfirmationQueuePage() {
             <p>{error}</p>
             <p className="mt-1 text-[12px] opacity-80">Reconnexion automatique en cours…</p>
           </div>
-          <Loader2 className="size-4 animate-spin text-neutral-400" />
+          <Spinner className="text-neutral-400" />
         </div>
       )
     }
@@ -3218,7 +3217,7 @@ function QueueIdlePanel({
   if (!idle) {
     return (
       <div className={shell}>
-        <Loader2 className="mb-3 size-8 animate-spin text-neutral-400" />
+        <Spinner className="mb-3 size-8 text-neutral-400" />
         <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.searching.title')}</p>
         {retryFailed ? (
           <>
@@ -3252,7 +3251,7 @@ function QueueIdlePanel({
   if (reason === 'held') {
     return (
       <div className={shell}>
-        <Loader2 className="mb-3 size-8 animate-spin text-neutral-400" />
+        <Spinner className="mb-3 size-8 text-neutral-400" />
         <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.held.title')}</p>
         <p className={cn(desc, dt.nums)}>{t('confirmationQueue.held.desc', { count: waiting })}</p>
         {retryFailed ? <p className={desc}>{t('confirmationQueue.retryFailed')}</p> : null}

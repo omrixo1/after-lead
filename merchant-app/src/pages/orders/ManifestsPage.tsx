@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Download, Eye, Lock, Plus, Printer, RefreshCw, ScanLine, X } from 'lucide-react'
+import { Download, Eye, Lock, Plus, Printer, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
@@ -18,7 +18,7 @@ import {
 } from '@/lib/shipping-api'
 import { buildManifestPrintHtml, printManifestPayload } from '@/print/run-print'
 import { cn } from '@/lib/utils'
-import { SkeletonTable, useRetainedValue } from '@afterlead/ui'
+import { SkeletonTable, useRetainedValue, RefreshIcon } from '@afterlead/ui'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
 export function ManifestsPage() {
@@ -155,7 +155,7 @@ export function ManifestsPage() {
           {t('orders.manifests') || 'Manifestes'}
         </h1>
         <IconButton
-          icon={<RefreshCw className={cn(loading && 'animate-spin')} />}
+          icon={<RefreshIcon spinning={loading} />}
           label="Actualiser"
           variant="secondary"
           onClick={() => void load()}

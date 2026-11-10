@@ -14,6 +14,7 @@ import {
   SurfaceCard,
   useFreshIds,
   useMotionEnabled,
+  RefreshIcon,
 } from '@afterlead/ui'
 import {
   ChevronDown,
@@ -24,7 +25,6 @@ import {
   MoreHorizontal,
   Plus,
   Printer,
-  RefreshCw,
   ScanLine,
   Search,
   StickyNote,
@@ -2777,9 +2777,7 @@ export function OrdersRichPage() {
             <TooltipTrigger asChild>
               <IconButton
                 icon={
-                  <RefreshCw
-                    className={cn('size-3.5', listBusy && 'animate-spin motion-reduce:animate-none')}
-                  />
+                  <RefreshIcon spinning={listBusy} />
                 }
                 label={t('orders.reload')}
                 variant="ghost"

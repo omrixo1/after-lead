@@ -18,7 +18,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable } from '@afterlead/ui'
+import { SkeletonTable, RefreshIcon } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -435,7 +435,7 @@ export function ProductsPage() {
             onClick={() => void reload({ soft: true })}
             className={btnGhostIcon}
           >
-            <RefreshCw className={cn('size-3.5', (loading || reloading) && 'animate-spin')} />
+            <RefreshIcon spinning={loading || reloading} />
           </button>
           <h1 className={cn('shrink-0 text-[14px] font-semibold leading-none', dt.primary)}>
             Catalogue
