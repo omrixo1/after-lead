@@ -279,6 +279,10 @@ export function RatioTabs({
   )
 }
 
+function sortText(v: unknown): string {
+  return v == null ? '' : String(v)
+}
+
 export function SortableTable({
   columns,
   rows,
@@ -298,8 +302,8 @@ export function SortableTable({
         return sort.dir === 'asc' ? an - bn : bn - an
       }
       return sort.dir === 'asc'
-        ? String(av ?? '').localeCompare(String(bv ?? ''))
-        : String(bv ?? '').localeCompare(String(av ?? ''))
+        ? sortText(av).localeCompare(sortText(bv))
+        : sortText(bv).localeCompare(sortText(av))
     })
   }, [rows, sort])
 
@@ -342,7 +346,7 @@ export function SortableTable({
                 if (c.format === 'pct') display = formatPct(typeof raw === 'number' ? raw : null)
                 if (c.format === 'duration') display = formatDurationHours(typeof raw === 'number' ? raw : null)
                 if (c.key === 'status' && typeof raw === 'string') display = <StatusDot status={raw} />
-                if (c.key.endsWith('Rate') && typeof raw === 'number') {
+                if (/Rate$/.test(c.key) && typeof raw === 'number') {
                   display = (
                     <span className="inline-flex w-full items-center gap-2">
                       <span className="h-1.5 min-w-[48px] flex-1 overflow-hidden rounded-full bg-neutral-100 dark:bg-neutral-800">

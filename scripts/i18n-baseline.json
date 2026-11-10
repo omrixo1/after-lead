@@ -32,8 +32,6 @@
   "components/ui/time-24-input.tsx": 2,
   "pages/_ui/UiGalleryPage.tsx": 50,
   "pages/ai/AiFullscreenPage.tsx": 1,
-  "pages/analytics/analytics-ui.tsx": 3,
-  "pages/analytics/AnalyticsReportPage.tsx": 1,
   "pages/apps/AppsDetailPage.tsx": 3,
   "pages/apps/FulfillmentAppPage.tsx": 57,
   "pages/auth/GoogleCallbackPage.tsx": 3,

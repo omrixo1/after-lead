@@ -26,6 +26,12 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ORDER_STATUS_TONE } from '@afterlead/ui'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import {
+  CARRIER_FEE_HINT_KEYWORDS,
+  COST_PRICE_HINT_KEYWORDS,
+  PRESENCE_HINT_KEYWORDS,
+  matchesHint,
+} from '@/pages/analytics/empty-hint-keywords'
+import {
   formatCount,
   formatDurationMs,
   formatMoneyTn,
@@ -209,13 +215,13 @@ type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
 function mapEmptyHints(raw: string[], t: TFn): string[] {
   return raw.map((m) => {
     const lower = m.toLowerCase()
-    if (lower.includes('prix de revient') || lower.includes('cost') || lower.includes('marge')) {
+    if (matchesHint(lower, COST_PRICE_HINT_KEYWORDS)) {
       return t('analytics.empty.costPrice')
     }
-    if (lower.includes('frais') || lower.includes('carrier') || lower.includes('coût')) {
+    if (matchesHint(lower, CARRIER_FEE_HINT_KEYWORDS)) {
       return t('analytics.empty.carrierFees')
     }
-    if (lower.includes('présence') || lower.includes('presence')) {
+    if (matchesHint(lower, PRESENCE_HINT_KEYWORDS)) {
       return t('analytics.empty.presence')
     }
     return m
