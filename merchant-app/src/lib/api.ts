@@ -108,6 +108,12 @@ function sleep(ms: number) {
   return new Promise((r) => setTimeout(r, ms))
 }
 
+/** UI language kept in `<html lang>` by i18n (importing i18n here would create an import cycle). */
+function activeUiLocale(): string {
+  const lang = typeof document === 'undefined' ? '' : document.documentElement.lang
+  return lang === 'en' || lang === 'ar' ? lang : 'fr'
+}
+
 export async function apiFetch<T>(
   path: string,
   options?: ApiFetchOptions,
@@ -127,6 +133,7 @@ export async function apiFetch<T>(
 
   const token = options?.token
   if (token) headers.set('Authorization', `Bearer ${token}`)
+  if (!headers.has('Accept-Language')) headers.set('Accept-Language', activeUiLocale())
 
   const { token: _omit, _transientRetried, ...rest } = options ?? {}
 

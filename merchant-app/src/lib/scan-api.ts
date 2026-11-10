@@ -1,5 +1,7 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import type { ApiMessageParams } from '@afterlead/shared'
+
 import type { OrderStatusApi } from '@/lib/orders-api'
 
 export type ScanContext = 'pack' | 'manifest' | 'returns' | 'courier' | 'default'
@@ -14,6 +16,8 @@ export type ScanResolveResult = {
   externalNumber?: string | null
   customerName?: string
   message?: string
+  messageCode?: string
+  messageParams?: ApiMessageParams
   suggestedAction?:
     | 'open_drawer'
     | 'pack'

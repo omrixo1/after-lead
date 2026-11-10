@@ -1,6 +1,8 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common'
+import type { ApiMessageCode, ApiMessageParams } from '@afterlead/shared'
 import { MembershipRole, OrderStatus } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseScanRaw } from './parse-scan-raw'
 import { ScanTokenService } from './scan-token.service'
@@ -15,6 +17,8 @@ export type ScanResolveResult = {
   externalNumber?: string | null
   customerName?: string
   message?: string
+  messageCode?: ApiMessageCode
+  messageParams?: ApiMessageParams
   /** Action UI suggérée selon contexte client. */
   suggestedAction?:
     | 'open_drawer'
@@ -48,7 +52,7 @@ export class ScanResolveService {
     manifestId?: string
   }): Promise<ScanResolveResult> {
     const q = args.raw.trim()
-    if (!q) return { kind: 'not_found', message: 'Scan vide' }
+    if (!q) return { kind: 'not_found', ...apiMessage('scan.empty') }
 
     const parsed = parseScanRaw(q)
     let orderId: string | null = null
@@ -56,24 +60,24 @@ export class ScanResolveService {
 
     if (parsed.manifestToken) {
       const manifest = await this.findManifestByScanToken(args.tenantId, parsed.manifestToken)
-      if (!manifest) return { kind: 'not_found', message: 'QR manifeste inconnu' }
+      if (!manifest) return { kind: 'not_found', ...apiMessage('scan.unknownManifestQr') }
       return {
         kind: 'manifest',
         manifestId: manifest.id,
-        message: `Manifeste ${manifest.code}`,
+        ...apiMessage('scan.manifest', { code: manifest.code }),
       }
     }
 
     if (parsed.lotToken) {
       const hit = await this.tokens.lookupLotToken(parsed.lotToken)
       if (hit.state === 'unknown') {
-        return { kind: 'not_found', message: 'QR lot inconnu' }
+        return { kind: 'not_found', ...apiMessage('scan.unknownLotQr') }
       }
       if (hit.tenantId !== args.tenantId) {
-        return { kind: 'not_found', message: 'Code inconnu' }
+        return { kind: 'not_found', ...apiMessage('scan.unknownCode') }
       }
       if (hit.state === 'revoked') {
-        return { kind: 'revoked', lotId: hit.lotId, message: 'Lot annulé / QR révoqué' }
+        return { kind: 'revoked', lotId: hit.lotId, ...apiMessage('scan.lotRevoked') }
       }
       const flagged = await this.prisma.order.findMany({
         where: {
@@ -85,12 +89,13 @@ export class ScanResolveService {
         take: 5,
       })
       const refs = flagged.map((o) => o.externalNumber || o.id.slice(0, 8)).join(', ')
-      const warn = flagged.length ? ` — Retirer du carton : ${refs}` : ''
       return {
         kind: 'lot',
         lotId: hit.lotId,
         lotRef: hit.ref,
-        message: `Lot ${hit.ref}${warn}`,
+        ...(flagged.length
+          ? apiMessage('scan.lotRemove', { ref: hit.ref, refs })
+          : apiMessage('scan.lot', { ref: hit.ref })),
         suggestedAction:
           args.context === 'manifest' ? 'add_lot_to_manifest' : 'view_lot',
       }
@@ -102,21 +107,21 @@ export class ScanResolveService {
         /* tombe sur lookup ref / tracking */
       } else if (hit.state === 'revoked') {
         if (hit.tenantId !== args.tenantId) {
-          return { kind: 'not_found', message: 'Code inconnu' }
+          return { kind: 'not_found', ...apiMessage('scan.unknownCode') }
         }
         return {
           kind: 'revoked',
           orderId: hit.orderId,
-          message: 'Envoi annulé',
+          ...apiMessage('scan.shipmentRevoked'),
         }
       } else {
         if (hit.tenantId !== args.tenantId) {
-          return { kind: 'not_found', message: 'Code inconnu' }
+          return { kind: 'not_found', ...apiMessage('scan.unknownCode') }
         }
         if (args.role === MembershipRole.COURIER) {
           const allowed = await this.courierCanAccessOrder(args.userId, hit.orderId)
           if (!allowed) {
-            return { kind: 'forbidden', message: 'Hors de votre tournée' }
+            return { kind: 'forbidden', ...apiMessage('scan.outOfRoute') }
           }
         }
         orderId = hit.orderId
@@ -127,7 +132,7 @@ export class ScanResolveService {
             orderId: hit.orderId,
             status: hit.status,
             suggestedAction: 'cancelled_block',
-            message: 'ANNULÉE — ne pas expédier',
+            ...apiMessage('scan.cancelledDoNotShip'),
           }
         }
       }
@@ -143,16 +148,16 @@ export class ScanResolveService {
         return {
           kind: 'manifest',
           manifestId: manifest.id,
-          message: `Manifeste ${manifest.code}`,
+          ...apiMessage('scan.manifest', { code: manifest.code }),
         }
       }
-      return { kind: 'not_found', message: 'Aucune commande trouvée' }
+      return { kind: 'not_found', ...apiMessage('scan.noOrder') }
     }
 
     if (args.role === MembershipRole.COURIER && !fromQr) {
       const allowed = await this.courierCanAccessOrder(args.userId, orderId)
       if (!allowed) {
-        return { kind: 'forbidden', message: 'Hors de votre tournée' }
+        return { kind: 'forbidden', ...apiMessage('scan.outOfRoute') }
       }
     }
 
@@ -176,7 +181,7 @@ export class ScanResolveService {
         externalNumber: order.externalNumber,
         customerName: order.customerName,
         suggestedAction: 'cancelled_block',
-        message: 'ANNULÉE — ne pas expédier',
+        ...apiMessage('scan.cancelledDoNotShip'),
       }
     }
 

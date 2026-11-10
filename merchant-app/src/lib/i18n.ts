@@ -13,6 +13,7 @@ import { CONFIRMATION_QUEUE_I18N } from '@/lib/confirmation-queue-messages'
 import { ORDERS_UI_I18N } from '@/lib/orders-messages'
 import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { SCAN_UI_I18N } from '@/lib/scan-messages'
+import { API_MESSAGES_I18N } from '@/lib/api-message-dict'
 import { CHANNELS_UI_I18N } from '@/lib/channels-messages'
 import { PRODUCTS_UI_I18N } from '@/lib/products-messages'
 import { FINANCE_UI_I18N } from '@/lib/finance-messages'
@@ -764,6 +765,7 @@ const messages = {
     ...ORDERS_UI_I18N.fr,
     ...SHIPPING_UI_I18N.fr,
     ...SCAN_UI_I18N.fr,
+    ...API_MESSAGES_I18N.fr,
     ...CHANNELS_UI_I18N.fr,
     ...PRODUCTS_UI_I18N.fr,
     ...FINANCE_UI_I18N.fr,
@@ -3875,6 +3877,7 @@ const messages = {
     ...ORDERS_UI_I18N.en,
     ...SHIPPING_UI_I18N.en,
     ...SCAN_UI_I18N.en,
+    ...API_MESSAGES_I18N.en,
     ...CHANNELS_UI_I18N.en,
     ...PRODUCTS_UI_I18N.en,
     ...FINANCE_UI_I18N.en,
@@ -6983,6 +6986,7 @@ const messages = {
     ...ORDERS_UI_I18N.ar,
     ...SHIPPING_UI_I18N.ar,
     ...SCAN_UI_I18N.ar,
+    ...API_MESSAGES_I18N.ar,
     ...CHANNELS_UI_I18N.ar,
     ...PRODUCTS_UI_I18N.ar,
     ...FINANCE_UI_I18N.ar,

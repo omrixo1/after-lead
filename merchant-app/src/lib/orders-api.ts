@@ -1,4 +1,4 @@
-import type { StageNameI18n } from '@afterlead/shared'
+import type { ApiMessageParams, ApiText, StageNameI18n } from '@afterlead/shared'
 
 import { apiFetch } from '@/lib/api'
 import type { ShipmentTimelineEvent } from '@/lib/shipment-events'
@@ -295,6 +295,8 @@ export type OrderLookupGuidance = {
   tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger'
   title: string
   detail: string | null
+  titleParts?: ApiText[]
+  detailPart?: ApiText | null
 }
 
 export type OrderLookupOrder = OrderDetail & {
@@ -336,7 +338,7 @@ export type OrderLookupOrder = OrderDetail & {
 }
 
 export type OrderLookupResult =
-  | { kind: 'not_found'; code: string; message: string }
+  | { kind: 'not_found'; code: string; message: string; messageCode?: string; messageParams?: ApiMessageParams }
   | {
       kind: 'found'
       code: string

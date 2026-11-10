@@ -153,6 +153,7 @@ const ALLOW_EXACT = new Set([
   'Intigo',
   'Shipper',
   'Content-Type',
+  'Accept-Language',
 ])
 
 /** Designer history / undo labels — not end-user chrome. */

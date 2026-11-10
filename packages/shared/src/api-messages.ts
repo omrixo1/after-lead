@@ -1,0 +1,136 @@
+import type { AppLocale } from './date.js'
+import { STAGE_STATUS_LABELS, type StageLocaleText } from './stage-label.js'
+
+/**
+ * Messages returned by the API as `{ code, params }`: the app translates the code
+ * with its own i18n (`api.<code>` keys, generated from this catalog); the backend
+ * also fills `message` in the request's Accept-Language for older clients.
+ */
+export const API_MESSAGES = {
+  'scan.empty': { fr: 'Scan vide', en: 'Empty scan', ar: 'مسح فارغ' },
+  'scan.unknownCode': { fr: 'Code inconnu', en: 'Unknown code', ar: 'رمز غير معروف' },
+  'scan.unknownManifestQr': { fr: 'QR manifeste inconnu', en: 'Unknown manifest QR', ar: 'رمز QR لبيان غير معروف' },
+  'scan.unknownLotQr': { fr: 'QR lot inconnu', en: 'Unknown lot QR', ar: 'رمز QR لدفعة غير معروف' },
+  'scan.manifest': { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
+  'scan.lot': { fr: 'Lot {ref}', en: 'Lot {ref}', ar: 'الدفعة {ref}' },
+  'scan.lotRemove': {
+    fr: 'Lot {ref} — Retirer du carton : {refs}',
+    en: 'Lot {ref} — Remove from the box: {refs}',
+    ar: 'الدفعة {ref} — أخرج من الكرتونة: {refs}',
+  },
+  'scan.lotRevoked': { fr: 'Lot annulé / QR révoqué', en: 'Lot cancelled / QR revoked', ar: 'دفعة ملغاة / رمز QR ملغى' },
+  'scan.shipmentRevoked': { fr: 'Envoi annulé', en: 'Shipment cancelled', ar: 'تم إلغاء الإرسال' },
+  'scan.outOfRoute': { fr: 'Hors de votre tournée', en: 'Not on your route', ar: 'خارج جولتك' },
+  'scan.cancelledDoNotShip': { fr: 'ANNULÉE — ne pas expédier', en: 'CANCELLED — do not ship', ar: 'ملغاة — لا تشحن' },
+  'scan.cancelledDoNotDeliver': { fr: 'ANNULÉE — ne pas livrer', en: 'CANCELLED — do not deliver', ar: 'ملغاة — لا تسلّم' },
+  'scan.noOrder': { fr: 'Aucune commande trouvée', en: 'No order found', ar: 'لم يتم العثور على أي طلب' },
+  'scan.warehouseForbidden': {
+    fr: 'Cette tâche appartient à un entrepôt qui ne vous est pas assigné.',
+    en: 'This task belongs to a warehouse you are not assigned to.',
+    ar: 'هذه المهمة تابعة لمستودع غير مخصص لك.',
+  },
+  'lookup.notRecognized': { fr: 'Colis non reconnu', en: 'Parcel not recognized', ar: 'طرد غير معروف' },
+  'lookup.revoked': { fr: 'Envoi annulé — ancien bordereau', en: 'Shipment cancelled — old label', ar: 'تم إلغاء الإرسال — بوليصة قديمة' },
+  'lookup.revokedDetail': {
+    fr: 'Ne pas expédier avec ce QR / étiquette.',
+    en: 'Do not ship with this QR / label.',
+    ar: 'لا تشحن بهذا الرمز / الملصق.',
+  },
+  'lookup.cancelled': { fr: 'ANNULÉE — ne pas expédier', en: 'CANCELLED — do not ship', ar: 'ملغاة — لا تشحن' },
+  'lookup.packing': { fr: 'En préparation — doit être emballé', en: 'Packing — must be packed', ar: 'قيد التحضير — يجب تغليفه' },
+  'lookup.ready': {
+    fr: 'Prêt à expédier — doit partir avec le livreur',
+    en: 'Ready to ship — must leave with the courier',
+    ar: 'جاهز للشحن — يجب أن يغادر مع المندوب',
+  },
+  'lookup.shippedOn': { fr: 'Expédiée le {date}', en: 'Shipped on {date}', ar: 'شُحنت في {date}' },
+  'lookup.manifestRef': { fr: 'manifeste #{code}', en: 'manifest #{code}', ar: 'البيان #{code}' },
+  'lookup.courier': { fr: 'livreur {name}', en: 'courier {name}', ar: 'المندوب {name}' },
+  'lookup.manifestStatus': { fr: 'Manifeste : {manifestStatus}', en: 'Manifest: {manifestStatus}', ar: 'البيان: {manifestStatus}' },
+  'lookup.delivered': { fr: 'Livrée', en: 'Delivered', ar: 'تم التوصيل' },
+  'lookup.storePickup': {
+    fr: 'Retrait sur place — ne pas remettre au livreur',
+    en: 'Store pickup — do not hand to the courier',
+    ar: 'استلام من المتجر — لا تسلّمه للمندوب',
+  },
+  'lookup.storePickupDetail': {
+    fr: 'Le client récupère le colis en boutique ou à l’entrepôt.',
+    en: 'The customer collects the parcel at the shop or warehouse.',
+    ar: 'يستلم العميل الطرد من المتجر أو المستودع.',
+  },
+  'lookup.returnRequested': { fr: 'Retour demandé — attendre le colis', en: 'Return requested — wait for the parcel', ar: 'مطلوب إرجاع — انتظر الطرد' },
+  'lookup.exchangeRequested': {
+    fr: 'Échange demandé — ne pas renvoyer l’original',
+    en: 'Exchange requested — do not send the original back',
+    ar: 'مطلوب استبدال — لا تُعِد إرسال الأصلي',
+  },
+  'lookup.returnQc': { fr: 'Contrôle retour — décider ligne par ligne', en: 'Return check — decide line by line', ar: 'فحص الإرجاع — قرّر سطرًا بسطر' },
+  'lookup.returnQcDetail': { fr: 'Remis en stock ou endommagé.', en: 'Back to stock or damaged.', ar: 'يعاد إلى المخزون أو تالف.' },
+  'lookup.deliveryFailedDetail': {
+    fr: 'Colis à traiter selon la procédure retours / re-livraison.',
+    en: 'Handle the parcel with the returns / redelivery procedure.',
+    ar: 'عالج الطرد وفق إجراء الإرجاع / إعادة التوصيل.',
+  },
+  'lookup.awaitingStock': { fr: 'Attente stock — ne pas emballer', en: 'Awaiting stock — do not pack', ar: 'بانتظار المخزون — لا تغلّفه' },
+  'lookup.confirmed': { fr: 'Confirmée — pas encore en préparation', en: 'Confirmed — not packing yet', ar: 'مؤكّدة — لم يبدأ التحضير بعد' },
+  'lookup.pending': { fr: 'En attente — non confirmée', en: 'Pending — not confirmed', ar: 'قيد الانتظار — غير مؤكّدة' },
+  'lookup.status': { fr: '{orderStatus}', en: '{orderStatus}', ar: '{orderStatus}' },
+  'pack.ok': { fr: 'Scan OK', en: 'Scan OK', ar: 'تم المسح' },
+  'pack.alreadyPassed': { fr: 'Vérification déjà validée', en: 'Check already passed', ar: 'تم اعتماد التحقق مسبقًا' },
+  'pack.failed': { fr: 'Vérification en échec — réinitialisez', en: 'Check failed — reset it', ar: 'فشل التحقق — أعد التعيين' },
+  'pack.unknownBarcode': { fr: 'Code-barres inconnu', en: 'Unknown barcode', ar: 'رمز شريطي غير معروف' },
+  'pack.wrongItem': {
+    fr: 'Article « {item} » n’appartient pas à cette commande',
+    en: 'Item “{item}” is not part of this order',
+    ar: 'المنتج «{item}» لا ينتمي إلى هذا الطلب',
+  },
+  'pack.alreadyComplete': {
+    fr: 'Quantité déjà complète pour cet article',
+    en: 'Quantity already complete for this item',
+    ar: 'الكمية مكتملة مسبقًا لهذا المنتج',
+  },
+} as const satisfies Record<string, StageLocaleText>
+
+export type ApiMessageCode = keyof typeof API_MESSAGES
+export type ApiMessageParams = Record<string, string | number>
+/** A translatable API text: catalog code + interpolation params. */
+export type ApiText = { code: ApiMessageCode; params?: ApiMessageParams }
+
+export const MANIFEST_STATUS_LABELS: Record<string, StageLocaleText> = {
+  OPEN: { fr: 'Ouvert', en: 'Open', ar: 'مفتوح' },
+  CLOSED: { fr: 'Fermé', en: 'Closed', ar: 'مغلق' },
+  VALIDATED: { fr: 'Validé', en: 'Validated', ar: 'مُصادَق عليه' },
+  IN_TRANSIT: { fr: 'En cours', en: 'In transit', ar: 'قيد النقل' },
+  DONE: { fr: 'Terminé', en: 'Done', ar: 'منتهٍ' },
+}
+
+export function isApiMessageCode(code: unknown): code is ApiMessageCode {
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(API_MESSAGES, code)
+}
+
+/** Params named `orderStatus` / `manifestStatus` carry status codes and are shown as labels. */
+export function localizeApiParams(params: ApiMessageParams | undefined, locale: AppLocale): ApiMessageParams {
+  if (!params) return {}
+  const out: ApiMessageParams = { ...params }
+  if (typeof params.orderStatus === 'string') out.orderStatus = STAGE_STATUS_LABELS[params.orderStatus]?.[locale] ?? params.orderStatus
+  if (typeof params.manifestStatus === 'string') {
+    out.manifestStatus = MANIFEST_STATUS_LABELS[params.manifestStatus]?.[locale] ?? params.manifestStatus
+  }
+  return out
+}
+
+export function interpolateApiMessage(template: string, params: ApiMessageParams): string {
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params[name] ?? ''))
+}
+
+export function formatApiText(text: ApiText, locale: AppLocale): string {
+  return interpolateApiMessage(API_MESSAGES[text.code][locale], localizeApiParams(text.params, locale))
+}
+
+/** First supported language of an Accept-Language header (or `?locale=`), FR by default. */
+export function pickApiLocale(raw: string | null | undefined): AppLocale {
+  const first = String(raw ?? '').split(',')[0]?.trim().toLowerCase() ?? ''
+  if (first.startsWith('en')) return 'en'
+  if (first.startsWith('ar')) return 'ar'
+  return 'fr'
+}

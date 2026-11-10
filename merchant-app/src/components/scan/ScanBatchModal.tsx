@@ -63,6 +63,7 @@ import { cn } from '@/lib/utils'
 import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { localizeScanVerify } from '@/lib/scan-verify-text'
+import { apiMessageText } from '@/lib/api-text'
 
 export type ScanBatchRow = ScanVerifyResult & {
   id: string
@@ -451,7 +452,7 @@ export function ScanBatchModal({
             scanBeep('ok')
             setFlashZone('ok')
             setPackWrong(false)
-            setStatusMsg(scanRes.message)
+            setStatusMsg(apiMessageText(scanRes, getAppLocale(), t))
             if (scanRes.pack.allDone) {
               try {
                 const done = await completeWmsPack(token, activePackOrder.orderId)
@@ -473,7 +474,7 @@ export function ScanBatchModal({
             scanBeep('err')
             setFlashZone('err')
             setPackWrong(scanRes.code === 'WRONG_ITEM')
-            setStatusMsg(scanRes.message)
+            setStatusMsg(apiMessageText(scanRes, getAppLocale(), t))
           }
           return
         }

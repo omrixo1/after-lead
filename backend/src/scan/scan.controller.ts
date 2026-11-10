@@ -13,6 +13,7 @@ import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { apiMessage, localizeApiResponse, requestLocale } from '../common/api-text'
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
@@ -20,10 +21,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { assertInternalDeliveryOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
-import {
-  WAREHOUSE_FORBIDDEN_MESSAGE,
-  WarehouseAccessService,
-} from '../inventory/warehouse-access.service'
+import { WarehouseAccessService } from '../inventory/warehouse-access.service'
 import { CourierService } from './courier.service'
 import { ScanResolveService } from './scan-resolve.service'
 import { ScanTokenService } from './scan-token.service'
@@ -86,27 +84,26 @@ export class ScanController {
       })
       const warehouseId = scope.all ? null : await this.warehouseAccess.orderWarehouse(tenantId, hit.orderId)
       if (!this.warehouseAccess.allows(scope, warehouseId)) {
-        return { kind: 'forbidden' as const, message: WAREHOUSE_FORBIDDEN_MESSAGE }
+        return localizeApiResponse({ kind: 'forbidden' as const, ...apiMessage('scan.warehouseForbidden') }, requestLocale(req))
       }
     }
-    return hit
+    return localizeApiResponse(hit, requestLocale(req))
   }
 
   /** Peek public minimal — ne révèle pas de PII ; login requis ensuite côté front. */
   @Public()
   @Get('scan/peek/:token')
-  async peek(@Param('token') token: string) {
+  async peek(@Req() req: Request, @Param('token') token: string) {
     if (token.startsWith('m_')) {
       return { kind: 'manifest' as const, needsAuth: true }
     }
     const hit = await this.tokens.resolveRawToken(token)
     if (!hit) return { kind: 'not_found' as const, needsAuth: true }
     if (hit.cancelled) {
-      return {
-        kind: 'cancelled' as const,
-        needsAuth: true,
-        message: 'ANNULÉE — ne pas livrer',
-      }
+      return localizeApiResponse(
+        { kind: 'cancelled' as const, needsAuth: true, ...apiMessage('scan.cancelledDoNotDeliver') },
+        requestLocale(req),
+      )
     }
     return { kind: 'order' as const, needsAuth: true, orderId: hit.orderId }
   }

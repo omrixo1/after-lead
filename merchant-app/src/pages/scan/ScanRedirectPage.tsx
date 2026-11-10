@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { apiMessageText } from '@/lib/api-text'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { peekScanToken, resolveScan } from '@/lib/scan-api'
 
@@ -17,7 +18,7 @@ export function ScanRedirectPage() {
   useEffect(() => {
     if (!scanToken) return
     let cancelledRun = false
-    const tr = (key: MessageKey) => translate(getAppLocale(), key)
+    const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
     ;(async () => {
       if (!token || !user) {
         const peek = await peekScanToken(scanToken).catch(() => null)
@@ -35,7 +36,7 @@ export function ScanRedirectPage() {
         if (cancelledRun) return
         if (res.kind === 'cancelled') {
           setCancelled(true)
-          setMessage(res.message || tr('scanUi.redirect.cancelled'))
+          setMessage(apiMessageText(res, getAppLocale(), tr, tr('scanUi.redirect.cancelled')))
           return
         }
         if (res.kind === 'manifest' && res.manifestId) {

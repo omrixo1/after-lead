@@ -1,13 +1,18 @@
 import { OrderStatus } from '@prisma/client'
 
-import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { joinApiTexts, type ApiText } from '../common/api-text'
+import { formatApiText } from '@afterlead/shared'
 
 export type LookupGuidanceTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger'
 
 export type LookupGuidance = {
   tone: LookupGuidanceTone
+  /** FR text (rewritten in the request language by the controller). */
   title: string
   detail: string | null
+  /** Codes the app translates; title = parts joined with « — ». */
+  titleParts: ApiText[]
+  detailPart: ApiText | null
 }
 
 function fmtShortDate(d: Date | string | null | undefined): string | null {
@@ -18,6 +23,18 @@ function fmtShortDate(d: Date | string | null | undefined): string | null {
   const month = String(dt.getMonth() + 1).padStart(2, '0')
   return `${day}/${month}`
 }
+
+function guidance(tone: LookupGuidanceTone, titleParts: ApiText[], detailPart: ApiText | null = null): LookupGuidance {
+  return {
+    tone,
+    title: joinApiTexts(titleParts, 'fr'),
+    detail: detailPart ? formatApiText(detailPart, 'fr') : null,
+    titleParts,
+    detailPart,
+  }
+}
+
+const statusText = (status: OrderStatus): ApiText => ({ code: 'lookup.status', params: { orderStatus: status } })
 
 /**
  * Bannière physique lecture seule — quoi faire / ne pas faire avec le colis.
@@ -34,107 +51,59 @@ export function buildLookupGuidance(args: {
   } | null
 }): LookupGuidance {
   if (args.revokedToken) {
-    return {
-      tone: 'danger',
-      title: 'Envoi annulé — ancien bordereau',
-      detail: 'Ne pas expédier avec ce QR / étiquette.',
-    }
+    return guidance('danger', [{ code: 'lookup.revoked' }], { code: 'lookup.revokedDetail' })
   }
 
   if (args.cancelled || args.status === OrderStatus.CANCELLED) {
-    return {
-      tone: 'danger',
-      title: 'ANNULÉE — ne pas expédier',
-      detail: null,
-    }
+    return guidance('danger', [{ code: 'lookup.cancelled' }])
   }
 
   switch (args.status) {
     case OrderStatus.PACKING:
-      return {
-        tone: 'info',
-        title: 'En préparation — doit être emballé',
-        detail: null,
-      }
+      return guidance('info', [{ code: 'lookup.packing' }])
     case OrderStatus.READY_TO_SHIP:
-      return {
-        tone: 'warning',
-        title: 'Prêt à expédier — doit partir avec le livreur',
-        detail: null,
-      }
+      return guidance('warning', [{ code: 'lookup.ready' }])
     case OrderStatus.SHIPPED:
     case OrderStatus.OUT_FOR_DELIVERY: {
       const when = fmtShortDate(args.shippedAt)
-      const parts: string[] = []
-      if (when) parts.push(`Expédiée le ${when}`)
-      else parts.push(ORDER_STATUS_LABEL_FR[args.status] ?? args.status)
-      if (args.manifest?.code) parts.push(`manifeste #${args.manifest.code}`)
-      if (args.manifest?.courierLabel?.trim()) {
-        parts.push(`livreur ${args.manifest.courierLabel.trim()}`)
-      }
-      return {
-        tone: 'info',
-        title: parts.join(' — '),
-        detail: args.manifest?.status ? `Manifeste : ${args.manifest.status}` : null,
-      }
+      const parts: ApiText[] = [when ? { code: 'lookup.shippedOn', params: { date: when } } : statusText(args.status)]
+      if (args.manifest?.code) parts.push({ code: 'lookup.manifestRef', params: { code: args.manifest.code } })
+      const courier = args.manifest?.courierLabel?.trim()
+      if (courier) parts.push({ code: 'lookup.courier', params: { name: courier } })
+      return guidance(
+        'info',
+        parts,
+        args.manifest?.status ? { code: 'lookup.manifestStatus', params: { manifestStatus: args.manifest.status } } : null,
+      )
     }
     case OrderStatus.DELIVERED:
-      return { tone: 'success', title: 'Livrée', detail: null }
+      return guidance('success', [{ code: 'lookup.delivered' }])
     case OrderStatus.STORE_PICKUP:
-      return {
-        tone: 'warning',
-        title: 'Retrait sur place — ne pas remettre au livreur',
-        detail: 'Le client récupère le colis en boutique ou à l’entrepôt.',
-      }
+      return guidance('warning', [{ code: 'lookup.storePickup' }], { code: 'lookup.storePickupDetail' })
     case OrderStatus.RETURN_REQUESTED:
-      return { tone: 'warning', title: 'Retour demandé — attendre le colis', detail: null }
+      return guidance('warning', [{ code: 'lookup.returnRequested' }])
     case OrderStatus.EXCHANGE_REQUESTED:
-      return { tone: 'warning', title: 'Échange demandé — ne pas renvoyer l’original', detail: null }
+      return guidance('warning', [{ code: 'lookup.exchangeRequested' }])
     case OrderStatus.RETURN_QC:
-      return {
-        tone: 'info',
-        title: 'Contrôle retour — décider ligne par ligne',
-        detail: 'Remis en stock ou endommagé.',
-      }
+      return guidance('info', [{ code: 'lookup.returnQc' }], { code: 'lookup.returnQcDetail' })
     case OrderStatus.RETURN_IN_TRANSIT:
-      return { tone: 'warning', title: 'Retour en cours', detail: null }
+      return guidance('warning', [statusText(args.status)])
     case OrderStatus.RETURNED:
-      return { tone: 'neutral', title: 'Retournée', detail: null }
+      return guidance('neutral', [statusText(args.status)])
     case OrderStatus.DELIVERY_FAILED:
-      return {
-        tone: 'warning',
-        title: 'Échec livraison',
-        detail: 'Colis à traiter selon la procédure retours / re-livraison.',
-      }
+      return guidance('warning', [statusText(args.status)], { code: 'lookup.deliveryFailedDetail' })
     case OrderStatus.AWAITING_STOCK:
-      return {
-        tone: 'warning',
-        title: 'Attente stock — ne pas emballer',
-        detail: null,
-      }
+      return guidance('warning', [{ code: 'lookup.awaitingStock' }])
     case OrderStatus.CONFIRMED:
-      return {
-        tone: 'info',
-        title: 'Confirmée — pas encore en préparation',
-        detail: null,
-      }
+      return guidance('info', [{ code: 'lookup.confirmed' }])
     case OrderStatus.PENDING:
-      return {
-        tone: 'neutral',
-        title: 'En attente — non confirmée',
-        detail: null,
-      }
+      return guidance('neutral', [{ code: 'lookup.pending' }])
     case OrderStatus.POSTPONED:
-      return { tone: 'warning', title: 'Reportée', detail: null }
     case OrderStatus.UNREACHABLE:
-      return { tone: 'warning', title: 'Injoignable', detail: null }
+      return guidance('warning', [statusText(args.status)])
     case OrderStatus.PAID:
-      return { tone: 'success', title: 'Payée', detail: null }
+      return guidance('success', [statusText(args.status)])
     default:
-      return {
-        tone: 'neutral',
-        title: ORDER_STATUS_LABEL_FR[args.status] ?? String(args.status),
-        detail: null,
-      }
+      return guidance('neutral', [statusText(args.status)])
   }
 }

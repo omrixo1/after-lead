@@ -17,6 +17,7 @@ import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { localizeApiResponse, requestLocale } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
@@ -245,13 +246,18 @@ export class OrdersController {
     if (!code?.trim()) {
       throw new BadRequestException('code requis')
     }
-    return this.lookupService.lookup({
-      tenantId,
-      actorUserId: req.user.sub,
-      actorEmail: req.user.email,
-      code,
-      path: '/orders/lookup',
-    })
+    const res = localizeApiResponse(
+      await this.lookupService.lookup({
+        tenantId,
+        actorUserId: req.user.sub,
+        actorEmail: req.user.email,
+        code,
+        path: '/orders/lookup',
+      }),
+      requestLocale(req),
+    )
+    if (res.kind === 'found') res.message = res.guidance.title
+    return res
   }
 
 @RequirePermission('orders.view', 'orders.view_assigned', 'returns.view')

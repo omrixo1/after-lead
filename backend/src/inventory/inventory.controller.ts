@@ -18,6 +18,7 @@ import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { localizeApiResponse, requestLocale } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
@@ -637,7 +638,7 @@ export class InventoryController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     if (!body.code?.trim()) throw new BadRequestException('code requis')
-    return this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub)
+    return localizeApiResponse(await this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub), requestLocale(req))
   }
 
   @RequirePermission('wms.pack', 'inventory.adjust')

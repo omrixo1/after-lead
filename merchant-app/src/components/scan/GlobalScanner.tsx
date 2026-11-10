@@ -20,6 +20,7 @@ import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
 import { appDateLocale } from '@/lib/date-format'
 import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
+import { apiMessageText, guidanceText } from '@/lib/api-text'
 import { getAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
 import { shipmentEventText } from '@/lib/shipment-events'
 import { workflowStatusKey } from '@/lib/stage-label'
@@ -174,15 +175,16 @@ function OrderSheet({
   onOpen: () => void
   onCopy: () => void
 }) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const ref = order.externalNumber || order.id.slice(0, 10)
+  const banner = guidanceText(guidance, locale, t)
 
   return (
     <div className="space-y-4">
       <div className={cn('rounded-xl border px-3 py-3', guidanceClass(guidance.tone))}>
-        <p className="text-[15px] font-semibold leading-snug">{guidance.title}</p>
-        {guidance.detail ? (
-          <p className="mt-1 text-[12px] opacity-90">{guidance.detail}</p>
+        <p className="text-[15px] font-semibold leading-snug">{banner.title}</p>
+        {banner.detail ? (
+          <p className="mt-1 text-[12px] opacity-90">{banner.detail}</p>
         ) : null}
       </div>
 
@@ -453,8 +455,8 @@ export function GlobalScanner() {
           res.kind === 'found'
             ? res.order.externalNumber ||
               res.order.customerName ||
-              res.guidance.title
-            : res.message
+              guidanceText(res.guidance, getAppLocale(), t).title
+            : apiMessageText(res, getAppLocale(), t)
         setSession((prev) =>
           [
             {

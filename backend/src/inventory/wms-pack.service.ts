@@ -7,6 +7,7 @@ import {
 import { AuditSource, OrderStatus, PackVerificationStatus } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsService } from './wms.service'
@@ -114,13 +115,13 @@ export class WmsPackService {
   ) {
     const v = await this.startOrGet(tenantId, orderId, actorUserId)
     if (v.status === PackVerificationStatus.PASSED) {
-      return { ok: false as const, code: 'ALREADY_PASSED' as const, message: 'Vérification déjà validée', pack: v }
+      return { ok: false as const, code: 'ALREADY_PASSED' as const, ...apiMessage('pack.alreadyPassed'), pack: v }
     }
     if (v.status === PackVerificationStatus.FAILED) {
       return {
         ok: false as const,
         code: 'FAILED' as const,
-        message: 'Vérification en échec — réinitialisez',
+        ...apiMessage('pack.failed'),
         pack: v,
       }
     }
@@ -129,7 +130,7 @@ export class WmsPackService {
       return {
         ok: false as const,
         code: 'UNKNOWN_BARCODE' as const,
-        message: 'Code-barres inconnu',
+        ...apiMessage('pack.unknownBarcode'),
         pack: v,
       }
     }
@@ -138,7 +139,7 @@ export class WmsPackService {
       return {
         ok: false as const,
         code: 'WRONG_ITEM' as const,
-        message: `Article « ${variant.title} » n’appartient pas à cette commande`,
+        ...apiMessage('pack.wrongItem', { item: variant.title }),
         variant: { id: variant.id, title: variant.title, sku: variant.sku, barcode: variant.barcode },
         pack: v,
       }
@@ -147,7 +148,7 @@ export class WmsPackService {
       return {
         ok: false as const,
         code: 'ALREADY_COMPLETE' as const,
-        message: 'Quantité déjà complète pour cet article',
+        ...apiMessage('pack.alreadyComplete'),
         pack: v,
       }
     }
@@ -162,7 +163,7 @@ export class WmsPackService {
       })
     }
     const pack = await this.get(tenantId, orderId)
-    return { ok: true as const, code: 'OK' as const, message: 'Scan OK', pack }
+    return { ok: true as const, code: 'OK' as const, ...apiMessage('pack.ok'), pack }
   }
 
   /** Déclare un manquant avec motif structuré (bloque la clôture sinon). */

@@ -3,6 +3,7 @@ import { ScanLine } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useScanWedge } from '@/components/scan/useScanWedge'
+import { apiMessageText } from '@/lib/api-text'
 import { useI18n } from '@/lib/i18n'
 import { addManifestItem, resolveScan, type ScanContext } from '@/lib/scan-api'
 import { scanBeep } from '@/lib/scan-sounds'
@@ -31,7 +32,7 @@ export function ContextScanBar({
   className,
 }: Props) {
   const { token } = useAuth()
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [flash, setFlash] = useState<'ok' | 'warn' | 'err' | null>(null)
   const [message, setMessage] = useState(() => hint ?? t('scanUi.bar.hint'))
   const [busy, setBusy] = useState(false)
@@ -45,15 +46,15 @@ export function ContextScanBar({
         if (res.kind === 'revoked') {
           scanBeep('err')
           setFlash('err')
-          setMessage(res.message || t('scanUi.bar.oldLabel'))
+          setMessage(apiMessageText(res, locale, t, t('scanUi.bar.oldLabel')))
         } else if (res.kind === 'cancelled') {
           scanBeep('err')
           setFlash('err')
-          setMessage(res.message || t('scanUi.verify.cancelled'))
+          setMessage(apiMessageText(res, locale, t, t('scanUi.verify.cancelled')))
         } else if (res.kind === 'not_found' || res.kind === 'forbidden') {
           scanBeep('err')
           setFlash('err')
-          setMessage(res.message || t('scanUi.verify.unknown'))
+          setMessage(apiMessageText(res, locale, t, t('scanUi.verify.unknown')))
         } else if (res.kind === 'order' && res.orderId) {
           if (context === 'manifest' && manifestId) {
             try {
@@ -78,7 +79,7 @@ export function ContextScanBar({
         } else if (res.kind === 'manifest') {
           scanBeep('ok')
           setFlash('ok')
-          setMessage(res.message || t('scanUi.lookup.manifest'))
+          setMessage(apiMessageText(res, locale, t, t('scanUi.lookup.manifest')))
         } else {
           scanBeep('err')
           setFlash('err')

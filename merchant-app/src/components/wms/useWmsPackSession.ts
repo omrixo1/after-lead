@@ -8,6 +8,7 @@ import {
   startWmsPack,
   type WmsPackVerification,
 } from '@/lib/inventory-api'
+import { apiMessageText } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { scanBeep } from '@/lib/scan-sounds'
 
@@ -31,7 +32,7 @@ export function useWmsPackSession({
   autoCompleteOnAllDone = false,
   onPassed,
 }: Options) {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const [pack, setPack] = useState<WmsPackVerification | null>(null)
   const [orderId, setOrderId] = useState('')
   const [busy, setBusy] = useState(false)
@@ -111,12 +112,12 @@ export function useWmsPackSession({
               setOkMsg(t('wms.st.pack.validated'))
               onPassed?.(done)
             }
-            return { ok: true as const, pack: done, code: res.code, message: res.message }
+            return { ok: true as const, pack: done, code: res.code, message: apiMessageText(res, locale, t) }
           }
         } else {
           scanBeep('err')
           setWrongFlash(res.code === 'WRONG_ITEM')
-          setError(res.message)
+          setError(apiMessageText(res, locale, t))
         }
         return res
       } catch (e) {

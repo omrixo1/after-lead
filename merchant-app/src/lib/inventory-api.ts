@@ -1267,6 +1267,8 @@ export type WmsPackScanResult = {
   ok: boolean
   code: string
   message: string
+  messageCode?: string
+  messageParams?: Record<string, string | number>
   pack: WmsPackVerification
   variant?: { id: string; title: string; sku: string | null; barcode: string | null }
 }

@@ -7,18 +7,19 @@ import {
   phoneSearchDigits,
 } from '../apps/core/normalized-order'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { apiMessage, type ApiMessageFields } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseScanRaw } from '../scan/parse-scan-raw'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { buildLookupGuidance, type LookupGuidance } from './order-lookup.guidance'
 import { OrdersService } from './orders.service'
+import { buildShipmentTimeline } from './shipment-timeline'
 
 export type OrderLookupResult =
-  | {
+  | ({
       kind: 'not_found'
       code: string
-      message: string
-    }
+    } & ApiMessageFields)
   | {
       kind: 'found'
       code: string
@@ -53,7 +54,7 @@ export class OrderLookupService {
     const notFound = (): OrderLookupResult => ({
       kind: 'not_found',
       code,
-      message: 'Colis non reconnu',
+      ...apiMessage('lookup.notRecognized'),
     })
 
     if (!code) {
@@ -172,7 +173,7 @@ export class OrderLookupService {
       variant: m.variant,
     }))
 
-    const shipmentEvents = this.buildShipmentEvents(detail, manifest)
+    const shipmentEvents = buildShipmentTimeline(detail, manifest)
 
     const paymentStatus = this.paymentStatusLabel(detail)
 
@@ -205,73 +206,6 @@ export class OrderLookupService {
     if (detail.status === OrderStatus.PAID) return 'Encaissement reçu du transporteur'
     if (detail.status === OrderStatus.DELIVERED) return 'COD encaissé à la livraison'
     return 'COD — à encaisser à la livraison'
-  }
-
-  private buildShipmentEvents(
-    detail: {
-      statusHistory?: Array<{
-        toStatus: string
-        fromStatus?: string | null
-        createdAt: string
-        reason?: string | null
-      }>
-      carrier?: string | null
-      trackingNumber?: string | null
-      carrierStatusRaw?: string | null
-      carrierUpdatedAt?: string | null
-      shipmentSyncedAt?: string | null
-      labelPrintedAt?: string | null
-      printCount?: number
-    },
-    manifest: { code: string; scannedAt: string; status: string } | null,
-  ) {
-    const events: Array<{ at: string; label: string; detail?: string | null }> = []
-    if (detail.labelPrintedAt) {
-      events.push({
-        at: detail.labelPrintedAt,
-        label: 'Étiquette imprimée',
-        detail: detail.printCount ? `${detail.printCount} impression(s)` : null,
-      })
-    }
-    if (manifest) {
-      events.push({
-        at: manifest.scannedAt,
-        label: `Ajoutée au manifeste #${manifest.code}`,
-        detail: manifest.status,
-      })
-    }
-    if (detail.shipmentSyncedAt) {
-      events.push({
-        at: detail.shipmentSyncedAt,
-        label: 'Expédition synchronisée',
-        detail: detail.trackingNumber ? `Tracking ${detail.trackingNumber}` : null,
-      })
-    }
-    if (detail.carrierStatusRaw && detail.carrierUpdatedAt) {
-      events.push({
-        at: detail.carrierUpdatedAt,
-        label: 'Statut transporteur',
-        detail: detail.carrierStatusRaw,
-      })
-    }
-    for (const h of detail.statusHistory ?? []) {
-      if (
-        h.toStatus === OrderStatus.SHIPPED ||
-        h.toStatus === OrderStatus.OUT_FOR_DELIVERY ||
-        h.toStatus === OrderStatus.DELIVERED ||
-        h.toStatus === OrderStatus.RETURN_IN_TRANSIT ||
-        h.toStatus === OrderStatus.RETURNED ||
-        h.toStatus === OrderStatus.DELIVERY_FAILED
-      ) {
-        events.push({
-          at: h.createdAt,
-          label: ORDER_STATUS_LABEL_FR[h.toStatus as OrderStatus] ?? h.toStatus,
-          detail: h.reason,
-        })
-      }
-    }
-    events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-    return events
   }
 
   private async resolveOrderId(

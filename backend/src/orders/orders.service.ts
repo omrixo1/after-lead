@@ -114,17 +114,9 @@ const LIST_SELECT = {
   lot: { select: { id: true, ref: true, status: true } },
 } satisfies Prisma.OrderSelect
 
-/** Shipment timeline entry; `kind` + params let clients translate, `label`/`detail` stay as FR fallback. */
-export type ShipmentTimelineEvent = {
-  at: string
-  kind: 'label_printed' | 'manifest' | 'synced' | 'carrier_status' | 'status' | 'carrier_event'
-  label: string
-  detail?: string | null
-  status?: string
-  code?: string
-  count?: number
-  tracking?: string
-}
+import { buildShipmentTimeline, type ShipmentTimelineEvent } from './shipment-timeline'
+
+export type { ShipmentTimelineEvent }
 
 export type OrdersListQuery = {
   tenantId: string
@@ -562,7 +554,7 @@ export class OrdersService {
         variant: m.variant,
       })),
       shipmentEvents: [
-        ...this.buildShipmentEvents(
+        ...buildShipmentTimeline(
           { ...detailBase, statusHistory: statusHistoryOut },
           manifest,
         ),
@@ -582,81 +574,6 @@ export class OrdersService {
         ),
       ],
     }
-  }
-
-  private buildShipmentEvents(
-    detail: {
-      labelPrintedAt?: string | null
-      printCount?: number
-      shipmentSyncedAt?: string | null
-      trackingNumber?: string | null
-      carrierStatusRaw?: string | null
-      carrierUpdatedAt?: string | null
-      statusHistory?: Array<{
-        toStatus: string
-        createdAt: string
-        reason?: string | null
-      }>
-    },
-    manifest: { code: string; scannedAt: string; status: string } | null,
-  ) {
-    const events: ShipmentTimelineEvent[] = []
-    if (detail.labelPrintedAt) {
-      events.push({
-        at: detail.labelPrintedAt,
-        kind: 'label_printed',
-        count: detail.printCount || undefined,
-        label: 'Étiquette imprimée',
-        detail: detail.printCount ? `${detail.printCount} impression(s)` : null,
-      })
-    }
-    if (manifest) {
-      events.push({
-        at: manifest.scannedAt,
-        kind: 'manifest',
-        code: manifest.code,
-        status: manifest.status,
-        label: `Ajoutée au manifeste #${manifest.code}`,
-        detail: manifest.status,
-      })
-    }
-    if (detail.shipmentSyncedAt) {
-      events.push({
-        at: detail.shipmentSyncedAt,
-        kind: 'synced',
-        tracking: detail.trackingNumber || undefined,
-        label: 'Expédition synchronisée',
-        detail: detail.trackingNumber ? `Tracking ${detail.trackingNumber}` : null,
-      })
-    }
-    if (detail.carrierStatusRaw && detail.carrierUpdatedAt) {
-      events.push({
-        at: detail.carrierUpdatedAt,
-        kind: 'carrier_status',
-        label: 'Statut transporteur',
-        detail: detail.carrierStatusRaw,
-      })
-    }
-    for (const h of detail.statusHistory ?? []) {
-      if (
-        h.toStatus === OrderStatus.SHIPPED ||
-        h.toStatus === OrderStatus.OUT_FOR_DELIVERY ||
-        h.toStatus === OrderStatus.DELIVERED ||
-        h.toStatus === OrderStatus.RETURN_IN_TRANSIT ||
-        h.toStatus === OrderStatus.RETURNED ||
-        h.toStatus === OrderStatus.DELIVERY_FAILED
-      ) {
-        events.push({
-          at: h.createdAt,
-          kind: 'status',
-          status: h.toStatus,
-          label: ORDER_STATUS_LABEL_FR[h.toStatus as OrderStatus] ?? h.toStatus,
-          detail: h.reason,
-        })
-      }
-    }
-    events.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0))
-    return events
   }
 
   async updateStatus(args: {
