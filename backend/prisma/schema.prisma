@@ -1080,6 +1080,8 @@ model OrderStage {
   tenantId     String
   tenant       Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   name         String
+  /// Surcharges d’affichage par langue { fr?, en?, ar? } — vide = nom ou libellé du statut.
+  nameI18n     Json           @default("{}")
   description  String         @default("")
   color        String
   globalStatus OrderStatus
