@@ -29,8 +29,8 @@ import {
 import { fetchAppConnections, type AppConnectionRow } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import {
-  CONNECTION_STATE_LABEL,
-  INTEGRATION_LABEL,
+  connectionStateLabel,
+  integrationLabel,
   createChannel,
   deleteChannel,
   fetchBoutiques,
@@ -49,17 +49,18 @@ import {
   sx,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-import { appDateLocale } from '@/lib/date-format'
+import { currentAppDateLocale } from '@/lib/date-format'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { AnimatedTabs } from '@afterlead/ui'
 
 // Le canal « Manuel » est le canal système du tenant : il existe toujours
 // déjà et n’apparaît donc pas parmi les intégrations créables.
-const INTEGRATION_CHOICES: Array<{ id: string; hint: string; soon?: boolean }> = [
-  { id: 'shopify', hint: 'Boutique Shopify connectée (1 canal = 1 connexion)' },
-  { id: 'woocommerce', hint: 'Site WooCommerce (clés API)' },
-  { id: 'custom', hint: 'Formulaire ou API sur mesure', soon: true },
-  { id: 'pos', hint: 'Vente en magasin', soon: true },
+const INTEGRATION_CHOICES: Array<{ id: string; hint: MessageKey; soon?: boolean }> = [
+  { id: 'shopify', hint: 'channelsUi.sales.hint.shopify' },
+  { id: 'woocommerce', hint: 'channelsUi.sales.hint.woocommerce' },
+  { id: 'custom', hint: 'channelsUi.sales.hint.custom', soon: true },
+  { id: 'pos', hint: 'channelsUi.sales.hint.pos', soon: true },
 ]
 
 type Draft = {
@@ -77,6 +78,7 @@ function StatePill({
   state: ChannelConnectionState
   onClick?: () => void
 }) {
+  const { t } = useI18n()
   const classes = cn(
     'rounded-full px-2 py-0.5 text-[11px] font-medium',
     state === 'connected' && 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
@@ -85,20 +87,21 @@ function StatePill({
     (state === 'soon' || state === 'none') && 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
     onClick && 'cursor-pointer transition hover:underline',
   )
-  if (!onClick) return <span className={classes}>{CONNECTION_STATE_LABEL[state]}</span>
+  if (!onClick) return <span className={classes}>{connectionStateLabel(state, t)}</span>
   return (
     <button
       type="button"
       onClick={onClick}
-      title="Ouvrir la page de connexion"
+      title={t('channelsUi.sales.openConnection')}
       className={classes}
     >
-      {CONNECTION_STATE_LABEL[state]}
+      {connectionStateLabel(state, t)}
     </button>
   )
 }
 
 export function SettingsSalesChannelsPage() {
+  const { t } = useI18n()
   const { token, user } = useAuth()
   const navigate = useNavigate()
   const canManage = canManageApps(user)
@@ -138,7 +141,7 @@ export function SettingsSalesChannelsPage() {
       setDefaultChannelId(channelsRes.defaultChannelId)
       setBoutiques(boutiquesRes.items)
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Chargement impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.loadError'))
     } finally {
       setLoading(false)
     }
@@ -180,11 +183,11 @@ export function SettingsSalesChannelsPage() {
   async function save() {
     if (!token || !draft || saving) return
     if (!draft.name.trim()) {
-      showError('Le nom du canal est requis')
+      showError(t('channelsUi.sales.nameRequired'))
       return
     }
     if (!draft.boutiqueId) {
-      showError('Choisissez une boutique')
+      showError(t('channelsUi.sales.pickShop'))
       return
     }
     setSaving(true)
@@ -195,7 +198,7 @@ export function SettingsSalesChannelsPage() {
           boutiqueId: draft.boutiqueId,
           connectionId: draft.connectionId || null,
         })
-        showSuccess('Canal modifié')
+        showSuccess(t('channelsUi.sales.updated'))
       } else {
         const created = await createChannel(token, {
           name: draft.name.trim(),
@@ -203,7 +206,7 @@ export function SettingsSalesChannelsPage() {
           integration: draft.integration,
           connectionId: draft.connectionId || null,
         })
-        showSuccess('Canal créé')
+        showSuccess(t('channelsUi.sales.created'))
         setDraft(null)
         await load()
         // Shopify / WooCommerce sans connexion : ouvrir la page de
@@ -220,7 +223,7 @@ export function SettingsSalesChannelsPage() {
       setDraft(null)
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Enregistrement impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.saveError'))
     } finally {
       setSaving(false)
     }
@@ -231,10 +234,10 @@ export function SettingsSalesChannelsPage() {
     setBusyId(c.id)
     try {
       await setDefaultChannel(token, c.id)
-      showSuccess('Canal par défaut mis à jour')
+      showSuccess(t('channelsUi.sales.defaultUpdated'))
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
     } finally {
       setBusyId(null)
     }
@@ -245,10 +248,10 @@ export function SettingsSalesChannelsPage() {
     setBusyId(c.id)
     try {
       await restoreChannel(token, c.id)
-      showSuccess('Canal restauré')
+      showSuccess(t('channelsUi.sales.restored'))
       await Promise.all([load(), loadArchived()])
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
     } finally {
       setBusyId(null)
     }
@@ -259,10 +262,12 @@ export function SettingsSalesChannelsPage() {
     setBusyId(c.id)
     try {
       await updateChannel(token, c.id, { hiddenFromFilters: !c.hiddenFromFilters })
-      showSuccess(c.hiddenFromFilters ? 'Canal réaffiché dans les filtres' : 'Canal masqué des filtres')
+      showSuccess(
+        c.hiddenFromFilters ? t('channelsUi.sales.shownInFilters') : t('channelsUi.sales.hiddenFromFilters'),
+      )
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
     } finally {
       setBusyId(null)
     }
@@ -295,15 +300,15 @@ export function SettingsSalesChannelsPage() {
       })
       showSuccess(
         res.action === 'archived'
-          ? 'Canal archivé'
+          ? t('channelsUi.sales.archived')
           : res.action === 'transferred'
-            ? `${res.movedCount ?? 0} commande(s) transférée(s), canal supprimé`
-            : 'Canal supprimé',
+            ? t('channelsUi.sales.transferred', { count: res.movedCount ?? 0 })
+            : t('channelsUi.sales.deleted'),
       )
       setDeleteState(null)
       await Promise.all([load(), loadArchived()])
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
       setDeleteState((s) => (s ? { ...s, busy: false } : s))
     }
   }
@@ -318,7 +323,7 @@ export function SettingsSalesChannelsPage() {
         s ? { ...s, channel: { ...s.channel, isDefault: false }, busy: false } : s,
       )
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
       setDeleteState((s) => (s ? { ...s, busy: false } : s))
     }
   }
@@ -330,7 +335,7 @@ export function SettingsSalesChannelsPage() {
       await updateChannel(token, c.id, { active })
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
     } finally {
       setBusyId(null)
     }
@@ -341,8 +346,7 @@ export function SettingsSalesChannelsPage() {
     return (
       <div className={sx.card}>
         <p className="text-[13.5px] text-neutral-600 dark:text-neutral-300">
-          Seuls le propriétaire et les administrateurs peuvent gérer les boutiques et les canaux de
-          vente.
+          {t('channelsUi.shops.ownerOnly')}
         </p>
       </div>
     )
@@ -357,14 +361,14 @@ export function SettingsSalesChannelsPage() {
       <div className={cn(sx.card, 'mb-4 flex flex-wrap items-center gap-3')}>
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-semibold text-neutral-900 dark:text-neutral-50">
-            Canal par défaut
+            {t('channelsUi.sales.defaultTitle')}
           </p>
           <p className="text-[12.5px] text-neutral-500 dark:text-neutral-400">
-            Utilisé pour les commandes créées à la main quand aucun canal n’est choisi.
+            {t('channelsUi.sales.defaultDesc')}
           </p>
         </div>
         <select
-          aria-label="Canal par défaut"
+          aria-label={t('channelsUi.sales.defaultTitle')}
           className={cn(selectClass, 'w-64')}
           value={defaultChannelId ?? ''}
           onChange={(e) => {
@@ -386,17 +390,17 @@ export function SettingsSalesChannelsPage() {
       <div className="mb-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <AnimatedTabs
-            ariaLabel="Filtre des canaux"
+            ariaLabel={t('channelsUi.sales.filterAria')}
             itemClassName="text-[12.5px]"
             items={[
-              { id: 'active', label: 'Canaux' },
-              { id: 'archived', label: 'Archivés', count: archivedItems.length > 0 ? archivedItems.length : undefined },
+              { id: 'active', label: t('channelsUi.sales.tabChannels') },
+              { id: 'archived', label: t('channelsUi.sales.tabArchived'), count: archivedItems.length > 0 ? archivedItems.length : undefined },
             ]}
             value={showArchived ? 'archived' : 'active'}
             onChange={(id) => setShowArchived(id === 'archived')}
           />
           <p className="hidden text-[13px] text-neutral-500 lg:block dark:text-neutral-400">
-            Un canal = une source de commandes.
+            {t('channelsUi.sales.oneChannel')}
           </p>
         </div>
         <button
@@ -411,7 +415,7 @@ export function SettingsSalesChannelsPage() {
           }
           className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-[13px] font-medium text-white hover:opacity-90"
         >
-          <Plus className="size-4" /> Nouveau canal
+          <Plus className="size-4" /> {t('channelsUi.sales.new')}
         </button>
       </div>
 
@@ -419,14 +423,14 @@ export function SettingsSalesChannelsPage() {
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11.5px] uppercase tracking-wide text-neutral-400 dark:border-white/10">
-              <th className="px-4 py-2.5 font-medium">Canal</th>
-              <th className="px-3 py-2.5 font-medium">Boutique</th>
-              <th className="px-3 py-2.5 font-medium">Intégration</th>
-              <th className="px-3 py-2.5 font-medium">Commandes</th>
-              <th className="px-3 py-2.5 font-medium">Dernière commande</th>
-              <th className="px-3 py-2.5 font-medium">Actif</th>
+              <th className="px-4 py-2.5 font-medium">{t('channelsUi.sales.col.channel')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.shop')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('channelsUi.sales.col.integration')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('channelsUi.shops.col.orders')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('channelsUi.sales.col.lastOrder')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('channelsUi.sales.col.active')}</th>
               <th className={ROW_ACTIONS_COLUMN_CLASS}>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">{t('channelsUi.shops.col.actions')}</span>
               </th>
             </tr>
           </thead>
@@ -452,22 +456,22 @@ export function SettingsSalesChannelsPage() {
                     <span className="font-medium text-neutral-900 dark:text-neutral-50">{c.name}</span>
                     {c.archivedAt ? (
                       <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
-                        Archivé
+                        {t('channelsUi.sales.badge.archived')}
                       </span>
                     ) : null}
                     {c.isDefault ? (
                       <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                        Par défaut
+                        {t('channelsUi.shops.default')}
                       </span>
                     ) : null}
                     {c.isSystem ? (
                       <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
-                        Système
+                        {t('channelsUi.sales.badge.system')}
                       </span>
                     ) : null}
                     {c.hiddenFromFilters ? (
                       <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
-                        Masqué des filtres
+                        {t('channelsUi.sales.badge.hidden')}
                       </span>
                     ) : null}
                   </span>
@@ -476,7 +480,7 @@ export function SettingsSalesChannelsPage() {
                 <td className="px-3 py-3">
                   <span className="flex items-center gap-2">
                     <span className="text-neutral-600 dark:text-neutral-300">
-                      {INTEGRATION_LABEL[c.integration] ?? c.integration}
+                      {integrationLabel(c.integration, t)}
                     </span>
                     <StatePill
                       state={c.connectionState}
@@ -490,7 +494,7 @@ export function SettingsSalesChannelsPage() {
                 </td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.ordersCount}</td>
                 <td className="px-3 py-3 text-neutral-500">
-                  {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString(appDateLocale('fr')) : '—'}
+                  {c.lastOrderAt ? new Date(c.lastOrderAt).toLocaleDateString(currentAppDateLocale()) : '—'}
                 </td>
                 <td className="px-3 py-3">
                   {c.archivedAt ? (
@@ -501,23 +505,23 @@ export function SettingsSalesChannelsPage() {
                       checked={c.active}
                       disabled={busyId === c.id}
                       onCheckedChange={(checked) => void toggleActive(c, checked)}
-                      aria-label={`Activer ${c.name}`}
+                      aria-label={t('channelsUi.sales.activate', { name: c.name })}
                     />
                   )}
                 </td>
                 <td className={ROW_ACTIONS_COLUMN_CLASS}>
-                  <RowActions label={`Actions pour ${c.name}`} disabled={busyId === c.id}>
+                  <RowActions label={t('channelsUi.shops.rowActions', { name: c.name })} disabled={busyId === c.id}>
                     {c.integration === 'shopify' || c.integration === 'woocommerce' ? (
                       <>
                         <DropdownMenuItem
                           onSelect={() => navigate(`/app/settings/integrations/p/${c.integration}`)}
                         >
-                          Gérer la connexion
+                          {t('channelsUi.sales.manageConnection')}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onSelect={() => navigate(`/app/settings/canaux/canaux-vente/${c.id}`)}
                         >
-                          Page du canal
+                          {t('channelsUi.sales.channelPage')}
                         </DropdownMenuItem>
                       </>
                     ) : null}
@@ -532,30 +536,30 @@ export function SettingsSalesChannelsPage() {
                         })
                       }
                     >
-                      Modifier
+                      {t('common.edit')}
                     </DropdownMenuItem>
                     {!c.isDefault && !c.archivedAt ? (
                       <DropdownMenuItem onSelect={() => void makeDefault(c)}>
-                        Définir par défaut
+                        {t('channelsUi.shops.setDefault')}
                       </DropdownMenuItem>
                     ) : null}
                     {c.archivedAt ? (
                       <DropdownMenuItem onSelect={() => void restore(c)}>
-                        Restaurer
+                        {t('channelsUi.sales.restore')}
                       </DropdownMenuItem>
                     ) : null}
                     {c.isSystem && !c.archivedAt ? (
                       <DropdownMenuItem onSelect={() => void toggleHiddenFromFilters(c)}>
                         {c.hiddenFromFilters
-                          ? 'Afficher dans les filtres'
-                          : 'Masquer des filtres'}
+                          ? t('channelsUi.sales.showInFilters')
+                          : t('channelsUi.sales.hideFromFilters')}
                       </DropdownMenuItem>
                     ) : null}
                     {c.isSystem ? null : (
                       <>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem variant="destructive" onSelect={() => openDelete(c)}>
-                          Supprimer
+                          {t('common.delete')}
                         </DropdownMenuItem>
                       </>
                     )}
@@ -566,7 +570,7 @@ export function SettingsSalesChannelsPage() {
             {visibleItems.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-4 py-10 text-center text-neutral-400">
-                  {showArchived ? 'Aucun canal archivé.' : 'Aucun canal pour le moment.'}
+                  {showArchived ? t('channelsUi.sales.emptyArchived') : t('channelsUi.sales.empty')}
                 </td>
               </tr>
             ) : null}
@@ -577,24 +581,24 @@ export function SettingsSalesChannelsPage() {
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
         <SheetContent side="right" className="w-full sm:max-w-md">
           <SheetHeader>
-            <SheetTitle>{draft?.id ? 'Modifier le canal' : 'Nouveau canal de vente'}</SheetTitle>
+            <SheetTitle>{draft?.id ? t('channelsUi.sales.editTitle') : t('channelsUi.sales.newTitle')}</SheetTitle>
             <SheetDescription>
-              Nom, boutique et intégration. La connexion se gère ensuite depuis la ligne du canal.
+              {t('channelsUi.sales.sheetDesc')}
             </SheetDescription>
           </SheetHeader>
           {draft ? (
             <div className="grid gap-3 px-4 pb-4">
               <label className="grid gap-1 text-[12.5px] font-medium">
-                Nom *
+                {t('channelsUi.shops.nameLabel')}
                 <input
                   value={draft.name}
                   onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                  placeholder="Ex. Boutique principale"
+                  placeholder={t('channelsUi.sales.namePh')}
                   className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>
               <label className="grid gap-1 text-[12.5px] font-medium">
-                Boutique *
+                {t('channelsUi.sales.shopLabel')}
                 <select
                   value={draft.boutiqueId}
                   onChange={(e) => setDraft({ ...draft, boutiqueId: e.target.value })}
@@ -603,14 +607,14 @@ export function SettingsSalesChannelsPage() {
                   {boutiques.map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
-                      {b.isDefault ? ' (par défaut)' : ''}
+                      {b.isDefault ? t('channelsUi.sales.defaultSuffix') : ''}
                     </option>
                   ))}
                 </select>
               </label>
               {!draft.id ? (
                 <fieldset className="grid gap-1.5">
-                  <legend className="text-[12.5px] font-medium">Intégration *</legend>
+                  <legend className="text-[12.5px] font-medium">{t('channelsUi.sales.integrationLabel')}</legend>
                   {INTEGRATION_CHOICES.map((choice) => (
                     <label
                       key={choice.id}
@@ -642,32 +646,32 @@ export function SettingsSalesChannelsPage() {
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[13px] font-medium">
-                          {INTEGRATION_LABEL[choice.id]}
+                          {integrationLabel(choice.id, t)}
                           {choice.soon ? (
                             <span className="ml-2 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10.5px] font-medium text-neutral-500 dark:bg-white/[0.06]">
-                              Bientôt
+                              {t('channelsUi.state.soon')}
                             </span>
                           ) : null}
                         </span>
-                        <span className="block text-[11.5px] text-neutral-400">{choice.hint}</span>
+                        <span className="block text-[11.5px] text-neutral-400">{t(choice.hint)}</span>
                       </span>
                     </label>
                   ))}
                 </fieldset>
               ) : (
                 <p className="text-[12.5px] text-neutral-500">
-                  Intégration : {INTEGRATION_LABEL[draft.integration] ?? draft.integration}
+                  {t('channelsUi.sales.integrationValue', { name: integrationLabel(draft.integration, t) })}
                 </p>
               )}
               {draft.integration === 'shopify' || draft.integration === 'woocommerce' ? (
                 <label className="grid gap-1 text-[12.5px] font-medium">
-                  Connexion existante (optionnel)
+                  {t('channelsUi.sales.existingConnection')}
                   <select
                     value={draft.connectionId}
                     onChange={(e) => setDraft({ ...draft, connectionId: e.target.value })}
                     className={selectClass}
                   >
-                    <option value="">À connecter ensuite…</option>
+                    <option value="">{t('channelsUi.sales.connectLater')}</option>
                     {connections
                       .filter(
                         (conn) =>
@@ -680,15 +684,14 @@ export function SettingsSalesChannelsPage() {
                       ))}
                   </select>
                   <span className="text-[11.5px] font-normal text-neutral-400">
-                    Un canal = une connexion. Sans connexion existante, le flux de connexion
-                    s’ouvrira après la création.
+                    {t('channelsUi.sales.connectionHelp')}
                   </span>
                   <button
                     type="button"
                     onClick={() => navigate('/app/settings/integrations')}
                     className="justify-self-start text-[12px] font-medium text-primary underline-offset-2 hover:underline"
                   >
-                    Connecter un nouveau compte depuis le catalogue des intégrations →
+                    {t('channelsUi.sales.connectNew')}
                   </button>
                 </label>
               ) : null}
@@ -698,14 +701,14 @@ export function SettingsSalesChannelsPage() {
                   onClick={() => setDraft(null)}
                   className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-white/10"
                 >
-                  Annuler
+                  {t('common.cancel')}
                 </button>
                 <Button
                   type="button"
                   loading={saving}
                   onClick={() => void save()}
                 >
-                  Enregistrer
+                  {t('common.save')}
                 </Button>
               </div>
             </div>
@@ -728,14 +731,14 @@ export function SettingsSalesChannelsPage() {
                 </span>
                 <div className="min-w-0 space-y-1">
                   <DialogTitle className="text-[16px]">
-                    Supprimer le canal « {deleteState.channel.name} »
+                    {t('channelsUi.sales.deleteTitle', { name: deleteState.channel.name })}
                   </DialogTitle>
                   <DialogDescription className="text-[12.5px] leading-relaxed">
                     {deleteState.channel.isDefault
-                      ? 'Ce canal est le canal par défaut.'
+                      ? t('channelsUi.sales.deleteIsDefault')
                       : deleteState.channel.ordersCount > 0
-                        ? `${deleteState.channel.ordersCount} commande(s) sont rattachées à ce canal : l’historique doit rester attribué, la suppression définitive est impossible.`
-                        : 'Ce canal n’a aucune commande : il peut être supprimé définitivement.'}
+                        ? t('channelsUi.sales.deleteHasOrders', { count: deleteState.channel.ordersCount })
+                        : t('channelsUi.sales.deleteNoOrders')}
                   </DialogDescription>
                 </div>
               </div>
@@ -745,13 +748,12 @@ export function SettingsSalesChannelsPage() {
               {deleteState.channel.isDefault ? (
                 <>
                   <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
-                    Définissez un autre canal par défaut d’abord, puis vous pourrez supprimer
-                    celui-ci.
+                    {t('channelsUi.sales.setOtherDefaultFirst')}
                   </p>
                   <label className="grid gap-1.5 text-[12.5px] font-medium">
-                    Nouveau canal par défaut
+                    {t('channelsUi.sales.newDefault')}
                     <select
-                      aria-label="Nouveau canal par défaut"
+                      aria-label={t('channelsUi.sales.newDefault')}
                       className={selectClass}
                       value={deleteState.newDefaultId}
                       onChange={(e) =>
@@ -772,12 +774,11 @@ export function SettingsSalesChannelsPage() {
                 <>
                   {deleteState.channel.ordersCount === 0 && !deleteState.channel.connection ? (
                     <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
-                      « {deleteState.channel.name} » (
-                      {INTEGRATION_LABEL[deleteState.channel.integration] ??
-                        deleteState.channel.integration}
-                      , boutique {deleteState.channel.boutique.name}) sera retiré
-                      définitivement de vos canaux. Les demandes de connexion en attente liées
-                      à ce canal seront annulées.
+                      {t('channelsUi.sales.deleteForever', {
+                        name: deleteState.channel.name,
+                        integration: integrationLabel(deleteState.channel.integration, t),
+                        shop: deleteState.channel.boutique.name,
+                      })}
                     </p>
                   ) : null}
 
@@ -800,14 +801,13 @@ export function SettingsSalesChannelsPage() {
                         />
                         <span>
                           <span className="block text-[13px] font-medium">
-                            Archiver le canal
+                            {t('channelsUi.sales.archiveOption')}
                             <span className="ml-1.5 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[10.5px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300">
-                              Recommandé
+                              {t('channelsUi.sales.recommended')}
                             </span>
                           </span>
                           <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
-                            Masqué des listes et filtres, commandes conservées avec leur
-                            canal, connexion déconnectée. Restaurable depuis l’onglet Archivés.
+                            {t('channelsUi.sales.archiveHelp')}
                           </span>
                         </span>
                       </label>
@@ -828,15 +828,14 @@ export function SettingsSalesChannelsPage() {
                         />
                         <span className="min-w-0 flex-1">
                           <span className="block text-[13px] font-medium">
-                            Transférer les commandes vers un autre canal puis supprimer
+                            {t('channelsUi.sales.transferOption')}
                           </span>
                           <span className="mt-0.5 block text-[12px] leading-relaxed text-neutral-500">
-                            Les commandes adoptent le canal (et la boutique) choisis, puis ce
-                            canal est supprimé.
+                            {t('channelsUi.sales.transferHelp')}
                           </span>
                           {deleteState.mode === 'transfer' ? (
                             <select
-                              aria-label="Canal qui recevra les commandes"
+                              aria-label={t('channelsUi.sales.transferTarget')}
                               className={cn(selectClass, 'mt-2.5')}
                               value={deleteState.targetId}
                               onChange={(e) =>
@@ -854,7 +853,7 @@ export function SettingsSalesChannelsPage() {
                                   <option key={x.id} value={x.id}>
                                     {x.name} — {x.boutique.name}
                                     {x.boutique.id === deleteState.channel.boutique.id
-                                      ? ' (même boutique)'
+                                      ? t('channelsUi.sales.sameShop')
                                       : ''}
                                   </option>
                                 ))}
@@ -868,11 +867,11 @@ export function SettingsSalesChannelsPage() {
                   {deleteState.channel.connection ? (
                     <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 dark:border-amber-500/20 dark:bg-amber-500/10">
                       <p className="text-[12.5px] leading-relaxed text-amber-900 dark:text-amber-200">
-                        La boutique{' '}
+                        {t('channelsUi.sales.disconnectWarnBefore')}{' '}
                         <strong>{deleteState.channel.connection.externalAccountId}</strong>{' '}
-                        sera aussi déconnectée : le jeton d’accès sera révoqué et les webhooks
-                        supprimés chez{' '}
-                        {INTEGRATION_LABEL[deleteState.channel.integration]}.
+                        {t('channelsUi.sales.disconnectWarnAfter', {
+                          integration: integrationLabel(deleteState.channel.integration, t),
+                        })}
                       </p>
                       <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-amber-900 dark:text-amber-200">
                         <input
@@ -883,7 +882,7 @@ export function SettingsSalesChannelsPage() {
                           }
                           className="accent-neutral-900"
                         />
-                        Je comprends
+                        {t('channelsUi.sales.understand')}
                       </label>
                     </div>
                   ) : null}
@@ -898,7 +897,7 @@ export function SettingsSalesChannelsPage() {
                 onClick={() => setDeleteState(null)}
                 className="h-9 rounded-lg border border-neutral-200 px-3.5 text-[13px] font-medium transition-colors hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]"
               >
-                Annuler
+                {t('common.cancel')}
               </button>
               {deleteState.channel.isDefault ? (
                 <Button
@@ -907,7 +906,7 @@ export function SettingsSalesChannelsPage() {
                   onClick={() => void changeDefaultThenContinue()}
                   loading={deleteState.busy}
                 >
-                  Définir par défaut et continuer
+                  {t('channelsUi.sales.setDefaultContinue')}
                 </Button>
               ) : (
                 <Button variant="destructive"
@@ -923,10 +922,10 @@ export function SettingsSalesChannelsPage() {
                   loading={deleteState.busy}
                 >
                   {deleteState.channel.ordersCount === 0
-                    ? 'Supprimer définitivement'
+                    ? t('channelsUi.sales.deletePermanently')
                     : deleteState.mode === 'archive'
-                      ? 'Archiver le canal'
-                      : 'Transférer puis supprimer'}
+                      ? t('channelsUi.sales.archiveOption')
+                      : t('channelsUi.sales.transferThenDelete')}
                 </Button>
               )}
             </DialogFooter>

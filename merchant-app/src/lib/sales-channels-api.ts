@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { MessageKey } from '@/lib/i18n'
 
 export type BoutiqueView = {
   id: string
@@ -59,20 +60,35 @@ export type ChannelOptions = {
   }>
 }
 
-export const INTEGRATION_LABEL: Record<string, string> = {
+type Translate = (key: MessageKey) => string
+
+const INTEGRATION_BRAND_NAMES: Record<string, string> = {
   shopify: 'Shopify',
   woocommerce: 'WooCommerce',
-  manual: 'Manuel',
-  custom: 'Formulaire / API personnalisée',
-  pos: 'Point de vente',
 }
 
-export const CONNECTION_STATE_LABEL: Record<ChannelConnectionState, string> = {
-  connected: 'Connecté',
-  action_required: 'Action requise',
-  pending: 'En attente',
-  soon: 'Bientôt',
-  none: '—',
+const INTEGRATION_LABEL_KEYS: Partial<Record<string, MessageKey>> = {
+  manual: 'channelsUi.integration.manual',
+  custom: 'channelsUi.integration.custom',
+  pos: 'channelsUi.integration.pos',
+}
+
+export function integrationLabel(integration: string, t: Translate): string {
+  const key = INTEGRATION_LABEL_KEYS[integration]
+  return INTEGRATION_BRAND_NAMES[integration] ?? (key ? t(key) : integration)
+}
+
+const CONNECTION_STATE_LABEL_KEYS: Record<ChannelConnectionState, MessageKey | null> = {
+  connected: 'channelsUi.state.connected',
+  action_required: 'channelsUi.state.action_required',
+  pending: 'channelsUi.state.pending',
+  soon: 'channelsUi.state.soon',
+  none: null,
+}
+
+export function connectionStateLabel(state: ChannelConnectionState, t: Translate): string {
+  const key = CONNECTION_STATE_LABEL_KEYS[state]
+  return key ? t(key) : '—'
 }
 
 export function fetchBoutiques(token: string) {

@@ -45,7 +45,7 @@ import {
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import {
-  INTEGRATION_LABEL,
+  integrationLabel,
   fetchChannelOverview,
   updateChannel,
   type ChannelOverview,
@@ -53,40 +53,50 @@ import {
 import { cn } from '@/lib/utils'
 import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
 import { SettingsToast, useSettingsToast } from '@/pages/settings/settings-ui'
-import { appDateLocale } from '@/lib/date-format'
+import { currentAppDateLocale } from '@/lib/date-format'
+import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 
-const DISPLAY_STATUS: Record<string, { label: string; className: string }> = {
+function tr(key: MessageKey, vars?: Record<string, string | number>): string {
+  return translate(getAppLocale(), key, vars)
+}
+
+const DISPLAY_STATUS: Record<string, { label: MessageKey; className: string }> = {
   connected: {
-    label: 'Connectée',
+    label: 'channelsUi.conn.status.connected',
     className: 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300',
   },
   sync_late: {
-    label: 'Synchronisation en retard',
+    label: 'channelsUi.conn.status.sync_late',
     className: 'bg-amber-50 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200',
   },
   action_required: {
-    label: 'Action requise',
+    label: 'channelsUi.conn.status.action_required',
     className: 'bg-red-50 text-red-800 dark:bg-red-950/40 dark:text-red-300',
   },
   disconnected: {
-    label: 'Déconnectée',
+    label: 'channelsUi.conn.status.disconnected',
     className: 'bg-neutral-100 text-neutral-600 dark:bg-white/10 dark:text-neutral-300',
   },
 }
 
-const SHOPIFY_STEPS = ['Demande', 'Préparation', 'Installation', 'Connecté'] as const
+const SHOPIFY_STEPS: MessageKey[] = [
+  'channelsUi.conn.step.request',
+  'channelsUi.conn.step.preparation',
+  'channelsUi.conn.step.installation',
+  'channelsUi.conn.step.connected',
+]
 
 function timeAgo(iso: string | null): string {
-  if (!iso) return 'jamais'
+  if (!iso) return tr('channelsUi.conn.never')
   const ms = Date.now() - new Date(iso).getTime()
-  if (!Number.isFinite(ms) || ms < 0) return 'à l’instant'
-  if (ms < 60_000) return 'à l’instant'
+  if (!Number.isFinite(ms) || ms < 0) return tr('channelsUi.conn.justNow')
+  if (ms < 60_000) return tr('channelsUi.conn.justNow')
   const min = Math.floor(ms / 60_000)
-  if (min < 60) return `il y a ${min} min`
+  if (min < 60) return tr('channelsUi.conn.minAgo', { count: min })
   const h = Math.floor(min / 60)
-  if (h < 48) return `il y a ${h} h`
+  if (h < 48) return tr('channelsUi.conn.hoursAgo', { count: h })
   const d = Math.floor(h / 24)
-  return `il y a ${d} j`
+  return tr('channelsUi.conn.daysAgo', { count: d })
 }
 
 function HealthIcon({ state }: { state: 'ok' | 'warn' | 'error' }) {
@@ -101,6 +111,7 @@ function HealthIcon({ state }: { state: 'ok' | 'warn' | 'error' }) {
  * activité récente, santé de la connexion, détails et paramètres liés.
  */
 export function SettingsChannelConnectionPage() {
+  const { t } = useI18n()
   const { channelId = '' } = useParams()
   const navigate = useNavigate()
   const { token, user } = useAuth()
@@ -126,7 +137,7 @@ export function SettingsChannelConnectionPage() {
         setProviderView(view)
       }
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Chargement impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.loadError'))
     } finally {
       setLoading(false)
     }
@@ -142,7 +153,7 @@ export function SettingsChannelConnectionPage() {
     return (
       <Card>
         <p className="text-[13.5px] text-neutral-600 dark:text-neutral-300">
-          Seuls le propriétaire et les administrateurs peuvent gérer les connexions des canaux.
+          {t('channelsUi.conn.ownerOnly')}
         </p>
       </Card>
     )
@@ -150,9 +161,9 @@ export function SettingsChannelConnectionPage() {
   if (!overview) {
     return (
       <Card>
-        <p className="text-[13.5px] text-neutral-600 dark:text-neutral-300">Canal introuvable.</p>
+        <p className="text-[13.5px] text-neutral-600 dark:text-neutral-300">{t('channelsUi.conn.notFound')}</p>
         <Link to="/app/settings/canaux/canaux-vente" className="mt-2 inline-block text-[13px] font-medium">
-          ← Retour aux canaux de vente
+          {t('channelsUi.conn.back')}
         </Link>
       </Card>
     )
@@ -177,10 +188,10 @@ export function SettingsChannelConnectionPage() {
     setSyncing(true)
     try {
       await syncAppConnection(token, connection.id)
-      showSuccess('Synchronisation lancée')
+      showSuccess(t('channelsUi.conn.syncStarted'))
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Synchronisation impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.conn.syncError'))
     } finally {
       setSyncing(false)
     }
@@ -197,17 +208,17 @@ export function SettingsChannelConnectionPage() {
     try {
       const res = await reauthorizeShopifyConnection(token, connection.id)
       if (res.needsAdminPrep) {
-        showError(res.message || 'Reconnexion à préparer par notre équipe')
+        showError(res.message || t('channelsUi.conn.reconnectPrep'))
         return
       }
       const url = res.installUrl || res.authorizeUrl
       if (!url) {
-        showError('Lien de reconnexion indisponible')
+        showError(t('channelsUi.conn.reconnectLinkMissing'))
         return
       }
       window.open(url, '_blank', 'noopener,noreferrer')
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Reconnexion impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.conn.reconnectError'))
     } finally {
       setBusy(false)
     }
@@ -218,10 +229,10 @@ export function SettingsChannelConnectionPage() {
     setBusy(true)
     try {
       await updateChannel(token, channel.id, { active: !channel.active })
-      showSuccess(channel.active ? 'Canal désactivé' : 'Canal activé')
+      showSuccess(channel.active ? t('channelsUi.conn.channelDisabled') : t('channelsUi.conn.channelEnabled'))
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Action impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.shops.actionError'))
     } finally {
       setBusy(false)
     }
@@ -234,10 +245,10 @@ export function SettingsChannelConnectionPage() {
       // Confirmation déjà donnée sur cette page : on force la garde.
       await disconnectAppConnection(token, connection.id, undefined, { force: true })
       setConfirmDisconnect(false)
-      showSuccess('Connexion déconnectée')
+      showSuccess(t('channelsUi.conn.disconnected'))
       await load()
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Déconnexion impossible')
+      showError(e instanceof Error ? e.message : t('channelsUi.conn.disconnectError'))
     } finally {
       setBusy(false)
     }
@@ -251,13 +262,13 @@ export function SettingsChannelConnectionPage() {
   return (
     <div className="w-full">
       {/* Fil d’Ariane */}
-      <nav aria-label="Fil d’Ariane" className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
+      <nav aria-label={t('channelsUi.conn.breadcrumb')} className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-neutral-400">
         <Link to="/app/settings/profil" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-          Réglages
+          {t('channelsUi.conn.settings')}
         </Link>
         <ChevronRight className="size-3.5" />
         <Link to="/app/settings/canaux/canaux-vente" className="hover:text-neutral-700 dark:hover:text-neutral-200">
-          Canaux
+          {t('channelsUi.title')}
         </Link>
         <ChevronRight className="size-3.5" />
         <span className="font-medium text-neutral-700 dark:text-neutral-200">{channel.name}</span>
@@ -276,24 +287,24 @@ export function SettingsChannelConnectionPage() {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-[20px] font-semibold leading-6 tracking-tight text-neutral-900 dark:text-neutral-50">
-              {channel.name} — {INTEGRATION_LABEL[channel.integration] ?? channel.integration}
+              {channel.name} — {integrationLabel(channel.integration, t)}
             </h2>
             {statusInfo ? (
               <span className={cn('rounded-full px-2.5 py-0.5 text-[11.5px] font-medium', statusInfo.className)}>
-                {statusInfo.label}
+                {t(statusInfo.label)}
               </span>
             ) : isManual ? (
               <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11.5px] font-medium text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                Toujours actif
+                {t('channelsUi.conn.alwaysActive')}
               </span>
             ) : (
               <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-[11.5px] font-medium text-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                Action requise
+                {t('channelsUi.state.action_required')}
               </span>
             )}
             {!channel.active ? (
               <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11.5px] font-medium text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400">
-                Canal désactivé
+                {t('channelsUi.conn.channelDisabled')}
               </span>
             ) : null}
           </div>
@@ -310,7 +321,7 @@ export function SettingsChannelConnectionPage() {
               </a>
             ) : null}
             <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11.5px] font-medium text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300">
-              Boutique : {channel.boutique.name}
+              {t('channelsUi.conn.shopBadge', { name: channel.boutique.name })}
             </span>
           </p>
         </div>
@@ -318,27 +329,27 @@ export function SettingsChannelConnectionPage() {
           {connection ? (
             <Button type="button" loading={syncing} onClick={() => void syncNow()}>
               <RefreshCw className="size-4" />
-              Synchroniser maintenant
+              {t('channelsUi.conn.syncNow')}
             </Button>
           ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" variant="outline" size="icon" className="size-9" aria-label="Plus d’actions">
+              <Button type="button" variant="outline" size="icon" className="size-9" aria-label={t('channelsUi.conn.moreActions')}>
                 <MoreHorizontal className="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {connection ? (
-                <DropdownMenuItem onSelect={() => void reconnect()}>Reconnecter</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void reconnect()}>{t('channelsUi.conn.reconnect')}</DropdownMenuItem>
               ) : null}
               <DropdownMenuItem onSelect={() => void toggleChannelActive()}>
-                {channel.active ? 'Désactiver le canal' : 'Activer le canal'}
+                {channel.active ? t('channelsUi.conn.disableChannel') : t('channelsUi.conn.enableChannel')}
               </DropdownMenuItem>
               {connection ? (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDisconnect(true)}>
-                    Déconnecter
+                    {t('channelsUi.conn.disconnect')}
                   </DropdownMenuItem>
                 </>
               ) : null}
@@ -350,24 +361,24 @@ export function SettingsChannelConnectionPage() {
       {/* KPI */}
       {showKpis ? (
         <div className="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <KpiCard label="Commandes aujourd’hui" value={String(kpis.ordersToday)} />
+          <KpiCard label={t('channelsUi.conn.kpi.today')} value={String(kpis.ordersToday)} />
           <KpiCard
-            label="Commandes (7 j)"
+            label={t('channelsUi.conn.kpi.week')}
             value={String(kpis.orders7d)}
             hint={
               kpis.deltaPct === null
-                ? 'Première semaine de données'
-                : kpis.deltaPct >= 0
-                  ? `+${kpis.deltaPct} % vs 7 j précédents`
-                  : `${kpis.deltaPct} % vs 7 j précédents`
+                ? t('channelsUi.conn.kpi.firstWeek')
+                : t('channelsUi.conn.kpi.delta', {
+                    delta: kpis.deltaPct >= 0 ? `+${kpis.deltaPct}` : String(kpis.deltaPct),
+                  })
             }
             delta={kpis.deltaPct}
           />
-          <KpiCard label="Produits synchronisés" value={String(kpis.productsSynced)} />
+          <KpiCard label={t('channelsUi.conn.kpi.products')} value={String(kpis.productsSynced)} />
           <KpiCard
-            label="Dernière commande reçue"
+            label={t('channelsUi.conn.kpi.lastOrder')}
             value={kpis.lastOrderAt ? timeAgo(kpis.lastOrderAt) : '—'}
-            hint={kpis.lastOrderNumber ? `Commande #${kpis.lastOrderNumber}` : undefined}
+            hint={kpis.lastOrderNumber ? t('channelsUi.conn.kpi.orderNumber', { number: kpis.lastOrderNumber }) : undefined}
           />
         </div>
       ) : null}
@@ -388,7 +399,7 @@ export function SettingsChannelConnectionPage() {
                   await createConnectionRequest(token, 'shopify', { externalAccountId: shopDomain })
                   await load()
                 } catch (e) {
-                  showError(e instanceof Error ? e.message : 'Demande impossible')
+                  showError(e instanceof Error ? e.message : t('channelsUi.conn.requestError'))
                 } finally {
                   setBusy(false)
                 }
@@ -400,7 +411,7 @@ export function SettingsChannelConnectionPage() {
                   await cancelConnectionRequest(token, 'shopify')
                   await load()
                 } catch (e) {
-                  showError(e instanceof Error ? e.message : 'Annulation impossible')
+                  showError(e instanceof Error ? e.message : t('channelsUi.conn.cancelError'))
                 } finally {
                   setBusy(false)
                 }
@@ -408,9 +419,9 @@ export function SettingsChannelConnectionPage() {
             />
           ) : !connection && channel.integration === 'woocommerce' ? (
             <Card>
-              <h3 className="mb-1 text-[15px] font-semibold">Connecter WooCommerce</h3>
+              <h3 className="mb-1 text-[15px] font-semibold">{t('channelsUi.conn.connectWoo')}</h3>
               <p className="mb-4 text-[13px] text-neutral-500">
-                Reliez le site de ce canal avec ses clés API pour recevoir ses commandes.
+                {t('channelsUi.conn.connectWooDesc')}
               </p>
               {token ? (
                 <WooCommerceMerchantFlow
@@ -424,21 +435,21 @@ export function SettingsChannelConnectionPage() {
             </Card>
           ) : !connection && !isManual ? (
             <Card>
-              <h3 className="mb-1 text-[15px] font-semibold">Aucune connexion liée</h3>
+              <h3 className="mb-1 text-[15px] font-semibold">{t('channelsUi.conn.noConnection')}</h3>
               <p className="text-[13px] text-neutral-500">
-                Lancez le flux de connexion du provider pour recevoir les commandes de ce canal.
+                {t('channelsUi.conn.noConnectionDesc')}
               </p>
               <Button type="button" className="mt-4" onClick={() => navigate('/app/settings/canaux')}>
-                Connecter
+                {t('channelsUi.conn.connect')}
               </Button>
             </Card>
           ) : (
             <>
               <Card>
                 <h3 className="mb-4 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                  Commandes reçues
+                  {t('channelsUi.conn.ordersReceived')}
                 </h3>
-                <div className="flex h-40 items-end gap-1.5" role="img" aria-label="Commandes reçues sur 14 jours">
+                <div className="flex h-40 items-end gap-1.5" role="img" aria-label={t('channelsUi.conn.ordersReceived14d')}>
                   {overview.daily.map((d) => {
                     const date = new Date(d.date)
                     return (
@@ -446,7 +457,10 @@ export function SettingsChannelConnectionPage() {
                         <div
                           className="flex w-full items-end"
                           style={{ height: '7.5rem' }}
-                          title={`${d.count} commande${d.count > 1 ? 's' : ''} — ${date.toLocaleDateString(appDateLocale('fr'), { weekday: 'short', day: 'numeric', month: 'short' })}`}
+                          title={t('channelsUi.conn.dayBarTitle', {
+                            count: d.count,
+                            date: date.toLocaleDateString(currentAppDateLocale(), { weekday: 'short', day: 'numeric', month: 'short' }),
+                          })}
                         >
                           <div
                             className={cn(
@@ -457,7 +471,7 @@ export function SettingsChannelConnectionPage() {
                           />
                         </div>
                         <span className="text-[10px] leading-none text-neutral-400">
-                          {date.toLocaleDateString(appDateLocale('fr'), { weekday: 'narrow' })}
+                          {date.toLocaleDateString(currentAppDateLocale(), { weekday: 'narrow' })}
                           <br />
                           {date.getDate()}
                         </span>
@@ -469,10 +483,10 @@ export function SettingsChannelConnectionPage() {
 
               <Card>
                 <h3 className="mb-3 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                  Activité récente
+                  {t('channelsUi.conn.recentActivity')}
                 </h3>
                 {overview.activity.length === 0 ? (
-                  <p className="text-[13px] text-neutral-500">Aucune activité pour le moment.</p>
+                  <p className="text-[13px] text-neutral-500">{t('channelsUi.conn.noActivity')}</p>
                 ) : (
                   <ul className="divide-y divide-neutral-100 dark:divide-white/5">
                     {overview.activity.map((event, i) => (
@@ -510,7 +524,7 @@ export function SettingsChannelConnectionPage() {
 
               {showWooReconnect && token ? (
                 <Card>
-                  <h3 className="mb-3 text-[15px] font-semibold">Reconnecter WooCommerce</h3>
+                  <h3 className="mb-3 text-[15px] font-semibold">{t('channelsUi.conn.reconnectWoo')}</h3>
                   <WooCommerceMerchantFlow
                     token={token}
                     manageApps={canManage}
@@ -531,17 +545,15 @@ export function SettingsChannelConnectionPage() {
             <Card className="scroll-mt-4" >
               <div id="commandes-entrantes">
                 <h3 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                  Commandes entrantes
+                  {t('channelsUi.conn.incoming')}
                 </h3>
                 <p className="mb-4 mt-1 text-[12.5px] leading-5 text-neutral-500 dark:text-neutral-400">
-                  Étape où arrivent les nouvelles commandes de ce canal. Par défaut, elles
-                  rejoignent l’étape par défaut du statut « En attente ». Seules les prochaines
-                  commandes sont concernées.
+                  {t('channelsUi.conn.incomingDesc')}
                 </p>
                 <label className="grid max-w-md gap-1.5 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  Étape d’arrivée
+                  {t('channelsUi.conn.arrivalStage')}
                   <select
-                    aria-label="Étape d’arrivée des commandes de ce canal"
+                    aria-label={t('channelsUi.conn.arrivalStageAria')}
                     value={channel.incomingStageId ?? ''}
                     disabled={busy}
                     onChange={(e) => {
@@ -552,7 +564,7 @@ export function SettingsChannelConnectionPage() {
                         incomingStageId: next === '' ? null : next,
                       })
                         .then(() => {
-                          showSuccess('Étape d’arrivée enregistrée')
+                          showSuccess(t('channelsUi.conn.arrivalSaved'))
                           return load()
                         })
                         .catch((err: Error) => showError(err.message))
@@ -561,21 +573,20 @@ export function SettingsChannelConnectionPage() {
                     className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-[#242424] dark:text-neutral-100"
                   >
                     <option value="">
-                      Étape par défaut de « En attente »
+                      {t('channelsUi.conn.defaultPendingStage')}
                       {defaultIncomingStage ? ` (${defaultIncomingStage.name})` : ''}
                     </option>
                     {overview.incomingStages.map((stage) => (
                       <option key={stage.id} value={stage.id}>
                         {stage.name}
-                        {stage.isDefault ? ' — par défaut' : ''}
+                        {stage.isDefault ? t('channelsUi.conn.defaultStageSuffix') : ''}
                       </option>
                     ))}
                   </select>
                 </label>
                 {overview.incomingStages.length === 0 ? (
                   <p className="mt-2 text-[12px] text-neutral-400">
-                    Aucune étape visible pour « En attente » — créez-en depuis Workflow des
-                    commandes → Étapes.
+                    {t('channelsUi.conn.noStages')}
                   </p>
                 ) : null}
               </div>
@@ -588,77 +599,84 @@ export function SettingsChannelConnectionPage() {
           {connection && health ? (
             <Card>
               <h3 className="mb-3 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
-                État de la connexion
+                {t('channelsUi.conn.health.title')}
               </h3>
               <ul className="space-y-2.5 text-[13px]">
                 <li className="flex items-center gap-2">
                   <HealthIcon state={health.ordersReception} />
-                  Réception des commandes
+                  {t('channelsUi.conn.health.orders')}
                 </li>
                 <li className="flex items-center gap-2">
                   <HealthIcon state={health.catalogSync} />
-                  Synchronisation du catalogue
+                  {t('channelsUi.conn.health.catalog')}
                 </li>
                 {health.stock.visible ? (
                   <li className="flex items-center gap-2">
                     <HealthIcon state={health.stock.state} />
-                    Stock (source : boutique)
+                    {t('channelsUi.conn.health.stock')}
                   </li>
                 ) : null}
                 <li className="flex items-center gap-2">
                   <HealthIcon state={health.permissions} />
-                  Permissions
+                  {t('channelsUi.conn.health.permissions')}
                 </li>
               </ul>
               {connection.health !== 'ok' && connection.healthMessage ? (
                 <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
                   {connection.healthMessage}
-                  {connection.health === 'sync_late' ? ' Notre équipe est prévenue.' : ''}
+                  {connection.health === 'sync_late' ? t('channelsUi.conn.health.teamNotified') : ''}
                 </p>
               ) : null}
               {connection.lastError && connection.health === 'ok' ? (
-                <p className="mt-3 text-[12px] text-neutral-400">Dernière erreur : {connection.lastError}</p>
+                <p className="mt-3 text-[12px] text-neutral-400">
+                  {t('channelsUi.conn.lastError', { error: connection.lastError })}
+                </p>
               ) : null}
             </Card>
           ) : null}
 
           <Card>
-            <h3 className="mb-3 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">Détails</h3>
+            <h3 className="mb-3 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
+              {t('channelsUi.conn.details')}
+            </h3>
             <dl className="space-y-2.5 text-[13px]">
-              <Detail label="Boutique" value={channel.boutique.name} />
+              <Detail label={t('channelsUi.conn.detail.shop')} value={channel.boutique.name} />
               <Detail
-                label="Canal"
-                value={`${channel.name}${channel.isDefault ? ' (par défaut)' : ''}`}
+                label={t('channelsUi.conn.detail.channel')}
+                value={`${channel.name}${channel.isDefault ? t('channelsUi.sales.defaultSuffix') : ''}`}
               />
               {connection ? (
                 <>
                   <Detail
-                    label="Connectée depuis"
-                    value={new Date(connection.createdAt).toLocaleDateString(appDateLocale('fr'), {
+                    label={t('channelsUi.conn.detail.connectedSince')}
+                    value={new Date(connection.createdAt).toLocaleDateString(currentAppDateLocale(), {
                       day: 'numeric',
                       month: 'long',
                       year: 'numeric',
                     })}
                   />
-                  <Detail label="Dernière mise à jour" value={timeAgo(connection.lastUpdatedAt)} />
-                  <Detail label="Domaine" value={connection.externalAccountId} />
+                  <Detail label={t('channelsUi.conn.detail.lastUpdate')} value={timeAgo(connection.lastUpdatedAt)} />
+                  <Detail label={t('channelsUi.conn.detail.domain')} value={connection.externalAccountId} />
                 </>
               ) : (
-                <Detail label="Connexion" value={isManual ? 'Aucune (canal manuel)' : 'Non connectée'} />
+                <Detail
+                  label={t('channelsUi.conn.detail.connection')}
+                  value={isManual ? t('channelsUi.conn.detail.noneManual') : t('channelsUi.conn.detail.notConnected')}
+                />
               )}
             </dl>
           </Card>
 
           <Card>
             <h3 className="mb-2 text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">
-              Paramètres liés
+              {t('channelsUi.conn.related')}
             </h3>
             <ul>
-              <RelatedAnchor href="#commandes-entrantes" label="Commandes entrantes" />
-              <RelatedLink to="/app/settings/inventaire/regles-stock" label="Règles de stock" />
+              <RelatedAnchor href="#commandes-entrantes" label={t('channelsUi.conn.incoming')} />
+              <RelatedLink to="/app/settings/inventaire/regles-stock" label={t('channelsUi.conn.related.stockRules')} />
               <RelatedLink
                 to="/app/products/catalog-sync"
-                label={`Synchronisation catalogue${overview.unmappedCount > 0 ? ` (${overview.unmappedCount})` : ''}`}
+                label={`${t('channelsUi.conn.related.catalogSync')}${overview.unmappedCount > 0 ? ` (${overview.unmappedCount})` : ''}`}
               />
             </ul>
           </Card>
@@ -668,19 +686,19 @@ export function SettingsChannelConnectionPage() {
       <Dialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Déconnecter cette connexion ?</DialogTitle>
+            <DialogTitle>{t('channelsUi.conn.disconnectTitle')}</DialogTitle>
             <DialogDescription>
               {connection
-                ? `« ${connection.name || connection.externalAccountId} » ne synchronisera plus ses commandes et produits. L’historique After Lead est conservé, et le canal restera en place (sans connexion).`
+                ? t('channelsUi.conn.disconnectDesc', { name: connection.name || connection.externalAccountId })
                 : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmDisconnect(false)}>
-              Annuler
+              {t('common.cancel')}
             </Button>
             <Button type="button" variant="destructive" loading={busy} onClick={() => void disconnect()}>
-              Déconnecter
+              {t('channelsUi.conn.disconnect')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -793,13 +811,14 @@ function ShopifyConnectState({
   onSubmit: () => void
   onCancel: () => void
 }) {
+  const { t } = useI18n()
   const state = view?.state ?? 'NOT_REQUESTED'
   const activeStep =
     state === 'READY_TO_INSTALL' ? 2 : state === 'IN_PROGRESS' || state === 'REQUESTED' ? 1 : 0
   return (
     <Card>
       <h3 className="mb-4 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-        Connecter Shopify
+        {t('channelsUi.conn.connectShopify')}
       </h3>
       <ol className="mb-6 flex items-center">
         {SHOPIFY_STEPS.map((label, i) => {
@@ -821,17 +840,17 @@ function ShopifyConnectState({
                 </span>
                 <span
                   className={cn(
-                    'whitespace-nowrap text-[11px] font-medium',
+                    ['whitespace-nowrap', 'text-[11px]', 'font-medium'],
                     current || done ? 'text-neutral-800 dark:text-neutral-200' : 'text-neutral-400',
                   )}
                 >
-                  {label}
+                  {t(label)}
                 </span>
               </div>
               {i < SHOPIFY_STEPS.length - 1 ? (
                 <div
                   className={cn(
-                    'mx-1 mb-5 h-px flex-1',
+                    ['mx-1', 'mb-5', 'h-px', 'flex-1'],
                     i < activeStep ? 'bg-neutral-900 dark:bg-neutral-100' : 'bg-neutral-200 dark:bg-white/10',
                   )}
                 />
@@ -845,18 +864,18 @@ function ShopifyConnectState({
         <div className="max-w-md space-y-3">
           <label className="flex flex-col gap-1.5">
             <span className="flex items-baseline justify-between gap-2">
-              <span className="text-[13px] font-medium">Domaine Shopify</span>
-              <span className="text-[11px] text-neutral-400">Paramètres → Domaines</span>
+              <span className="text-[13px] font-medium">{t('channelsUi.conn.shopifyDomain')}</span>
+              <span className="text-[11px] text-neutral-400">{t('channelsUi.conn.shopifyDomainHint')}</span>
             </span>
             <input
               value={shopDomain}
               onChange={(e) => onShopDomainChange(e.target.value)}
-              placeholder="ma-boutique.myshopify.com"
+              placeholder={t('channelsUi.conn.shopifyDomainPh')}
               className="h-10 w-full rounded-lg border border-neutral-200 bg-white px-3 text-[13px] outline-none placeholder:text-neutral-400 focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
             />
           </label>
           <Button type="button" disabled={busy || !shopDomain.trim()} onClick={onSubmit} loading={busy}>
-            Continuer
+            {t('channelsUi.conn.continue')}
           </Button>
         </div>
       ) : state === 'REQUESTED' && view?.request ? (
@@ -865,32 +884,33 @@ function ShopifyConnectState({
             <span className="font-semibold">{view.request.externalAccountId}</span>
             <span className="text-neutral-500">
               {' '}
-              — Demande reçue · {new Date(view.request.createdAt).toLocaleDateString(appDateLocale('fr'))}
+              {t('channelsUi.conn.requestReceived', {
+                date: new Date(view.request.createdAt).toLocaleDateString(currentAppDateLocale()),
+              })}
             </span>
           </p>
           <Button type="button" variant="outline" size="sm" disabled={busy} onClick={onCancel}>
-            Annuler la demande
+            {t('channelsUi.conn.cancelRequest')}
           </Button>
         </div>
       ) : state === 'IN_PROGRESS' ? (
         <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-3 text-[13px] dark:border-blue-900/50 dark:bg-blue-950/30">
-          Notre équipe configure votre boutique — vous serez prévenu dès qu’elle est prête à
-          installer.
+          {t('channelsUi.conn.inProgress')}
         </p>
       ) : state === 'READY_TO_INSTALL' ? (
         <div className="space-y-3">
           <p className="rounded-xl border border-blue-200/80 bg-blue-50/70 px-3.5 py-3 text-[13px] dark:border-blue-900/50 dark:bg-blue-950/30">
-            Prêt à installer — validez l’application dans Shopify pour terminer la connexion.
+            {t('channelsUi.conn.readyToInstall')}
           </p>
           {view?.installUrl ? (
             <Button type="button" onClick={() => window.open(view.installUrl!, '_blank', 'noopener,noreferrer')}>
-              Installer dans Shopify
+              {t('channelsUi.conn.installInShopify')}
               <ExternalLink className="size-3.5" />
             </Button>
           ) : null}
         </div>
       ) : (
-        <p className="text-[13px] text-neutral-500">Connexion en cours…</p>
+        <p className="text-[13px] text-neutral-500">{t('channelsUi.conn.connecting')}</p>
       )}
     </Card>
   )

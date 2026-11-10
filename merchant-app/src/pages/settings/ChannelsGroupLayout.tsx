@@ -3,27 +3,29 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { motion } from 'motion/react'
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
 
+import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
 const TABS = [
-  { to: '/app/settings/canaux', label: 'Boutiques', end: true },
-  { to: '/app/settings/canaux/canaux-vente', label: 'Canaux de vente', end: false },
+  { to: '/app/settings/canaux', label: 'channelsUi.tab.shops', end: true },
+  { to: '/app/settings/canaux/canaux-vente', label: 'channelsUi.tab.salesChannels', end: false },
 ] as const
 
 /** Groupe « Canaux » : Boutiques (marques) · Canaux de vente. */
 export function ChannelsGroupLayout() {
+  const { t } = useI18n()
   const indicatorId = useId()
   const motionEnabled = useMotionEnabled()
   return (
     <div className={sx.page}>
       <SettingsPageHeader
-        title="Canaux"
-        description="Vos boutiques (marques) et les canaux qui vous apportent des commandes : Shopify, WooCommerce, manuel…"
+        title={t('channelsUi.title')}
+        description={t('channelsUi.description')}
       />
       <div
         role="tablist"
-        aria-label="Canaux"
+        aria-label={t('channelsUi.title')}
         className="mb-6 flex gap-1 overflow-x-auto border-b border-neutral-200 dark:border-neutral-700"
       >
         {TABS.map((tab) => (
@@ -51,7 +53,7 @@ export function ChannelsGroupLayout() {
                     transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
                   />
                 ) : null}
-                {tab.label}
+                {t(tab.label)}
               </>
             )}
           </NavLink>
