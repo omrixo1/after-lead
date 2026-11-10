@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Archive, ChevronDown, Inbox, Lock, Package, Shuffle, Thermometer, Undo2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { StructureArea, UnorganizedPlace, WarehouseStructure } from '@/lib/wms-structure-api'
@@ -110,8 +111,27 @@ export function UnorganizedCard({
 }) {
   const { t } = useI18n()
   const [showAll, setShowAll] = useState(false)
-  const items = showAll ? unorganized.items : unorganized.items.slice(0, PREVIEW_ROWS)
   const detected = unorganized.items.filter((i) => i.detected).length
+
+  const renderRow = (p: UnorganizedPlace) => (
+    <li key={p.locationId}>
+      <Button
+        variant="ghost"
+        onClick={() => onOpen(p.locationId)}
+        className="h-auto w-full justify-between gap-3 rounded-none px-3 py-2 text-start font-normal"
+      >
+        <span dir="ltr" className="font-mono text-[12px]">
+          {p.code}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-500">
+          <DetectedWhere place={p} />
+        </span>
+        <span className="text-[12px] tabular-nums text-neutral-600 dark:text-neutral-300">
+          {p.onHand}
+        </span>
+      </Button>
+    </li>
+  )
 
   return (
     <section className={cn(CARD, 'border-amber-500/30')} aria-labelledby="unorganized-title">
@@ -134,27 +154,18 @@ export function UnorganizedCard({
           {t('wms.shelves.unorg.count', { units: unorganized.onHand })}
         </span>
       </p>
-      <ul className="divide-y divide-neutral-100 rounded-xl border border-neutral-200 dark:divide-white/[0.06] dark:border-white/[0.08]">
-        {items.map((p) => (
-          <li key={p.locationId}>
-            <Button
-              variant="ghost"
-              onClick={() => onOpen(p.locationId)}
-              className="h-auto w-full justify-between gap-3 rounded-none px-3 py-2 text-start font-normal"
-            >
-              <span dir="ltr" className="font-mono text-[12px]">
-                {p.code}
-              </span>
-              <span className="min-w-0 flex-1 truncate text-[12px] text-neutral-500">
-                <DetectedWhere place={p} />
-              </span>
-              <span className="text-[12px] tabular-nums text-neutral-600 dark:text-neutral-300">
-                {p.onHand}
-              </span>
-            </Button>
-          </li>
-        ))}
-      </ul>
+      <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-white/[0.08]">
+        <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
+          {unorganized.items.slice(0, PREVIEW_ROWS).map(renderRow)}
+        </ul>
+        <Collapsible open={showAll}>
+          <CollapsibleContent>
+            <ul className="divide-y divide-neutral-100 border-t border-neutral-100 dark:divide-white/[0.06] dark:border-white/[0.06]">
+              {unorganized.items.slice(PREVIEW_ROWS).map(renderRow)}
+            </ul>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
       {unorganized.items.length > PREVIEW_ROWS ? (
         <Button
           variant="link"

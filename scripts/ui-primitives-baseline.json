@@ -5,9 +5,6 @@
   "merchant-app/src/components/ask-ai/ask-ai-panel.tsx": {
     "layoutAnimation": 1
   },
-  "merchant-app/src/components/layout/nav-tree.tsx": {
-    "layoutAnimation": 3
-  },
   "merchant-app/src/components/layout/shell-frame.tsx": {
     "layoutAnimation": 1
   },

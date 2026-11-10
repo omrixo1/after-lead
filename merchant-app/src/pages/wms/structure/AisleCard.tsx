@@ -4,6 +4,7 @@ import { ChevronDown, Layers, Pencil, Plus, Power, Printer } from 'lucide-react'
 import { MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { DropdownMenuItem, DropdownMenuSeparator, RowActions } from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -289,18 +290,20 @@ export function AisleCard({
         </div>
       </div>
 
-      {expanded ? (
-        <motion.div
-          initial={{ opacity: 0, y: -6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={MOTION_TRANSITION.base}
-          className="flex gap-3 overflow-x-auto border-t border-neutral-100 bg-neutral-50/70 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]"
-        >
-          {racks.map((rack) => (
-            <UnitDetail key={rack.rackNo} aisle={aisle.aisle} rack={rack} canEdit={canEdit} onAction={onAction} />
-          ))}
-        </motion.div>
-      ) : null}
+      <Collapsible open={expanded}>
+        <CollapsibleContent>
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={MOTION_TRANSITION.base}
+            className="flex gap-3 overflow-x-auto border-t border-neutral-100 bg-neutral-50/70 p-4 dark:border-white/[0.06] dark:bg-white/[0.02]"
+          >
+            {racks.map((rack) => (
+              <UnitDetail key={rack.rackNo} aisle={aisle.aisle} rack={rack} canEdit={canEdit} onAction={onAction} />
+            ))}
+          </motion.div>
+        </CollapsibleContent>
+      </Collapsible>
     </motion.div>
   )
 }

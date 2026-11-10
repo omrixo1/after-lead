@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Button, IconButton } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import {
   ChevronDown,
   HelpCircle,
@@ -355,7 +356,11 @@ function Section({
           </span>
         ) : null}
       </Button>
-      {open ? <div className="pb-4">{children}</div> : null}
+      <Collapsible open={open}>
+        <CollapsibleContent>
+          <div className="pb-4">{children}</div>
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   )
 }

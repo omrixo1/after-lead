@@ -9,11 +9,12 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
 import { ChevronDown } from 'lucide-react'
 import { NavLink, matchPath, useLocation } from 'react-router-dom'
 
-import { Button, MOTION_INSTANT, MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
+import { Button, useMotionEnabled } from '@afterlead/ui'
+
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { cn } from '@/lib/utils'
 
 /**
@@ -514,12 +515,10 @@ export function NavTreeGroup({
 
 /**
  * Zone dépliable des enfants d’un groupe de navigation : hauteur animée
- * par le système de mouvement (180 ms, courbe standard), contenu coupé
- * pendant l’animation. Passer `open={false}` au `NavTreeGroup` parent
- * pour masquer les connecteurs dès le début du repli (sinon ils
- * restent mesurés pendant l’exit). En mouvement réduit, l’ouverture
- * est instantanée. Pas d’animation au premier rendu
- * (`initial={false}` sur AnimatePresence et le div).
+ * par le Collapsible partagé (sans saut, instantanée en mouvement réduit).
+ * Passer `open={false}` au `NavTreeGroup` parent pour masquer les
+ * connecteurs dès le début du repli (sinon ils restent mesurés pendant
+ * la fermeture). Pas d’animation au premier rendu.
  */
 export function NavTreeCollapse({
   open,
@@ -528,22 +527,10 @@ export function NavTreeCollapse({
   open: boolean
   children: ReactNode
 }) {
-  const enabled = useMotionEnabled()
   return (
-    <AnimatePresence initial={false}>
-      {open ? (
-        <motion.div
-          key="nav-tree-collapse"
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={enabled ? MOTION_TRANSITION.base : MOTION_INSTANT}
-          style={{ overflow: 'hidden' }}
-        >
-          {children}
-        </motion.div>
-      ) : null}
-    </AnimatePresence>
+    <Collapsible open={open}>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
   )
 }
 

@@ -16,6 +16,7 @@ import { ConfirmDialog, MOTION_TRANSITION, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
@@ -539,23 +540,25 @@ function WizardBody({
                     {t('wms.shelves.wiz.more')}
                     <ChevronDown className={cn('size-4 text-neutral-400 transition-transform', moreOpen && 'rotate-180')} />
                   </Button>
-                  {moreOpen ? (
-                    <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 px-3.5 py-3 dark:border-white/10">
-                      <Label htmlFor="wiz-capacity" className="text-[13px]">
-                        {t('wms.shelves.wiz.capacity')}
-                      </Label>
-                      <Input
-                        id="wiz-capacity"
-                        type="text"
-                        inputMode="numeric"
-                        value={capacity}
-                        placeholder={t('wms.structure.form.capacityNone')}
-                        onChange={(e) => setCapacity(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                        className="w-40 tabular-nums"
-                      />
-                      <p className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.capacityHelp')}</p>
-                    </div>
-                  ) : null}
+                  <Collapsible open={moreOpen}>
+                    <CollapsibleContent>
+                      <div className="flex flex-wrap items-center gap-3 border-t border-neutral-200 px-3.5 py-3 dark:border-white/10">
+                        <Label htmlFor="wiz-capacity" className="text-[13px]">
+                          {t('wms.shelves.wiz.capacity')}
+                        </Label>
+                        <Input
+                          id="wiz-capacity"
+                          type="text"
+                          inputMode="numeric"
+                          value={capacity}
+                          placeholder={t('wms.structure.form.capacityNone')}
+                          onChange={(e) => setCapacity(e.target.value.replace(/\D/g, '').slice(0, 7))}
+                          className="w-40 tabular-nums"
+                        />
+                        <p className="text-[12px] text-neutral-500">{t('wms.shelves.wiz.capacityHelp')}</p>
+                      </div>
+                    </CollapsibleContent>
+                  </Collapsible>
                 </div>
               </div>
             ) : null}
@@ -662,23 +665,25 @@ function WizardBody({
                           ? t('wms.shelves.wiz.ready.hideCodes')
                           : t('wms.shelves.wiz.ready.allCodes', { n: data.count })}
                       </Button>
-                      {codesOpen ? (
-                        <div dir="ltr" className="mt-2 flex max-h-36 flex-wrap content-start gap-1.5 overflow-y-auto">
-                          {data.codes.map((code) => (
-                            <span
-                              key={code}
-                              className={cn(
-                                'rounded-md px-1.5 py-0.5 font-mono text-[11px]',
-                                conflicts.includes(code)
-                                  ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                  : 'bg-neutral-100 text-neutral-700 dark:bg-white/[0.06] dark:text-neutral-200',
-                              )}
-                            >
-                              {code}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
+                      <Collapsible open={codesOpen}>
+                        <CollapsibleContent>
+                          <div dir="ltr" className="mt-2 flex max-h-36 flex-wrap content-start gap-1.5 overflow-y-auto">
+                            {data.codes.map((code) => (
+                              <span
+                                key={code}
+                                className={cn(
+                                  'rounded-md px-1.5 py-0.5 font-mono text-[11px]',
+                                  conflicts.includes(code)
+                                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                    : 'bg-neutral-100 text-neutral-700 dark:bg-white/[0.06] dark:text-neutral-200',
+                                )}
+                              >
+                                {code}
+                              </span>
+                            ))}
+                          </div>
+                        </CollapsibleContent>
+                      </Collapsible>
                     </div>
                   ) : null}
                 </div>

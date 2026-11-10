@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ChevronDown, Plus, X } from 'lucide-react'
 
 import { Button, IconButton } from '@afterlead/ui'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 
 import {
   fetchCarrierStageMappings,
@@ -304,184 +305,186 @@ function AccountSection({
         />
       </Button>
 
-      {open ? (
-        <div className="border-t border-neutral-100 dark:border-white/[0.06]">
-          <p className="px-5 pt-3 text-[12px] text-neutral-500">{t('settings.carrierStages.mappingHelp')}</p>
-          {overrides.length > 0 ? (
-            <div className="px-2 py-1">
-              {overrides.map((status) => (
-                <StageSummaryRow
-                  key={status}
-                  {...shared}
-                  scopeAccountId={account.id}
-                  status={status}
-                />
-              ))}
-            </div>
-          ) : (
-            <p className="px-5 py-3 text-[13px] text-neutral-500">{t('settings.carrierStages.noExceptions')}</p>
-          )}
-
-          {canManage && addableStatuses.length > 0 ? (
-            adding ? (
-              <div className="flex flex-wrap items-end gap-2 px-5 pb-4 pt-1">
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">
-                    {t('settings.carrierStages.exceptionStatus')}
-                  </span>
-                  <select
-                    className={SELECT_CLASS}
-                    value={newStatus}
-                    onChange={(event) => {
-                      setNewStatus(event.target.value as OrderStatusApi)
-                      setNewStageId('')
-                    }}
-                  >
-                    {addableStatuses.map((status) => (
-                      <option key={status} value={status}>
-                        {t(statusLabelKey(status))}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">
-                    {t('settings.carrierStages.stage')}
-                  </span>
-                  <select
-                    className={SELECT_CLASS}
-                    value={newStageId}
-                    onChange={(event) => setNewStageId(event.target.value)}
-                  >
-                    <option value="">{t('settings.carrierStages.choose')}</option>
-                    {newStageOptions.map((stage) => (
-                      <option key={stage.id} value={stage.id}>
-                        {stage.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!newStageId}
-                  onClick={() => {
-                    void save(account.id, newStatus, null, newStageId).then(() => {
-                      setAdding(false)
-                      setNewStageId('')
-                    })
-                  }}
-                >
-                  {t('settings.carrierStages.add')}
-                </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>
-                  {t('common.cancel')}
-                </Button>
+      <Collapsible open={open}>
+        <CollapsibleContent>
+          <div className="border-t border-neutral-100 dark:border-white/[0.06]">
+            <p className="px-5 pt-3 text-[12px] text-neutral-500">{t('settings.carrierStages.mappingHelp')}</p>
+            {overrides.length > 0 ? (
+              <div className="px-2 py-1">
+                {overrides.map((status) => (
+                  <StageSummaryRow
+                    key={status}
+                    {...shared}
+                    scopeAccountId={account.id}
+                    status={status}
+                  />
+                ))}
               </div>
             ) : (
-              <div className="px-5 pb-4 pt-1">
-                <Button type="button" variant="secondary" size="sm" onClick={() => setAdding(true)}>
-                  <Plus className="size-3.5" />
-                  {t('settings.carrierStages.addException')}
-                </Button>
-              </div>
-            )
-          ) : null}
+              <p className="px-5 py-3 text-[13px] text-neutral-500">{t('settings.carrierStages.noExceptions')}</p>
+            )}
 
-          <div className="border-t border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-            <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
-              {t('settings.carrierStages.advancedTitle')}
-            </h3>
-            <p className="mt-0.5 text-[12px] text-neutral-500">{t('settings.carrierStages.advancedHelp')}</p>
-            {rawMappings.length > 0 ? (
-              <ul className="mt-3 space-y-1.5">
-                {rawMappings.map((row) => (
-                  <li
-                    key={row.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-[12.5px] dark:bg-white/[0.04]"
-                  >
-                    <span className="text-neutral-700 dark:text-neutral-200">
-                      <code className="rounded bg-neutral-200/70 px-1 py-0.5 text-[11.5px] dark:bg-white/10">
-                        {row.rawStatus}
-                      </code>{' '}
-                      → {stages.find((stage) => stage.id === row.stageId)?.name ?? t('settings.carrierStages.deletedStage')}
+            {canManage && addableStatuses.length > 0 ? (
+              adding ? (
+                <div className="flex flex-wrap items-end gap-2 px-5 pb-4 pt-1">
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">
+                      {t('settings.carrierStages.exceptionStatus')}
                     </span>
-                    {canManage ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-600 hover:text-red-700 dark:text-red-300"
-                        onClick={() => void save(account.id, row.globalStatus, row.rawStatus, null)}
-                      >
-                        {t('common.delete')}
-                      </Button>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-            {canManage ? (
-              <div className="mt-3 flex flex-wrap items-end gap-2">
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.rawStatus')}</span>
-                  <input
-                    value={rawDraft}
-                    onChange={(event) => setRawDraft(event.target.value)}
-                    placeholder="on_hold"
-                    className={cn(SELECT_CLASS, 'min-w-0 w-36')}
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.globalStatus')}</span>
-                  <select
-                    className={cn(SELECT_CLASS, 'min-w-[180px]')}
-                    value={rawStatusChoice}
-                    onChange={(event) => {
-                      setRawStatusChoice(event.target.value as OrderStatusApi)
-                      setRawStageChoice('')
+                    <select
+                      className={SELECT_CLASS}
+                      value={newStatus}
+                      onChange={(event) => {
+                        setNewStatus(event.target.value as OrderStatusApi)
+                        setNewStageId('')
+                      }}
+                    >
+                      {addableStatuses.map((status) => (
+                        <option key={status} value={status}>
+                          {t(statusLabelKey(status))}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">
+                      {t('settings.carrierStages.stage')}
+                    </span>
+                    <select
+                      className={SELECT_CLASS}
+                      value={newStageId}
+                      onChange={(event) => setNewStageId(event.target.value)}
+                    >
+                      <option value="">{t('settings.carrierStages.choose')}</option>
+                      {newStageOptions.map((stage) => (
+                        <option key={stage.id} value={stage.id}>
+                          {stage.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!newStageId}
+                    onClick={() => {
+                      void save(account.id, newStatus, null, newStageId).then(() => {
+                        setAdding(false)
+                        setNewStageId('')
+                      })
                     }}
                   >
-                    {CARRIER_STATUSES.map((status) => (
-                      <option key={status} value={status}>
-                        {t(statusLabelKey(status))}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.stage')}</span>
-                  <select
-                    className={cn(SELECT_CLASS, 'min-w-[180px]')}
-                    value={rawStageChoice}
-                    onChange={(event) => setRawStageChoice(event.target.value)}
-                  >
-                    <option value="">{t('settings.carrierStages.choose')}</option>
-                    {rawStageOptions.map((stage) => (
-                      <option key={stage.id} value={stage.id}>
-                        {stage.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={!rawDraft.trim() || !rawStageChoice}
-                  onClick={() => {
-                    void save(account.id, rawStatusChoice, rawDraft.trim(), rawStageChoice).then(() => {
-                      setRawDraft('')
-                      setRawStageChoice('')
-                    })
-                  }}
-                >
-                  {t('settings.carrierStages.add')}
-                </Button>
-              </div>
+                    {t('settings.carrierStages.add')}
+                  </Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              ) : (
+                <div className="px-5 pb-4 pt-1">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setAdding(true)}>
+                    <Plus className="size-3.5" />
+                    {t('settings.carrierStages.addException')}
+                  </Button>
+                </div>
+              )
             ) : null}
+
+            <div className="border-t border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
+              <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
+                {t('settings.carrierStages.advancedTitle')}
+              </h3>
+              <p className="mt-0.5 text-[12px] text-neutral-500">{t('settings.carrierStages.advancedHelp')}</p>
+              {rawMappings.length > 0 ? (
+                <ul className="mt-3 space-y-1.5">
+                  {rawMappings.map((row) => (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-neutral-50 px-3 py-2 text-[12.5px] dark:bg-white/[0.04]"
+                    >
+                      <span className="text-neutral-700 dark:text-neutral-200">
+                        <code className="rounded bg-neutral-200/70 px-1 py-0.5 text-[11.5px] dark:bg-white/10">
+                          {row.rawStatus}
+                        </code>{' '}
+                        → {stages.find((stage) => stage.id === row.stageId)?.name ?? t('settings.carrierStages.deletedStage')}
+                      </span>
+                      {canManage ? (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:text-red-700 dark:text-red-300"
+                          onClick={() => void save(account.id, row.globalStatus, row.rawStatus, null)}
+                        >
+                          {t('common.delete')}
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {canManage ? (
+                <div className="mt-3 flex flex-wrap items-end gap-2">
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.rawStatus')}</span>
+                    <input
+                      value={rawDraft}
+                      onChange={(event) => setRawDraft(event.target.value)}
+                      placeholder="on_hold"
+                      className={cn(SELECT_CLASS, 'min-w-0 w-36')}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.globalStatus')}</span>
+                    <select
+                      className={cn(SELECT_CLASS, 'min-w-[180px]')}
+                      value={rawStatusChoice}
+                      onChange={(event) => {
+                        setRawStatusChoice(event.target.value as OrderStatusApi)
+                        setRawStageChoice('')
+                      }}
+                    >
+                      {CARRIER_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {t(statusLabelKey(status))}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[11.5px] font-medium text-neutral-500">{t('settings.carrierStages.stage')}</span>
+                    <select
+                      className={cn(SELECT_CLASS, 'min-w-[180px]')}
+                      value={rawStageChoice}
+                      onChange={(event) => setRawStageChoice(event.target.value)}
+                    >
+                      <option value="">{t('settings.carrierStages.choose')}</option>
+                      {rawStageOptions.map((stage) => (
+                        <option key={stage.id} value={stage.id}>
+                          {stage.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!rawDraft.trim() || !rawStageChoice}
+                    onClick={() => {
+                      void save(account.id, rawStatusChoice, rawDraft.trim(), rawStageChoice).then(() => {
+                        setRawDraft('')
+                        setRawStageChoice('')
+                      })
+                    }}
+                  >
+                    {t('settings.carrierStages.add')}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-      ) : null}
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   )
 }

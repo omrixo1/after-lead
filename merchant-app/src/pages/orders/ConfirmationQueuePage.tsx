@@ -50,6 +50,7 @@ import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { fetchShipperDivisions } from '@/lib/shipper-api'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import {
   Dialog,
   DialogContent,
@@ -2569,108 +2570,110 @@ export function ConfirmationQueuePage() {
                     </span>
                   ) : null}
                 </button>
-                {historyOpen ? (
-                  <div className="grid gap-4 border-t border-neutral-100 px-3 py-3 sm:grid-cols-2 dark:border-white/[0.06]">
-                    <div>
-                      <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
-                        <PhoneCall className="size-3.5 text-neutral-400" />
-                        Appels
-                        <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
-                          {order.attempts?.length ?? 0}
-                        </span>
-                      </h4>
-                      {(order.attempts?.length ?? 0) === 0 ? (
-                        <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
-                          <PhoneCall className="size-5 text-neutral-300 dark:text-neutral-500" />
-                          <p className={cn('text-[13px] font-medium', dt.primary)}>Aucun appel pour l’instant</p>
-                          <p className={cn('text-[12px]', dt.secondary)}>
-                            L’issue de cet appel s’ajoutera ici automatiquement.
-                          </p>
-                        </div>
-                      ) : (
-                        <ul className="max-h-44 space-y-1 overflow-auto pe-1">
-                          {order.attempts!.map((a) => {
-                            const tone = callOutcomeTone(a.outcome)
-                            return (
-                              <li key={a.id} className="flex items-start gap-2.5 py-1">
-                                <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', tone)} />
-                                <span className="min-w-0 flex-1">
-                                  <span
-                                    className={cn(
-                                      'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
-                                      tone,
-                                    )}
-                                  >
-                                    {OUTCOME_LABELS[a.outcome] || a.outcome}
+                <Collapsible open={historyOpen}>
+                  <CollapsibleContent>
+                    <div className="grid gap-4 border-t border-neutral-100 px-3 py-3 sm:grid-cols-2 dark:border-white/[0.06]">
+                      <div>
+                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
+                          <PhoneCall className="size-3.5 text-neutral-400" />
+                          Appels
+                          <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
+                            {order.attempts?.length ?? 0}
+                          </span>
+                        </h4>
+                        {(order.attempts?.length ?? 0) === 0 ? (
+                          <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
+                            <PhoneCall className="size-5 text-neutral-300 dark:text-neutral-500" />
+                            <p className={cn('text-[13px] font-medium', dt.primary)}>Aucun appel pour l’instant</p>
+                            <p className={cn('text-[12px]', dt.secondary)}>
+                              L’issue de cet appel s’ajoutera ici automatiquement.
+                            </p>
+                          </div>
+                        ) : (
+                          <ul className="max-h-44 space-y-1 overflow-auto pe-1">
+                            {order.attempts!.map((a) => {
+                              const tone = callOutcomeTone(a.outcome)
+                              return (
+                                <li key={a.id} className="flex items-start gap-2.5 py-1">
+                                  <span className={cn('mt-1.5 size-2 shrink-0 rounded-full', tone)} />
+                                  <span className="min-w-0 flex-1">
+                                    <span
+                                      className={cn(
+                                        'inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                        tone,
+                                      )}
+                                    >
+                                      {OUTCOME_LABELS[a.outcome] || a.outcome}
+                                    </span>
+                                    <span className={cn('mt-0.5 block truncate text-[12px] tabular-nums', dt.secondary)}>
+                                      {formatHistoryWhen(a.createdAt)}
+                                      {a.agentName ? ` · ${a.agentName}` : ''}
+                                      {a.callbackAt ? ` · rappel ${formatHistoryWhen(a.callbackAt)}` : ''}
+                                    </span>
                                   </span>
-                                  <span className={cn('mt-0.5 block truncate text-[12px] tabular-nums', dt.secondary)}>
-                                    {formatHistoryWhen(a.createdAt)}
-                                    {a.agentName ? ` · ${a.agentName}` : ''}
-                                    {a.callbackAt ? ` · rappel ${formatHistoryWhen(a.callbackAt)}` : ''}
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </div>
+                      <div>
+                        <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
+                          <ShoppingBag className="size-3.5 text-neutral-400" />
+                          Commandes précédentes
+                          <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
+                            {order.history.count}
+                          </span>
+                        </h4>
+                        {order.history.items.length === 0 ? (
+                          <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
+                            <ShoppingBag className="size-5 text-neutral-300 dark:text-neutral-500" />
+                            <p className={cn('text-[13px] font-medium', dt.primary)}>Aucune commande précédente</p>
+                            <p className={cn('text-[12px]', dt.secondary)}>
+                              C’est la première commande de ce client.
+                            </p>
+                          </div>
+                        ) : (
+                          <ul className="max-h-44 space-y-1 overflow-auto pe-1">
+                            {order.history.items.map((h) => {
+                              const bad = h.status === 'RETURNED' || h.status === 'CANCELLED'
+                              return (
+                                <li
+                                  key={h.id}
+                                  className={cn(
+                                    'rounded-md px-2 py-1.5',
+                                    bad && 'bg-red-50/60 dark:bg-red-950/20',
+                                  )}
+                                >
+                                  <span className="flex items-center gap-2">
+                                    <span className={cn('shrink-0 font-mono text-[12px] font-semibold', dt.nums, dt.primary)}>
+                                      {formatOrderRef(h.externalNumber, h.id)}
+                                    </span>
+                                    <span
+                                      className={cn(
+                                        'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
+                                        orderStatusTone(h.status),
+                                      )}
+                                    >
+                                      {orderStatusLabelFr(h.status)}
+                                    </span>
+                                    <span className={cn('ms-auto shrink-0 text-[12px] font-semibold tabular-nums', dt.primary, dt.nums)}>
+                                      {money(h.total, h.currency)}
+                                    </span>
                                   </span>
-                                </span>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      )}
+                                  <span className={cn('mt-0.5 block text-[12px] tabular-nums', dt.secondary)}>
+                                    {formatHistoryWhen(h.createdAt)}
+                                    {h.actorName ? ` · ${h.actorName}` : ''}
+                                  </span>
+                                </li>
+                              )
+                            })}
+                          </ul>
+                        )}
+                      </div>
                     </div>
-                    <div>
-                      <h4 className={cn('mb-2 flex items-center gap-1.5 text-[12px] font-semibold', dt.primary)}>
-                        <ShoppingBag className="size-3.5 text-neutral-400" />
-                        Commandes précédentes
-                        <span className={cn('rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums', dt.count)}>
-                          {order.history.count}
-                        </span>
-                      </h4>
-                      {order.history.items.length === 0 ? (
-                        <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
-                          <ShoppingBag className="size-5 text-neutral-300 dark:text-neutral-500" />
-                          <p className={cn('text-[13px] font-medium', dt.primary)}>Aucune commande précédente</p>
-                          <p className={cn('text-[12px]', dt.secondary)}>
-                            C’est la première commande de ce client.
-                          </p>
-                        </div>
-                      ) : (
-                        <ul className="max-h-44 space-y-1 overflow-auto pe-1">
-                          {order.history.items.map((h) => {
-                            const bad = h.status === 'RETURNED' || h.status === 'CANCELLED'
-                            return (
-                              <li
-                                key={h.id}
-                                className={cn(
-                                  'rounded-md px-2 py-1.5',
-                                  bad && 'bg-red-50/60 dark:bg-red-950/20',
-                                )}
-                              >
-                                <span className="flex items-center gap-2">
-                                  <span className={cn('shrink-0 font-mono text-[12px] font-semibold', dt.nums, dt.primary)}>
-                                    {formatOrderRef(h.externalNumber, h.id)}
-                                  </span>
-                                  <span
-                                    className={cn(
-                                      'inline-flex shrink-0 items-center rounded px-1.5 py-0.5 text-[11px] font-semibold',
-                                      orderStatusTone(h.status),
-                                    )}
-                                  >
-                                    {orderStatusLabelFr(h.status)}
-                                  </span>
-                                  <span className={cn('ms-auto shrink-0 text-[12px] font-semibold tabular-nums', dt.primary, dt.nums)}>
-                                    {money(h.total, h.currency)}
-                                  </span>
-                                </span>
-                                <span className={cn('mt-0.5 block text-[12px] tabular-nums', dt.secondary)}>
-                                  {formatHistoryWhen(h.createdAt)}
-                                  {h.actorName ? ` · ${h.actorName}` : ''}
-                                </span>
-                              </li>
-                            )
-                          })}
-                        </ul>
-                      )}
-                    </div>
-                  </div>
-                ) : null}
+                  </CollapsibleContent>
+                </Collapsible>
               </div>
             </div>
             </motion.section>
