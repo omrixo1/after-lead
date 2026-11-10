@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
+import { useRetainedValue } from '@afterlead/ui'
 import { formatPosMoney } from '@/lib/pos-money'
 import {
   cancelPosSale,
@@ -29,6 +31,7 @@ export function PosSalesPage() {
   const [closeOpen, setCloseOpen] = useState(false)
   const [cashCounted, setCashCounted] = useState('')
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof getPosClose>> | null>(null)
+  const summaryShown = useRetainedValue(closeOpen ? summary : null)
 
   async function refresh() {
     if (!token) return
@@ -108,23 +111,24 @@ export function PosSalesPage() {
         ) : null}
       </div>
 
-      {closeOpen && summary ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 dark:bg-neutral-900">
-            <h2 className="text-[16px] font-semibold">{t('pos.sales.close')}</h2>
-            <p className="mt-1 text-[13px] text-neutral-500">{summary.sessionDate}</p>
+      <Dialog open={closeOpen && summary != null} onOpenChange={setCloseOpen}>
+        <DialogContent aria-describedby={undefined} className="max-w-md bg-white p-5 dark:bg-neutral-900">
+          {summaryShown ? (
+            <>
+            <DialogTitle className="text-[16px] font-semibold tracking-normal">{t('pos.sales.close')}</DialogTitle>
+            <p className="mt-1 text-[13px] text-neutral-500">{summaryShown.sessionDate}</p>
             <dl className="mt-4 space-y-2 text-[13px]">
               <div className="flex justify-between">
                 <dt>{t('pos.close.salesCount')}</dt>
-                <dd className="tabular-nums font-medium">{summary.salesCount}</dd>
+                <dd className="tabular-nums font-medium">{summaryShown.salesCount}</dd>
               </div>
               <div className="flex justify-between">
                 <dt>{t('pos.close.cashExpected')}</dt>
-                <dd className="tabular-nums font-medium">{formatPosMoney(summary.cashExpected)}</dd>
+                <dd className="tabular-nums font-medium">{formatPosMoney(summaryShown.cashExpected)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt>{t('pos.close.otherExpected')}</dt>
-                <dd className="tabular-nums">{formatPosMoney(summary.otherExpected)}</dd>
+                <dd className="tabular-nums">{formatPosMoney(summaryShown.otherExpected)}</dd>
               </div>
             </dl>
             <label className="mt-4 block">
@@ -140,7 +144,7 @@ export function PosSalesPage() {
             <p className="mt-2 text-[13px]">
               {t('pos.close.difference')}:{' '}
               <strong className="tabular-nums">
-                {formatPosMoney(Number(cashCounted || 0) - summary.cashExpected)}
+                {formatPosMoney(Number(cashCounted || 0) - summaryShown.cashExpected)}
               </strong>
             </p>
             <div className="mt-4 flex gap-2">
@@ -165,9 +169,10 @@ export function PosSalesPage() {
                 {t('common.save')}
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
       {/* keep can referenced for cancel on detail */}
       <span className="sr-only">{can('pos.cancel') ? '1' : '0'}</span>

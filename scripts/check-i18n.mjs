@@ -159,7 +159,7 @@ function looksLikeUiCopy(s) {
 
 /** Lines whose literals are not user copy (code, keys, classes, logs, imports, test ids). */
 const SKIP_LINE =
-  /\bt\s*\(|\btranslate\s*\(|className\s*=|^\s*import\b|from ['"]|console\.(log|warn|error|info)|data-testid|queryKey|localStorage|sessionStorage|new Error\(|throw new|import\.meta|addEventListener|removeEventListener|dispatchEvent|\bcase ['"]/
+  /\bt\s*\(|\btranslate\s*\(|[cC]lassName\s*=|^\s*import\b|from ['"]|console\.(log|warn|error|info)|data-testid|queryKey|localStorage|sessionStorage|new Error\(|throw new|import\.meta|addEventListener|removeEventListener|dispatchEvent|\bcase ['"]/
 
 const NOT_COPY_START =
   /^(type|interface|export|const|let|return|import|from|async|await|case|default|else|Promise|Record|Array|Partial|Omit|Pick|Awaited|ReturnType|Set|Map|React|Readonly|Required|Exclude|Extract|NonNullable|Parameters)\b/

@@ -14,6 +14,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
 import { formatPosAmount, formatPosMoney } from '@/lib/pos-money'
@@ -860,168 +861,162 @@ export function PosSellPage() {
         </div>
       </aside>
 
-      {customerOpen ? (
-        <Modal title={t('pos.customer.choose')} onClose={() => setCustomerOpen(false)}>
-          <input
-            className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
-            placeholder={t('pos.customer.search')}
-            value={customerPhone}
-            onChange={(e) => setCustomerPhone(e.target.value)}
-            inputMode="tel"
-            autoFocus
-          />
-          <input
-            className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
-            placeholder={t('pos.cart.customName')}
-            value={customerName === walkIn ? '' : customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-          />
-          {customerHits.length > 0 ? (
-            <ul className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
-              {customerHits.map((c) => (
-                <li key={c.phone}>
-                  <button
-                    type="button"
-                    className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
-                    onClick={() => {
-                      setCustomerName(c.name)
-                      setCustomerPhone(c.phone)
-                      setCustomerHits([])
-                      setCustomerOpen(false)
-                    }}
-                  >
-                    <span className="font-medium">{c.name}</span>
-                    <span className="text-neutral-500">{c.phone}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="min-h-11 flex-1"
-              onClick={() => {
-                setCustomerName(walkIn)
-                setCustomerPhone('')
-                setCustomerHits([])
-                setCustomerOpen(false)
-              }}
-            >
-              {t('pos.customer.clear')}
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              className="min-h-11 flex-1"
-              onClick={() => setCustomerOpen(false)}
-            >
-              {t('common.save')}
-            </Button>
-          </div>
-        </Modal>
-      ) : null}
-
-      {customOpen ? (
-        <Modal title={t('pos.cart.customItem')} onClose={() => setCustomOpen(false)}>
-          <input
-            className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
-            placeholder={t('pos.cart.customName')}
-            value={customName}
-            onChange={(e) => setCustomName(e.target.value)}
-          />
-          <input
-            className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
-            placeholder={t('pos.cart.customPrice')}
-            type="number"
-            step="0.001"
-            value={customPrice}
-            onChange={(e) => setCustomPrice(e.target.value)}
-          />
+      <Modal open={customerOpen} title={t('pos.customer.choose')} onClose={() => setCustomerOpen(false)}>
+        <input
+          className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          placeholder={t('pos.customer.search')}
+          value={customerPhone}
+          onChange={(e) => setCustomerPhone(e.target.value)}
+          inputMode="tel"
+          autoFocus
+        />
+        <input
+          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          placeholder={t('pos.cart.customName')}
+          value={customerName === walkIn ? '' : customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+        />
+        {customerHits.length > 0 ? (
+          <ul className="mb-3 max-h-40 overflow-y-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
+            {customerHits.map((c) => (
+              <li key={c.phone}>
+                <button
+                  type="button"
+                  className="flex min-h-11 w-full items-center justify-between px-3 py-2 text-start text-[13px] hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                  onClick={() => {
+                    setCustomerName(c.name)
+                    setCustomerPhone(c.phone)
+                    setCustomerHits([])
+                    setCustomerOpen(false)
+                  }}
+                >
+                  <span className="font-medium">{c.name}</span>
+                  <span className="text-neutral-500">{c.phone}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            className="min-h-11 flex-1"
+            onClick={() => {
+              setCustomerName(walkIn)
+              setCustomerPhone('')
+              setCustomerHits([])
+              setCustomerOpen(false)
+            }}
+          >
+            {t('pos.customer.clear')}
+          </Button>
           <Button
             type="button"
             variant="primary"
-            className="min-h-11 w-full"
+            className="min-h-11 flex-1"
+            onClick={() => setCustomerOpen(false)}
+          >
+            {t('common.save')}
+          </Button>
+        </div>
+      </Modal>
+
+      <Modal open={customOpen} title={t('pos.cart.customItem')} onClose={() => setCustomOpen(false)}>
+        <input
+          className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          placeholder={t('pos.cart.customName')}
+          value={customName}
+          onChange={(e) => setCustomName(e.target.value)}
+        />
+        <input
+          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          placeholder={t('pos.cart.customPrice')}
+          type="number"
+          step="0.001"
+          value={customPrice}
+          onChange={(e) => setCustomPrice(e.target.value)}
+        />
+        <Button
+          type="button"
+          variant="primary"
+          className="min-h-11 w-full"
+          onClick={() => {
+            const price = Number(customPrice)
+            const title = customName.trim()
+            if (!title || !Number.isFinite(price) || price < 0) return
+            const key = lineKey({ custom: true, title })
+            setLines((prev) => [
+              ...prev,
+              {
+                key,
+                title,
+                quantity: 1,
+                unitPrice: price,
+                custom: true,
+                requiresShipping: false,
+              },
+            ])
+            setCustomName('')
+            setCustomPrice('')
+            setCustomOpen(false)
+          }}
+        >
+          {t('pos.cart.add')}
+        </Button>
+      </Modal>
+
+      <Modal open={discountOpen} title={t('pos.cart.discount')} onClose={() => setDiscountOpen(false)}>
+        <div className="mb-2 flex gap-2">
+          <Button
+            type="button"
+            variant={discountKind === 'amount' ? 'primary' : 'secondary'}
+            size="sm"
+            className="min-h-11 flex-1"
+            onClick={() => setDiscountKind('amount')}
+          >
+            {t('pos.discount.amount')}
+          </Button>
+          <Button
+            type="button"
+            variant={discountKind === 'percent' ? 'primary' : 'secondary'}
+            size="sm"
+            className="min-h-11 flex-1"
+            onClick={() => setDiscountKind('percent')}
+          >
+            {t('pos.discount.percent')}
+          </Button>
+        </div>
+        <input
+          className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
+          type="number"
+          step="0.001"
+          value={discountValue ?? ''}
+          onChange={(e) => setDiscountValue(e.target.value === '' ? null : Number(e.target.value))}
+        />
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            className="min-h-11 flex-1"
             onClick={() => {
-              const price = Number(customPrice)
-              const title = customName.trim()
-              if (!title || !Number.isFinite(price) || price < 0) return
-              const key = lineKey({ custom: true, title })
-              setLines((prev) => [
-                ...prev,
-                {
-                  key,
-                  title,
-                  quantity: 1,
-                  unitPrice: price,
-                  custom: true,
-                  requiresShipping: false,
-                },
-              ])
-              setCustomName('')
-              setCustomPrice('')
-              setCustomOpen(false)
+              setDiscountKind(null)
+              setDiscountValue(null)
+              setDiscountOpen(false)
             }}
           >
-            {t('pos.cart.add')}
+            {t('pos.discount.clear')}
           </Button>
-        </Modal>
-      ) : null}
-
-      {discountOpen ? (
-        <Modal title={t('pos.cart.discount')} onClose={() => setDiscountOpen(false)}>
-          <div className="mb-2 flex gap-2">
-            <Button
-              type="button"
-              variant={discountKind === 'amount' ? 'primary' : 'secondary'}
-              size="sm"
-              className="min-h-11 flex-1"
-              onClick={() => setDiscountKind('amount')}
-            >
-              {t('pos.discount.amount')}
-            </Button>
-            <Button
-              type="button"
-              variant={discountKind === 'percent' ? 'primary' : 'secondary'}
-              size="sm"
-              className="min-h-11 flex-1"
-              onClick={() => setDiscountKind('percent')}
-            >
-              {t('pos.discount.percent')}
-            </Button>
-          </div>
-          <input
-            className="mb-3 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
-            type="number"
-            step="0.001"
-            value={discountValue ?? ''}
-            onChange={(e) => setDiscountValue(e.target.value === '' ? null : Number(e.target.value))}
-          />
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              className="min-h-11 flex-1"
-              onClick={() => {
-                setDiscountKind(null)
-                setDiscountValue(null)
-                setDiscountOpen(false)
-              }}
-            >
-              {t('pos.discount.clear')}
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              className="min-h-11 flex-1"
-              onClick={() => setDiscountOpen(false)}
-            >
-              {t('common.save')}
-            </Button>
-          </div>
-        </Modal>
-      ) : null}
+          <Button
+            type="button"
+            variant="primary"
+            className="min-h-11 flex-1"
+            onClick={() => setDiscountOpen(false)}
+          >
+            {t('common.save')}
+          </Button>
+        </div>
+      </Modal>
 
       <style>{`
         @keyframes posPulse {
@@ -1064,25 +1059,27 @@ function Chip({
 }
 
 function Modal({
+  open,
   title,
   children,
   onClose,
 }: {
+  open: boolean
   title: string
   children: React.ReactNode
   onClose: () => void
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl dark:bg-neutral-900">
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent aria-describedby={undefined} className="max-w-sm bg-white p-4 dark:bg-neutral-900">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-[15px] font-semibold">{title}</h3>
+          <DialogTitle className="text-[15px] font-semibold tracking-normal">{title}</DialogTitle>
           <button type="button" className="flex size-11 items-center justify-center" onClick={onClose}>
             <X className="size-4" />
           </button>
         </div>
         {children}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }

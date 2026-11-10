@@ -181,6 +181,8 @@ const messages = {
     'nav.shipping.toggle': 'Pages Expédition',
     'orders.scanPickup': 'Scanner',
     'orders.scanPickupTitle': 'Scanner — Enlèvement',
+    'orders.lookupTitle': 'Identifier un colis',
+    'orders.lookupHint': 'Lecture seule · QR · Code128 · tracking · réf · tél',
     'orders.scanPickupHelp':
       'Scannez les lots ou les colis remis au livreur pour les passer en Expédiée.',
     'orders.validatePickup': 'Valider l’enlèvement',
@@ -3279,6 +3281,8 @@ const messages = {
     'nav.shipping.toggle': 'Shipping pages',
     'orders.scanPickup': 'Scan',
     'orders.scanPickupTitle': 'Scan — Pickup',
+    'orders.lookupTitle': 'Identify a parcel',
+    'orders.lookupHint': 'Read-only · QR · Code128 · tracking · ref · phone',
     'orders.scanPickupHelp':
       'Scan lots or parcels handed to the courier to mark them as Shipped.',
     'orders.validatePickup': 'Validate pickup',
@@ -6374,6 +6378,8 @@ const messages = {
     'nav.shipping.toggle': 'صفحات الشحن',
     'orders.scanPickup': 'مسح',
     'orders.scanPickupTitle': 'مسح — الاستلام',
+    'orders.lookupTitle': 'تحديد طرد',
+    'orders.lookupHint': 'قراءة فقط · QR · Code128 · رقم التتبع · المرجع · الهاتف',
     'orders.scanPickupHelp':
       'امسح الدفعات أو الطرود المسلّمة للمندوب لنقلها إلى مشحونة.',
     'orders.validatePickup': 'تأكيد الاستلام',

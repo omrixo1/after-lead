@@ -7,6 +7,7 @@ import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary
 import { useScanWedge } from '@/components/scan/useScanWedge'
 import { useAuth } from '@/auth/auth-context'
 import { Button, ButtonKbd } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import {
   lookupOrder,
   type OrderLookupGuidance,
@@ -18,6 +19,7 @@ import { getShipmentLot, type ShipmentLotRow } from '@/lib/shipping-lots-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
 import { appDateLocale } from '@/lib/date-format'
+import { useI18n } from '@/lib/i18n'
 
 type SessionEntry = {
   id: string
@@ -375,6 +377,7 @@ function OrderSheet({
 
 export function GlobalScanner() {
   const { token } = useAuth()
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const [camera, setCamera] = useState(false)
@@ -566,11 +569,16 @@ export function GlobalScanner() {
         <ButtonKbd>⌘B</ButtonKbd>
       </Button>
 
-      {open ? (
-        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 p-3 sm:items-center">
-          <div
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+          <DialogContent
+            aria-describedby={undefined}
+            overlayClassName="z-[80] bg-black/40"
+            onOpenAutoFocus={(e) => {
+              e.preventDefault()
+              inputRef.current?.focus()
+            }}
             className={cn(
-              'flex max-h-[92vh] w-full max-w-xl animate-in flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-2xl fade-in-0 zoom-in-[0.98] duration-[180ms] ease-[cubic-bezier(0.2,0,0,1)] dark:border-white/10 dark:bg-neutral-950',
+              'z-[80] max-h-[92vh] max-w-xl border-neutral-200 bg-white shadow-2xl dark:border-white/10 dark:bg-neutral-950',
               flash === 'ok' && 'ring-4 ring-emerald-400',
               flash === 'err' && 'ring-4 ring-red-500',
             )}
@@ -581,10 +589,8 @@ export function GlobalScanner() {
             >
               <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-white/10">
                 <div>
-                  <p className="text-[14px] font-semibold">Identifier un colis</p>
-                  <p className="text-[11px] text-neutral-500">
-                    Lecture seule · QR · Code128 · tracking · réf · tél
-                  </p>
+                  <DialogTitle className="text-[14px] font-semibold tracking-normal">{t('orders.lookupTitle')}</DialogTitle>
+                  <p className="text-[11px] text-neutral-500">{t('orders.lookupHint')}</p>
                 </div>
                 <button
                   type="button"
@@ -726,9 +732,8 @@ export function GlobalScanner() {
                 ) : null}
               </div>
             </ScanModalErrorBoundary>
-          </div>
-        </div>
-      ) : null}
+          </DialogContent>
+      </Dialog>
     </>
   )
 }

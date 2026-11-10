@@ -58,8 +58,9 @@ import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-ht
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { useFreshIds } from '@afterlead/ui'
+import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 
 export type ScanBatchRow = ScanVerifyResult & {
@@ -155,12 +156,30 @@ export function ScanBatchModal({
   } | null>(null)
   const [closeLotPrompt, setCloseLotPrompt] = useState(false)
   const [closeLotBoxCount, setCloseLotBoxCount] = useState(1)
-  const [printBordereauxToast, setPrintBordereauxToast] = useState<{
-    lotId: string
-    ref: string
-    orderIds: string[]
-  } | null>(null)
   const seededLotRef = useRef<string | null>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const cancelBlockShown = useRetainedValue(cancelBlock)
+  const capacityFullShown = useRetainedValue(capacityFull)
+  const closeLotShown = useRetainedValue(closeLotPrompt ? currentLot : null)
+
+  function offerBordereaux(ref: string, orderIds: string[]) {
+    toast.info(t('lots.printBordereauxToast', { ref }), {
+      durationMs: 12000,
+      action: {
+        label: t('lots.reprintAllLabels'),
+        onClick: () => {
+          if (!token) return
+          setBusy(true)
+          void printLabelsFromClick(token, orderIds)
+            .then(() => setLotNotice(t('lots.bordereauxPrinted')))
+            .catch((e) =>
+              setLotNotice(e instanceof Error ? e.message : 'Impression impossible'),
+            )
+            .finally(() => setBusy(false))
+        },
+      },
+    })
+  }
   const [packVerifyEnabled, setPackVerifyEnabled] = useState(false)
   const [activePack, setActivePack] = useState<WmsPackVerification | null>(null)
   const [activePackOrder, setActivePackOrder] = useState<ScanVerifyResult | null>(null)
@@ -892,23 +911,31 @@ export function ScanBatchModal({
     onRowsChange,
   ])
 
-  if (!open) return null
-
   return (
-    <div className="fixed inset-0 z-[90] flex flex-col bg-black/50 p-0 sm:p-3 sm:items-center sm:justify-center">
-      <div className="flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl dark:bg-neutral-950 sm:h-[90vh] sm:max-w-[90vw] sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10">
+    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
+      <DialogContent
+        ref={contentRef}
+        aria-describedby={undefined}
+        overlayClassName="z-[90] bg-black/50"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          contentRef.current?.focus()
+        }}
+        onInteractOutside={(e) => e.preventDefault()}
+        className="z-[90] h-dvh max-h-dvh w-screen max-w-none rounded-none border-0 bg-white shadow-2xl dark:bg-neutral-950 sm:h-[90vh] sm:max-h-[90vh] sm:w-[90vw] sm:max-w-[90vw] sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10"
+      >
         <ScanModalErrorBoundary rows={rows} onRetry={() => setCamera(false)}>
         {/* Header */}
         <div className="flex shrink-0 items-center gap-2 border-b border-neutral-200 px-4 py-3 dark:border-white/10">
           <ScanLine className="size-5" />
           <div className="min-w-0 flex-1">
-            <p className="text-[15px] font-semibold">
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">
               {mode === 'pack'
                 ? 'Scanner — En préparation'
                 : mode === 'manifest'
                   ? t('orders.scanPickupTitle')
                   : 'Scanner — Retours'}
-            </p>
+            </DialogTitle>
             <p className="text-[12px] tabular-nums text-neutral-500">
               {counts.scanned} scannée{counts.scanned > 1 ? 's' : ''}
               {counts.other ? ` · ${counts.other} déjà prête(s)` : ''}
@@ -1262,31 +1289,39 @@ export function ScanBatchModal({
           more={batchFooter.more}
         />
         </ScanModalErrorBoundary>
-      </div>
 
-      {cancelBlock ? (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-red-950/90 p-6">
-          <div className="max-w-lg text-center text-white">
-            <p className="text-[42px] font-black tracking-tight">ANNULÉE</p>
-            <p className="mt-2 text-[20px] font-semibold">Ne pas expédier</p>
-            <p className="mt-3 text-[14px] text-red-100">
-              {cancelBlock.externalNumber || cancelBlock.customerName || cancelBlock.raw}
-            </p>
-            <button
-              type="button"
-              onClick={() => setCancelBlock(null)}
-              className="mt-8 inline-flex h-11 items-center rounded-xl bg-white px-6 text-[14px] font-semibold text-red-900"
-            >
-              Compris
-            </button>
-          </div>
-        </div>
-      ) : null}
+      <Dialog open={cancelBlock != null} onOpenChange={(next) => !next && setCancelBlock(null)}>
+        <DialogContent
+          aria-describedby={undefined}
+          overlayClassName="z-[95] bg-red-950/90"
+          className="z-[95] max-w-lg items-center border-0 bg-transparent p-6 text-center text-white shadow-none"
+        >
+          {cancelBlockShown ? (
+            <>
+              <DialogTitle className="text-[42px] font-black tracking-tight text-white">ANNULÉE</DialogTitle>
+              <p className="mt-2 text-[20px] font-semibold">Ne pas expédier</p>
+              <p className="mt-3 text-[14px] text-red-100">
+                {cancelBlockShown.externalNumber || cancelBlockShown.customerName || cancelBlockShown.raw}
+              </p>
+              <button
+                type="button"
+                onClick={() => setCancelBlock(null)}
+                className="mt-8 inline-flex h-11 items-center rounded-xl bg-white px-6 text-[14px] font-semibold text-red-900"
+              >
+                Compris
+              </button>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {confirmClose ? (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">Quitter le scan ?</p>
+      <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <DialogContent
+          aria-describedby={undefined}
+          overlayClassName="z-[95]"
+          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+        >
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">Quitter le scan ?</DialogTitle>
             <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
               Vous avez {counts.ok} colis scanné{counts.ok > 1 ? 's' : ''} non traité
               {counts.ok > 1 ? 's' : ''}. La liste sera conservée si vous rouvrez le scan.
@@ -1305,21 +1340,28 @@ export function ScanBatchModal({
                 Quitter
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {capacityFull && currentLot && capacityFull.lot.capacity != null ? (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">
+      <Dialog
+        open={Boolean(capacityFull && currentLot && capacityFull.lot.capacity != null)}
+        onOpenChange={(next) => !next && setCapacityFull(null)}
+      >
+        <DialogContent
+          aria-describedby={undefined}
+          overlayClassName="z-[95]"
+          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+        >
+          {capacityFullShown ? (
+            <>
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">
               {t('lots.capacityFullTitle', {
-                count: capacityFull.lot.orderCount,
-                capacity: capacityFull.lot.capacity,
+                count: capacityFullShown.lot.orderCount,
+                capacity: capacityFullShown.lot.capacity ?? 0,
               })}
-            </p>
+            </DialogTitle>
             <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
-              {capacityFull.lot.ref} · {t('lots.capacityFullAction')}
+              {capacityFullShown.lot.ref} · {t('lots.capacityFullAction')}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setCapacityFull(null)}>
@@ -1354,13 +1396,7 @@ export function ScanBatchModal({
                       try {
                         const closedFull = await getShipmentLot(token, lot.id)
                         const orderIds = (closedFull.orders ?? []).map((o) => o.id)
-                        if (orderIds.length) {
-                          setPrintBordereauxToast({
-                            lotId: lot.id,
-                            ref: lot.ref,
-                            orderIds,
-                          })
-                        }
+                        if (orderIds.length) offerBordereaux(lot.ref, orderIds)
                       } catch {
                         /* ignore */
                       }
@@ -1384,14 +1420,18 @@ export function ScanBatchModal({
                 {t('lots.capacityFullAction')}
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {newLotPrompt ? (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">{t('lots.newLotTitle')}</p>
+      <Dialog open={newLotPrompt} onOpenChange={setNewLotPrompt}>
+        <DialogContent
+          aria-describedby={undefined}
+          overlayClassName="z-[95]"
+          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+        >
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.newLotTitle')}</DialogTitle>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
               {t('lots.lotCapacityOverride')}
               <input
@@ -1445,55 +1485,23 @@ export function ScanBatchModal({
                 {t('lots.newLotTitle')}
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
 
-      {printBordereauxToast ? (
-        <div className="fixed inset-x-0 bottom-6 z-[96] flex justify-center px-4">
-          <div className="flex max-w-lg flex-wrap items-center gap-2 rounded-xl border border-neutral-200 bg-white px-4 py-3 shadow-xl dark:border-white/10 dark:bg-neutral-900">
-            <p className="text-[13px] font-medium">
-              {t('lots.printBordereauxToast', { ref: printBordereauxToast.ref })}
-            </p>
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy || !token}
-              onClick={() => {
-                if (!token || !printBordereauxToast) return
-                const ids = printBordereauxToast.orderIds
-                setPrintBordereauxToast(null)
-                setBusy(true)
-                void printLabelsFromClick(token, ids)
-                  .then(() => setLotNotice(t('lots.bordereauxPrinted')))
-                  .catch((e) =>
-                    setLotNotice(e instanceof Error ? e.message : 'Impression impossible'),
-                  )
-                  .finally(() => setBusy(false))
-              }}
-            >
-              {t('lots.reprintAllLabels')}
-            </Button>
-            <button
-              type="button"
-              className="h-8 rounded-lg px-2 text-[12px] text-neutral-500 hover:underline"
-              onClick={() => setPrintBordereauxToast(null)}
-            >
-              {t('lots.later')}
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {closeLotPrompt && currentLot ? (
-        <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl dark:bg-neutral-900">
-            <p className="text-[15px] font-semibold">{t('lots.closeDialogTitle')}</p>
+      <Dialog open={closeLotPrompt && currentLot != null} onOpenChange={setCloseLotPrompt}>
+        <DialogContent
+          aria-describedby={undefined}
+          overlayClassName="z-[95]"
+          className="z-[95] max-w-sm bg-white p-5 dark:bg-neutral-900"
+        >
+          {closeLotShown ? (
+            <>
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.closeDialogTitle')}</DialogTitle>
             <p className="mt-1 text-[13px] text-neutral-500">
-              {currentLot.ref} ·{' '}
-              {currentLot.capacity == null || currentLot.capacity <= 0
-                ? t('lots.parcelsCount', { count: currentLot.orderCount })
-                : `${currentLot.orderCount}/${currentLot.capacity}`}
+              {closeLotShown.ref} ·{' '}
+              {closeLotShown.capacity == null || closeLotShown.capacity <= 0
+                ? t('lots.parcelsCount', { count: closeLotShown.orderCount })
+                : `${closeLotShown.orderCount}/${closeLotShown.capacity}`}
             </p>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
               {t('lots.boxCountLabel')}
@@ -1533,13 +1541,7 @@ export function ScanBatchModal({
                       try {
                         const full = await getShipmentLot(token, lot.id)
                         const orderIds = (full.orders ?? []).map((o) => o.id)
-                        if (orderIds.length) {
-                          setPrintBordereauxToast({
-                            lotId: lot.id,
-                            ref: lot.ref,
-                            orderIds,
-                          })
-                        }
+                        if (orderIds.length) offerBordereaux(lot.ref, orderIds)
                       } catch {
                         /* ignore */
                       }
@@ -1553,9 +1555,11 @@ export function ScanBatchModal({
                 {t('lots.closeAndPrint')}
               </Button>
             </div>
-          </div>
-        </div>
-      ) : null}
-    </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
+      </DialogContent>
+    </Dialog>
   )
 }

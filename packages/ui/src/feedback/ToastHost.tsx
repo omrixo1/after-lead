@@ -167,7 +167,7 @@ export function ToastHost({
   return (
     <div
       className={cn(
-        'pointer-events-none fixed z-[80] flex flex-col gap-2 p-3',
+        'pointer-events-none fixed z-[200] flex flex-col gap-2 p-3',
         'top-3 end-3 max-sm:top-auto max-sm:bottom-3 max-sm:end-3 max-sm:start-3',
       )}
       aria-label="Notifications"

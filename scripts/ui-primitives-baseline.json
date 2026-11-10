@@ -51,18 +51,8 @@
   "merchant-app/src/components/layout/shell-frame.tsx": {
     "layoutAnimation": 1
   },
-  "merchant-app/src/components/scan/GlobalScanner.tsx": {
-    "overlay": 1
-  },
-  "merchant-app/src/components/scan/ScanBatchModal.tsx": {
-    "overlay": 6
-  },
   "merchant-app/src/pages/LoginPage.tsx": {
     "spinner": 2
-  },
-  "merchant-app/src/pages/ai/AiFullscreenPage.tsx": {
-    "overlay": 2,
-    "handDialog": 2
   },
   "merchant-app/src/pages/analytics/AnalyticsFilterBar.tsx": {
     "spinner": 1
@@ -96,12 +86,6 @@
   },
   "merchant-app/src/pages/orders/OrdersRichPage.tsx": {
     "spinner": 1
-  },
-  "merchant-app/src/pages/pos/PosSalesPage.tsx": {
-    "overlay": 1
-  },
-  "merchant-app/src/pages/pos/PosSellPage.tsx": {
-    "overlay": 1
   },
   "merchant-app/src/pages/products/ProductsPage.tsx": {
     "spinner": 1

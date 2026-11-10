@@ -9,7 +9,6 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 
@@ -31,13 +30,13 @@ import {
   type HistoryPeriod,
 } from '@/components/ask-ai/ask-ai-suggestions'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import '@/components/ask-ai/ask-ai.css'
 
-const FULL_SPRING = { type: 'spring' as const, stiffness: 320, damping: 34, mass: 0.9 }
 const PERIOD_KEYS: Record<HistoryPeriod, MessageKey> = {
   today: 'assistant.history.today',
   yesterday: 'assistant.history.yesterday',
@@ -58,7 +57,6 @@ export function AiFullscreenPage() {
     useAskAiHost()
   const session = useAskAiSession()
   const motionEnabled = useMotionEnabled()
-  const reduceMotion = useReducedMotion()
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -109,11 +107,6 @@ export function AiFullscreenPage() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        exitFullscreen()
-        return
-      }
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return
       e.preventDefault()
       setSidebarCollapsed(false)
@@ -122,7 +115,7 @@ export function AiFullscreenPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [exitFullscreen])
+  }, [])
 
   useEffect(() => {
     const el = scrollRef.current
@@ -171,43 +164,33 @@ export function AiFullscreenPage() {
 
   if (status && !assistantAvailable) {
     return (
-      <div className="ask-ai-fullscreen-stage fixed inset-0 z-50 flex items-center justify-center p-4">
-        <button
-          type="button"
-          className="ask-ai-fullscreen-backdrop absolute inset-0"
-          aria-label={t('assistant.collapse')}
-          onClick={exitFullscreen}
-        />
-        <div className="ask-ai-panel ask-ai-fullscreen relative z-10 flex max-h-[min(90dvh,calc(100dvh-2rem))] w-full max-w-lg items-center justify-center overflow-hidden rounded-2xl border border-[var(--ask-ai-border)] p-8 text-center shadow-2xl">
+      <Dialog open onOpenChange={(next) => !next && exitFullscreen()}>
+        <DialogContent
+          aria-describedby={undefined}
+          overlayClassName="ask-ai-fullscreen-backdrop"
+          className="ask-ai-panel ask-ai-fullscreen max-w-lg items-center justify-center border-[var(--ask-ai-border)] p-8 text-center shadow-2xl"
+        >
+          <DialogTitle className="sr-only">{t('assistant.fullscreen.brand')}</DialogTitle>
           <p className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
             {status.comingSoonMessage || t('assistant.comingSoonHint')}
           </p>
-        </div>
-      </div>
+        </DialogContent>
+      </Dialog>
     )
   }
 
   return (
-    <div className="ask-ai-fullscreen-stage fixed inset-0 z-50">
-      <button
-        type="button"
-        className="ask-ai-fullscreen-backdrop absolute inset-0"
-        aria-label={t('assistant.collapse')}
-        onClick={exitFullscreen}
-      />
-      <motion.div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('assistant.fullscreen.brand')}
-        className="ask-ai-panel ask-ai-fullscreen absolute inset-3 z-10 flex min-h-0 overflow-hidden rounded-3xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] text-[var(--ask-ai-fg)] shadow-2xl sm:inset-4 md:inset-6 lg:inset-8"
-        initial={
-          motionEnabled && !reduceMotion
-            ? { opacity: 0.92, scale: 0.985 }
-            : false
-        }
-        animate={{ opacity: 1, scale: 1 }}
-        transition={motionEnabled ? { ...FULL_SPRING, duration: 0.26 } : { duration: 0 }}
+    <Dialog open onOpenChange={(next) => !next && exitFullscreen()}>
+      <DialogContent
+        aria-describedby={undefined}
+        overlayClassName="ask-ai-fullscreen-backdrop"
+        onOpenAutoFocus={(e) => {
+          e.preventDefault()
+          ;(e.currentTarget as HTMLElement | null)?.focus()
+        }}
+        className="ask-ai-panel ask-ai-fullscreen inset-3 max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-row rounded-3xl border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] text-[var(--ask-ai-fg)] shadow-2xl sm:inset-4 md:inset-6 lg:inset-8"
       >
+      <DialogTitle className="sr-only">{t('assistant.fullscreen.brand')}</DialogTitle>
       {/* Fond points + glow pointeur — toute la boîte flottante */}
       <AskAiDotsCanvas
         active
@@ -473,8 +456,8 @@ export function AiFullscreenPage() {
           ) : null}
         </div>
       </div>
-      </motion.div>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
