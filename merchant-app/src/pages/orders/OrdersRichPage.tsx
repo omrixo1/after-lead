@@ -155,6 +155,7 @@ import {
 } from '@/pages/orders/prepare-dialog-logic'
 import { appDateLocale } from '@/lib/date-format'
 import { cn } from '@/lib/utils'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 type Status =
   | 'pending'
@@ -3011,21 +3012,22 @@ export function OrdersRichPage() {
               <div className="text-[12px] font-semibold uppercase tracking-wide text-neutral-500">
                 {t('orders.filters')}
               </div>
-              <FilterSelect ariaLabel={t('orders.searchScope')} value={scope} onChange={(v) => setScope(v as Scope)}>
-                <option value="all">{t('orders.searchScopeAll')}</option>
-                <option value="phone">{t('orders.searchPhone')}</option>
-                <option value="ref">{t('orders.searchRef')}</option>
+              <FilterSelect className="w-full text-[12px] font-medium" aria-label={t('orders.searchScope')} value={scope} onValueChange={(v) => setScope(v as Scope)}>
+                <FilterSelectItem value="all">{t('orders.searchScopeAll')}</FilterSelectItem>
+                <FilterSelectItem value="phone">{t('orders.searchPhone')}</FilterSelectItem>
+                <FilterSelectItem value="ref">{t('orders.searchRef')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
-                ariaLabel={t('orders.filterCity')}
+                className="w-full text-[12px] font-medium"
+                aria-label={t('orders.filterCity')}
                 value={city}
-                onChange={(v) => patchParams({ governorate: v === 'all' ? null : v }, true)}
+                onValueChange={(v) => patchParams({ governorate: v === 'all' ? null : v }, true)}
               >
-                <option value="all">{t('orders.allCities')}</option>
+                <FilterSelectItem value="all">{t('orders.allCities')}</FilterSelectItem>
                 {governorates.map((name) => (
-                  <option key={name} value={name}>
+                  <FilterSelectItem key={name} value={name}>
                     {name}
-                  </option>
+                  </FilterSelectItem>
                 ))}
               </FilterSelect>
               <input
@@ -3036,51 +3038,55 @@ export function OrdersRichPage() {
                 className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[12px] outline-none dark:border-white/10 dark:bg-transparent"
               />
               <FilterSelect
-                ariaLabel={t('orders.filterBoutique')}
+                className="w-full text-[12px] font-medium"
+                aria-label={t('orders.filterBoutique')}
                 value={boutiqueId}
-                onChange={(v) =>
+                onValueChange={(v) =>
                   patchParams({ boutiqueId: v === 'all' ? null : v, salesChannelId: null }, true)
                 }
               >
-                <option value="all">{t('orders.filterBoutique')}</option>
+                <FilterSelectItem value="all">{t('orders.filterBoutique')}</FilterSelectItem>
                 {channelOptions.boutiques.map((b) => (
-                  <option key={b.id} value={b.id}>
+                  <FilterSelectItem key={b.id} value={b.id}>
                     {b.name}
-                  </option>
+                  </FilterSelectItem>
                 ))}
               </FilterSelect>
               <FilterSelect
-                ariaLabel={t('orders.filterChannel')}
+                className="w-full text-[12px] font-medium"
+                aria-label={t('orders.filterChannel')}
                 value={salesChannelId}
-                onChange={(v) => patchParams({ salesChannelId: v === 'all' ? null : v }, true)}
+                onValueChange={(v) => patchParams({ salesChannelId: v === 'all' ? null : v }, true)}
               >
-                <option value="all">{t('orders.filterChannel')}</option>
+                <FilterSelectItem value="all">{t('orders.filterChannel')}</FilterSelectItem>
                 {channelOptions.channels
                   .filter((c) => !c.hiddenFromFilters)
                   .filter((c) => boutiqueId === 'all' || c.boutiqueId === boutiqueId)
                   .map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <FilterSelectItem key={c.id} value={c.id}>
                       {c.name}
-                    </option>
+                    </FilterSelectItem>
                   ))}
               </FilterSelect>
               <FilterSelect
-                ariaLabel={t('orders.filterDate')}
+                className="w-full text-[12px] font-medium"
+                aria-label={t('orders.filterDate')}
                 value={datePreset}
-                onChange={(v) => patchParams({ datePreset: v === 'all' ? null : v }, true)}
+                onValueChange={(v) => patchParams({ datePreset: v === 'all' ? null : v }, true)}
               >
-                <option value="all">{t('orders.filterDate')}</option>
-                <option value="today">{t('orders.dateToday')}</option>
-                <option value="7d">{t('orders.date7')}</option>
-                <option value="30d">{t('orders.date30')}</option>
+                <FilterSelectItem value="all">{t('orders.filterDate')}</FilterSelectItem>
+                <FilterSelectItem value="today">{t('orders.dateToday')}</FilterSelectItem>
+                <FilterSelectItem value="7d">{t('orders.date7')}</FilterSelectItem>
+                <FilterSelectItem value="30d">{t('orders.date30')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
-                ariaLabel={t('orders.sortUpdated')}
+                className="w-full text-[12px] font-medium"
+                aria-label={t('orders.sortUpdated')}
                 value={newestFirst ? 'new' : 'old'}
-                onChange={(v) => patchParams({ sortDir: v === 'new' ? 'desc' : 'asc' })}
+                onValueChange={(v) => patchParams({ sortDir: v === 'new' ? 'desc' : 'asc' })}
               >
-                <option value="new">{t('orders.sortUpdated')}</option>
-                <option value="old">{t('orders.oldest')}</option>
+                <FilterSelectItem value="new">{t('orders.sortUpdated')}</FilterSelectItem>
+                <FilterSelectItem value="old">{t('orders.oldest')}</FilterSelectItem>
               </FilterSelect>
             </PopoverContent>
           </Popover>
@@ -3899,14 +3905,14 @@ export function OrdersRichPage() {
         <div className={cn('flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-3 py-2 text-[13px] dark:border-white/[0.08]', dt.secondary)}>
           <label className="inline-flex items-center gap-2">
             <span className="text-[12px]">{t('orders.perPage')}</span>
-            <select
+            <FilterSelect
               aria-label={t('orders.perPage')}
               value={pageSize}
-              onChange={(e) => patchParams({ pageSize: e.target.value }, true)}
+              onValueChange={(next) => patchParams({ pageSize: next }, true)}
               className="h-8 rounded-md border border-neutral-200 bg-white px-2 text-[12px] font-medium dark:border-white/10 dark:bg-[#242424]"
             >
-              {PAGE_SIZES.map((size) => <option key={size} value={size}>{size}</option>)}
-            </select>
+              {PAGE_SIZES.map((size) => <FilterSelectItem key={size} value={size}>{size}</FilterSelectItem>)}
+            </FilterSelect>
           </label>
           <div className="flex items-center gap-1.5">
             <span className={cn('me-2 text-[12px]', dt.nums)}>
@@ -4865,33 +4871,6 @@ export function OrdersRichPage() {
   )
 }
 
-function FilterSelect({
-  ariaLabel,
-  value,
-  onChange,
-  children,
-  className,
-}: {
-  ariaLabel: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-  className?: string
-}) {
-  return (
-    <select
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={cn(
-        'h-9 w-full shrink-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium text-neutral-800 outline-none hover:bg-neutral-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:hover:bg-white/[0.08]',
-        className,
-      )}
-    >
-      {children}
-    </select>
-  )
-}
 
 function PagerBtn({ disabled, onClick, label, children }: { disabled: boolean; onClick: () => void; label: string; children: ReactNode }) {
   return (

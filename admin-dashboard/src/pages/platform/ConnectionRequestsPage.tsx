@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { SkeletonTable, SkeletonCard } from '@afterlead/ui'
+import { SkeletonTable, SkeletonCard, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { Check, ClipboardCopy } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -58,18 +58,18 @@ export function ConnectionRequestsPage() {
           <h1 className="text-lg font-semibold">Demandes de connexion</h1>
           <p className="text-[13px] text-neutral-500">Shopify custom apps à préparer pour les marchands</p>
         </div>
-        <select
+        <FilterSelect
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
+          onValueChange={(next) => setFilter(next)}
           className="h-9 rounded-md border px-2 text-[13px]"
         >
-          <option value="">Tous les statuts</option>
+          <FilterSelectItem value="">Tous les statuts</FilterSelectItem>
           {Object.entries(STATUS_LABEL).map(([k, v]) => (
-            <option key={k} value={k}>
+            <FilterSelectItem key={k} value={k}>
               {v}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
+        </FilterSelect>
       </div>
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
       {loading ? (

@@ -27,6 +27,7 @@ import {
   ProductsToast,
 } from '@/pages/products/products-new-ui'
 import { px, useProductsToast } from '@/pages/products/products-shared'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 const STATUS_KEY: Record<CatalogSyncRow['status'], MessageKey> = {
   linked: 'products.catalogSync.status.linked',
@@ -255,30 +256,30 @@ export function CatalogSyncPage() {
           className={cn(px.input, 'max-w-xs')}
           aria-label={t('products.catalogSync.search')}
         />
-        <select
+        <FilterSelect
           value={connectionId}
-          onChange={(e) => setConnectionId(e.target.value)}
+          onValueChange={(next) => setConnectionId(next)}
           className={px.select}
           aria-label={t('products.catalogSync.allChannels')}
         >
-          <option value="">{t('products.catalogSync.allChannels')}</option>
+          <FilterSelectItem value="">{t('products.catalogSync.allChannels')}</FilterSelectItem>
           {connections.map((c) => (
-            <option key={c.id} value={c.id}>
+            <FilterSelectItem key={c.id} value={c.id}>
               {c.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onValueChange={(next) => setStatus(next)}
           className={px.select}
           aria-label={t('products.catalogSync.allStatus')}
         >
-          <option value="">{t('products.catalogSync.allStatus')}</option>
-          <option value="linked">{t('products.catalogSync.status.linked')}</option>
-          <option value="unlinked">{t('products.catalogSync.status.unlinked')}</option>
-          <option value="failed">{t('products.catalogSync.status.failed')}</option>
-        </select>
+          <FilterSelectItem value="">{t('products.catalogSync.allStatus')}</FilterSelectItem>
+          <FilterSelectItem value="linked">{t('products.catalogSync.status.linked')}</FilterSelectItem>
+          <FilterSelectItem value="unlinked">{t('products.catalogSync.status.unlinked')}</FilterSelectItem>
+          <FilterSelectItem value="failed">{t('products.catalogSync.status.failed')}</FilterSelectItem>
+        </FilterSelect>
       </div>
 
       {loading && !data ? (

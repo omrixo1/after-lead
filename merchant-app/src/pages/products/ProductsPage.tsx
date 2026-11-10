@@ -18,7 +18,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable, RefreshIcon, toast } from '@afterlead/ui'
+import { SkeletonTable, RefreshIcon, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -603,22 +603,22 @@ export function ProductsPage() {
           {connections.length > 0 ? (
             <>
               <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>Canal</span>
-              <select
+              <FilterSelect
                 aria-label="Boutique"
                 className={cn(filterSelect, 'h-7 max-w-[160px] rounded-full py-0 text-[12px]')}
                 value={connectionId}
-                onChange={(e) => {
-                  setConnectionId(e.target.value)
+                onValueChange={(next) => {
+                  setConnectionId(next)
                   setPage(1)
                 }}
               >
-                <option value="">Toutes</option>
+                <FilterSelectItem value="">Toutes</FilterSelectItem>
                 {connections.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <FilterSelectItem key={c.id} value={c.id}>
                     {c.name}
-                  </option>
+                  </FilterSelectItem>
                 ))}
-              </select>
+              </FilterSelect>
             </>
           ) : null}
 
@@ -635,22 +635,22 @@ export function ProductsPage() {
               <span className={cn('ms-2 me-1 text-[11px] font-medium uppercase tracking-wide', dt.tertiary)}>
                 {t('products.catalog.filter.category')}
               </span>
-              <select
+              <FilterSelect
                 aria-label={t('products.catalog.filter.category')}
                 className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-[12px]')}
                 value={categoryFilter}
-                onChange={(e) => {
-                  setCategoryFilter(e.target.value)
+                onValueChange={(next) => {
+                  setCategoryFilter(next)
                   setPage(1)
                 }}
               >
-                <option value="">{t('products.catalog.filter.allCategories')}</option>
+                <FilterSelectItem value="">{t('products.catalog.filter.allCategories')}</FilterSelectItem>
                 {categories.map((c) => (
-                  <option key={c.id} value={c.id}>
+                  <FilterSelectItem key={c.id} value={c.id}>
                     {c.name}
-                  </option>
+                  </FilterSelectItem>
                 ))}
-              </select>
+              </FilterSelect>
             </>
           ) : null}
 
@@ -1006,19 +1006,19 @@ export function ProductsPage() {
                     <span className={cn('text-[12px] font-medium', dt.secondary)}>
                       {t('products.catalog.bulk.assignCategory')}
                     </span>
-                    <select
+                    <FilterSelect
                       aria-label={t('products.catalog.bulk.assignCategory')}
                       className={cn(filterSelect, 'h-7 max-w-[170px] rounded-full py-0 text-[12px]')}
                       value={assignCatId}
-                      onChange={(e) => setAssignCatId(e.target.value)}
+                      onValueChange={(next) => setAssignCatId(next)}
                     >
-                      <option value="">{t('products.create.noCategory')}</option>
+                      <FilterSelectItem value="">{t('products.create.noCategory')}</FilterSelectItem>
                       {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
+                        <FilterSelectItem key={c.id} value={c.id}>
                           {c.name}
-                        </option>
+                        </FilterSelectItem>
                       ))}
-                    </select>
+                    </FilterSelect>
                     <button
                       type="button"
                       disabled={bulkBusy}
@@ -1057,21 +1057,21 @@ export function ProductsPage() {
                 {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} sur {total}
               </span>
               <div className="flex items-center gap-2">
-                <select
+                <FilterSelect
                   aria-label="Par page"
                   className={filterSelect}
                   value={pageSize}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value))
+                  onValueChange={(next) => {
+                    setPageSize(Number(next))
                     setPage(1)
                   }}
                 >
                   {[25, 50, 100].map((n) => (
-                    <option key={n} value={n}>
+                    <FilterSelectItem key={n} value={n}>
                       {n} / page
-                    </option>
+                    </FilterSelectItem>
                   ))}
-                </select>
+                </FilterSelect>
                 <button type="button" className={btnSecondary} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
                   Préc.
                 </button>

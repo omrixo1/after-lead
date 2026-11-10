@@ -50,7 +50,7 @@ import { canManageTeam } from '@/auth/access'
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useRetainedValue } from '@afterlead/ui'
+import { useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 const PAGE_SIZE = 10
 
@@ -289,20 +289,20 @@ export function SettingsUsersPage() {
       ) : null}
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <select
+        <FilterSelect
           className={cn(sx.control, 'sm:w-44')}
           value={statusFilter}
-          onChange={(event) => {
-            setStatusFilter(event.target.value as StatusFilter)
+          onValueChange={(next) => {
+            setStatusFilter(next as StatusFilter)
             setPage(1)
           }}
           aria-label={t('settings.users.filterStatus')}
         >
-          <option value="all">{t('settings.users.status.all')}</option>
-          <option value="active">{t('settings.users.status.active')}</option>
-          <option value="invited">{t('settings.users.status.invited')}</option>
-          <option value="deleted">{t('settings.users.status.deleted')}</option>
-        </select>
+          <FilterSelectItem value="all">{t('settings.users.status.all')}</FilterSelectItem>
+          <FilterSelectItem value="active">{t('settings.users.status.active')}</FilterSelectItem>
+          <FilterSelectItem value="invited">{t('settings.users.status.invited')}</FilterSelectItem>
+          <FilterSelectItem value="deleted">{t('settings.users.status.deleted')}</FilterSelectItem>
+        </FilterSelect>
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
           <input

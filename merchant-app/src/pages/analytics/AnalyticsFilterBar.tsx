@@ -1,5 +1,5 @@
 import { ChevronDown, HelpCircle, Users } from 'lucide-react'
-import { RefreshIcon } from '@afterlead/ui'
+import { RefreshIcon, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { Button, IconButton } from '@/components/ui/button'
 import {
@@ -190,49 +190,49 @@ export function AnalyticsFilterBar({
           </DropdownMenu>
         ) : null}
 
-        <select
+        <FilterSelect
           className={SELECT_CLASS}
           value={filters.connectionId ?? ''}
-          onChange={(e) => onChange({ ...filters, connectionId: e.target.value || null })}
+          onValueChange={(next) => onChange({ ...filters, connectionId: next || null })}
           aria-label={t('home.shop')}
         >
-          <option value="">{t('home.shop.all')}</option>
+          <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
           {shops.map((s) => (
-            <option key={s.id} value={s.id}>
+            <FilterSelectItem key={s.id} value={s.id}>
               {s.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
+        </FilterSelect>
 
-        <select
+        <FilterSelect
           className={SELECT_CLASS}
           value={filters.provider ?? ''}
-          onChange={(e) => onChange({ ...filters, provider: e.target.value || null })}
+          onValueChange={(next) => onChange({ ...filters, provider: next || null })}
           aria-label={t('home.channel')}
         >
-          <option value="">{t('home.channel.all')}</option>
+          <FilterSelectItem value="">{t('home.channel.all')}</FilterSelectItem>
           {channels.map((c) => (
-            <option key={c} value={c}>
+            <FilterSelectItem key={c} value={c}>
               {c}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
+        </FilterSelect>
 
         {showConfirmationsExtras ? (
           <>
-            <select
+            <FilterSelect
               className={SELECT_CLASS}
               value={filters.productId ?? ''}
-              onChange={(e) => onChange({ ...filters, productId: e.target.value || null })}
+              onValueChange={(next) => onChange({ ...filters, productId: next || null })}
               aria-label={t('analytics.conf.filter.product')}
             >
-              <option value="">{t('analytics.conf.filter.productAll')}</option>
+              <FilterSelectItem value="">{t('analytics.conf.filter.productAll')}</FilterSelectItem>
               {products.map((p) => (
-                <option key={p.id} value={p.id}>
+                <FilterSelectItem key={p.id} value={p.id}>
                   {p.name}
-                </option>
+                </FilterSelectItem>
               ))}
-            </select>
+            </FilterSelect>
             <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-neutral-300 px-2 py-1.5 text-[12px] text-neutral-700 dark:border-neutral-600 dark:text-neutral-200">
               <input
                 type="checkbox"

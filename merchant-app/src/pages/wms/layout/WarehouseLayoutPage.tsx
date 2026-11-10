@@ -11,7 +11,7 @@ import {
   type LayoutPoint,
   type LayoutSnapshotMeta,
 } from '@afterlead/shared'
-import { Button, Dialog, DialogContent, DialogTitle, useRetainedValue } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogTitle, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WarehouseLayoutSkeleton } from '@/components/skeletons/page-skeletons'
@@ -1214,14 +1214,14 @@ export function WarehouseLayoutPage() {
         {leftOpen && viewMode === 'live' ? (
           <aside className="wms-floating absolute start-3 top-[72px] z-28 w-[220px] overflow-y-auto p-3">
             <p className="mb-2 text-[12px] font-semibold">{t('wms.layout.liveFilters')}</p>
-            <select
+            <FilterSelect
               className="h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
               value={zoneFilter}
-              onChange={(e) => setZoneFilter(e.target.value)}
+              onValueChange={(next) => setZoneFilter(next)}
             >
-              <option value="ALL">{t('wms.layout.allAreas')}</option>
-              <option value="STORAGE">{t('wms.layout.storageArea')}</option>
-            </select>
+              <FilterSelectItem value="ALL">{t('wms.layout.allAreas')}</FilterSelectItem>
+              <FilterSelectItem value="STORAGE">{t('wms.layout.storageArea')}</FilterSelectItem>
+            </FilterSelect>
             <label className="mt-3 block text-[12px]">
               {t('wms.layout.wavePath')}
               <div className="mt-1 flex gap-1">

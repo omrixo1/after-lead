@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ExternalLink, Package } from 'lucide-react'
-import { Skeleton, SkeletonTable } from '@afterlead/ui'
+import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
@@ -967,30 +967,30 @@ export function ProductDetailSheet({
 
                 <TabsContent value="historique" className="mt-0 space-y-3 outline-none">
                   <div className="flex flex-wrap items-center gap-2">
-                    <select
+                    <FilterSelect
                       className="h-9 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
                       value={moveFilter}
-                      onChange={(e) => setMoveFilter(e.target.value)}
+                      onValueChange={(next) => setMoveFilter(next)}
                     >
-                      <option value="">{t('stock.movementType.all')}</option>
+                      <FilterSelectItem value="">{t('stock.movementType.all')}</FilterSelectItem>
                       {MOVE_FILTER_TYPES.map((type) => (
-                        <option key={type} value={type}>
+                        <FilterSelectItem key={type} value={type}>
                           {movementTypeLabel(t, type)}
-                        </option>
+                        </FilterSelectItem>
                       ))}
-                    </select>
+                    </FilterSelect>
                     {variants.length > 1 ? (
-                      <select
+                      <FilterSelect
                         className="h-9 max-w-[200px] rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
                         value={selectedVariantId ?? ''}
-                        onChange={(e) => setSelectedVariantId(e.target.value)}
+                        onValueChange={(next) => setSelectedVariantId(next)}
                       >
                         {variants.map((v) => (
-                          <option key={v.id} value={v.id}>
+                          <FilterSelectItem key={v.id} value={v.id}>
                             {singleDefaultVariant || isDefaultTitle(v.title) ? 'Produit' : v.title}
-                          </option>
+                          </FilterSelectItem>
                         ))}
-                      </select>
+                      </FilterSelect>
                     ) : null}
                   </div>
                   <ul className="space-y-0">

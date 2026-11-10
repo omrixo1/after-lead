@@ -14,6 +14,7 @@ import {
   type BugReportListRow,
 } from '@/lib/bug-reports-api'
 import { cn } from '@/lib/utils'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 const STATUS_LABEL: Record<string, string> = {
   NEW: 'Nouveau',
@@ -73,18 +74,18 @@ export function BugReportsPage() {
           <p className="text-[13px] text-neutral-500">{total} signalement{total === 1 ? '' : 's'}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <select
+          <FilterSelect
             className="h-9 rounded-md border border-neutral-300 bg-white px-2 text-[13px]"
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onValueChange={(next) => setStatus(next)}
           >
-            <option value="">Tous les statuts</option>
+            <FilterSelectItem value="">Tous les statuts</FilterSelectItem>
             {Object.entries(STATUS_LABEL).map(([k, v]) => (
-              <option key={k} value={k}>
+              <FilterSelectItem key={k} value={k}>
                 {v}
-              </option>
+              </FilterSelectItem>
             ))}
-          </select>
+          </FilterSelect>
           <input
             className="h-9 rounded-md border border-neutral-300 px-2 text-[13px]"
             placeholder="Rechercher…"

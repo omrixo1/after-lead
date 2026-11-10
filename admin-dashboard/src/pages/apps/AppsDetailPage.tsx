@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { SkeletonTable, SkeletonText } from '@afterlead/ui'
+import { SkeletonTable, SkeletonText, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { ArrowLeft, Copy, Plug, RefreshCw, RotateCcw, Stethoscope, Store, Webhook } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
@@ -222,15 +222,15 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
           {isPlatform ? (
             <label className="flex w-full max-w-[240px] flex-col gap-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 sm:ms-auto">
               {t('apps.tenant')}
-              <select
+              <FilterSelect
                 value={tenantId}
-                onChange={(event) => setTenantId(event.target.value)}
+                onValueChange={(next) => setTenantId(next)}
                 className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] font-normal normal-case tracking-normal text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
               >
                 {tenants.map((row) => (
-                  <option key={row.id} value={row.id}>{row.name}</option>
+                  <FilterSelectItem key={row.id} value={row.id}>{row.name}</FilterSelectItem>
                 ))}
-              </select>
+              </FilterSelect>
             </label>
           ) : null}
         </div>

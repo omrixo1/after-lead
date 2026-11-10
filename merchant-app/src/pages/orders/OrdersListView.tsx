@@ -21,6 +21,7 @@ import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { currentAppDateLocale } from '@/lib/date-format'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   PENDING: 'amber',
@@ -153,19 +154,19 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
               className="h-9 w-[220px] rounded-md border border-border bg-background pl-8 pr-3 text-sm outline-none focus:ring-1 focus:ring-ring"
             />
           </label>
-          <select
+          <FilterSelect
             value={source}
-            onChange={(e) => setSource(e.target.value)}
+            onValueChange={(next) => setSource(next)}
             className="h-9 rounded-md border border-border bg-background px-2 text-sm"
             aria-label={t('orders.filterSource')}
           >
-            <option value="">{t('orders.filterAllSources')}</option>
+            <FilterSelectItem value="">{t('orders.filterAllSources')}</FilterSelectItem>
             {sources.map((s) => (
-              <option key={s} value={s}>
+              <FilterSelectItem key={s} value={s}>
                 {s === 'manual' ? t('orders.source.manual') : s}
-              </option>
+              </FilterSelectItem>
             ))}
-          </select>
+          </FilterSelect>
         </div>
       </div>
 

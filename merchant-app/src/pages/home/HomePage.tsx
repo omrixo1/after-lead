@@ -55,6 +55,7 @@ import { formatMoney, formatMoneyCompact } from '@/lib/money'
 import { formatRelativeAgo } from '@/lib/relative-ago'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 const PRESETS: DashboardPreset[] = ['today', '7d', '30d', 'month', 'lastMonth', 'custom']
 const PRESET_KEY: Record<DashboardPreset, MessageKey> = {
@@ -570,33 +571,33 @@ export function HomePage() {
               ) : null}
               <div className="flex flex-col gap-1.5">
                 <label className="text-[12px] text-neutral-500">{t('home.shop')}</label>
-                <select
+                <FilterSelect
                   className={SELECT}
                   value={shopId ?? ''}
-                  onChange={(e) => setShopId(e.target.value || null)}
+                  onValueChange={(next) => setShopId(next || null)}
                 >
-                  <option value="">{t('home.shop.all')}</option>
+                  <FilterSelectItem value="">{t('home.shop.all')}</FilterSelectItem>
                   {(data?.filtersData.shops ?? []).map((s) => (
-                    <option key={s.id} value={s.id}>
+                    <FilterSelectItem key={s.id} value={s.id}>
                       {s.name}
-                    </option>
+                    </FilterSelectItem>
                   ))}
-                </select>
+                </FilterSelect>
               </div>
               <div className="flex flex-col gap-1.5">
                 <label className="text-[12px] text-neutral-500">{t('home.channel')}</label>
-                <select
+                <FilterSelect
                   className={SELECT}
                   value={channel ?? ''}
-                  onChange={(e) => setChannel(e.target.value || null)}
+                  onValueChange={(next) => setChannel(next || null)}
                 >
-                  <option value="">{t('home.channel.all')}</option>
+                  <FilterSelectItem value="">{t('home.channel.all')}</FilterSelectItem>
                   {(data?.filtersData.channels ?? []).map((c) => (
-                    <option key={c} value={c}>
+                    <FilterSelectItem key={c} value={c}>
                       {c}
-                    </option>
+                    </FilterSelectItem>
                   ))}
-                </select>
+                </FilterSelect>
               </div>
               {!restricted ? (
                 <div className="flex flex-col gap-1.5">

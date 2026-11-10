@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRetainedValue } from '@afterlead/ui'
+import { useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   MoreHorizontal,
@@ -477,57 +477,57 @@ export function LotsPage() {
             className="h-10 w-full rounded-[10px] border border-neutral-200 bg-white pe-3 ps-8 text-[13px] dark:border-white/10 dark:bg-neutral-900"
           />
         </label>
-        <select
+        <FilterSelect
           value={status}
-          onChange={(e) => setStatus(e.target.value as ShipmentLotStatus | '')}
+          onValueChange={(next) => setStatus(next as ShipmentLotStatus | '')}
           aria-label={t('lots.col.status')}
           className="h-9 max-w-[160px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <option value="">{t('lots.filterAll')}</option>
+          <FilterSelectItem value="">{t('lots.filterAll')}</FilterSelectItem>
           {LOT_STATUSES.map((s) => (
-            <option key={s} value={s}>
+            <FilterSelectItem key={s} value={s}>
               {t(`lots.status.${s}` as MessageKey)}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={carrierFilter}
-          onChange={(e) => setCarrierFilter(e.target.value)}
+          onValueChange={(next) => setCarrierFilter(next)}
           aria-label={t('lots.col.carrier')}
           className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <option value="">{t('lots.filterCarrierAll')}</option>
-          <option value="none">{t('lots.noCarrier')}</option>
+          <FilterSelectItem value="">{t('lots.filterCarrierAll')}</FilterSelectItem>
+          <FilterSelectItem value="none">{t('lots.noCarrier')}</FilterSelectItem>
           {carriers.map((c) => (
-            <option key={c.id} value={c.id}>
+            <FilterSelectItem key={c.id} value={c.id}>
               {c.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={warehouseFilter}
-          onChange={(e) => setWarehouseFilter(e.target.value)}
+          onValueChange={(next) => setWarehouseFilter(next)}
           aria-label={t('lots.col.warehouse')}
           className="h-9 max-w-[180px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <option value="">{t('lots.filterWarehouseAll')}</option>
+          <FilterSelectItem value="">{t('lots.filterWarehouseAll')}</FilterSelectItem>
           {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>
+            <FilterSelectItem key={w.id} value={w.id}>
               {w.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={datePreset}
-          onChange={(e) => setDatePreset(e.target.value as DatePreset)}
+          onValueChange={(next) => setDatePreset(next as DatePreset)}
           aria-label={t('lots.filterDate')}
           className="h-9 max-w-[140px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
         >
-          <option value="all">{t('lots.filterDate')}</option>
-          <option value="today">{t('orders.dateToday')}</option>
-          <option value="7d">{t('orders.date7')}</option>
-          <option value="30d">{t('orders.date30')}</option>
-        </select>
+          <FilterSelectItem value="all">{t('lots.filterDate')}</FilterSelectItem>
+          <FilterSelectItem value="today">{t('orders.dateToday')}</FilterSelectItem>
+          <FilterSelectItem value="7d">{t('orders.date7')}</FilterSelectItem>
+          <FilterSelectItem value="30d">{t('orders.date30')}</FilterSelectItem>
+        </FilterSelect>
       </div>
 
       {error ? (

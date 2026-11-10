@@ -4,7 +4,7 @@ import { Download, Search, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
-import { SkeletonTable } from '@afterlead/ui'
+import { SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -191,53 +191,53 @@ export function MovementsPage() {
             onChange={(e) => setQDraft(e.target.value)}
           />
         </div>
-        <select
+        <FilterSelect
           className={filterSelect}
           value={type}
-          onChange={(e) => {
-            setType(e.target.value)
+          onValueChange={(next) => {
+            setType(next)
             setPage(1)
           }}
         >
-          <option value="">{t('stock.movementType.all')}</option>
+          <FilterSelectItem value="">{t('stock.movementType.all')}</FilterSelectItem>
           {MOVE_FILTER_TYPES.map((id) => (
-            <option key={id} value={id}>
+            <FilterSelectItem key={id} value={id}>
               {movementTypeLabel(t, id)}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           className={filterSelect}
           value={warehouseId}
           aria-label={t('products.movements.filter.location')}
-          onChange={(e) => {
-            setWarehouseId(e.target.value)
+          onValueChange={(next) => {
+            setWarehouseId(next)
             setPage(1)
           }}
         >
-          <option value="">{t('products.movements.allWarehouses')}</option>
+          <FilterSelectItem value="">{t('products.movements.allWarehouses')}</FilterSelectItem>
           {warehouses.map((w) => (
-            <option key={w.id} value={w.id}>
+            <FilterSelectItem key={w.id} value={w.id}>
               {w.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           className={filterSelect}
           value={categoryId}
           aria-label={t('products.movements.filter.category')}
-          onChange={(e) => {
-            setCategoryId(e.target.value)
+          onValueChange={(next) => {
+            setCategoryId(next)
             setPage(1)
           }}
         >
-          <option value="">{t('products.movements.filter.allCategories')}</option>
+          <FilterSelectItem value="">{t('products.movements.filter.allCategories')}</FilterSelectItem>
           {categories.map((c) => (
-            <option key={c.id} value={c.id}>
+            <FilterSelectItem key={c.id} value={c.id}>
               {c.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
+        </FilterSelect>
         {variantId ? (
           <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-neutral-900 bg-neutral-900 ps-3 pe-1.5 text-[12px] font-medium text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900">
             {t('products.movements.variantChip', { label: variantLabel })}

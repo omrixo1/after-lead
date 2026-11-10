@@ -12,7 +12,7 @@ import {
   X,
 } from 'lucide-react'
 
-import { AsyncBoundary } from '@afterlead/ui'
+import { AsyncBoundary, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import {
   exportActivityCsv,
@@ -374,45 +374,45 @@ export function SettingsActivityPage() {
             </label>
             <label className="block text-[12px] font-medium text-neutral-600">
               {t('activity.filter.actorType')}
-              <select
+              <FilterSelect
                 className={cn(sx.control, 'mt-1')}
                 value={filters.actorTypes}
-                onChange={(e) => setFilters((f) => ({ ...f, actorTypes: e.target.value }))}
+                onValueChange={(next) => setFilters((f) => ({ ...f, actorTypes: next }))}
               >
-                <option value="">{t('activity.filter.all')}</option>
-                <option value="USER">{t('activity.actor.USER')}</option>
-                <option value="SYSTEM">{t('activity.actor.SYSTEM')}</option>
-                <option value="INTEGRATION">{t('activity.actor.INTEGRATION')}</option>
-                <option value="AI">{t('activity.actor.AI')}</option>
-                <option value="PLATFORM_STAFF">{t('activity.actor.PLATFORM_STAFF')}</option>
-              </select>
+                <FilterSelectItem value="">{t('activity.filter.all')}</FilterSelectItem>
+                <FilterSelectItem value="USER">{t('activity.actor.USER')}</FilterSelectItem>
+                <FilterSelectItem value="SYSTEM">{t('activity.actor.SYSTEM')}</FilterSelectItem>
+                <FilterSelectItem value="INTEGRATION">{t('activity.actor.INTEGRATION')}</FilterSelectItem>
+                <FilterSelectItem value="AI">{t('activity.actor.AI')}</FilterSelectItem>
+                <FilterSelectItem value="PLATFORM_STAFF">{t('activity.actor.PLATFORM_STAFF')}</FilterSelectItem>
+              </FilterSelect>
             </label>
             <label className="block text-[12px] font-medium text-neutral-600">
               {t('activity.filter.category')}
-              <select
+              <FilterSelect
                 className={cn(sx.control, 'mt-1')}
                 value={filters.categories}
-                onChange={(e) => setFilters((f) => ({ ...f, categories: e.target.value }))}
+                onValueChange={(next) => setFilters((f) => ({ ...f, categories: next }))}
               >
-                <option value="">{t('activity.filter.all')}</option>
+                <FilterSelectItem value="">{t('activity.filter.all')}</FilterSelectItem>
                 {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
+                  <FilterSelectItem key={c} value={c}>
                     {t(`activity.category.${c}` as never)}
-                  </option>
+                  </FilterSelectItem>
                 ))}
-              </select>
+              </FilterSelect>
             </label>
             <label className="block text-[12px] font-medium text-neutral-600">
               {t('activity.filter.result')}
-              <select
+              <FilterSelect
                 className={cn(sx.control, 'mt-1')}
                 value={filters.result}
-                onChange={(e) => setFilters((f) => ({ ...f, result: e.target.value }))}
+                onValueChange={(next) => setFilters((f) => ({ ...f, result: next }))}
               >
-                <option value="">{t('activity.filter.all')}</option>
-                <option value="SUCCESS">{t('activity.result.SUCCESS')}</option>
-                <option value="FAILURE">{t('activity.result.FAILURE')}</option>
-              </select>
+                <FilterSelectItem value="">{t('activity.filter.all')}</FilterSelectItem>
+                <FilterSelectItem value="SUCCESS">{t('activity.result.SUCCESS')}</FilterSelectItem>
+                <FilterSelectItem value="FAILURE">{t('activity.result.FAILURE')}</FilterSelectItem>
+              </FilterSelect>
             </label>
           </PopoverContent>
         </Popover>
@@ -574,21 +574,21 @@ export function SettingsActivityPage() {
                 })}
               </span>
               <div className="flex items-center gap-2">
-                <select
+                <FilterSelect
                   aria-label={t('activity.pagination.perPageLabel')}
                   className={cn(sx.control, 'h-8 w-auto py-0 text-[12px]')}
                   value={pageSize}
                   disabled={loading}
-                  onChange={(e) => {
-                    setPageSize(Number(e.target.value) as (typeof PAGE_SIZES)[number])
+                  onValueChange={(next) => {
+                    setPageSize(Number(next) as (typeof PAGE_SIZES)[number])
                   }}
                 >
                   {PAGE_SIZES.map((n) => (
-                    <option key={n} value={n}>
+                    <FilterSelectItem key={n} value={n}>
                       {t('activity.pagination.perPage', { n })}
-                    </option>
+                    </FilterSelectItem>
                   ))}
-                </select>
+                </FilterSelect>
                 <button
                   type="button"
                   className="inline-flex h-8 items-center rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] font-medium disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.04]"

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Button, IconButton } from '@/components/ui/button'
-import { SkeletonCard } from '@afterlead/ui'
+import { SkeletonCard, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { Link } from 'react-router-dom'
 import { ArrowUpRight, Search, X } from 'lucide-react'
 
@@ -106,20 +106,20 @@ export function AppsCatalogPage({ scope }: { scope: AppsScope }) {
             />
           ) : null}
         </label>
-        <FilterSelect ariaLabel={t('apps.filter.allCategories')} value={category} onChange={(value) => setCategory(value as 'all' | CategoryId)}>
-          <option value="all">{t('apps.filter.allCategories')}</option>
+        <FilterSelect className="h-8 max-w-[190px] shrink-0 text-[12px]" aria-label={t('apps.filter.allCategories')} value={category} onValueChange={(value) => setCategory(value as 'all' | CategoryId)}>
+          <FilterSelectItem value="all">{t('apps.filter.allCategories')}</FilterSelectItem>
           {(Object.keys(CATEGORY_KEY) as CategoryId[]).map((id) => (
-            <option key={id} value={id}>{t(CATEGORY_KEY[id])}</option>
+            <FilterSelectItem key={id} value={id}>{t(CATEGORY_KEY[id])}</FilterSelectItem>
           ))}
         </FilterSelect>
-        <FilterSelect ariaLabel={t('apps.filter.allStatus')} value={status} onChange={(value) => setStatus(value as StatusFilter)}>
-          <option value="all">{t('apps.filter.allStatus')}</option>
-          <option value="available">{t('apps.filter.available')}</option>
-          <option value="soon">{t('apps.filter.soon')}</option>
+        <FilterSelect className="h-8 max-w-[190px] shrink-0 text-[12px]" aria-label={t('apps.filter.allStatus')} value={status} onValueChange={(value) => setStatus(value as StatusFilter)}>
+          <FilterSelectItem value="all">{t('apps.filter.allStatus')}</FilterSelectItem>
+          <FilterSelectItem value="available">{t('apps.filter.available')}</FilterSelectItem>
+          <FilterSelectItem value="soon">{t('apps.filter.soon')}</FilterSelectItem>
         </FilterSelect>
-        <FilterSelect ariaLabel={t('apps.sort.nameAsc')} value={sort} onChange={(value) => setSort(value as SortId)}>
-          <option value="nameAsc">{t('apps.sort.nameAsc')}</option>
-          <option value="nameDesc">{t('apps.sort.nameDesc')}</option>
+        <FilterSelect className="h-8 max-w-[190px] shrink-0 text-[12px]" aria-label={t('apps.sort.nameAsc')} value={sort} onValueChange={(value) => setSort(value as SortId)}>
+          <FilterSelectItem value="nameAsc">{t('apps.sort.nameAsc')}</FilterSelectItem>
+          <FilterSelectItem value="nameDesc">{t('apps.sort.nameDesc')}</FilterSelectItem>
         </FilterSelect>
         {hasFilters ? (
           <Button
@@ -225,25 +225,3 @@ export function AppsCatalogPage({ scope }: { scope: AppsScope }) {
   )
 }
 
-function FilterSelect({
-  ariaLabel,
-  value,
-  onChange,
-  children,
-}: {
-  ariaLabel: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-}) {
-  return (
-    <select
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="h-8 max-w-[190px] shrink-0 rounded-lg border border-neutral-200 bg-white px-2 text-[12px] leading-4 font-normal text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-    >
-      {children}
-    </select>
-  )
-}

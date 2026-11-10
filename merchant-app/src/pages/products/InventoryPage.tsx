@@ -11,7 +11,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable, toast } from '@afterlead/ui'
+import { SkeletonTable, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -496,23 +496,23 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               <span className={cn('text-[12px] font-medium', dt.secondary)}>
                 {t('products.inventory.location')}
               </span>
-              <select
+              <FilterSelect
                 className={filterSelect}
                 value={warehouseId}
-                onChange={(e) => {
-                  setWarehouseId(e.target.value)
+                onValueChange={(next) => {
+                  setWarehouseId(next)
                   setPage(1)
                 }}
                 aria-label={t('products.inventory.location')}
               >
-                <option value="">{t('products.inventory.allLocations')}</option>
+                <FilterSelectItem value="">{t('products.inventory.allLocations')}</FilterSelectItem>
                 {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
+                  <FilterSelectItem key={w.id} value={w.id}>
                     {w.name}
                     {w.isDefault ? ' (défaut)' : ''}
-                  </option>
+                  </FilterSelectItem>
                 ))}
-              </select>
+              </FilterSelect>
             </label>
           )}
           {canManage && !channelLocked && mode === 'counts' ? (
@@ -659,33 +659,33 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         ))}
         {stockFilter !== 'qc' ? (
         <>
-        <select
+        <FilterSelect
           className={filterSelect}
           value={connectionId}
-          onChange={(e) => {
-            setConnectionId(e.target.value)
+          onValueChange={(next) => {
+            setConnectionId(next)
             setPage(1)
           }}
         >
-          <option value="">Tous les canaux</option>
+          <FilterSelectItem value="">Tous les canaux</FilterSelectItem>
           {connections.map((c) => (
-            <option key={c.id} value={c.id}>
+            <FilterSelectItem key={c.id} value={c.id}>
               {c.name}
-            </option>
+            </FilterSelectItem>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           className={filterSelect}
           value={sort}
-          onChange={(e) => {
-            setSort(e.target.value as SortKey)
+          onValueChange={(next) => {
+            setSort(next as SortKey)
             setPage(1)
           }}
         >
-          <option value="name">Tri : nom</option>
-          <option value="available">Tri : disponible</option>
-          <option value="lastMovement">Tri : dernier mouvement</option>
-        </select>
+          <FilterSelectItem value="name">Tri : nom</FilterSelectItem>
+          <FilterSelectItem value="available">Tri : disponible</FilterSelectItem>
+          <FilterSelectItem value="lastMovement">Tri : dernier mouvement</FilterSelectItem>
+        </FilterSelect>
         </>
         ) : null}
         <label className={cn('inline-flex cursor-pointer items-center gap-2 text-[12px] text-neutral-600 dark:text-neutral-300', stockFilter === 'qc' && 'hidden')}>

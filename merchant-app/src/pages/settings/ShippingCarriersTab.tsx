@@ -13,6 +13,7 @@ import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 type StatusFilter = 'all' | 'connected' | 'idle' | 'soon'
 type SortId = 'nameAsc' | 'nameDesc'
@@ -253,15 +254,15 @@ export function ShippingCarriersTab() {
             />
           ) : null}
         </label>
-        <FilterSelect ariaLabel={t('apps.filter.allStatus')} value={status} onChange={(value) => setStatus(value as StatusFilter)}>
-          <option value="all">{t('apps.filter.allStatus')}</option>
-          <option value="connected">{t('apps.filter.connected')}</option>
-          <option value="idle">{t('apps.filter.idle')}</option>
-          <option value="soon">{t('apps.filter.soon')}</option>
+        <FilterSelect className="h-8 max-w-[190px] shrink-0 text-[12px]" aria-label={t('apps.filter.allStatus')} value={status} onValueChange={(value) => setStatus(value as StatusFilter)}>
+          <FilterSelectItem value="all">{t('apps.filter.allStatus')}</FilterSelectItem>
+          <FilterSelectItem value="connected">{t('apps.filter.connected')}</FilterSelectItem>
+          <FilterSelectItem value="idle">{t('apps.filter.idle')}</FilterSelectItem>
+          <FilterSelectItem value="soon">{t('apps.filter.soon')}</FilterSelectItem>
         </FilterSelect>
-        <FilterSelect ariaLabel={t('apps.sort.nameAsc')} value={sort} onChange={(value) => setSort(value as SortId)}>
-          <option value="nameAsc">{t('apps.sort.nameAsc')}</option>
-          <option value="nameDesc">{t('apps.sort.nameDesc')}</option>
+        <FilterSelect className="h-8 max-w-[190px] shrink-0 text-[12px]" aria-label={t('apps.sort.nameAsc')} value={sort} onValueChange={(value) => setSort(value as SortId)}>
+          <FilterSelectItem value="nameAsc">{t('apps.sort.nameAsc')}</FilterSelectItem>
+          <FilterSelectItem value="nameDesc">{t('apps.sort.nameDesc')}</FilterSelectItem>
         </FilterSelect>
         {hasFilters ? (
           <Button
@@ -344,25 +345,3 @@ function StatusPill({ tone, t }: { tone: CardTone; t: (key: MessageKey, vars?: R
   )
 }
 
-function FilterSelect({
-  ariaLabel,
-  value,
-  onChange,
-  children,
-}: {
-  ariaLabel: string
-  value: string
-  onChange: (value: string) => void
-  children: ReactNode
-}) {
-  return (
-    <select
-      aria-label={ariaLabel}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      className="h-8 max-w-[190px] shrink-0 rounded-lg border border-neutral-200 bg-white px-2 text-[12px] leading-4 font-normal text-neutral-900 outline-none dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-    >
-      {children}
-    </select>
-  )
-}
