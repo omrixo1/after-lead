@@ -16,6 +16,19 @@ const ERP_I18N_GUARD_MSG =
 const ERP_PX_GUARD_MSG =
   'Hardcoded px value in a component: read design tokens instead (spacing/radius/font vars, data-ui-density). See Réglages → Apparence token layer.'
 
+const RAW_PRIMITIVES_GUARD = [
+  'error',
+  {
+    patterns: [
+      {
+        group: ['radix-ui', '@radix-ui/*', '@headlessui/*', 'vaul', 'cmdk'],
+        message:
+          'Raw UI primitives are only allowed in packages/ui. Use @afterlead/ui (or the @/components/ui re-exports): Dialog, Sheet, Popover, DropdownMenu, Select, Tabs, Collapsible, Tooltip.',
+      },
+    ],
+  },
+]
+
 const ERP_BUTTON_GUARD_MSG =
   'Raw <button> is forbidden: use the universal Button / IconButton from @/components/ui/button (@afterlead/ui). See docs/UI_AUDIT.md.'
 
@@ -177,6 +190,7 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
+      'no-restricted-imports': RAW_PRIMITIVES_GUARD,
       'no-restricted-syntax': [
         'warn',
         ...HEX_GUARD_SELECTORS,

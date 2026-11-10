@@ -10,6 +10,19 @@ const ERP_STYLING_GUARD_MSG =
   'Use ERP tokens: text-erp-strong, text-erp-muted, border-erp-subtle, bg-erp-surface-segmented. ' +
   'See merchant-app/CONTRIBUTING.md.'
 
+const RAW_PRIMITIVES_GUARD = [
+  'error',
+  {
+    patterns: [
+      {
+        group: ['radix-ui', '@radix-ui/*', '@headlessui/*', 'vaul', 'cmdk'],
+        message:
+          'Raw UI primitives are only allowed in packages/ui. Use @afterlead/ui (or the @/components/ui re-exports): Dialog, Sheet, Popover, DropdownMenu, Select, Tabs, Collapsible, Tooltip.',
+      },
+    ],
+  },
+]
+
 const ERP_BUTTON_GUARD_MSG =
   'Raw <button> is forbidden: use the universal Button / IconButton from @/components/ui/button (@afterlead/ui). See docs/UI_AUDIT.md.'
 
@@ -90,6 +103,7 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
+      'no-restricted-imports': RAW_PRIMITIVES_GUARD,
       'no-restricted-syntax': ['warn', ...HEX_GUARD_SELECTORS, BUTTON_GUARD_SELECTOR],
     },
   },
