@@ -455,6 +455,7 @@ export function ProductDetailSheet({
             <TabsList
               variant="line"
               className="h-8 w-full justify-start gap-0 rounded-none bg-transparent p-0"
+              indicatorClassName="group-data-horizontal/tabs:bottom-0 bg-[var(--brand-orange)]"
             >
               {(
                 [
@@ -473,8 +474,6 @@ export function ProductDetailSheet({
                     'dark:text-neutral-400 dark:hover:text-neutral-100',
                     'data-active:bg-transparent data-active:text-neutral-900 data-active:shadow-none',
                     'dark:data-active:bg-transparent dark:data-active:text-neutral-100',
-                    'after:bottom-0 after:h-0.5 after:rounded-full after:bg-[var(--brand-orange)]',
-                    'data-active:after:opacity-100',
                   )}
                 >
                   {label}
