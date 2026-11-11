@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events'
 
-import { ServiceUnavailableException } from '@nestjs/common'
+import { BadRequestException, HttpException, Logger, ServiceUnavailableException } from '@nestjs/common'
 import { PDFDocument } from 'pdf-lib'
 import type { Browser } from 'playwright-core'
 
@@ -58,8 +58,14 @@ class TestHtmlPdfService extends HtmlPdfService {
   readonly browsers: FakeBrowser[] = []
   /** pdf() behaviour of each launched browser, in launch order (then 'ok'). */
   launchModes: Array<FakeBrowser['pdfMode']> = []
+  /** Launches that fail before a browser exists (Chromium missing / cannot start). */
+  launchFailures = 0
 
   protected override async launchBrowser(): Promise<Browser> {
+    if (this.launchFailures > 0) {
+      this.launchFailures--
+      throw new Error('spawn /usr/bin/chromium ENOENT')
+    }
     const b = new FakeBrowser()
     b.pdfMode = this.launchModes.shift() ?? 'ok'
     this.browsers.push(b)
@@ -68,6 +74,17 @@ class TestHtmlPdfService extends HtmlPdfService {
 }
 
 const flush = () => new Promise((r) => setImmediate(r))
+
+/** The user-facing message code of a rejected render. */
+async function rejection(p: Promise<unknown>): Promise<{ type: unknown; messageCode: unknown }> {
+  const err = await p.then(
+    () => null,
+    (e: unknown) => e,
+  )
+  expect(err).toBeInstanceOf(HttpException)
+  const body = (err as HttpException).getResponse() as { messageCode?: unknown }
+  return { type: (err as HttpException).constructor, messageCode: body.messageCode }
+}
 
 describe('HtmlPdfService', () => {
   const saved = { ...process.env }
@@ -80,15 +97,19 @@ describe('HtmlPdfService', () => {
     process.env.PRINT_PDF_DISABLED = '1'
     const svc = new HtmlPdfService()
     expect(svc.isAvailable()).toBe(false)
-    await expect(svc.htmlToPdf('<html><body>x</body></html>')).rejects.toBeInstanceOf(
-      ServiceUnavailableException,
-    )
+    expect(await rejection(svc.htmlToPdf('<html><body>x</body></html>'))).toEqual({
+      type: ServiceUnavailableException,
+      messageCode: 'print.unavailable',
+    })
   })
 
   it('refuse un HTML vide', async () => {
     delete process.env.PRINT_PDF_DISABLED
     const svc = new HtmlPdfService()
-    await expect(svc.htmlToPdf('   ')).rejects.toBeInstanceOf(ServiceUnavailableException)
+    expect(await rejection(svc.htmlToPdf('   '))).toEqual({
+      type: BadRequestException,
+      messageCode: 'print.emptyDocument',
+    })
   })
 
   it('one shared browser, at most 2 pages at once, the rest queued', async () => {
@@ -114,7 +135,10 @@ describe('HtmlPdfService', () => {
     const svc = new TestHtmlPdfService()
     const first = svc.htmlToPdf('<p>1</p>')
     const second = svc.htmlToPdf('<p>2</p>')
-    await expect(svc.htmlToPdf('<p>3</p>')).rejects.toBeInstanceOf(ServiceUnavailableException)
+    expect(await rejection(svc.htmlToPdf('<p>3</p>'))).toEqual({
+      type: ServiceUnavailableException,
+      messageCode: 'print.busy',
+    })
     for (let i = 0; i < 10; i++) {
       await flush()
       svc.browsers[0]?.releaseAll()
@@ -128,16 +152,40 @@ describe('HtmlPdfService', () => {
     process.env.PRINT_PDF_RENDER_TIMEOUT_MS = '30'
     const svc = new TestHtmlPdfService()
     svc.launchModes = ['hang']
-    await expect(svc.htmlToPdf('<p>x</p>')).rejects.toThrow(/timeout 30 ms/)
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    expect((await rejection(svc.htmlToPdf('<p>x</p>'))).messageCode).toBe('print.unavailable')
+    expect(logged).toHaveBeenCalledWith('htmlToPdf failed: timeout 30 ms')
     expect(svc.browsers[0]!.openPages).toBe(0)
     expect(svc.browsers[0]!.isConnected()).toBe(true)
-    await expect(svc.htmlToPdf('<p>x</p>')).rejects.toThrow(/timeout 30 ms/)
+    expect((await rejection(svc.htmlToPdf('<p>x</p>'))).messageCode).toBe('print.unavailable')
+    logged.mockRestore()
     expect(svc.browsers[0]!.isConnected()).toBe(false)
     const next = svc.htmlToPdf('<p>x</p>')
     await flush()
     svc.browsers[1]!.releaseAll()
     await expect(next).resolves.toBeInstanceOf(Buffer)
     expect(svc.browsers).toHaveLength(2)
+    await svc.onModuleDestroy()
+  })
+
+  it('Chromium cannot start: logged, clear 503 for the user, next print tries again', async () => {
+    delete process.env.PRINT_PDF_DISABLED
+    const svc = new TestHtmlPdfService()
+    svc.launchFailures = 2
+    const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined)
+    expect(await rejection(svc.htmlToPdf('<p>x</p>'))).toEqual({
+      type: ServiceUnavailableException,
+      messageCode: 'print.unavailable',
+    })
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('ENOENT'))
+    logged.mockRestore()
+    const next = svc.htmlToPdf('<p>x</p>')
+    for (let i = 0; i < 10; i++) {
+      await flush()
+      svc.browsers[0]?.releaseAll()
+    }
+    await expect(next).resolves.toBeInstanceOf(Buffer)
+    expect(svc.stats()).toMatchObject({ browserRunning: true, active: 0, queued: 0 })
     await svc.onModuleDestroy()
   })
 

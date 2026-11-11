@@ -1,10 +1,13 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
   OnModuleDestroy,
   ServiceUnavailableException,
 } from '@nestjs/common'
 import type { Browser, Page } from 'playwright-core'
+
+import { apiMessage } from '../common/api-text'
 
 export type HtmlPdfOptions = {
   /** CSS @page size hint — ex. '100mm 150mm' ou 'A4'. */
@@ -62,20 +65,39 @@ export class HtmlPdfService implements OnModuleDestroy {
   private readonly waiting: Array<() => void> = []
   private idleTimer: NodeJS.Timeout | null = null
   private consecutiveTimeouts = 0
+  private lastFailure: { at: string; reason: string } | null = null
 
   isAvailable(): boolean {
     if (process.env.PRINT_PDF_DISABLED === '1') return false
     return true
   }
 
+  /** Pool state for the admin print health check. */
+  stats(): {
+    browserRunning: boolean
+    active: number
+    queued: number
+    concurrency: number
+    timeoutMs: number
+    lastFailure: { at: string; reason: string } | null
+  } {
+    return {
+      browserRunning: Boolean(this.browser?.isConnected()),
+      active: this.active,
+      queued: this.waiting.length,
+      concurrency: this.concurrency,
+      timeoutMs: this.timeoutMs,
+      lastFailure: this.lastFailure,
+    }
+  }
+
   async htmlToPdf(html: string, opts: HtmlPdfOptions = {}): Promise<Buffer> {
     if (process.env.PRINT_PDF_DISABLED === '1') {
-      throw new ServiceUnavailableException(
-        'Génération PDF désactivée (PRINT_PDF_DISABLED)',
-      )
+      this.logger.error('htmlToPdf refused: PRINT_PDF_DISABLED=1')
+      throw new ServiceUnavailableException(apiMessage('print.unavailable'))
     }
     if (!html?.trim()) {
-      throw new ServiceUnavailableException('Document HTML vide')
+      throw new BadRequestException(apiMessage('print.emptyDocument'))
     }
 
     await this.acquire()
@@ -91,10 +113,8 @@ export class HtmlPdfService implements OnModuleDestroy {
     } catch (err) {
       const reason = err instanceof RenderTimeoutError ? `timeout ${this.timeoutMs} ms` : this.reason(err)
       this.logger.error(`htmlToPdf failed: ${reason}`)
-      if (err instanceof ServiceUnavailableException) throw err
-      throw new ServiceUnavailableException(
-        `PDF serveur indisponible (${reason}). Utilisez le mode Navigateur ou « Ouvrir l’aperçu ».`,
-      )
+      this.lastFailure = { at: new Date().toISOString(), reason: reason.slice(0, 200) }
+      throw new ServiceUnavailableException(apiMessage('print.unavailable'))
     } finally {
       this.release()
     }
@@ -130,10 +150,7 @@ export class HtmlPdfService implements OnModuleDestroy {
     try {
       playwright = await import('playwright-core')
     } catch (err) {
-      this.logger.warn(`playwright-core indisponible: ${this.reason(err)}`)
-      throw new ServiceUnavailableException(
-        'PDF serveur indisponible — installez playwright-core / Chromium, ou utilisez le mode Navigateur',
-      )
+      throw new Error(`playwright-core unavailable: ${this.reason(err)}`)
     }
     const executablePath =
       process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ||
@@ -163,9 +180,8 @@ export class HtmlPdfService implements OnModuleDestroy {
       return
     }
     if (this.waiting.length >= this.queueMax) {
-      throw new ServiceUnavailableException(
-        'Génération PDF saturée — réessayez dans un instant ou utilisez le mode Navigateur',
-      )
+      this.logger.error(`htmlToPdf refused: queue full (${this.queueMax} waiting)`)
+      throw new ServiceUnavailableException(apiMessage('print.busy'))
     }
     // The releasing job hands its slot over: `active` stays the same.
     await new Promise<void>((resolve) => this.waiting.push(resolve))

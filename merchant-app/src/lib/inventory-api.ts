@@ -1431,8 +1431,8 @@ async function wmsLabelPdf(
     body: JSON.stringify(body),
   })
   if (!res.ok) {
-    const text = await res.text()
-    throw new Error(text || `HTTP ${res.status}`)
+    const { pdfResponseError } = await import('@/lib/pdf-response')
+    throw await pdfResponseError(res)
   }
   return res.blob()
 }

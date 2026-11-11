@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common'
 import type { Response } from 'express'
 
+import { formatApiText, isApiMessageCode, type ApiMessageCode, type ApiMessageParams } from '@afterlead/shared'
+
 import {
   getRequestId,
   type RequestWithId,
@@ -28,6 +30,9 @@ type ExceptionBody = {
   /** Never include stack / paths. Optional sanitized hint only. */
   detail?: string
   retryAfter?: number
+  /** Coded message (`apiMessage()`): the app translates it; `message` is already in the request locale. */
+  messageCode?: ApiMessageCode
+  messageParams?: ApiMessageParams
 }
 
 function pickLocale(req: RequestWithId): AppLocale {
@@ -83,6 +88,8 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR
     let rawMessage: unknown
     let retryAfter: number | undefined
+    let messageCode: ApiMessageCode | undefined
+    let messageParams: ApiMessageParams | undefined
 
     if (exception instanceof HttpException) {
       status = exception.getStatus()
@@ -92,6 +99,12 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         const o = body as Record<string, unknown>
         rawMessage = o.message ?? o.error
         if (typeof o.retryAfter === 'number') retryAfter = o.retryAfter
+        if (isApiMessageCode(o.messageCode)) {
+          messageCode = o.messageCode
+          if (o.messageParams && typeof o.messageParams === 'object') {
+            messageParams = o.messageParams as ApiMessageParams
+          }
+        }
       }
     } else if (exception instanceof Error) {
       rawMessage = exception.message
@@ -114,6 +127,7 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
     ) {
       message = rawMessage
     }
+    if (messageCode) message = formatApiText({ code: messageCode, params: messageParams }, locale)
 
     // Full server-side log (stack, paths, raw messages OK here)
     const errObj = exception instanceof Error ? exception : new Error(String(exception))
@@ -136,6 +150,10 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
       if (detail && detail !== message) payload.detail = detail
     }
     if (retryAfter != null) payload.retryAfter = retryAfter
+    if (messageCode) {
+      payload.messageCode = messageCode
+      if (messageParams) payload.messageParams = messageParams
+    }
 
     // Jamais écraser une réponse déjà envoyée (ex. redirect OAuth) —
     // sinon ERR_HTTP_HEADERS_SENT peut faire planter le process.

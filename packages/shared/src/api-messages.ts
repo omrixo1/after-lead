@@ -109,6 +109,21 @@ export const API_MESSAGES = {
     en: 'Configure carrier fees for delivery cost.',
     ar: 'اضبط رسوم الناقل لتكلفة التوصيل.',
   },
+  'print.unavailable': {
+    fr: 'L’impression est temporairement indisponible, veuillez réessayer.',
+    en: 'Printing is temporarily unavailable, please retry.',
+    ar: 'الطباعة غير متاحة مؤقتًا، يرجى إعادة المحاولة.',
+  },
+  'print.busy': {
+    fr: 'Trop d’impressions en cours, veuillez réessayer dans un instant.',
+    en: 'Too many print jobs in progress, please retry in a moment.',
+    ar: 'عدد كبير من عمليات الطباعة جارٍ، يرجى إعادة المحاولة بعد لحظة.',
+  },
+  'print.emptyDocument': {
+    fr: 'Document à imprimer vide.',
+    en: 'The document to print is empty.',
+    ar: 'المستند المراد طباعته فارغ.',
+  },
 } as const satisfies Record<string, StageLocaleText>
 
 export type ApiMessageCode = keyof typeof API_MESSAGES

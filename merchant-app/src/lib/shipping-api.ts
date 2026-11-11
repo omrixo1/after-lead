@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import { pdfResponseError } from '@/lib/pdf-response'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 import { NO_SHIPMENT_LABEL_FRAGMENT, NO_SHIPMENT_LABEL_MESSAGE } from '@/lib/shipping-error-patterns'
 import {
@@ -265,6 +266,7 @@ export async function downloadPreparePdf(
     },
     body: JSON.stringify(body),
   })
+  if (!res.ok) throw await pdfResponseError(res)
   const ct = res.headers.get('content-type') || ''
   if (ct.includes('application/json')) {
     return {
@@ -272,7 +274,6 @@ export async function downloadPreparePdf(
       data: (await res.json()) as { printedByCarrier?: boolean; message?: string },
     }
   }
-  if (!res.ok) throw new Error(await res.text())
   return { kind: 'pdf' as const, blob: await res.blob() }
 }
 
@@ -286,11 +287,11 @@ export async function downloadLabelsPdf(token: string, orderIds: string[]) {
     },
     body: JSON.stringify({ orderIds }),
   })
+  if (!res.ok) throw await pdfResponseError(res)
   const ct = res.headers.get('content-type') || ''
   if (ct.includes('application/json')) {
     return { kind: 'json' as const, data: (await res.json()) as { printedByCarrier?: boolean; message?: string } }
   }
-  if (!res.ok) throw new Error(await res.text())
   return { kind: 'pdf' as const, blob: await res.blob() }
 }
 
@@ -314,6 +315,7 @@ export async function createLabelsPrintJob(
     },
     body: JSON.stringify({ orderIds }),
   })
+  if (!res.ok) throw await pdfResponseError(res)
   const ct = res.headers.get('content-type') || ''
   if (ct.includes('application/json')) {
     const data = (await res.json()) as {
@@ -328,7 +330,6 @@ export async function createLabelsPrintJob(
     const msg = Array.isArray(data.message)
       ? data.message.join(' ')
       : data.message || tr('shippingUi.print.error')
-    if (!res.ok) throw new Error(msg)
     if (data.kind === 'labels' && data.data) {
       return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length }
     }
@@ -345,7 +346,6 @@ export async function createLabelsPrintJob(
     }
     throw new Error(msg || 'Réponse impression inattendue')
   }
-  if (!res.ok) throw new Error(await res.text())
   return { kind: 'pdf', blob: await res.blob() }
 }
 
@@ -362,7 +362,7 @@ export async function createPickingPrintJob(
     },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw await pdfResponseError(res)
   return (await res.json()) as PrintPickingPayload
 }
 
@@ -379,7 +379,7 @@ export async function downloadPickingListPdf(
     },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new Error(await res.text())
+  if (!res.ok) throw await pdfResponseError(res)
   return res.blob()
 }
 
@@ -413,15 +413,7 @@ export async function downloadHtmlPdf(
     },
     body: JSON.stringify(body),
   })
-  if (!res.ok) {
-    const ct = res.headers.get('content-type') || ''
-    if (ct.includes('application/json')) {
-      const data = (await res.json()) as { message?: string | string[] }
-      const msg = Array.isArray(data.message) ? data.message.join(' ') : data.message
-      throw new Error(msg || 'PDF serveur indisponible')
-    }
-    throw new Error(await res.text())
-  }
+  if (!res.ok) throw await pdfResponseError(res)
   return res.blob()
 }
 
@@ -573,10 +565,7 @@ export async function downloadManifestPdf(token: string, id: string) {
   const base = getApiFetchBase()
   const headers: Record<string, string> = { Authorization: `Bearer ${token}` }
   const res = await fetch(`${base}/shipping/manifests/${id}/pdf`, { headers })
-  if (!res.ok) {
-    const text = await res.text().catch(() => '')
-    throw new Error(text || `Impossible de charger le PDF (${res.status})`)
-  }
+  if (!res.ok) throw await pdfResponseError(res)
   return res.blob()
 }
 

@@ -5,6 +5,9 @@ import {
   HttpStatus,
 } from '@nestjs/common'
 
+import { ServiceUnavailableException } from '@nestjs/common'
+
+import { apiMessage } from '../api-text'
 import { GlobalHttpExceptionFilter } from './http-exception.filter'
 import type { RequestWithId } from '../request-id'
 
@@ -34,6 +37,22 @@ function mockHost(req: Partial<RequestWithId> = {}, opts?: { headersSent?: boole
 
 describe('GlobalHttpExceptionFilter', () => {
   const filter = new GlobalHttpExceptionFilter()
+
+  it('coded messages: translated in the request language, code passed through', () => {
+    for (const [lang, expected] of [
+      ['en-US,en;q=0.9', 'Printing is temporarily unavailable, please retry.'],
+      ['ar', 'الطباعة غير متاحة مؤقتًا، يرجى إعادة المحاولة.'],
+      ['', 'L’impression est temporairement indisponible, veuillez réessayer.'],
+    ] as const) {
+      const { host, json, status } = mockHost({ headers: { 'accept-language': lang } } as never)
+      filter.catch(new ServiceUnavailableException(apiMessage('print.unavailable')), host)
+      expect(status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE)
+      expect(json.mock.calls[0][0]).toMatchObject({
+        message: expected,
+        messageCode: 'print.unavailable',
+      })
+    }
+  })
 
   it('returns safe payload with requestId and no stack/paths', () => {
     const { host, json, status } = mockHost()
