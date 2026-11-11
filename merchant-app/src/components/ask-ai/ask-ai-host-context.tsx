@@ -14,6 +14,7 @@ import { useAuth } from '@/auth/auth-context'
 import { type AiPublicStatus } from '@/lib/ask-ai-api'
 import { useAiStatusQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { getAppLocale, translate } from '@/lib/i18n'
 
 type AskAiHostValue = {
   open: boolean
@@ -51,7 +52,7 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
         ? {
             enabled: false,
             features: { assistant: false, builder: false, insights: false },
-            comingSoonMessage: 'L’assistant IA After Lead sera bientôt disponible.',
+            comingSoonMessage: translate(getAppLocale(), 'assistant.comingSoonDefault'),
           }
         : null))
     : null

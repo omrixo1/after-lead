@@ -26,7 +26,17 @@ export type TenantCompanyView = {
   vatRate: number
   /** Champs requis pour imprimer un bordereau. */
   senderReady: boolean
+  /** FR labels (older clients); the app translates `missingSenderFieldKeys`. */
   missingSenderFields: string[]
+  missingSenderFieldKeys: SenderField[]
+}
+
+export type SenderField = 'tradeName' | 'phone' | 'address'
+
+const SENDER_FIELD_LABELS_FR: Record<SenderField, string> = {
+  tradeName: 'Nom commercial',
+  phone: 'Téléphone',
+  address: 'Adresse',
 }
 
 function clean(value: string | null | undefined): string | null {
@@ -209,10 +219,14 @@ export class TenantCompanyService {
     mf?: string | null
     taxId?: string | null
   }): string[] {
-    const missing: string[] = []
-    if (!s.name?.trim()) missing.push('Nom commercial')
-    if (!s.phone?.trim()) missing.push('Téléphone')
-    if (!s.address?.trim()) missing.push('Adresse')
+    return this.missingFieldKeys(s).map((key) => SENDER_FIELD_LABELS_FR[key])
+  }
+
+  private missingFieldKeys(s: { name?: string | null; phone?: string | null; address?: string | null }): SenderField[] {
+    const missing: SenderField[] = []
+    if (!s.name?.trim()) missing.push('tradeName')
+    if (!s.phone?.trim()) missing.push('phone')
+    if (!s.address?.trim()) missing.push('address')
     return missing
   }
 
@@ -238,11 +252,10 @@ export class TenantCompanyService {
       row.governorate?.trim(),
       row.postalCode?.trim(),
     ].filter(Boolean)
-    const missing = this.missingFields({
+    const missingKeys = this.missingFieldKeys({
       name,
       phone: row.phone,
       address: addrParts.join(', '),
-      taxId: row.taxId,
     })
     return {
       legalName: row.legalName,
@@ -258,8 +271,9 @@ export class TenantCompanyService {
       governorate: row.governorate,
       postalCode: row.postalCode,
       vatRate: Number(row.vatRate) || 19,
-      senderReady: missing.length === 0,
-      missingSenderFields: missing,
+      senderReady: missingKeys.length === 0,
+      missingSenderFields: missingKeys.map((key) => SENDER_FIELD_LABELS_FR[key]),
+      missingSenderFieldKeys: missingKeys,
     }
   }
 }

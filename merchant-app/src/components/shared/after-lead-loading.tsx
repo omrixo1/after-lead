@@ -1,4 +1,5 @@
 import { cn } from '@/lib/utils'
+import { getAppLocale, translate } from '@/lib/i18n'
 
 /** Tracé du symbole — identique à afterlead_stroke_v2.html */
 const AFTER_LEAD_MARK_PATH =
@@ -77,7 +78,7 @@ export function PageLogoLoader({ className, variant }: PageLogoLoaderProps) {
       className={cn('after-lead-page-loading relative flex items-center justify-center', variantLayoutClass[v], className)}
       role="status"
       aria-busy="true"
-      aria-label="Chargement"
+      aria-label={translate(getAppLocale(), 'common.loading')}
     >
       <AfterLeadLoadingMark className="relative z-10" size="md" />
     </div>

@@ -36,6 +36,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import '@/components/ask-ai/ask-ai.css'
+import { localizeConversationTitle } from '@/lib/ask-ai-titles'
 
 const PERIOD_KEYS: Record<HistoryPeriod, MessageKey> = {
   today: 'assistant.history.today',
@@ -309,7 +310,7 @@ export function AiFullscreenPage() {
                                 'bg-[var(--ask-ai-card-hover)] font-medium text-[var(--ask-ai-fg)]',
                             )}
                           >
-                            {h.title}
+                            {localizeConversationTitle(h.title, t)}
                           </button>
                           <span className="absolute end-1 top-1/2 hidden -translate-y-1/2 gap-0.5 group-hover:flex">
                             <button
@@ -605,7 +606,7 @@ function WelcomeBlock({
                 className="flex items-center gap-3 rounded-xl border border-[var(--ask-ai-border)] bg-[var(--ask-ai-card)] px-3.5 py-3.5 text-start transition hover:bg-[var(--ask-ai-card-hover)]"
               >
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
-                  {r.title}
+                  {localizeConversationTitle(r.title, t)}
                 </span>
                 <span className="shrink-0 text-[12px] tabular-nums text-[var(--ask-ai-muted)]">
                   {relativeAge(r.updatedAt, locale)}

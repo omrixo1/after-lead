@@ -28,6 +28,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import './ask-ai.css'
+import { localizeConversationTitle } from '@/lib/ask-ai-titles'
 
 const SUPPORT_URL = 'https://wa.me/21600000000'
 const PANEL_NARROW = 420
@@ -116,7 +117,7 @@ export function AskAiPanel() {
               className="flex max-w-full items-center gap-1 rounded-lg px-2 py-1.5 text-start text-[13px] font-medium hover:bg-[var(--ask-ai-card-hover)]"
               onClick={() => setHistoryOpen((v) => !v)}
             >
-              <span className="truncate">{session.title}</span>
+              <span className="truncate">{localizeConversationTitle(session.title, t)}</span>
               <ChevronDown className="size-3.5 shrink-0 text-[var(--ask-ai-muted)]" />
             </button>
             {historyOpen ? (
@@ -140,7 +141,7 @@ export function AskAiPanel() {
                             setHistoryOpen(false)
                           }}
                         >
-                          {h.title}
+                          {localizeConversationTitle(h.title, t)}
                         </button>
                         <button
                           type="button"

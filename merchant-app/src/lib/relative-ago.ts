@@ -1,3 +1,4 @@
+import { translate } from '@/lib/i18n'
 import type { AppLocale } from '@/lib/locale-preferences'
 
 /**
@@ -15,26 +16,12 @@ export function formatRelativeAgo(
   const hours = Math.floor(diff / 3_600_000)
   const days = Math.floor(diff / 86_400_000)
 
-  const loc = locale.startsWith('ar') ? 'ar' : locale.startsWith('en') ? 'en' : 'fr'
+  const loc: AppLocale = locale.startsWith('ar') ? 'ar' : locale.startsWith('en') ? 'en' : 'fr'
 
-  if (loc === 'fr') {
-    if (secs < 60) return 'à l’instant'
-    if (mins < 60) return `il y a ${mins} min`
-    if (hours < 48) return `il y a ${hours} h`
-    return `il y a ${Math.max(1, days)} j`
-  }
-
-  if (loc === 'ar') {
-    if (secs < 60) return 'الآن'
-    if (mins < 60) return `منذ ${mins} د`
-    if (hours < 48) return `منذ ${hours} س`
-    return `منذ ${Math.max(1, days)} ي`
-  }
-
-  if (secs < 60) return 'just now'
-  if (mins < 60) return `${mins} min ago`
-  if (hours < 48) return `${hours} h ago`
-  return `${Math.max(1, days)} d ago`
+  if (secs < 60) return translate(loc, 'relativeAgo.now')
+  if (mins < 60) return translate(loc, 'relativeAgo.minutes', { n: mins })
+  if (hours < 48) return translate(loc, 'relativeAgo.hours', { n: hours })
+  return translate(loc, 'relativeAgo.days', { n: Math.max(1, days) })
 }
 
 export function formatRelativeAgoIso(

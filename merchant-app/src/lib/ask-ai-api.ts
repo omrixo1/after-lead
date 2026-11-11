@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import { getAppLocale, translate } from '@/lib/i18n'
 
 export type AiEntity = {
   type: 'order' | 'product' | 'customer' | 'carrier' | 'agent' | 'help'
@@ -245,8 +246,7 @@ export async function streamAiChat(args: {
   })
 
   if (!res.ok || !res.body) {
-    let message =
-      'Je n’ai pas pu répondre pour le moment. Réessayez dans un instant.'
+    let message = translate(getAppLocale(), 'assistant.replyFailed')
     let code: string | undefined
     let requestId: string | undefined =
       res.headers.get('x-request-id') ?? undefined
@@ -268,7 +268,7 @@ export async function streamAiChat(args: {
       args.onEvent({
         type: 'error',
         code: 'NETWORK_ERROR',
-        message: 'Connexion indisponible. Vérifiez votre réseau.',
+        message: translate(getAppLocale(), 'errors.offline'),
         requestId,
       })
       return

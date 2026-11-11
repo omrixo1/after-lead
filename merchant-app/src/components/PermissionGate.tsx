@@ -3,6 +3,7 @@ import { ShieldX } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 
 /**
@@ -18,6 +19,7 @@ export function PermissionGate({
   children: ReactNode
 }) {
   const { token, user } = useAuth()
+  const { t } = useI18n()
   const { access, loaded, can } = useMyAccess(token)
 
   if (!loaded || !access || access.isAdmin) return <>{children}</>
@@ -42,16 +44,15 @@ export function PermissionGate({
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 px-6 text-center">
       <ShieldX className="size-10 text-neutral-400" strokeWidth={1.5} />
-      <h1 className="text-lg font-semibold">Vous n’avez pas la permission d’accéder à cette page</h1>
+      <h1 className="text-lg font-semibold">{t('permission.denied.title')}</h1>
       <p className="max-w-md text-sm text-neutral-500">
-        Votre équipe ne donne pas accès à ce module. Demandez à un administrateur de vérifier vos
-        permissions dans Réglages → Utilisateurs & Équipes.
+        {t('permission.denied.body')}
       </p>
       <Link
         to="/app"
         className="mt-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
       >
-        Retour à l’accueil
+        {t('permission.denied.home')}
       </Link>
     </div>
   )

@@ -1,3 +1,4 @@
+// i18n-ignore-file — diagnostic values sent with bug reports, never rendered.
 import type { AuthUser } from '@/auth/types'
 import { getBugApiCalls, getBugConsoleEntries } from '@/lib/bug-report/rings'
 

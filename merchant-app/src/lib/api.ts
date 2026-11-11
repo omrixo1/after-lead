@@ -2,6 +2,7 @@ import { getApiFetchBase } from '@/lib/api-base'
 import { clearSessionAndRedirectToLogin } from '@/auth/access'
 import { refreshAccessToken } from '@/lib/auth-refresh'
 import { recordBugApiCall } from '@/lib/bug-report/rings'
+import { uiText } from '@/lib/ui-text-bridge'
 
 /** Connexion / réseau impossible (pas de réponse HTTP). */
 export const NETWORK_ERROR_STATUS = 0
@@ -27,10 +28,6 @@ export class ApiError extends Error {
     this.requestId = meta?.requestId
   }
 }
-
-/** Message clair affiché quand l’API refuse une action faute de permission (403). */
-export const PERMISSION_DENIED_MESSAGE =
-  'Vous n’avez pas la permission d’effectuer cette action. Vérifiez vos équipes dans Réglages → Utilisateurs & Équipes.'
 
 export function isPermissionDenied(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403
@@ -168,9 +165,7 @@ export async function apiFetch<T>(
     const isTimeout =
       asErr?.name === 'AbortError' ||
       /timeout/i.test(asErr?.message || '')
-    const userMessage = isTimeout
-      ? 'Le serveur ne répond pas — réessayez'
-      : 'Impossible de joindre le serveur — réessayez'
+    const userMessage = uiText(isTimeout ? 'errors.serverTimeout' : 'errors.serverUnreachable')
     if (import.meta.env.DEV) {
       const relativeProxy = !/^https?:\/\//i.test(base)
       const hint = relativeProxy
@@ -240,7 +235,7 @@ export async function apiFetch<T>(
 
     // Never surface stack / paths from accidental leaky messages
     if (/\/Users\/|node_modules|ENOENT|at\s+\S+\s+\(/.test(msg)) {
-      msg = 'Une erreur est survenue. Réessayez dans un instant.'
+      msg = uiText('errors.generic')
     }
 
     if (res.status === 502 || res.status === 503) {
@@ -252,7 +247,7 @@ export async function apiFetch<T>(
         fromBody === 'Service Unavailable'
 
       if (trivial502503) {
-        msg = 'Service temporairement indisponible. Réessayez dans un instant.'
+        msg = uiText('errors.serviceUnavailable')
       }
 
       // Silent retry once — covers Nest watch restarts + pool warm-up (no toast on refetch).

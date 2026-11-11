@@ -9,6 +9,7 @@ import { Time24Input } from '@/components/ui/time-24-input'
 import {
   companySenderSummary,
   fetchCompany,
+  missingSenderFieldLabels,
   type TenantCompany,
 } from '@/lib/company-api'
 import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-queries'
@@ -294,8 +295,8 @@ export function SettingsShippingPage() {
               <AlertTriangle className="mt-0.5 size-4 shrink-0" />
               <div>
                 {t('shippingUi.settings.companyIncomplete')}
-                {company?.missingSenderFields?.length
-                  ? ` (${company.missingSenderFields.join(', ')})`
+                {company && missingSenderFieldLabels(company, t).length
+                  ? ` (${missingSenderFieldLabels(company, t).join(', ')})`
                   : ''}
                 . {t('shippingUi.settings.printBlocked')}{' '}
                 <Link to="/app/settings/entreprise" className="font-medium underline">

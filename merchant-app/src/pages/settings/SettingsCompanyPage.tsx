@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import {
   companySenderSummary,
   fetchCompany,
+  missingSenderFieldLabels,
   patchCompany,
   type TenantCompany,
 } from '@/lib/company-api'
@@ -46,6 +47,7 @@ function emptyCompany(): TenantCompany {
     vatRate: 19,
     senderReady: false,
     missingSenderFields: [],
+    missingSenderFieldKeys: [],
   }
 }
 
@@ -103,7 +105,7 @@ export function SettingsCompanyPage() {
         setBaseline(c)
       } catch (e) {
         if (!cancelled) {
-          showError(e instanceof Error ? e.message : 'Erreur chargement')
+          showError(e instanceof Error ? e.message : t('settings.companyPage.loadFail'))
           setDraft(emptyCompany())
           setBaseline(emptyCompany())
         }
@@ -154,12 +156,12 @@ export function SettingsCompanyPage() {
       })
       setDraft(next)
       setBaseline(next)
-      showSuccess('Entreprise enregistrée')
+      showSuccess(t('settings.company.updated'))
       if (returnPrepare && next.senderReady) {
         navigate(resumePreparePath(), { replace: true })
       }
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erreur sauvegarde')
+      showError(e instanceof Error ? e.message : t('settings.company.saveFail'))
     } finally {
       setSaving(false)
     }
@@ -168,11 +170,11 @@ export function SettingsCompanyPage() {
   function onLogoFile(file: File | null) {
     if (!file) return
     if (!file.type.startsWith('image/')) {
-      showError('Le logo doit être une image')
+      showError(t('settings.company.logoInvalid'))
       return
     }
     if (file.size > 1_500_000) {
-      showError('Logo trop volumineux (max ~1,5 Mo)')
+      showError(t('settings.companyPage.logoTooLarge'))
       return
     }
     const reader = new FileReader()
@@ -197,7 +199,7 @@ export function SettingsCompanyPage() {
       ) : null}
       <SettingsPageHeader
         title={t('settings.nav.company')}
-        description="Identité légale utilisée sur les bordereaux, manifests et documents."
+        description={t('settings.companyPage.desc')}
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
@@ -206,8 +208,7 @@ export function SettingsCompanyPage() {
           role="status"
           className="mb-5 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100"
         >
-          Complétez les infos requises puis enregistrez — vous reviendrez au dialogue « Envoyer
-          en préparation ».
+          {t('settings.companyPage.returnPrepare')}
         </div>
       ) : null}
 
@@ -216,19 +217,16 @@ export function SettingsCompanyPage() {
           role="status"
           className="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100"
         >
-          Infos manquantes pour imprimer :{' '}
-          {(draft.missingSenderFields.length
-            ? draft.missingSenderFields
-            : ['Nom commercial', 'Téléphone', 'Adresse']
-          ).join(', ')}
-          .
+          {t('settings.companyPage.missingForPrint', {
+            fields: missingSenderFieldLabels(draft, t, { allWhenEmpty: true }).join(', '),
+          })}
         </div>
       ) : null}
 
       <div className="space-y-5">
-        <SettingsSection title="Identité" description="Raison sociale, nom commercial et logo.">
+        <SettingsSection title={t('settings.companyPage.identity')} description={t('settings.companyPage.identityDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
-            <SettingsField label="Raison sociale">
+            <SettingsField label={t('settings.companyPage.legalName')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -238,7 +236,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Nom commercial *">
+            <SettingsField label={t('settings.companyPage.tradeNameRequired')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -248,18 +246,18 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="MF (matricule fiscal)" className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.taxId')} className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
-                placeholder="ex. 1234567/A/M/000"
+                placeholder={t('settings.companyPage.taxIdPlaceholder')}
                 value={draft.taxId ?? ''}
                 onChange={(e) =>
                   setDraft((d) => (d ? { ...d, taxId: e.target.value || null } : d))
                 }
               />
             </SettingsField>
-            <SettingsField label="RNE (optionnel)" className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.rne')} className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -270,17 +268,17 @@ export function SettingsCompanyPage() {
               />
             </SettingsField>
           </div>
-          <SettingsField label="Logo (optionnel)">
+          <SettingsField label={t('settings.companyPage.logoOptional')}>
             <div className="flex flex-wrap items-center gap-3">
               {draft.logo ? (
                 <img
                   src={draft.logo}
-                  alt="Logo"
+                  alt={t('settings.company.logo')}
                   className="size-14 rounded-lg border border-neutral-200 object-contain dark:border-neutral-700"
                 />
               ) : (
                 <div className="flex size-14 items-center justify-center rounded-lg border border-dashed border-neutral-300 text-[11px] text-neutral-400 dark:border-neutral-600">
-                  Aucun
+                  {t('settings.companyPage.noLogo')}
                 </div>
               )}
               <input
@@ -297,7 +295,7 @@ export function SettingsCompanyPage() {
                     className={sx.btnSecondary}
                     onClick={() => fileRef.current?.click()}
                   >
-                    Importer
+                    {t('settings.companyPage.upload')}
                   </button>
                   {draft.logo ? (
                     <button
@@ -305,7 +303,7 @@ export function SettingsCompanyPage() {
                       className={sx.btnSecondary}
                       onClick={() => setDraft((d) => (d ? { ...d, logo: null } : d))}
                     >
-                      Retirer
+                      {t('settings.company.removeLogo')}
                     </button>
                   ) : null}
                 </div>
@@ -314,9 +312,9 @@ export function SettingsCompanyPage() {
           </SettingsField>
         </SettingsSection>
 
-        <SettingsSection title="Contact" description="Coordonnées affichées sur les documents.">
+        <SettingsSection title={t('settings.company.section.contact')} description={t('settings.companyPage.contactDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
-            <SettingsField label="Téléphone *">
+            <SettingsField label={t('settings.companyPage.phoneRequired')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -327,7 +325,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Email">
+            <SettingsField label={t('settings.company.email')}>
               <Input
                 type="email"
                 className={sx.control}
@@ -338,7 +336,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Site web" className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.website')} className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -352,9 +350,9 @@ export function SettingsCompanyPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection title="Adresse" description="Adresse d’expédition par défaut.">
+        <SettingsSection title={t('settings.company.address')} description={t('settings.companyPage.addressDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
-            <SettingsField label="Adresse *" className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.addressRequired')} className="md:col-span-2 xl:col-span-3">
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -364,7 +362,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Ville">
+            <SettingsField label={t('settings.company.city')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -374,7 +372,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Code postal">
+            <SettingsField label={t('settings.company.postalCode')}>
               <Input
                 className={sx.control}
                 disabled={!canManage}
@@ -384,7 +382,7 @@ export function SettingsCompanyPage() {
                 }
               />
             </SettingsField>
-            <SettingsField label="Gouvernorat" className="md:col-span-2 xl:col-span-3">
+            <SettingsField label={t('settings.companyPage.governorate')} className="md:col-span-2 xl:col-span-3">
               <select
                 className={sx.control}
                 disabled={!canManage}
@@ -408,9 +406,9 @@ export function SettingsCompanyPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection title="Fiscalité" description="Taux TVA par défaut pour les bordereaux.">
+        <SettingsSection title={t('settings.company.section.tax')} description={t('settings.companyPage.taxDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
-          <SettingsField label="Taux TVA par défaut (%)">
+          <SettingsField label={t('settings.companyPage.defaultVat')}>
             <Input
               type="number"
               min={0}
@@ -426,7 +424,7 @@ export function SettingsCompanyPage() {
           </SettingsField>
           </div>
           <p className={sx.help}>
-            Aperçu expéditeur : {companySenderSummary(draft)}
+            {t('settings.companyPage.senderPreview', { summary: companySenderSummary(draft) })}
           </p>
         </SettingsSection>
       </div>

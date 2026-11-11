@@ -223,12 +223,12 @@ export function SettingsActivityPage() {
       setTotal(res.total ?? res.items.length)
       setPageCount(res.pageCount ?? 1)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('errors.generic'))
       lastFetchKeyRef.current = ''
     } finally {
       setLoading(false)
     }
-  }, [token, filters, filtersKey, page, pageSize])
+  }, [token, filters, filtersKey, page, pageSize, t])
 
   useEffect(() => {
     void load()
@@ -248,7 +248,7 @@ export function SettingsActivityPage() {
       setDetail(d)
       setDetailOpen(true)
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Erreur')
+      showError(e instanceof Error ? e.message : t('errors.generic'))
     }
   }
 
@@ -270,7 +270,7 @@ export function SettingsActivityPage() {
       URL.revokeObjectURL(url)
       showSuccess(t('activity.exportDone'))
     } catch (e) {
-      showError(e instanceof Error ? e.message : 'Export impossible')
+      showError(e instanceof Error ? e.message : t('errors.exportFailed'))
     }
   }
 
@@ -306,7 +306,7 @@ export function SettingsActivityPage() {
                 if (!token) return
                 void patchActivityRetention(token, months)
                   .then(() => showSuccess(t('activity.retentionSaved')))
-                  .catch((err) => showError(err instanceof Error ? err.message : 'Erreur'))
+                  .catch((err) => showError(err instanceof Error ? err.message : t('errors.generic')))
               }}
             >
               {[6, 12, 24, 36, 60, 120].map((m) => (

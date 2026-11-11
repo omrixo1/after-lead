@@ -32,7 +32,7 @@ import {
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
 
-function describeUa(ua: string | null, unknownLabel: string): string {
+function describeUa(ua: string | null, unknownLabel: string, browserLabel: string): string {
   if (!ua) return unknownLabel
   const browser = /Edg\//.test(ua)
     ? 'Edge'
@@ -42,7 +42,7 @@ function describeUa(ua: string | null, unknownLabel: string): string {
         ? 'Firefox'
         : /Safari\//.test(ua)
           ? 'Safari'
-          : 'Navigateur'
+          : browserLabel
   const os = /Windows/.test(ua)
     ? 'Windows'
     : /Mac OS X|Macintosh/.test(ua)
@@ -407,7 +407,7 @@ export function SettingsSecurityPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
-                          {describeUa(s.userAgent, t('settings.security.unknownDevice'))}
+                          {describeUa(s.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
                         </span>
                         {s.current ? (
                           <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100">
@@ -464,7 +464,7 @@ export function SettingsSecurityPage() {
                     {h.success ? t('settings.security.loginSuccess') : t('settings.security.loginFailure')}
                   </span>
                   <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-700 dark:text-neutral-200">
-                    {describeUa(h.userAgent, t('settings.security.unknownDevice'))}
+                    {describeUa(h.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
                     {h.ip ? ` · ${h.ip}` : ''}
                   </span>
                   {h.suspicious ? (

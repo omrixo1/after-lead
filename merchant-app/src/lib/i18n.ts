@@ -15,6 +15,7 @@ import { ORDERS_UI_I18N } from '@/lib/orders-messages'
 import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { SCAN_UI_I18N } from '@/lib/scan-messages'
 import { API_MESSAGES_I18N } from '@/lib/api-message-dict'
+import { registerUiText } from '@/lib/ui-text-bridge'
 import { UI_CHROME_I18N } from '@/lib/ui-chrome-messages'
 import { CHANNELS_UI_I18N } from '@/lib/channels-messages'
 import { PRODUCTS_UI_I18N } from '@/lib/products-messages'
@@ -9389,6 +9390,8 @@ export function translate(locale: AppLocale, key: MessageKey, vars?: Record<stri
   if (!vars) return template
   return template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ''))
 }
+
+registerUiText((key) => translate(currentLocale, key))
 
 export function formatAppDate(locale: AppLocale, iso: string | null): string {
   if (!iso) return '—'

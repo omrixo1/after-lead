@@ -488,6 +488,7 @@ describe('Shipping Phase 1', () => {
           vatRate: 19,
           senderReady: true,
           missingSenderFields: [] as string[],
+          missingSenderFieldKeys: [],
         })),
       }
       ;(prisma as { warehouse?: unknown }).warehouse = {

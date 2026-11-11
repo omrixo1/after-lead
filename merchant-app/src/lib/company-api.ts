@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { MessageKey } from '@/lib/i18n'
 
 export type TenantCompany = {
   legalName: string | null
@@ -15,7 +16,29 @@ export type TenantCompany = {
   postalCode: string | null
   vatRate: number
   senderReady: boolean
+  /** FR labels sent for older clients — display `missingSenderFieldKeys` instead. */
   missingSenderFields: string[]
+  missingSenderFieldKeys?: SenderField[]
+}
+
+export type SenderField = 'tradeName' | 'phone' | 'address'
+
+const SENDER_FIELD_KEYS: Record<SenderField, MessageKey> = {
+  tradeName: 'settings.companyPage.field.tradeName',
+  phone: 'settings.companyPage.field.phone',
+  address: 'settings.companyPage.field.address',
+}
+
+/** Translated names of the sender fields still missing for printing (`allWhenEmpty`: every field when none is listed). */
+export function missingSenderFieldLabels(
+  c: Pick<TenantCompany, 'missingSenderFields' | 'missingSenderFieldKeys'>,
+  t: (key: MessageKey) => string,
+  opts?: { allWhenEmpty?: boolean },
+): string[] {
+  const keys = c.missingSenderFieldKeys
+  const listed = keys ? keys.map((k) => t(SENDER_FIELD_KEYS[k])) : c.missingSenderFields
+  if (listed.length || !opts?.allWhenEmpty) return listed
+  return (Object.keys(SENDER_FIELD_KEYS) as SenderField[]).map((k) => t(SENDER_FIELD_KEYS[k]))
 }
 
 export function fetchCompany(token: string) {

@@ -38,38 +38,39 @@ function ScopeEditors({
   disabled?: boolean
   onChange: (next: AiDataScopes) => void
 }) {
+  const { t } = useI18n()
   const set = <K extends keyof AiDataScopes>(key: K, value: AiDataScopes[K]) =>
     onChange({ ...scopes, [key]: value })
 
   return (
     <div className="mt-3 grid gap-3 sm:grid-cols-2">
-      <SettingsField label="Aide & documentation">
-        <p className="text-[12px] text-neutral-500">Toujours actif si l’accès est autorisé.</p>
+      <SettingsField label={t('assistant.access.scope.help')}>
+        <p className="text-[12px] text-neutral-500">{t('assistant.access.scope.helpHint')}</p>
       </SettingsField>
-      <SettingsField label="Commandes">
+      <SettingsField label={t('assistant.access.scope.orders')}>
         <select
           className={sx.control}
           disabled={disabled}
           value={scopes.orders}
           onChange={(e) => set('orders', e.target.value as AiDataScopes['orders'])}
         >
-          <option value="none">Aucune</option>
-          <option value="mine">Mes commandes uniquement</option>
-          <option value="all">Toutes</option>
+          <option value="none">{t('assistant.access.scope.none')}</option>
+          <option value="mine">{t('assistant.access.scope.myOrders')}</option>
+          <option value="all">{t('assistant.access.scope.all')}</option>
         </select>
       </SettingsField>
-      <SettingsField label="Clients">
+      <SettingsField label={t('assistant.access.scope.clients')}>
         <select
           className={sx.control}
           disabled={disabled}
           value={scopes.clients}
           onChange={(e) => set('clients', e.target.value as AiDataScopes['clients'])}
         >
-          <option value="masked">Noms & téléphones masqués</option>
-          <option value="visible">Visibles</option>
+          <option value="masked">{t('assistant.access.scope.clientsMasked')}</option>
+          <option value="visible">{t('assistant.access.scope.clientsVisible')}</option>
         </select>
       </SettingsField>
-      <SettingsField label="Produits & stock">
+      <SettingsField label={t('assistant.access.scope.productsStock')}>
         <label className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
@@ -77,10 +78,10 @@ function ScopeEditors({
             disabled={disabled}
             onChange={(e) => set('productsStock', e.target.checked)}
           />
-          Autorisé
+          {t('assistant.access.allowed')}
         </label>
       </SettingsField>
-      <SettingsField label="Analytique">
+      <SettingsField label={t('assistant.access.scope.analytics')}>
         <select
           className={sx.control}
           disabled={disabled}
@@ -89,12 +90,12 @@ function ScopeEditors({
             set('analytics', e.target.value as AiDataScopes['analytics'])
           }
         >
-          <option value="none">Aucune</option>
-          <option value="mine">Mes statistiques uniquement</option>
-          <option value="all">Toutes</option>
+          <option value="none">{t('assistant.access.scope.none')}</option>
+          <option value="mine">{t('assistant.access.scope.myStats')}</option>
+          <option value="all">{t('assistant.access.scope.all')}</option>
         </select>
       </SettingsField>
-      <SettingsField label="Livraison & transporteurs">
+      <SettingsField label={t('assistant.access.scope.delivery')}>
         <label className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
@@ -102,10 +103,10 @@ function ScopeEditors({
             disabled={disabled}
             onChange={(e) => set('delivery', e.target.checked)}
           />
-          Autorisé
+          {t('assistant.access.allowed')}
         </label>
       </SettingsField>
-      <SettingsField label="Finance">
+      <SettingsField label={t('assistant.access.scope.finance')}>
         <label className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
@@ -113,10 +114,10 @@ function ScopeEditors({
             disabled={disabled}
             onChange={(e) => set('finance', e.target.checked)}
           />
-          Encaissements, dépenses, P&amp;L
+          {t('assistant.access.scope.financeHint')}
         </label>
       </SettingsField>
-      <SettingsField label="Salaires & commissions">
+      <SettingsField label={t('assistant.access.scope.salaries')}>
         <label className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
@@ -124,10 +125,10 @@ function ScopeEditors({
             disabled={disabled || role !== 'OWNER'}
             onChange={(e) => set('salaries', e.target.checked)}
           />
-          Owner uniquement
+          {t('assistant.access.scope.ownerOnly')}
         </label>
       </SettingsField>
-      <SettingsField label="Réglages (lecture)">
+      <SettingsField label={t('assistant.access.scope.settings')}>
         <label className="flex items-center gap-2 text-[13px]">
           <input
             type="checkbox"
@@ -135,13 +136,13 @@ function ScopeEditors({
             disabled={disabled}
             onChange={(e) => set('settings', e.target.checked)}
           />
-          Autorisé
+          {t('assistant.access.allowed')}
         </label>
       </SettingsField>
-      <SettingsField label="Actions (phase 2)">
+      <SettingsField label={t('assistant.access.scope.actions')}>
         <label className="flex items-center gap-2 text-[13px] text-neutral-500">
           <input type="checkbox" checked={false} disabled />
-          Désactivé pour tout le monde
+          {t('assistant.access.scope.actionsDisabled')}
         </label>
       </SettingsField>
     </div>
@@ -184,7 +185,7 @@ export function SettingsAiAccessPage() {
       setConfig(res.config)
       setMsg(t('assistant.access.saved'))
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Erreur')
+      setErr(e instanceof Error ? e.message : t('errors.generic'))
     } finally {
       setBusy(false)
     }
@@ -250,7 +251,7 @@ export function SettingsAiAccessPage() {
           ))}
         </div>
 
-        <SettingsField label="Accès">
+        <SettingsField label={t('assistant.access.access')}>
           <select
             className={sx.control}
             value={subject.access}
@@ -260,8 +261,8 @@ export function SettingsAiAccessPage() {
               })
             }
           >
-            <option value="allowed">Autorisé</option>
-            <option value="denied">Non autorisé</option>
+            <option value="allowed">{t('assistant.access.allowed')}</option>
+            <option value="denied">{t('assistant.access.denied')}</option>
           </select>
         </SettingsField>
 
@@ -278,17 +279,17 @@ export function SettingsAiAccessPage() {
         description={t('assistant.access.overridesDesc')}
       >
         <div className="grid gap-4 sm:grid-cols-2">
-          <SettingsField label="Équipe">
+          <SettingsField label={t('assistant.access.team')}>
             <select
               className={sx.control}
               value={overrideTeamId}
               onChange={(e) => setOverrideTeamId(e.target.value)}
             >
-              <option value="">— Choisir —</option>
+              <option value="">{t('assistant.access.choose')}</option>
               {teams.map((team) => (
                 <option key={team.id} value={team.id}>
                   {team.name}
-                  {config.teams[team.id] ? ' (surcharge)' : ''}
+                  {config.teams[team.id] ? ` ${t('assistant.access.overridden')}` : ''}
                 </option>
               ))}
             </select>
@@ -308,7 +309,7 @@ export function SettingsAiAccessPage() {
                     })
                   }
                 >
-                  Autoriser
+                  {t('assistant.access.allow')}
                 </Button>
                 <Button
                   type="button"
@@ -324,7 +325,7 @@ export function SettingsAiAccessPage() {
                     })
                   }
                 >
-                  Refuser
+                  {t('assistant.access.deny')}
                 </Button>
                 <Button
                   type="button"
@@ -336,23 +337,23 @@ export function SettingsAiAccessPage() {
                     setConfig({ ...config, teams: next })
                   }}
                 >
-                  Retirer
+                  {t('assistant.access.remove')}
                 </Button>
               </div>
             ) : null}
           </SettingsField>
 
-          <SettingsField label="Utilisateur">
+          <SettingsField label={t('assistant.access.user')}>
             <select
               className={sx.control}
               value={overrideUserId}
               onChange={(e) => setOverrideUserId(e.target.value)}
             >
-              <option value="">— Choisir —</option>
+              <option value="">{t('assistant.access.choose')}</option>
               {members.map((m) => (
                 <option key={m.userId} value={m.userId}>
-                  {m.label} ({m.role})
-                  {config.users[m.userId] ? ' (surcharge)' : ''}
+                  {m.label} ({m.role in ROLE_LABELS ? t(ROLE_LABELS[m.role as RoleKey]) : m.role})
+                  {config.users[m.userId] ? ` ${t('assistant.access.overridden')}` : ''}
                 </option>
               ))}
             </select>
@@ -372,7 +373,7 @@ export function SettingsAiAccessPage() {
                     })
                   }
                 >
-                  Autoriser
+                  {t('assistant.access.allow')}
                 </Button>
                 <Button
                   type="button"
@@ -388,7 +389,7 @@ export function SettingsAiAccessPage() {
                     })
                   }
                 >
-                  Refuser
+                  {t('assistant.access.deny')}
                 </Button>
                 <Button
                   type="button"
@@ -400,7 +401,7 @@ export function SettingsAiAccessPage() {
                     setConfig({ ...config, users: next })
                   }}
                 >
-                  Retirer
+                  {t('assistant.access.remove')}
                 </Button>
               </div>
             ) : null}

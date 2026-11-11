@@ -75,7 +75,7 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
   const [history, setHistory] = useState<AiConversationSummary[]>([])
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [messages, setMessages] = useState<UiMessage[]>([])
-  const [title, setTitle] = useState('Nouvelle conversation')
+  const [title, setTitle] = useState(() => t('assistant.newChat'))
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState<AskAiErrorState | null>(null)
   const [mentions, setMentions] = useState<AiMentionItem[]>([])
@@ -146,10 +146,10 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
     setGenerating(false)
     setConversationId(null)
     setMessages([])
-    setTitle('Nouvelle conversation')
+    setTitle(t('assistant.newChat'))
     setDraft('')
     setError(null)
-  }, [])
+  }, [t])
 
   const onSearchMentions = useCallback(
     async (q: string) => {
