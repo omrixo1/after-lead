@@ -8,7 +8,8 @@
  *    ratcheted against the app's baseline file:
  *    - a file may never have MORE candidates than its baseline (new copy must use t()),
  *    - a file with FEWER candidates must lower its baseline (`--update-baseline`),
- *    - strictDirs (merchant WMS .tsx) must have zero, whatever the baseline says.
+ *    - strictDirs (merchant WMS .ts/.tsx) must have zero, whatever the baseline says; designer
+ *      history labels are user-visible there, so HISTORY_PREFIX does not exempt them.
  *    Files holding persisted/matched data values (never rendered) opt out with a
  *    first-lines comment containing `i18n-ignore-file`.
  *
@@ -174,12 +175,12 @@ function isClassList(t) {
   )
 }
 
-function looksLikeUiCopy(s) {
+function looksLikeUiCopy(s, strict = false) {
   const t = s.trim()
   if (t.length < 4) return false
   if (isClassList(t)) return false
   if (ALLOW_EXACT.has(t)) return false
-  if (HISTORY_PREFIX.test(`${t} `)) return false
+  if (!strict && HISTORY_PREFIX.test(`${t} `)) return false
   if (/^Bearer\b/.test(t)) return false
   if (/^(does not|layout tables|relation|p2021|warehouselayout)/i.test(t)) return false
   if (/^(Escape|Shift|Backspace|Delete|Arrow\w*|Meta|Control|Alt)$/.test(t)) return false
@@ -210,7 +211,7 @@ const NOT_COPY_START =
 /** Lines that can never carry rendered JSX copy. */
 const SKIP_JSX_LINE = /^\s*import\b|from ['"]|console\.(log|warn|error|info)/
 
-function scanFile(file) {
+function scanFile(file, strict = false) {
   const src = fs.readFileSync(file, 'utf8')
   if (/i18n-ignore-file/.test(src.split('\n').slice(0, 5).join('\n'))) return []
   const jsx = file.endsWith('.tsx')
@@ -222,24 +223,24 @@ function scanFile(file) {
     if (SKIP_JSX_LINE.test(line)) continue
     if (!SKIP_LINE.test(line)) {
       for (const m of line.matchAll(/(["'])((?:(?!\1).){3,}?)\1/g)) {
-        if (looksLikeUiCopy(m[2])) hits.push({ line: i + 1, text: m[2] })
+        if (looksLikeUiCopy(m[2], strict)) hits.push({ line: i + 1, text: m[2] })
       }
       for (const m of line.matchAll(/`([^`]*)`/g)) {
         const text = m[1].replace(/\$\{[^}]*\}/g, ' ').replace(/\s+/g, ' ').trim()
         const words = /[A-Za-zÀ-ÿ]{3,}\s+[A-Za-zÀ-ÿ]{3,}/.test(text) || (m[1].includes('${') && /^[A-ZÀ-Ý][a-zà-ÿ]{3,}/.test(text))
-        if (words && looksLikeUiCopy(text)) hits.push({ line: i + 1, text })
+        if (words && looksLikeUiCopy(text, strict)) hits.push({ line: i + 1, text })
       }
     }
     if (!jsx) continue
     for (const m of line.matchAll(/(?<![=-])>([^<>{}]*[A-Za-zÀ-ÿ]{3,}[^<>{}]*)</g)) {
       const text = m[1].trim()
-      if (text && !/[=;]|^\w+\s*\(/.test(text) && looksLikeUiCopy(text)) hits.push({ line: i + 1, text })
+      if (text && !/[=;]|^\w+\s*\(/.test(text) && looksLikeUiCopy(text, strict)) hits.push({ line: i + 1, text })
     }
     const lead = line.match(/^\s+([A-ZÀ-Ý«][^<>{}=;()`"'|&]*?)\s*[<{]/)
-    if (lead && !NOT_COPY_START.test(lead[1]) && /[a-zà-ÿ]{2,}/.test(lead[1]) && looksLikeUiCopy(lead[1].trim() + (/\s/.test(lead[1].trim()) ? '' : ' ·')))
+    if (lead && !NOT_COPY_START.test(lead[1]) && /[a-zà-ÿ]{2,}/.test(lead[1]) && looksLikeUiCopy(lead[1].trim() + (/\s/.test(lead[1].trim()) ? '' : ' ·'), strict))
       hits.push({ line: i + 1, text: lead[1].trim() })
     const solo = line.match(/^\s+([A-ZÀ-Ýa-zà-ÿ«][^<>{}=;()`"|&]*[A-Za-zÀ-ÿ.!?…:»%])\s*$/)
-    if (solo && /^[A-ZÀ-Ý«]/.test(solo[1]) && !NOT_COPY_START.test(solo[1]) && looksLikeUiCopy(solo[1]))
+    if (solo && /^[A-ZÀ-Ý«]/.test(solo[1]) && !NOT_COPY_START.test(solo[1]) && looksLikeUiCopy(solo[1], strict))
       hits.push({ line: i + 1, text: solo[1].trim() })
   }
   return hits
@@ -258,14 +259,14 @@ const summaries = []
 for (const target of TARGETS) {
   const keyCount = checkTargetParity(target)
   const label = (rel) => (target.name === 'merchant-app' ? rel : `${target.name}/${rel}`)
-  const isStrict = (f) => f.endsWith('.tsx') && target.strictDirs.some((d) => f.startsWith(d))
+  const isStrict = (f) => target.strictDirs.some((d) => f.startsWith(d))
 
   const counts = {}
   const allHits = []
   for (const file of walk(target.src)) {
     const rel = path.relative(target.src, file).split(path.sep).join('/')
     if (SKIP.some((re) => re.test(rel))) continue
-    const hits = scanFile(file)
+    const hits = scanFile(file, isStrict(rel))
     if (!hits.length) continue
     counts[rel] = hits.length
     for (const h of hits) allHits.push({ file: rel, ...h })
@@ -321,7 +322,7 @@ for (const target of TARGETS) {
   }
 
   const total = Object.values(counts).reduce((a, b) => a + b, 0)
-  const strictNote = target.strictDirs.length ? `, 0 in ${target.strictDirs.join(', ')} .tsx` : ''
+  const strictNote = target.strictDirs.length ? `, 0 in ${target.strictDirs.join(', ')}` : ''
   summaries.push(`${target.name}: ${keyCount} keys × FR/EN/AR in parity; ${total} legacy literal(s) frozen in baseline${strictNote}`)
 }
 

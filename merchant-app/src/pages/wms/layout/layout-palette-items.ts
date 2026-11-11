@@ -6,6 +6,8 @@ import {
   isLayoutEntranceMarker,
 } from '@afterlead/shared'
 
+import type { MessageKey } from '@/lib/i18n'
+
 /** Only STORAGE is offered in the designer; other WarehouseZoneType values stay in the DB enum. */
 export const DESIGNER_ZONE_TYPE = 'STORAGE' as const
 
@@ -25,8 +27,8 @@ export const LEGACY_OPERATIONAL_ZONE_TYPES = [
 export type PaletteItem = {
   kind: LayoutElementKind
   zoneType?: string
-  label: string
-  description: string
+  labelKey: MessageKey
+  descriptionKey: MessageKey
   group: 'structure' | 'zones' | 'storage' | 'flow'
   defaultW: number
   defaultH: number
@@ -35,18 +37,20 @@ export type PaletteItem = {
   defaultColor?: string
 }
 
-const STRUCTURE_META: Record<string, { label: string; description: string; w: number; h: number }> = {
-  WALL: { label: 'Wall', description: 'Outer or partition wall segment', w: 4, h: 0.3 },
-  DOOR: { label: 'Door', description: 'Passage opening on a wall', w: 1.2, h: 0.4 },
-  COLUMN: { label: 'Column', description: 'Structural column', w: 0.6, h: 0.6 },
-  NO_GO: { label: 'No-go', description: 'Blocked / keep-out area', w: 2, h: 2 },
+type PaletteMeta = { labelKey: MessageKey; descriptionKey: MessageKey; w: number; h: number }
+
+const STRUCTURE_META: Record<string, PaletteMeta> = {
+  WALL: { labelKey: 'wms.layout.name.wall', descriptionKey: 'wms.layout.palette.wallDesc', w: 4, h: 0.3 },
+  DOOR: { labelKey: 'wms.layout.name.door', descriptionKey: 'wms.layout.palette.doorDesc', w: 1.2, h: 0.4 },
+  COLUMN: { labelKey: 'wms.layout.name.column', descriptionKey: 'wms.layout.palette.columnDesc', w: 0.6, h: 0.6 },
+  NO_GO: { labelKey: 'wms.layout.name.noGo', descriptionKey: 'wms.layout.palette.noGoDesc', w: 2, h: 2 },
 }
 
-const STORAGE_META: Record<string, { label: string; description: string; w: number; h: number }> = {
-  RACK: { label: 'Rack', description: 'Selective rack with bays & levels', w: 5, h: 0.9 },
-  PALLET_RACK: { label: 'Pallet rack', description: 'Pallet racking', w: 5.5, h: 1.1 },
-  FLOOR_BULK: { label: 'Bulk', description: 'Floor bulk / block stack', w: 3, h: 3 },
-  BIN_WALL: { label: 'Bin wall', description: 'Small-parts bin wall', w: 3, h: 0.6 },
+const STORAGE_META: Record<string, PaletteMeta> = {
+  RACK: { labelKey: 'wms.layout.tool.rack', descriptionKey: 'wms.layout.palette.rackDesc', w: 5, h: 0.9 },
+  PALLET_RACK: { labelKey: 'wms.layout.name.pallet', descriptionKey: 'wms.layout.palette.palletDesc', w: 5.5, h: 1.1 },
+  FLOOR_BULK: { labelKey: 'wms.layout.name.bulk', descriptionKey: 'wms.layout.palette.bulkDesc', w: 3, h: 3 },
+  BIN_WALL: { labelKey: 'wms.layout.name.binWall', descriptionKey: 'wms.layout.palette.binWallDesc', w: 3, h: 0.6 },
 }
 
 export function isEntranceMarker(el: {
@@ -64,8 +68,8 @@ export function buildPaletteItems(): PaletteItem[] {
       const m = STRUCTURE_META[kind]!
       return {
         kind,
-        label: m.label,
-        description: m.description,
+        labelKey: m.labelKey,
+        descriptionKey: m.descriptionKey,
         group: 'structure' as const,
         defaultW: m.w,
         defaultH: m.h,
@@ -74,8 +78,8 @@ export function buildPaletteItems(): PaletteItem[] {
     {
       kind: 'ZONE' as const,
       zoneType: DESIGNER_ZONE_TYPE,
-      label: 'Storage area',
-      description: 'Named storage region (free color)',
+      labelKey: 'wms.layout.name.storage',
+      descriptionKey: 'wms.layout.palette.storageDesc',
       group: 'zones' as const,
       defaultW: 6,
       defaultH: 4,
@@ -85,8 +89,8 @@ export function buildPaletteItems(): PaletteItem[] {
       const m = STORAGE_META[kind]!
       return {
         kind,
-        label: m.label,
-        description: m.description,
+        labelKey: m.labelKey,
+        descriptionKey: m.descriptionKey,
         group: 'storage' as const,
         defaultW: m.w,
         defaultH: m.h,
@@ -94,8 +98,8 @@ export function buildPaletteItems(): PaletteItem[] {
     }),
     {
       kind: 'DOOR' as const,
-      label: 'Entrance / dock',
-      description: 'Origin for putaway suggestions and pick paths',
+      labelKey: 'wms.layout.name.entrance',
+      descriptionKey: 'wms.layout.palette.entranceDesc',
       group: 'flow' as const,
       defaultW: 0.8,
       defaultH: 0.8,

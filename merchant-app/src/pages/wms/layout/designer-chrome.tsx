@@ -302,17 +302,17 @@ export function DesignerPalette({
   disabled?: boolean
   onPlace: (item: PaletteItem) => void
 }) {
+  const { t } = useI18n()
   const q = query.trim().toLowerCase()
   const filtered = q
     ? items.filter(
         (i) =>
-          i.label.toLowerCase().includes(q) ||
-          i.description.toLowerCase().includes(q) ||
+          t(i.labelKey).toLowerCase().includes(q) ||
+          t(i.descriptionKey).toLowerCase().includes(q) ||
           i.kind.toLowerCase().includes(q),
       )
     : items
 
-  const { t } = useI18n()
   const groups: Array<{ id: PaletteItem['group']; title: string }> = [
     { id: 'structure', title: t('wms.layout.group.structure') },
     { id: 'zones', title: t('wms.layout.group.areas') },
@@ -348,7 +348,7 @@ export function DesignerPalette({
                     key={`${item.kind}-${item.zoneType ?? ''}-${item.entrance ? 'ent' : ''}`}
                     type="button"
                     disabled={disabled}
-                    title={item.description}
+                    title={t(item.descriptionKey)}
                     draggable={!disabled}
                     onDragStart={(e) => {
                       e.dataTransfer.setData('application/x-layout-palette', JSON.stringify(item))
@@ -373,10 +373,10 @@ export function DesignerPalette({
                       ) : null}
                     </span>
                     <span className="text-[11px] font-medium leading-tight text-[var(--settings-label)]">
-                      {item.label}
+                      {t(item.labelKey)}
                     </span>
                     <span className="hidden text-[10px] text-[var(--settings-body)] group-hover:block">
-                      {item.description}
+                      {t(item.descriptionKey)}
                     </span>
                   </button>
                 ))}

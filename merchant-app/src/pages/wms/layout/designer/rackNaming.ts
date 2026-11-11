@@ -6,10 +6,9 @@ import { nextAisleLetter } from '@/pages/wms/layout/designer/ArrayDialog'
 type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 /** Display name follows UI language; codes stay letter-only. */
-export function rackDisplayName(aisle: string, t?: TFn): string {
+export function rackDisplayName(aisle: string, t: TFn): string {
   const letter = (aisle || 'A').toUpperCase().charAt(0)
-  if (t) return t('wms.layout.name.rack', { letter })
-  return `Rack ${letter}`
+  return t('wms.layout.name.rack', { letter })
 }
 
 export function usedAisleLetters(elements: LayoutElementDto[]): Set<string> {

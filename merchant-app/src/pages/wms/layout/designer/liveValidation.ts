@@ -7,6 +7,11 @@ import {
   type LayoutPoint,
 } from '@afterlead/shared'
 
+import type { MessageKey } from '@/lib/i18n'
+import { layoutElementLabel } from '@/pages/wms/layout/layout-names'
+
+type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
+
 export type LiveIssueKind = 'outside_room' | 'overlap'
 
 export type LiveIssue = {
@@ -28,7 +33,9 @@ function isSolid(el: LayoutElementDto): boolean {
 export function computeLiveIssues(
   elements: LayoutElementDto[],
   room: LayoutPoint[],
+  t: TFn,
 ): LiveIssue[] {
+  const label = (el: LayoutElementDto) => layoutElementLabel(el, t)
   const issues: LiveIssue[] = []
   if (room.length < 3) return issues
 
@@ -39,7 +46,7 @@ export function computeLiveIssues(
       issues.push({
         clientKey: el.clientKey,
         kind: 'outside_room',
-        message: `${el.name || el.kind} is outside the room`,
+        message: t('wms.layout.validation.outside', { name: label(el) }),
       })
     }
   }
@@ -54,13 +61,13 @@ export function computeLiveIssues(
       issues.push({
         clientKey: a.clientKey,
         kind: 'overlap',
-        message: `${a.name || a.kind} overlaps ${b.name || b.kind}`,
+        message: t('wms.layout.validation.overlap', { a: label(a), b: label(b) }),
         withKey: b.clientKey,
       })
       issues.push({
         clientKey: b.clientKey,
         kind: 'overlap',
-        message: `${b.name || b.kind} overlaps ${a.name || a.kind}`,
+        message: t('wms.layout.validation.overlap', { a: label(b), b: label(a) }),
         withKey: a.clientKey,
       })
     }

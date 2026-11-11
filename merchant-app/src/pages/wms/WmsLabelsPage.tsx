@@ -5,6 +5,7 @@ import { SkeletonTable } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import { fetchWmsTree, printWmsLocationLabels, printWmsProductLabels } from '@/lib/inventory-api'
 import { downloadPdfBlob } from '@/lib/shipping-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
@@ -34,7 +35,7 @@ export function WmsLabelsPage() {
       const tree = await fetchWmsTree(token, warehouseId)
       setLocRows(
         tree.zones.flatMap((z) =>
-          z.locations.map((l) => ({ id: l.id, code: l.code, zone: z.name || z.type })),
+          z.locations.map((l) => ({ id: l.id, code: l.code, zone: localizeLayoutName(z.name, t) || z.type })),
         ),
       )
       setSelected(new Set())

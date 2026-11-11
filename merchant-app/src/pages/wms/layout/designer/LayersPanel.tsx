@@ -3,6 +3,7 @@ import { Eye, EyeOff, Lock, Unlock } from 'lucide-react'
 import { LAYOUT_STORAGE_KINDS, type LayoutElementDto } from '@afterlead/shared'
 
 import { useI18n } from '@/lib/i18n'
+import { localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import { cn } from '@/lib/utils'
 
 export function LayersPanel({
@@ -69,7 +70,7 @@ export function LayersPanel({
         >
           <input
             className="w-full bg-transparent text-[12px] outline-none"
-            value={el.name ?? el.kind}
+            value={el.name == null ? el.kind : localizeLayoutName(el.name, t)}
             onChange={(e) => onRename(el.clientKey, e.target.value)}
             onClick={(e) => e.stopPropagation()}
           />

@@ -99,13 +99,13 @@ export function RoomWallInspector({
   const applyLength = () => {
     const m = parseLengthInput(lenStr, unit)
     if (m == null || m <= 0 || !canEdit) return
-    onCommitRoom(`Resize wall ${edgeIndex + 1}`, resizeWall(room, edgeIndex, m, which))
+    onCommitRoom(t('wms.layout.history.resizeWallN', { n: edgeIndex + 1 }), resizeWall(room, edgeIndex, m, which))
   }
 
   const applyAngle = () => {
     const d = Number(angStr)
     if (!Number.isFinite(d) || !canEdit) return
-    onCommitRoom(`Angle wall ${edgeIndex + 1}`, setWallAngle(room, edgeIndex, d, which))
+    onCommitRoom(t('wms.layout.history.angleWallN', { n: edgeIndex + 1 }), setWallAngle(room, edgeIndex, d, which))
   }
 
   const placeDoor = () => {

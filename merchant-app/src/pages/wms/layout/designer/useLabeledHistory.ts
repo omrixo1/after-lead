@@ -87,7 +87,7 @@ export function useLabeledHistory(initial: LayoutDocument) {
     setDocState((prev) => {
       const last = past.current.pop()
       if (!last) return prev
-      future.current.push({ label: 'Redo', doc: cloneDoc(prev) })
+      future.current.push({ label: last.label, doc: cloneDoc(prev) })
       bump((n) => n + 1)
       return last.doc
     })
@@ -97,7 +97,7 @@ export function useLabeledHistory(initial: LayoutDocument) {
     setDocState((prev) => {
       const next = future.current.pop()
       if (!next) return prev
-      past.current.push({ label: 'Undo', doc: cloneDoc(prev) })
+      past.current.push({ label: next.label, doc: cloneDoc(prev) })
       bump((n) => n + 1)
       return next.doc
     })

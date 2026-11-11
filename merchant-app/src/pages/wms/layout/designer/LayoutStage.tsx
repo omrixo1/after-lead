@@ -22,6 +22,8 @@ import {
 } from '@/pages/wms/layout/designer/selection'
 import { isPlacementTool, type DesignerTool } from '@/pages/wms/layout/designer/tools'
 import { createElementFromTool } from '@/pages/wms/layout/designer/factory'
+import { useI18n } from '@/lib/i18n'
+import { layoutElementLabel } from '@/pages/wms/layout/layout-names'
 import {
   flatPoints,
   snapRotation,
@@ -95,6 +97,7 @@ type Props = {
 }
 
 export function LayoutStage(props: Props) {
+  const { t } = useI18n()
   const {
     width,
     height,
@@ -253,9 +256,9 @@ export function LayoutStage(props: Props) {
       room: roomPoints,
       elements,
     })
-    const el = createElementFromTool(tool, { x: snapped.x, y: snapped.y }, { defaultBinCapacity })
+    const el = createElementFromTool(tool, { x: snapped.x, y: snapped.y }, t, { defaultBinCapacity })
     if (!el) return
-    onCommitElements(`Add ${el.name || el.kind}`, [...elements, el])
+    onCommitElements(t('wms.layout.history.add', { name: layoutElementLabel(el, t) }), [...elements, el])
     onSelectIds([el.clientKey])
     if (!shiftKey && !stickyTool) onTool('select')
   }
@@ -266,7 +269,7 @@ export function LayoutStage(props: Props) {
       return
     }
     if (tool === 'room') {
-      onCommitRoom('Edit room outline', drawPoints)
+      onCommitRoom(t('wms.layout.history.editRoom'), drawPoints)
       onDrawPoints([])
       if (!stickyTool) onTool('select')
       return
@@ -277,7 +280,7 @@ export function LayoutStage(props: Props) {
       clientKey: `z-${Date.now().toString(36)}`,
       kind: 'ZONE',
       zoneType: 'STORAGE',
-      name: 'Storage area', // localized at create via factory elsewhere; kind ZONE
+      name: t('wms.layout.name.storage'),
       x: Math.min(...xs),
       y: Math.min(...ys),
       width: Math.max(...xs) - Math.min(...xs),
@@ -286,7 +289,7 @@ export function LayoutStage(props: Props) {
       config: { color: 'rgba(16, 185, 129, 0.2)' },
       zIndex: 0,
     })
-    onCommitElements('Add zone', [...elements, el])
+    onCommitElements(t('wms.layout.history.addZone'), [...elements, el])
     onSelectIds([el.clientKey])
     onDrawPoints([])
     if (!stickyTool) onTool('select')
@@ -523,7 +526,7 @@ export function LayoutStage(props: Props) {
                 onMouseEnter={(ev) => {
                   setHoverKey(el.clientKey)
                   const pos = ev.target.getStage()?.getPointerPosition()
-                  if (pos) setHoverTip({ x: pos.x, y: pos.y, text: el.name || el.kind })
+                  if (pos) setHoverTip({ x: pos.x, y: pos.y, text: layoutElementLabel(el, t) })
                 }}
                 onMouseLeave={() => {
                   setHoverKey(null)
@@ -618,7 +621,7 @@ export function LayoutStage(props: Props) {
                       }
                     })
                     altDup.current = null
-                    onCommitElements('Duplicate', [...elements, ...copies])
+                    onCommitElements(t('wms.layout.history.duplicate'), [...elements, ...copies])
                     // reset dragged node
                     node.position({
                       x: el.x * PX_PER_M + w / 2,
@@ -627,7 +630,7 @@ export function LayoutStage(props: Props) {
                     return
                   }
                   onCommitElements(
-                    `Move ${el.name || el.kind}`,
+                    t('wms.layout.history.move', { name: layoutElementLabel(el, t) }),
                     elements.map((row) =>
                       keys.includes(row.clientKey) ? { ...row, x: row.x + dx, y: row.y + dy } : row,
                     ),
@@ -647,7 +650,7 @@ export function LayoutStage(props: Props) {
                   const nx = node.x() / PX_PER_M - newW / 2
                   const ny = node.y() / PX_PER_M - newH / 2
                   onTransformLabel(null)
-                  onCommitElements(`Transform ${el.name || el.kind}`, elements.map((row) =>
+                  onCommitElements(t('wms.layout.history.transform', { name: layoutElementLabel(el, t) }), elements.map((row) =>
                     row.clientKey === el.clientKey
                       ? { ...row, x: nx, y: ny, width: newW, height: newH, rotationDeg: rot }
                       : row,

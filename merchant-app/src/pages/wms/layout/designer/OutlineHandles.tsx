@@ -88,7 +88,7 @@ export function OutlineHandles({
                 const p = pointerM(ev.target)
                 if (!p) return
                 const at = projectOnSegment(a, b, p)
-                onChange('Add corner', insertVertexOnEdge(points, i, at))
+                onChange(t('wms.layout.history.addCorner'), insertVertexOnEdge(points, i, at))
                 onSelectCorner(i + 1)
               }}
               onDragStart={(ev) => {
@@ -100,7 +100,7 @@ export function OutlineHandles({
                 const dy = node.y() / PX_PER_M
                 node.position({ x: 0, y: 0 })
                 if (Math.hypot(dx, dy) < 0.001) return
-                onChange('Move wall', pushWall(points, i, { dx, dy }, ev.evt.shiftKey))
+                onChange(t('wms.layout.history.moveWall'), pushWall(points, i, { dx, dy }, ev.evt.shiftKey))
                 onSelectEdge(i)
               }}
               onDragEnd={(ev) => {
@@ -140,7 +140,7 @@ export function OutlineHandles({
                 node.position({ x: mid.x * PX_PER_M, y: mid.y * PX_PER_M })
                 if (drag?.moved) {
                   drag.committed = true
-                  onChange('Add corner', insertVertexOnEdge(points, i, at))
+                  onChange(t('wms.layout.history.addCorner'), insertVertexOnEdge(points, i, at))
                   onSelectCorner(i + 1)
                   onSelectEdge(null)
                 }
@@ -152,7 +152,7 @@ export function OutlineHandles({
                   return
                 }
                 plusDrag.current = null
-                onChange('Add corner', insertVertexOnEdge(points, i))
+                onChange(t('wms.layout.history.addCorner'), insertVertexOnEdge(points, i))
                 onSelectCorner(i + 1)
                 onSelectEdge(null)
               }}
@@ -193,12 +193,12 @@ export function OutlineHandles({
             const next = dragVertex(points, i, { x: nx, y: ny }, { freeAngle: free })
             const sp = next[i]!
             ev.target.position({ x: sp.x * PX_PER_M, y: sp.y * PX_PER_M })
-            onChange('Move corner', next)
+            onChange(t('wms.layout.history.moveCorner'), next)
           }}
           onDblClick={(ev) => {
             ev.cancelBubble = true
             if (points.length <= 3) return
-            onChange('Delete corner', deleteRoomVertex(points, i))
+            onChange(t('wms.layout.history.deleteCorner'), deleteRoomVertex(points, i))
             onSelectCorner(null)
           }}
         />

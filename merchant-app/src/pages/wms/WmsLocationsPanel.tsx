@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
+import { localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import {
   bulkCreateWmsLocations,
   fetchWmsLocationStock,
@@ -81,10 +82,10 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       zones.flatMap((z) =>
         z.locations.map((l) => ({
           ...l,
-          zoneName: z.name || z.type,
+          zoneName: localizeLayoutName(z.name, t) || z.type,
         })),
       ),
-    [zones],
+    [zones, t],
   )
 
   const toggle = (id: string) => {
@@ -222,7 +223,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
                 <li key={z.id}>
                   <div className="flex items-center gap-1.5 py-1 font-medium text-neutral-800 dark:text-neutral-100">
                     <span className="size-1.5 shrink-0 rounded-full bg-neutral-400" />
-                    {z.name || z.type}
+                    {localizeLayoutName(z.name, t) || z.type}
                   </div>
                   <ul className="ms-2">
                     {z.locations.map((l, li) => {

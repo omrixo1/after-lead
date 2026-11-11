@@ -11,6 +11,7 @@ import { WMS_LOCATIONS_SKELETON, WmsLocationsSkeleton } from '@/components/skele
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
+import { localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
@@ -263,7 +264,7 @@ export function WmsStructureLocationsPage() {
                   <SelectItem value={ALL}>{t('wms.structure.locations.allZones')}</SelectItem>
                   {structure?.areas.map((a) => (
                     <SelectItem key={a.id} value={a.id}>
-                      {a.name}
+                      {localizeLayoutName(a.name, t)}
                     </SelectItem>
                   ))}
                   <SelectItem value={NO_ZONE}>{t('wms.structure.zone.none')}</SelectItem>

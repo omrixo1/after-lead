@@ -16,22 +16,7 @@ export function newClientKey(prefix = 'el') {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 }
 
-function defaultNameForTool(tool: DesignerTool, t?: TFn): string {
-  if (!t) {
-    const fallback: Record<string, string> = {
-      area_rect: 'Storage area',
-      area_poly: 'Storage area',
-      entrance: 'Entrance / dock',
-      wall: 'Wall',
-      door: 'Door',
-      column: 'Column',
-      bulk: 'Bulk',
-      bin_wall: 'Bin wall',
-      pallet_rack: 'Pallet rack',
-      rack: 'Rack',
-    }
-    return fallback[tool] ?? tool
-  }
+function defaultNameForTool(tool: DesignerTool, t: TFn): string {
   if (tool === 'area_rect' || tool === 'area_poly') return t('wms.layout.name.storage')
   if (tool === 'entrance') return t('wms.layout.name.entrance')
   if (tool === 'wall') return t('wms.layout.name.wall')
@@ -47,11 +32,11 @@ function defaultNameForTool(tool: DesignerTool, t?: TFn): string {
 export function createElementFromTool(
   tool: DesignerTool,
   at: { x: number; y: number },
+  t: TFn,
   opts?: {
     defaultBinCapacity?: number
     name?: string
     existing?: LayoutElementDto[]
-    t?: TFn
   },
 ): LayoutElementDto | null {
   const def = toolById(tool)
@@ -63,7 +48,7 @@ export function createElementFromTool(
     clientKey: newClientKey(),
     kind,
     zoneType: kind === 'ZONE' ? DESIGNER_ZONE_TYPE : null,
-    name: opts?.name ?? defaultNameForTool(tool, opts?.t),
+    name: opts?.name ?? defaultNameForTool(tool, t),
     x: at.x,
     y: at.y,
     width: w,
@@ -74,7 +59,7 @@ export function createElementFromTool(
   }
   if (LAYOUT_STORAGE_KINDS.includes(kind as (typeof LAYOUT_STORAGE_KINDS)[number])) {
     const aisle = nextFreeAisleLetter(opts?.existing ?? [])
-    el.name = opts?.name ?? rackDisplayName(aisle, opts?.t)
+    el.name = opts?.name ?? rackDisplayName(aisle, t)
     el.config = {
       aisle,
       bayCount: kind === 'FLOOR_BULK' ? 1 : 4,

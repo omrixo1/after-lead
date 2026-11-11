@@ -98,7 +98,8 @@ import {
 } from '@/pages/wms/layout/layout-geo'
 import { Stage as KonvaStage, Layer as KonvaLayer, Line as KonvaLine } from 'react-konva'
 import { normalizeLayoutElementsForDesigner } from '@/pages/wms/layout/layout-palette-items'
-import { LAYOUT_TEMPLATES, type LayoutTemplateId } from '@/pages/wms/layout/layout-templates'
+import { buildLayoutTemplate, type LayoutTemplateId } from '@/pages/wms/layout/layout-templates'
+import { layoutElementLabel, localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import {
   OCCUPANCY_FILL_COLOR,
   elementFill,
@@ -351,11 +352,11 @@ export function WarehouseLayoutPage() {
       clearDrawPreview()
       return
     }
-    commitRoom('Edit room outline', drawPoints)
+    commitRoom(t('wms.layout.history.editRoom'), drawPoints)
     setDrawPoints([])
     clearDrawPreview()
     if (!stickyTool) setTool('select')
-  }, [drawPoints, commitRoom, clearDrawPreview, stickyTool])
+  }, [drawPoints, commitRoom, clearDrawPreview, stickyTool, t])
 
   const commitTypedWall = useCallback(
     (meters: number, angleDeg?: number) => {
@@ -374,7 +375,7 @@ export function WarehouseLayoutPage() {
         drawPoints.length >= 3 &&
         Math.hypot(next.x - first.x, next.y - first.y) < 0.35
       if (closing) {
-        commitRoom('Edit room outline', drawPoints)
+        commitRoom(t('wms.layout.history.editRoom'), drawPoints)
         setDrawPoints([])
         clearDrawPreview()
         if (!stickyTool) setTool('select')
@@ -383,7 +384,7 @@ export function WarehouseLayoutPage() {
       setDrawPoints([...drawPoints, next])
       clearDrawPreview()
     },
-    [drawPoints, drawAngDeg, cursorM, clearDrawPreview, commitRoom, stickyTool],
+    [drawPoints, drawAngDeg, cursorM, clearDrawPreview, commitRoom, stickyTool, t],
   )
 
   // load
@@ -640,7 +641,7 @@ export function WarehouseLayoutPage() {
   )
 
   const applyTemplate = (id: LayoutTemplateId) => {
-    const tpl = LAYOUT_TEMPLATES.find((t) => t.id === id)
+    const tpl = buildLayoutTemplate(id, t)
     if (!tpl) return
     setWidthM(tpl.widthM)
     setHeightM(tpl.heightM)
@@ -791,7 +792,7 @@ export function WarehouseLayoutPage() {
     }
     const keys = new Set(selectedIds)
     commitElements(
-      `Delete ${selected.map((e) => e.name || e.kind).join(', ')}`,
+      t('wms.layout.history.delete', { names: selected.map((e) => layoutElementLabel(e, t)).join(', ') }),
       elements.filter((e) => !keys.has(e.clientKey)),
     )
     setSelectedIds([])
@@ -813,19 +814,19 @@ export function WarehouseLayoutPage() {
       if (LAYOUT_STORAGE_KINDS.includes(src.kind as never)) {
         const letters = nextFreeAisleSequence(working, 'A', 1)
         const letter = letters[0] ?? 'A'
-        copy.name = rackDisplayName(letter)
+        copy.name = rackDisplayName(letter, t)
         copy.config = { ...(copy.config as Record<string, unknown>), aisle: letter }
       }
       copies.push(copy)
       working = [...working, copy]
     }
-    commitElements('Duplicate', [...elements, ...copies])
+    commitElements(t('wms.layout.history.duplicate'), [...elements, ...copies])
     setSelectedIds(copies.map((c) => c.clientKey))
   }
 
   const rotate90 = () => {
     commitElements(
-      'Rotate 90°',
+      t('wms.layout.history.rotate'),
       elements.map((e) =>
         selectedIds.includes(e.clientKey)
           ? { ...e, rotationDeg: ((e.rotationDeg ?? 0) + 90) % 360 }
@@ -838,7 +839,7 @@ export function WarehouseLayoutPage() {
     if (selected.length < 2) return
     const minY = Math.min(...selected.map((e) => e.y))
     commitElements(
-      'Align tops',
+      t('wms.layout.history.alignTops'),
       elements.map((e) => (selectedIds.includes(e.clientKey) ? { ...e, y: minY } : e)),
     )
   }
@@ -850,7 +851,7 @@ export function WarehouseLayoutPage() {
     const copies: LayoutElementDto[] = letters.map((letter, i) => ({
       ...structuredClone(primary),
       clientKey: newClientKey('rack'),
-      name: rackDisplayName(letter),
+      name: rackDisplayName(letter, t),
       y: primary.y + (i + 1) * (primary.height + opts.spacingM),
       locationMap: null,
       config: {
@@ -858,13 +859,13 @@ export function WarehouseLayoutPage() {
         aisle: letter,
       },
     }))
-    commitElements(`Array ×${opts.count}`, [...elements, ...copies])
+    commitElements(t('wms.layout.history.array', { count: opts.count }), [...elements, ...copies])
     setShowArray(false)
   }
 
   const updatePrimary = (patch: Partial<LayoutElementDto>) => {
     if (!primary) return
-    commitElements(`Edit ${primary.name || primary.kind}`, elements.map((e) =>
+    commitElements(t('wms.layout.history.edit', { name: layoutElementLabel(primary, t) }), elements.map((e) =>
       e.clientKey === primary.clientKey ? { ...e, ...patch } : e,
     ))
   }
@@ -956,7 +957,7 @@ export function WarehouseLayoutPage() {
           y: src.y + dupOffsetRef.current.dy,
           locationMap: null,
         }))
-        commitElements('Paste', [...elements, ...copies])
+        commitElements(t('wms.layout.history.paste'), [...elements, ...copies])
         setSelectedIds(copies.map((c) => c.clientKey))
         return
       }
@@ -965,7 +966,7 @@ export function WarehouseLayoutPage() {
         if (selectedCorner != null) {
           ev.preventDefault()
           if (roomSelected && roomPoints.length > 3) {
-            commitRoom('Delete corner', deleteRoomVertex(roomPoints, selectedCorner))
+            commitRoom(t('wms.layout.history.deleteCorner'), deleteRoomVertex(roomPoints, selectedCorner))
             setSelectedCorner(null)
             setSelectedWallEdge(null)
             return
@@ -975,7 +976,7 @@ export function WarehouseLayoutPage() {
           )
           if (zone?.points) {
             commitElements(
-              'Delete corner',
+              t('wms.layout.history.deleteCorner'),
               elements.map((row) =>
                 row.clientKey === zone.clientKey
                   ? ensureZonePoints({ ...row, points: deleteRoomVertex(zone.points!, selectedCorner) })
@@ -992,7 +993,7 @@ export function WarehouseLayoutPage() {
             // remove last selected conceptually — drop last vertex
             const pts = el.points.slice(0, -1)
             commitElements(
-              'Delete vertex',
+              t('wms.layout.history.deleteVertex'),
               elements.map((row) =>
                 row.clientKey === el.clientKey ? ensureZonePoints({ ...row, points: pts }) : row,
               ),
@@ -1010,7 +1011,7 @@ export function WarehouseLayoutPage() {
         const dx = ev.key === 'ArrowLeft' ? -step : ev.key === 'ArrowRight' ? step : 0
         const dy = ev.key === 'ArrowUp' ? -step : ev.key === 'ArrowDown' ? step : 0
         commitElements(
-          'Nudge',
+          t('wms.layout.history.nudge'),
           elements.map((e) =>
             selectedIds.includes(e.clientKey) && !lockedSet.has(e.clientKey)
               ? { ...e, x: e.x + dx, y: e.y + dy }
@@ -1347,13 +1348,13 @@ export function WarehouseLayoutPage() {
                   const next = resizeWall(pts, inlineLen.edge, meters, 'end')
                   if (zone) {
                     commitElements(
-                      'Resize wall',
+                      t('wms.layout.history.resizeWall'),
                       elements.map((row) =>
                         row.clientKey === zone.clientKey ? ensureZonePoints({ ...row, points: next }) : row,
                       ),
                     )
                   } else {
-                    commitRoom('Resize wall', next)
+                    commitRoom(t('wms.layout.history.resizeWall'), next)
                   }
                   setInlineLen(null)
                 }}
@@ -1382,12 +1383,12 @@ export function WarehouseLayoutPage() {
                   onClick={() => {
                     const index = cornerMenu.index
                     if (cornerMenu.target === 'room' && roomPoints.length > 3) {
-                      commitRoom('Delete corner', deleteRoomVertex(roomPoints, index))
+                      commitRoom(t('wms.layout.history.deleteCorner'), deleteRoomVertex(roomPoints, index))
                     } else if (cornerMenu.target === 'zone') {
                       const zone = elements.find((e) => selectedIds.includes(e.clientKey) && e.kind === 'ZONE')
                       if (zone?.points && zone.points.length > 3) {
                         commitElements(
-                          'Delete corner',
+                          t('wms.layout.history.deleteCorner'),
                           elements.map((row) =>
                             row.clientKey === zone.clientKey
                               ? ensureZonePoints({ ...row, points: deleteRoomVertex(zone.points!, index) })
@@ -1481,7 +1482,7 @@ export function WarehouseLayoutPage() {
               onAlign={alignSelected}
               onLock={() => {
                 const allLocked = selected.every((e) => lockedSet.has(e.clientKey))
-                patchDoc(allLocked ? 'Unlock' : 'Lock', {
+                patchDoc(allLocked ? t('wms.layout.history.unlock') : t('wms.layout.history.lock'), {
                   lockedKeys: allLocked
                     ? lockedKeys.filter((k) => !selectedIds.includes(k))
                     : [...new Set([...lockedKeys, ...selectedIds])],
@@ -1554,27 +1555,27 @@ export function WarehouseLayoutPage() {
                       selectedIds={selectedIds}
                       onSelect={(k) => setSelectedIds([k])}
                       onToggleLock={(k) =>
-                        patchDoc('Toggle lock', {
+                        patchDoc(t('wms.layout.history.toggleLock'), {
                           lockedKeys: lockedKeys.includes(k)
                             ? lockedKeys.filter((x) => x !== k)
                             : [...lockedKeys, k],
                         })
                       }
                       onToggleHide={(k) =>
-                        patchDoc('Toggle visibility', {
+                        patchDoc(t('wms.layout.history.toggleVisibility'), {
                           hiddenKeys: hiddenKeys.includes(k)
                             ? hiddenKeys.filter((x) => x !== k)
                             : [...hiddenKeys, k],
                         })
                       }
                       onToggleRoomLock={() =>
-                        patchDoc(roomLocked ? 'Unlock room' : 'Lock room', {
+                        patchDoc(roomLocked ? t('wms.layout.history.unlockRoom') : t('wms.layout.history.lockRoom'), {
                           roomLocked: !roomLocked,
                         })
                       }
                       onRename={(k, name) =>
                         commitElements(
-                          'Rename',
+                          t('wms.layout.history.rename'),
                           elements.map((e) => (e.clientKey === k ? { ...e, name } : e)),
                         )
                       }
@@ -1584,7 +1585,7 @@ export function WarehouseLayoutPage() {
                         if (!row) return
                         next.splice(to, 0, row)
                         commitElements(
-                          'Reorder layers',
+                          t('wms.layout.history.reorder'),
                           next.map((e, i) => ({ ...e, zIndex: i })),
                         )
                       }}
@@ -1664,7 +1665,7 @@ export function WarehouseLayoutPage() {
                             }
                           }}
                           onAddDoor={(el) => {
-                            commitElements('Add door on wall', [...elements, el])
+                            commitElements(t('wms.layout.history.addDoor'), [...elements, el])
                             setSelectedIds([el.clientKey])
                             setSelectedWallEdge(null)
                           }}
@@ -1679,7 +1680,7 @@ export function WarehouseLayoutPage() {
                               {t('wms.layout.name')}
                               <input
                                 className="mt-1 h-8 w-full rounded-md border border-[var(--settings-border)] px-2 text-[12px]"
-                                value={primary.name ?? ''}
+                                value={localizeLayoutName(primary.name, t)}
                                 disabled={!canEdit}
                                 onChange={(e) => updatePrimary({ name: e.target.value })}
                               />
@@ -1888,7 +1889,7 @@ export function WarehouseLayoutPage() {
         unit={cadUnit}
         onClose={() => setShowShapes(false)}
         onApply={(pts) => {
-          commitRoom('Ready room shape', pts)
+          commitRoom(t('wms.layout.history.roomShape'), pts)
           setDrawPoints([])
           clearDrawPreview()
           setTool('select')

@@ -6,6 +6,8 @@ import { isLayoutEntranceMarker } from '@afterlead/shared'
 import { fillFor } from '@/pages/wms/layout/layout-colors'
 import { flatPoints } from '@/pages/wms/layout/layout-geo'
 import type { LabelPlacement } from '@/pages/wms/layout/designer/labelLayout'
+import { useI18n } from '@/lib/i18n'
+import { layoutElementLabel, localizeLayoutName } from '@/pages/wms/layout/layout-names'
 
 const PX = 40
 const WALL_THICK_M = 0.2
@@ -74,6 +76,8 @@ export function ElementGraphics({
   onTransformEnd,
   draggable,
 }: Props) {
+  const { t } = useI18n()
+  const displayName = layoutElementLabel(el, t)
   const lodDetail = scale >= 0.55
   const showLabel = scale >= 0.35 && (el.width * PX * scale > 36 || el.kind === 'ZONE')
   const crisp = 1 / Math.max(scale, 0.25)
@@ -159,7 +163,7 @@ export function ElementGraphics({
             y={labelY - 12}
             width={96}
             align="center"
-            text={`${el.name || 'Storage'}\n${area.toFixed(1)} m²`}
+            text={`${localizeLayoutName(el.name, t) || t('wms.layout.name.storageShort')}\n${area.toFixed(1)} m²`}
             fontSize={11}
             fontStyle="bold"
             fill="#0f172a"
@@ -441,12 +445,12 @@ export function ElementGraphics({
           <Rect
             x={-2}
             y={-1}
-            width={Math.min(w - 6, Math.max(36, (el.name || el.kind).length * 6.2 + 8))}
+            width={Math.min(w - 6, Math.max(36, displayName.length * 6.2 + 8))}
             height={14}
             fill="rgba(255,255,255,0.88)"
             cornerRadius={2}
           />
-          <Text text={el.name || el.kind} fontSize={10} fill="#0f172a" />
+          <Text text={displayName} fontSize={10} fill="#0f172a" />
         </Group>
       ) : null}
       {showLabel && levelCount > 0 ? (

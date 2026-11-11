@@ -34,6 +34,7 @@ import {
   RowActions,
 } from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
+import { localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
@@ -432,7 +433,7 @@ export function WmsStructurePage() {
           />
 
           {structure.zones.map((zone) => {
-            const zoneName = zone.name ?? t('wms.structure.zone.none')
+            const zoneName = zone.name ? localizeLayoutName(zone.name, t) : t('wms.structure.zone.none')
             const area = zone.areaId ? structure.areas.find((a) => a.id === zone.areaId) : undefined
             return (
               <section key={zone.areaId ?? 'none'} className="space-y-3">
