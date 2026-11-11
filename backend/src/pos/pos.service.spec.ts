@@ -64,6 +64,7 @@ describe('PosService guards & discount', () => {
       warehouseName: 'W',
       channelId: 'ch-pos',
       channelName: 'Point de vente',
+      documentLocale: 'fr',
     })
     jest.spyOn(svc, 'ensurePosChannel').mockResolvedValue({
       boutique: { id: 'b1' } as never,

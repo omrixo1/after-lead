@@ -6,6 +6,7 @@ import {
 import { MembershipRole, Prisma } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { normalizeDocumentLocale, readDocumentLocale, type DocumentLocale } from './document-locale'
 import type { UpdateTenantCompanyDto } from './dto/update-tenant-company.dto'
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -24,6 +25,7 @@ export type TenantCompanyView = {
   governorate: string | null
   postalCode: string | null
   vatRate: number
+  documentLocale: DocumentLocale
   /** Champs requis pour imprimer un bordereau. */
   senderReady: boolean
   /** FR labels (older clients); the app translates `missingSenderFieldKeys`. */
@@ -92,6 +94,7 @@ export class TenantCompanyService {
     if (dto.governorate !== undefined) data.governorate = clean(dto.governorate)
     if (dto.postalCode !== undefined) data.postalCode = clean(dto.postalCode)
     if (dto.vatRate !== undefined) data.vatRate = new Prisma.Decimal(dto.vatRate)
+    if (dto.documentLocale !== undefined) data.documentLocale = dto.documentLocale
 
     const row = await this.prisma.tenantCompany.upsert({
       where: { tenantId },
@@ -110,11 +113,16 @@ export class TenantCompanyService {
         governorate: clean(dto.governorate),
         postalCode: clean(dto.postalCode),
         vatRate: dto.vatRate != null ? new Prisma.Decimal(dto.vatRate) : undefined,
+        documentLocale: dto.documentLocale,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
     })
     return this.toView(row)
+  }
+
+  documentLocale(tenantId: string): Promise<DocumentLocale> {
+    return readDocumentLocale(this.prisma, tenantId)
   }
 
   /**
@@ -244,6 +252,7 @@ export class TenantCompanyService {
     governorate: string | null
     postalCode: string | null
     vatRate: Prisma.Decimal | number
+    documentLocale?: string | null
   }): TenantCompanyView {
     const name = row.tradeName?.trim() || row.legalName?.trim() || ''
     const addrParts = [
@@ -271,6 +280,7 @@ export class TenantCompanyService {
       governorate: row.governorate,
       postalCode: row.postalCode,
       vatRate: Number(row.vatRate) || 19,
+      documentLocale: normalizeDocumentLocale(row.documentLocale),
       senderReady: missingKeys.length === 0,
       missingSenderFields: missingKeys.map((key) => SENDER_FIELD_LABELS_FR[key]),
       missingSenderFieldKeys: missingKeys,

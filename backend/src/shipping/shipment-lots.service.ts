@@ -15,6 +15,7 @@ import {
 import { NotificationsService } from '../apps/core/notifications.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
+import { readDocumentLocale } from '../tenant/document-locale'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { LabelPdfService } from './label-pdf.service'
 import { ShippingSettingsService } from './shipping-settings.service'
@@ -1163,6 +1164,8 @@ export class ShipmentLotsService {
       qrUrl: token.url,
       qrSvg,
       pages,
+      hasCarrier: Boolean(lot.carrierAccount?.name),
+      documentLocale: await readDocumentLocale(this.prisma, tenantId),
     }
   }
 

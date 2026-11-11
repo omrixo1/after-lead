@@ -1368,6 +1368,7 @@ export class ShipmentService {
       },
       labels,
       createdAt: new Date().toISOString(),
+      documentLocale: await this.company.documentLocale(tenantId),
     }
     // markPrinted côté client après afterprint (pas au clic / génération HTML).
     return { kind: 'labels', data, count: labels.length }
@@ -1458,6 +1459,8 @@ export class ShipmentService {
     return {
       type: 'picking',
       warehouseName,
+      warehouseCount: warehouseNames.length,
+      documentLocale: company.documentLocale,
       storeName,
       generatedAt: new Date().toISOString(),
       aggregated: [...agg.values()].sort((a, b) => a.title.localeCompare(b.title)),

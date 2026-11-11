@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { DocLocale } from '@/print/doc-i18n'
 
 export const POS_DEVICE_KEY = 'erp_pos_device_v1'
 /** @deprecated Use scoped sessionStorage via pos-cart-storage (tenantId+userId). */
@@ -26,6 +27,7 @@ export type PosRegister = {
   printReceipt: boolean
   allowSellWithoutStock: boolean
   defaultCustomerName: string
+  documentLocale?: DocLocale
 }
 
 export type PosCatalogItem = {

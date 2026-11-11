@@ -1,4 +1,5 @@
 import { printHtmlDocument } from '@/print/run-print'
+import { docDateTime, docDir, docLocale, docLtr, docNumberLocale, docText, type DocLocale } from '@/print/doc-i18n'
 import type { PosSale } from '@/lib/pos-api'
 
 type ReceiptLine = {
@@ -7,13 +8,18 @@ type ReceiptLine = {
   unitPrice?: number
 }
 
-export function buildPosReceiptHtml(sale: PosSale, opts?: { storeName?: string }) {
+type ReceiptOptions = { storeName?: string; documentLocale?: DocLocale | null }
+
+export function buildPosReceiptHtml(sale: PosSale, opts?: ReceiptOptions) {
+  const loc = docLocale(opts?.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1]) => escapeHtml(docText(loc, key))
+  const fmt = (n: number) => formatMoney(n, loc)
   const lines = (Array.isArray(sale.lines) ? sale.lines : []) as ReceiptLine[]
   const rows = lines
     .map((l) => {
       const qty = Number(l.quantity ?? 1)
       const price = Number(l.unitPrice ?? 0)
-      const title = String(l.title ?? 'Article')
+      const title = String(l.title ?? docText(loc, 'printDoc.pos.item'))
       return `<tr>
         <td>${escapeHtml(title)}</td>
         <td class="num">${qty}</td>
@@ -24,10 +30,10 @@ export function buildPosReceiptHtml(sale: PosSale, opts?: { storeName?: string }
     .join('')
 
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8"/>
-<title>${escapeHtml(sale.number ?? 'Ticket')}</title>
+<title>${escapeHtml(sale.number ?? docText(loc, 'printDoc.pos.receipt'))}</title>
 <style>
   @page { size: 80mm auto; margin: 4mm; }
   * { box-sizing: border-box; }
@@ -42,8 +48,8 @@ export function buildPosReceiptHtml(sale: PosSale, opts?: { storeName?: string }
   .meta { text-align: center; margin-bottom: 8px; color: #333; }
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 2px 0; vertical-align: top; }
-  th { text-align: left; border-bottom: 1px dashed #999; }
-  .num { text-align: right; white-space: nowrap; }
+  th { text-align: start; border-bottom: 1px dashed #999; }
+  .num { text-align: end; white-space: nowrap; }
   .totals { margin-top: 8px; border-top: 1px dashed #999; padding-top: 6px; }
   .totals div { display: flex; justify-content: space-between; margin: 2px 0; }
   .total { font-weight: 700; font-size: 13px; }
@@ -51,43 +57,41 @@ export function buildPosReceiptHtml(sale: PosSale, opts?: { storeName?: string }
 </style>
 </head>
 <body>
-  <h1>${escapeHtml(opts?.storeName || 'Point de vente')}</h1>
+  <h1>${escapeHtml(opts?.storeName || docText(loc, 'printDoc.pos.defaultStore'))}</h1>
   <div class="meta">
     <div>${escapeHtml(sale.number ?? '')}</div>
-    <div>${escapeHtml(new Date(sale.createdAt).toLocaleString('fr-TN'))}</div>
+    <div>${escapeHtml(docDateTime(loc, sale.createdAt))}</div>
     <div>${escapeHtml(sale.customerName)}</div>
   </div>
   <table>
     <thead>
-      <tr><th>Article</th><th class="num">Qté</th><th class="num">P.U.</th><th class="num">Total</th></tr>
+      <tr><th>${tx('printDoc.pos.item')}</th><th class="num">${tx('printDoc.col.qty')}</th><th class="num">${tx('printDoc.col.unitPrice')}</th><th class="num">${tx('printDoc.col.total')}</th></tr>
     </thead>
     <tbody>${rows}</tbody>
   </table>
   <div class="totals">
-    <div><span>Sous-total</span><span>${fmt(sale.subtotal)}</span></div>
-    ${sale.discountAmount > 0 ? `<div><span>Remise</span><span>-${fmt(sale.discountAmount)}</span></div>` : ''}
-    <div class="total"><span>Total</span><span>${fmt(sale.total)} TND</span></div>
-    <div><span>Paiement</span><span>${escapeHtml(sale.paymentMethod === 'CASH' ? 'Espèces' : 'Autre')}</span></div>
-    ${sale.cashReceived != null ? `<div><span>Reçu</span><span>${fmt(sale.cashReceived)}</span></div>` : ''}
-    ${sale.changeDue != null && sale.changeDue > 0 ? `<div><span>Monnaie</span><span>${fmt(sale.changeDue)}</span></div>` : ''}
-    ${sale.otherNote ? `<div><span>Note</span><span>${escapeHtml(sale.otherNote)}</span></div>` : ''}
+    <div><span>${tx('printDoc.pos.subtotal')}</span><span>${fmt(sale.subtotal)}</span></div>
+    ${sale.discountAmount > 0 ? `<div><span>${tx('printDoc.discount')}</span><span>-${fmt(sale.discountAmount)}</span></div>` : ''}
+    <div class="total"><span>${tx('printDoc.col.total')}</span><span>${docLtr(`${fmt(sale.total)} TND`)}</span></div>
+    <div><span>${tx('printDoc.pos.payment')}</span><span>${tx(sale.paymentMethod === 'CASH' ? 'printDoc.pos.cash' : 'printDoc.pos.other')}</span></div>
+    ${sale.cashReceived != null ? `<div><span>${tx('printDoc.pos.received')}</span><span>${fmt(sale.cashReceived)}</span></div>` : ''}
+    ${sale.changeDue != null && sale.changeDue > 0 ? `<div><span>${tx('printDoc.pos.change')}</span><span>${fmt(sale.changeDue)}</span></div>` : ''}
+    ${sale.otherNote ? `<div><span>${tx('printDoc.pos.note')}</span><span>${escapeHtml(sale.otherNote)}</span></div>` : ''}
   </div>
-  <div class="foot">Merci de votre visite</div>
+  <div class="foot">${tx('printDoc.pos.thanks')}</div>
 </body>
 </html>`
 }
 
-export function printPosReceipt(sale: PosSale, opts?: { storeName?: string }) {
+export function printPosReceipt(sale: PosSale, opts?: ReceiptOptions) {
   return printHtmlDocument(buildPosReceiptHtml(sale, opts))
 }
 
-const moneyFmt = new Intl.NumberFormat('fr-TN', {
-  minimumFractionDigits: 3,
-  maximumFractionDigits: 3,
-})
-
-function fmt(n: number) {
-  return moneyFmt.format(Number(n) || 0)
+function formatMoney(n: number, locale: DocLocale) {
+  return new Intl.NumberFormat(docNumberLocale(locale), {
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  }).format(Number(n) || 0)
 }
 
 function escapeHtml(s: string) {

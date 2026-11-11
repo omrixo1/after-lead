@@ -1,3 +1,5 @@
+// i18n-ignore-file — fixture payload for print tests, never shown in the app.
+
 import type { PrintLabelsPayload } from './types'
 import { appDateLocale } from '@/lib/date-format'
 

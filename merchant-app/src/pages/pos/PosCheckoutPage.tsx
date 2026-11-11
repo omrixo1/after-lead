@@ -85,7 +85,7 @@ export function PosCheckoutPage() {
       clearPosCart(cartScope)
       const reg = await getPosRegister(token, deviceKey).catch(() => null)
       if (reg?.printReceipt) {
-        void printPosReceipt(sale, { storeName: reg.boutiqueName })
+        void printPosReceipt(sale, { storeName: reg.boutiqueName, documentLocale: reg.documentLocale })
       }
       navigate(`/app/pos/ventes/${sale.id}`, { replace: true })
     } catch (e) {

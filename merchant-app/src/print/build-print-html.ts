@@ -4,7 +4,17 @@ import type {
   PrintManifestPayload,
   PrintPickingPayload,
 } from './types'
-import { appDateLocale } from '@/lib/date-format'
+import {
+  docDate,
+  docDateTime,
+  docGovernorate,
+  docDir,
+  docLocale,
+  docLtr,
+  docNumberLocale,
+  docText,
+  type DocLocale,
+} from './doc-i18n'
 
 /** Échappe le texte pour HTML (pas les SVG inline). */
 export function escapeHtml(raw: string): string {
@@ -27,9 +37,9 @@ export function formatLabelPhone(raw: string | null | undefined): string {
   return raw.trim()
 }
 
-function money(n: number, decimals: number): string {
+function formatMoney(n: number, decimals: number, locale: DocLocale): string {
   try {
-    return new Intl.NumberFormat('fr-TN', {
+    return new Intl.NumberFormat(docNumberLocale(locale), {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     }).format(n)
@@ -104,7 +114,7 @@ export const LABEL_PRINT_CSS = `
     font-weight: 700; font-size: 6.5pt; margin-top: 0.4mm; min-width: 0;
   }
   .bon-meta .livreur {
-    text-align: right; max-width: 48mm;
+    text-align: end; max-width: 48mm;
     overflow-wrap: break-word; word-break: normal;
   }
   .party-table, .lines-table {
@@ -130,8 +140,8 @@ export const LABEL_PRINT_CSS = `
   .lines-table col.col-pu { width: 18mm; }
   .lines-table col.col-tot { width: 20mm; }
   .lines-table { font-size: 6pt; }
-  .des-cell { text-align: left; overflow-wrap: break-word; word-break: normal; }
-  .num-cell { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .des-cell { text-align: start; overflow-wrap: break-word; word-break: normal; }
+  .num-cell { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .qty-black {
     background: #000 !important; color: #fff !important;
     font-weight: 700; font-size: 10pt; text-align: center;
@@ -185,19 +195,21 @@ export const PICKING_PRINT_CSS = `
   }
   .order-ref { font-weight: 700; }
   .qr svg { width: 14mm; height: 14mm; display: block; }
-  ul { margin: 0; padding-left: 4mm; }
+  ul { margin: 0; padding-inline-start: 4mm; }
 `
 
 function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDataUrl?: string | null): string {
+  const loc = docLocale(data.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) => docText(loc, key, vars)
+  const money = (n: number, decimals: number) => docLtr(formatMoney(n, decimals, loc))
   const phone = formatLabelPhone(label.customerPhone)
-  const clientAddr = [label.shippingGov, label.shippingCity, label.shippingAddress]
+  const clientAddr = [docGovernorate(loc, label.shippingGov), label.shippingCity, label.shippingAddress]
     .map((x) => x?.trim())
     .filter(Boolean)
     .join(', ')
   const d = data.decimals
-  const cur = escapeHtml(label.currency || 'TND')
   // COD uniquement : le client paie toujours à la livraison.
-  const payText = `Montant à payer : ${money(label.totalTtc, d)} ${cur}`
+  const payText = escapeHtml(tx('printDoc.label.amountDue', { amount: docLtr(`${formatMoney(label.totalTtc, d, loc)} ${label.currency || 'TND'}`) }))
 
   const linesHtml = label.lines
     .map(
@@ -213,14 +225,14 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
 
   const omitted =
     label.linesOmitted > 0
-      ? `<tr><td class="qty-plain">+</td><td class="des-cell" colspan="3">+${label.linesOmitted} autres articles</td></tr>`
+      ? `<tr><td class="qty-plain">+</td><td class="des-cell" colspan="3">${escapeHtml(tx('printDoc.label.moreItems', { count: label.linesOmitted }))}</td></tr>`
       : ''
 
   const shipping =
     label.shippingFee > 0
       ? `<tr>
           <td class="qty-plain">#</td>
-          <td class="des-cell">Frais de livraison</td>
+          <td class="des-cell">${escapeHtml(tx('printDoc.label.shippingFee'))}</td>
           <td class="num-cell">${money(label.shippingFee, d)}</td>
           <td class="num-cell">${money(label.shippingFee, d)}</td>
         </tr>`
@@ -230,7 +242,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
     label.discount > 0
       ? `<tr>
           <td class="qty-plain">—</td>
-          <td class="des-cell">Remise</td>
+          <td class="des-cell">${escapeHtml(tx('printDoc.discount'))}</td>
           <td class="num-cell">−${money(label.discount, d)}</td>
           <td class="num-cell">−${money(label.discount, d)}</td>
         </tr>`
@@ -260,26 +272,26 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
     <div class="cut-line"></div>
     <div class="header-box">
       ${logo}
-      ${bidi(`Bon de livraison N° ${escapeHtml(label.trackingNumber)}`, 'div', 'bon-title')}
+      ${bidi(escapeHtml(tx('printDoc.label.title', { number: label.trackingNumber })), 'div', 'bon-title')}
       <div class="bon-meta">
-        <span>Date : ${escapeHtml(label.dateLabel)}</span>
-        ${bidi(`Livreur ${escapeHtml(data.carrierName)}`, 'span', 'livreur')}
+        <span>${escapeHtml(tx('printDoc.label.date', { date: label.dateLabel }))}</span>
+        ${bidi(escapeHtml(tx('printDoc.label.courier', { name: data.carrierName })), 'span', 'livreur')}
       </div>
     </div>
     <table class="party-table">
-      <thead><tr><th>Expéditeur</th><th>Client</th></tr></thead>
+      <thead><tr><th>${escapeHtml(tx('printDoc.label.sender'))}</th><th>${escapeHtml(tx('printDoc.col.client'))}</th></tr></thead>
       <tbody><tr>
         <td class="party-cell">
           ${bidi(escapeHtml(data.sender.name), 'div', 'party-name')}
-          ${label.warehouseName?.trim() ? bidi(`Entrepôt : ${escapeHtml(label.warehouseName.trim())}`, 'div', 'addr-sm') : ''}
-          ${bidi(`Adresse : ${escapeHtml(data.sender.address)}`, 'div', 'addr-sm')}
-          ${data.sender.mf?.trim() ? `<div>MF : ${escapeHtml(data.sender.mf.trim())}</div>` : ''}
-          <div>Tél : ${escapeHtml(formatLabelPhone(data.sender.phone))}</div>
+          ${label.warehouseName?.trim() ? bidi(escapeHtml(tx('printDoc.warehouse', { name: label.warehouseName.trim() })), 'div', 'addr-sm') : ''}
+          ${bidi(escapeHtml(tx('printDoc.label.address', { address: data.sender.address })), 'div', 'addr-sm')}
+          ${data.sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: data.sender.mf.trim() }))}</div>` : ''}
+          <div>${escapeHtml(tx('printDoc.label.phone', { phone: docLtr(formatLabelPhone(data.sender.phone)) }))}</div>
         </td>
         <td class="party-cell">
           ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
-          ${phone ? `<div class="client-phone">${escapeHtml(phone)}</div>` : ''}
-          ${clientAddr ? bidi(`Adresse : ${escapeHtml(clientAddr)}`, 'div', 'addr-sm') : ''}
+          ${phone ? `<div class="client-phone">${escapeHtml(docLtr(phone))}</div>` : ''}
+          ${clientAddr ? bidi(escapeHtml(tx('printDoc.label.address', { address: clientAddr })), 'div', 'addr-sm') : ''}
         </td>
       </tr></tbody>
     </table>
@@ -287,7 +299,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       <colgroup>
         <col class="col-qty" /><col class="col-des" /><col class="col-pu" /><col class="col-tot" />
       </colgroup>
-      <thead><tr><th>Qte</th><th>Désignation</th><th>P.U</th><th>Total</th></tr></thead>
+      <thead><tr><th>${escapeHtml(tx('printDoc.col.qty'))}</th><th>${escapeHtml(tx('printDoc.col.item'))}</th><th>${escapeHtml(tx('printDoc.col.unitPrice'))}</th><th>${escapeHtml(tx('printDoc.col.total'))}</th></tr></thead>
       <tbody>
         ${linesHtml}${omitted}${shipping}${discount}
       </tbody>
@@ -295,19 +307,19 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
     <div class="vat-row">
       ${
         data.showHtVat
-          ? `<span>T.HT: ${money(label.totalHt, d)} | TVA: ${money(label.vatRate, 0)}%</span>`
+          ? `<span>${escapeHtml(tx('printDoc.label.vatLine', { ht: money(label.totalHt, d), rate: money(label.vatRate, 0) }))}</span>`
           : '<span></span>'
       }
-      <span class="ttc">T. TTC: ${money(label.totalTtc, d)}</span>
+      <span class="ttc">${escapeHtml(tx('printDoc.label.totalTtc', { amount: money(label.totalTtc, d) }))}</span>
     </div>
     <div class="pay-bar">${payText}</div>
-    <div class="open-row">Ouverture du colis : ${label.packageOpen ? 'oui' : 'non'}</div>
+    <div class="open-row">${escapeHtml(tx('printDoc.label.packageOpen', { value: tx(label.packageOpen ? 'printDoc.yes' : 'printDoc.no') }))}</div>
     ${
       label.remark?.trim()
-        ? bidi(`Remarque : ${escapeHtml(label.remark.trim())}`, 'div', 'remark')
+        ? bidi(escapeHtml(tx('printDoc.label.remark', { text: label.remark.trim() })), 'div', 'remark')
         : ''
     }
-    <div class="footer">Document généré par After Lead</div>
+    <div class="footer">${escapeHtml(tx('printDoc.footer'))}</div>
   </article>`
 }
 
@@ -316,14 +328,15 @@ export function buildLabelsPrintHtml(
   data: PrintLabelsPayload,
   opts?: { logoDataUrl?: string | null },
 ): string {
+  const loc = docLocale(data.documentLocale)
   const body = data.labels
     .map((label) => renderLabelCard(label, data, opts?.logoDataUrl))
     .join('\n')
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
-<title>Bordereaux</title>
+<title>${escapeHtml(docText(loc, 'printDoc.label.docTitle'))}</title>
 <style>${LABEL_PRINT_CSS}</style>
 </head>
 <body>
@@ -334,6 +347,15 @@ ${body}
 
 /** Document HTML complet — liste de préparation. */
 export function buildPickingPrintHtml(data: PrintPickingPayload): string {
+  const loc = docLocale(data.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
+    escapeHtml(docText(loc, key, vars))
+  const warehouseName =
+    data.warehouseCount === 0
+      ? docText(loc, 'printDoc.picking.allWarehouses')
+      : (data.warehouseCount ?? 1) > 1
+        ? docText(loc, 'printDoc.picking.warehouseCount', { count: data.warehouseCount ?? 0 })
+        : data.warehouseName
   const renderAggregated = (
     rows: Array<{ title: string; sku: string | null; qty: number }>,
   ) =>
@@ -372,32 +394,32 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
     sections.length > 1
       ? sections
           .map(
-            (s) => `<h2>Entrepôt : ${escapeHtml(s.warehouseName)}</h2>
-  <h3>Agrégé produits</h3>
+            (s) => `<h2>${tx('printDoc.warehouse', { name: s.warehouseName })}</h2>
+  <h3>${tx('printDoc.picking.aggregated')}</h3>
   <ul>${renderAggregated(s.aggregated)}</ul>
-  <h3>Détail par commande</h3>
+  <h3>${tx('printDoc.picking.byOrder')}</h3>
   ${renderOrders(s.orders)}`,
           )
           .join('\n')
-      : `<h2>Agrégé produits</h2>
+      : `<h2>${tx('printDoc.picking.aggregated')}</h2>
   <ul>${renderAggregated(data.aggregated)}</ul>
-  <h2>Détail par commande</h2>
+  <h2>${tx('printDoc.picking.byOrder')}</h2>
   ${renderOrders(data.orders)}`
 
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
-<title>Liste de préparation</title>
+<title>${tx('printDoc.picking.title')}</title>
 <style>${PICKING_PRINT_CSS}</style>
 </head>
 <body>
 <div class="doc">
-  <h1>Liste de préparation</h1>
+  <h1>${tx('printDoc.picking.title')}</h1>
   <div class="meta">
     ${data.storeName ? `<div>${escapeHtml(data.storeName)}</div>` : ''}
-    <div>Entrepôt: ${escapeHtml(data.warehouseName)}</div>
-    <div>Généré: ${escapeHtml(new Date(data.generatedAt).toLocaleString(appDateLocale('fr')))}</div>
+    <div>${tx('printDoc.warehouse', { name: warehouseName })}</div>
+    <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt) })}</div>
   </div>
   ${body}
 </div>
@@ -416,7 +438,7 @@ const MANIFEST_PRINT_CSS = `
   h1 { font-size: 18pt; margin: 0 0 4mm; }
   .meta { color: #444; font-size: 10pt; margin-bottom: 6mm; line-height: 1.45; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { border: 0.6pt solid #222; padding: 2.5mm 2mm; text-align: left; vertical-align: top; }
+  th, td { border: 0.6pt solid #222; padding: 2.5mm 2mm; text-align: start; vertical-align: top; }
   th { background: #f3f3f3; font-size: 9pt; }
   td { font-size: 9.5pt; }
   .totals { margin-top: 5mm; font-weight: 600; }
@@ -425,9 +447,10 @@ const MANIFEST_PRINT_CSS = `
 
 /** Document HTML — manifeste d’enlèvement (impression iframe srcdoc). */
 export function buildManifestPrintHtml(data: PrintManifestPayload): string {
-  const pickup = data.pickupDate
-    ? new Date(data.pickupDate).toLocaleDateString(appDateLocale('fr'))
-    : '—'
+  const loc = docLocale(data.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
+    escapeHtml(docText(loc, key, vars))
+  const pickup = data.pickupDate ? docDate(loc, data.pickupDate) : '—'
   const rows = data.rows
     .map(
       (r, i) => `<tr>
@@ -435,43 +458,45 @@ export function buildManifestPrintHtml(data: PrintManifestPayload): string {
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.ref)}</td>
       <td>${escapeHtml(r.tracking)}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.client)}</td>
-      <td>${escapeHtml(formatLabelPhone(r.phone))}</td>
+      <td>${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(
-        [r.governorate, r.city].filter((x) => x && x !== '—').join(' · ') || '—',
+        [r.governorate && r.governorate !== '—' ? docGovernorate(loc, r.governorate) : '', r.city]
+          .filter((x) => x && x !== '—')
+          .join(' · ') || '—',
       )}</td>
-      <td>${escapeHtml(r.cod)}</td>
+      <td>${escapeHtml(docLtr(r.cod))}</td>
     </tr>`,
     )
     .join('')
 
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
-<title>Manifeste ${escapeHtml(data.code)}</title>
+<title>${tx('printDoc.manifest.docTitle', { code: data.code })}</title>
 <style>${MANIFEST_PRINT_CSS}</style>
 </head>
 <body>
-  <h1>Manifeste d’enlèvement ${escapeHtml(data.code)}</h1>
+  <h1>${tx('printDoc.manifest.title', { code: data.code })}</h1>
   <div class="meta">
-    <div>Transporteur / livreur : ${escapeHtml(data.carrierName)}</div>
-    <div>Entrepôt : ${escapeHtml(data.warehouseName ?? '—')}</div>
-    <div>Date enlèvement : ${escapeHtml(pickup)}</div>
-    <div>Généré : ${escapeHtml(new Date(data.generatedAt).toLocaleString(appDateLocale('fr')))}</div>
+    <div>${tx('printDoc.manifest.carrier', { name: data.carrierName })}</div>
+    <div>${tx('printDoc.warehouse', { name: data.warehouseName ?? '—' })}</div>
+    <div>${tx('printDoc.manifest.pickupDate', { date: pickup })}</div>
+    <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt) })}</div>
   </div>
   <table>
     <thead>
       <tr>
-        <th>#</th><th>Réf</th><th>Tracking</th><th>Client</th>
-        <th>Tél</th><th>Gouvernorat</th><th>COD</th>
+        <th>#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
+        <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.col.governorate')}</th><th>${tx('printDoc.col.cod')}</th>
       </tr>
     </thead>
     <tbody>${rows}</tbody>
   </table>
   <div class="totals">
-    Colis : ${data.totalParcels} · COD total : ${escapeHtml(data.totalCod)}
+    ${tx('printDoc.manifest.totals', { parcels: data.totalParcels, cod: docLtr(data.totalCod) })}
   </div>
-  <div class="foot">Document généré par After Lead — impression HTML</div>
+  <div class="foot">${tx('printDoc.footer')}</div>
 </body>
 </html>`
 }

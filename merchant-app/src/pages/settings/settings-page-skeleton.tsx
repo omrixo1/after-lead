@@ -1,5 +1,5 @@
 import { Skeleton, SkeletonForm, SkeletonTable } from '@afterlead/ui'
-
+import { useI18n } from '@/lib/i18n'
 
 /**
  * Skeleton des pages Réglages, bâti sur les primitives @afterlead/ui :
@@ -15,8 +15,9 @@ export function SettingsPageSkeleton({
   withHeader?: boolean
   sections?: number
 }) {
+  const { t } = useI18n()
   return (
-    <div className="w-full pb-8" aria-busy="true" aria-label="Chargement des réglages">
+    <div className="w-full pb-8" aria-busy="true" aria-label={t('common.loading')}>
       {withHeader ? (
         <div className="mb-6 space-y-2">
           <Skeleton className="h-7 w-40" />

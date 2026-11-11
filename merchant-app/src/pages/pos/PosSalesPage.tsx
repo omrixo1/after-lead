@@ -10,6 +10,7 @@ import { formatPosMoney } from '@/lib/pos-money'
 import {
   cancelPosSale,
   getPosClose,
+  getPosRegister,
   getPosSale,
   listPosSales,
   submitPosClose,
@@ -185,6 +186,7 @@ export function PosSaleDetailPage() {
   const { t } = useI18n()
   const { token } = useAuth()
   const { can } = useMyAccess(token)
+  const deviceKey = usePosDeviceKey()
   const navigate = useNavigate()
   const [sale, setSale] = useState<PosSale | null>(null)
 
@@ -217,7 +219,12 @@ export function PosSaleDetailPage() {
           {sale.sellerName ? ` · ${sale.sellerName}` : ''}
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" onClick={() => void printPosReceipt(sale)}>
+          <Button type="button" variant="secondary" onClick={() => {
+              if (!token) return
+              void getPosRegister(token, deviceKey)
+                .catch(() => null)
+                .then((reg) => printPosReceipt(sale, { documentLocale: reg?.documentLocale }))
+            }}>
             {t('pos.sales.reprint')}
           </Button>
           {can('pos.cancel') && sale.status !== 'CANCELLED' ? (

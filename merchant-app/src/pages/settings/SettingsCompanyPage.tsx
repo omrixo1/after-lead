@@ -13,6 +13,8 @@ import {
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useI18n } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
+import { APP_LOCALE_OPTIONS } from '@/lib/locale-preferences'
+import { docLocale } from '@/print/doc-i18n'
 import { PREPARE_RESUME_KEY, type PrepareResumeState } from '@/pages/orders/prepare-dialog-logic'
 import { cn } from '@/lib/utils'
 import {
@@ -46,6 +48,7 @@ function emptyCompany(): TenantCompany {
     governorate: null,
     postalCode: null,
     vatRate: 19,
+    documentLocale: 'fr',
     senderReady: false,
     missingSenderFields: [],
     missingSenderFieldKeys: [],
@@ -85,6 +88,7 @@ export function SettingsCompanyPage() {
       'governorate',
       'postalCode',
       'vatRate',
+      'documentLocale',
     ]
     return keys.some((k) => (draft[k] ?? null) !== (baseline[k] ?? null))
   }, [draft, baseline])
@@ -155,6 +159,7 @@ export function SettingsCompanyPage() {
         governorate: draft.governorate,
         postalCode: draft.postalCode,
         vatRate: draft.vatRate,
+        documentLocale: draft.documentLocale ?? 'fr',
       })
       setDraft(next)
       setBaseline(next)
@@ -187,7 +192,7 @@ export function SettingsCompanyPage() {
     reader.readAsDataURL(file)
   }
 
-  if (loading || !draft) return <SettingsPageSkeleton />
+  if (loading || !draft) return <SettingsPageSkeleton variant="form" sections={5} />
 
   return (
     <div className={cn(sx.page, 'mx-auto')}>
@@ -428,6 +433,28 @@ export function SettingsCompanyPage() {
           <p className={sx.help}>
             {t('settings.companyPage.senderPreview', { summary: companySenderSummary(draft) })}
           </p>
+        </SettingsSection>
+
+        <SettingsSection title={t('settings.companyPage.documents')} description={t('settings.companyPage.documentsDesc')}>
+          <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
+            <SettingsField label={t('settings.companyPage.documentLocale')}>
+              <select
+                className={sx.control}
+                disabled={!canManage}
+                value={draft.documentLocale ?? 'fr'}
+                onChange={(e) =>
+                  setDraft((d) => (d ? { ...d, documentLocale: docLocale(e.target.value) } : d))
+                }
+              >
+                {APP_LOCALE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </SettingsField>
+          </div>
+          <p className={sx.help}>{t('settings.companyPage.documentLocaleHelp')}</p>
         </SettingsSection>
       </div>
 

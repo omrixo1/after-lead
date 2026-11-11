@@ -1,5 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import type { MessageKey } from '@/lib/i18n'
+import type { DocLocale } from '@/print/doc-i18n'
 
 export type TenantCompany = {
   legalName: string | null
@@ -15,6 +16,8 @@ export type TenantCompany = {
   governorate: string | null
   postalCode: string | null
   vatRate: number
+  /** Language of printed documents (absent on older API = fr). */
+  documentLocale?: DocLocale
   senderReady: boolean
   /** FR labels sent for older clients — display `missingSenderFieldKeys` instead. */
   missingSenderFields: string[]

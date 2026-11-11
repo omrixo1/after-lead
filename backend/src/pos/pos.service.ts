@@ -12,6 +12,7 @@ import {
 } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { readDocumentLocale, type DocumentLocale } from '../tenant/document-locale'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { StockService } from '../inventory/stock.service'
 import {
@@ -78,6 +79,7 @@ export class PosService {
     warehouseName: string
     channelId: string
     channelName: string
+    documentLocale: DocumentLocale
   }> {
     const key = cleanDeviceKey(deviceKey)
     const { boutique, posChannel } = await this.ensurePosChannel(tenantId)
@@ -100,9 +102,10 @@ export class PosService {
       })
     }
 
-    const [boutiqueRow, warehouseRow] = await Promise.all([
+    const [boutiqueRow, warehouseRow, documentLocale] = await Promise.all([
       this.prisma.boutique.findFirst({ where: { id: row.boutiqueId, tenantId }, select: { name: true } }),
       this.prisma.warehouse.findFirst({ where: { id: row.warehouseId, tenantId }, select: { name: true } }),
+      readDocumentLocale(this.prisma, tenantId),
     ])
 
     return {
@@ -111,6 +114,7 @@ export class PosService {
       warehouseName: warehouseRow?.name ?? warehouse.name,
       channelId: posChannel.id,
       channelName: posChannel.name,
+      documentLocale,
     }
   }
 

@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { DocLocale } from '@/print/doc-i18n'
 
 export type ShipmentLotStatus =
   | 'OPEN'
@@ -58,6 +59,9 @@ export type ShipmentLotRow = {
 export type LotPrintData = {
   type: 'lot_label'
   lotId: string
+  /** false = no carrier yet (carrierName is then a French fallback). */
+  hasCarrier?: boolean
+  documentLocale?: DocLocale
   ref: string
   status: string
   carrierName: string

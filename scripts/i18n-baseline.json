@@ -26,9 +26,7 @@
   "pages/settings/SettingsSecurityPage.tsx": 7,
   "pages/settings/SettingsUsersPage.tsx": 1,
   "pages/settings/WorkflowPage.tsx": 1,
-  "print/build-lot-label-html.ts": 7,
-  "print/build-print-html.ts": 22,
-  "print/pos-receipt.ts": 5,
-  "print/run-print.ts": 11,
-  "print/sample-label.ts": 10
+  "print/build-lot-label-html.ts": 5,
+  "print/build-print-html.ts": 15,
+  "print/run-print.ts": 3
 }

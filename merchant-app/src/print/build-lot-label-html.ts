@@ -1,6 +1,7 @@
 import type { LotPrintData } from '@/lib/shipping-lots-api'
 import { getAppLocale, translate } from '@/lib/i18n'
 import { printHtmlDocument, type PrintJobResult } from '@/print/run-print'
+import { docDir, docGovernorate, docLocale, docLtr, docText } from '@/print/doc-i18n'
 
 function esc(s: string) {
   return s
@@ -12,6 +13,10 @@ function esc(s: string) {
 
 /** Étiquette lot 100×150 mm — SVG QR inline (jamais d’URL externe). */
 export function buildLotLabelHtml(data: LotPrintData): string {
+  const loc = docLocale(data.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
+    esc(docText(loc, key, vars))
+  const carrierName = data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName
   const pages = data.pages.length
     ? data.pages
     : [
@@ -29,15 +34,17 @@ export function buildLotLabelHtml(data: LotPrintData): string {
   const sheets = pages
     .map((page, pageIdx) => {
       const carton =
-        page.boxCount > 1 ? `Carton ${page.boxIndex}/${page.boxCount}` : 'Colis 1/1'
+        page.boxCount > 1
+          ? tx('printDoc.lot.box', { index: page.boxIndex, count: page.boxCount })
+          : tx('printDoc.lot.single')
       const cont =
         page.continuationTotal > 1
-          ? ` · suite ${page.continuation}/${page.continuationTotal}`
+          ? ` · ${tx('printDoc.lot.continuation', { index: page.continuation, count: page.continuationTotal })}`
           : ''
       const rows = page.orders
         .map(
           (o) =>
-            `<tr><td>${esc(o.ref)}</td><td>${esc(o.shippingGov || '—')}</td><td class="num">${o.total.toFixed(3)}</td></tr>`,
+            `<tr><td>${esc(o.ref)}</td><td>${esc(docGovernorate(loc, o.shippingGov) || '—')}</td><td class="num">${o.total.toFixed(3)}</td></tr>`,
         )
         .join('')
       const showQr = pageIdx === 0 || page.continuation === 1
@@ -53,16 +60,16 @@ export function buildLotLabelHtml(data: LotPrintData): string {
         <header>
           <div class="brand">AFTER LEAD · LOT</div>
           <div class="ref">${esc(data.ref)}</div>
-          <div class="meta">${esc(carton)}${esc(cont)}</div>
+          <div class="meta">${carton}${cont}</div>
         </header>
         ${qrBlock}
         <div class="info">
-          <div><strong>${esc(data.carrierName)}</strong></div>
+          <div><strong>${esc(carrierName)}</strong></div>
           <div>${esc(data.warehouseName || '—')}</div>
-          <div>${esc(data.dateLabel)} · ${data.parcelsCount} colis · ${data.totalCod.toFixed(3)} ${esc(data.currency)}</div>
+          <div>${tx('printDoc.lot.summary', { date: data.dateLabel, count: data.parcelsCount, amount: docLtr(`${data.totalCod.toFixed(3)} ${data.currency}`) })}</div>
         </div>
         <table>
-          <thead><tr><th>Réf</th><th>Gouv.</th><th>COD</th></tr></thead>
+          <thead><tr><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.governorateShort')}</th><th>${tx('printDoc.col.cod')}</th></tr></thead>
           <tbody>${rows || '<tr><td colspan="3">—</td></tr>'}</tbody>
         </table>
       </section>`
@@ -70,7 +77,7 @@ export function buildLotLabelHtml(data: LotPrintData): string {
     .join('\n')
 
   return `<!DOCTYPE html>
-<html lang="fr">
+<html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
 <title>${esc(data.ref)}</title>
@@ -99,9 +106,9 @@ export function buildLotLabelHtml(data: LotPrintData): string {
   }
   .info { font-size: 11px; line-height: 1.35; margin-bottom: 2mm; }
   table { width: 100%; border-collapse: collapse; font-size: 9px; }
-  th, td { border-bottom: 1px solid #ddd; padding: 1.2mm 0; text-align: left; }
+  th, td { border-bottom: 1px solid #ddd; padding: 1.2mm 0; text-align: start; }
   th { color: #666; font-weight: 600; }
-  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.num { text-align: end; font-variant-numeric: tabular-nums; }
   .svg-wrap { display: inline-block; line-height: 0; }
 </style>
 </head>

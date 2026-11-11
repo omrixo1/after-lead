@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+
+import type { LotPrintData } from '@/lib/shipping-lots-api'
+import type { PosSale } from '@/lib/pos-api'
+import { buildLotLabelHtml } from './build-lot-label-html'
+import { buildLabelsPrintHtml, buildManifestPrintHtml, buildPickingPrintHtml } from './build-print-html'
+import { buildPosReceiptHtml } from './pos-receipt'
+import { buildSampleLabelPayload } from './sample-label'
+import type { PrintManifestPayload, PrintPickingPayload } from './types'
+
+const sample = () =>
+  buildSampleLabelPayload({ senderName: 'Shop', senderPhone: '98111222', senderAddress: 'Rue 1', senderMf: 'MF/1' })
+
+const manifest = (documentLocale?: PrintManifestPayload['documentLocale']): PrintManifestPayload => ({
+  type: 'manifest',
+  code: 'MAN-1',
+  carrierName: 'Intigo',
+  warehouseName: 'WH',
+  pickupDate: '2026-11-11T10:00:00.000Z',
+  manifestQrUrl: 'https://x',
+  rows: [{ ref: '#1', tracking: 'T1', client: 'Ali', phone: '58561947', governorate: 'Béja', cod: '79.000 TND' }],
+  totalParcels: 1,
+  totalCod: '79.000 TND',
+  generatedAt: '2026-11-11T10:00:00.000Z',
+  documentLocale,
+})
+
+describe('printed documents follow the workspace document language', () => {
+  it('labels default to French, left-to-right', () => {
+    const html = buildLabelsPrintHtml(sample())
+    expect(html).toContain('<html lang="fr" dir="ltr">')
+    expect(html).toContain('Bon de livraison N° AL79TN1042')
+    expect(html).toContain('Ouverture du colis : oui')
+    expect(html).toContain('Frais de livraison')
+  })
+
+  it('labels in English', () => {
+    const html = buildLabelsPrintHtml({ ...sample(), documentLocale: 'en' })
+    expect(html).toContain('<html lang="en" dir="ltr">')
+    expect(html).toContain('Delivery note No. AL79TN1042')
+    expect(html).toContain('Package may be opened: yes')
+    expect(html).toContain('Delivery fee')
+    expect(html).not.toContain('Bon de livraison')
+  })
+
+  it('labels in Arabic are right-to-left with Arabic governorate names', () => {
+    const html = buildLabelsPrintHtml({ ...sample(), documentLocale: 'ar' })
+    expect(html).toContain('<html lang="ar" dir="rtl">')
+    expect(html).toContain('وصل تسليم رقم AL79TN1042')
+    expect(html).toContain('سوسة')
+    expect(html).not.toContain('Bon de livraison')
+  })
+
+  it('picking list labels several warehouses in the document language', () => {
+    const data: PrintPickingPayload = {
+      type: 'picking',
+      warehouseName: '2 entrepôts',
+      warehouseCount: 2,
+      documentLocale: 'en',
+      generatedAt: '2026-11-11T10:00:00.000Z',
+      aggregated: [],
+      orders: [],
+    }
+    const html = buildPickingPrintHtml(data)
+    expect(html).toContain('Picking list')
+    expect(html).toContain('Warehouse: 2 warehouses')
+  })
+
+  it('manifest in French and Arabic', () => {
+    expect(buildManifestPrintHtml(manifest())).toContain('Manifeste d’enlèvement MAN-1')
+    const ar = buildManifestPrintHtml(manifest('ar'))
+    expect(ar).toContain('dir="rtl"')
+    expect(ar).toContain('بيان الاستلام MAN-1')
+    expect(ar).toContain('باجة')
+  })
+
+  it('lot label uses the document language, including the no-carrier fallback', () => {
+    const lot: LotPrintData = {
+      type: 'lot_label',
+      lotId: 'l1',
+      ref: 'LOT-1',
+      status: 'OPEN',
+      carrierName: 'Sans transporteur',
+      hasCarrier: false,
+      documentLocale: 'en',
+      warehouseName: 'WH',
+      dateLabel: '11/11/2026',
+      parcelsCount: 3,
+      totalCod: 120,
+      currency: 'TND',
+      qrUrl: 'https://x',
+      pages: [{ boxIndex: 1, boxCount: 2, continuation: 1, continuationTotal: 1, orders: [] }],
+    }
+    const html = buildLotLabelHtml(lot)
+    expect(html).toContain('No carrier')
+    expect(html).toContain('Box 1/2')
+    expect(html).toContain('3 parcels')
+    expect(html).not.toContain('Sans transporteur')
+  })
+
+  it('POS receipt in Arabic', () => {
+    const sale = {
+      number: 'POS-1',
+      createdAt: '2026-11-11T10:00:00.000Z',
+      customerName: 'Client',
+      lines: [{ title: 'Item', quantity: 1, unitPrice: 10 }],
+      subtotal: 10,
+      discountAmount: 0,
+      total: 10,
+      paymentMethod: 'CASH',
+      cashReceived: 10,
+      changeDue: 0,
+      otherNote: null,
+    } as unknown as PosSale
+    const html = buildPosReceiptHtml(sale, { documentLocale: 'ar' })
+    expect(html).toContain('<html lang="ar" dir="rtl">')
+    expect(html).toContain('نقدًا')
+    expect(html).toContain('شكرًا لزيارتكم')
+    expect(buildPosReceiptHtml(sale)).toContain('Merci de votre visite')
+  })
+})

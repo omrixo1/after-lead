@@ -1,3 +1,5 @@
+import type { DocumentLocale } from '../tenant/document-locale'
+
 import type { LabelFormatKey } from './carrier/carrier.types'
 
 export type PrintLineRow = {
@@ -52,11 +54,15 @@ export type PrintLabelsPayload = {
   }
   labels: PrintLabelRow[]
   createdAt: string
+  documentLocale: DocumentLocale
 }
 
 export type PrintPickingPayload = {
   type: 'picking'
   warehouseName: string
+  /** Entrepôts distincts (0 = aucun, >1 = plusieurs) ; le client libelle selon documentLocale. */
+  warehouseCount: number
+  documentLocale: DocumentLocale
   /** Nom commercial Entreprise (en-tête). */
   storeName?: string | null
   generatedAt: string

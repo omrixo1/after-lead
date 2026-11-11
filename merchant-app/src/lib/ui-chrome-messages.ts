@@ -98,6 +98,10 @@ export const UI_CHROME_I18N = {
     'relativeAgo.hours': 'il y a {n} h',
     'relativeAgo.days': 'il y a {n} j',
     'security.unknownBrowser': 'Navigateur',
+    'settings.companyPage.documents': 'Documents imprimés',
+    'settings.companyPage.documentsDesc': 'Langue des bordereaux, manifestes, listes de préparation, étiquettes de lot et tickets de caisse.',
+    'settings.companyPage.documentLocale': 'Langue des documents',
+    'settings.companyPage.documentLocaleHelp': 'Indépendante de la langue d’interface de chaque utilisateur.',
   },
   en: {
     'uiChrome.menu.search': 'Search…',
@@ -194,6 +198,10 @@ export const UI_CHROME_I18N = {
     'relativeAgo.hours': '{n} h ago',
     'relativeAgo.days': '{n} d ago',
     'security.unknownBrowser': 'Browser',
+    'settings.companyPage.documents': 'Printed documents',
+    'settings.companyPage.documentsDesc': 'Language of shipping labels, manifests, picking lists, lot labels and POS receipts.',
+    'settings.companyPage.documentLocale': 'Document language',
+    'settings.companyPage.documentLocaleHelp': 'Independent of each user’s interface language.',
   },
   ar: {
     'uiChrome.menu.search': 'بحث…',
@@ -290,5 +298,9 @@ export const UI_CHROME_I18N = {
     'relativeAgo.hours': 'منذ {n} س',
     'relativeAgo.days': 'منذ {n} ي',
     'security.unknownBrowser': 'متصفح',
+    'settings.companyPage.documents': 'المستندات المطبوعة',
+    'settings.companyPage.documentsDesc': 'لغة وصولات الشحن والبيانات وقوائم التحضير وملصقات الدفعات ووصولات الصندوق.',
+    'settings.companyPage.documentLocale': 'لغة المستندات',
+    'settings.companyPage.documentLocaleHelp': 'مستقلة عن لغة واجهة كل مستخدم.',
   },
 } as const

@@ -33,7 +33,7 @@ export type PrintJobResult = {
 
 export type PrintDocumentKind = 'labels' | 'picking' | 'manifest' | 'lot' | 'generic'
 
-function log(...args: unknown[]) {
+function debugLog(...args: unknown[]) {
   if (import.meta.env.DEV) console.debug('print:', ...args)
 }
 
@@ -139,7 +139,7 @@ export function cleanupPrintIframe() {
     /* ignore */
   }
   iframe.remove()
-  log('cleanup')
+  debugLog('cleanup')
 }
 
 function loadSrcdoc(iframe: HTMLIFrameElement, html: string): Promise<void> {
@@ -328,7 +328,7 @@ export async function printHtmlDocument(
 
   const iframe = getOrCreatePrintIframe()
   await loadSrcdoc(iframe, html)
-  log('iframe loaded')
+  debugLog('iframe loaded')
 
   const doc = iframe.contentDocument
   const win = iframe.contentWindow
@@ -348,11 +348,11 @@ export async function printHtmlDocument(
   }
 
   await waitFonts(doc)
-  log('fonts ready')
+  debugLog('fonts ready')
   await waitImages(doc)
-  log('images ready')
+  debugLog('images ready')
   await doubleRaf(win)
-  log('raf ready')
+  debugLog('raf ready')
 
   let afterFired = false
   armIframeCleanup(iframe, () => {
@@ -362,7 +362,7 @@ export async function printHtmlDocument(
 
   try {
     win.focus()
-    log('print() called')
+    debugLog('print() called')
     win.print()
     // Sur Chromium, print() est bloquant jusqu’à fermeture du dialogue.
     if (!opts.silent && opts.toastMessage !== null) {
@@ -467,7 +467,7 @@ export async function printLabelsPayload(
 
     const payload: PrintLabelsPayload = { ...data, labels: batch }
     const html = buildLabelsPrintHtml(payload, { logoDataUrl: opts?.logoDataUrl })
-    log(`html ready (${batch.length} labels, batch ${i + 1}/${batches.length})`)
+    debugLog(`html ready (${batch.length} labels, batch ${i + 1}/${batches.length})`)
 
     const result = await printHtmlDocument(html, {
       expectedPages: batch.length,
@@ -505,7 +505,7 @@ export async function printLabelsPayload(
 
 export async function printPickingPayload(data: PrintPickingPayload): Promise<PrintJobResult> {
   const html = buildPickingPrintHtml(data)
-  log(`html ready (picking, ${data.orders.length} orders)`)
+  debugLog(`html ready (picking, ${data.orders.length} orders)`)
   return printHtmlDocument(html, {
     expectedPages: 1,
     pageSelector: '.doc',
@@ -515,7 +515,7 @@ export async function printPickingPayload(data: PrintPickingPayload): Promise<Pr
 
 export async function printManifestPayload(data: PrintManifestPayload): Promise<PrintJobResult> {
   const html = buildManifestPrintHtml(data)
-  log(`html ready (manifest ${data.code}, ${data.rows.length} rows)`)
+  debugLog(`html ready (manifest ${data.code}, ${data.rows.length} rows)`)
   return printHtmlDocument(html, {
     expectedPages: 1,
     pageSelector: 'body',

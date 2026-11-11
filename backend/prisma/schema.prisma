@@ -2061,6 +2061,8 @@ model TenantCompany {
   postalCode   String?
   /// Taux TVA % par défaut (ex. 19).
   vatRate      Decimal  @default(19) @db.Decimal(5, 2)
+  /// Langue des documents imprimés : fr | en | ar.
+  documentLocale String @default("fr")
   updatedAt    DateTime @updatedAt
 }
 

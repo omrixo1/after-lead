@@ -1,3 +1,5 @@
+import type { DocLocale } from './doc-i18n'
+
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
 
 export type PrintLineRow = {
@@ -51,6 +53,8 @@ export type PrintLabelsPayload = {
   }
   labels: PrintLabelRow[]
   createdAt: string
+  /** Workspace document language (absent on older payloads = fr). */
+  documentLocale?: DocLocale
 }
 
 export type PrintPickingOrderRow = {
@@ -64,6 +68,9 @@ export type PrintPickingOrderRow = {
 export type PrintPickingPayload = {
   type: 'picking'
   warehouseName: string
+  /** Distinct warehouses (0 = none, >1 = several); the name is then labelled in the document language. */
+  warehouseCount?: number
+  documentLocale?: DocLocale
   storeName?: string | null
   generatedAt: string
   aggregated: Array<{ title: string; sku: string | null; qty: number }>
@@ -97,4 +104,5 @@ export type PrintManifestPayload = {
   totalParcels: number
   totalCod: string
   generatedAt: string
+  documentLocale?: DocLocale
 }

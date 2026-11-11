@@ -9,6 +9,7 @@ import { randomBytes } from 'crypto'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
+import { readDocumentLocale } from '../tenant/document-locale'
 import { LabelPdfService } from './label-pdf.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShipmentLotsService } from './shipment-lots.service'
@@ -459,6 +460,7 @@ export class ManifestShippingService {
       totalParcels: m.items.length,
       totalCod: `${totalCod.toFixed(3)} TND`,
       generatedAt: new Date().toISOString(),
+      documentLocale: await readDocumentLocale(this.prisma, tenantId),
     }
   }
 

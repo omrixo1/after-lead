@@ -1,4 +1,6 @@
-import { IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
+import { IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator'
+
+import { DOCUMENT_LOCALES, type DocumentLocale } from '../document-locale'
 
 /** null = champ vidé. @IsOptional ignore null et undefined. */
 export class UpdateTenantCompanyDto {
@@ -67,4 +69,8 @@ export class UpdateTenantCompanyDto {
   @Min(0)
   @Max(100)
   vatRate?: number
+
+  @IsOptional()
+  @IsIn(DOCUMENT_LOCALES)
+  documentLocale?: DocumentLocale
 }
