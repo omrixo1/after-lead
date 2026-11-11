@@ -12,10 +12,14 @@ import {
   printLabelsPayload,
   withAutoPrintScript,
 } from './run-print'
-import { buildLabelsPrintHtml } from './build-print-html'
+import {
+  buildLabelsPrintHtml,
+  buildManifestPrintHtml,
+  buildPickingPrintHtml,
+  type PrintManifestPayload,
+  type PrintPickingPayload,
+} from '@afterlead/shared'
 import { buildLotLabelHtml } from './build-lot-label-html'
-import { buildPickingPrintHtml, buildManifestPrintHtml } from './build-print-html'
-import type { PrintManifestPayload, PrintPickingPayload } from './types'
 
 function mockIframePrint() {
   const print = vi.fn()

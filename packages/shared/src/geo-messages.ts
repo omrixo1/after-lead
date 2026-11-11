@@ -1,6 +1,7 @@
 /**
  * Tunisian governorate display names. FR/EN show the stored value; AR uses these names.
- * Spread into `i18n.ts` messages so MessageKey stays unified.
+ * Shared by the apps and the printed documents; the merchant app also spreads it into `i18n.ts`.
+ * FR / EN / AR parity is checked by `scripts/check-i18n.mjs`.
  */
 export const GEO_I18N = {
   fr: {

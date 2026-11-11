@@ -1,5 +1,13 @@
 import { printHtmlDocument } from '@/print/run-print'
-import { docDateTime, docDir, docLocale, docLtr, docNumberLocale, docText, type DocLocale } from '@/print/doc-i18n'
+import {
+  docDateTime,
+  docDir,
+  docLocale,
+  docLtr,
+  docNumberLocale,
+  docText,
+  type DocLocale,
+} from '@afterlead/shared'
 import type { PosSale } from '@/lib/pos-api'
 
 type ReceiptLine = {

@@ -10,6 +10,12 @@ export * from './i18n.js'
 export * from './app-config.js'
 export * from './warehouse-layout.js'
 export * from './wms-structure.js'
+export * from './geo-messages.js'
+export * from './governorates.js'
+export * from './print-doc-messages.js'
+export * from './print-doc-i18n.js'
+export * from './print-doc-types.js'
+export * from './print-doc-html.js'
 
 /** Version du contrat API staff (mobile). */
 export const STAFF_API_VERSION = 'v1' as const

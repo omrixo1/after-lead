@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { DocLocale } from '@/print/doc-i18n'
+import type { DocLocale } from '@afterlead/shared'
 
 export const POS_DEVICE_KEY = 'erp_pos_device_v1'
 /** @deprecated Use scoped sessionStorage via pos-cart-storage (tenantId+userId). */

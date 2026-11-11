@@ -1,6 +1,7 @@
 /**
  * Printed documents (labels, picking lists, manifests, lot labels, POS receipts), in the workspace document language.
- * Spread into `i18n.ts` messages so MessageKey stays unified.
+ * Shared by the web print templates and the server-side PDFs; the merchant app also spreads it into `i18n.ts`.
+ * FR / EN / AR parity is checked by `scripts/check-i18n.mjs`.
  */
 export const PRINT_DOC_I18N = {
   fr: {

@@ -3,12 +3,10 @@ import {
   buildLabelsPrintHtml,
   buildManifestPrintHtml,
   buildPickingPrintHtml,
-} from './build-print-html'
-import type {
-  PrintLabelsPayload,
-  PrintManifestPayload,
-  PrintPickingPayload,
-} from './types'
+  type PrintLabelsPayload,
+  type PrintManifestPayload,
+  type PrintPickingPayload,
+} from '@afterlead/shared'
 
 const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 

@@ -3,10 +3,15 @@ import { describe, expect, it } from 'vitest'
 import type { LotPrintData } from '@/lib/shipping-lots-api'
 import type { PosSale } from '@/lib/pos-api'
 import { buildLotLabelHtml } from './build-lot-label-html'
-import { buildLabelsPrintHtml, buildManifestPrintHtml, buildPickingPrintHtml } from './build-print-html'
+import {
+  buildLabelsPrintHtml,
+  buildManifestPrintHtml,
+  buildPickingPrintHtml,
+  type PrintManifestPayload,
+  type PrintPickingPayload,
+} from '@afterlead/shared'
 import { buildPosReceiptHtml } from './pos-receipt'
 import { buildSampleLabelPayload } from './sample-label'
-import type { PrintManifestPayload, PrintPickingPayload } from './types'
 
 const sample = () =>
   buildSampleLabelPayload({ senderName: 'Shop', senderPhone: '98111222', senderAddress: 'Rue 1', senderMf: 'MF/1' })

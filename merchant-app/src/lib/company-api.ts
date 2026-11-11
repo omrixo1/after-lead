@@ -1,6 +1,6 @@
 import { apiFetch } from '@/lib/api'
 import type { MessageKey } from '@/lib/i18n'
-import type { DocLocale } from '@/print/doc-i18n'
+import type { DocLocale } from '@afterlead/shared'
 
 export type TenantCompany = {
   legalName: string | null

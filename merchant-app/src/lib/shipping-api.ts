@@ -17,7 +17,7 @@ const tr = (key: MessageKey, vars?: Record<string, string | number>) => translat
 export function isNoShipmentLabelError(raw: string): boolean {
   return raw.includes(NO_SHIPMENT_LABEL_FRAGMENT) || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)
 }
-import type { PrintLabelsPayload, PrintPickingPayload } from '@/print/types'
+import type { PrintLabelsPayload, PrintPickingPayload } from '@afterlead/shared'
 
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
 export type PrintMode = 'BROWSER' | 'PDF'

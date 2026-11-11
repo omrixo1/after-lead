@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildLabelsPrintHtml, buildPickingPrintHtml, escapeHtml } from './build-print-html'
+import { buildLabelsPrintHtml, buildPickingPrintHtml, escapeHtml, type PrintPickingPayload } from '@afterlead/shared'
 import { buildSampleLabelPayload } from './sample-label'
-import type { PrintPickingPayload } from './types'
 
 describe('escapeHtml', () => {
   it('échappe les caractères dangereux', () => {

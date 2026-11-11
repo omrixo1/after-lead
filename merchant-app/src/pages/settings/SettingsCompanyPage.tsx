@@ -14,7 +14,7 @@ import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useI18n } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { APP_LOCALE_OPTIONS } from '@/lib/locale-preferences'
-import { docLocale } from '@/print/doc-i18n'
+import { docLocale } from '@afterlead/shared'
 import { PREPARE_RESUME_KEY, type PrepareResumeState } from '@/pages/orders/prepare-dialog-logic'
 import { cn } from '@/lib/utils'
 import {

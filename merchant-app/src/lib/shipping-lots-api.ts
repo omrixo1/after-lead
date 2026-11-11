@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { DocLocale } from '@/print/doc-i18n'
+import type { PrintLotLabelPayload } from '@afterlead/shared'
 
 export type ShipmentLotStatus =
   | 'OPEN'
@@ -56,36 +56,7 @@ export type ShipmentLotRow = {
   }>
 }
 
-export type LotPrintData = {
-  type: 'lot_label'
-  lotId: string
-  /** false = no carrier yet (carrierName is then a French fallback). */
-  hasCarrier?: boolean
-  documentLocale?: DocLocale
-  ref: string
-  status: string
-  carrierName: string
-  warehouseName: string | null
-  dateLabel: string
-  parcelsCount: number
-  totalCod: number
-  currency: string
-  qrUrl: string
-  /** SVG QR inline — obligatoire pour impression sans réseau. */
-  qrSvg?: string
-  pages: Array<{
-    boxIndex: number
-    boxCount: number
-    continuation: number
-    continuationTotal: number
-    orders: Array<{
-      ref: string
-      customerName: string
-      shippingGov: string | null
-      total: number
-    }>
-  }>
-}
+export type LotPrintData = PrintLotLabelPayload
 
 export function listShipmentLots(
   token: string,

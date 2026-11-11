@@ -1,4 +1,6 @@
-import type { DocLocale } from './doc-i18n'
+import type { DocLocale } from './print-doc-i18n.js'
+
+/** Print payloads rendered by `print-doc-html.ts` (browser print and server-side PDF). */
 
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
 
@@ -105,4 +107,35 @@ export type PrintManifestPayload = {
   totalCod: string
   generatedAt: string
   documentLocale?: DocLocale
+}
+
+export type PrintLotLabelPayload = {
+  type: 'lot_label'
+  lotId: string
+  /** false = no carrier yet (carrierName is then a French fallback). */
+  hasCarrier?: boolean
+  documentLocale?: DocLocale
+  ref: string
+  status: string
+  carrierName: string
+  warehouseName: string | null
+  dateLabel: string
+  parcelsCount: number
+  totalCod: number
+  currency: string
+  qrUrl: string
+  /** SVG QR inline — obligatoire pour impression sans réseau. */
+  qrSvg?: string
+  pages: Array<{
+    boxIndex: number
+    boxCount: number
+    continuation: number
+    continuationTotal: number
+    orders: Array<{
+      ref: string
+      customerName: string
+      shippingGov: string | null
+      total: number
+    }>
+  }>
 }

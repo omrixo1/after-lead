@@ -2,7 +2,8 @@
 /**
  * CI: i18n hygiene for the merchant app and the admin console.
  *
- * 1) FR / EN / AR key parity per app: lib/i18n.ts + every lib/*-messages.ts (`X_I18N = { fr, en, ar }`).
+ * 1) FR / EN / AR key parity per app: lib/i18n.ts + every lib/*-messages.ts (`X_I18N = { fr, en, ar }`),
+ *    plus the shared dictionaries in packages/shared/src/*-messages.ts (merchant app).
  * 2) Hardcoded user-visible strings in every .tsx and .ts under <app>/src
  *    (quoted literals + JSX text; .ts files: quoted/template literals only),
  *    ratcheted against the app's baseline file:
@@ -26,6 +27,8 @@ const TARGETS = [
     src: path.join(root, 'merchant-app/src'),
     baseline: path.join(root, 'scripts/i18n-baseline.json'),
     strictDirs: ['pages/wms/', 'components/wms/'],
+    /** `*-messages.ts` dictionaries in packages/shared spread into the merchant `i18n.ts`. */
+    sharedDictDirs: [path.join(root, 'packages/shared/src')],
   },
   {
     name: 'admin-dashboard',
@@ -116,16 +119,19 @@ function checkTargetParity(target) {
     keyCount += main.fr.size
     checkParity(main.fr, main.en, main.ar, `${target.name} i18n.ts`)
   }
-  for (const name of fs.readdirSync(libDir).filter((n) => n.endsWith('-messages.ts'))) {
-    const src = fs.readFileSync(path.join(libDir, name), 'utf8')
-    if (!/_I18N\s*=\s*\{/.test(src)) continue
-    const dict = moduleDictionaryKeys(src)
-    if (!dict) {
-      fail(`check-i18n: failed to parse locales in ${target.name} lib/${name}`)
-      continue
+  for (const dir of [libDir, ...(target.sharedDictDirs ?? [])]) {
+    const rel = path.relative(root, dir)
+    for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('-messages.ts'))) {
+      const src = fs.readFileSync(path.join(dir, name), 'utf8')
+      if (!/_I18N\s*=\s*\{/.test(src)) continue
+      const dict = moduleDictionaryKeys(src)
+      if (!dict) {
+        fail(`check-i18n: failed to parse locales in ${rel}/${name}`)
+        continue
+      }
+      keyCount += dict.fr.size
+      checkParity(dict.fr, dict.en, dict.ar, `${target.name} ${rel}/${name}`)
     }
-    keyCount += dict.fr.size
-    checkParity(dict.fr, dict.en, dict.ar, `${target.name} ${name}`)
   }
   return keyCount
 }

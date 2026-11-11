@@ -16,7 +16,6 @@
   "lib/api.ts": 8,
   "lib/appearance.ts": 12,
   "lib/date-format.ts": 1,
-  "lib/governorate-labels.ts": 2,
   "lib/locale-preferences.ts": 1,
   "lib/theme.ts": 1,
   "lib/user-reading-preferences.ts": 2,
@@ -26,7 +25,5 @@
   "pages/settings/SettingsSecurityPage.tsx": 7,
   "pages/settings/SettingsUsersPage.tsx": 1,
   "pages/settings/WorkflowPage.tsx": 1,
-  "print/build-lot-label-html.ts": 5,
-  "print/build-print-html.ts": 15,
   "print/run-print.ts": 3
 }
