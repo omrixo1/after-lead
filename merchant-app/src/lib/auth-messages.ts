@@ -88,6 +88,7 @@ export const AUTH_I18N = {
     'auth.adminPortal.title': 'Utilisez admin.afterlead.io',
     'auth.adminPortal.body': 'Le compte {email} appartient à l’équipe After Lead. La console Super Admin est séparée de l’application marchand.',
     'auth.adminPortal.open': 'Ouvrir After Lead Admin',
+    'auth.legal.onSite': 'La version complète et à jour est publiée sur afterlead.io.',
   },
   en: {
     'auth.login.title': 'Log in',
@@ -174,6 +175,7 @@ export const AUTH_I18N = {
     'auth.adminPortal.title': 'Use admin.afterlead.io',
     'auth.adminPortal.body': 'The account {email} belongs to the After Lead team. The Super Admin console is separate from the merchant app.',
     'auth.adminPortal.open': 'Open After Lead Admin',
+    'auth.legal.onSite': 'The full, up-to-date version is published on afterlead.io.',
   },
   ar: {
     'auth.login.title': 'تسجيل الدخول',
@@ -260,5 +262,6 @@ export const AUTH_I18N = {
     'auth.adminPortal.title': 'استخدم admin.afterlead.io',
     'auth.adminPortal.body': 'الحساب {email} تابع لفريق After Lead. لوحة المشرف العام منفصلة عن تطبيق التاجر.',
     'auth.adminPortal.open': 'فتح After Lead Admin',
+    'auth.legal.onSite': 'النسخة الكاملة والمحدّثة منشورة على afterlead.io.',
   },
 } as const

@@ -38,6 +38,7 @@ const SKIP = [
   /\.(test|spec)\.tsx?$/,
   /\.d\.ts$/,
   /^pages\/e2e\//,
+  /^pages\/_ui\//, // internal component gallery (dev + owners), not product UI
   /^test\//,
   /^lib\/i18n\.ts$/,
   /^lib\/[^/]+-messages\.ts$/,
