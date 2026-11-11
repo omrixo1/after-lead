@@ -11,6 +11,7 @@ import {
   type PosRegister,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { readDocumentLocale, type DocumentLocale } from '../tenant/document-locale'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -151,7 +152,7 @@ export class PosService {
       const b = await this.prisma.boutique.findFirst({
         where: { id: body.boutiqueId, tenantId },
       })
-      if (!b) throw new BadRequestException('Boutique introuvable')
+      if (!b) throw new BadRequestException(apiMessage('pos.shopNotFound'))
       data.boutique = { connect: { id: b.id } }
       // Garder le canal POS sur la même boutique.
       await this.prisma.salesChannel.updateMany({
@@ -163,7 +164,7 @@ export class PosService {
       const w = await this.prisma.warehouse.findFirst({
         where: { id: body.warehouseId, tenantId, archivedAt: null, active: true },
       })
-      if (!w) throw new BadRequestException('Emplacement introuvable')
+      if (!w) throw new BadRequestException(apiMessage('wms.locationNotFound'))
       data.warehouse = { connect: { id: w.id } }
     }
     if (body.completionStageId !== undefined) {
@@ -178,7 +179,7 @@ export class PosService {
             globalStatus: OrderStatus.DELIVERED,
           },
         })
-        if (!stage) throw new BadRequestException('Étape de fin invalide (doit être Livrée)')
+        if (!stage) throw new BadRequestException(apiMessage('pos.invalidEndStage'))
         data.completionStage = { connect: { id: stage.id } }
       }
     }
@@ -297,13 +298,13 @@ export class PosService {
     const { posChannel } = await this.ensurePosChannel(tenantId)
 
     if (!Array.isArray(input.lines) || input.lines.length === 0) {
-      throw new BadRequestException('Panier vide')
+      throw new BadRequestException(apiMessage('pos.emptyCart'))
     }
     if (input.paymentMethod !== 'CASH' && input.paymentMethod !== 'OTHER') {
-      throw new BadRequestException('Moyen de paiement invalide')
+      throw new BadRequestException(apiMessage('pos.invalidPaymentMethod'))
     }
     if (input.paymentMethod === 'OTHER' && !input.otherNote?.trim()) {
-      throw new BadRequestException('Précisez le moyen « Autre »')
+      throw new BadRequestException(apiMessage('pos.specifyOtherPayment'))
     }
 
     const canDiscount = this.isAdmin(actor.role) || Boolean(input.canDiscount)
@@ -316,12 +317,12 @@ export class PosService {
       const quantity = Math.max(1, Math.trunc(Number(raw.quantity) || 1))
       let unitPrice = Number(raw.unitPrice)
       if (!Number.isFinite(unitPrice) || unitPrice < 0) {
-        throw new BadRequestException('Prix unitaire invalide')
+        throw new BadRequestException(apiMessage('pos.invalidUnitPrice'))
       }
 
       if (raw.custom || !raw.variantId) {
         const title = String(raw.title || 'Article personnalisé').trim()
-        if (!title) throw new BadRequestException('Nom d’article requis')
+        if (!title) throw new BadRequestException(apiMessage('pos.itemNameRequired'))
         lines.push({
           title,
           quantity,
@@ -357,11 +358,11 @@ export class PosService {
           },
         },
       })
-      if (!variant) throw new BadRequestException(`Variante introuvable: ${raw.variantId}`)
+      if (!variant) throw new BadRequestException(apiMessage('pos.variantNotFound', { id: raw.variantId }))
 
       const catalogPrice = Number(variant.price ?? 0)
       if (!canEditPrice && roundMoney(unitPrice) !== roundMoney(catalogPrice)) {
-        throw new ForbiddenException('Modification de prix non autorisée')
+        throw new ForbiddenException(apiMessage('pos.priceEditForbidden'))
       }
 
       const level = variant.levels[0]
@@ -391,7 +392,7 @@ export class PosService {
     }
 
     if (input.discountKind && !canDiscount) {
-      throw new ForbiddenException('Remise non autorisée')
+      throw new ForbiddenException(apiMessage('pos.discountForbidden'))
     }
     const { discountAmount, total } = computePosDiscount(
       subtotal,
@@ -403,7 +404,7 @@ export class PosService {
       input.paymentMethod === 'CASH' ? Number(input.cashReceived ?? total) : null
     if (input.paymentMethod === 'CASH') {
       if (cashReceived == null || !Number.isFinite(cashReceived) || cashReceived < total) {
-        throw new BadRequestException('Montant reçu insuffisant')
+        throw new BadRequestException(apiMessage('pos.amountReceivedShort'))
       }
     }
     const changeDue = computeChangeDue(total, cashReceived)
@@ -649,7 +650,7 @@ export class PosService {
         warehouseId: true,
       },
     })
-    if (!order) throw new NotFoundException('Vente introuvable')
+    if (!order) throw new NotFoundException(apiMessage('pos.saleNotFound'))
     const [seller, boutique, warehouse] = await Promise.all([
       order.assignedUserId
         ? this.prisma.user.findUnique({
@@ -680,7 +681,7 @@ export class PosService {
 
   async cancelSale(tenantId: string, orderId: string, actor: Actor, canCancel: boolean) {
     if (!this.isAdmin(actor.role) && !canCancel) {
-      throw new ForbiddenException('Annulation réservée aux responsables')
+      throw new ForbiddenException(apiMessage('pos.cancelManagerOnly'))
     }
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId, source: 'pos' },
@@ -693,9 +694,9 @@ export class PosService {
         cancelled: true,
       },
     })
-    if (!order) throw new NotFoundException('Vente introuvable')
+    if (!order) throw new NotFoundException(apiMessage('pos.saleNotFound'))
     if (order.cancelled || order.status === OrderStatus.CANCELLED) {
-      throw new BadRequestException('Vente déjà annulée')
+      throw new BadRequestException(apiMessage('pos.saleAlreadyCancelled'))
     }
 
     await this.transitions.transition(orderId, OrderStatus.CANCELLED, {
@@ -809,7 +810,7 @@ export class PosService {
     })
     const cashCounted = Number(body.cashCounted)
     if (!Number.isFinite(cashCounted) || cashCounted < 0) {
-      throw new BadRequestException('Montant compté invalide')
+      throw new BadRequestException(apiMessage('pos.invalidCountedAmount'))
     }
     const difference = roundMoney(cashCounted - summary.cashExpected)
     const sessionDate = new Date(summary.sessionDate)
@@ -923,7 +924,7 @@ export class PosService {
 
 function cleanDeviceKey(raw: string): string {
   const key = String(raw || '').trim().slice(0, 64)
-  if (!key) throw new BadRequestException('deviceKey requis')
+  if (!key) throw new BadRequestException(apiMessage('common.required', { field: 'deviceKey' }))
   return key
 }
 
