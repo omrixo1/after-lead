@@ -16,6 +16,7 @@ import {
 } from '@prisma/client'
 
 import { NotificationsService } from '../apps/core/notifications.service'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockPushService } from './stock-push.service'
 import {
@@ -86,7 +87,7 @@ export class StockService {
       const wh = await db.warehouse.findFirst({
         where: { id: warehouseId, tenantId, archivedAt: null },
       })
-      if (!wh) throw new BadRequestException('Entrepôt introuvable')
+      if (!wh) throw new BadRequestException(apiMessage('inventory.warehouseNotFound'))
       return wh
     }
     return this.warehouses.ensureDefaultWarehouse(tenantId, db)
@@ -101,7 +102,7 @@ export class StockService {
       where: { id: orderId, tenantId },
       select: { warehouseId: true, shippingGov: true },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (order.warehouseId) {
       const wh = await db.warehouse.findFirst({
         where: { id: order.warehouseId, tenantId },
@@ -228,7 +229,7 @@ export class StockService {
     warehouseId: string,
   ): Promise<InventoryLevel> {
     const wh = await tx.warehouse.findFirst({ where: { id: warehouseId } })
-    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     const locationId = await this.wmsLocations.defaultLocationId(wh.tenantId, warehouseId, tx)
     const rows = await tx.$queryRaw<InventoryLevel[]>`
       SELECT * FROM "InventoryLevel"
@@ -311,7 +312,7 @@ export class StockService {
       fromLevel.damaged -
       fromLevel.safetyStock
     if (available < args.qty) {
-      throw new BadRequestException(`Stock insuffisant (${available} dispo)`)
+      throw new BadRequestException(apiMessage('inventory.stockShort', { available }))
     }
     await tx.inventoryLevel.update({
       where: { id: fromLevel.id },
@@ -541,7 +542,7 @@ export class StockService {
     const unmapped = this.blockingUnmapped(args.lines)
     if (unmapped.length && !settings.allowConfirmUnmapped) {
       throw new BadRequestException(
-        'Lignes non liées au catalogue — mappez les produits avant de confirmer (ou activez « autoriser sans stock » / confirm unmapped).',
+        apiMessage('inventory.unmappedLines'),
       )
     }
 
@@ -798,7 +799,7 @@ export class StockService {
     const run = async (tx: Tx) => {
       const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
       if (wh.stockLocked && !args.allowWhenChannelManaged) {
-        throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
+        throw new BadRequestException(apiMessage('inventory.shipperManagedStock'))
       }
       // WMS on + réception : stock land dans RECV-IN (sinon STOCK-GENERAL).
       const useReceiving =
@@ -832,7 +833,7 @@ export class StockService {
         })
         if (!variant?.product?.sellWithoutStock) {
           throw new BadRequestException(
-            `Stock insuffisant sur ${wh.name} (disponible ${availableOf(level, false)})`,
+            apiMessage('inventory.stockShortAt', { warehouse: wh.name, available: availableOf(level, false) }),
           )
         }
       }
@@ -1465,10 +1466,10 @@ export class StockService {
   }): Promise<{ moved: number; warehouseId: string }> {
     await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
     const qty = Math.trunc(args.qty)
-    if (!qty || qty <= 0) throw new BadRequestException('Quantité invalide')
+    if (!qty || qty <= 0) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId)
     if (wh.stockLocked) {
-      throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
+      throw new BadRequestException(apiMessage('inventory.shipperManagedStock'))
     }
     const moved = await this.prisma.$transaction((tx) =>
       this.moveLevelBucket(tx, {
@@ -1502,17 +1503,17 @@ export class StockService {
     reason?: string
   }) {
     if (args.fromWarehouseId === args.toWarehouseId) {
-      throw new BadRequestException('Entrepôts source et destination identiques')
+      throw new BadRequestException(apiMessage('inventory.sameWarehouses'))
     }
     await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
     const lines = args.lines.filter((l) => l.qty > 0)
-    if (!lines.length) throw new BadRequestException('lines requis')
+    if (!lines.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
 
     await this.prisma.$transaction(async (tx) => {
       const from = await this.resolveWarehouseId(args.tenantId, args.fromWarehouseId, tx)
       const to = await this.resolveWarehouseId(args.tenantId, args.toWarehouseId, tx)
       if (from.stockLocked || to.stockLocked) {
-        throw new BadRequestException('Cet entrepôt est géré par Shipper — stock non modifiable')
+        throw new BadRequestException(apiMessage('inventory.shipperManagedStock'))
       }
       for (const line of lines) {
         const qty = Math.trunc(line.qty)
@@ -1520,7 +1521,7 @@ export class StockService {
         const available = this.availableOf(fromLevel)
         if (available < qty) {
           throw new BadRequestException(
-            `Stock insuffisant sur ${from.name} (disponible ${available}, demandé ${qty})`,
+            apiMessage('inventory.stockShortTransfer', { warehouse: from.name, available, qty }),
           )
         }
         await this.writeMovement(tx, {
@@ -1569,7 +1570,7 @@ export class StockService {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     const settings = await this.getSettings(tenantId)
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
     const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
@@ -1707,14 +1708,14 @@ export class StockService {
       const order = await tx.order.findFirst({
         where: { id: args.orderId, tenantId: args.tenantId },
       })
-      if (!order) throw new NotFoundException('Commande introuvable')
+      if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
       if (
         order.status !== OrderStatus.CONFIRMED &&
         order.status !== OrderStatus.READY_TO_SHIP &&
         order.status !== OrderStatus.AWAITING_STOCK
       ) {
         throw new BadRequestException(
-          'Changement d’entrepôt uniquement sur commande confirmée, en attente de stock ou prête à expédier',
+          apiMessage('inventory.changeWarehouseStatus'),
         )
       }
       if (order.warehouseId === args.warehouseId) {
@@ -1804,7 +1805,7 @@ export class StockService {
   }): Promise<{ adjusted: Array<{ orderId: string; variantId: string; qty: number }> }> {
     const reason = args.reason.trim()
     if (reason.length < 3) {
-      throw new BadRequestException('Motif obligatoire (3 caractères minimum)')
+      throw new BadRequestException(apiMessage('inventory.reasonMin3'))
     }
     const wh = await this.resolveWarehouseId(args.tenantId, args.warehouseId)
     const preview = await this.previewOrdersWarehouse(

@@ -967,7 +967,7 @@ export type ImportProductsReport = {
   total: number
   created: number
   updated: number
-  errors: Array<{ line: number; reason: string }>
+  errors: Array<{ line: number; reason: string; reasonCode?: string; reasonParams?: Record<string, string | number> }>
 }
 
 export function importProductsCatalog(token: string, rows: ImportProductRow[]) {

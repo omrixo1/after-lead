@@ -13,6 +13,7 @@ import {
   WarehouseSelectionMode,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { parseStockRules, validateStockRules, type StockRulePreset } from '../orders/stock-rules'
 import { PrismaService } from '../prisma/prisma.service'
@@ -174,7 +175,7 @@ export class InventorySettingsService {
         const mode = cur?.stockSourceMode ?? StockSourceMode.AFTER_LEAD
         if (mode === StockSourceMode.CHANNEL) {
           throw new BadRequestException(
-            'WMS disponible uniquement en mode stock After Lead (pas en mode Boutique)',
+            apiMessage('inventory.wmsAfterLeadModeOnly'),
           )
         }
       }
@@ -184,19 +185,19 @@ export class InventorySettingsService {
     if (patch.wmsWavePicking != null) data.wmsWavePicking = patch.wmsWavePicking
     if (patch.wmsIssueRule != null) {
       if (patch.wmsIssueRule === 'FEFO') {
-        throw new BadRequestException('FEFO disponible en Phase 5 — utilisez FIFO')
+        throw new BadRequestException(apiMessage('inventory.fefoPhase5'))
       }
       data.wmsIssueRule = patch.wmsIssueRule
     }
     if (patch.qcAlertHours != null) {
       const hours = Math.floor(patch.qcAlertHours)
       if (!Number.isFinite(hours) || hours < 1 || hours > 720) {
-        throw new BadRequestException('qcAlertHours invalide (1 à 720)')
+        throw new BadRequestException(apiMessage('inventory.qcAlertHoursInvalid'))
       }
       data.qcAlertHours = hours
     }
     if (patch.defaultReorderPoint != null) {
-      if (patch.defaultReorderPoint < 0) throw new BadRequestException('defaultReorderPoint invalide')
+      if (patch.defaultReorderPoint < 0) throw new BadRequestException(apiMessage('common.invalid', { field: 'defaultReorderPoint' }))
       data.defaultReorderPoint = Math.floor(patch.defaultReorderPoint)
     }
     if (patch.channelInventoryLocationId !== undefined) {
@@ -227,20 +228,20 @@ export class InventorySettingsService {
           where: { id: patch.manualOrderStageId, tenantId, enabled: true },
           select: { id: true },
         })
-        if (!stage) throw new BadRequestException('Étape initiale introuvable ou désactivée')
+        if (!stage) throw new BadRequestException(apiMessage('inventory.initialStageNotFound'))
       }
       data.manualOrderStageId = patch.manualOrderStageId
     }
     if (patch.manualOrderShippingFee != null) {
       if (!Number.isFinite(patch.manualOrderShippingFee) || patch.manualOrderShippingFee < 0) {
-        throw new BadRequestException('Frais de livraison par défaut invalides')
+        throw new BadRequestException(apiMessage('inventory.invalidDefaultDeliveryFee'))
       }
       data.manualOrderShippingFee = new Prisma.Decimal(patch.manualOrderShippingFee)
     }
     if (patch.warehouseSelectionMode != null) {
       const mode = patch.warehouseSelectionMode
       if (mode !== 'DEFAULT' && mode !== 'PRIORITY' && mode !== 'PROXIMITY') {
-        throw new BadRequestException('warehouseSelectionMode invalide')
+        throw new BadRequestException(apiMessage('common.invalid', { field: 'warehouseSelectionMode' }))
       }
       data.warehouseSelectionMode = mode
     }
@@ -300,12 +301,12 @@ export class InventorySettingsService {
     }
     if (toMode === StockSourceMode.CHANNEL) {
       if (!args.masterConnectionId) {
-        throw new BadRequestException('masterConnectionId requis pour le mode Boutique')
+        throw new BadRequestException(apiMessage('inventory.masterConnectionRequired'))
       }
       const conn = await this.prisma.appConnection.findFirst({
         where: { id: args.masterConnectionId, tenantId: args.tenantId },
       })
-      if (!conn) throw new BadRequestException('Connexion introuvable')
+      if (!conn) throw new BadRequestException(apiMessage('inventory.connectionNotFound'))
     }
 
     await this.warehouses.ensureDefaultWarehouse(args.tenantId)
@@ -474,7 +475,7 @@ export class InventorySettingsService {
 
   private assertManage(role?: MembershipRole | null) {
     if (role === MembershipRole.AGENT) {
-      throw new ForbiddenException('Réservé au propriétaire / admin')
+      throw new ForbiddenException(apiMessage('inventory.ownerAdminOnly'))
     }
   }
 }

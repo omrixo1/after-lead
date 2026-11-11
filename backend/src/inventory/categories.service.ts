@@ -12,6 +12,7 @@ import {
   type ShopifyGraphqlResponse,
 } from '../apps/providers/shopify/shopify-graphql'
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type CategoryRow = {
@@ -97,7 +98,7 @@ export class CategoriesService {
     const category = await this.prisma.productCategory.findFirst({
       where: { id, tenantId },
     })
-    if (!category) throw new NotFoundException('Catégorie introuvable')
+    if (!category) throw new NotFoundException(apiMessage('inventory.categoryNotFound'))
     return category
   }
 
@@ -110,14 +111,14 @@ export class CategoriesService {
     if (parentId == null) return
     const parent = await this.getOwned(tenantId, parentId)
     if (categoryId && parent.id === categoryId) {
-      throw new BadRequestException('Une catégorie ne peut pas être son propre parent')
+      throw new BadRequestException(apiMessage('inventory.categoryOwnParent'))
     }
     // Remonter la chaîne des parents pour détecter un cycle.
     let cursor: string | null = parent.parentId
     const seen = new Set<string>([parent.id])
     while (cursor) {
       if (categoryId && cursor === categoryId) {
-        throw new BadRequestException('Ce parent créerait une boucle dans l’arbre')
+        throw new BadRequestException(apiMessage('inventory.categoryLoop'))
       }
       if (seen.has(cursor)) break
       seen.add(cursor)
@@ -134,7 +135,7 @@ export class CategoriesService {
     input: { name: string; parentId?: string | null; imageUrl?: string | null },
   ): Promise<CategoryRow> {
     const name = input.name?.trim()
-    if (!name) throw new BadRequestException('Le nom de la catégorie est requis')
+    if (!name) throw new BadRequestException(apiMessage('inventory.categoryNameRequired'))
     await this.assertValidParent(tenantId, null, input.parentId)
     const created = await this.prisma.productCategory.create({
       data: {
@@ -157,7 +158,7 @@ export class CategoriesService {
       await this.assertValidParent(tenantId, id, input.parentId)
     }
     const name = input.name !== undefined ? input.name.trim() : existing.name
-    if (!name) throw new BadRequestException('Le nom de la catégorie est requis')
+    if (!name) throw new BadRequestException(apiMessage('inventory.categoryNameRequired'))
     const updated = await this.prisma.productCategory.update({
       where: { id },
       data: {
@@ -205,11 +206,11 @@ export class CategoriesService {
     categoryId: string | null,
   ): Promise<{ updated: number }> {
     const ids = [...new Set(productIds.filter(Boolean))]
-    if (ids.length === 0) throw new BadRequestException('Aucun produit sélectionné')
+    if (ids.length === 0) throw new BadRequestException(apiMessage('inventory.noProductSelected'))
     if (categoryId) {
       const category = await this.getOwned(tenantId, categoryId)
       if (category.archivedAt) {
-        throw new BadRequestException('Impossible d’assigner une catégorie archivée')
+        throw new BadRequestException(apiMessage('inventory.cannotAssignArchivedCategory'))
       }
     }
     const result = await this.prisma.product.updateMany({
@@ -233,7 +234,7 @@ export class CategoriesService {
       where: { tenantId, provider: 'shopify', status: 'CONNECTED' },
     })
     if (connections.length === 0) {
-      throw new BadRequestException('Aucune boutique Shopify connectée')
+      throw new BadRequestException(apiMessage('inventory.noShopifyShop'))
     }
     const existing = await this.prisma.productCategory.findMany({
       where: { tenantId },
@@ -277,7 +278,7 @@ export class CategoriesService {
   private async fetchShopifyCategoryNames(connection: AppConnection): Promise<string[]> {
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
-      throw new BadRequestException('Connexion Shopify sans token')
+      throw new BadRequestException(apiMessage('inventory.shopifyNoToken'))
     }
     const apiVersion =
       this.config.get<string>('SHOPIFY_API_VERSION')?.trim() || DEFAULT_SHOPIFY_API_VERSION

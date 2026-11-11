@@ -6,6 +6,7 @@ import {
   type WmsIssueRule,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
 type Tx = Prisma.TransactionClient
@@ -271,7 +272,7 @@ export class StockLayerService {
 
     if (remaining > 0) {
       throw new BadRequestException(
-        `Stock couche insuffisant pour FIFO (manque ${remaining})`,
+        apiMessage('wms.fifoLayersShort', { remaining }),
       )
     }
 

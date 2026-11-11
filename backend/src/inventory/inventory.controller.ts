@@ -18,7 +18,7 @@ import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
-import { localizeApiResponse, requestLocale } from '../common/api-text'
+import { localizeApiResponse, requestLocale, apiMessage } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
@@ -166,7 +166,7 @@ export class InventoryController {
     assertWmsVisualDesignerOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.snapshot || !Array.isArray(body.snapshot.elements)) {
-      throw new BadRequestException('snapshot.elements required')
+      throw new BadRequestException(apiMessage('common.required', { field: 'snapshot.elements' }))
     }
     return this.warehouseLayout.saveDraft(tenantId, warehouseId, {
       snapshot: body.snapshot,
@@ -603,7 +603,7 @@ export class InventoryController {
     @Query('barcode') barcode?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!barcode?.trim()) throw new BadRequestException('barcode requis')
+    if (!barcode?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'barcode' }))
     await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
     return this.wmsPick.sortToOrderHint(tenantId, waveId, barcode)
   }
@@ -637,7 +637,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
-    if (!body.code?.trim()) throw new BadRequestException('code requis')
+    if (!body.code?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'code' }))
     return localizeApiResponse(await this.wmsPack.scan(tenantId, orderId, body.code, req.user.sub), requestLocale(req))
   }
 
@@ -662,7 +662,7 @@ export class InventoryController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
     const reason = body.reason as 'RUPTURE' | 'DAMAGED' | 'NOT_FOUND' | undefined
-    if (!reason) throw new BadRequestException('reason requis (RUPTURE|DAMAGED|NOT_FOUND)')
+    if (!reason) throw new BadRequestException(apiMessage('inventory.packReasonRequired'))
     return this.wmsPack.markMissing(tenantId, orderId, { lineId, reason })
   }
 
@@ -685,7 +685,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (body.ensureInternal) return this.wms.ensureInternalBarcode(tenantId, variantId)
-    if (!body.value) throw new BadRequestException('value requis')
+    if (!body.value) throw new BadRequestException(apiMessage('common.required', { field: 'value' }))
     return this.wms.upsertBarcode(tenantId, variantId, body.value, body.kind ?? 'ALIAS')
   }
 
@@ -758,7 +758,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = body.locationIds ?? []
-    if (!ids.length) throw new BadRequestException('locationIds requis')
+    if (!ids.length) throw new BadRequestException(apiMessage('common.required', { field: 'locationIds' }))
     const format = body.format ?? '50x30'
     const pdf = await this.wmsLabels.locationLabelsPdf(tenantId, ids, format)
     res.setHeader('Content-Type', 'application/pdf')
@@ -776,7 +776,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = body.variantIds ?? []
-    if (!ids.length) throw new BadRequestException('variantIds requis')
+    if (!ids.length) throw new BadRequestException(apiMessage('common.required', { field: 'variantIds' }))
     const pdf = await this.wmsLabels.productLabelsPdf(tenantId, ids, body.format ?? '50x30')
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'inline; filename="etiquettes-produits.pdf"')
@@ -849,7 +849,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!Array.isArray(body?.orderedIds)) {
-      throw new BadRequestException('orderedIds requis')
+      throw new BadRequestException(apiMessage('common.required', { field: 'orderedIds' }))
     }
     return this.warehouses.reorder(tenantId, body.orderedIds)
   }
@@ -1000,7 +1000,7 @@ export class InventoryController {
     @Body() body: { rows?: ImportProductRow[] },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!Array.isArray(body?.rows)) throw new BadRequestException('rows requis')
+    if (!Array.isArray(body?.rows)) throw new BadRequestException(apiMessage('common.required', { field: 'rows' }))
     return this.catalogWrite.importProducts(tenantId, req.user.sub, body.rows)
   }
 
@@ -1043,10 +1043,10 @@ export class InventoryController {
       body?.description === undefined &&
       body?.categoryId === undefined
     ) {
-      throw new BadRequestException('Aucun champ à mettre à jour')
+      throw new BadRequestException(apiMessage('inventory.nothingToUpdate'))
     }
     if (body.status != null && body.status !== 'ACTIVE' && body.status !== 'ARCHIVED') {
-      throw new BadRequestException('status invalide')
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'status' }))
     }
     return this.products.patchProduct(
       tenantId,
@@ -1107,7 +1107,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (body?.reorderPoint == null || body.reorderPoint < 0) {
-      throw new BadRequestException('reorderPoint invalide')
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'reorderPoint' }))
     }
     return this.products.setReorderPoint(tenantId, id, Math.floor(body.reorderPoint))
   }
@@ -1122,7 +1122,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (body?.sku === undefined && body?.costPrice === undefined && body?.price === undefined) {
-      throw new BadRequestException('sku, costPrice ou price requis')
+      throw new BadRequestException(apiMessage('inventory.skuCostOrPriceRequired'))
     }
     return this.products.patchVariant(
       tenantId,
@@ -1154,7 +1154,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!Array.isArray(body?.productIds)) {
-      throw new BadRequestException('productIds requis')
+      throw new BadRequestException(apiMessage('common.required', { field: 'productIds' }))
     }
     return this.categories.assign(tenantId, body.productIds, body.categoryId ?? null)
   }
@@ -1225,7 +1225,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (typeof body?.enabled !== 'boolean') {
-      throw new BadRequestException('enabled (booléen) requis')
+      throw new BadRequestException(apiMessage('inventory.enabledBooleanRequired'))
     }
     return this.stockSync.setEnabled(tenantId, connectionId, body.enabled)
   }
@@ -1241,7 +1241,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (typeof body?.enabled !== 'boolean') {
-      throw new BadRequestException('enabled (booléen) requis')
+      throw new BadRequestException(apiMessage('inventory.enabledBooleanRequired'))
     }
     await this.stockPush.setPushEnabled(tenantId, connectionId, body.enabled)
     const rows = await this.stockSync.list(tenantId)
@@ -1259,7 +1259,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.mappings || typeof body.mappings !== 'object') {
-      throw new BadRequestException('mappings (objet) requis')
+      throw new BadRequestException(apiMessage('inventory.mappingsObjectRequired'))
     }
     await this.stockPush.setLocationMappings(tenantId, connectionId, body.mappings)
     const rows = await this.stockSync.list(tenantId)
@@ -1316,7 +1316,7 @@ export class InventoryController {
     @Body() body: { variantId: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.variantId) throw new BadRequestException('variantId requis')
+    if (!body?.variantId) throw new BadRequestException(apiMessage('common.required', { field: 'variantId' }))
     return this.products.mapToVariant({
       tenantId,
       mappingId: id,
@@ -1354,7 +1354,7 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.variantId) throw new BadRequestException('variantId requis')
+    if (!body?.variantId) throw new BadRequestException(apiMessage('common.required', { field: 'variantId' }))
     return this.products.linkOrderLineGroup({
       tenantId,
       variantId: body.variantId,
@@ -1379,7 +1379,7 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    if (!body?.lines?.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
     await this.stock.receive({
       tenantId,
       lines: body.lines,
@@ -1404,8 +1404,8 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.reason?.trim()) throw new BadRequestException('Motif requis')
-    if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    if (!body?.reason?.trim()) throw new BadRequestException(apiMessage('inventory.reasonRequired'))
+    if (!body?.lines?.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
     await this.assertWarehouse(
       req,
       tenantId,
@@ -1437,9 +1437,9 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.fromWarehouseId || !body?.toWarehouseId) {
-      throw new BadRequestException('fromWarehouseId et toWarehouseId requis')
+      throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'fromWarehouseId, toWarehouseId' }))
     }
-    if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    if (!body?.lines?.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
     await this.assertWarehouse(req, tenantId, body.fromWarehouseId)
     await this.assertWarehouse(req, tenantId, body.toWarehouseId)
     return this.stock.transfer({
@@ -1519,7 +1519,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.variantId || !body?.fromBucket || !body?.toBucket) {
-      throw new BadRequestException('variantId, fromBucket et toBucket requis')
+      throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'variantId, fromBucket, toBucket' }))
     }
     return this.stock.moveBucketStock({
       tenantId,
@@ -1554,8 +1554,8 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const orderIds = Array.isArray(body?.orderIds) ? body.orderIds.filter(Boolean) : []
-    if (orderIds.length === 0) throw new BadRequestException('orderIds requis')
-    if (orderIds.length > 500) throw new BadRequestException('Maximum 500 commandes')
+    if (orderIds.length === 0) throw new BadRequestException(apiMessage('common.required', { field: 'orderIds' }))
+    if (orderIds.length > 500) throw new BadRequestException(apiMessage('inventory.max500Orders'))
     return this.stock.previewOrdersWarehouse(
       tenantId,
       orderIds,
@@ -1581,9 +1581,9 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const orderIds = Array.isArray(body?.orderIds) ? body.orderIds.filter(Boolean) : []
-    if (orderIds.length === 0) throw new BadRequestException('orderIds requis')
-    if (!body?.warehouseId?.trim()) throw new BadRequestException('warehouseId requis')
-    if (!body?.reason?.trim()) throw new BadRequestException('reason requis')
+    if (orderIds.length === 0) throw new BadRequestException(apiMessage('common.required', { field: 'orderIds' }))
+    if (!body?.warehouseId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'warehouseId' }))
+    if (!body?.reason?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'reason' }))
     return this.stock.forceMissingStockForPrepare({
       tenantId,
       orderIds,
@@ -1602,7 +1602,7 @@ export class InventoryController {
     @Body() body: { warehouseId: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.warehouseId) throw new BadRequestException('warehouseId requis')
+    if (!body?.warehouseId) throw new BadRequestException(apiMessage('common.required', { field: 'warehouseId' }))
     return this.stock.changeOrderWarehouse({
       tenantId,
       orderId,
@@ -1662,19 +1662,19 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.toMode) throw new BadRequestException('toMode requis')
+    if (!body?.toMode) throw new BadRequestException(apiMessage('common.required', { field: 'toMode' }))
     const toMode =
       body.toMode === 'CHANNEL' ? StockSourceMode.CHANNEL : StockSourceMode.AFTER_LEAD
 
     if (toMode === StockSourceMode.CHANNEL) {
       if (!body.masterConnectionId) {
-        throw new BadRequestException('masterConnectionId requis')
+        throw new BadRequestException(apiMessage('common.required', { field: 'masterConnectionId' }))
       }
       const conn = await this.connections.getOwned(tenantId, body.masterConnectionId)
       const adapter = this.registry.tryGet(conn.provider)
       if (!adapter?.capabilities.inventory.read) {
         throw new BadRequestException(
-          `La connexion « ${conn.name} » ne permet pas de lire le stock (capability inventory.read).`,
+          apiMessage('inventory.connectionNoStockRead', { name: conn.name }),
         )
       }
       // Catalogue sans écraser le stock (répartition par location ensuite).
@@ -1742,7 +1742,7 @@ export class InventoryController {
     const adapter = this.registry.tryGet(conn.provider)
     if (!adapter?.capabilities.catalog.sync) {
       throw new BadRequestException(
-        `Sync catalogue non supportée pour ${adapter?.displayName ?? conn.provider}`,
+        apiMessage('inventory.catalogSyncUnsupported', { provider: adapter?.displayName ?? conn.provider }),
       )
     }
     const importStock = Boolean(body?.importChannelStock ?? body?.importShopifyStock)
@@ -1752,7 +1752,7 @@ export class InventoryController {
     if (conn.provider === 'shopify') {
       return this.shopifyCatalog.importConnection(conn, { importChannelStock: importStock })
     }
-    throw new BadRequestException(`Sync catalogue non implémentée pour ${conn.provider}`)
+    throw new BadRequestException(apiMessage('inventory.catalogSyncNotImplemented', { provider: conn.provider }))
   }
 
   /** Comparer stock boutique vs After Lead (OWNER / TENANT_ADMIN). */
@@ -1889,7 +1889,7 @@ export class InventoryController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.lines?.length) throw new BadRequestException('lines requis')
+    if (!body?.lines?.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
     return this.stock.previewOrderLines(
       tenantId,
       body.lines.map((l) => ({
@@ -1911,7 +1911,7 @@ export class InventoryController {
     @Body() body: { csv?: string; reason?: string; warehouseId?: string },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body?.csv?.trim()) throw new BadRequestException('csv requis')
+    if (!body?.csv?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'csv' }))
     const rows = parseSkuQtyCsv(body.csv)
     return this.stock.importCsvBySku({
       tenantId,
@@ -1931,7 +1931,7 @@ export class InventoryController {
     @Body() body: { components: Array<{ componentVariantId: string; qty: number }> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!Array.isArray(body?.components)) throw new BadRequestException('components requis')
+    if (!Array.isArray(body?.components)) throw new BadRequestException(apiMessage('common.required', { field: 'components' }))
     return this.products.setBundleComponents({
       tenantId,
       bundleVariantId: id,

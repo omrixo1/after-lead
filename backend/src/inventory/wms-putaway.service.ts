@@ -7,6 +7,7 @@ import {
 import { AuditSource, PutawayTaskStatus } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsStructureService } from './wms-structure.service'
@@ -66,10 +67,10 @@ export class WmsPutawayService {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: args.warehouseId, tenantId, kind: 'INTERNAL', archivedAt: null },
     })
-    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     const recv = await this.ensureReceivingLocation(tenantId, wh.id)
     const suggested = await this.suggestStorageLocation(tenantId, wh.id)
-    if (!suggested) throw new BadRequestException('Aucun emplacement stockage')
+    if (!suggested) throw new BadRequestException(apiMessage('wms.noStorageLocation'))
 
     let lines = args.lines
     if (!lines?.length) {
@@ -82,7 +83,7 @@ export class WmsPutawayService {
         fromLocationId: recv.id,
       }))
     }
-    if (!lines.length) throw new BadRequestException('Rien à ranger')
+    if (!lines.length) throw new BadRequestException(apiMessage('wms.nothingToPutAway'))
 
     const perLine = this.structure
       ? await this.structure.suggestPutawayForLines(
@@ -131,7 +132,7 @@ export class WmsPutawayService {
       where: { id: taskId, tenantId },
       include: { lines: true },
     })
-    if (!task) throw new NotFoundException('Tâche de rangement introuvable')
+    if (!task) throw new NotFoundException(apiMessage('wms.putawayTaskNotFound'))
     const variantIds = [...new Set(task.lines.map((l) => l.variantId))]
     const locIds = [
       ...new Set(
@@ -177,22 +178,22 @@ export class WmsPutawayService {
     },
   ) {
     const qty = Math.floor(args.qty)
-    if (qty <= 0) throw new BadRequestException('Quantité invalide')
+    if (qty <= 0) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     const task = await this.prisma.putawayTask.findFirst({
       where: { id: args.taskId, tenantId },
       include: { lines: true },
     })
-    if (!task) throw new NotFoundException('Tâche introuvable')
+    if (!task) throw new NotFoundException(apiMessage('wms.taskNotFound'))
     if (task.status === 'DONE' || task.status === 'CANCELLED') {
-      throw new BadRequestException('Tâche déjà clôturée')
+      throw new BadRequestException(apiMessage('wms.taskAlreadyClosed'))
     }
     const line = task.lines.find((l) => l.id === args.lineId)
-    if (!line) throw new NotFoundException('Ligne introuvable')
+    if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
     const remaining = line.qtyExpected - line.qtyPutaway
-    if (qty > remaining) throw new BadRequestException(`Reste ${remaining} à ranger`)
+    if (qty > remaining) throw new BadRequestException(apiMessage('wms.remainingToPutAway', { remaining }))
     const fromId = line.fromLocationId
     const toId = args.toLocationId ?? line.suggestedLocationId
-    if (!fromId || !toId) throw new BadRequestException('Emplacements manquants')
+    if (!fromId || !toId) throw new BadRequestException(apiMessage('wms.locationsMissing'))
 
     await this.wms.moveStock({
       tenantId,

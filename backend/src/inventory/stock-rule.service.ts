@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { OrderStatus, Prisma } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import {
   STOCK_BUCKETS,
   STOCK_RULE_ACTIONS,
@@ -194,20 +195,20 @@ export class StockRuleService {
     enabled?: boolean
   }): Omit<StockRuleRow, 'id' | 'isDefault' | 'position'> {
     if (!STOCK_RULE_ACTIONS.includes(input.action as StockRuleAction)) {
-      throw new BadRequestException('Action de règle inconnue')
+      throw new BadRequestException(apiMessage('inventory.ruleUnknownAction'))
     }
     if (input.action === 'CUSTOM') {
       const from = input.fromBucket ?? ''
       const to = input.toBucket ?? ''
       if (!STOCK_BUCKETS.includes(from as never) || !STOCK_BUCKETS.includes(to as never)) {
-        throw new BadRequestException('Compartiments personnalisés invalides')
+        throw new BadRequestException(apiMessage('inventory.ruleInvalidBuckets'))
       }
       if (from === to) {
-        throw new BadRequestException('Le compartiment source et destination doivent différer')
+        throw new BadRequestException(apiMessage('inventory.ruleSameBucket'))
       }
     }
     if (!input.triggerStageId && !input.triggerStatus) {
-      throw new BadRequestException('Choisissez une étape ou un statut déclencheur')
+      throw new BadRequestException(apiMessage('inventory.ruleTriggerRequired'))
     }
     return {
       triggerStageId: input.triggerStageId ?? null,
@@ -230,7 +231,7 @@ export class StockRuleService {
         where: { id: data.triggerStageId, tenantId },
         select: { id: true },
       })
-      if (!stage) throw new BadRequestException('Étape déclencheuse introuvable')
+      if (!stage) throw new BadRequestException(apiMessage('inventory.ruleTriggerNotFound'))
     }
     const previous = await this.listRules(tenantId)
     const candidate: StockRuleRow = { id: 'new', isDefault: false, position: 999, ...data }
@@ -253,7 +254,7 @@ export class StockRuleService {
     input: Partial<Parameters<StockRuleService['normalizeInput']>[0]>,
   ): Promise<StockRuleView> {
     const existing = await this.prisma.stockRule.findFirst({ where: { id: ruleId, tenantId } })
-    if (!existing) throw new BadRequestException('Règle introuvable')
+    if (!existing) throw new BadRequestException(apiMessage('inventory.ruleNotFound'))
     const previous = await this.listRules(tenantId)
     const merged = this.normalizeInput({
       triggerStageId: input.triggerStageId !== undefined ? input.triggerStageId : existing.triggerStageId,
@@ -269,7 +270,7 @@ export class StockRuleService {
         where: { id: merged.triggerStageId, tenantId },
         select: { id: true },
       })
-      if (!stage) throw new BadRequestException('Étape déclencheuse introuvable')
+      if (!stage) throw new BadRequestException(apiMessage('inventory.ruleTriggerNotFound'))
     }
     const candidate = previous.map((r) => (r.id === ruleId ? { ...r, ...merged } : r))
     await this.assertValidSet(tenantId, candidate, this.prisma)
@@ -283,7 +284,7 @@ export class StockRuleService {
 
   async deleteRule(tenantId: string, ruleId: string): Promise<{ ok: true }> {
     const existing = await this.prisma.stockRule.findFirst({ where: { id: ruleId, tenantId } })
-    if (!existing) throw new BadRequestException('Règle introuvable')
+    if (!existing) throw new BadRequestException(apiMessage('inventory.ruleNotFound'))
     const previous = await this.listRules(tenantId)
     const candidate = previous.filter((r) => r.id !== ruleId)
     await this.assertValidSet(tenantId, candidate, this.prisma)

@@ -1,0 +1,653 @@
+/** API messages (INVENTORY_API_MESSAGES): `code` -> FR/EN/AR, merged into API_MESSAGES. */
+export const INVENTORY_API_MESSAGES = {
+  'inventory.masterShopIsSource': {
+    fr: 'La boutique maître est la source du stock : elle envoie vers After Lead, elle ne reçoit pas l’envoi.',
+    en: 'The master shop is the stock source: it sends to After Lead, it does not receive the push.',
+    ar: 'المتجر الرئيسي هو مصدر المخزون: يرسل إلى After Lead ولا يستقبل الإرسال.',
+  },
+  'inventory.shopNoStockWrite': {
+    fr: 'Cette boutique ne permet pas l’écriture du stock depuis After Lead.',
+    en: 'This shop does not allow stock writes from After Lead.',
+    ar: 'هذا المتجر لا يسمح بكتابة المخزون من After Lead.',
+  },
+  'inventory.mapShopLocationFirst': {
+    fr: 'Associez au moins un emplacement de la boutique à un emplacement After Lead avant d’activer l’envoi.',
+    en: 'Map at least one shop location to an After Lead location before enabling the push.',
+    ar: 'اربط موقعًا واحدًا على الأقل من المتجر بموقع في After Lead قبل تفعيل الإرسال.',
+  },
+  'inventory.afterLeadLocationNotFound': {
+    fr: 'Emplacement After Lead introuvable',
+    en: 'After Lead location not found',
+    ar: 'موقع After Lead غير موجود',
+  },
+  'inventory.ruleUnknownAction': {
+    fr: 'Action de règle inconnue',
+    en: 'Unknown rule action',
+    ar: 'إجراء قاعدة غير معروف',
+  },
+  'inventory.ruleInvalidBuckets': {
+    fr: 'Compartiments personnalisés invalides',
+    en: 'Invalid custom buckets',
+    ar: 'خانات مخصصة غير صالحة',
+  },
+  'inventory.ruleSameBucket': {
+    fr: 'Le compartiment source et destination doivent différer',
+    en: 'Source and destination buckets must differ',
+    ar: 'يجب أن تختلف خانة المصدر عن خانة الوجهة',
+  },
+  'inventory.ruleTriggerRequired': {
+    fr: 'Choisissez une étape ou un statut déclencheur',
+    en: 'Choose a trigger stage or status',
+    ar: 'اختر مرحلة أو حالة مُشغِّلة',
+  },
+  'inventory.ruleTriggerNotFound': {
+    fr: 'Étape déclencheuse introuvable',
+    en: 'Trigger stage not found',
+    ar: 'المرحلة المُشغِّلة غير موجودة',
+  },
+  'inventory.ruleNotFound': {
+    fr: 'Règle introuvable',
+    en: 'Rule not found',
+    ar: 'القاعدة غير موجودة',
+  },
+  'inventory.productNameRequired': {
+    fr: 'Le nom du produit est requis',
+    en: 'Product name is required',
+    ar: 'اسم المنتج مطلوب',
+  },
+  'inventory.addOneVariant': {
+    fr: 'Ajoutez au moins une variante (SKU ou nom)',
+    en: 'Add at least one variant (SKU or name)',
+    ar: 'أضف متغيرًا واحدًا على الأقل (SKU أو اسم)',
+  },
+  'inventory.skuDuplicateInForm': {
+    fr: 'SKU en double dans le formulaire : {sku}',
+    en: 'Duplicate SKU in the form: {sku}',
+    ar: 'SKU مكرر في النموذج: {sku}',
+  },
+  'inventory.pricePositive': {
+    fr: 'Le prix doit être un nombre positif',
+    en: 'Price must be a positive number',
+    ar: 'يجب أن يكون السعر رقمًا موجبًا',
+  },
+  'inventory.costPositive': {
+    fr: 'Le coût doit être un nombre positif',
+    en: 'Cost must be a positive number',
+    ar: 'يجب أن تكون التكلفة رقمًا موجبًا',
+  },
+  'inventory.categoryNotFound': {
+    fr: 'Catégorie introuvable',
+    en: 'Category not found',
+    ar: 'الفئة غير موجودة',
+  },
+  'inventory.categoryArchived': {
+    fr: 'Catégorie archivée',
+    en: 'Category archived',
+    ar: 'الفئة مؤرشفة',
+  },
+  'inventory.skuExists': {
+    fr: 'Le SKU « {sku} » existe déjà dans le catalogue',
+    en: 'SKU “{sku}” already exists in the catalog',
+    ar: 'SKU «{sku}» موجود بالفعل في الكتالوج',
+  },
+  'inventory.importNoRows': {
+    fr: 'Aucune ligne à importer',
+    en: 'No row to import',
+    ar: 'لا توجد أسطر للاستيراد',
+  },
+  'inventory.importMax2000': {
+    fr: 'Import limité à 2000 lignes',
+    en: 'Import limited to 2000 rows',
+    ar: 'الاستيراد محدود بـ 2000 سطر',
+  },
+  'inventory.categoryOwnParent': {
+    fr: 'Une catégorie ne peut pas être son propre parent',
+    en: 'A category cannot be its own parent',
+    ar: 'لا يمكن للفئة أن تكون أصلًا لنفسها',
+  },
+  'inventory.categoryLoop': {
+    fr: 'Ce parent créerait une boucle dans l’arbre',
+    en: 'This parent would create a loop in the tree',
+    ar: 'هذا الأصل سيُنشئ حلقة في الشجرة',
+  },
+  'inventory.categoryNameRequired': {
+    fr: 'Le nom de la catégorie est requis',
+    en: 'Category name is required',
+    ar: 'اسم الفئة مطلوب',
+  },
+  'inventory.noProductSelected': {
+    fr: 'Aucun produit sélectionné',
+    en: 'No product selected',
+    ar: 'لم يتم تحديد أي منتج',
+  },
+  'inventory.cannotAssignArchivedCategory': {
+    fr: 'Impossible d’assigner une catégorie archivée',
+    en: 'Cannot assign an archived category',
+    ar: 'لا يمكن إسناد فئة مؤرشفة',
+  },
+  'inventory.noShopifyShop': {
+    fr: 'Aucune boutique Shopify connectée',
+    en: 'No Shopify shop connected',
+    ar: 'لا يوجد متجر Shopify متصل',
+  },
+  'inventory.shopifyNoToken': {
+    fr: 'Connexion Shopify sans token',
+    en: 'Shopify connection without a token',
+    ar: 'اتصال Shopify بدون رمز وصول',
+  },
+  'inventory.warehouseNotFound': {
+    fr: 'Entrepôt introuvable',
+    en: 'Warehouse not found',
+    ar: 'المستودع غير موجود',
+  },
+  'inventory.orderNotFound': {
+    fr: 'Commande introuvable',
+    en: 'Order not found',
+    ar: 'الطلب غير موجود',
+  },
+  'inventory.stockShort': {
+    fr: 'Stock insuffisant ({available} dispo)',
+    en: 'Not enough stock ({available} available)',
+    ar: 'المخزون غير كافٍ ({available} متاح)',
+  },
+  'inventory.unmappedLines': {
+    fr: 'Lignes non liées au catalogue — mappez les produits avant de confirmer (ou activez « autoriser sans stock » / confirm unmapped).',
+    en: 'Lines not linked to the catalog — map the products before confirming (or enable “allow without stock” / confirm unmapped).',
+    ar: 'أسطر غير مرتبطة بالكتالوج — اربط المنتجات قبل التأكيد (أو فعّل «السماح دون مخزون» / confirm unmapped).',
+  },
+  'inventory.shipperManagedStock': {
+    fr: 'Cet entrepôt est géré par Shipper — stock non modifiable',
+    en: 'This warehouse is managed by Shipper — stock cannot be edited',
+    ar: 'هذا المستودع تديره Shipper — لا يمكن تعديل المخزون',
+  },
+  'inventory.stockShortAt': {
+    fr: 'Stock insuffisant sur {warehouse} (disponible {available})',
+    en: 'Not enough stock at {warehouse} ({available} available)',
+    ar: 'المخزون غير كافٍ في {warehouse} (المتاح {available})',
+  },
+  'wms.invalidQuantity': {
+    fr: 'Quantité invalide',
+    en: 'Invalid quantity',
+    ar: 'كمية غير صالحة',
+  },
+  'inventory.sameWarehouses': {
+    fr: 'Entrepôts source et destination identiques',
+    en: 'Source and destination warehouses are the same',
+    ar: 'مستودعا المصدر والوجهة متطابقان',
+  },
+  'inventory.stockShortTransfer': {
+    fr: 'Stock insuffisant sur {warehouse} (disponible {available}, demandé {qty})',
+    en: 'Not enough stock at {warehouse} ({available} available, {qty} requested)',
+    ar: 'المخزون غير كافٍ في {warehouse} (المتاح {available}، المطلوب {qty})',
+  },
+  'inventory.changeWarehouseStatus': {
+    fr: 'Changement d’entrepôt uniquement sur commande confirmée, en attente de stock ou prête à expédier',
+    en: 'Warehouse can only be changed on a confirmed, awaiting-stock or ready-to-ship order',
+    ar: 'لا يمكن تغيير المستودع إلا لطلب مؤكد أو بانتظار المخزون أو جاهز للشحن',
+  },
+  'inventory.reasonMin3': {
+    fr: 'Motif obligatoire (3 caractères minimum)',
+    en: 'Reason required (at least 3 characters)',
+    ar: 'السبب إلزامي (3 أحرف على الأقل)',
+  },
+  'inventory.packReasonRequired': {
+    fr: 'reason requis (RUPTURE|DAMAGED|NOT_FOUND)',
+    en: 'reason is required (RUPTURE|DAMAGED|NOT_FOUND)',
+    ar: 'reason مطلوب (RUPTURE|DAMAGED|NOT_FOUND)',
+  },
+  'inventory.nothingToUpdate': {
+    fr: 'Aucun champ à mettre à jour',
+    en: 'No field to update',
+    ar: 'لا يوجد حقل للتحديث',
+  },
+  'inventory.skuCostOrPriceRequired': {
+    fr: 'sku, costPrice ou price requis',
+    en: 'sku, costPrice or price is required',
+    ar: 'يجب تحديد sku أو costPrice أو price',
+  },
+  'inventory.enabledBooleanRequired': {
+    fr: 'enabled (booléen) requis',
+    en: 'enabled (boolean) is required',
+    ar: 'enabled (قيمة منطقية) مطلوب',
+  },
+  'inventory.mappingsObjectRequired': {
+    fr: 'mappings (objet) requis',
+    en: 'mappings (object) is required',
+    ar: 'mappings (كائن) مطلوب',
+  },
+  'inventory.reasonRequired': {
+    fr: 'Motif requis',
+    en: 'Reason required',
+    ar: 'السبب مطلوب',
+  },
+  'inventory.max500Orders': {
+    fr: 'Maximum 500 commandes',
+    en: 'Maximum 500 orders',
+    ar: '500 طلب كحد أقصى',
+  },
+  'inventory.connectionNoStockRead': {
+    fr: 'La connexion « {name} » ne permet pas de lire le stock (capability inventory.read).',
+    en: 'The connection “{name}” cannot read stock (capability inventory.read).',
+    ar: 'الاتصال «{name}» لا يسمح بقراءة المخزون (capability inventory.read).',
+  },
+  'inventory.catalogSyncUnsupported': {
+    fr: 'Sync catalogue non supportée pour {provider}',
+    en: 'Catalog sync not supported for {provider}',
+    ar: 'مزامنة الكتالوج غير مدعومة لـ {provider}',
+  },
+  'inventory.catalogSyncNotImplemented': {
+    fr: 'Sync catalogue non implémentée pour {provider}',
+    en: 'Catalog sync not implemented for {provider}',
+    ar: 'مزامنة الكتالوج غير مطبقة لـ {provider}',
+  },
+  'inventory.userNotInWorkspace': {
+    fr: 'Utilisateur introuvable dans l’espace',
+    en: 'User not found in this workspace',
+    ar: 'المستخدم غير موجود في مساحة العمل',
+  },
+  'inventory.shopifyCompareOnly': {
+    fr: 'Comparaison Shopify uniquement',
+    en: 'Shopify comparison only',
+    ar: 'المقارنة متاحة لـ Shopify فقط',
+  },
+  'wms.packCheckRequired': {
+    fr: 'Vérification colisage requise (scannez tous les articles) avant Prêt à expédier',
+    en: 'Packing check required (scan every item) before Ready to ship',
+    ar: 'التحقق من التغليف مطلوب (امسح كل المنتجات) قبل «جاهز للشحن»',
+  },
+  'wms.enableForPackCheck': {
+    fr: 'Activez le WMS pour la vérification colisage',
+    en: 'Enable WMS for the packing check',
+    ar: 'فعّل نظام إدارة المستودع للتحقق من التغليف',
+  },
+  'wms.statusNotPackable': {
+    fr: 'Statut {orderStatus} non éligible au colisage',
+    en: 'Status {orderStatus} not eligible for packing',
+    ar: 'الحالة {orderStatus} غير مؤهلة للتغليف',
+  },
+  'wms.noPhysicalLine': {
+    fr: 'Aucune ligne physique à vérifier',
+    en: 'No physical line to check',
+    ar: 'لا يوجد سطر فعلي للتحقق',
+  },
+  'wms.packCheckNotFound': {
+    fr: 'Vérification introuvable',
+    en: 'Packing check not found',
+    ar: 'التحقق غير موجود',
+  },
+  'wms.invalidMissingReason': {
+    fr: 'Motif invalide (RUPTURE | DAMAGED | NOT_FOUND)',
+    en: 'Invalid reason (RUPTURE | DAMAGED | NOT_FOUND)',
+    ar: 'سبب غير صالح (RUPTURE | DAMAGED | NOT_FOUND)',
+  },
+  'wms.lineNotFound': {
+    fr: 'Ligne introuvable',
+    en: 'Line not found',
+    ar: 'السطر غير موجود',
+  },
+  'wms.lineAlreadyComplete': {
+    fr: 'Ligne déjà complète',
+    en: 'Line already complete',
+    ar: 'السطر مكتمل بالفعل',
+  },
+  'inventory.shopModeWarehousesAuto': {
+    fr: 'En mode Boutique, les entrepôts sont créés automatiquement depuis les emplacements de la boutique. Utilisez « Resynchroniser les emplacements ».',
+    en: 'In Shop mode, warehouses are created automatically from the shop locations. Use “Resync locations”.',
+    ar: 'في وضع المتجر، تُنشأ المستودعات تلقائيًا من مواقع المتجر. استخدم «إعادة مزامنة المواقع».',
+  },
+  'inventory.resyncShopModeOnly': {
+    fr: 'Resynchronisation disponible uniquement en mode Boutique',
+    en: 'Resync is only available in Shop mode',
+    ar: 'إعادة المزامنة متاحة فقط في وضع المتجر',
+  },
+  'inventory.warehouseListInvalid': {
+    fr: 'Liste d’entrepôts incomplete ou invalide',
+    en: 'Incomplete or invalid warehouse list',
+    ar: 'قائمة المستودعات غير مكتملة أو غير صالحة',
+  },
+  'inventory.warehouseArchived': {
+    fr: 'Entrepôt archivé — restaurez-le d’abord',
+    en: 'Warehouse archived — restore it first',
+    ar: 'المستودع مؤرشف — استعده أولًا',
+  },
+  'inventory.shopLocationDeleted': {
+    fr: 'Emplacement boutique supprimé : réassignez les commandes ouvertes (changement d’entrepôt) avant de désactiver.',
+    en: 'Shop location deleted: reassign open orders (change warehouse) before deactivating.',
+    ar: 'تم حذف موقع المتجر: أعد إسناد الطلبات المفتوحة (تغيير المستودع) قبل التعطيل.',
+  },
+  'inventory.nameAddressFromShop': {
+    fr: 'Nom et adresse viennent de la boutique — utilisez « Resynchroniser les emplacements ».',
+    en: 'Name and address come from the shop — use “Resync locations”.',
+    ar: 'الاسم والعنوان مصدرهما المتجر — استخدم «إعادة مزامنة المواقع».',
+  },
+  'inventory.noApplicableChange': {
+    fr: 'Aucune modification applicable',
+    en: 'No applicable change',
+    ar: 'لا يوجد تعديل قابل للتطبيق',
+  },
+  'inventory.setOtherDefaultFirst': {
+    fr: 'Désignez un autre entrepôt par défaut avant de retirer le statut défaut',
+    en: 'Set another default warehouse before removing the default status',
+    ar: 'عيّن مستودعًا افتراضيًا آخر قبل إزالة صفة الافتراضي',
+  },
+  'inventory.cannotArchiveDefault': {
+    fr: 'Impossible d’archiver l’entrepôt par défaut — désignez un autre défaut d’abord',
+    en: 'Cannot archive the default warehouse — set another default first',
+    ar: 'لا يمكن أرشفة المستودع الافتراضي — عيّن مستودعًا افتراضيًا آخر أولًا',
+  },
+  'inventory.cannotArchiveReasons': {
+    fr: 'Impossible d’archiver : {reasons}. Transférez le stock / libérez les réservations d’abord.',
+    en: 'Cannot archive: {reasons}. Transfer the stock / release the reservations first.',
+    ar: 'لا يمكن الأرشفة: {reasons}. انقل المخزون / حرّر الحجوزات أولًا.',
+  },
+  'wms.noLocation': {
+    fr: 'Aucun emplacement',
+    en: 'No location',
+    ar: 'لا يوجد موقع',
+  },
+  'inventory.noVariant': {
+    fr: 'Aucune variante',
+    en: 'No variant',
+    ar: 'لا يوجد متغير',
+  },
+  'wms.noStorageLocation': {
+    fr: 'Aucun emplacement stockage',
+    en: 'No storage location',
+    ar: 'لا يوجد موقع تخزين',
+  },
+  'wms.nothingToPutAway': {
+    fr: 'Rien à ranger',
+    en: 'Nothing to put away',
+    ar: 'لا شيء للتخزين',
+  },
+  'wms.putawayTaskNotFound': {
+    fr: 'Tâche de rangement introuvable',
+    en: 'Putaway task not found',
+    ar: 'مهمة التخزين غير موجودة',
+  },
+  'wms.taskNotFound': {
+    fr: 'Tâche introuvable',
+    en: 'Task not found',
+    ar: 'المهمة غير موجودة',
+  },
+  'wms.taskAlreadyClosed': {
+    fr: 'Tâche déjà clôturée',
+    en: 'Task already closed',
+    ar: 'المهمة مغلقة بالفعل',
+  },
+  'wms.remainingToPutAway': {
+    fr: 'Reste {remaining} à ranger',
+    en: '{remaining} left to put away',
+    ar: 'يتبقى {remaining} للتخزين',
+  },
+  'wms.locationsMissing': {
+    fr: 'Emplacements manquants',
+    en: 'Missing locations',
+    ar: 'مواقع مفقودة',
+  },
+  'inventory.warehouseNotFoundEn': {
+    fr: 'Warehouse not found',
+    en: 'Warehouse not found',
+    ar: 'المستودع غير موجود',
+  },
+  'wms.layoutNoDraft': {
+    fr: 'No draft version',
+    en: 'No draft version',
+    ar: 'لا توجد نسخة مسودة',
+  },
+  'wms.layoutNoDraftToPublish': {
+    fr: 'No draft to publish',
+    en: 'No draft to publish',
+    ar: 'لا توجد مسودة للنشر',
+  },
+  'wms.layoutZoneMissing': {
+    fr: 'Zone {type} missing',
+    en: 'Zone {type} missing',
+    ar: 'المنطقة {type} مفقودة',
+  },
+  'wms.layoutVersionNotFound': {
+    fr: 'Version not found',
+    en: 'Version not found',
+    ar: 'النسخة غير موجودة',
+  },
+  'wms.locationNotFoundEn': {
+    fr: 'Location not found',
+    en: 'Location not found',
+    ar: 'الموقع غير موجود',
+  },
+  'wms.waveNotFoundEn': {
+    fr: 'Wave not found',
+    en: 'Wave not found',
+    ar: 'الموجة غير موجودة',
+  },
+  'wms.unavailableOnWarehouse': {
+    fr: 'WMS indisponible sur cet entrepôt (miroir / fulfillment)',
+    en: 'WMS unavailable on this warehouse (mirror / fulfillment)',
+    ar: 'نظام إدارة المستودع غير متاح في هذا المستودع (مرآة / تنفيذ خارجي)',
+  },
+  'wms.locationNotFound': {
+    fr: 'Emplacement introuvable',
+    en: 'Location not found',
+    ar: 'الموقع غير موجود',
+  },
+  'wms.zoneNotFound': {
+    fr: 'Zone introuvable',
+    en: 'Zone not found',
+    ar: 'المنطقة غير موجودة',
+  },
+  'wms.aisleRequired': {
+    fr: 'Allée requise',
+    en: 'Aisle required',
+    ar: 'الممر مطلوب',
+  },
+  'wms.rangeTooLarge': {
+    fr: 'Plage trop large',
+    en: 'Range too large',
+    ar: 'النطاق كبير جدًا',
+  },
+  'wms.sameLocations': {
+    fr: 'Emplacements identiques',
+    en: 'Same locations',
+    ar: 'الموقعان متطابقان',
+  },
+  'wms.useTransferBetweenWarehouses': {
+    fr: 'Déplacement inter-entrepôt : utiliser Transfert',
+    en: 'Move between warehouses: use Transfer',
+    ar: 'النقل بين المستودعات: استخدم التحويل',
+  },
+  'inventory.variantNotFound': {
+    fr: 'Variante introuvable',
+    en: 'Variant not found',
+    ar: 'المتغير غير موجود',
+  },
+  'inventory.barcodeEmpty': {
+    fr: 'Code-barres vide',
+    en: 'Empty barcode',
+    ar: 'الباركود فارغ',
+  },
+  'inventory.barcodeInUse': {
+    fr: 'Code-barres déjà utilisé',
+    en: 'Barcode already in use',
+    ar: 'الباركود مستخدم بالفعل',
+  },
+  'wms.fifoLayersShort': {
+    fr: 'Stock couche insuffisant pour FIFO (manque {remaining})',
+    en: 'Not enough layered stock for FIFO ({remaining} missing)',
+    ar: 'مخزون الطبقات غير كافٍ لـ FIFO (ينقص {remaining})',
+  },
+  'wms.enableForPicking': {
+    fr: 'Activez le WMS (Réglages → Inventaire) pour la préparation',
+    en: 'Enable WMS (Settings → Inventory) for picking',
+    ar: 'فعّل نظام إدارة المستودع (الإعدادات ← المخزون) للتحضير',
+  },
+  'wms.fefoUnavailable': {
+    fr: 'FEFO non disponible (Phase 5)',
+    en: 'FEFO not available (Phase 5)',
+    ar: 'FEFO غير متاح (المرحلة 5)',
+  },
+  'wms.pickingZoneMissing': {
+    fr: 'Zone Préparation manquante',
+    en: 'Picking zone missing',
+    ar: 'منطقة التحضير مفقودة',
+  },
+  'wms.noEligibleOrder': {
+    fr: 'Aucune commande éligible',
+    en: 'No eligible order',
+    ar: 'لا يوجد طلب مؤهل',
+  },
+  'wms.enableWaves': {
+    fr: 'Activez les vagues de préparation dans les réglages',
+    en: 'Enable picking waves in the settings',
+    ar: 'فعّل موجات التحضير في الإعدادات',
+  },
+  'wms.waveNotFound': {
+    fr: 'Vague introuvable',
+    en: 'Wave not found',
+    ar: 'الموجة غير موجودة',
+  },
+  'wms.codeRequired': {
+    fr: 'Code requis',
+    en: 'Code required',
+    ar: 'الرمز مطلوب',
+  },
+  'wms.productNotFoundForCode': {
+    fr: 'Produit introuvable pour ce code',
+    en: 'No product found for this code',
+    ar: 'لا يوجد منتج لهذا الرمز',
+  },
+  'wms.pickTaskNotFound': {
+    fr: 'Tâche de préparation introuvable',
+    en: 'Picking task not found',
+    ar: 'مهمة التحضير غير موجودة',
+  },
+  'wms.remainingToPick': {
+    fr: 'Reste {remaining} à préparer',
+    en: '{remaining} left to pick',
+    ar: 'يتبقى {remaining} للتحضير',
+  },
+  'wms.splitShipmentDisabled': {
+    fr: 'Expédition partielle désactivée (Réglages → Inventaire → allowSplitShipment)',
+    en: 'Partial shipment disabled (Settings → Inventory → allowSplitShipment)',
+    ar: 'الشحن الجزئي معطل (الإعدادات ← المخزون ← allowSplitShipment)',
+  },
+  'inventory.wmsAfterLeadModeOnly': {
+    fr: 'WMS disponible uniquement en mode stock After Lead (pas en mode Boutique)',
+    en: 'WMS is only available in After Lead stock mode (not in Shop mode)',
+    ar: 'نظام إدارة المستودع متاح فقط في وضع مخزون After Lead (وليس في وضع المتجر)',
+  },
+  'inventory.fefoPhase5': {
+    fr: 'FEFO disponible en Phase 5 — utilisez FIFO',
+    en: 'FEFO available in Phase 5 — use FIFO',
+    ar: 'FEFO متاح في المرحلة 5 — استخدم FIFO',
+  },
+  'inventory.qcAlertHoursInvalid': {
+    fr: 'qcAlertHours invalide (1 à 720)',
+    en: 'Invalid qcAlertHours (1 to 720)',
+    ar: 'قيمة qcAlertHours غير صالحة (من 1 إلى 720)',
+  },
+  'inventory.initialStageNotFound': {
+    fr: 'Étape initiale introuvable ou désactivée',
+    en: 'Initial stage not found or disabled',
+    ar: 'المرحلة الأولية غير موجودة أو معطلة',
+  },
+  'inventory.invalidDefaultDeliveryFee': {
+    fr: 'Frais de livraison par défaut invalides',
+    en: 'Invalid default delivery fee',
+    ar: 'رسوم التوصيل الافتراضية غير صالحة',
+  },
+  'inventory.masterConnectionRequired': {
+    fr: 'masterConnectionId requis pour le mode Boutique',
+    en: 'masterConnectionId is required for Shop mode',
+    ar: 'masterConnectionId مطلوب لوضع المتجر',
+  },
+  'inventory.connectionNotFound': {
+    fr: 'Connexion introuvable',
+    en: 'Connection not found',
+    ar: 'الاتصال غير موجود',
+  },
+  'inventory.ownerAdminOnly': {
+    fr: 'Réservé au propriétaire / admin',
+    en: 'Owner / admin only',
+    ar: 'مخصص للمالك / المسؤول',
+  },
+  'inventory.agentsCannotArchive': {
+    fr: 'Les agents ne peuvent pas archiver',
+    en: 'Agents cannot archive',
+    ar: 'لا يمكن للوكلاء الأرشفة',
+  },
+  'inventory.productNotFound': {
+    fr: 'Produit introuvable',
+    en: 'Product not found',
+    ar: 'المنتج غير موجود',
+  },
+  'inventory.agentsCannotEditProducts': {
+    fr: 'Les agents ne peuvent pas modifier les produits',
+    en: 'Agents cannot edit products',
+    ar: 'لا يمكن للوكلاء تعديل المنتجات',
+  },
+  'inventory.agentsCannotEditVariants': {
+    fr: 'Les agents ne peuvent pas modifier les variantes',
+    en: 'Agents cannot edit variants',
+    ar: 'لا يمكن للوكلاء تعديل المتغيرات',
+  },
+  'inventory.skuInUse': {
+    fr: 'SKU déjà utilisé : {sku}',
+    en: 'SKU already in use: {sku}',
+    ar: 'SKU مستخدم بالفعل: {sku}',
+  },
+  'inventory.invalidPrice': {
+    fr: 'Prix invalide',
+    en: 'Invalid price',
+    ar: 'سعر غير صالح',
+  },
+  'inventory.stockGeneralMissing': {
+    fr: 'Emplacement STOCK-GENERAL manquant — appliquer la migration WMS',
+    en: 'STOCK-GENERAL location missing — apply the WMS migration',
+    ar: 'الموقع STOCK-GENERAL مفقود — طبّق ترحيل نظام إدارة المستودع',
+  },
+  'inventory.agentsCannotLink': {
+    fr: 'Les agents ne peuvent pas lier les produits',
+    en: 'Agents cannot link products',
+    ar: 'لا يمكن للوكلاء ربط المنتجات',
+  },
+  'inventory.mappingNotFound': {
+    fr: 'Mapping introuvable',
+    en: 'Mapping not found',
+    ar: 'الربط غير موجود',
+  },
+  'inventory.bundleSelf': {
+    fr: 'Un bundle ne peut pas se contenir lui-même',
+    en: 'A bundle cannot contain itself',
+    ar: 'لا يمكن للحزمة أن تحتوي نفسها',
+  },
+  'inventory.componentNotFound': {
+    fr: 'Composant introuvable: {id}',
+    en: 'Component not found: {id}',
+    ar: 'المكوّن غير موجود: {id}',
+  },
+  'wms.missingReasonRequired': {
+    fr: 'Articles manquants — indiquez un motif (rupture, endommagé, introuvable)',
+    en: 'Missing items — give a reason (out of stock, damaged, not found)',
+    ar: 'منتجات ناقصة — حدّد السبب (نفاد، تالف، غير موجود)',
+  },
+  'inventory.importSkuMissing': {
+    fr: 'SKU manquant',
+    en: 'Missing SKU',
+    ar: 'SKU مفقود',
+  },
+  'inventory.importPriceUnreadable': {
+    fr: 'Prix illisible : « {price} »',
+    en: 'Unreadable price: “{price}”',
+    ar: 'سعر غير مقروء: «{price}»',
+  },
+  'inventory.importPriceNegative': {
+    fr: 'Prix négatif',
+    en: 'Negative price',
+    ar: 'سعر سالب',
+  },
+  'inventory.importNameMissing': {
+    fr: 'Nom du produit manquant pour un nouveau SKU',
+    en: 'Product name missing for a new SKU',
+    ar: 'اسم المنتج مفقود لـ SKU جديد',
+  },
+} as const

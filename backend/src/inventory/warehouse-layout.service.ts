@@ -7,6 +7,7 @@ import {
 import { AuditSource, Prisma, type WarehouseZoneType } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { diffLayoutLocations } from './warehouse-layout-diff'
 import { generateLocationsFromSnapshot } from './warehouse-layout-generate'
@@ -36,7 +37,7 @@ export class WarehouseLayoutService {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: warehouseId, tenantId, kind: 'INTERNAL', archivedAt: null },
     })
-    if (!wh) throw new NotFoundException('Warehouse not found')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFoundEn'))
 
     let layout = await this.prisma.warehouseLayout.findUnique({
       where: { warehouseId },
@@ -116,7 +117,7 @@ export class WarehouseLayoutService {
   ) {
     const layout = await this.ensureLayout(tenantId, warehouseId, args.actorUserId)
     if (!layout.draftVersionId) {
-      throw new BadRequestException('No draft version')
+      throw new BadRequestException(apiMessage('wms.layoutNoDraft'))
     }
     if (args.expectedUpdatedAt) {
       const fresh = await this.prisma.warehouseLayout.findUnique({
@@ -340,7 +341,7 @@ export class WarehouseLayoutService {
     args: { actorUserId?: string; note?: string; dryRun?: boolean } = {},
   ) {
     const bundle = await this.getLayoutBundle(tenantId, warehouseId)
-    if (!bundle.draft) throw new BadRequestException('No draft to publish')
+    if (!bundle.draft) throw new BadRequestException(apiMessage('wms.layoutNoDraftToPublish'))
     const snapshot = bundle.draft.snapshot as LayoutSnapshot
     const namingRule = bundle.layout.namingRule
     const validation = validateLayoutSnapshot(snapshot, namingRule)
@@ -375,7 +376,7 @@ export class WarehouseLayoutService {
         const z = await tx.warehouseZone.findUnique({
           where: { warehouseId_type: { warehouseId, type } },
         })
-        if (!z) throw new BadRequestException(`Zone ${type} missing`)
+        if (!z) throw new BadRequestException(apiMessage('wms.layoutZoneMissing', { type }))
         zoneCache.set(type, z.id)
         return z.id
       }
@@ -561,7 +562,7 @@ export class WarehouseLayoutService {
     const target = await this.prisma.warehouseLayoutVersion.findFirst({
       where: { id: versionId, layoutId: layout.id, status: { in: ['PUBLISHED', 'ARCHIVED'] } },
     })
-    if (!target) throw new NotFoundException('Version not found')
+    if (!target) throw new NotFoundException(apiMessage('wms.layoutVersionNotFound'))
     const snapshot = target.snapshot as LayoutSnapshot
     // Load as draft then publish path via saveDraft + publish would double-bump;
     // instead replace current draft snapshot and require explicit publish.
@@ -761,7 +762,7 @@ export class WarehouseLayoutService {
       where: { id: locationId, tenantId, warehouseId },
       include: { zone: { select: { type: true, name: true } } },
     })
-    if (!loc) throw new NotFoundException('Location not found')
+    if (!loc) throw new NotFoundException(apiMessage('wms.locationNotFoundEn'))
     const [levels, layers, movements] = await Promise.all([
       this.prisma.inventoryLevel.findMany({
         where: { locationId, onHand: { gt: 0 } },
@@ -939,7 +940,7 @@ export class WarehouseLayoutService {
       where: { id: waveId, tenantId, warehouseId },
       select: { id: true, status: true },
     })
-    if (!wave) throw new NotFoundException('Wave not found')
+    if (!wave) throw new NotFoundException(apiMessage('wms.waveNotFoundEn'))
     const lines = await this.prisma.pickTaskLine.findMany({
       where: {
         task: { tenantId, warehouseId, waveId, status: { in: ['OPEN', 'IN_PROGRESS', 'SHORT'] } },

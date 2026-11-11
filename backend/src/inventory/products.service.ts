@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common'
 import { MembershipRole, OrderStatus, Prisma, ProductStatus, StockSourceMode } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { PrismaService } from '../prisma/prisma.service'
 import {
@@ -423,10 +424,10 @@ export class ProductsService {
 
   async archiveProduct(tenantId: string, id: string, role?: MembershipRole) {
     if (role === MembershipRole.AGENT) {
-      throw new ForbiddenException('Les agents ne peuvent pas archiver')
+      throw new ForbiddenException(apiMessage('inventory.agentsCannotArchive'))
     }
     const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
-    if (!product) throw new NotFoundException('Produit introuvable')
+    if (!product) throw new NotFoundException(apiMessage('inventory.productNotFound'))
     return this.prisma.product.update({
       where: { id },
       data: { status: ProductStatus.ARCHIVED },
@@ -446,16 +447,16 @@ export class ProductsService {
     role?: MembershipRole,
   ) {
     if (role === MembershipRole.AGENT) {
-      throw new ForbiddenException('Les agents ne peuvent pas modifier les produits')
+      throw new ForbiddenException(apiMessage('inventory.agentsCannotEditProducts'))
     }
     const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
-    if (!product) throw new NotFoundException('Produit introuvable')
+    if (!product) throw new NotFoundException(apiMessage('inventory.productNotFound'))
     if (patch.categoryId != null) {
       const category = await this.prisma.productCategory.findFirst({
         where: { id: patch.categoryId, tenantId },
       })
-      if (!category) throw new BadRequestException('Catégorie introuvable')
-      if (category.archivedAt) throw new BadRequestException('Catégorie archivée')
+      if (!category) throw new BadRequestException(apiMessage('inventory.categoryNotFound'))
+      if (category.archivedAt) throw new BadRequestException(apiMessage('inventory.categoryArchived'))
     }
     const title = patch.title?.trim()
     return this.prisma.product.update({
@@ -562,7 +563,7 @@ export class ProductsService {
         },
       },
     })
-    if (!product) throw new NotFoundException('Produit introuvable')
+    if (!product) throw new NotFoundException(apiMessage('inventory.productNotFound'))
 
     const variantIds = product.variants.map((v) => v.id)
     const ordersSection = await this.ordersForVariants(tenantId, variantIds)
@@ -587,10 +588,10 @@ export class ProductsService {
     role?: MembershipRole,
   ) {
     if (role === MembershipRole.AGENT) {
-      throw new ForbiddenException('Les agents ne peuvent pas modifier les variantes')
+      throw new ForbiddenException(apiMessage('inventory.agentsCannotEditVariants'))
     }
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const data: Prisma.VariantUpdateInput = {}
     if (patch.sku !== undefined) {
       const sku = patch.sku?.trim() || null
@@ -599,7 +600,7 @@ export class ProductsService {
           where: { tenantId, sku, id: { not: variantId } },
           select: { id: true },
         })
-        if (clash) throw new BadRequestException(`SKU déjà utilisé : ${sku}`)
+        if (clash) throw new BadRequestException(apiMessage('inventory.skuInUse', { sku }))
       }
       data.sku = sku
     }
@@ -611,7 +612,7 @@ export class ProductsService {
     }
     if (patch.price !== undefined) {
       if (!Number.isFinite(patch.price) || patch.price < 0) {
-        throw new BadRequestException('Prix invalide')
+        throw new BadRequestException(apiMessage('inventory.invalidPrice'))
       }
       data.price = new Prisma.Decimal(patch.price)
     }
@@ -717,7 +718,7 @@ export class ProductsService {
 
   async listMovements(tenantId: string, variantId: string, type?: string) {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const wh = await this.warehouses.getDefaultWarehouse(tenantId)
     const [rows, level] = await Promise.all([
       this.prisma.inventoryMovement.findMany({
@@ -785,13 +786,13 @@ export class ProductsService {
 
   async setReorderPoint(tenantId: string, variantId: string, reorderPoint: number) {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const wh = await this.warehouses.ensureDefaultWarehouse(tenantId)
     const location = await this.prisma.warehouseLocation.findUnique({
       where: { warehouseId_code: { warehouseId: wh.id, code: 'STOCK-GENERAL' } },
     })
     if (!location) {
-      throw new NotFoundException('Emplacement STOCK-GENERAL manquant — appliquer la migration WMS')
+      throw new NotFoundException(apiMessage('inventory.stockGeneralMissing'))
     }
     return this.prisma.inventoryLevel.upsert({
       where: { variantId_locationId: { variantId, locationId: location.id } },
@@ -1350,16 +1351,16 @@ export class ProductsService {
     role?: MembershipRole
   }) {
     if (args.role === MembershipRole.AGENT) {
-      throw new ForbiddenException('Les agents ne peuvent pas lier les produits')
+      throw new ForbiddenException(apiMessage('inventory.agentsCannotLink'))
     }
     const mapping = await this.prisma.productMapping.findFirst({
       where: { id: args.mappingId, connection: { tenantId: args.tenantId } },
     })
-    if (!mapping) throw new NotFoundException('Mapping introuvable')
+    if (!mapping) throw new NotFoundException(apiMessage('inventory.mappingNotFound'))
     const variant = await this.prisma.variant.findFirst({
       where: { id: args.variantId, tenantId: args.tenantId },
     })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const updated = await this.prisma.productMapping.update({
       where: { id: mapping.id },
       data: { variantId: variant.id, active: true },
@@ -1384,12 +1385,12 @@ export class ProductsService {
     role?: MembershipRole
   }) {
     if (args.role === MembershipRole.AGENT) {
-      throw new ForbiddenException('Les agents ne peuvent pas lier les produits')
+      throw new ForbiddenException(apiMessage('inventory.agentsCannotLink'))
     }
     const variant = await this.prisma.variant.findFirst({
       where: { id: args.variantId, tenantId: args.tenantId },
     })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
 
     if (args.connectionId && args.externalVariantId) {
       await this.prisma.productMapping.upsert({
@@ -1519,7 +1520,7 @@ export class ProductsService {
     const bundle = await this.prisma.variant.findFirst({
       where: { id: args.bundleVariantId, tenantId: args.tenantId },
     })
-    if (!bundle) throw new NotFoundException('Variante introuvable')
+    if (!bundle) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
 
     const cleaned = args.components
       .filter((c) => c.componentVariantId && c.qty > 0)
@@ -1530,12 +1531,12 @@ export class ProductsService {
 
     for (const c of cleaned) {
       if (c.componentVariantId === args.bundleVariantId) {
-        throw new BadRequestException('Un bundle ne peut pas se contenir lui-même')
+        throw new BadRequestException(apiMessage('inventory.bundleSelf'))
       }
       const comp = await this.prisma.variant.findFirst({
         where: { id: c.componentVariantId, tenantId: args.tenantId },
       })
-      if (!comp) throw new NotFoundException(`Composant introuvable: ${c.componentVariantId}`)
+      if (!comp) throw new NotFoundException(apiMessage('inventory.componentNotFound', { id: c.componentVariantId }))
     }
 
     await this.prisma.$transaction(async (tx) => {

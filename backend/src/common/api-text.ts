@@ -1,3 +1,4 @@
+import { HttpException } from '@nestjs/common'
 import {
   formatApiText,
   isApiMessageCode,
@@ -23,6 +24,28 @@ export function apiMessage(code: ApiMessageCode, params?: ApiMessageParams): Api
     messageCode: code,
     ...(params ? { messageParams: params } : {}),
   }
+}
+
+export type ApiReasonFields = {
+  reason: string
+  reasonCode?: ApiMessageCode
+  reasonParams?: ApiMessageParams
+}
+
+/** Same as `apiMessage` for row-level `reason` fields (imports, bulk results). */
+export function apiReason(code: ApiMessageCode, params?: ApiMessageParams): ApiReasonFields {
+  const { message, messageCode, messageParams } = apiMessage(code, params)
+  return { reason: message, reasonCode: messageCode, ...(messageParams ? { reasonParams: messageParams } : {}) }
+}
+
+/** Row-level reason from a caught error: its message code when it has one, else its text. */
+export function apiReasonFromError(err: unknown): ApiReasonFields {
+  const body = err instanceof HttpException ? err.getResponse() : null
+  if (body && typeof body === 'object') {
+    const { messageCode, messageParams } = body as { messageCode?: unknown; messageParams?: ApiMessageParams }
+    if (isApiMessageCode(messageCode)) return apiReason(messageCode, messageParams)
+  }
+  return err instanceof Error && err.message ? { reason: err.message } : apiReason('common.unknownError')
 }
 
 /** Empty-state hints: `emptyHintCodes` for the app + FR `emptyHints` for older clients. */

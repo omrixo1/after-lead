@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 
+import { apiMessage, apiReason, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 
@@ -19,7 +20,7 @@ export type ImportProductsResult = {
   total: number
   created: number
   updated: number
-  errors: Array<{ line: number; reason: string }>
+  errors: Array<{ line: number } & ApiReasonFields>
 }
 
 /** Prix importé : accepte « 12,5 », « 12.5 », « 12 » ; null si illisible. */
@@ -75,37 +76,37 @@ export class ProductCatalogWriteService {
     },
   ): Promise<{ id: string }> {
     const title = input.title?.trim()
-    if (!title) throw new BadRequestException('Le nom du produit est requis')
+    if (!title) throw new BadRequestException(apiMessage('inventory.productNameRequired'))
     const variants = (input.variants ?? []).filter(
       (v) => v && (v.sku?.trim() || v.title?.trim() || v.barcode?.trim()),
     )
     if (variants.length === 0) {
-      throw new BadRequestException('Ajoutez au moins une variante (SKU ou nom)')
+      throw new BadRequestException(apiMessage('inventory.addOneVariant'))
     }
     const skus = variants.map((v) => v.sku?.trim() || null)
     const seen = new Set<string>()
     for (const sku of skus) {
       if (!sku) continue
-      if (seen.has(sku)) throw new BadRequestException(`SKU en double dans le formulaire : ${sku}`)
+      if (seen.has(sku)) throw new BadRequestException(apiMessage('inventory.skuDuplicateInForm', { sku }))
       seen.add(sku)
     }
     for (const variant of variants) {
       if (variant.price != null && (!Number.isFinite(variant.price) || variant.price < 0)) {
-        throw new BadRequestException('Le prix doit être un nombre positif')
+        throw new BadRequestException(apiMessage('inventory.pricePositive'))
       }
       if (
         variant.costPrice != null &&
         (!Number.isFinite(variant.costPrice) || variant.costPrice < 0)
       ) {
-        throw new BadRequestException('Le coût doit être un nombre positif')
+        throw new BadRequestException(apiMessage('inventory.costPositive'))
       }
     }
     if (input.categoryId) {
       const category = await this.prisma.productCategory.findFirst({
         where: { id: input.categoryId, tenantId },
       })
-      if (!category) throw new BadRequestException('Catégorie introuvable')
-      if (category.archivedAt) throw new BadRequestException('Catégorie archivée')
+      if (!category) throw new BadRequestException(apiMessage('inventory.categoryNotFound'))
+      if (category.archivedAt) throw new BadRequestException(apiMessage('inventory.categoryArchived'))
     }
     const wantedSkus = skus.filter((s): s is string => Boolean(s))
     if (wantedSkus.length > 0) {
@@ -114,7 +115,7 @@ export class ProductCatalogWriteService {
         select: { sku: true },
       })
       if (clash?.sku) {
-        throw new BadRequestException(`Le SKU « ${clash.sku} » existe déjà dans le catalogue`)
+        throw new BadRequestException(apiMessage('inventory.skuExists', { sku: clash.sku }))
       }
     }
 
@@ -177,10 +178,10 @@ export class ProductCatalogWriteService {
     rows: ImportProductRow[],
   ): Promise<ImportProductsResult> {
     if (!Array.isArray(rows) || rows.length === 0) {
-      throw new BadRequestException('Aucune ligne à importer')
+      throw new BadRequestException(apiMessage('inventory.importNoRows'))
     }
     if (rows.length > 2000) {
-      throw new BadRequestException('Import limité à 2000 lignes')
+      throw new BadRequestException(apiMessage('inventory.importMax2000'))
     }
     const result: ImportProductsResult = { total: rows.length, created: 0, updated: 0, errors: [] }
 
@@ -225,16 +226,16 @@ export class ProductCatalogWriteService {
       try {
         const sku = row.sku?.trim()
         if (!sku) {
-          result.errors.push({ line, reason: 'SKU manquant' })
+          result.errors.push({ line, ...apiReason('inventory.importSkuMissing') })
           continue
         }
         const price = parseImportPrice(row.price)
         if (row.price != null && row.price !== '' && price == null) {
-          result.errors.push({ line, reason: `Prix illisible : « ${row.price} »` })
+          result.errors.push({ line, ...apiReason('inventory.importPriceUnreadable', { price: String(row.price) }) })
           continue
         }
         if (price != null && price < 0) {
-          result.errors.push({ line, reason: 'Prix négatif' })
+          result.errors.push({ line, ...apiReason('inventory.importPriceNegative') })
           continue
         }
         const costPrice = parseImportPrice(row.costPrice)
@@ -267,7 +268,7 @@ export class ProductCatalogWriteService {
         } else {
           const title = row.title?.trim()
           if (!title) {
-            result.errors.push({ line, reason: 'Nom du produit manquant pour un nouveau SKU' })
+            result.errors.push({ line, ...apiReason('inventory.importNameMissing') })
             continue
           }
           const product = await this.prisma.product.create({
@@ -307,10 +308,7 @@ export class ProductCatalogWriteService {
           }
         }
       } catch (err) {
-        result.errors.push({
-          line,
-          reason: err instanceof Error ? err.message : 'Erreur inconnue',
-        })
+        result.errors.push({ line, ...apiReasonFromError(err) })
       }
     }
     return result

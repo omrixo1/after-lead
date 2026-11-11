@@ -16,6 +16,7 @@ import {
 import { comparePickPath } from '@afterlead/shared'
 
 import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -45,10 +46,10 @@ export class WmsPickService {
   private async assertWms(tenantId: string) {
     const s = await this.inventorySettings.getSettings(tenantId)
     if (!s.wmsEnabled) {
-      throw new BadRequestException('Activez le WMS (Réglages → Inventaire) pour la préparation')
+      throw new BadRequestException(apiMessage('wms.enableForPicking'))
     }
     if (s.wmsIssueRule === 'FEFO' && !s.wmsFefo) {
-      throw new BadRequestException('FEFO non disponible (Phase 5)')
+      throw new BadRequestException(apiMessage('wms.fefoUnavailable'))
     }
     return s
   }
@@ -62,7 +63,7 @@ export class WmsPickService {
     const zone = await this.prisma.warehouseZone.findUnique({
       where: { warehouseId_type: { warehouseId, type: 'STAGING' } },
     })
-    if (!zone) throw new BadRequestException('Zone Préparation manquante')
+    if (!zone) throw new BadRequestException(apiMessage('wms.pickingZoneMissing'))
     return this.prisma.warehouseLocation.create({
       data: {
         tenantId,
@@ -95,7 +96,7 @@ export class WmsPickService {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: args.warehouseId, tenantId, kind: 'INTERNAL', archivedAt: null },
     })
-    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     await this.locations.ensureDefaultLocation(tenantId, wh.id)
 
     const orders = await this.prisma.order.findMany({
@@ -105,7 +106,7 @@ export class WmsPickService {
         status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY_TO_SHIP] },
       },
     })
-    if (!orders.length) throw new BadRequestException('Aucune commande éligible')
+    if (!orders.length) throw new BadRequestException(apiMessage('wms.noEligibleOrder'))
 
     const created = []
     for (const order of orders) {
@@ -212,7 +213,7 @@ export class WmsPickService {
   ) {
     const settings = await this.assertWms(tenantId)
     if (!settings.wmsWavePicking) {
-      throw new BadRequestException('Activez les vagues de préparation dans les réglages')
+      throw new BadRequestException(apiMessage('wms.enableWaves'))
     }
     const wave = await this.prisma.pickWave.create({
       data: {
@@ -305,7 +306,7 @@ export class WmsPickService {
         },
       },
     })
-    if (!wave) throw new NotFoundException('Vague introuvable')
+    if (!wave) throw new NotFoundException(apiMessage('wms.waveNotFound'))
 
     type Agg = {
       locationId: string
@@ -391,7 +392,7 @@ export class WmsPickService {
   async sortToOrderHint(tenantId: string, waveId: string, barcode: string) {
     await this.assertWms(tenantId)
     const code = barcode.trim()
-    if (!code) throw new BadRequestException('Code requis')
+    if (!code) throw new BadRequestException(apiMessage('wms.codeRequired'))
 
     const variant = await this.prisma.variant.findFirst({
       where: {
@@ -400,7 +401,7 @@ export class WmsPickService {
       },
       select: { id: true, title: true, sku: true, barcode: true },
     })
-    if (!variant) throw new NotFoundException('Produit introuvable pour ce code')
+    if (!variant) throw new NotFoundException(apiMessage('wms.productNotFoundForCode'))
 
     const tasks = await this.prisma.pickTask.findMany({
       where: {
@@ -466,7 +467,7 @@ export class WmsPickService {
         lines: { orderBy: { sortOrder: 'asc' } },
       },
     })
-    if (!task) throw new NotFoundException('Tâche de préparation introuvable')
+    if (!task) throw new NotFoundException(apiMessage('wms.pickTaskNotFound'))
 
     const [variants, locations] = await Promise.all([
       this.prisma.variant.findMany({
@@ -519,7 +520,7 @@ export class WmsPickService {
     },
   ) {
     const qty = Math.floor(args.qty)
-    if (qty <= 0) throw new BadRequestException('Quantité invalide')
+    if (qty <= 0) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     await this.assertWms(tenantId)
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -527,14 +528,14 @@ export class WmsPickService {
         where: { id: args.taskId, tenantId },
         include: { lines: true },
       })
-      if (!task) throw new NotFoundException('Tâche introuvable')
+      if (!task) throw new NotFoundException(apiMessage('wms.taskNotFound'))
       if (task.status === 'DONE' || task.status === 'CANCELLED') {
-        throw new BadRequestException('Tâche déjà clôturée')
+        throw new BadRequestException(apiMessage('wms.taskAlreadyClosed'))
       }
       const line = task.lines.find((l) => l.id === args.lineId)
-      if (!line) throw new NotFoundException('Ligne introuvable')
+      if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
       const remaining = line.qtyExpected - line.qtyPicked
-      if (qty > remaining) throw new BadRequestException(`Reste ${remaining} à préparer`)
+      if (qty > remaining) throw new BadRequestException(apiMessage('wms.remainingToPick', { remaining }))
 
       const staging = await this.ensureStagingLocation(tenantId, task.warehouseId)
       // MOVE physique + couches
@@ -644,13 +645,13 @@ export class WmsPickService {
       where: { id: args.taskId, tenantId },
       include: { lines: true },
     })
-    if (!task) throw new NotFoundException('Tâche introuvable')
+    if (!task) throw new NotFoundException(apiMessage('wms.taskNotFound'))
     const line = task.lines.find((l) => l.id === args.lineId)
-    if (!line) throw new NotFoundException('Ligne introuvable')
+    if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
 
     if (resolution === 'PARTIAL_SHIP' && !settings.allowSplitShipment) {
       throw new BadRequestException(
-        'Expédition partielle désactivée (Réglages → Inventaire → allowSplitShipment)',
+        apiMessage('wms.splitShipmentDisabled'),
       )
     }
 

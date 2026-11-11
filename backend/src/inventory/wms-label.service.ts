@@ -6,6 +6,7 @@ import {
   type ProductLabelFormat,
 } from '@afterlead/shared'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { barcodeSvg } from '../shipping/barcode-svg'
 import { HtmlPdfService } from '../shipping/html-pdf.service'
@@ -37,7 +38,7 @@ export class WmsLabelService {
       orderBy: { code: 'asc' },
       select: { code: true, barcode: true },
     })
-    if (!locs.length) throw new NotFoundException('Aucun emplacement')
+    if (!locs.length) throw new NotFoundException(apiMessage('wms.noLocation'))
     if (pdfRendererMode() === 'legacy') return this.legacy.renderLocationLabelsPdf(locs, format)
     const labels = await Promise.all(
       locs.map(async (loc) => {
@@ -62,7 +63,7 @@ export class WmsLabelService {
       where: { tenantId, id: { in: variantIds } },
       include: { product: { select: { title: true } } },
     })
-    if (!variants.length) throw new NotFoundException('Aucune variante')
+    if (!variants.length) throw new NotFoundException(apiMessage('inventory.noVariant'))
     const large = format === '100x150'
     if (pdfRendererMode() === 'legacy') {
       return this.legacy.renderProductLabelsPdf(

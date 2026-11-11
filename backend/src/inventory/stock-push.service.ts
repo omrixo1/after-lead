@@ -4,6 +4,7 @@ import { StockSourceMode, type AppConnection, type Prisma } from '@prisma/client
 
 import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
+import { apiMessage } from '../common/api-text'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import {
@@ -223,7 +224,7 @@ export class StockPushService {
     })
     if (enabled && this.isMaster(tenantSettings, connectionId)) {
       throw new BadRequestException(
-        'La boutique maître est la source du stock : elle envoie vers After Lead, elle ne reçoit pas l’envoi.',
+        apiMessage('inventory.masterShopIsSource'),
       )
     }
     const config = readStockPushConfig(connection.settings)
@@ -231,7 +232,7 @@ export class StockPushService {
       const adapter = this.registry.tryGet?.(connection.provider)
       if (!adapter?.writeInventoryLevel || !adapter.capabilities.inventory.write) {
         throw new BadRequestException(
-          'Cette boutique ne permet pas l’écriture du stock depuis After Lead.',
+          apiMessage('inventory.shopNoStockWrite'),
         )
       }
       if (pushScopeState(connection) === 'needs_reconnect') {
@@ -239,7 +240,7 @@ export class StockPushService {
       }
       if (!Object.keys(config.locationMappings).length) {
         throw new BadRequestException(
-          'Associez au moins un emplacement de la boutique à un emplacement After Lead avant d’activer l’envoi.',
+          apiMessage('inventory.mapShopLocationFirst'),
         )
       }
     }
@@ -266,7 +267,7 @@ export class StockPushService {
         where: { id: warehouseId, tenantId },
         select: { id: true },
       })
-      if (!warehouse) throw new BadRequestException('Emplacement After Lead introuvable')
+      if (!warehouse) throw new BadRequestException(apiMessage('inventory.afterLeadLocationNotFound'))
       cleaned[externalLocationId] = warehouseId
     }
     const config = readStockPushConfig(connection.settings)

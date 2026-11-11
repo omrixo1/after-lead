@@ -36,7 +36,7 @@ export class WmsPackService {
     })
     if (!v || v.status !== PackVerificationStatus.PASSED) {
       throw new BadRequestException(
-        'Vérification colisage requise (scannez tous les articles) avant Prêt à expédier',
+        apiMessage('wms.packCheckRequired'),
       )
     }
   }
@@ -44,18 +44,18 @@ export class WmsPackService {
   async startOrGet(tenantId: string, orderId: string, actorUserId?: string) {
     const s = await this.inventorySettings.getSettings(tenantId)
     if (!s.wmsEnabled) {
-      throw new BadRequestException('Activez le WMS pour la vérification colisage')
+      throw new BadRequestException(apiMessage('wms.enableForPackCheck'))
     }
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (
       order.status !== OrderStatus.PACKING &&
       order.status !== OrderStatus.READY_TO_SHIP &&
       order.status !== OrderStatus.CONFIRMED
     ) {
-      throw new BadRequestException(`Statut ${order.status} non éligible au colisage`)
+      throw new BadRequestException(apiMessage('wms.statusNotPackable', { orderStatus: order.status }))
     }
 
     const existing = await this.prisma.packVerification.findUnique({
@@ -75,7 +75,7 @@ export class WmsPackService {
       if (!l.variantId || !l.quantity) continue
       demand.set(l.variantId, (demand.get(l.variantId) ?? 0) + l.quantity)
     }
-    if (!demand.size) throw new BadRequestException('Aucune ligne physique à vérifier')
+    if (!demand.size) throw new BadRequestException(apiMessage('wms.noPhysicalLine'))
 
     const created = await this.prisma.packVerification.create({
       data: {
@@ -100,7 +100,7 @@ export class WmsPackService {
       where: { tenantId_orderId: { tenantId, orderId } },
       include: { lines: true },
     })
-    if (!v) throw new NotFoundException('Vérification introuvable')
+    if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
     return this.enrich(v)
   }
 
@@ -173,17 +173,17 @@ export class WmsPackService {
     args: { lineId: string; reason: PackMissingReason },
   ) {
     if (!PACK_MISSING_REASONS.includes(args.reason)) {
-      throw new BadRequestException('Motif invalide (RUPTURE | DAMAGED | NOT_FOUND)')
+      throw new BadRequestException(apiMessage('wms.invalidMissingReason'))
     }
     const v = await this.prisma.packVerification.findUnique({
       where: { tenantId_orderId: { tenantId, orderId } },
       include: { lines: true },
     })
-    if (!v) throw new NotFoundException('Vérification introuvable')
+    if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
     const line = v.lines.find((l) => l.id === args.lineId)
-    if (!line) throw new NotFoundException('Ligne introuvable')
+    if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
     if (line.qtyScanned >= line.qtyExpected) {
-      throw new BadRequestException('Ligne déjà complète')
+      throw new BadRequestException(apiMessage('wms.lineAlreadyComplete'))
     }
     await this.prisma.packVerificationLine.update({
       where: { id: line.id },
@@ -201,7 +201,7 @@ export class WmsPackService {
       where: { tenantId_orderId: { tenantId, orderId } },
       include: { lines: true },
     })
-    if (!v) throw new NotFoundException('Vérification introuvable')
+    if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
     if (v.status === PackVerificationStatus.PASSED) return this.enrich(v)
 
     const unresolved = v.lines.filter(
@@ -209,7 +209,7 @@ export class WmsPackService {
     )
     if (unresolved.length) {
       throw new BadRequestException({
-        message: 'Articles manquants — indiquez un motif (rupture, endommagé, introuvable)',
+        ...apiMessage('wms.missingReasonRequired'),
         code: 'MISSING_REASON_REQUIRED',
         lineIds: unresolved.map((l) => l.id),
       })
@@ -247,7 +247,7 @@ export class WmsPackService {
       where: { tenantId_orderId: { tenantId, orderId } },
       include: { lines: true },
     })
-    if (!v) throw new NotFoundException('Vérification introuvable')
+    if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
     await this.prisma.packVerificationLine.updateMany({
       where: { verificationId: v.id },
       data: { qtyScanned: 0, missingReason: null },

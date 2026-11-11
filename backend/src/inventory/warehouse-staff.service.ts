@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
 @Injectable()
@@ -26,7 +27,7 @@ export class WarehouseStaffService {
     const member = await this.prisma.membership.findFirst({
       where: { tenantId, userId },
     })
-    if (!member) throw new NotFoundException('Utilisateur introuvable dans l’espace')
+    if (!member) throw new NotFoundException(apiMessage('inventory.userNotInWorkspace'))
 
     const unique = [...new Set(warehouseIds)]
     if (unique.length) {
@@ -35,7 +36,7 @@ export class WarehouseStaffService {
         select: { id: true },
       })
       if (whs.length !== unique.length) {
-        throw new NotFoundException('Entrepôt introuvable')
+        throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
       }
     }
 

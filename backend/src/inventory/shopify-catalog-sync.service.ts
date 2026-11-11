@@ -26,6 +26,7 @@ import {
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
 import { parseShopifyScopes, resolveShopifyScopesCsv } from '../apps/providers/shopify/shopify-scopes'
 import { isProviderAuthError } from '../apps/core/provider-auth-error'
+import { apiMessage } from '../common/api-text'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { CatalogSyncService } from './catalog-sync.service'
@@ -62,7 +63,7 @@ export class ShopifyCatalogSyncService {
   ): Promise<CatalogSyncResult> {
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
-      throw new BadRequestException('Connexion Shopify sans token')
+      throw new BadRequestException(apiMessage('inventory.shopifyNoToken'))
     }
 
     // Rafraîchir grantedScopes (badge « Permissions à mettre à jour »)

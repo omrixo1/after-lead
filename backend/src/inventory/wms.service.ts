@@ -14,6 +14,7 @@ import {
 import { AuditSource } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
@@ -38,9 +39,9 @@ export class WmsService {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: warehouseId, tenantId, archivedAt: null },
     })
-    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     if (wh.kind !== 'INTERNAL' || wh.stockLocked) {
-      throw new BadRequestException('WMS indisponible sur cet entrepôt (miroir / fulfillment)')
+      throw new BadRequestException(apiMessage('wms.unavailableOnWarehouse'))
     }
     await this.locations.ensureDefaultLocation(tenantId, warehouseId)
     const zones = await this.prisma.warehouseZone.findMany({
@@ -61,7 +62,7 @@ export class WmsService {
       where: { id: locationId, tenantId },
       include: { zone: true, warehouse: true },
     })
-    if (!loc) throw new NotFoundException('Emplacement introuvable')
+    if (!loc) throw new NotFoundException(apiMessage('wms.locationNotFound'))
     const levels = await this.prisma.inventoryLevel.findMany({
       where: { locationId, onHand: { gt: 0 } },
       include: {
@@ -93,7 +94,7 @@ export class WmsService {
     const wh = await this.prisma.warehouse.findFirst({
       where: { id: args.warehouseId, tenantId, kind: 'INTERNAL', archivedAt: null },
     })
-    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     await this.locations.ensureZonesForWarehouse(tenantId, wh.id)
     const zone = await this.prisma.warehouseZone.findUnique({
       where: {
@@ -103,16 +104,16 @@ export class WmsService {
         },
       },
     })
-    if (!zone) throw new BadRequestException('Zone introuvable')
+    if (!zone) throw new BadRequestException(apiMessage('wms.zoneNotFound'))
 
     const aisle = args.aisle.trim().toUpperCase()
-    if (!aisle) throw new BadRequestException('Allée requise')
+    if (!aisle) throw new BadRequestException(apiMessage('wms.aisleRequired'))
     const rackFrom = Math.min(args.rackFrom, args.rackTo)
     const rackTo = Math.max(args.rackFrom, args.rackTo)
     const levelFrom = Math.min(args.levelFrom, args.levelTo)
     const levelTo = Math.max(args.levelFrom, args.levelTo)
     if (rackTo - rackFrom > 50 || levelTo - levelFrom > 20) {
-      throw new BadRequestException('Plage trop large')
+      throw new BadRequestException(apiMessage('wms.rangeTooLarge'))
     }
 
     const created: string[] = []
@@ -156,9 +157,9 @@ export class WmsService {
     actorUserId?: string
   }) {
     const qty = Math.floor(args.qty)
-    if (qty <= 0) throw new BadRequestException('Quantité invalide')
+    if (qty <= 0) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     if (args.fromLocationId === args.toLocationId) {
-      throw new BadRequestException('Emplacements identiques')
+      throw new BadRequestException(apiMessage('wms.sameLocations'))
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -171,11 +172,11 @@ export class WmsService {
         }),
         tx.variant.findFirst({ where: { id: args.variantId, tenantId: args.tenantId } }),
       ])
-      if (!from || !to) throw new NotFoundException('Emplacement introuvable')
+      if (!from || !to) throw new NotFoundException(apiMessage('wms.locationNotFound'))
       if (from.warehouseId !== to.warehouseId) {
-        throw new BadRequestException('Déplacement inter-entrepôt : utiliser Transfert')
+        throw new BadRequestException(apiMessage('wms.useTransferBetweenWarehouses'))
       }
-      if (!variant) throw new NotFoundException('Variante introuvable')
+      if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
 
       await this.stock.applyLocationMove(tx, {
         variantId: args.variantId,
@@ -238,14 +239,14 @@ export class WmsService {
     kind: VariantBarcodeKind = 'ALIAS',
   ) {
     const v = value.trim()
-    if (!v) throw new BadRequestException('Code-barres vide')
+    if (!v) throw new BadRequestException(apiMessage('inventory.barcodeEmpty'))
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const clash = await this.prisma.variantBarcode.findUnique({
       where: { tenantId_value: { tenantId, value: v } },
     })
     if (clash && clash.variantId !== variantId) {
-      throw new BadRequestException('Code-barres déjà utilisé')
+      throw new BadRequestException(apiMessage('inventory.barcodeInUse'))
     }
     if (kind === 'EAN' || kind === 'INTERNAL') {
       await this.prisma.variant.update({
@@ -262,7 +263,7 @@ export class WmsService {
 
   async ensureInternalBarcode(tenantId: string, variantId: string) {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     if (variant.barcode?.trim()) return { barcode: variant.barcode, created: false }
     const existing = await this.prisma.variantBarcode.findFirst({
       where: { variantId, kind: 'INTERNAL' },
@@ -284,7 +285,7 @@ export class WmsService {
       where: { id: variantId, tenantId },
       select: { id: true, barcode: true, sku: true, title: true },
     })
-    if (!variant) throw new NotFoundException('Variante introuvable')
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const aliases = await this.prisma.variantBarcode.findMany({
       where: { tenantId, variantId },
       orderBy: { createdAt: 'asc' },

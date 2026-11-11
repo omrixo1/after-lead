@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { apiMessageText } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   importProductsCatalog,
@@ -58,7 +59,7 @@ export function ImportProductsDialog({
   onDone: () => void
   onError: (message: string) => void
 }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [fileName, setFileName] = useState('')
   const [headers, setHeaders] = useState<string[]>([])
   const [rawRows, setRawRows] = useState<string[][]>([])
@@ -244,7 +245,7 @@ export function ImportProductsDialog({
                   <ul className="mt-1 max-h-32 space-y-0.5 overflow-y-auto text-[12px] text-red-600 dark:text-red-300">
                     {report.errors.slice(0, 50).map((err, i) => (
                       <li key={i}>
-                        {t('products.import.line', { line: err.line })} — {err.reason}
+                        {t('products.import.line', { line: err.line })} — {apiMessageText({ message: err.reason, messageCode: err.reasonCode, messageParams: err.reasonParams }, locale, t) || err.reason}
                       </li>
                     ))}
                   </ul>

@@ -81,9 +81,18 @@ describe('ProductCatalogWriteService.importProducts', () => {
     expect(result.created).toBe(1)
     expect(result.updated).toBe(1)
     expect(result.errors).toEqual([
-      { line: 4, reason: 'SKU manquant' },
-      { line: 5, reason: 'Prix illisible : « abc »' },
-      { line: 6, reason: 'Nom du produit manquant pour un nouveau SKU' },
+      { line: 4, reason: 'SKU manquant', reasonCode: 'inventory.importSkuMissing' },
+      {
+        line: 5,
+        reason: 'Prix illisible : « abc »',
+        reasonCode: 'inventory.importPriceUnreadable',
+        reasonParams: { price: 'abc' },
+      },
+      {
+        line: 6,
+        reason: 'Nom du produit manquant pour un nouveau SKU',
+        reasonCode: 'inventory.importNameMissing',
+      },
     ])
     // Le stock initial de la création a été reçu à l’entrepôt par défaut.
     expect(received).toEqual([{ variantId: 'v1', qty: 10 }])

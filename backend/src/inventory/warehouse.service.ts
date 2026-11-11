@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common'
 import { StockSourceMode, type Prisma, type Warehouse } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
 import { ensureDefaultWarehouseRow } from '../tenant/tenant-seed'
@@ -139,7 +140,7 @@ export class WarehouseService {
 
   async getOwned(tenantId: string, id: string) {
     const wh = await this.prisma.warehouse.findFirst({ where: { id, tenantId } })
-    if (!wh) throw new NotFoundException('Entrepôt introuvable')
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     return wh
   }
 
@@ -188,13 +189,13 @@ export class WarehouseService {
   async create(tenantId: string, input: WarehouseInput) {
     if (await this.isBoutiqueMode(tenantId)) {
       throw new BadRequestException(
-        'En mode Boutique, les entrepôts sont créés automatiquement depuis les emplacements de la boutique. Utilisez « Resynchroniser les emplacements ».',
+        apiMessage('inventory.shopModeWarehousesAuto'),
       )
     }
     const name = input.name?.trim()
-    if (!name) throw new BadRequestException('name requis')
+    if (!name) throw new BadRequestException(apiMessage('common.required', { field: 'name' }))
     if (!input.governorate?.trim()) {
-      throw new BadRequestException('governorate requis')
+      throw new BadRequestException(apiMessage('common.required', { field: 'governorate' }))
     }
 
     return this.prisma.$transaction(async (tx) => {
@@ -252,7 +253,7 @@ export class WarehouseService {
     deactivated: number
   }> {
     if (!(await this.isBoutiqueMode(tenantId))) {
-      throw new BadRequestException('Resynchronisation disponible uniquement en mode Boutique')
+      throw new BadRequestException(apiMessage('inventory.resyncShopModeOnly'))
     }
     await this.ensureDefaultWarehouse(tenantId)
 
@@ -436,14 +437,14 @@ export class WarehouseService {
    * L’entrepôt par défaut est forcé en tête (priority 0).
    */
   async reorder(tenantId: string, orderedIds: string[]) {
-    if (!orderedIds.length) throw new BadRequestException('orderedIds requis')
+    if (!orderedIds.length) throw new BadRequestException(apiMessage('common.required', { field: 'orderedIds' }))
     const active = await this.prisma.warehouse.findMany({
       where: { tenantId, archivedAt: null },
       select: { id: true, isDefault: true },
     })
     const activeIds = new Set(active.map((w) => w.id))
     if (orderedIds.some((id) => !activeIds.has(id)) || orderedIds.length !== activeIds.size) {
-      throw new BadRequestException('Liste d’entrepôts incomplete ou invalide')
+      throw new BadRequestException(apiMessage('inventory.warehouseListInvalid'))
     }
     const defaultWh = active.find((w) => w.isDefault)
     let order = [...orderedIds]
@@ -463,7 +464,7 @@ export class WarehouseService {
 
   async update(tenantId: string, id: string, input: Partial<WarehouseInput>) {
     const wh = await this.getOwned(tenantId, id)
-    if (wh.archivedAt) throw new BadRequestException('Entrepôt archivé — restaurez-le d’abord')
+    if (wh.archivedAt) throw new BadRequestException(apiMessage('inventory.warehouseArchived'))
 
     if (input.active === false && wh.externalLocationMissing) {
       const [reservedAgg, openOrders] = await Promise.all([
@@ -488,7 +489,7 @@ export class WarehouseService {
         openOrders > 0
       ) {
         throw new BadRequestException(
-          'Emplacement boutique supprimé : réassignez les commandes ouvertes (changement d’entrepôt) avant de désactiver.',
+          apiMessage('inventory.shopLocationDeleted'),
         )
       }
     }
@@ -509,11 +510,11 @@ export class WarehouseService {
         input.phone !== undefined
       ) {
         throw new BadRequestException(
-          'Nom et adresse viennent de la boutique — utilisez « Resynchroniser les emplacements ».',
+          apiMessage('inventory.nameAddressFromShop'),
         )
       }
       if (!allowed) {
-        throw new BadRequestException('Aucune modification applicable')
+        throw new BadRequestException(apiMessage('inventory.noApplicableChange'))
       }
     }
 
@@ -531,7 +532,7 @@ export class WarehouseService {
       }
       if (input.isDefault === false && wh.isDefault) {
         throw new BadRequestException(
-          'Désignez un autre entrepôt par défaut avant de retirer le statut défaut',
+          apiMessage('inventory.setOtherDefaultFirst'),
         )
       }
       // Code interne : jamais éditable depuis le client. Backfill seulement s’il manque.
@@ -584,7 +585,7 @@ export class WarehouseService {
     if (wh.archivedAt) return wh
     if (wh.isDefault) {
       throw new BadRequestException(
-        'Impossible d’archiver l’entrepôt par défaut — désignez un autre défaut d’abord',
+        apiMessage('inventory.cannotArchiveDefault'),
       )
     }
 
@@ -620,7 +621,7 @@ export class WarehouseService {
     }
     if (reasons.length) {
       throw new BadRequestException(
-        `Impossible d’archiver : ${reasons.join(', ')}. Transférez le stock / libérez les réservations d’abord.`,
+        apiMessage('inventory.cannotArchiveReasons', { reasons: reasons.join(', ') }),
       )
     }
 

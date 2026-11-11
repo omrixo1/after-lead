@@ -21,6 +21,7 @@ import {
 } from '../apps/providers/shopify/shopify-graphql'
 import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verify'
 import { isProviderAuthError } from '../apps/core/provider-auth-error'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { WarehouseService } from './warehouse.service'
 
@@ -65,11 +66,11 @@ export class CatalogCompareService {
 
   async compareConnection(connection: AppConnection): Promise<CatalogCompareResult> {
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Comparaison Shopify uniquement')
+      throw new BadRequestException(apiMessage('inventory.shopifyCompareOnly'))
     }
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
     if (!creds.accessToken || !creds.shop) {
-      throw new BadRequestException('Connexion Shopify sans token')
+      throw new BadRequestException(apiMessage('inventory.shopifyNoToken'))
     }
 
     const version =
