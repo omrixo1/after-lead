@@ -1,4 +1,5 @@
 import type { MessageKey } from '@/lib/i18n'
+import { createStoredTextLocalizer } from '@/lib/stored-text-i18n'
 import { WMS_LAYOUT_I18N } from '@/lib/wms-layout-messages'
 
 type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
@@ -28,46 +29,14 @@ const DEFAULT_NAME_KEYS: LayoutMessageKey[] = [
   'wms.layout.name.aisle',
 ]
 
-/** Aisle letters / codes such as `A`, `B2`, `AA12` — never free words. */
-const VAR_PATTERN = '([A-Z]{1,2}\\d{0,3}|\\d{1,3})'
-
-type Matcher = { key: LayoutMessageKey; re: RegExp; vars: string[] }
-
-let matchers: Matcher[] | null = null
-
-function buildMatchers(): Matcher[] {
-  const out: Matcher[] = []
-  for (const dict of [WMS_LAYOUT_I18N.en, WMS_LAYOUT_I18N.fr, WMS_LAYOUT_I18N.ar]) {
-    for (const key of DEFAULT_NAME_KEYS) {
-      const vars: string[] = []
-      const source = String(dict[key])
-        .split(/(\{\w+\})/)
-        .map((part) => {
-          const v = /^\{(\w+)\}$/.exec(part)
-          if (!v) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-          vars.push(v[1]!)
-          return VAR_PATTERN
-        })
-        .join('')
-      out.push({ key, re: new RegExp(`^${source}$`, 'iu'), vars })
-    }
-  }
-  return out
-}
-
 /** Stored element name in the UI language when it is a known default; custom names unchanged. */
-export function localizeLayoutName(name: string | null | undefined, t: TFn): string {
-  const raw = (name ?? '').trim()
-  if (!raw) return ''
-  matchers ??= buildMatchers()
-  for (const m of matchers) {
-    const hit = m.re.exec(raw)
-    if (!hit) continue
-    const vars = Object.fromEntries(m.vars.map((v, i) => [v, hit[i + 1]!.toUpperCase()]))
-    return t(m.key as MessageKey, vars)
-  }
-  return raw
-}
+export const localizeLayoutName = createStoredTextLocalizer({
+  dicts: [WMS_LAYOUT_I18N.en, WMS_LAYOUT_I18N.fr, WMS_LAYOUT_I18N.ar],
+  keys: DEFAULT_NAME_KEYS,
+  /** Aisle letters / codes such as `A`, `B2`, `AA12` — never free words. */
+  varPattern: '([A-Z]{1,2}\\d{0,3}|\\d{1,3})',
+  mapVar: (value) => value.toUpperCase(),
+})
 
 /** Name to show for an element: localized default, custom name, or its kind code. */
 export function layoutElementLabel(el: { name?: string | null; kind: string }, t: TFn): string {

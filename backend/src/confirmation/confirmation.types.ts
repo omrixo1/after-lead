@@ -256,7 +256,7 @@ export function displayProductTitle(
   variantTitle?: string | null,
 ): string {
   const cleanVariant = (variantTitle ?? '')
-    .replace(/^Default Title$/i, '')
+    .replace(/^(Default( Title)?|D[ée]faut)$/i, '')
     .trim()
   let base = (title ?? '').trim()
   base = base

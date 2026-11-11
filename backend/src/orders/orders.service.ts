@@ -1335,7 +1335,7 @@ export class OrdersService {
       createdAtExternal: row.createdAtExternal?.toISOString() ?? null,
       lines: lines.map((l) => ({
         title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
-        variantTitle: l.variantTitle && !/^default(\s*title)?$/i.test(l.variantTitle.trim())
+        variantTitle: l.variantTitle && !/^(default(\s*title)?|d[ée]faut)$/i.test(l.variantTitle.trim())
           ? l.variantTitle
           : null,
         quantity: l.quantity,

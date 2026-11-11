@@ -2287,7 +2287,7 @@ export function ConfirmationQueuePage() {
                                 title={
                                   stock
                                     ? [
-                                        `${stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
+                                        `${isUnmappedStockLine(stock) ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
                                         ...(stock.byWarehouse ?? []).map(
                                           (w) => `${w.warehouseName}: ${w.available}`,
                                         ),

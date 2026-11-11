@@ -6,6 +6,7 @@ describe('confirmation display helpers', () => {
     expect(displayProductTitle('Default Title')).toBe('Article')
     expect(displayProductTitle('Hoodie', 'Default Title')).toBe('Hoodie')
     expect(displayProductTitle('Hoodie', 'Rouge')).toBe('Hoodie — Rouge')
+    expect(displayProductTitle('Hoodie', 'Défaut')).toBe('Hoodie')
   })
 
   it('classifies outcomes for attempt counters', () => {

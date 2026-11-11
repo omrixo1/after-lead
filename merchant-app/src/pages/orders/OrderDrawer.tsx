@@ -22,7 +22,7 @@ import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
 import { formatMoney } from '@/lib/money'
-import { displayProductTitle } from '@/lib/variant-display'
+import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import {
   getOrderActions,
@@ -228,11 +228,8 @@ export function OrderDrawer({
 
   const lines =
     detail?.lines?.map((line, i) => ({
-      name: displayProductTitle(line.title, line.variantTitle),
-      variant:
-        line.variantTitle && !/^default(\s*title)?$/i.test(line.variantTitle.trim())
-          ? line.variantTitle
-          : null,
+      name: displayProductTitle(line.title, line.variantTitle, t('orders.productLine')),
+      variant: line.variantTitle && !isDefaultVariantTitle(line.variantTitle) ? line.variantTitle : null,
       qty: line.quantity,
       price: moneyLabel(line.unitPrice, detail.currency),
       imageUrl: line.imageUrl,
