@@ -6,6 +6,7 @@ import { WMS_LAYOUT_I18N } from '@/lib/wms-layout-messages'
 import { WMS_SHELVES_I18N } from '@/lib/wms-shelves-messages'
 import { WMS_STRUCTURE_I18N } from '@/lib/wms-structure-messages'
 import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
+import { AUTH_I18N } from '@/lib/auth-messages'
 import { STOCK_MOVEMENT_I18N } from '@/lib/stock-movement-messages'
 import { CONFIRMATION_TEAM_I18N } from '@/lib/confirmation-team-messages'
 import { SETTINGS_INVENTORY_I18N } from '@/lib/settings-inventory-messages'
@@ -758,6 +759,7 @@ const messages = {
     ...WMS_SHELVES_I18N.fr,
     ...WMS_STATION_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
+    ...AUTH_I18N.fr,
     ...CONFIRMATION_TEAM_I18N.fr,
     ...SETTINGS_INVENTORY_I18N.fr,
     ...CONFIRMATION_QUEUE_I18N.fr,
@@ -3869,6 +3871,7 @@ const messages = {
     ...WMS_SHELVES_I18N.en,
     ...WMS_STATION_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
+    ...AUTH_I18N.en,
     ...CONFIRMATION_TEAM_I18N.en,
     ...SETTINGS_INVENTORY_I18N.en,
     ...CONFIRMATION_QUEUE_I18N.en,
@@ -6977,6 +6980,7 @@ const messages = {
     ...WMS_SHELVES_I18N.ar,
     ...WMS_STATION_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
+    ...AUTH_I18N.ar,
     ...CONFIRMATION_TEAM_I18N.ar,
     ...SETTINGS_INVENTORY_I18N.ar,
     ...CONFIRMATION_QUEUE_I18N.ar,

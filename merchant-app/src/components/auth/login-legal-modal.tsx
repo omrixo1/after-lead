@@ -3,6 +3,7 @@ import { ExternalLink, X } from 'lucide-react'
 import { lazy, Suspense } from 'react'
 
 import { LegalBody } from '@/components/auth/legal-doc-ui'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { LANDING_ROUTES } from '@/lib/legal-constants'
@@ -22,19 +23,16 @@ const LANDING_URL = (import.meta.env.VITE_LANDING_URL as string | undefined)?.re
 
 export type LoginLegalDoc = 'terms' | 'privacy'
 
-const DOC_META: Record<
-  LoginLegalDoc,
-  { title: string; path: string; externalLabel: string }
-> = {
+const DOC_META: Record<LoginLegalDoc, { titleKey: MessageKey; path: string; externalLabelKey: MessageKey }> = {
   terms: {
-    title: 'Terms of Service',
+    titleKey: 'auth.legal.termsTitle',
     path: LANDING_ROUTES.terms,
-    externalLabel: 'Open full terms on afterlead.io',
+    externalLabelKey: 'auth.legal.openTerms',
   },
   privacy: {
-    title: 'Privacy Policy',
+    titleKey: 'auth.legal.privacyTitle',
     path: LANDING_ROUTES.privacy,
-    externalLabel: 'Open full privacy policy on afterlead.io',
+    externalLabelKey: 'auth.legal.openPrivacy',
   },
 }
 
@@ -53,6 +51,7 @@ type LoginLegalModalProps = {
 }
 
 export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
+  const { t } = useI18n()
   const open = doc !== null
   const meta = doc ? DOC_META[doc] : null
   const externalUrl = meta ? `${LANDING_URL}${meta.path}` : ''
@@ -71,16 +70,16 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
               <div className="flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
                 <div>
                   <DialogTitle className="text-base font-semibold tracking-normal text-white">
-                    {meta.title}
+                    {t(meta.titleKey)}
                   </DialogTitle>
                   <DialogDescription className="mt-1 text-xs text-white/45">
-                    After Lead — legal information
+                    {t('auth.legal.info')}
                   </DialogDescription>
                 </div>
                 <DialogClose
                   type="button"
                   className="rounded-lg p-1.5 text-white/55 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/25"
-                  aria-label="Close"
+                  aria-label={t('common.close')}
                 >
                   <X className="size-4" />
                 </DialogClose>
@@ -105,14 +104,14 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-white/60 underline decoration-white/30 underline-offset-2 transition-colors hover:text-white hover:decoration-white/60"
                 >
-                  {meta.externalLabel}
+                  {t(meta.externalLabelKey)}
                   <ExternalLink className="size-3.5 shrink-0" aria-hidden />
                 </a>
                 <DialogClose
                   type="button"
                   className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-white/[0.08]"
                 >
-                  Close
+                  {t('common.close')}
                 </DialogClose>
               </div>
             </>
@@ -120,13 +119,4 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
       </DialogContent>
     </Dialog>
   )
-}
-
-export function loginLegalDocLabel(doc: LoginLegalDoc): string {
-  switch (doc) {
-    case 'terms':
-      return 'terms'
-    case 'privacy':
-      return 'privacy policy'
-  }
 }

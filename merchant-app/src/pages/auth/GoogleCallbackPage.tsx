@@ -10,15 +10,17 @@ import {
   setStoredToken,
 } from '@/auth/token-storage'
 import { apiFetch, ApiError } from '@/lib/api'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 
-const NOTICE_MESSAGES: Record<string, string> = {
-  already_account: 'Vous avez déjà un compte — connexion effectuée.',
-  invite_joined: 'Invitation acceptée — bienvenue dans l’espace.',
+const NOTICE_MESSAGES: Record<string, MessageKey> = {
+  already_account: 'auth.callback.alreadyAccount',
+  invite_joined: 'auth.callback.inviteJoined',
 }
 
 export default function GoogleCallbackPage() {
+  const { t } = useI18n()
   const navigate = useNavigate()
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<MessageKey | null>(null)
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
@@ -78,10 +80,10 @@ export default function GoogleCallbackPage() {
       <Spinner className="size-6 text-white/80" />
       {notice ? (
         <p className="max-w-sm text-center text-white/85" role="status">
-          {notice}
+          {t(notice)}
         </p>
       ) : (
-        <span>Connexion Google…</span>
+        <span>{t('auth.callback.signingIn')}</span>
       )}
     </div>
   )

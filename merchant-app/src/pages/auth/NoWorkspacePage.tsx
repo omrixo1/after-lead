@@ -2,17 +2,18 @@ import { LogOut } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/lib/i18n'
 
 export default function NoWorkspacePage() {
   const { logout, user } = useAuth()
+  const { t } = useI18n()
 
   return (
     <div className="flex min-h-svh flex-col items-center justify-center bg-[#080808] px-6 text-center">
       <div className="max-w-md space-y-4">
-        <h1 className="text-xl font-semibold text-white">Espace de travail non assigné</h1>
+        <h1 className="text-xl font-semibold text-white">{t('auth.noWorkspace.title')}</h1>
         <p className="text-sm leading-relaxed text-white/60">
-          Votre compte a été créé mais n&apos;a pas encore accès à un espace de travail.
-          Contactez votre administrateur.
+          {t('auth.noWorkspace.body')}
         </p>
         {user?.email ? (
           <p className="text-xs text-white/40">{user.email}</p>
@@ -24,7 +25,7 @@ export default function NoWorkspacePage() {
           onClick={() => logout()}
         >
           <LogOut className="mr-2 size-4" aria-hidden />
-          Se déconnecter
+          {t('auth.signOut')}
         </Button>
       </div>
     </div>

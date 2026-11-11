@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { acceptTeamInvitation } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
+import { renderTemplate } from '@/lib/rich-text'
 
 export function AcceptTeamInvitePage() {
   const { t } = useI18n()
@@ -19,7 +20,7 @@ export function AcceptTeamInvitePage() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!token) {
-      setError('Lien d’invitation invalide')
+      setError(t('auth.invite.invalidLink'))
       return
     }
     setBusy(true)
@@ -32,7 +33,7 @@ export function AcceptTeamInvitePage() {
       })
       setDone({ tenantName: res.tenantName, email: res.email })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur')
+      setError(err instanceof Error ? err.message : t('errors.generic'))
     } finally {
       setBusy(false)
     }
@@ -41,7 +42,7 @@ export function AcceptTeamInvitePage() {
   if (!token) {
     return (
       <div className="flex min-h-svh items-center justify-center p-6">
-        <p className="text-sm text-destructive">Jeton manquant.</p>
+        <p className="text-sm text-destructive">{t('auth.invite.missingToken')}</p>
       </div>
     )
   }
@@ -49,12 +50,12 @@ export function AcceptTeamInvitePage() {
   if (done) {
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-        <h1 className="text-xl font-semibold">Bienvenue dans {done.tenantName}</h1>
+        <h1 className="text-xl font-semibold">{t('auth.invite.welcome', { tenant: done.tenantName })}</h1>
         <p className="text-sm text-muted-foreground">
-          Compte {done.email} prêt. Connectez-vous pour continuer.
+          {t('auth.invite.accountReady', { email: done.email })}
         </p>
         <Button type="button" onClick={() => navigate('/login', { replace: true })}>
-          Se connecter
+          {t('auth.signIn')}
         </Button>
       </div>
     )
@@ -77,7 +78,7 @@ export function AcceptTeamInvitePage() {
           />
         </label>
         <label className="block space-y-1 text-sm">
-          <span>{t('team.password')} (si nouveau compte)</span>
+          <span>{t('auth.invite.passwordIfNew')}</span>
           <input
             type="password"
             value={password}
@@ -90,7 +91,13 @@ export function AcceptTeamInvitePage() {
           {t('team.create')}
         </Button>
         <p className="text-center text-xs text-muted-foreground">
-          Déjà un compte ? <Link className="underline" to="/login">Connexion</Link> puis rouvrez le lien.
+          {renderTemplate(t('auth.invite.haveAccount'), {
+            link: (
+              <Link className="underline" to="/login">
+                {t('auth.invite.signInLink')}
+              </Link>
+            ),
+          })}
         </p>
       </form>
     </div>

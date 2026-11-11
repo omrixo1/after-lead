@@ -20,6 +20,8 @@ import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ApiError, apiFetch } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
+import { renderTemplate } from '@/lib/rich-text'
 import { cn } from '@/lib/utils'
 
 type CompleteSignupResponse = {
@@ -33,6 +35,7 @@ const authSubmitButtonClass =
   'h-10 w-full gap-2 bg-white text-sm font-semibold text-[#0a0a0a] hover:bg-white/90'
 
 export default function SignupCompletePage() {
+  const { t } = useI18n()
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token')?.trim() || ''
   const navigate = useNavigate()
@@ -56,11 +59,11 @@ export default function SignupCompletePage() {
     setError(null)
     setTurnstileError(null)
     if (!acceptedTerms) {
-      setError('Vous devez accepter les conditions d’utilisation.')
+      setError(t('auth.signup.termsRequired'))
       return
     }
     if (!turnstileToken) {
-      setTurnstileError('Complétez la vérification de sécurité.')
+      setTurnstileError(t('auth.signup.securityRequired'))
       return
     }
     setSubmitting(true)
@@ -87,9 +90,9 @@ export default function SignupCompletePage() {
           navigate('/login?error=google_signup_expired', { replace: true })
           return
         }
-        setError(err.message || 'Impossible de finaliser l’inscription.')
+        setError(err.message || t('auth.signup.failed'))
       } else {
-        setError('Impossible de finaliser l’inscription.')
+        setError(t('auth.signup.failed'))
       }
       setSubmitting(false)
     }
@@ -106,17 +109,16 @@ export default function SignupCompletePage() {
       <div className="w-full max-w-md">
         <AfterLeadLogo className="h-8 w-auto [&_g]:fill-white" />
         <h1 className="mt-5 text-[1.375rem] font-medium tracking-[-0.02em] text-white/95 sm:text-2xl">
-          Finaliser l’inscription
+          {t('auth.signup.title')}
         </h1>
         <p className="mt-2 text-sm text-white/55">
-          Votre compte Google est prêt. Indiquez le nom de votre organisation pour
-          créer votre espace After Lead.
+          {t('auth.signup.lead')}
         </p>
 
         <form onSubmit={onSubmit} className="mt-8 space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="signup-org" className="text-sm font-medium text-white/80">
-              Nom de l’organisation
+              {t('auth.signup.orgLabel')}
             </label>
             <Input
               id="signup-org"
@@ -127,14 +129,14 @@ export default function SignupCompletePage() {
               required
               minLength={1}
               disabled={submitting}
-              placeholder="Mon entreprise"
+              placeholder={t('auth.signup.orgPlaceholder')}
               className="h-10 border-white/10 bg-white/[0.06] text-white placeholder:text-white/35 focus-visible:ring-white/25"
             />
           </div>
 
           <div className="space-y-1.5">
             <label htmlFor="signup-phone" className="text-sm font-medium text-white/80">
-              Téléphone <span className="text-white/40">(optionnel)</span>
+              {t('auth.signup.phone')} <span className="text-white/40">{t('auth.signup.optional')}</span>
             </label>
             <Input
               id="signup-phone"
@@ -157,23 +159,26 @@ export default function SignupCompletePage() {
               className="mt-0.5 size-4 rounded border-white/15 bg-white/[0.06] accent-white"
             />
             <span>
-              J’accepte les{' '}
-              <button
-                type="button"
-                className="text-white underline decoration-white/30 underline-offset-2 hover:decoration-white"
-                onClick={() => setLegalDoc('terms')}
-              >
-                conditions d’utilisation
-              </button>{' '}
-              et la{' '}
-              <button
-                type="button"
-                className="text-white underline decoration-white/30 underline-offset-2 hover:decoration-white"
-                onClick={() => setLegalDoc('privacy')}
-              >
-                politique de confidentialité
-              </button>
-              .
+              {renderTemplate(t('auth.signup.accept'), {
+                terms: (
+                  <button
+                    type="button"
+                    className="text-white underline decoration-white/30 underline-offset-2 hover:decoration-white"
+                    onClick={() => setLegalDoc('terms')}
+                  >
+                    {t('auth.legal.termsLink')}
+                  </button>
+                ),
+                privacy: (
+                  <button
+                    type="button"
+                    className="text-white underline decoration-white/30 underline-offset-2 hover:decoration-white"
+                    onClick={() => setLegalDoc('privacy')}
+                  >
+                    {t('auth.legal.privacyLink')}
+                  </button>
+                ),
+              })}
             </span>
           </label>
 
@@ -196,7 +201,7 @@ export default function SignupCompletePage() {
           />
 
           <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
-            Créer mon espace
+            {t('auth.signup.submit')}
           </Button>
 
           <p className="text-center text-sm text-white/45">
@@ -204,7 +209,7 @@ export default function SignupCompletePage() {
               to="/login"
               className={cn('text-white/70 underline-offset-2 hover:text-white hover:underline')}
             >
-              Retour à la connexion
+              {t('auth.backToSignIn')}
             </Link>
           </p>
         </form>

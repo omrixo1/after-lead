@@ -1,54 +1,28 @@
+import type { MessageKey } from '@/lib/i18n'
+
 /** Vue structurée pour ?error= renvoyé par /auth/google/callback. */
 export type GoogleLoginErrorView = {
-  message: string
-  /** Lien externe (ex. admin After Lead). */
+  messageKey: MessageKey
+  /** Lien externe (ex. admin After Lead), dont le libellé apparaît dans le message. */
   href?: string
   hrefLabel?: string
   /** CTA « Créer un compte avec Google ». */
   showSignupCta?: boolean
 }
 
+const ADMIN_LINK = { href: 'https://admin.afterlead.io', hrefLabel: 'admin.afterlead.io' }
+
 const GOOGLE_LOGIN_ERRORS: Record<string, GoogleLoginErrorView> = {
-  google_cancelled: { message: 'Connexion Google annulée.' },
-  google_token: {
-    message:
-      'Configuration Google OAuth invalide (client, redirect URI ou jeton). Contactez le support After Lead.',
-  },
-  google_state: {
-    message:
-      'La session de connexion a expiré ou le cookie de sécurité est invalide. Réessayez depuis le début (HTTPS / même domaine).',
-  },
-  google_no_account: {
-    message: 'Aucun compte After Lead n’est associé à cet e-mail Google.',
-    showSignupCta: true,
-  },
-  google_platform: {
-    message:
-      'Ce compte est un compte équipe After Lead — connectez-vous sur admin.afterlead.io',
-    href: 'https://admin.afterlead.io',
-    hrefLabel: 'admin.afterlead.io',
-  },
-  google_platform_user: {
-    message:
-      'Ce compte est un compte équipe After Lead — connectez-vous sur admin.afterlead.io',
-    href: 'https://admin.afterlead.io',
-    hrefLabel: 'admin.afterlead.io',
-  },
-  google_disabled: {
-    message: 'Ce compte est désactivé. Contactez votre administrateur.',
-  },
-  google_no_tenant: {
-    message:
-      'Votre compte Google n’a pas encore accès à un espace de travail. Contactez votre administrateur.',
-  },
-  google_signup_expired: {
-    message:
-      'La session d’inscription Google a expiré. Recommencez avec « Sign up with Google ».',
-    showSignupCta: true,
-  },
-  google_failed: {
-    message: 'Connexion Google échouée. Veuillez réessayer.',
-  },
+  google_cancelled: { messageKey: 'auth.googleError.cancelled' },
+  google_token: { messageKey: 'auth.googleError.token' },
+  google_state: { messageKey: 'auth.googleError.state' },
+  google_no_account: { messageKey: 'auth.googleError.noAccount', showSignupCta: true },
+  google_platform: { messageKey: 'auth.googleError.platform', ...ADMIN_LINK },
+  google_platform_user: { messageKey: 'auth.googleError.platform', ...ADMIN_LINK },
+  google_disabled: { messageKey: 'auth.googleError.disabled' },
+  google_no_tenant: { messageKey: 'auth.googleError.noTenant' },
+  google_signup_expired: { messageKey: 'auth.googleError.signupExpired', showSignupCta: true },
+  google_failed: { messageKey: 'auth.googleError.failed' },
 }
 
 export function googleLoginErrorView(
@@ -56,9 +30,4 @@ export function googleLoginErrorView(
 ): GoogleLoginErrorView | null {
   if (!code || !code.startsWith('google_')) return null
   return GOOGLE_LOGIN_ERRORS[code] ?? GOOGLE_LOGIN_ERRORS.google_failed!
-}
-
-/** @deprecated Préférer googleLoginErrorView — conservé pour compat. */
-export function googleLoginErrorMessage(code: string | null | undefined): string | null {
-  return googleLoginErrorView(code)?.message ?? null
 }

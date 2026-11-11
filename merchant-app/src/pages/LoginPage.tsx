@@ -4,20 +4,19 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 
 import { homePathForUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { TURNSTILE_FAILURE_MARKERS, TURNSTILE_UNAVAILABLE_MARKER } from '@/auth/auth-api-contract'
 import { TotpRequiredError } from '@/auth/totp-error'
 import {
   AuthTurnstileField,
   type AuthTurnstileFieldHandle,
 } from '@/components/auth/auth-turnstile-field'
-import {
-  LoginLegalModal,
-  loginLegalDocLabel,
-  type LoginLegalDoc,
-} from '@/components/auth/login-legal-modal'
+import { LoginLegalModal, type LoginLegalDoc } from '@/components/auth/login-legal-modal'
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
 import { googleLoginErrorView } from '@/lib/google-login-errors'
+import { useI18n, type MessageKey } from '@/lib/i18n'
+import { renderTemplate } from '@/lib/rich-text'
 import { Button, IconButton } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Input } from '@/components/ui/input'
@@ -30,30 +29,32 @@ const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY as string | u
 function isTurnstileFailure(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false
   const msg = err.message.toLowerCase()
-  return msg.includes('vérification bot') || msg.includes('vérification de sécurité')
+  return TURNSTILE_FAILURE_MARKERS.some((marker) => msg.includes(marker))
 }
 
 function isTurnstileUnavailable(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false
   return (
     err.status === 503 ||
-    err.message.includes('Service de vérification indisponible')
+    err.message.includes(TURNSTILE_UNAVAILABLE_MARKER)
   )
 }
 
-function authSubmitError(err: unknown, fallback: string): {
+type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+function authSubmitError(err: unknown, fallback: string, t: TFn): {
   turnstileError: string | null
   error: string | null
 } {
   if (isTurnstileUnavailable(err)) {
     return {
-      turnstileError: 'Service de vérification indisponible. Réessayez dans un instant.',
+      turnstileError: t('auth.error.verificationUnavailable'),
       error: null,
     }
   }
   if (isTurnstileFailure(err)) {
     return {
-      turnstileError: 'Vérification de sécurité échouée. Veuillez réessayer.',
+      turnstileError: t('auth.error.securityCheckFailed'),
       error: null,
     }
   }
@@ -120,9 +121,9 @@ const authOutlineButtonClass = cn(
   'dark:border-[#e2e2e2] dark:bg-white dark:text-[#1a1a1a] dark:hover:bg-[#fafafa] dark:hover:text-[#1a1a1a]',
 )
 
-function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
+function SocialAuthButtons({ intent }: { intent: 'login' | 'signup' }) {
+  const { t } = useI18n()
   function handleGoogle() {
-    const intent = action === 'Sign up' ? 'signup' : 'login'
     window.location.href = `${getApiBase()}/auth/google?intent=${intent}`
   }
 
@@ -135,11 +136,11 @@ function SocialAuthButtons({ action }: { action: 'Sign in' | 'Sign up' }) {
         className={authOutlineButtonClass}
       >
         <GoogleIcon />
-        {action} with Google
+        {t(intent === 'signup' ? 'auth.google.signUp' : 'auth.google.signIn')}
       </Button>
       <div className="flex items-center gap-3 text-[12px] font-medium tracking-[0.04em] text-[#a3a3a3]">
         <div className="h-px flex-1 bg-[#ebebeb]" />
-        <span>OR</span>
+        <span>{t('auth.or')}</span>
         <div className="h-px flex-1 bg-[#ebebeb]" />
       </div>
     </div>
@@ -209,6 +210,7 @@ function AuthPasswordField({
   revealed: revealedProp,
   onRevealedChange,
 }: AuthPasswordFieldProps) {
+  const { t } = useI18n()
   const [revealedLocal, setRevealedLocal] = useState(false)
   const revealed = revealedProp ?? revealedLocal
   const setRevealed = onRevealedChange ?? setRevealedLocal
@@ -241,7 +243,7 @@ function AuthPasswordField({
               <Eye className="size-4" aria-hidden />
             )
           }
-          label={revealed ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+          label={t(revealed ? 'auth.password.hide' : 'auth.password.show')}
           variant="ghost"
           size="icon"
           className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-xl text-[#8a8a8a] hover:bg-neutral-100 hover:text-[#303030]"
@@ -269,25 +271,26 @@ function RegisterPasswordFields({
   disabled?: boolean
   invalid?: boolean
 }) {
+  const { t } = useI18n()
   const [revealed, setRevealed] = useState(false)
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
       <AuthPasswordField
         id="reg-password"
-        label="Password"
+        label={t('auth.password')}
         autoComplete="new-password"
         value={password}
         onChange={onPasswordChange}
         disabled={disabled}
-        placeholder="Password"
+        placeholder={t('auth.password')}
         invalid={invalid}
         revealed={revealed}
         onRevealedChange={setRevealed}
       />
       <div className="space-y-2">
         <label htmlFor="reg-password2" className={fieldLabelClass}>
-          Confirm
+          {t('auth.passwordConfirm')}
         </label>
         <Input
           id="reg-password2"
@@ -298,7 +301,7 @@ function RegisterPasswordFields({
           required
           minLength={8}
           disabled={disabled}
-          placeholder="Confirm"
+          placeholder={t('auth.passwordConfirm')}
           aria-invalid={invalid}
           className={fieldInputClass}
         />
@@ -309,6 +312,7 @@ function RegisterPasswordFields({
 
 export function LoginPage() {
   const { login, loginTotp, register, status, user } = useAuth()
+  const { t } = useI18n()
   const [totpChallenge, setTotpChallenge] = useState<string | null>(null)
   const [totpCode, setTotpCode] = useState('')
   const navigate = useNavigate()
@@ -390,7 +394,7 @@ export function LoginPage() {
     setError(null)
     setTurnstileError(null)
     if (!turnstileToken) {
-      setTurnstileError('Vérification de sécurité échouée. Veuillez réessayer.')
+      setTurnstileError(t('auth.error.securityCheckFailed'))
       return
     }
     setSubmitting(true)
@@ -403,7 +407,7 @@ export function LoginPage() {
         setError(null)
         return
       }
-      const feedback = authSubmitError(err, 'Connexion impossible. Réessayez.')
+      const feedback = authSubmitError(err, t('auth.error.loginFailed'), t)
       setTurnstileError(feedback.turnstileError)
       setError(feedback.error)
     } finally {
@@ -421,7 +425,7 @@ export function LoginPage() {
       const signedIn = await loginTotp(totpChallenge, totpCode.trim(), rememberMe)
       navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
     } catch {
-      setError('Code invalide ou expiré. Réessayez.')
+      setError(t('auth.totp.invalid'))
     } finally {
       setSubmitting(false)
     }
@@ -434,19 +438,19 @@ export function LoginPage() {
 
     const org = tenantName.trim()
     if (!org) {
-      setError('Indiquez le nom de votre organisation.')
+      setError(t('auth.error.orgRequired'))
       return
     }
     if (password !== passwordConfirm) {
-      setError('Les mots de passe ne correspondent pas.')
+      setError(t('auth.error.passwordMismatch'))
       return
     }
     if (password.length < 8) {
-      setError('Le mot de passe doit contenir au moins 8 caractères.')
+      setError(t('auth.error.passwordTooShort'))
       return
     }
     if (!turnstileToken) {
-      setTurnstileError('Vérification de sécurité échouée. Veuillez réessayer.')
+      setTurnstileError(t('auth.error.securityCheckFailed'))
       return
     }
 
@@ -464,7 +468,7 @@ export function LoginPage() {
       )
       navigate(from && from !== '/login' ? from : homePathForUser(signedIn), { replace: true })
     } catch (err) {
-      const feedback = authSubmitError(err, 'Création du compte impossible. Réessayez.')
+      const feedback = authSubmitError(err, t('auth.error.registerFailed'), t)
       setTurnstileError(feedback.turnstileError)
       setError(feedback.error)
     } finally {
@@ -492,6 +496,7 @@ export function LoginPage() {
 
   const googleErrCode = searchParams.get('error')
   const googleErr = googleLoginErrorView(googleErrCode)
+  const googleErrMessage = googleErr ? t(googleErr.messageKey) : ''
 
   return (
     <div className="relative flex min-h-svh flex-col text-[#1a1a1a]" style={{ background: pageBg }}>
@@ -508,14 +513,10 @@ export function LoginPage() {
         <AuthCard>
           <header className="mb-7">
             <h1 className="text-[26px] font-semibold leading-[1.15] tracking-[-0.035em] text-[#111]">
-              {totpChallenge ? 'Two-factor auth' : isLogin ? 'Log in' : 'Create an account'}
+              {t(totpChallenge ? 'auth.totp.title' : isLogin ? 'auth.login.title' : 'auth.register.title')}
             </h1>
             <p className="mt-2 text-[14px] leading-snug text-[#6b6b6b]">
-              {totpChallenge
-                ? 'Enter the code from your authenticator app'
-                : isLogin
-                  ? 'Continue to After Lead'
-                  : 'Set up your After Lead workspace'}
+              {t(totpChallenge ? 'auth.totp.subtitle' : isLogin ? 'auth.login.subtitle' : 'auth.register.subtitle')}
             </p>
           </header>
 
@@ -531,7 +532,7 @@ export function LoginPage() {
             >
               <p>
                 {googleErr.href && googleErr.hrefLabel
-                  ? googleErr.message
+                  ? googleErrMessage
                       .split(googleErr.hrefLabel)
                       .flatMap((part, i, arr) =>
                         i < arr.length - 1
@@ -549,7 +550,7 @@ export function LoginPage() {
                             ]
                           : [part],
                       )
-                  : googleErr.message}
+                  : googleErrMessage}
               </p>
               {googleErr.showSignupCta ? (
                 <Button
@@ -561,7 +562,7 @@ export function LoginPage() {
                   }}
                 >
                   <GoogleIcon />
-                  Créer un compte avec Google
+                  {t('auth.google.createAccount')}
                 </Button>
               ) : null}
             </div>
@@ -571,7 +572,7 @@ export function LoginPage() {
             <form onSubmit={onTotpSubmit} className="space-y-[18px]">
               <div className="space-y-2">
                 <label htmlFor="login-totp" className={fieldLabelClass}>
-                  Authentication code
+                  {t('auth.totp.codeLabel')}
                 </label>
                 <Input
                   id="login-totp"
@@ -581,11 +582,11 @@ export function LoginPage() {
                   onChange={(e) => setTotpCode(e.target.value)}
                   required
                   disabled={submitting}
-                  placeholder="123456 or backup code"
+                  placeholder={t('auth.totp.codePlaceholder')}
                   className={fieldInputClass}
                 />
                 <p className="text-[12px] text-[#6b6b6b]">
-                  Open your authenticator app, or use a backup code.
+                  {t('auth.totp.hint')}
                 </p>
               </div>
               {error ? (
@@ -601,7 +602,7 @@ export function LoginPage() {
                 className={authSubmitButtonClass}
                 disabled={submitting || !totpCode.trim()}
               >
-                {submitting ? 'Verifying…' : 'Verify and continue'}
+                {t(submitting ? 'auth.totp.verifying' : 'auth.totp.submit')}
               </Button>
               <button
                 type="button"
@@ -612,16 +613,16 @@ export function LoginPage() {
                   setError(null)
                 }}
               >
-                Back to sign in
+                {t('auth.backToSignIn')}
               </button>
             </form>
           ) : isLogin ? (
             <form onSubmit={onLogin} className="space-y-[18px]">
-              <SocialAuthButtons action="Sign in" />
+              <SocialAuthButtons intent="login" />
 
               <div className="space-y-2">
                 <label htmlFor="login-email" className={fieldLabelClass}>
-                  Email
+                  {t('auth.email')}
                 </label>
                 <Input
                   id="login-email"
@@ -631,7 +632,7 @@ export function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   disabled={submitting}
-                  placeholder="Email"
+                  placeholder={t('auth.email')}
                   aria-invalid={!!error}
                   className={fieldInputClass}
                 />
@@ -639,12 +640,12 @@ export function LoginPage() {
 
               <AuthPasswordField
                 id="login-password"
-                label="Password"
+                label={t('auth.password')}
                 autoComplete="current-password"
                 value={password}
                 onChange={setPassword}
                 disabled={submitting}
-                placeholder="Password"
+                placeholder={t('auth.password')}
                 invalid={!!error}
               />
 
@@ -659,14 +660,14 @@ export function LoginPage() {
                     className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
                   />
                   <label htmlFor="login-remember" className="cursor-pointer text-[13px] text-[#6b6b6b]">
-                    Remember me
+                    {t('auth.rememberMe')}
                   </label>
                 </div>
                 <a
                   href="mailto:contact@afterlead.io?subject=After%20Lead%20-%20Password%20reset"
                   className="shrink-0 text-[13px] text-[#6b6b6b] underline decoration-[#d4d4d4] underline-offset-[4px] hover:text-[#1a1a1a] hover:decoration-[#1a1a1a]"
                 >
-                  Forgot password?
+                  {t('auth.forgotPassword')}
                 </a>
               </div>
 
@@ -689,24 +690,24 @@ export function LoginPage() {
               />
 
               <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
-                Continue with email
+                {t('auth.continueEmail')}
               </Button>
 
               <p className="text-center text-[13px] text-[#6b6b6b]">
-                Don&apos;t have an account?{' '}
+                {t('auth.noAccount')}{' '}
                 <button type="button" className={switchLinkClass} onClick={() => switchScreen('register')}>
-                  Sign up
+                  {t('auth.signUp')}
                 </button>
               </p>
             </form>
           ) : (
             <form onSubmit={onRegister} className="space-y-[14px]">
-              <SocialAuthButtons action="Sign up" />
+              <SocialAuthButtons intent="signup" />
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <label htmlFor="reg-org" className={fieldLabelClass}>
-                    Organization
+                    {t('auth.organization')}
                   </label>
                   <Input
                     id="reg-org"
@@ -717,14 +718,14 @@ export function LoginPage() {
                     required
                     minLength={1}
                     disabled={submitting}
-                    placeholder="Organization"
+                    placeholder={t('auth.organization')}
                     aria-invalid={!!error}
                     className={fieldInputClass}
                   />
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="reg-name" className={fieldLabelClass}>
-                    Full name
+                    {t('auth.fullName')}
                   </label>
                   <Input
                     id="reg-name"
@@ -733,7 +734,7 @@ export function LoginPage() {
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     disabled={submitting}
-                    placeholder="Full name"
+                    placeholder={t('auth.fullName')}
                     className={fieldInputClass}
                   />
                 </div>
@@ -741,7 +742,7 @@ export function LoginPage() {
 
               <div className="space-y-2">
                 <label htmlFor="reg-email" className={fieldLabelClass}>
-                  Email
+                  {t('auth.email')}
                 </label>
                 <Input
                   id="reg-email"
@@ -751,7 +752,7 @@ export function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   disabled={submitting}
-                  placeholder="Email"
+                  placeholder={t('auth.email')}
                   aria-invalid={!!error}
                   className={fieldInputClass}
                 />
@@ -776,7 +777,7 @@ export function LoginPage() {
                   className="size-4 rounded-[5px] border-[#d4d4d4] accent-[var(--brand-orange)]"
                 />
                 <label htmlFor="reg-remember" className="cursor-pointer text-[13px] text-[#6b6b6b]">
-                  Remember me on this device
+                  {t('auth.rememberDevice')}
                 </label>
               </div>
 
@@ -799,13 +800,13 @@ export function LoginPage() {
               />
 
               <Button type="submit" className={authSubmitButtonClass} disabled={!canSubmit} loading={submitting}>
-                Create account
+                {t('auth.createAccount')}
               </Button>
 
               <p className="text-center text-[13px] text-[#6b6b6b]">
-                Already have an account?{' '}
+                {t('auth.haveAccount')}{' '}
                 <button type="button" className={switchLinkClass} onClick={() => switchScreen('login')}>
-                  Sign in
+                  {t('auth.signIn')}
                 </button>
               </p>
             </form>
@@ -815,16 +816,18 @@ export function LoginPage() {
       </main>
 
       <footer className="relative z-10 px-6 pb-8 pt-2 text-center text-[11px] leading-relaxed text-white/45">
-        By continuing, I agree to After Lead&apos;s{' '}
-        {(['terms', 'privacy'] as const).map((doc, index) => (
-          <span key={doc}>
-            {index > 0 ? ' and ' : null}
-            <button type="button" className={legalLinkClass} onClick={() => setLegalDoc(doc)}>
-              {loginLegalDocLabel(doc)}
+        {renderTemplate(t('auth.legal.agree'), {
+          terms: (
+            <button type="button" className={legalLinkClass} onClick={() => setLegalDoc('terms')}>
+              {t('auth.legal.termsLink')}
             </button>
-          </span>
-        ))}
-        .
+          ),
+          privacy: (
+            <button type="button" className={legalLinkClass} onClick={() => setLegalDoc('privacy')}>
+              {t('auth.legal.privacyLink')}
+            </button>
+          ),
+        })}
       </footer>
 
       <LoginLegalModal
