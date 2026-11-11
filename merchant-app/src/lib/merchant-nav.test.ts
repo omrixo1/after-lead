@@ -8,6 +8,7 @@ import {
   filterNavByFlags,
   MERCHANT_TOP_NAV,
 } from '@/lib/merchant-nav'
+import { WMS_HOME_PATH, WMS_VISUAL_DESIGNER } from '@/lib/wms-features'
 
 /** Routes app déclarées dans router.tsx (chemins sous /app). */
 const KNOWN_APP_ROUTES = [
@@ -233,6 +234,23 @@ describe('merchant-nav', () => {
     expect(routes).toContain('/app/wms/structure')
     expect(routes).not.toContain('/app/wms/map')
     expect(routes).not.toContain('/app/wms/layout')
+  })
+
+  it('designer flag is off by default (no VITE_WMS_VISUAL_DESIGNER in the build)', () => {
+    expect(WMS_VISUAL_DESIGNER).toBe(false)
+    expect(WMS_HOME_PATH).toBe('/app/wms/structure')
+  })
+
+  it.each([true, false])('designer off: no Map / Layout designer entry in any nav group (wms=%s)', (wmsEnabled) => {
+    const items = ALL_MERCHANT_NAV_GROUPS.flatMap((g) =>
+      filterNavByFlags([...g.items], { wmsEnabled, lotsEnabled: true }),
+    )
+    const routes = items.map((i) => i.to)
+    const ids = items.map((i) => i.id)
+    expect(routes).not.toContain('/app/wms/map')
+    expect(routes).not.toContain('/app/wms/layout')
+    expect(ids).not.toContain('warehouse.map')
+    expect(ids).not.toContain('warehouse.layout')
   })
 
   it('chaque route de la nav existe dans le router', () => {
