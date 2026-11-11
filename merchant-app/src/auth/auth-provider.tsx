@@ -1,14 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
+import { AuthContext, type AuthStatus, type RegisterInput } from '@/auth/auth-context'
 import { TotpRequiredError } from '@/auth/totp-error'
 import type { AuthUser, LoginResponse } from '@/auth/types'
 import { isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
@@ -31,29 +24,6 @@ import {
 } from '@/auth/token-storage'
 import { apiFetch } from '@/lib/api'
 import { ensureCacheScope, onLogoutWipe } from '@/lib/cache-lifecycle'
-
-type AuthStatus = 'loading' | 'authenticated' | 'unauthenticated'
-
-export type RegisterInput = {
-  email: string
-  password: string
-  tenantName: string
-  tenantSlug?: string
-  fullName?: string
-}
-
-type AuthContextValue = {
-  token: string | null
-  user: AuthUser | null
-  status: AuthStatus
-  login: (email: string, password: string, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
-  loginTotp: (challengeToken: string, code: string, rememberMe?: boolean) => Promise<AuthUser>
-  register: (input: RegisterInput, cfTurnstileToken: string, rememberMe?: boolean) => Promise<AuthUser>
-  logout: () => void
-  refreshUser: () => Promise<void>
-}
-
-const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
@@ -201,10 +171,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
-  return ctx
 }
