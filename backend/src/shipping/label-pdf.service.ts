@@ -1,5 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common'
-import bwipjs from 'bwip-js'
+import { Injectable } from '@nestjs/common'
 import {
   buildLabelsPrintHtml,
   buildManifestPrintHtml,
@@ -11,6 +10,7 @@ import {
   type PrintQrCoverPayload,
 } from '@afterlead/shared'
 
+import { barcodeSvg } from './barcode-svg'
 import { HtmlPdfService } from './html-pdf.service'
 
 /** Server-rendered dates follow the merchants' time zone, not the container's (UTC). */
@@ -22,8 +22,6 @@ const DOCUMENT_TIME_ZONE = 'Africa/Tunis'
  */
 @Injectable()
 export class LabelPdfService {
-  private readonly logger = new Logger(LabelPdfService.name)
-
   constructor(private readonly htmlPdf: HtmlPdfService) {}
 
   /** All labels of the payload in one document (one Chromium render per batch). */
@@ -69,38 +67,6 @@ export class LabelPdfService {
     text: string,
     opts?: { scale?: number; height?: number; widthMm?: number },
   ): Promise<string> {
-    const raw = text?.trim()
-    if (!raw) return ''
-    try {
-      const height =
-        typeof opts?.height === 'number'
-          ? opts.height
-          : bcid === 'code128'
-            ? 10
-            : undefined
-      const svg = await bwipjs.toSVG({
-        bcid,
-        text: raw,
-        scale: opts?.scale ?? (bcid === 'qrcode' ? 4 : 2),
-        ...(height != null ? { height } : {}),
-        includetext: false,
-      })
-      let out = typeof svg === 'string' ? svg : String(svg)
-      if (bcid === 'qrcode' && !/\swidth=/.test(out)) {
-        const mm = opts?.widthMm ?? 30
-        out = out.replace(
-          '<svg ',
-          `<svg width="${mm}mm" height="${mm}mm" `,
-        )
-      }
-      if (bcid === 'code128' && !/\swidth=/.test(out)) {
-        out = out.replace('<svg ', '<svg width="58mm" height="12mm" ')
-      }
-      return out
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err)
-      this.logger.warn(`bwip ${bcid} a échoué (${raw.length} car.) : ${reason}`)
-      return ''
-    }
+    return barcodeSvg(bcid, text, opts)
   }
 }

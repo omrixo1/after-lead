@@ -16,6 +16,7 @@ export * from './print-doc-messages.js'
 export * from './print-doc-i18n.js'
 export * from './print-doc-types.js'
 export * from './print-doc-html.js'
+export * from './wms-label-html.js'
 
 /** Version du contrat API staff (mobile). */
 export const STAFF_API_VERSION = 'v1' as const

@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 
+import type { PrismaService } from '../prisma/prisma.service'
+import { WmsLabelService } from '../inventory/wms-label.service'
 import { HtmlPdfService } from './html-pdf.service'
 import { pdfPageCount, sampleLabelsPayload } from './html-pdf.fake-spec'
 import { LabelPdfService } from './label-pdf.service'
@@ -21,7 +23,10 @@ function chromiumAvailable(): boolean {
 const describeChromium = chromiumAvailable() ? describe : describe.skip
 
 describeChromium('LabelPdfService (Chromium)', () => {
-  const labels = new LabelPdfService(new HtmlPdfService())
+  const htmlPdf = new HtmlPdfService()
+  const labels = new LabelPdfService(htmlPdf)
+
+  afterAll(() => htmlPdf.onModuleDestroy())
 
   const isPdf = (pdf: Buffer) => pdf.subarray(0, 4).toString() === '%PDF'
 
@@ -79,5 +84,29 @@ describeChromium('LabelPdfService (Chromium)', () => {
       expect(isPdf(pdf)).toBe(true)
       expect(await pdfPageCount(pdf)).toBe(1)
     }
+  }, 60_000)
+
+  it('WMS location (thermal + A4) and product labels', async () => {
+    const prisma = {
+      warehouseLocation: {
+        findMany: jest.fn().mockResolvedValue(
+          Array.from({ length: 26 }, (_, i) => ({ code: `A-01-${String(i).padStart(2, '0')}`, barcode: null })),
+        ),
+      },
+      variant: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'v1', title: 'فستان أحمر', barcode: '6191234567890', sku: null, product: { title: 'Robe' } },
+          { id: 'v2', title: null, barcode: null, sku: 'SKU-2', product: { title: 'Sac' } },
+        ]),
+      },
+    }
+    const wms = new WmsLabelService(prisma as unknown as PrismaService, htmlPdf)
+    const thermal = await wms.locationLabelsPdf('t1', ['x'], '50x25')
+    const a4 = await wms.locationLabelsPdf('t1', ['x'], 'A4')
+    const products = await wms.productLabelsPdf('t1', ['x'], '50x30')
+    for (const pdf of [thermal, a4, products]) expect(isPdf(pdf)).toBe(true)
+    expect(await pdfPageCount(thermal)).toBe(26)
+    expect(await pdfPageCount(a4)).toBe(2)
+    expect(await pdfPageCount(products)).toBe(2)
   }, 60_000)
 })
