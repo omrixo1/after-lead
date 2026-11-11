@@ -13,6 +13,7 @@ import * as bcrypt from 'bcrypt'
 
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { apiMessage } from '../common/api-text'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { auditMetaFromRequest, PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -89,7 +90,7 @@ export class TeamService {
     const teamIds = [...new Set(input.teamIds ?? [])]
     if (teamIds.length) {
       const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
-      if (found !== teamIds.length) throw new BadRequestException('Équipe inconnue')
+      if (found !== teamIds.length) throw new BadRequestException(apiMessage('team.unknownTeam'))
     }
     this.assertCanManageRole(actor.membershipRole!, input.role)
     const email = input.email.toLowerCase().trim()
@@ -99,7 +100,7 @@ export class TeamService {
       select: { id: true, disabledAt: true },
     })
     if (existingMembership && !existingMembership.disabledAt) {
-      throw new ConflictException('Cet utilisateur est déjà membre de l’espace.')
+      throw new ConflictException(apiMessage('team.alreadyMember'))
     }
 
     const pending = await this.prisma.tenantInvitation.findFirst({
@@ -113,7 +114,7 @@ export class TeamService {
       select: { id: true },
     })
     if (pending) {
-      throw new ConflictException('Une invitation est déjà en attente pour cet email.')
+      throw new ConflictException(apiMessage('team.invitePending'))
     }
 
     const rawToken = randomBytes(32).toString('base64url')
@@ -160,10 +161,10 @@ export class TeamService {
     const invitation = await this.prisma.tenantInvitation.findFirst({
       where: { id: invitationId, tenantId },
     })
-    if (!invitation) throw new NotFoundException('Invitation introuvable')
+    if (!invitation) throw new NotFoundException(apiMessage('team.inviteNotFound'))
     this.assertCanManageRole(actor.membershipRole!, invitation.role)
     if (invitation.acceptedAt || invitation.revokedAt) {
-      throw new BadRequestException('Invitation déjà traitée')
+      throw new BadRequestException(apiMessage('team.inviteAlreadyHandled'))
     }
     await this.prisma.tenantInvitation.update({
       where: { id: invitation.id },
@@ -192,10 +193,10 @@ export class TeamService {
       include: { tenant: { select: { id: true, name: true } } },
     })
     if (!invitation || invitation.revokedAt || invitation.acceptedAt) {
-      throw new BadRequestException('Invitation invalide ou déjà utilisée')
+      throw new BadRequestException(apiMessage('team.inviteInvalidOrUsed'))
     }
     if (invitation.expiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Invitation expirée')
+      throw new BadRequestException(apiMessage('team.inviteExpired'))
     }
 
     const email = invitation.email.toLowerCase()
@@ -203,13 +204,13 @@ export class TeamService {
 
     if (user?.platformRole) {
       throw new BadRequestException(
-        'Compte After Lead : impossible de rejoindre un espace marchand.',
+        apiMessage('team.platformCannotJoinMerchant'),
       )
     }
 
     if (!user) {
       if (!input.password?.trim()) {
-        throw new BadRequestException('Mot de passe requis pour créer le compte')
+        throw new BadRequestException(apiMessage('team.passwordRequiredToCreate'))
       }
       const passwordHash = await bcrypt.hash(input.password, 12)
       user = await this.prisma.user.create({
@@ -228,7 +229,7 @@ export class TeamService {
       where: { userId_tenantId: { userId: user.id, tenantId: invitation.tenantId } },
     })
     if (existing && !existing.disabledAt) {
-      throw new ConflictException('Vous êtes déjà membre de cet espace')
+      throw new ConflictException(apiMessage('team.youAlreadyMember'))
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -301,9 +302,9 @@ export class TeamService {
       where: { id: membershipId, tenantId },
       include: { user: { select: { id: true, email: true } } },
     })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     if (membership.userId === actor.sub) {
-      throw new ForbiddenException('Vous ne pouvez pas modifier votre propre rôle')
+      throw new ForbiddenException(apiMessage('team.cannotChangeOwnRole'))
     }
 
     this.assertCanManageRole(actor.membershipRole!, membership.role)
@@ -354,9 +355,9 @@ export class TeamService {
       where: { id: membershipId, tenantId },
       include: { user: { select: { id: true, email: true } } },
     })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     if (membership.userId === actor.sub) {
-      throw new ForbiddenException('Vous ne pouvez pas désactiver votre propre compte')
+      throw new ForbiddenException(apiMessage('team.cannotDisableSelf'))
     }
     this.assertCanManageRole(actor.membershipRole!, membership.role)
 
@@ -405,7 +406,7 @@ export class TeamService {
       },
     })
     if (admins < 1) {
-      throw new BadRequestException('Impossible : c’est le dernier administrateur de l’espace.')
+      throw new BadRequestException(apiMessage('team.lastAdmin'))
     }
   }
 
@@ -507,9 +508,9 @@ export class TeamService {
     const invitation = await this.prisma.tenantInvitation.findFirst({
       where: { id: invitationId, tenantId },
     })
-    if (!invitation) throw new NotFoundException('Invitation introuvable')
+    if (!invitation) throw new NotFoundException(apiMessage('team.inviteNotFound'))
     if (invitation.acceptedAt || invitation.revokedAt) {
-      throw new BadRequestException('Invitation déjà traitée')
+      throw new BadRequestException(apiMessage('team.inviteAlreadyHandled'))
     }
     this.assertCanManageRole(actor.membershipRole!, invitation.role)
     const rawToken = randomBytes(32).toString('base64url')
@@ -549,9 +550,9 @@ export class TeamService {
       where: { id: membershipId, tenantId },
       include: { user: { select: { id: true, email: true } } },
     })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     if (membership.userId === actor.sub) {
-      throw new ForbiddenException('Vous ne pouvez pas supprimer votre propre compte')
+      throw new ForbiddenException(apiMessage('team.cannotDeleteSelf'))
     }
     this.assertCanManageRole(actor.membershipRole!, membership.role)
     await this.assertNotLastAdmin(tenantId, membership)
@@ -592,7 +593,7 @@ export class TeamService {
       where: { id: membershipId, tenantId },
       include: { user: { select: { id: true, email: true } } },
     })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     this.assertCanManageRole(actor.membershipRole!, membership.role)
     const temporaryPassword = randomBytes(9).toString('base64url')
     const passwordHash = await bcrypt.hash(temporaryPassword, 12)
@@ -617,7 +618,7 @@ export class TeamService {
 
   async setAvailability(tenantId: string, membershipId: string, available: boolean) {
     const membership = await this.prisma.membership.findFirst({ where: { id: membershipId, tenantId } })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     // Bascule manuelle : l’absence n’est plus « automatique ».
     await this.prisma.membership.update({
       where: { id: membership.id },
@@ -652,13 +653,13 @@ export class TeamService {
       where: { id: membershipId, tenantId },
       select: { id: true, userId: true },
     })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     const ids = [...new Set(backupUserIds)].filter((id) => id !== membership.userId)
     if (ids.length) {
       const valid = await this.prisma.membership.count({
         where: { tenantId, userId: { in: ids }, disabledAt: null },
       })
-      if (valid !== ids.length) throw new BadRequestException('Remplaçant inconnu ou inactif')
+      if (valid !== ids.length) throw new BadRequestException(apiMessage('team.replacementUnknown'))
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.membershipBackup.deleteMany({ where: { tenantId, userId: membership.userId } })
@@ -710,13 +711,13 @@ export class TeamService {
     },
   ) {
     const name = input.name.trim()
-    if (!name) throw new BadRequestException('Nom d’équipe requis')
+    if (!name) throw new BadRequestException(apiMessage('team.nameRequired'))
     const memberUserIds = [...new Set(input.memberUserIds)]
     if (memberUserIds.length) {
       const valid = await this.prisma.membership.count({
         where: { tenantId, userId: { in: memberUserIds } },
       })
-      if (valid !== memberUserIds.length) throw new BadRequestException('Membre inconnu')
+      if (valid !== memberUserIds.length) throw new BadRequestException(apiMessage('team.unknownMember'))
     }
     const stageAccess = input.restrictStages
       ? input.stageAccess.filter((row) => row.canView || row.canManage)
@@ -725,7 +726,7 @@ export class TeamService {
       const valid = await this.prisma.orderStage.count({
         where: { tenantId, id: { in: stageAccess.map((row) => row.stageId) } },
       })
-      if (valid !== stageAccess.length) throw new BadRequestException('Étape inconnue')
+      if (valid !== stageAccess.length) throw new BadRequestException(apiMessage('team.unknownStage'))
     }
     const permissions = sanitizePermissionKeys(input.permissions)
     return this.prisma.$transaction(async (tx) => {
@@ -737,7 +738,7 @@ export class TeamService {
         : await tx.workTeam.create({
             data: { tenantId, name, permissions, restrictStages: input.restrictStages },
           })
-      if (team.tenantId !== tenantId) throw new NotFoundException('Équipe introuvable')
+      if (team.tenantId !== tenantId) throw new NotFoundException(apiMessage('team.teamNotFound'))
       await tx.workTeamMember.deleteMany({ where: { teamId: team.id } })
       if (memberUserIds.length) {
         await tx.workTeamMember.createMany({
@@ -761,7 +762,7 @@ export class TeamService {
 
   async deleteWorkTeam(tenantId: string, teamId: string) {
     const team = await this.prisma.workTeam.findFirst({ where: { id: teamId, tenantId } })
-    if (!team) throw new NotFoundException('Équipe introuvable')
+    if (!team) throw new NotFoundException(apiMessage('team.teamNotFound'))
     await this.prisma.workTeam.delete({ where: { id: team.id } })
     return { ok: true }
   }
@@ -791,11 +792,11 @@ export class TeamService {
     if (actorRole === MembershipRole.OWNER) return
     if (actorRole === MembershipRole.TENANT_ADMIN) {
       if (targetRole === MembershipRole.OWNER) {
-        throw new ForbiddenException('Seul le propriétaire peut gérer le rôle OWNER')
+        throw new ForbiddenException(apiMessage('team.ownerOnlyManageOwner'))
       }
       return
     }
-    throw new ForbiddenException('Permission insuffisante')
+    throw new ForbiddenException(apiMessage('team.insufficientPermission'))
   }
 
   private async assertKeepsOwner(tenantId: string, excludingMembershipId: string) {
@@ -808,7 +809,7 @@ export class TeamService {
       },
     })
     if (owners < 1) {
-      throw new BadRequestException('L’espace doit conserver au moins un OWNER actif')
+      throw new BadRequestException(apiMessage('team.mustKeepOneOwner'))
     }
   }
 

@@ -14,6 +14,7 @@ import { createHash, randomBytes } from 'crypto'
 
 import { AuthService } from '../auth/auth.service'
 import { TotpService } from '../auth/totp.service'
+import { apiMessage } from '../common/api-text'
 import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -76,10 +77,10 @@ export class UsersService {
   ) {
     if (role !== MembershipRole.OWNER && role !== MembershipRole.TENANT_ADMIN) {
       throw new ForbiddenException(
-        'Seuls le propriétaire et les administrateurs peuvent définir l’apparence par défaut de l’équipe',
+        apiMessage('users.appearanceAdminOnly'),
       )
     }
-    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
     const clean = sanitizeAppearance(appearance)
     await this.prisma.tenant.update({
       where: { id: tenantId },
@@ -106,10 +107,10 @@ export class UsersService {
   ) {
     if (role !== MembershipRole.OWNER && role !== MembershipRole.TENANT_ADMIN) {
       throw new ForbiddenException(
-        'Seuls le propriétaire et les administrateurs peuvent configurer la navigation',
+        apiMessage('users.navAdminOnly'),
       )
     }
-    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
     const clean = sanitizeSidebarModules(modules)
     await this.prisma.tenant.update({
       where: { id: tenantId },
@@ -176,15 +177,15 @@ export class UsersService {
     if (!user) throw new NotFoundException()
 
     const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Mot de passe actuel incorrect')
+    if (!ok) throw new UnauthorizedException(apiMessage('users.currentPasswordWrong'))
 
     const email = dto.email.toLowerCase().trim()
     if (email === user.email.toLowerCase()) {
-      throw new BadRequestException('Cette adresse est déjà associée à votre compte')
+      throw new BadRequestException(apiMessage('users.emailAlreadyYours'))
     }
 
     const taken = await this.prisma.user.findUnique({ where: { email } })
-    if (taken) throw new ConflictException('Cette adresse e-mail est déjà utilisée')
+    if (taken) throw new ConflictException(apiMessage('users.emailInUse'))
 
     await this.prisma.user.update({
       where: { id: userId },
@@ -205,18 +206,18 @@ export class UsersService {
     if (!user) throw new NotFoundException()
 
     const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Mot de passe actuel incorrect')
+    if (!ok) throw new UnauthorizedException(apiMessage('users.currentPasswordWrong'))
 
     const data: { email?: string; fullName?: string | null } = {}
 
     if (dto.email !== undefined) {
       const email = dto.email.toLowerCase().trim()
       if (!email) {
-        throw new BadRequestException('Adresse e-mail invalide')
+        throw new BadRequestException(apiMessage('users.invalidEmail'))
       }
       if (email !== user.email.toLowerCase()) {
         const taken = await this.prisma.user.findUnique({ where: { email } })
-        if (taken) throw new ConflictException('Cette adresse e-mail est déjà utilisée')
+        if (taken) throw new ConflictException(apiMessage('users.emailInUse'))
         data.email = email
       }
     }
@@ -226,7 +227,7 @@ export class UsersService {
     }
 
     if (Object.keys(data).length === 0) {
-      throw new BadRequestException('Aucune modification fournie')
+      throw new BadRequestException(apiMessage('users.noChangeProvided'))
     }
 
     await this.prisma.user.update({
@@ -245,9 +246,9 @@ export class UsersService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } })
     if (!user) throw new NotFoundException()
     const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Mot de passe actuel incorrect')
+    if (!ok) throw new UnauthorizedException(apiMessage('users.currentPasswordWrong'))
     if (dto.currentPassword === dto.newPassword) {
-      throw new BadRequestException('Le nouveau mot de passe doit être différent')
+      throw new BadRequestException(apiMessage('users.passwordMustDiffer'))
     }
     const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS)
     await this.prisma.user.update({
@@ -311,13 +312,13 @@ export class UsersService {
 
   async revokeSession(userId: string, sessionId: string, currentSessionId: string) {
     if (sessionId === currentSessionId) {
-      throw new BadRequestException('Impossible de révoquer la session active depuis cet écran')
+      throw new BadRequestException(apiMessage('users.cannotRevokeActiveSession'))
     }
     const target = await this.prisma.authSession.findFirst({
       where: { id: sessionId, userId },
       select: { ip: true },
     })
-    if (!target) throw new NotFoundException('Session introuvable')
+    if (!target) throw new NotFoundException(apiMessage('users.sessionNotFound'))
 
     const ipKey = this.sessionIpKey(target.ip)
     const active = await this.prisma.authSession.findMany({
@@ -325,7 +326,7 @@ export class UsersService {
       select: { id: true, ip: true },
     })
     const ids = active.filter((s) => this.sessionIpKey(s.ip) === ipKey).map((s) => s.id)
-    if (!ids.length) throw new NotFoundException('Session introuvable')
+    if (!ids.length) throw new NotFoundException(apiMessage('users.sessionNotFound'))
 
     await this.prisma.authSession.deleteMany({
       where: { userId, id: { in: ids } },
@@ -463,7 +464,7 @@ export class UsersService {
     const match = /^(\+216|00216)?([24579]\d{7})$/.exec(cleaned)
     if (!match) {
       throw new BadRequestException(
-        'Numéro tunisien invalide : 8 chiffres attendus (ex. 98 123 456)',
+        apiMessage('users.invalidTnPhone'),
       )
     }
     return `+216${match[2]}`
@@ -478,7 +479,7 @@ export class UsersService {
     if (dto.fullName !== undefined) {
       const name = dto.fullName.trim()
       if (name.length < 2 || name.length > 120) {
-        throw new BadRequestException('Le nom complet doit contenir entre 2 et 120 caractères')
+        throw new BadRequestException(apiMessage('users.fullNameLength'))
       }
       data.fullName = name
     }
@@ -487,11 +488,11 @@ export class UsersService {
     }
     if (dto.jobTitle !== undefined) {
       const job = dto.jobTitle.trim()
-      if (job.length > 80) throw new BadRequestException('Poste trop long (80 caractères max)')
+      if (job.length > 80) throw new BadRequestException(apiMessage('users.jobTitleTooLong'))
       data.jobTitle = job || null
     }
     if (Object.keys(data).length === 0) {
-      throw new BadRequestException('Aucune modification fournie')
+      throw new BadRequestException(apiMessage('users.noChangeProvided'))
     }
     await this.prisma.user.update({ where: { id: userId }, data })
     await this.audit(userId, null, 'account.profile.updated', 'Profil mis à jour', meta)
@@ -505,11 +506,11 @@ export class UsersService {
     }
     const match = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl)
     if (!match) {
-      throw new BadRequestException('Image invalide : PNG, JPEG ou WebP attendu')
+      throw new BadRequestException(apiMessage('users.invalidImageType'))
     }
     const bytes = Buffer.from(match[2]!, 'base64')
     if (bytes.length > 300_000) {
-      throw new BadRequestException('Image trop lourde (300 Ko max après recadrage)')
+      throw new BadRequestException(apiMessage('users.imageTooLarge'))
     }
     await this.prisma.user.update({ where: { id: userId }, data: { avatarData: dataUrl } })
     await this.audit(userId, null, 'account.avatar.updated', 'Avatar mis à jour')
@@ -523,16 +524,16 @@ export class UsersService {
   ) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } })
     const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Mot de passe actuel incorrect')
+    if (!ok) throw new UnauthorizedException(apiMessage('users.currentPasswordWrong'))
     const newEmail = dto.newEmail.toLowerCase().trim()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
-      throw new BadRequestException('Adresse e-mail invalide')
+      throw new BadRequestException(apiMessage('users.invalidEmail'))
     }
     if (newEmail === user.email.toLowerCase()) {
-      throw new BadRequestException('Cette adresse est déjà associée à votre compte')
+      throw new BadRequestException(apiMessage('users.emailAlreadyYours'))
     }
     const taken = await this.prisma.user.findUnique({ where: { email: newEmail } })
-    if (taken) throw new ConflictException('Cette adresse e-mail est déjà utilisée')
+    if (taken) throw new ConflictException(apiMessage('users.emailInUse'))
 
     const token = randomBytes(32).toString('base64url')
     const tokenHash = createHash('sha256').update(token).digest('hex')
@@ -566,14 +567,14 @@ export class UsersService {
       where: { emailChangeTokenHash: tokenHash },
     })
     if (!user?.pendingEmail || !user.emailChangeExpiresAt) {
-      throw new BadRequestException('Lien de vérification invalide')
+      throw new BadRequestException(apiMessage('users.verifyLinkInvalid'))
     }
     if (user.emailChangeExpiresAt.getTime() < Date.now()) {
-      throw new BadRequestException('Lien de vérification expiré — refaites la demande')
+      throw new BadRequestException(apiMessage('users.verifyLinkExpired'))
     }
     const taken = await this.prisma.user.findUnique({ where: { email: user.pendingEmail } })
     if (taken && taken.id !== user.id) {
-      throw new ConflictException('Cette adresse e-mail est déjà utilisée')
+      throw new ConflictException(apiMessage('users.emailInUse'))
     }
     const oldEmail = user.email
     await this.prisma.user.update({
@@ -603,12 +604,12 @@ export class UsersService {
   ) {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } })
     const ok = await bcrypt.compare(dto.currentPassword, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Mot de passe actuel incorrect')
+    if (!ok) throw new UnauthorizedException(apiMessage('users.currentPasswordWrong'))
     if (dto.currentPassword === dto.newPassword) {
-      throw new BadRequestException('Le nouveau mot de passe doit être différent')
+      throw new BadRequestException(apiMessage('users.passwordMustDiffer'))
     }
     if (dto.newPassword.length < 10) {
-      throw new BadRequestException('Le mot de passe doit contenir au moins 10 caractères')
+      throw new BadRequestException(apiMessage('users.passwordMin10'))
     }
     const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS)
     await this.prisma.user.update({
@@ -681,9 +682,9 @@ export class UsersService {
     requireTwoFactorForAdmins: boolean,
   ) {
     if (role !== MembershipRole.OWNER) {
-      throw new ForbiddenException('Seul le propriétaire peut modifier ce réglage de sécurité')
+      throw new ForbiddenException(apiMessage('users.ownerOnlySecurity'))
     }
-    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
     await this.prisma.tenant.update({
       where: { id: tenantId },
       data: { requireTwoFactorForAdmins },
@@ -696,18 +697,18 @@ export class UsersService {
     tenantId: string | null | undefined,
     meta?: { ip?: string | null; userAgent?: string | null },
   ) {
-    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
     const membership = await this.prisma.membership.findFirst({
       where: { userId, tenantId },
     })
-    if (!membership) throw new NotFoundException('Membre introuvable')
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     if (membership.role === MembershipRole.OWNER) {
       const owners = await this.prisma.membership.count({
         where: { tenantId, role: MembershipRole.OWNER, disabledAt: null },
       })
       if (owners <= 1) {
         throw new BadRequestException(
-          'Vous êtes le dernier propriétaire : transférez d’abord la propriété à un autre membre',
+          apiMessage('users.lastOwnerTransferFirst'),
         )
       }
     }
@@ -726,17 +727,17 @@ export class UsersService {
     targetUserId: string,
     meta?: { ip?: string | null; userAgent?: string | null },
   ) {
-    if (!tenantId) throw new BadRequestException('Espace de travail introuvable')
+    if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
     const [me, target] = await Promise.all([
       this.prisma.membership.findFirst({ where: { userId, tenantId } }),
       this.prisma.membership.findFirst({ where: { userId: targetUserId, tenantId } }),
     ])
     if (!me || me.role !== MembershipRole.OWNER) {
-      throw new ForbiddenException('Seul le propriétaire peut transférer la propriété')
+      throw new ForbiddenException(apiMessage('users.ownerOnlyTransfer'))
     }
-    if (!target) throw new NotFoundException('Membre cible introuvable')
+    if (!target) throw new NotFoundException(apiMessage('users.targetMemberNotFound'))
     if (target.userId === userId) {
-      throw new BadRequestException('Choisissez un autre membre')
+      throw new BadRequestException(apiMessage('users.chooseOtherMember'))
     }
     await this.prisma.$transaction([
       this.prisma.membership.update({
