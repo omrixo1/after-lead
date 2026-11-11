@@ -196,6 +196,8 @@ export function syncShipments(
 export type PreparePrerequisiteBlocker = {
   code: 'company' | 'warehouse' | 'carrier'
   message: string
+  messageCode?: string
+  messageParams?: Record<string, string | number>
   missingFields?: string[]
   href?: string
 }

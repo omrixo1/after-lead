@@ -6,6 +6,7 @@ import {
 import { OrderStatus, ShippingManifestStatus } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
+import { apiMessage } from '../common/api-text'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
@@ -80,7 +81,7 @@ export class ManifestShippingService {
     const existing = await this.prisma.shippingManifest.findFirst({
       where: { id, tenantId },
     })
-    if (!existing) throw new NotFoundException('Manifeste introuvable')
+    if (!existing) throw new NotFoundException(apiMessage('shipping.manifestNotFound'))
     await this.prisma.shippingManifest.update({
       where: { id },
       data: {
@@ -125,7 +126,7 @@ export class ManifestShippingService {
         },
       },
     })
-    if (!m) throw new NotFoundException('Manifeste introuvable')
+    if (!m) throw new NotFoundException(apiMessage('shipping.manifestNotFound'))
     return m
   }
 
@@ -140,9 +141,9 @@ export class ManifestShippingService {
     const manifest = await this.prisma.shippingManifest.findFirst({
       where: { id: args.manifestId, tenantId: args.tenantId },
     })
-    if (!manifest) throw new NotFoundException('Manifeste introuvable')
+    if (!manifest) throw new NotFoundException(apiMessage('shipping.manifestNotFound'))
     if (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN) {
-      throw new BadRequestException('Manifeste verrouillé')
+      throw new BadRequestException(apiMessage('shipping.manifestLocked'))
     }
 
     const order = await this.prisma.order.findFirst({
@@ -159,25 +160,25 @@ export class ManifestShippingService {
         lot: { select: { id: true, ref: true, manifestId: true } },
       },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (order.cancelled || order.status === OrderStatus.CANCELLED) {
-      throw new BadRequestException('Commande annulée')
+      throw new BadRequestException(apiMessage('shipping.orderCancelled'))
     }
     if (order.status !== OrderStatus.READY_TO_SHIP) {
-      throw new BadRequestException(`Statut ${order.status} — attendu READY_TO_SHIP`)
+      throw new BadRequestException(apiMessage('shipping.statusExpectedReady', { orderStatus: order.status }))
     }
     if (!order.shipmentSyncedAt || !order.trackingNumber) {
-      throw new BadRequestException('Commande non synchronisée avec le livreur')
+      throw new BadRequestException(apiMessage('shipping.orderNotSynced'))
     }
     if (manifest.warehouseId && order.warehouseId && manifest.warehouseId !== order.warehouseId) {
-      throw new BadRequestException('Entrepôt différent du manifeste')
+      throw new BadRequestException(apiMessage('shipping.warehouseMismatchManifest'))
     }
     if (
       manifest.carrierAccountId &&
       order.carrierAccountId &&
       manifest.carrierAccountId !== order.carrierAccountId
     ) {
-      throw new BadRequestException('Transporteur différent du manifeste')
+      throw new BadRequestException(apiMessage('shipping.carrierMismatchManifest'))
     }
 
     const dup = await this.prisma.shippingManifestItem.findUnique({
@@ -188,9 +189,9 @@ export class ManifestShippingService {
     if (dup) {
       // Déjà présent via son lot scanné sur ce manifeste.
       if (order.lot?.manifestId === args.manifestId) {
-        throw new BadRequestException(`Déjà inclus via ${order.lot.ref}`)
+        throw new BadRequestException(apiMessage('shipping.alreadyViaLot', { ref: order.lot.ref }))
       }
-      throw new BadRequestException('Déjà sur ce manifeste')
+      throw new BadRequestException(apiMessage('shipping.alreadyOnManifest'))
     }
 
     return this.prisma.shippingManifestItem.create({
@@ -212,9 +213,9 @@ export class ManifestShippingService {
     const manifest = await this.prisma.shippingManifest.findFirst({
       where: { id: args.manifestId, tenantId: args.tenantId },
     })
-    if (!manifest) throw new NotFoundException('Manifeste introuvable')
+    if (!manifest) throw new NotFoundException(apiMessage('shipping.manifestNotFound'))
     if (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN) {
-      throw new BadRequestException('Manifeste verrouillé')
+      throw new BadRequestException(apiMessage('shipping.manifestLocked'))
     }
 
     const lot = await this.prisma.shipmentLot.findFirst({
@@ -224,9 +225,9 @@ export class ManifestShippingService {
         carrierAccount: { select: { name: true } },
       },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (lot.orders.length === 0) {
-      throw new BadRequestException('Lot vide')
+      throw new BadRequestException(apiMessage('shipping.lotEmpty'))
     }
     await this.lots.assertNoFlaggedOrders(args.tenantId, lot.id)
     if (
@@ -235,14 +236,14 @@ export class ManifestShippingService {
       manifest.carrierAccountId !== lot.carrierAccountId
     ) {
       const name = lot.carrierAccount?.name || 'un autre transporteur'
-      throw new BadRequestException(`Transporteur différent du manifeste (${name})`)
+      throw new BadRequestException(apiMessage('shipping.carrierMismatchNamed', { name }))
     }
     if (
       manifest.warehouseId &&
       lot.warehouseId &&
       manifest.warehouseId !== lot.warehouseId
     ) {
-      throw new BadRequestException('Entrepôt différent du manifeste')
+      throw new BadRequestException(apiMessage('shipping.warehouseMismatchManifest'))
     }
 
     // Lier le lot avant les items pour que la dédup « via LOT-… » fonctionne.
@@ -290,10 +291,10 @@ export class ManifestShippingService {
   ) {
     const manifest = await this.get(tenantId, manifestId)
     if (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN) {
-      throw new BadRequestException('Manifeste déjà validé')
+      throw new BadRequestException(apiMessage('shipping.manifestAlreadyValidated'))
     }
     if (manifest.items.length === 0) {
-      throw new BadRequestException('Manifeste vide')
+      throw new BadRequestException(apiMessage('shipping.manifestEmpty'))
     }
 
     const settings = await this.shippingSettings.getSettings(tenantId)
@@ -316,7 +317,7 @@ export class ManifestShippingService {
       const unverified = linkedLots.filter((l) => !l.contentsVerifiedAt)
       if (unverified.length > 0) {
         throw new BadRequestException(
-          `Vérification du contenu obligatoire : ${unverified.map((l) => l.ref).join(', ')}`,
+          apiMessage('shipping.contentCheckRequired', { refs: unverified.map((l) => l.ref).join(', ') }),
         )
       }
     }

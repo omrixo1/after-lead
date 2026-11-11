@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common'
 import { MembershipRole, Prisma } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   DEFAULT_BASE_DELIVERY_FEE,
@@ -113,12 +114,12 @@ export class ShippingTariffService {
     },
     role: MembershipRole,
   ): Promise<TariffView> {
-    if (!MANAGERS.has(role)) throw new ForbiddenException('Réservé aux administrateurs')
+    if (!MANAGERS.has(role)) throw new ForbiddenException(apiMessage('shipping.adminOnly'))
     this.assertFees(input)
     const tariff = await this.ensureTariff(tenantId, scope)
     const validFrom = input.validFrom ? new Date(input.validFrom) : new Date()
     if (Number.isNaN(validFrom.getTime())) {
-      throw new BadRequestException('validFrom invalide')
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'validFrom' }))
     }
     await this.prisma.shippingTariffVersion.create({
       data: {
@@ -220,17 +221,17 @@ export class ShippingTariffService {
     relanceFee: number
   }) {
     if (!Number.isFinite(input.baseDeliveryFee) || input.baseDeliveryFee < 0) {
-      throw new BadRequestException('Frais de livraison de base invalide')
+      throw new BadRequestException(apiMessage('shipping.invalidBaseDeliveryFee'))
     }
     if (!Number.isFinite(input.relanceFee) || input.relanceFee < 0) {
-      throw new BadRequestException('Frais de relance invalide')
+      throw new BadRequestException(apiMessage('shipping.invalidRetryFee'))
     }
     if (
       !input.returnFeeSameAsDelivery &&
       input.returnFee != null &&
       (!Number.isFinite(input.returnFee) || input.returnFee < 0)
     ) {
-      throw new BadRequestException('Frais de retour invalide')
+      throw new BadRequestException(apiMessage('shipping.invalidReturnFee'))
     }
   }
 
@@ -245,7 +246,7 @@ export class ShippingTariffService {
       where.carrierAccountId = null
       where.fulfillmentAccountId = null
     } else {
-      throw new BadRequestException('Scope tarifaire requis')
+      throw new BadRequestException(apiMessage('shipping.tariffScopeRequired'))
     }
     return this.prisma.shippingTariff.findFirst({
       where,
@@ -352,7 +353,7 @@ export class ShippingTariffService {
       where: { id: versionId },
       include: { zones: true, tariff: true },
     })
-    if (!v) throw new NotFoundException('Version tarifaire introuvable')
+    if (!v) throw new NotFoundException(apiMessage('shipping.tariffVersionNotFound'))
     return v
   }
 }

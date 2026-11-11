@@ -81,6 +81,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Button, IconButton } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { apiMessageText } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { useStageLabel } from '@/lib/stage-label'
@@ -4193,7 +4194,7 @@ export function OrdersRichPage() {
                     className="rounded-lg border border-amber-300/80 bg-amber-50 px-3 py-2.5 dark:border-amber-500/40 dark:bg-amber-950/40"
                   >
                     <p className="text-[12.5px] leading-snug text-amber-950 dark:text-amber-100">
-                      {b.message}
+                      {apiMessageText(b, locale, t) || b.message}
                     </p>
                     {b.code === 'company' ? (
                       <button

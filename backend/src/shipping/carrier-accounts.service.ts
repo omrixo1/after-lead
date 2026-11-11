@@ -7,6 +7,7 @@ import {
 import { MembershipRole } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
+import { apiMessage } from '../common/api-text'
 import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { PrismaService } from '../prisma/prisma.service'
 import { CarrierRegistry } from './carrier/carrier-registry'
@@ -71,12 +72,12 @@ export class CarrierAccountsService {
   ): Promise<CarrierAccountView> {
     this.assertManager(role)
     const adapter = this.registry.get(body.carrierKey)
-    if (!adapter) throw new BadRequestException(`Carrier inconnu: ${body.carrierKey}`)
+    if (!adapter) throw new BadRequestException(apiMessage('shipping.unknownCarrier', { carrierKey: body.carrierKey }))
     if (body.warehouseId) {
       const wh = await this.prisma.warehouse.findFirst({
         where: { id: body.warehouseId, tenantId },
       })
-      if (!wh) throw new NotFoundException('Entrepôt introuvable')
+      if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     }
     const count = await this.prisma.carrierAccount.count({ where: { tenantId } })
     const isDefault = body.isDefault ?? count === 0
@@ -131,7 +132,7 @@ export class CarrierAccountsService {
   ): Promise<CarrierAccountView> {
     this.assertManager(role)
     const existing = await this.prisma.carrierAccount.findFirst({ where: { id, tenantId } })
-    if (!existing) throw new NotFoundException('Compte introuvable')
+    if (!existing) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
     if (body.isDefault) {
       await this.prisma.carrierAccount.updateMany({
         where: { tenantId },
@@ -167,7 +168,7 @@ export class CarrierAccountsService {
 
   async ensureInternalDefault(tenantId: string) {
     if (!isInternalDeliveryEnabled()) {
-      throw new NotFoundException('Livraison interne indisponible')
+      throw new NotFoundException(apiMessage('shipping.internalDeliveryUnavailable'))
     }
     const existing = await this.prisma.carrierAccount.findFirst({
       where: { tenantId, carrierKey: 'internal' },
@@ -254,7 +255,7 @@ export class CarrierAccountsService {
 
   private assertManager(role: MembershipRole) {
     if (!MANAGERS.has(role)) {
-      throw new ForbiddenException('Réservé aux administrateurs')
+      throw new ForbiddenException(apiMessage('shipping.adminOnly'))
     }
   }
 

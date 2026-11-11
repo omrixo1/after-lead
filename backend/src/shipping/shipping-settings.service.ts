@@ -11,6 +11,7 @@ import {
   Prisma,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
 /** Réglages livraison (bordereau options) — l’expéditeur / TVA sont dans TenantCompany. */
@@ -57,7 +58,7 @@ export class ShippingSettingsService {
     role: MembershipRole,
   ): Promise<ShippingSettingsView> {
     if (!MANAGERS.has(role)) {
-      throw new ForbiddenException('Réservé aux administrateurs')
+      throw new ForbiddenException(apiMessage('shipping.adminOnly'))
     }
     if (patch.defaultCarrierAccountId) {
       const acc = await this.prisma.carrierAccount.findFirst({
@@ -68,19 +69,19 @@ export class ShippingSettingsService {
           NOT: { carrierKey: 'internal' },
         },
       })
-      if (!acc) throw new NotFoundException('Compte transporteur introuvable')
+      if (!acc) throw new NotFoundException(apiMessage('shipping.carrierAccountNotFound'))
     }
     if (patch.dailyCutoffTime && !/^\d{2}:\d{2}$/.test(patch.dailyCutoffTime)) {
-      throw new BadRequestException('Format cutoff invalide (HH:mm)')
+      throw new BadRequestException(apiMessage('shipping.invalidCutoff'))
     }
     if (patch.labelDecimals != null && patch.labelDecimals !== 2 && patch.labelDecimals !== 3) {
-      throw new BadRequestException('Décimales : 2 ou 3')
+      throw new BadRequestException(apiMessage('shipping.decimals2or3'))
     }
     if (
       patch.costDiscrepancyThresholdTnd != null &&
       (!Number.isFinite(patch.costDiscrepancyThresholdTnd) || patch.costDiscrepancyThresholdTnd < 0)
     ) {
-      throw new BadRequestException('Seuil d’écart de coût invalide')
+      throw new BadRequestException(apiMessage('shipping.invalidCostVariance'))
     }
     if (
       patch.lotsDefaultCapacity != null &&
@@ -88,7 +89,7 @@ export class ShippingSettingsService {
         patch.lotsDefaultCapacity < 1 ||
         patch.lotsDefaultCapacity > 500)
     ) {
-      throw new BadRequestException('Capacité lot invalide (1–500)')
+      throw new BadRequestException(apiMessage('shipping.lotCapacityRange'))
     }
 
     const data: Prisma.TenantShippingSettingsUpdateInput = {}
@@ -96,7 +97,7 @@ export class ShippingSettingsService {
     if (patch.labelFormat != null) data.labelFormat = patch.labelFormat
     if (patch.printMode != null) {
       if (patch.printMode !== PrintMode.BROWSER && patch.printMode !== PrintMode.PDF) {
-        throw new BadRequestException('Mode d’impression invalide')
+        throw new BadRequestException(apiMessage('shipping.invalidPrintMode'))
       }
       data.printMode = patch.printMode
     }

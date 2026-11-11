@@ -16,6 +16,7 @@ import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../../auth/token-audience'
+import { apiMessage } from '../../common/api-text'
 import { RequireAudience } from '../../common/decorators/require-audience.decorator'
 import { RequirePermission } from '../../common/decorators/require-permission.decorator'
 import { SkipTenantCheck } from '../../common/decorators/skip-tenant.decorator'
@@ -333,7 +334,7 @@ export class IntigoController {
     @Body() body: { payment_type?: number; warehouse_id?: number },
   ) {
     if (req.user.membershipRole !== MembershipRole.OWNER) {
-      throw new ForbiddenException('Demande de paiement réservée au propriétaire du compte')
+      throw new ForbiddenException(apiMessage('shipping.paymentOwnerOnly'))
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const created = await this.actions.createPaymentRequest(

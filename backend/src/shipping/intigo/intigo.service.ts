@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
+import { apiMessage } from '../../common/api-text'
 import { CarrierStageMappingService } from '../../fulfillment/carrier-stage-mapping.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -27,7 +28,7 @@ export const INTIGO_COD_SOFT_CAP = 1000
 
 export type IntigoCreateOutcome =
   | { ok: true; trackingNumber: string; districtFallback: string | null }
-  | { ok: false; error: string }
+  | { ok: false; error: string; messageCode?: string; messageParams?: Record<string, string | number> }
 
 type OrderForParcel = Pick<
   Order,
@@ -108,7 +109,7 @@ export class IntigoService {
     const account = await this.prisma.carrierAccount.findFirst({
       where: { id: accountId, tenantId, carrierKey: INTIGO_KEY },
     })
-    if (!account) throw new NotFoundException('Compte Intigo introuvable')
+    if (!account) throw new NotFoundException(apiMessage('shipping.intigoAccountNotFound'))
     return account
   }
 
@@ -124,7 +125,7 @@ export class IntigoService {
   /** Test de clé : GET /api/v3/pickup-addresses/ (lecture seule). */
   async testKey(apiKey: string, fetchImpl?: IntigoFetch) {
     const key = apiKey.trim()
-    if (key.length < 8) throw new BadRequestException('Clé API Intigo requise')
+    if (key.length < 8) throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
     const pickups = await this.client(key, fetchImpl).listPickupAddresses()
     return { ok: true as const, pickups }
   }
@@ -381,10 +382,15 @@ export class IntigoService {
     for (const order of orders) {
       const price = order.isCod ? Number(order.total) || 0 : 0
       if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) {
-        outcomes.set(order.id, {
-          ok: false,
-          error: `Montant COD ${price.toFixed(3)} TND supérieur à 1000 TND — activez « COD élevé autorisé » dans les réglages Intigo pour envoyer ce colis`,
-        })
+        {
+          const msg = apiMessage('shipping.intigoHighCodBlocked', { amount: price.toFixed(3) })
+          outcomes.set(order.id, {
+            ok: false,
+            error: msg.message,
+            messageCode: msg.messageCode,
+            messageParams: msg.messageParams,
+          })
+        }
         continue
       }
       // Retry d’une commande déjà tentée : d’abord retrouver par cid.
@@ -444,7 +450,10 @@ export class IntigoService {
       // Items absents de la réponse → échec explicite.
       for (const order of chunk) {
         if (!outcomes.has(order.id)) {
-          outcomes.set(order.id, { ok: false, error: 'Réponse Intigo incomplète pour ce colis' })
+          {
+          const msg = apiMessage('shipping.intigoIncompleteResponse')
+          outcomes.set(order.id, { ok: false, error: msg.message, messageCode: msg.messageCode })
+        }
         }
       }
     }

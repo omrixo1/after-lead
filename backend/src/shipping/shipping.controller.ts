@@ -13,6 +13,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
+import { apiMessage } from '../common/api-text'
 import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request, Response } from 'express'
@@ -441,7 +442,7 @@ export class ShippingController {
       return res.json({
         kind: 'carrier_pdf',
         printedByCarrier: true,
-        message: 'Bordereaux imprimés par le livreur',
+        ...apiMessage('shipping.labelsPrintedByCarrier'),
         orderIds: result.orderIds,
       })
     }
@@ -486,7 +487,7 @@ export class ShippingController {
     if (result.printedByCarrier) {
       return res.json({
         printedByCarrier: true,
-        message: 'Bordereaux imprimés par le livreur',
+        ...apiMessage('shipping.labelsPrintedByCarrier'),
         orderIds: result.orderIds,
       })
     }
@@ -526,7 +527,7 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const html = typeof body.html === 'string' ? body.html : ''
-    if (!html.trim()) throw new BadRequestException('html requis')
+    if (!html.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'html' }))
     const pdf = await this.htmlPdf.htmlToPdf(html, {
       pageSize: body.pageSize,
       marginMm: body.marginMm,
@@ -622,7 +623,7 @@ export class ShippingController {
       })
     }
     if (!body.orderId) {
-      throw new BadRequestException('orderId ou lotId requis')
+      throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'orderId, lotId' }))
     }
     return this.manifests.addOrder({
       tenantId,
@@ -766,7 +767,7 @@ export class ShippingController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body.orderId?.trim()) throw new BadRequestException('orderId requis')
+    if (!body.orderId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'orderId' }))
     return this.lots.resolveCartonRemoval(tenantId, req.user.sub, id, body.orderId, {
       scannedOrderId: body.scannedOrderId,
       manualConfirmReason: body.manualConfirmReason,

@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
+import { apiMessage } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
 import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
@@ -286,7 +287,9 @@ export class ShipmentService {
       const missing = company.missingSenderFields
       blockers.push({
         code: 'company',
-        message: `Complétez les infos Entreprise (${missing.join(', ') || 'Nom commercial, Téléphone, Adresse'}) dans Réglages → Entreprise`,
+        ...apiMessage('shipping.blockerCompany', {
+          missing: missing.join(', ') || 'Nom commercial, Téléphone, Adresse',
+        }),
         missingFields: missing,
         href: '/app/settings/entreprise',
       })
@@ -298,8 +301,7 @@ export class ShipmentService {
     if (warehouseCount === 0) {
       blockers.push({
         code: 'warehouse',
-        message:
-          'Aucun entrepôt actif. Créez un entrepôt dans Produits → Entrepôts.',
+        ...apiMessage('shipping.blockerNoWarehouse'),
         href: '/app/products/locations',
       })
     } else if (opts?.warehouseId) {
@@ -315,7 +317,7 @@ export class ShipmentService {
       if (!wh) {
         blockers.push({
           code: 'warehouse',
-          message: 'Entrepôt introuvable ou inactif. Choisissez un autre entrepôt.',
+          ...apiMessage('shipping.blockerWarehouseInactive'),
           href: '/app/products/locations',
         })
       }
@@ -330,14 +332,13 @@ export class ShipmentService {
       if (!account) {
         blockers.push({
           code: 'carrier',
-          message:
-            'Transporteur introuvable. Choisissez un autre livreur ou « Sans transporteur ».',
+          ...apiMessage('shipping.blockerCarrierMissing'),
           href: '/app/settings/livraison',
         })
       } else if (account.active === false) {
         blockers.push({
           code: 'carrier',
-          message: `Le transporteur « ${account.name} » est désactivé. Choisissez un autre livreur.`,
+          ...apiMessage('shipping.blockerCarrierDisabled', { name: account.name }),
           href: '/app/settings/livraison',
         })
       }
@@ -1006,7 +1007,7 @@ export class ShipmentService {
       return { action: args.action, ok, failed, total: ids.length, ignored: 0 }
     }
 
-    throw new BadRequestException(`Action inconnue: ${args.action}`)
+    throw new BadRequestException(apiMessage('shipping.unknownAction', { action: args.action }))
   }
 
   /** En préparation → Prêt à expédier. */
@@ -1083,13 +1084,13 @@ export class ShipmentService {
       where: { id: orderId, tenantId },
       include: { carrierAccount: true },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (
       order.status !== OrderStatus.READY_TO_SHIP &&
       order.status !== OrderStatus.PACKING
     ) {
       throw new BadRequestException(
-        'Annulation possible depuis En préparation ou Prêt à expédier uniquement',
+        apiMessage('shipping.cancelOnlyPackingOrReady'),
       )
     }
     const onManifest = await this.prisma.shippingManifestItem.findFirst({
@@ -1099,7 +1100,7 @@ export class ShipmentService {
       },
     })
     if (onManifest) {
-      throw new BadRequestException('Déjà sur un manifeste validé')
+      throw new BadRequestException(apiMessage('shipping.alreadyOnValidatedManifest'))
     }
     if (order.trackingNumber && order.carrierAccount) {
       const adapter = this.registry.require(order.carrierAccount.carrierKey)
@@ -1206,13 +1207,13 @@ export class ShipmentService {
     | { kind: 'carrier_html'; html: string; count: number }
   > {
     const ids = [...new Set(orderIds.filter(Boolean))]
-    if (!ids.length) throw new BadRequestException('Aucune commande')
+    if (!ids.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
 
     const requested = await this.prisma.order.findMany({
       where: { tenantId, id: { in: ids } },
       select: { id: true, shipmentSyncedAt: true, trackingNumber: true },
     })
-    if (!requested.length) throw new BadRequestException('Aucune commande')
+    if (!requested.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
     const missingShipment = requested.filter(
       (o) => !o.shipmentSyncedAt || !o.trackingNumber,
     )
@@ -1237,7 +1238,7 @@ export class ShipmentService {
       if (intigoOrders.length > 0) {
         if (intigoOrders.length !== orders.length) {
           throw new BadRequestException(
-            'Imprimez les bordereaux Intigo séparément des autres transporteurs',
+            apiMessage('shipping.printIntigoSeparately'),
           )
         }
         const html = await this.intigoActions.bordereauHtml(
@@ -1337,7 +1338,7 @@ export class ShipmentService {
           `Bordereau SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${issued.url.length}`,
         )
         throw new BadRequestException(
-          'Impossible de générer le QR ou le code-barres de ce bordereau. Réessayez.',
+          apiMessage('shipping.qrBarcodeFailed'),
         )
       }
       const packageOpen =
@@ -1516,7 +1517,7 @@ export class ShipmentService {
       include: LABEL_ORDER_INCLUDE,
     })
     if (orders.length === 0) {
-      throw new BadRequestException('Aucune commande synchronisée')
+      throw new BadRequestException(apiMessage('shipping.noSyncedOrder'))
     }
     const anyPrintedByCarrier = orders.some((o) => {
       if (!o.carrierAccount) return false
@@ -1559,7 +1560,7 @@ export class ShipmentService {
     }
     await flushRun()
     if (pdfs.length === 0) {
-      throw new BadRequestException('Aucun bordereau PDF disponible')
+      throw new BadRequestException(apiMessage('shipping.noLabelPdf'))
     }
     const merged = await this.labels.mergePdfs(pdfs)
     await this.markPrinted(tenantId, used)
@@ -1581,10 +1582,10 @@ export class ShipmentService {
     const includePicking = opts.includePickingList !== false
     const includeLabels = opts.includeLabels !== false
     if (!includePicking && !includeLabels) {
-      throw new BadRequestException('Rien à imprimer')
+      throw new BadRequestException(apiMessage('shipping.nothingToPrint'))
     }
     if (orderIds.length === 0) {
-      throw new BadRequestException('Aucune commande')
+      throw new BadRequestException(apiMessage('shipping.noOrder'))
     }
 
     const parts: Buffer[] = []
@@ -1615,7 +1616,7 @@ export class ShipmentService {
       return {
         pdf: null,
         printedByCarrier: true,
-        message: 'Bordereaux imprimés par le livreur',
+        ...apiMessage('shipping.labelsPrintedByCarrier'),
       }
     }
     const pdf = parts.length === 1 ? parts[0]! : await this.labels.mergePdfs(parts)

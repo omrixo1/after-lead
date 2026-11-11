@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
 import type { CarrierAccount, Order } from '@prisma/client'
 
+import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../shipping-cost.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
@@ -19,15 +20,15 @@ export class IntigoActionsService {
 
   private async load(tenantId: string, orderId: string, fetchImpl?: IntigoFetch) {
     const order = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (!order.carrierAccountId || !order.trackingNumber) {
-      throw new BadRequestException('Cette commande n’a pas de colis Intigo')
+      throw new BadRequestException(apiMessage('shipping.noIntigoParcel'))
     }
     const account = await this.prisma.carrierAccount.findUnique({
       where: { id: order.carrierAccountId },
     })
     if (!account || account.carrierKey !== 'intigo') {
-      throw new BadRequestException('Cette commande n’a pas de colis Intigo')
+      throw new BadRequestException(apiMessage('shipping.noIntigoParcel'))
     }
     const client = this.intigo.clientFor(account, fetchImpl)
     return { order, account, client, nid: order.trackingNumber }
@@ -114,7 +115,7 @@ export class IntigoActionsService {
     this.assertModifiable(loaded.order)
     const normalized = normalizeTnPhone8(phone)
     if (normalized.length !== 8) {
-      throw new BadRequestException('Numéro invalide : 8 chiffres attendus')
+      throw new BadRequestException(apiMessage('shipping.invalidPhone8'))
     }
     const res = await loaded.client.changePhone(loaded.nid!, normalized)
     return this.afterAction(tenantId, actor, 'change_phone', res.message || 'Téléphone modifié chez Intigo', loaded)
@@ -129,7 +130,7 @@ export class IntigoActionsService {
   ) {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     this.assertModifiable(loaded.order)
-    if (!Number.isFinite(price) || price < 0) throw new BadRequestException('Montant COD invalide')
+    if (!Number.isFinite(price) || price < 0) throw new BadRequestException(apiMessage('shipping.invalidCodAmount'))
     const res = await loaded.client.changePrice(loaded.nid!, Math.round(price * 1000) / 1000)
     return this.afterAction(tenantId, actor, 'change_price', res.message || 'Montant COD modifié chez Intigo', loaded)
   }
@@ -145,7 +146,7 @@ export class IntigoActionsService {
     const loaded = await this.load(tenantId, orderId, fetchImpl)
     if (this.statusCode(loaded.order) !== 1000) {
       throw new BadRequestException(
-        'Mise à jour complète possible uniquement en attente d’enlèvement (statut 1000)',
+        apiMessage('shipping.intigoUpdateOnly1000'),
       )
     }
     const res = await loaded.client.patchParcel(loaded.nid!, patch)
@@ -189,7 +190,7 @@ export class IntigoActionsService {
           ok: false as const,
           needsFee: true as const,
           fee: parseRelanceFee(err.body),
-          message: 'Cette relance est payante — confirmez pour l’envoyer',
+          ...apiMessage('shipping.intigoRelanceNeedsFee'),
         }
       }
       throw err
@@ -219,11 +220,11 @@ export class IntigoActionsService {
     const code = this.statusCode(loaded.order)
     if (code !== 2001 && code !== 2100 && code !== 6000) {
       throw new BadRequestException(
-        'Réacheminement possible uniquement après un échec de livraison (2001 / 2100) ou en préparation retour (6000)',
+        apiMessage('shipping.intigoRerouteOnly'),
       )
     }
     const phone = normalizeTnPhone8(input.client_phone)
-    if (phone.length !== 8) throw new BadRequestException('Numéro invalide : 8 chiffres attendus')
+    if (phone.length !== 8) throw new BadRequestException(apiMessage('shipping.invalidPhone8'))
     const res = await loaded.client.reroute(loaded.nid!, { ...input, client_phone: phone })
     return this.afterAction(tenantId, actor, 'reroute', res.message || 'Colis réacheminé par Intigo', loaded)
   }
@@ -243,7 +244,7 @@ export class IntigoActionsService {
       (loaded.order.warehouseId ? settings.pickupByWarehouse[loaded.order.warehouseId] : undefined)
     if (pickupIndex == null) {
       throw new BadRequestException(
-        'Aucune adresse d’enlèvement associée à l’entrepôt — réglez le pickup dans les réglages Intigo',
+        apiMessage('shipping.intigoNoPickupAddress'),
       )
     }
     const shopUrl = settings.shopUrl ?? ''
@@ -268,7 +269,7 @@ export class IntigoActionsService {
   private assertModifiable(order: Order) {
     const code = this.statusCode(order)
     if (code != null && code >= 5000) {
-      throw new BadRequestException('Colis déjà livré ou clôturé — modification impossible chez Intigo')
+      throw new BadRequestException(apiMessage('shipping.intigoAlreadyClosed'))
     }
   }
 
@@ -291,7 +292,7 @@ export class IntigoActionsService {
     const account = await this.intigo.requireAccount(tenantId, accountId)
     const client = this.intigo.clientFor(account, fetchImpl)
     if (input.payment_type === 1 && !input.warehouse_id) {
-      throw new BadRequestException('Paiement espèces : la centrale de récupération est requise')
+      throw new BadRequestException(apiMessage('shipping.cashHubRequired'))
     }
     const created = await client.createPaymentRequest(input)
     await this.prisma.auditLog
@@ -318,7 +319,7 @@ export class IntigoActionsService {
       where: { tenantId, id: { in: orderIds }, trackingNumber: { not: null } },
       select: { id: true, trackingNumber: true, carrierAccountId: true },
     })
-    if (!orders.length) throw new BadRequestException('Aucun colis Intigo à imprimer')
+    if (!orders.length) throw new BadRequestException(apiMessage('shipping.noIntigoToPrint'))
     const byAccount = new Map<string, string[]>()
     for (const o of orders) {
       if (!o.carrierAccountId || !o.trackingNumber) continue
@@ -334,7 +335,7 @@ export class IntigoActionsService {
         parts.push(await client.fetchBordereauHtml(nids.slice(i, i + 50)))
       }
     }
-    if (!parts.length) throw new BadRequestException('Aucun colis Intigo à imprimer')
+    if (!parts.length) throw new BadRequestException(apiMessage('shipping.noIntigoToPrint'))
     return parts.join('\n<div style="page-break-after: always;"></div>\n')
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '@prisma/client'
 
 import { NotificationsService } from '../apps/core/notifications.service'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { readDocumentLocale } from '../tenant/document-locale'
@@ -113,7 +114,7 @@ export class ShipmentLotsService {
     if (role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN) return
     if (role === MembershipRole.AGENT && allowAgents) return
     throw new ForbiddenException(
-      'Mise en lot sans scan réservée aux administrateurs (ou activez le réglage pour les agents)',
+      apiMessage('shipping.lotNoScanAdminOnly'),
     )
   }
 
@@ -130,7 +131,7 @@ export class ShipmentLotsService {
     if (input === null) return null
     if (input === undefined) return fallback
     if (!Number.isFinite(input) || input < 1) {
-      throw new BadRequestException('Capacité lot invalide (1–500, ou illimité)')
+      throw new BadRequestException(apiMessage('shipping.lotCapacityInvalid'))
     }
     return Math.max(1, Math.min(500, Math.floor(input)))
   }
@@ -141,7 +142,10 @@ export class ShipmentLotsService {
   ): never {
     throw new BadRequestException({
       code: 'LOT_CAPACITY',
-      message: `Capacité atteinte (${orderCount}/${lot.capacity}). Fermez le lot et ouvrez-en un nouveau.`,
+      ...apiMessage('shipping.lotCapacityReached', {
+        orderCount,
+        capacity: lot.capacity ?? 0,
+      }),
       lotId: lot.id,
       lotRef: lot.ref,
     })
@@ -150,7 +154,7 @@ export class ShipmentLotsService {
   async assertLotsEnabled(tenantId: string) {
     const s = await this.settingsOrDefaults(tenantId)
     if (!s.enabled) {
-      throw new BadRequestException('Les lots sont désactivés (Réglages → Livraison → Lots).')
+      throw new BadRequestException(apiMessage('shipping.lotsDisabled'))
     }
     return s
   }
@@ -328,7 +332,7 @@ export class ShipmentLotsService {
         },
       },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     let createdByName: string | null = null
     if (lot.createdById) {
       const u = await this.prisma.user.findUnique({
@@ -431,12 +435,12 @@ export class ShipmentLotsService {
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (
       lot.status !== ShipmentLotStatus.OPEN &&
       lot.status !== ShipmentLotStatus.CLOSED
     ) {
-      throw new BadRequestException('Retrait impossible sur ce statut de lot')
+      throw new BadRequestException(apiMessage('shipping.lotRemoveWrongStatus'))
     }
 
     const order = await this.prisma.order.findFirst({
@@ -448,12 +452,12 @@ export class ShipmentLotsService {
         status: true,
       },
     })
-    if (!order) throw new NotFoundException('Commande introuvable dans ce lot')
+    if (!order) throw new NotFoundException(apiMessage('shipping.orderNotInLot'))
 
     const flagged = Boolean(order.lotRemovalRequiredAt)
     if (lot.status === ShipmentLotStatus.CLOSED && !flagged) {
       throw new BadRequestException(
-        'Sur un lot fermé, seul un colis signalé peut être retiré (scan / confirmation)',
+        apiMessage('shipping.closedLotFlaggedOnly'),
       )
     }
     if (lot.status === ShipmentLotStatus.OPEN && !flagged) {
@@ -464,12 +468,12 @@ export class ShipmentLotsService {
       if (scanned) {
         if (scanned !== order.id && scanned !== (order.externalNumber || '')) {
           throw new BadRequestException(
-            `Scannez le colis ${order.externalNumber || order.id.slice(0, 8)}`,
+            apiMessage('shipping.scanParcel', { ref: order.externalNumber || order.id.slice(0, 8) }),
           )
         }
       } else if (!manual) {
         throw new BadRequestException(
-          'Scannez le colis ou confirmez manuellement avec un motif',
+          apiMessage('shipping.scanOrConfirm'),
         )
       }
     }
@@ -510,7 +514,7 @@ export class ShipmentLotsService {
     if (flagged.length === 0) return
     const refs = flagged.map((o) => o.externalNumber || o.id.slice(0, 8)).join(', ')
     throw new BadRequestException(
-      `Retirez d’abord du carton : ${refs}`,
+      apiMessage('shipping.removeFromBoxFirst', { refs }),
     )
   }
 
@@ -559,13 +563,13 @@ export class ShipmentLotsService {
       const acc = await this.prisma.carrierAccount.findFirst({
         where: { id: input.carrierAccountId, tenantId, active: true },
       })
-      if (!acc) throw new NotFoundException('Compte transporteur introuvable')
+      if (!acc) throw new NotFoundException(apiMessage('shipping.carrierAccountNotFound'))
     }
     if (input.warehouseId) {
       const wh = await this.prisma.warehouse.findFirst({
         where: { id: input.warehouseId, tenantId, active: true },
       })
-      if (!wh) throw new NotFoundException('Entrepôt introuvable')
+      if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     }
     const capacity = this.normalizeCapacityInput(input.capacity, s.capacity)
     const ref = await this.nextRef(tenantId)
@@ -613,10 +617,10 @@ export class ShipmentLotsService {
         carrierAccount: { select: { name: true } },
       },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
-    if (order.cancelled) throw new BadRequestException('Commande annulée')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    if (order.cancelled) throw new BadRequestException(apiMessage('shipping.orderCancelled'))
     if (order.status !== OrderStatus.PACKING && order.status !== OrderStatus.READY_TO_SHIP) {
-      throw new BadRequestException('La commande doit être En préparation ou Prêt à expédier')
+      throw new BadRequestException(apiMessage('shipping.mustBePackingOrReady'))
     }
 
     if (preferredLotId) {
@@ -624,7 +628,7 @@ export class ShipmentLotsService {
         where: { id: preferredLotId, tenantId, status: ShipmentLotStatus.OPEN },
         include: { ...this.lotInclude, _count: { select: { orders: true } } },
       })
-      if (!preferred) throw new NotFoundException('Lot ouvert introuvable')
+      if (!preferred) throw new NotFoundException(apiMessage('shipping.openLotNotFound'))
       this.assertOrderMatchesLot(order, preferred, s.groupByGov)
       if (this.isAtCapacity(preferred._count.orders, preferred.capacity)) {
         this.throwCapacityReached(preferred, preferred._count.orders)
@@ -687,12 +691,12 @@ export class ShipmentLotsService {
         order.carrier ||
         'Sans transporteur'
       throw new BadRequestException(
-        `Ce colis est pour ${name} — ouvrez un autre lot`,
+        apiMessage('shipping.parcelOtherCarrier', { name }),
       )
     }
     if ((order.warehouseId ?? null) !== (lot.warehouseId ?? null)) {
       throw new BadRequestException(
-        'Ce colis est pour un autre entrepôt — ouvrez un autre lot',
+        apiMessage('shipping.parcelOtherWarehouse'),
       )
     }
     if (groupByGov) {
@@ -700,7 +704,7 @@ export class ShipmentLotsService {
       const lg = (lot.governorate ?? '').trim().toLowerCase()
       if (og !== lg) {
         throw new BadRequestException(
-          `Ce colis est pour ${order.shippingGov || 'un autre gouvernorat'} — ouvrez un autre lot`,
+          apiMessage('shipping.parcelOtherGov', { gov: order.shippingGov || 'un autre gouvernorat' }),
         )
       }
     }
@@ -728,9 +732,9 @@ export class ShipmentLotsService {
       where: { id: lotId, tenantId },
       include: { _count: { select: { orders: true } }, carrierAccount: true },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (lot.status !== ShipmentLotStatus.OPEN) {
-      throw new BadRequestException('Le lot n’est plus ouvert')
+      throw new BadRequestException(apiMessage('shipping.lotNoLongerOpen'))
     }
 
     const unique = [...new Set(orderIds)]
@@ -757,20 +761,20 @@ export class ShipmentLotsService {
       },
     })
     if (orders.length !== unique.length) {
-      throw new NotFoundException('Une ou plusieurs commandes sont introuvables')
+      throw new NotFoundException(apiMessage('shipping.ordersNotFound'))
     }
 
     for (const order of orders) {
-      if (order.cancelled) throw new BadRequestException(`Commande ${order.id} annulée`)
+      if (order.cancelled) throw new BadRequestException(apiMessage('shipping.orderIdCancelled', { orderId: order.id }))
       if (order.lotId && order.lotId !== lot.id) {
-        throw new BadRequestException('Commande déjà dans un autre lot')
+        throw new BadRequestException(apiMessage('shipping.orderInOtherLot'))
       }
       if (
         order.status !== OrderStatus.PACKING &&
         order.status !== OrderStatus.READY_TO_SHIP
       ) {
         throw new BadRequestException(
-          'La commande doit être En préparation ou Prêt à expédier',
+          apiMessage('shipping.mustBePackingOrReady'),
         )
       }
       this.assertOrderMatchesLot(order, lot, s.groupByGov)
@@ -816,10 +820,10 @@ export class ShipmentLotsService {
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (lot.status !== ShipmentLotStatus.OPEN) {
       throw new BadRequestException(
-        'Sur un lot fermé, utilisez « Retirer du carton » (scan / confirmation)',
+        apiMessage('shipping.closedLotUseRemove'),
       )
     }
     const unique = [...new Set(orderIds)]
@@ -833,7 +837,7 @@ export class ShipmentLotsService {
     })
     if (flagged > 0) {
       throw new BadRequestException(
-        'Colis signalé : utilisez « Retirer du carton » (scan ou confirmation manuelle)',
+        apiMessage('shipping.flaggedUseRemove'),
       )
     }
     await this.prisma.order.updateMany({
@@ -859,12 +863,12 @@ export class ShipmentLotsService {
       where: { id: lotId, tenantId },
       include: { _count: { select: { orders: true } } },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (lot.status !== ShipmentLotStatus.OPEN) {
-      throw new BadRequestException('Le lot n’est pas ouvert')
+      throw new BadRequestException(apiMessage('shipping.lotNotOpen'))
     }
     if (lot._count.orders < 1) {
-      throw new BadRequestException('Impossible de fermer un lot vide')
+      throw new BadRequestException(apiMessage('shipping.cannotCloseEmptyLot'))
     }
     const updated = await this.prisma.shipmentLot.update({
       where: { id: lot.id },
@@ -885,12 +889,12 @@ export class ShipmentLotsService {
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (
       lot.status === ShipmentLotStatus.HANDED_OVER ||
       lot.status === ShipmentLotStatus.DONE
     ) {
-      throw new BadRequestException('Lot déjà remis / terminé')
+      throw new BadRequestException(apiMessage('shipping.lotAlreadyHandedOver'))
     }
     if (lot.status === ShipmentLotStatus.CANCELLED) {
       return this.get(tenantId, lot.id)
@@ -923,9 +927,9 @@ export class ShipmentLotsService {
       where: { id: lotId, tenantId },
       include: { orders: { select: { id: true, status: true } } },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     if (lot.status !== ShipmentLotStatus.CLOSED && lot.status !== ShipmentLotStatus.OPEN) {
-      throw new BadRequestException('Statut de lot invalide pour remise')
+      throw new BadRequestException(apiMessage('shipping.lotInvalidHandoverStatus'))
     }
     await this.prisma.shipmentLot.update({
       where: { id: lot.id },
@@ -993,7 +997,7 @@ export class ShipmentLotsService {
         },
       },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     const expected = new Set(lot.orders.map((o) => o.id))
     const scanned = new Set(scannedOrderIds)
     const missing = lot.orders.filter((o) => !scanned.has(o.id))
@@ -1090,7 +1094,7 @@ export class ShipmentLotsService {
         },
       },
     })
-    if (!lot) throw new NotFoundException('Lot introuvable')
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     const token = await this.scanTokens.ensureLotForPrint(tenantId, lot.id)
     await this.audit(tenantId, actorUserId ?? null, 'lot.reprint', lot.id, {
       ref: lot.ref,

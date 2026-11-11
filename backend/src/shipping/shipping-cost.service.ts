@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common'
 import { MembershipRole, OrderStatus, ShippingCostSource } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   DEFAULT_DISCREPANCY_THRESHOLD_TND,
@@ -254,13 +255,13 @@ export class ShippingCostService {
       otherFees?: number | null
     },
   ) {
-    if (!MANAGERS.has(role)) throw new ForbiddenException('Réservé aux administrateurs')
+    if (!MANAGERS.has(role)) throw new ForbiddenException(apiMessage('shipping.adminOnly'))
     const order = await this.prisma.order.findFirst({ where: { id: orderId, tenantId } })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
 
     for (const [key, val] of Object.entries(patch)) {
       if (val != null && (!Number.isFinite(val) || val < 0)) {
-        throw new BadRequestException(`${key} invalide`)
+        throw new BadRequestException(apiMessage('common.invalid', { field: key }))
       }
     }
 
