@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common'
 import { ModuleRef } from '@nestjs/core'
 
+import { apiMessage } from '../../common/api-text'
 import type { AppAdapter, AppCatalogMeta } from './app-adapter.interface'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
 import { WooCommerceAdapter } from '../providers/woocommerce/woocommerce.adapter'
@@ -27,7 +28,7 @@ export class AppRegistry implements OnModuleInit {
 
   get(key: string): AppAdapter {
     const found = this.byKey.get(key)
-    if (!found) throw new NotFoundException(`App inconnue : ${key}`)
+    if (!found) throw new NotFoundException(apiMessage('apps.unknownApp', { key }))
     return found
   }
 

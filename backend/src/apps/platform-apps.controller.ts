@@ -10,6 +10,7 @@ import {
   UseGuards,
 } from '@nestjs/common'
 
+import { apiMessage } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TOKEN_AUDIENCE_ADMIN } from '../auth/token-audience'
@@ -98,7 +99,7 @@ export class PlatformAppsController {
       frontendPath?: string
     },
   ) {
-    if (!body.tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!body.tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     const result = await adapter.connect({
       tenantId: body.tenantId.trim(),
@@ -124,17 +125,17 @@ export class PlatformAppsController {
 
   @Get('connections/:id/receipts')
   async receipts(@Param('id') id: string, @Query('tenantId') tenantId: string) {
-    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     return this.connections.listRecentReceipts(tenantId.trim(), id, 40, { includePayload: true })
   }
 
   /** Diagnostic tunnel / subscriptions / dernier webhook (console admin uniquement). */
   @Post('connections/:id/diagnose-webhooks')
   async diagnoseWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
-    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     const connection = await this.connections.getOwned(tenantId.trim(), id)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Diagnostic webhooks disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.webhookDiagShopifyOnly'))
     }
     return this.webhookDiagnose.diagnoseShopify(connection)
   }
@@ -145,16 +146,16 @@ export class PlatformAppsController {
     @Param('receiptId') receiptId: string,
     @Query('tenantId') tenantId: string,
   ) {
-    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     return this.connections.retryReceipt(tenantId.trim(), id, receiptId)
   }
 
   @Get('connections/:id/webhooks')
   async listWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
-    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     const connection = await this.connections.getOwned(tenantId.trim(), id)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Vérification webhooks disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.webhookVerifyShopifyOnly'))
     }
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     const listed = await adapter.listWebhookSubscriptions(connection)
@@ -168,10 +169,10 @@ export class PlatformAppsController {
 
   @Post('connections/:id/webhooks/reregister')
   async reregisterWebhooks(@Param('id') id: string, @Query('tenantId') tenantId: string) {
-    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     const connection = await this.connections.getOwned(tenantId.trim(), id)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Ré-enregistrement webhooks disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.webhookReregisterShopifyOnly'))
     }
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     const registered = await adapter.registerWebhooksDetailed(connection)
@@ -186,13 +187,13 @@ export class PlatformAppsController {
 
   @Post('connections/:id/reauthorize')
   async reauthorize(@Param('id') id: string, @Query('tenantId') tenantId: string) {
-    if (!tenantId?.trim()) throw new BadRequestException('tenantId requis')
+    if (!tenantId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'tenantId' }))
     const connection = await this.connections.getOwned(tenantId.trim(), id)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Ré-autorisation disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.reauthShopifyOnly'))
     }
     if (connection.status !== 'CONNECTED' && connection.status !== 'ERROR') {
-      throw new BadRequestException('Connexion Shopify non éligible à la ré-autorisation')
+      throw new BadRequestException(apiMessage('apps.shopifyNotEligibleReauth'))
     }
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     return adapter.beginReauthorize(connection)

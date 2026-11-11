@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common'
 import { AppConnectionStatus, Prisma } from '@prisma/client'
 
+import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { serializeConnection, serializeConnections, type PublicAppConnection } from './connection-serializer'
 import { CredentialsCryptoService } from './credentials-crypto'
@@ -73,16 +74,16 @@ export class ConnectionsService {
     const row = await this.prisma.appConnection.findUnique({
       where: { id: connectionId },
     })
-    if (!row) throw new NotFoundException('Connexion introuvable')
+    if (!row) throw new NotFoundException(apiMessage('inventory.connectionNotFound'))
     if (row.tenantId !== tenantId) {
-      throw new ForbiddenException('Connexion appartenant à un autre espace')
+      throw new ForbiddenException(apiMessage('apps.connectionOtherWorkspace'))
     }
     return row
   }
 
   async getById(connectionId: string) {
     const row = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
-    if (!row) throw new NotFoundException('Connexion introuvable')
+    if (!row) throw new NotFoundException(apiMessage('inventory.connectionNotFound'))
     return row
   }
 
@@ -97,13 +98,13 @@ export class ConnectionsService {
   }) {
     const provider = args.provider.trim().toLowerCase()
     const externalAccountId = args.externalAccountId.trim().toLowerCase()
-    if (!externalAccountId) throw new BadRequestException('externalAccountId requis')
+    if (!externalAccountId) throw new BadRequestException(apiMessage('common.required', { field: 'externalAccountId' }))
 
     const existing = await this.prisma.appConnection.findUnique({
       where: { provider_externalAccountId: { provider, externalAccountId } },
     })
     if (existing && existing.tenantId !== args.tenantId) {
-      throw new ConflictException('Ce compte externe est déjà lié à un autre espace.')
+      throw new ConflictException(apiMessage('apps.externalAccountLinkedOther'))
     }
 
     const credentialsEnc = this.encryptCredentials(args.credentials)
@@ -341,7 +342,7 @@ export class ConnectionsService {
     })
     if (!row) return null
     if (row.tenantId !== tenantId) {
-      throw new ForbiddenException('Compte externe déjà rattaché à un autre tenant.')
+      throw new ForbiddenException(apiMessage('apps.externalAccountOtherTenant'))
     }
     return row
   }
@@ -388,9 +389,9 @@ export class ConnectionsService {
     const receipt = await this.prisma.webhookReceipt.findFirst({
       where: { id: receiptId, connectionId },
     })
-    if (!receipt) throw new NotFoundException('Receipt introuvable')
+    if (!receipt) throw new NotFoundException(apiMessage('apps.receiptNotFound'))
     if (receipt.status !== 'DEAD' && receipt.status !== 'FAILED') {
-      throw new BadRequestException('Seuls les receipts DEAD ou FAILED peuvent être relancés')
+      throw new BadRequestException(apiMessage('apps.receiptRetryOnlyDeadFailed'))
     }
     return this.prisma.webhookReceipt.update({
       where: { id: receiptId },

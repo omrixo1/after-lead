@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common'
 import { isIP } from 'net'
+import { apiMessage } from '../../common/api-text'
 
 const PRIVATE_HOSTS = new Set(['localhost', 'localhost.localdomain', 'metadata.google.internal'])
 
@@ -13,10 +14,10 @@ export function assertSafePublicHttpsUrl(
   try {
     parsed = new URL(trimmed)
   } catch {
-    throw new BadRequestException('URL de site invalide')
+    throw new BadRequestException(apiMessage('apps.invalidSiteUrl'))
   }
   if (parsed.protocol !== 'https:') {
-    throw new BadRequestException('L’URL du site doit être en https')
+    throw new BadRequestException(apiMessage('apps.siteUrlMustHttps'))
   }
 
   const host = parsed.hostname.toLowerCase()
@@ -25,19 +26,19 @@ export function assertSafePublicHttpsUrl(
     (opts?.nodeEnv ?? process.env.NODE_ENV) === 'development'
 
   if (PRIVATE_HOSTS.has(host) || host.endsWith('.localhost')) {
-    if (!allowPrivate) throw new BadRequestException('URL locale interdite')
+    if (!allowPrivate) throw new BadRequestException(apiMessage('apps.localUrlForbidden'))
     return trimmed
   }
 
   const ipVersion = isIP(host)
   if (ipVersion && isPrivateOrReservedIp(host)) {
-    if (!allowPrivate) throw new BadRequestException('Adresse IP privée interdite')
+    if (!allowPrivate) throw new BadRequestException(apiMessage('apps.privateIpForbidden'))
     return trimmed
   }
 
   // Bloque les noms qui résolvent typiquement en metadata (heuristique)
   if (host === '169.254.169.254') {
-    throw new BadRequestException('Adresse IP réservée interdite')
+    throw new BadRequestException(apiMessage('apps.reservedIpForbidden'))
   }
 
   return trimmed

@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 
 import { Injectable, ServiceUnavailableException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { apiMessage } from '../../common/api-text'
 
 const PREFIX = 'enc:gcm1:'
 export const APP_CREDENTIALS_ENCRYPTION_KEY = 'APP_CREDENTIALS_ENCRYPTION_KEY'
@@ -39,10 +40,10 @@ export class CredentialsCryptoService {
 
   decryptUtf8(stored: string): string {
     if (!stored.startsWith(PREFIX)) {
-      throw new ServiceUnavailableException('Credentials chiffrés invalides.')
+      throw new ServiceUnavailableException(apiMessage('apps.encryptedCredsInvalid'))
     }
     const parts = stored.slice(PREFIX.length).split(':')
-    if (parts.length !== 3) throw new ServiceUnavailableException('Credentials chiffrés invalides.')
+    if (parts.length !== 3) throw new ServiceUnavailableException(apiMessage('apps.encryptedCredsInvalid'))
     const [ivB64, tagB64, dataB64] = parts
     const iv = Buffer.from(ivB64, 'base64')
     const tag = Buffer.from(tagB64, 'base64')

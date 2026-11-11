@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common'
 import type { Request } from 'express'
 
+import { apiMessage } from '../../common/api-text'
 import { Public } from '../../common/decorators/public.decorator'
 import type { RequestWithRawBody } from '../../common/raw-body'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -60,22 +61,22 @@ export class GdprWebhooksController {
 
   private async verifyAndParse(req: RequestWithRawBody) {
     const rawBody = req.rawBody
-    if (!rawBody?.length) throw new UnauthorizedException('Raw body manquant')
+    if (!rawBody?.length) throw new UnauthorizedException(apiMessage('apps.rawBodyMissing'))
 
     const headers = requestHeaders(req as Request)
     const shop = headerValue(headers, 'x-shopify-shop-domain').toLowerCase()
-    if (!shop) throw new UnauthorizedException('Shop manquant')
+    if (!shop) throw new UnauthorizedException(apiMessage('apps.shopMissing'))
 
     const connection = await this.prisma.appConnection.findUnique({
       where: { provider_externalAccountId: { provider: 'shopify', externalAccountId: shop } },
     })
     if (!connection) {
       this.logger.warn(`GDPR webhook shop inconnu: ${shop}`)
-      throw new UnauthorizedException('Connexion introuvable')
+      throw new UnauthorizedException(apiMessage('inventory.connectionNotFound'))
     }
 
     if (!verifyShopifyHmac(rawBody, headers, connection, this.crypto)) {
-      throw new UnauthorizedException('Signature webhook invalide')
+      throw new UnauthorizedException(apiMessage('apps.webhookSignatureInvalid'))
     }
 
     let body: unknown = req.body

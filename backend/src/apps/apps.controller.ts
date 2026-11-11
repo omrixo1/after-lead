@@ -17,6 +17,7 @@ import { MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { apiMessage } from '../common/api-text'
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
@@ -142,13 +143,13 @@ export class AppsController {
       (body.credentials?.clientId || body.credentials?.clientSecret)
     ) {
       throw new ForbiddenException(
-        'Utilisez POST /platform/apps/shopify/register (console After Lead)',
+        apiMessage('apps.usePlatformShopifyRegister'),
       )
     }
     if (provider === 'shopify' && body.credentials?.mode === 'webhook_secret') {
       const isProd = (process.env.NODE_ENV ?? 'development') === 'production'
       if (isProd) {
-        throw new ForbiddenException('Mode webhook secret indisponible en production')
+        throw new ForbiddenException(apiMessage('apps.webhookSecretModeUnavailable'))
       }
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -192,14 +193,14 @@ export class AppsController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const connection = await this.connections.getOwned(tenantId, id)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Réconnexion disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.reconnectShopifyOnly'))
     }
     if (
       connection.status !== 'CONNECTED' &&
       connection.status !== 'ERROR' &&
       connection.status !== 'DISCONNECTED'
     ) {
-      throw new BadRequestException('Connexion Shopify non éligible à la reconnexion')
+      throw new BadRequestException(apiMessage('apps.shopifyNotEligibleReconnect'))
     }
     return this.connectionRequests.beginMerchantReconnect(tenantId, connection.id, req.user.sub)
   }
@@ -262,14 +263,14 @@ export class AppsController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const connection = await this.connections.getOwned(tenantId, id)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Install URL disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.installUrlShopifyOnly'))
     }
     if (connection.status !== 'PENDING') {
-      throw new BadRequestException('La connexion n’est plus en attente d’installation')
+      throw new BadRequestException(apiMessage('apps.connectionNotPendingInstall'))
     }
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     const installUrl = await adapter.installUrlFor(connection)
-    if (!installUrl) throw new BadRequestException('Impossible de régénérer le lien d’installation')
+    if (!installUrl) throw new BadRequestException(apiMessage('apps.cannotRegenInstallLink'))
     return { installUrl }
   }
 

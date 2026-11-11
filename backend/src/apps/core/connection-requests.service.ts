@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common'
 import { ConnectionRequestStatus, type AppConnection } from '@prisma/client'
 
+import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { ConnectionsService } from './connections.service'
@@ -36,10 +37,10 @@ export function normalizeShopifyShopDomain(raw: string): string {
     .replace(/\/$/, '')
     .split('/')[0]
   if (!cleaned.endsWith('.myshopify.com')) {
-    throw new BadRequestException('Indiquez un domaine se terminant par .myshopify.com')
+    throw new BadRequestException(apiMessage('apps.myshopifyDomainRequired'))
   }
   if (!/^[a-z0-9][a-z0-9-]*\.myshopify\.com$/.test(cleaned)) {
-    throw new BadRequestException('Domaine boutique Shopify invalide')
+    throw new BadRequestException(apiMessage('apps.invalidShopifyDomain'))
   }
   return cleaned
 }
@@ -108,7 +109,7 @@ export class ConnectionRequestsService {
           ? {
               ...s,
               needsReconnect: false,
-              healthMessage: 'Reconnexion à préparer par notre équipe',
+              healthMessage: apiMessage('apps.reconnectNeedsTeam').message,
             }
           : s,
       )
@@ -117,7 +118,7 @@ export class ConnectionRequestsService {
           ? {
               ...store,
               needsReconnect: false,
-              healthMessage: 'Reconnexion à préparer par notre équipe',
+              healthMessage: apiMessage('apps.reconnectNeedsTeam').message,
             }
           : store
       return {
@@ -184,7 +185,7 @@ export class ConnectionRequestsService {
     contactPhone?: string
   }) {
     if (input.provider !== 'shopify') {
-      throw new BadRequestException('Les demandes ne s’appliquent qu’à Shopify')
+      throw new BadRequestException(apiMessage('apps.requestsShopifyOnly'))
     }
     const shop = normalizeShopifyShopDomain(input.externalAccountId)
 
@@ -198,7 +199,7 @@ export class ConnectionRequestsService {
       select: { id: true },
     })
     if (ownedElsewhere) {
-      throw new ConflictException('Cette boutique ne peut pas être connectée. Contactez le support.')
+      throw new ConflictException(apiMessage('apps.shopCannotConnect'))
     }
 
     const activeElsewhere = await this.prisma.connectionRequest.findFirst({
@@ -211,7 +212,7 @@ export class ConnectionRequestsService {
       select: { id: true, tenantId: true },
     })
     if (activeElsewhere) {
-      throw new ConflictException('Cette boutique ne peut pas être connectée. Contactez le support.')
+      throw new ConflictException(apiMessage('apps.shopCannotConnect'))
     }
 
     const alreadyConnected = await this.prisma.appConnection.findFirst({
@@ -223,7 +224,7 @@ export class ConnectionRequestsService {
       },
     })
     if (alreadyConnected) {
-      throw new BadRequestException('Cette boutique est déjà connectée')
+      throw new BadRequestException(apiMessage('apps.shopAlreadyConnected'))
     }
 
     const active = await this.prisma.connectionRequest.findFirst({
@@ -235,7 +236,7 @@ export class ConnectionRequestsService {
       },
     })
     if (active) {
-      throw new ConflictException('Une demande est déjà en cours pour cette boutique')
+      throw new ConflictException(apiMessage('apps.requestAlreadyPending'))
     }
 
     const created = await this.prisma.connectionRequest.create({
@@ -271,9 +272,9 @@ export class ConnectionRequestsService {
       },
       orderBy: { createdAt: 'desc' },
     })
-    if (!active) throw new NotFoundException('Aucune demande annulable')
+    if (!active) throw new NotFoundException(apiMessage('apps.noCancellableRequest'))
     if (active.status === ConnectionRequestStatus.READY_TO_INSTALL) {
-      throw new ForbiddenException('La demande est déjà prête — utilisez l’installation ou contactez le support')
+      throw new ForbiddenException(apiMessage('apps.requestAlreadyReady'))
     }
     const updated = await this.prisma.connectionRequest.update({
       where: { id: active.id },
@@ -322,7 +323,7 @@ export class ConnectionRequestsService {
         connection: true,
       },
     })
-    if (!row) throw new NotFoundException('Demande introuvable')
+    if (!row) throw new NotFoundException(apiMessage('apps.requestNotFound'))
     const setup = this.shopifySetupMeta()
     const conflicts = await this.prisma.connectionRequest.findMany({
       where: {
@@ -353,7 +354,7 @@ export class ConnectionRequestsService {
   async markInProgress(id: string) {
     const row = await this.requireRequest(id)
     if (row.status !== ConnectionRequestStatus.REQUESTED && row.status !== ConnectionRequestStatus.IN_PROGRESS) {
-      throw new BadRequestException('Statut incompatible')
+      throw new BadRequestException(apiMessage('apps.incompatibleStatus'))
     }
     const updated = await this.prisma.connectionRequest.update({
       where: { id },
@@ -365,7 +366,7 @@ export class ConnectionRequestsService {
   async reject(id: string, reason?: string) {
     const row = await this.requireRequest(id)
     if (!ACTIVE_STATUSES.includes(row.status)) {
-      throw new BadRequestException('Demande déjà clôturée')
+      throw new BadRequestException(apiMessage('apps.requestAlreadyClosed'))
     }
     const updated = await this.prisma.connectionRequest.update({
       where: { id },
@@ -398,11 +399,11 @@ export class ConnectionRequestsService {
       row.status !== ConnectionRequestStatus.IN_PROGRESS &&
       row.status !== ConnectionRequestStatus.READY_TO_INSTALL
     ) {
-      throw new BadRequestException('Demande non éligible à l’enregistrement')
+      throw new BadRequestException(apiMessage('apps.requestNotEligibleRegister'))
     }
     const clientId = body.clientId?.trim()
     const clientSecret = body.clientSecret?.trim()
-    if (!clientId || !clientSecret) throw new BadRequestException('clientId et clientSecret requis')
+    if (!clientId || !clientSecret) throw new BadRequestException(apiMessage('apps.clientIdSecretRequired'))
 
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     const result = await adapter.connect({
@@ -446,9 +447,9 @@ export class ConnectionRequestsService {
   async regenerateInstallLink(id: string) {
     const row = await this.requireRequest(id)
     if (row.status !== ConnectionRequestStatus.READY_TO_INSTALL) {
-      throw new BadRequestException('Régénération disponible uniquement quand la demande est prête à installer')
+      throw new BadRequestException(apiMessage('apps.regenOnlyWhenReady'))
     }
-    if (!row.connectionId) throw new BadRequestException('Aucune connexion liée à cette demande')
+    if (!row.connectionId) throw new BadRequestException(apiMessage('apps.noConnectionForRequest'))
     const issued = await this.issueStableInstallLink(row.id, row.connectionId)
     return {
       request: this.serializeRequest(issued.request),
@@ -473,7 +474,7 @@ export class ConnectionRequestsService {
   > {
     const connection = await this.connections.getOwned(tenantId, connectionId)
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Réconnexion disponible uniquement pour Shopify')
+      throw new BadRequestException(apiMessage('apps.reconnectShopifyOnly'))
     }
 
     if (!this.connections.hasAppCredentials(connection)) {
@@ -485,7 +486,7 @@ export class ConnectionRequestsService {
       })
       return {
         needsAdminPrep: true,
-        message: 'Reconnexion à préparer par notre équipe',
+        ...apiMessage('apps.reconnectNeedsTeam'),
       }
     }
 
@@ -541,7 +542,7 @@ export class ConnectionRequestsService {
     const requestedById = args.userId ?? latest?.requestedById
     if (!requestedById) {
       throw new BadRequestException(
-        'Impossible de créer la demande de reconnexion — utilisateur manquant',
+        apiMessage('apps.cannotCreateReconnectNoUser'),
       )
     }
 
@@ -604,7 +605,7 @@ export class ConnectionRequestsService {
     if (!request) {
       if (!userId) {
         throw new BadRequestException(
-          'Impossible de créer le lien de reconnexion — utilisateur manquant',
+          apiMessage('apps.cannotCreateReconnectLinkNoUser'),
         )
       }
       request = await this.prisma.connectionRequest.create({
@@ -633,10 +634,14 @@ export class ConnectionRequestsService {
    */
   async beginInstallFromStableToken(
     plainToken: string,
-  ): Promise<{ authorizeUrl: string } | { error: string; status: number }> {
+  ): Promise<
+    | { authorizeUrl: string }
+    | { error: string; status: number; messageCode?: string; messageParams?: Record<string, string | number> }
+  > {
     const token = plainToken?.trim()
     if (!token) {
-      return { error: 'Lien d’installation invalide.', status: 400 }
+      const _m = apiMessage('apps.installLinkInvalid')
+      return { error: _m.message, messageCode: _m.messageCode, status: 400 }
     }
     const hash = hashInstallToken(token)
     const row = await this.prisma.connectionRequest.findFirst({
@@ -644,33 +649,31 @@ export class ConnectionRequestsService {
       include: { connection: true },
     })
     if (!row || !row.installTokenHash) {
-      return {
-        error: 'Lien expiré ou invalide. Contactez After Lead pour obtenir un nouveau lien d’installation.',
-        status: 410,
-      }
+      const _m = apiMessage('apps.installLinkExpiredOrInvalid')
+      return { error: _m.message, messageCode: _m.messageCode, status: 410 }
     }
     if (!row.installTokenExpiresAt || row.installTokenExpiresAt.getTime() < Date.now()) {
-      return {
-        error: 'Lien expiré. Contactez After Lead pour obtenir un nouveau lien d’installation.',
-        status: 410,
-      }
+      const _m = apiMessage('apps.installLinkExpired')
+      return { error: _m.message, messageCode: _m.messageCode, status: 410 }
     }
     if (row.status !== ConnectionRequestStatus.READY_TO_INSTALL) {
-      return {
-        error: 'Cette demande n’est plus prête à installer. Contactez After Lead.',
-        status: 409,
-      }
+      const _m = apiMessage('apps.requestNoLongerReady')
+      return { error: _m.message, messageCode: _m.messageCode, status: 409 }
     }
     if (!row.connection) {
-      return { error: 'Connexion introuvable pour cette demande.', status: 404 }
+      const _m = apiMessage('apps.connectionNotFoundForRequest')
+      return { error: _m.message, messageCode: _m.messageCode, status: 404 }
     }
     const adapter = this.registry.get('shopify') as ShopifyAdapter
     try {
       const authorizeUrl = await adapter.refreshAuthorizeUrl(row.connection)
       return { authorizeUrl }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Impossible de démarrer l’installation'
-      return { error: message, status: 500 }
+      if (err instanceof Error && err.message) {
+        return { error: err.message, status: 500 }
+      }
+      const _m = apiMessage('apps.cannotStartInstall')
+      return { error: _m.message, messageCode: _m.messageCode, status: 500 }
     }
   }
 
@@ -845,7 +848,7 @@ export class ConnectionRequestsService {
 
   private async requireRequest(id: string) {
     const row = await this.prisma.connectionRequest.findUnique({ where: { id } })
-    if (!row) throw new NotFoundException('Demande introuvable')
+    if (!row) throw new NotFoundException(apiMessage('apps.requestNotFound'))
     return row
   }
 

@@ -4,6 +4,7 @@ import { createHmac, randomBytes } from 'crypto'
 
 import { ConfigService } from '@nestjs/config'
 
+import { apiMessage } from '../../../common/api-text'
 import type {
   AppAdapter,
   AppCatalogMeta,
@@ -139,12 +140,12 @@ export class ShopifyAdapter implements AppAdapter {
       .toLowerCase()
       .replace(/^https?:\/\//, '')
       .replace(/\/$/, '')
-    if (!shop) throw new BadRequestException('Domaine boutique Shopify requis')
+    if (!shop) throw new BadRequestException(apiMessage('apps.shopifyDomainRequired'))
 
     const mode = input.credentials?.mode === 'webhook_secret' ? 'webhook_secret' : 'oauth'
     if (mode === 'webhook_secret') {
       const webhookSecret = String(input.credentials?.webhookSecret ?? '').trim()
-      if (!webhookSecret) throw new BadRequestException('webhookSecret requis en mode dev')
+      if (!webhookSecret) throw new BadRequestException(apiMessage('apps.webhookSecretDevRequired'))
       const connection = await this.connections.createPending({
         tenantId: input.tenantId,
         provider: this.key,
@@ -160,7 +161,7 @@ export class ShopifyAdapter implements AppAdapter {
     const clientId = String(input.credentials?.clientId ?? '').trim()
     const clientSecret = String(input.credentials?.clientSecret ?? '').trim()
     if (!clientId || !clientSecret) {
-      throw new BadRequestException('clientId et clientSecret Shopify requis')
+      throw new BadRequestException(apiMessage('apps.shopifyClientCredsRequired'))
     }
 
     const nonce = randomBytes(16).toString('hex')
@@ -207,7 +208,7 @@ export class ShopifyAdapter implements AppAdapter {
   async refreshAuthorizeUrl(connection: AppConnection): Promise<string> {
     const creds = this.crypto.decryptJson<ShopifyCredentials & { oauthState?: string }>(connection.credentialsEnc)
     if (!creds.clientId || !creds.clientSecret) {
-      throw new BadRequestException('Client ID / secret manquants pour cette boutique')
+      throw new BadRequestException(apiMessage('apps.shopifyClientCredsMissing'))
     }
     const shop = (creds.shop || connection.externalAccountId).toLowerCase()
     const nonce = randomBytes(16).toString('hex')
@@ -245,7 +246,7 @@ export class ShopifyAdapter implements AppAdapter {
    */
   async beginInstallFromShopifyQuery(
     query: Record<string, string | string[] | undefined>,
-  ): Promise<{ authorizeUrl: string } | { error: string; status: number }> {
+  ): Promise<{ authorizeUrl: string } | { error: string; status: number; messageCode?: string; messageParams?: Record<string, string | number> }> {
     const shop = String(Array.isArray(query.shop) ? query.shop[0] : query.shop ?? '')
       .trim()
       .toLowerCase()
@@ -253,14 +254,22 @@ export class ShopifyAdapter implements AppAdapter {
       .replace(/\/$/, '')
     const hmac = String(Array.isArray(query.hmac) ? query.hmac[0] : query.hmac ?? '')
     if (!shop || !hmac) {
-      return { error: 'Paramètres Shopify incomplets (shop, hmac requis).', status: 400 }
+      {
+        const _m = apiMessage('apps.shopifyParamsIncomplete')
+        return { error: _m.message, messageCode: _m.messageCode, status: 400 }
+      }
     }
 
     const connection = await this.connections.findByProviderAccount(this.key, shop)
     if (!connection) {
-      return {
-        error: `Boutique « ${shop} » non enregistrée. Demandez à After Lead d’enregistrer l’app Shopify pour ce domaine avant l’installation.`,
-        status: 404,
+      {
+        const _m = apiMessage('apps.shopifyShopNotRegistered', { shop })
+        return {
+          error: _m.message,
+          messageCode: _m.messageCode,
+          ...( _m.messageParams ? { messageParams: _m.messageParams } : {}),
+          status: 404,
+        }
       }
     }
 
@@ -268,14 +277,23 @@ export class ShopifyAdapter implements AppAdapter {
     try {
       creds = this.crypto.decryptJson<ShopifyCredentials & { oauthState?: string }>(connection.credentialsEnc)
     } catch {
-      return { error: 'Credentials de connexion illisibles.', status: 500 }
+      {
+        const _m = apiMessage('apps.connectionCredsUnreadable')
+        return { error: _m.message, messageCode: _m.messageCode, status: 500 }
+      }
     }
     if (!creds.clientId || !creds.clientSecret) {
-      return { error: 'Client ID / secret manquants pour cette boutique.', status: 400 }
+      {
+        const _m = apiMessage('apps.shopifyClientCredsMissing')
+        return { error: _m.message, messageCode: _m.messageCode, status: 400 }
+      }
     }
 
     if (!verifyShopifyOAuthQuery(query, creds.clientSecret)) {
-      return { error: 'HMAC Shopify invalide.', status: 401 }
+      {
+        const _m = apiMessage('apps.shopifyHmacInvalid')
+        return { error: _m.message, messageCode: _m.messageCode, status: 401 }
+      }
     }
 
     // Régénère un nonce single-use si absent (réinstall)
@@ -327,13 +345,13 @@ export class ShopifyAdapter implements AppAdapter {
    */
   async beginReauthorize(connection: AppConnection): Promise<{ authorizeUrl: string }> {
     if (connection.provider !== 'shopify') {
-      throw new BadRequestException('Ré-autorisation Shopify uniquement')
+      throw new BadRequestException(apiMessage('apps.reauthShopifyOnlyShort'))
     }
     const creds = this.crypto.decryptJson<ShopifyCredentials & { oauthState?: string }>(
       connection.credentialsEnc,
     )
     if (!creds.clientId || !creds.clientSecret) {
-      throw new BadRequestException('Client ID / secret manquants pour cette boutique')
+      throw new BadRequestException(apiMessage('apps.shopifyClientCredsMissing'))
     }
     const shop = (creds.shop || connection.externalAccountId).toLowerCase()
     const nonce = randomBytes(16).toString('hex')
@@ -449,7 +467,7 @@ export class ShopifyAdapter implements AppAdapter {
     const code = String(Array.isArray(query.code) ? query.code[0] : query.code ?? '')
     const state = String(Array.isArray(query.state) ? query.state[0] : query.state ?? '')
     const hmac = String(Array.isArray(query.hmac) ? query.hmac[0] : query.hmac ?? '')
-    if (!shop || !code || !state || !hmac) throw new BadRequestException('Callback OAuth incomplet')
+    if (!shop || !code || !state || !hmac) throw new BadRequestException(apiMessage('apps.oauthCallbackIncomplete'))
 
     let payload
     try {
@@ -460,19 +478,19 @@ export class ShopifyAdapter implements AppAdapter {
     }
 
     const connection = await this.connections.getById(payload.connectionId)
-    if (connection.tenantId !== payload.tenantId) throw new BadRequestException('État OAuth invalide')
-    if (connection.externalAccountId !== shop) throw new BadRequestException('Boutique OAuth incohérente')
-    if (connection.provider !== this.key) throw new BadRequestException('Provider OAuth invalide')
+    if (connection.tenantId !== payload.tenantId) throw new BadRequestException(apiMessage('apps.oauthStateInvalid'))
+    if (connection.externalAccountId !== shop) throw new BadRequestException(apiMessage('apps.oauthShopMismatch'))
+    if (connection.provider !== this.key) throw new BadRequestException(apiMessage('apps.oauthProviderInvalid'))
 
     const creds = this.crypto.decryptJson<ShopifyCredentials & { oauthState?: string }>(connection.credentialsEnc)
     if (!creds.oauthState || creds.oauthState !== payload.nonce) {
-      throw new BadRequestException('État OAuth déjà utilisé ou invalide')
+      throw new BadRequestException(apiMessage('apps.oauthStateUsedOrInvalid'))
     }
-    if (!creds.clientSecret || !creds.clientId) throw new BadRequestException('Credentials manquants')
+    if (!creds.clientSecret || !creds.clientId) throw new BadRequestException(apiMessage('apps.credentialsMissing'))
 
     // HMAC avant échange du code
     if (!verifyShopifyOAuthQuery(query, creds.clientSecret)) {
-      throw new BadRequestException('HMAC OAuth invalide')
+      throw new BadRequestException(apiMessage('apps.oauthHmacInvalid'))
     }
 
     const tokenRes = await fetch(`https://${shop}/admin/oauth/access_token`, {
@@ -484,9 +502,9 @@ export class ShopifyAdapter implements AppAdapter {
         code,
       }),
     })
-    if (!tokenRes.ok) throw new BadRequestException('Échange token Shopify échoué')
+    if (!tokenRes.ok) throw new BadRequestException(apiMessage('apps.shopifyTokenExchangeFailed'))
     const tokenJson = (await tokenRes.json()) as { access_token?: string; scope?: string }
-    if (!tokenJson.access_token) throw new BadRequestException('access_token manquant')
+    if (!tokenJson.access_token) throw new BadRequestException(apiMessage('apps.accessTokenMissing'))
 
     const { oauthState: _used, ...rest } = creds
     const requiredScopes = parseShopifyScopes(this.scopesRequested())
@@ -1120,7 +1138,7 @@ export class ShopifyAdapter implements AppAdapter {
   private stateSecret() {
     const secret = this.config.get<string>(OAUTH_STATE_SECRET)?.trim()
     if (!secret) {
-      throw new BadRequestException(`${OAUTH_STATE_SECRET} manquant — le serveur ne peut pas signer l’état OAuth.`)
+      throw new BadRequestException(apiMessage('apps.oauthStateSecretMissing', { env: OAUTH_STATE_SECRET }))
     }
     return secret
   }

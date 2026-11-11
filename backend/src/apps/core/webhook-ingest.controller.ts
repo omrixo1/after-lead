@@ -11,6 +11,7 @@ import {
 import type { Request } from 'express'
 import { Prisma } from '@prisma/client'
 
+import { apiMessage } from '../../common/api-text'
 import { Public } from '../../common/decorators/public.decorator'
 import type { RequestWithRawBody } from '../../common/raw-body'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -52,10 +53,10 @@ export class WebhookIngestController {
 
   private async ingest(provider: string, connectionIdParam: string | undefined, req: RequestWithRawBody) {
     const adapter = this.registry.tryGet(provider)
-    if (!adapter) throw new BadRequestException('Provider inconnu')
+    if (!adapter) throw new BadRequestException(apiMessage('apps.unknownProvider'))
 
     const rawBody = req.rawBody
-    if (!rawBody?.length) throw new BadRequestException('Raw body manquant')
+    if (!rawBody?.length) throw new BadRequestException(apiMessage('apps.rawBodyMissing'))
 
     const headers = requestHeaders(req as Request)
     const connectionId =
@@ -63,11 +64,11 @@ export class WebhookIngestController {
       connectionIdParam ??
       null
 
-    if (!connectionId) throw new UnauthorizedException('Connexion introuvable')
+    if (!connectionId) throw new UnauthorizedException(apiMessage('inventory.connectionNotFound'))
 
     const connection = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
     if (!connection || connection.provider !== provider) {
-      throw new UnauthorizedException('Connexion introuvable')
+      throw new UnauthorizedException(apiMessage('inventory.connectionNotFound'))
     }
 
     // APP_UNINSTALLED : accepter même si déjà DISCONNECTED (wipe token).
@@ -82,7 +83,7 @@ export class WebhookIngestController {
     }
 
     if (!adapter.verifyWebhook(rawBody, headers, connection)) {
-      throw new UnauthorizedException('Signature webhook invalide')
+      throw new UnauthorizedException(apiMessage('apps.webhookSignatureInvalid'))
     }
 
     let body: unknown = req.body
@@ -105,7 +106,7 @@ export class WebhookIngestController {
     }
 
     const meta = adapter.getEventMeta(headers, body)
-    if (!meta.eventId) throw new BadRequestException('eventId manquant')
+    if (!meta.eventId) throw new BadRequestException(apiMessage('apps.eventIdMissing'))
 
     const topic = meta.topic || headerValue(headers, 'x-shopify-topic') || 'unknown'
     let receiptId: string

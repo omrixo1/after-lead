@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common'
 import type { AppConnection } from '@prisma/client'
 
+import { apiMessage } from '../../../common/api-text'
 import type {
   AppAdapter,
   AppCatalogMeta,
@@ -42,7 +43,7 @@ export abstract class ComingSoonAdapter implements AppAdapter {
   }
 
   connect(_input: ConnectInput): Promise<ConnectResult> {
-    throw new BadRequestException(`${this.displayName} arrive bientôt`)
+    throw new BadRequestException(apiMessage('apps.comingSoon', { name: this.displayName }))
   }
 
   async disconnect(_connection: AppConnection): Promise<void> {}
@@ -60,6 +61,6 @@ export abstract class ComingSoonAdapter implements AppAdapter {
   }
 
   normalizeOrder(_payload: unknown): NormalizedOrder {
-    throw new BadRequestException(`${this.displayName} arrive bientôt`)
+    throw new BadRequestException(apiMessage('apps.comingSoon', { name: this.displayName }))
   }
 }

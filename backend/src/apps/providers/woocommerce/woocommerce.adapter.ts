@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config'
 import type { AppConnection } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
+import { apiMessage } from '../../../common/api-text'
 import type {
   AppAdapter,
   AppCatalogMeta,
@@ -77,7 +78,7 @@ export class WooCommerceAdapter implements AppAdapter {
     const consumerKey = String(input.credentials?.consumerKey ?? '').trim()
     const consumerSecret = String(input.credentials?.consumerSecret ?? '').trim()
     if (!consumerKey || !consumerSecret) {
-      throw new BadRequestException('siteUrl, consumerKey et consumerSecret requis')
+      throw new BadRequestException(apiMessage('apps.wooCredsRequired'))
     }
 
     await this.testApi(siteUrl, consumerKey, consumerSecret)
@@ -257,7 +258,7 @@ export class WooCommerceAdapter implements AppAdapter {
       const products = await fetch(`${siteUrl}/wp-json/wc/v3/products?per_page=1`, {
         headers: { Authorization: this.basicAuth(key, secret) },
       })
-      if (!products.ok) throw new BadRequestException('Impossible de valider l’API WooCommerce')
+      if (!products.ok) throw new BadRequestException(apiMessage('apps.wooValidateFailed'))
     }
   }
 
