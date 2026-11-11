@@ -8,6 +8,7 @@ import {
 } from '@/lib/scan-api'
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { cn } from '@/lib/utils'
 
 function useStatusLabel() {
@@ -17,6 +18,7 @@ function useStatusLabel() {
 
 export function CourierManifestPage() {
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const statusLabel = useStatusLabel()
   const { token } = useParams<{ token: string }>()
   const [data, setData] = useState<CourierManifestView | null>(null)
@@ -62,7 +64,7 @@ export function CourierManifestPage() {
                     {it.customerName}
                   </p>
                   <p className="text-[13px] text-neutral-500">
-                    #{it.ref ?? it.orderId.slice(-6)} · {it.gov || it.city}
+                    #{it.ref ?? it.orderId.slice(-6)} · {govLabel(it.gov) || it.city}
                   </p>
                 </div>
                 <div className="text-end">
@@ -86,6 +88,7 @@ export function CourierManifestPage() {
 
 export function CourierOrderPage() {
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const { token, orderId } = useParams<{ token: string; orderId: string }>()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -192,7 +195,7 @@ export function CourierOrderPage() {
           </Button>
         </div>
         <p className="mt-3 text-[14px] text-neutral-600 dark:text-neutral-300">
-          {[order.address, order.city, order.gov].filter(Boolean).join(' · ')}
+          {[order.address, order.city, govLabel(order.gov)].filter(Boolean).join(' · ')}
         </p>
         <p className="mt-2 text-[20px] font-bold">
           <span className="text-red-700">

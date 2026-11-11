@@ -46,6 +46,7 @@ import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { shipmentEventText } from '@/lib/shipment-events'
 import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
@@ -169,6 +170,7 @@ export function OrderDrawer({
   onCarrierActionDone,
 }: Props) {
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const stageLabel = useStageLabel()
   const { token } = useAuth()
   const workflowQ = useWorkflowQuery(token, useQueryScope())
@@ -221,7 +223,7 @@ export function OrderDrawer({
     tab === 'logistics' && !showLogistics ? 'summary' : tab
 
   const locationParts = order
-    ? [order.governorate, order.city, order.address].filter(
+    ? [govLabel(order.governorate), order.city, order.address].filter(
         (p) => p && p !== '—' && String(p).trim(),
       )
     : []

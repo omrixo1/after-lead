@@ -12,6 +12,7 @@ import {
 } from '@/lib/company-api'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useI18n } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { PREPARE_RESUME_KEY, type PrepareResumeState } from '@/pages/orders/prepare-dialog-logic'
 import { cn } from '@/lib/utils'
 import {
@@ -53,6 +54,7 @@ function emptyCompany(): TenantCompany {
 
 export function SettingsCompanyPage() {
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const returnPrepare = searchParams.get('returnPrepare') === '1'
@@ -394,11 +396,11 @@ export function SettingsCompanyPage() {
                 <option value="">—</option>
                 {draft.governorate &&
                 !(TN_GOVERNORATES as readonly string[]).includes(draft.governorate) ? (
-                  <option value={draft.governorate}>{draft.governorate}</option>
+                  <option value={draft.governorate}>{govLabel(draft.governorate)}</option>
                 ) : null}
                 {TN_GOVERNORATES.map((g) => (
                   <option key={g} value={g}>
-                    {g}
+                    {govLabel(g)}
                   </option>
                 ))}
               </select>

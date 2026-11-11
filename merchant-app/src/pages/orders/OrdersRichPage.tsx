@@ -82,6 +82,7 @@ import { Button, IconButton } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { useStageLabel } from '@/lib/stage-label'
 import { buildNextStatuses, type NextStatusEntry } from '@/pages/orders/order-status-menu'
 import { ORDER_UI_STATUS_LABEL_KEY, orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
@@ -821,6 +822,7 @@ function PulseCount({ value, className }: { value: number; className?: string })
 
 export function OrdersRichPage() {
   const { t, locale } = useI18n()
+  const govLabel = useGovernorateLabel()
   const stageLabel = useStageLabel()
   const { token, user } = useAuth()
   const navigate = useNavigate()
@@ -1710,7 +1712,7 @@ export function OrdersRichPage() {
       : channelOptions.channels.find((c) => c.id === salesChannelId)?.name ?? salesChannelId
 
   const filterChips: Array<{ id: string; label: string; clear: () => void }> = []
-  if (city !== 'all') filterChips.push({ id: 'city', label: city, clear: () => patchParams({ governorate: null }, true) })
+  if (city !== 'all') filterChips.push({ id: 'city', label: govLabel(city), clear: () => patchParams({ governorate: null }, true) })
   if (lotRefFilter.trim()) {
     filterChips.push({
       id: 'lot',
@@ -3320,7 +3322,7 @@ export function OrdersRichPage() {
                 <FilterSelectItem value="all">{t('orders.allCities')}</FilterSelectItem>
                 {governorates.map((name) => (
                   <FilterSelectItem key={name} value={name}>
-                    {name}
+                    {govLabel(name)}
                   </FilterSelectItem>
                 ))}
               </FilterSelect>
@@ -3760,7 +3762,7 @@ export function OrdersRichPage() {
                     ) : col.id === 'flags' ? (
                       <OrderFlagsCell flags={orderFlags(order)} />
                     ) : col.id === 'gov' ? (
-                      <LocationCell governorate={order.governorate} city={order.city} />
+                      <LocationCell governorate={govLabel(order.governorate)} city={order.city} />
                     ) : col.id === 'total' ? (
                       <OrderTotalCell
                         amount={money.amount}

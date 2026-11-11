@@ -22,6 +22,7 @@ import { appDateLocale } from '@/lib/date-format'
 import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import { apiMessageText, guidanceText } from '@/lib/api-text'
 import { getAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
+import { governorateLabel } from '@/lib/governorate-labels'
 import { shipmentEventText } from '@/lib/shipment-events'
 import { workflowStatusKey } from '@/lib/stage-label'
 
@@ -217,7 +218,7 @@ function OrderSheet({
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
           <Kv label={t('scanUi.lookup.name')} value={order.customerName} />
           <Kv label={t('scanUi.lookup.phone')} value={order.phone} />
-          <Kv label={t('scanUi.col.governorate')} value={order.governorate} />
+          <Kv label={t('scanUi.col.governorate')} value={governorateLabel(order.governorate, locale)} />
           <Kv label={t('scanUi.lookup.city')} value={order.city} />
           <div className="col-span-2">
             <Kv label={t('scanUi.lookup.address')} value={order.address} />

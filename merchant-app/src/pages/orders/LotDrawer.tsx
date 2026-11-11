@@ -13,6 +13,7 @@ import { ActionFooter } from '@/components/ui/action-footer'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import type { ShipmentLotRow } from '@/lib/shipping-lots-api'
 import { cn } from '@/lib/utils'
@@ -83,6 +84,7 @@ export function LotDrawer({
 }: Props) {
   const navigate = useNavigate()
   const { t, locale } = useI18n()
+  const govLabel = useGovernorateLabel()
   const carrierName = (lot.carrierName ?? '').trim()
   const carrierLabel = carrierName || t('lots.noCarrier')
   const logoKey = lot.carrierKey || 'internal'
@@ -298,9 +300,9 @@ export function LotDrawer({
                             <span className="text-neutral-300 dark:text-neutral-600">·</span>
                             <span
                               className="min-w-0 truncate text-neutral-500"
-                              title={o.shippingGov || '—'}
+                              title={govLabel(o.shippingGov) || '—'}
                             >
-                              {o.shippingGov || '—'}
+                              {govLabel(o.shippingGov) || '—'}
                             </span>
                           </div>
                           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">

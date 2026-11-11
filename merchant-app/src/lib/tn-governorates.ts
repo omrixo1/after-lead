@@ -1,3 +1,5 @@
+// i18n-ignore-file — canonical stored values; display goes through governorateLabel().
+
 /** 24 gouvernorats tunisiens (libellé canonique). */
 export const TN_GOVERNORATES = [
   'Ariana',

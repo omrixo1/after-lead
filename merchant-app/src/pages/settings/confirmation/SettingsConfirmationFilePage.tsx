@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { Plus, X } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import type { TenantConfirmationSettings } from '@/lib/confirmation-api'
 import { cn } from '@/lib/utils'
@@ -37,6 +38,7 @@ export function SettingsConfirmationFilePage() {
     save,
     cancel,
   } = useConfirmationSettings({ stores: true, teams: true, assignment: true })
+  const govLabel = useGovernorateLabel()
 
   if (!canManage) {
     return <SettingsReadonlyBanner />
@@ -356,7 +358,7 @@ export function SettingsConfirmationFilePage() {
                       <option value="">—</option>
                       {TN_GOVERNORATES.map((g) => (
                         <option key={g} value={g}>
-                          {g}
+                          {govLabel(g)}
                         </option>
                       ))}
                     </select>

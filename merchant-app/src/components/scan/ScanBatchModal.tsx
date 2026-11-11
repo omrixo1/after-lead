@@ -62,6 +62,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { governorateLabel } from '@/lib/governorate-labels'
 import { localizeScanVerify } from '@/lib/scan-verify-text'
 import { apiMessageText } from '@/lib/api-text'
 
@@ -127,7 +128,7 @@ export function ScanBatchModal({
   onValidatedPickup,
 }: Props) {
   const { token, user } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const showLotsAdminHint = canManageApps(user)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
@@ -1163,7 +1164,7 @@ export function ScanBatchModal({
                       <td className="px-2 py-2 font-mono font-medium">{scanRowRefLabel(r)}</td>
                       <td className="max-w-[140px] truncate px-2 py-2">{r.customerName || '—'}</td>
                       <td className="px-2 py-2 tabular-nums">{r.phone || '—'}</td>
-                      <td className="px-2 py-2">{r.governorate || '—'}</td>
+                      <td className="px-2 py-2">{governorateLabel(r.governorate, locale) || '—'}</td>
                       <td className="max-w-[180px] truncate px-2 py-2" title={r.productsSummary}>
                         {r.productsSummary || '—'}
                       </td>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import {
   attachOrdersToLot,
   closeShipmentLot,
@@ -57,6 +58,7 @@ export function AssignToLotDialog({
 }: Props) {
   const { token } = useAuth()
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const groupByGov = settings?.lotsGroupByGovernorate === true
   const capacityLimited = settings?.lotsCapacityLimited !== false
   const defaultCapacity = settings?.lotsDefaultCapacity ?? 30
@@ -287,7 +289,7 @@ export function AssignToLotDialog({
                         <span className="font-normal text-neutral-500">
                           {' '}
                           · {g.warehouseLabel}
-                          {g.governorate ? ` · ${g.governorate}` : ''}
+                          {g.governorate ? ` · ${govLabel(g.governorate)}` : ''}
                         </span>
                       </div>
                       <div className="mt-0.5 text-[12px] text-neutral-500">
@@ -318,7 +320,7 @@ export function AssignToLotDialog({
                   <span className="text-neutral-500">
                     {' '}
                     · {activeGroup.warehouseLabel}
-                    {activeGroup.governorate ? ` · ${activeGroup.governorate}` : ''}
+                    {activeGroup.governorate ? ` · ${govLabel(activeGroup.governorate)}` : ''}
                   </span>
                   <div className="mt-0.5 text-[12px] text-neutral-500">
                     {t('lots.assignGroupCount', { count: activeGroup.orderIds.length })}

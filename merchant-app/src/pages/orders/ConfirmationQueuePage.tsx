@@ -126,6 +126,7 @@ import {
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { isDefaultVariantTitle, SHOPIFY_DEFAULT_VARIANT_TITLE } from '@/lib/variant-display'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
@@ -891,6 +892,7 @@ function DecisionPanel(props: {
 }
 
 export function ConfirmationQueuePage() {
+  const govLabel = useGovernorateLabel()
   const { token, user } = useAuth()
   const { t } = useI18n()
   const queryScope = useQueryScope()
@@ -2111,7 +2113,7 @@ export function ConfirmationQueuePage() {
                       <option value="">{t('confirmationQueue.address.gov')}</option>
                       {[...new Set([addressForm.gov, ...governorates].filter(Boolean))].map((g) => (
                         <option key={g} value={g}>
-                          {g}
+                          {govLabel(g)}
                         </option>
                       ))}
                     </select>
@@ -2152,7 +2154,7 @@ export function ConfirmationQueuePage() {
                   >
                     {formatAddressLine(
                       order.shippingAddress,
-                      order.shippingGov,
+                      govLabel(order.shippingGov),
                       order.shippingCity,
                     )}
                   </button>

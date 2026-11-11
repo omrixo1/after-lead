@@ -29,6 +29,7 @@ import {
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
@@ -57,6 +58,7 @@ import { WmsLocationsPanel } from '@/pages/wms/WmsLocationsPanel'
 
 export function LocationsPage() {
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const { token, user } = useAuth()
   const canManage = canManageApps(user)
   const qc = useQueryClient()
@@ -355,7 +357,7 @@ export function LocationsPage() {
           </div>
           {defaultWh ? (
             <div className="truncate text-[12px] text-neutral-500 dark:text-neutral-400">
-              {[defaultWh.governorate, defaultWh.city, defaultWh.address].filter(Boolean).join(' · ')}
+              {[govLabel(defaultWh.governorate), defaultWh.city, defaultWh.address].filter(Boolean).join(' · ')}
             </div>
           ) : null}
         </div>
@@ -425,7 +427,7 @@ export function LocationsPage() {
                           )}
                         </span>
                         <span className="mt-0.5 block truncate text-[11px] text-neutral-500">
-                          {[w.governorate, w.city].filter(Boolean).join(' · ') || '—'}
+                          {[govLabel(w.governorate), w.city].filter(Boolean).join(' · ') || '—'}
                         </span>
                       </span>
                       {canManage ? (
@@ -494,7 +496,7 @@ export function LocationsPage() {
             <tbody>
               {active.map((w) => {
                 const external = w.kind === 'EXTERNAL_FULFILLMENT'
-                const addressBits = [w.governorate, w.city, w.address].filter(Boolean).join(' · ')
+                const addressBits = [govLabel(w.governorate), w.city, w.address].filter(Boolean).join(' · ')
                 return (
                   <tr key={w.id} className={cn(px.row, !w.active && 'opacity-60')}>
                     <td className={px.td}>
@@ -668,7 +670,7 @@ export function LocationsPage() {
                     {w.name}
                   </span>
                   <span className="block truncate text-[12px] text-neutral-500 dark:text-neutral-400">
-                    {[w.governorate, w.city].filter(Boolean).join(' · ')}
+                    {[govLabel(w.governorate), w.city].filter(Boolean).join(' · ')}
                   </span>
                 </span>
               </label>
@@ -698,7 +700,7 @@ export function LocationsPage() {
               <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/50">
                 <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{editor?.name}</div>
                 <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
-                  {[editor?.governorate, editor?.city, editor?.address].filter(Boolean).join(' · ')}
+                  {[govLabel(editor?.governorate), editor?.city, editor?.address].filter(Boolean).join(' · ')}
                 </p>
               </div>
             ) : (
@@ -724,10 +726,10 @@ export function LocationsPage() {
                       <option value="">{t('products.locations.form.choose')}</option>
                       {editor?.governorate &&
                       !(TN_GOVERNORATES as readonly string[]).includes(editor.governorate) ? (
-                        <option value={editor.governorate}>{editor.governorate}</option>
+                        <option value={editor.governorate}>{govLabel(editor.governorate)}</option>
                       ) : null}
                       {TN_GOVERNORATES.map((g) => (
-                        <option key={g} value={g}>{g}</option>
+                        <option key={g} value={g}>{govLabel(g)}</option>
                       ))}
                     </select>
                   </div>

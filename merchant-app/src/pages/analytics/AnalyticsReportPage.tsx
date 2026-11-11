@@ -25,6 +25,7 @@ import {
 import { isApiMessageCode, type ApiText, type AppLocale } from '@afterlead/shared'
 import { apiTextLabel } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { ORDER_STATUS_TONE } from '@afterlead/ui'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
 import {
@@ -224,6 +225,7 @@ function OrdersReport({
   onExport: (t: string) => void
   t: TFn
 }) {
+  const govLabel = useGovernorateLabel()
   const orders = kpiVal(data, 'orders')
   const amount = kpiVal(data, 'ordersAmount')
   const toCollect = kpiVal(data, 'toCollect')
@@ -243,7 +245,7 @@ function OrdersReport({
   const channels = asRows(data.byChannel)
   const govs = asRows(data.byGovernorate).map((g) => ({
     ...g,
-    label: String(g.name ?? g.governorate ?? '—'),
+    label: govLabel(String(g.name ?? g.governorate ?? '—')),
     count: Number(g.count ?? 0),
     pct: g.pct != null ? Number(g.pct) : null,
     color: '#fc5a31',
@@ -314,7 +316,7 @@ function OrdersReport({
                 ]}
                 rows={asRows(data.byGovernorate).map((g) => ({
                   ...g,
-                  label: String(g.name ?? g.governorate ?? '—'),
+                  label: govLabel(String(g.name ?? g.governorate ?? '—')),
                 }))}
               />
             }
@@ -1079,6 +1081,9 @@ function DeliveryReport({
   onExport: (t: string) => void
   t: TFn
 }) {
+  const govLabel = useGovernorateLabel()
+  const withGovLabel = (row: Record<string, unknown>) =>
+    typeof row.governorate === 'string' ? { ...row, governorate: govLabel(row.governorate) } : row
   const avgCost = kpiVal(data, 'avgCost')
   const costShare = kpiVal(data, 'costShareOfRevenue')
   const wasted = kpiVal(data, 'wastedCost')
@@ -1124,7 +1129,7 @@ function DeliveryReport({
             { key: 'cost', label: t('analytics.col.cost'), align: 'end', format: 'money' },
             { key: 'profit', label: t('analytics.col.profit'), align: 'end', format: 'money' },
           ]}
-          rows={asRows(data.zones)}
+          rows={asRows(data.zones).map(withGovLabel)}
         />
       </AnalyticsSection>
 
@@ -1135,7 +1140,7 @@ function DeliveryReport({
             { key: 'deliveryRate', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
             { key: 'returnRate', label: t('analytics.col.returnRate'), align: 'end', format: 'pct' },
           ]}
-          rows={asRows(data.avoidZones)}
+          rows={asRows(data.avoidZones).map(withGovLabel)}
         />
       </AnalyticsSection>
 

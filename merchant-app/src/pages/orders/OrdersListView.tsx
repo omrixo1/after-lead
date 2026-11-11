@@ -19,6 +19,7 @@ import {
 } from '@/lib/orders-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n } from '@/lib/i18n'
+import { useGovernorateLabel } from '@/lib/governorate-labels'
 import { cn } from '@/lib/utils'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
@@ -71,6 +72,7 @@ function formatDate(iso: string) {
 
 export function OrdersListView({ title, emptyKey, label, status }: Props) {
   const { t } = useI18n()
+  const govLabel = useGovernorateLabel()
   const { token } = useAuth()
   const [items, setItems] = useState<OrderListItem[]>([])
   const [total, setTotal] = useState(0)
@@ -187,7 +189,7 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
           {items.map((row) => {
             const tone = STATUS_TONE[row.status] ?? 'slate'
             const uiStatus = API_TO_UI_STATUS[row.status] ?? row.status
-            const location = row.governorate || row.city || '—'
+            const location = govLabel(row.governorate) || row.city || '—'
             return (
               <DataTableRow key={row.id}>
                 <DataTableCell>
