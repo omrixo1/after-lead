@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { MembershipRole, OrderStatus, type PrismaClient } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import {
@@ -361,7 +362,7 @@ export class AgentScoreService {
       where: { tenantId, userId, disabledAt: null },
       select: { userId: true },
     })
-    if (!member) throw new BadRequestException('Agent introuvable ou désactivé')
+    if (!member) throw new BadRequestException(apiMessage('confirmation.agentNotFound'))
     const settings = await readAgentPrioritySettings(this.prisma, tenantId)
     const row = await this.prisma.agentScore.upsert({
       where: { tenantId_userId: { tenantId, userId } },

@@ -16,6 +16,7 @@ import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { apiMessage } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
@@ -297,7 +298,7 @@ export class ConfirmationController {
     const isManager =
       role === MembershipRole.OWNER || role === MembershipRole.TENANT_ADMIN
     if (!isManager) {
-      throw new ForbiddenException('Réservé aux administrateurs')
+      throw new ForbiddenException(apiMessage('shipping.adminOnly'))
     }
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.confirmation.updateSettings(tenantId, body)

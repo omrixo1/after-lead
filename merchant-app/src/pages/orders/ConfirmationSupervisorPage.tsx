@@ -14,6 +14,7 @@ import {
   type SupervisorBoard,
 } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
+import { apiMessageText } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
 import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
@@ -49,7 +50,7 @@ function statusLabel(t: T, s: string) {
 
 export function ConfirmationSupervisorPage() {
   const { token, user } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const [board, setBoard] = useState<SupervisorBoard | null>(null)
   const [qc, setQc] = useState<QcItemsResponse | null>(null)
   const [leaderboard, setLeaderboard] = useState<
@@ -155,7 +156,7 @@ export function ConfirmationSupervisorPage() {
       {board.alerts.length ? (
         <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200">
           {board.alerts.map((a, i) => (
-            <li key={`${a.type}-${i}`}>{a.message}</li>
+            <li key={`${a.type}-${i}`}>{apiMessageText(a, locale, t) || a.message}</li>
           ))}
         </ul>
       ) : null}

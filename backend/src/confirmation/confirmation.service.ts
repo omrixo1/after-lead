@@ -25,6 +25,7 @@ import {
 } from '../apps/core/normalized-order'
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
+import { apiMessage } from '../common/api-text'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { ShipperService } from '../fulfillment/shipper/shipper.service'
@@ -99,7 +100,7 @@ export class ConfirmationService {
     const m = await this.prisma.membership.findUnique({
       where: { userId_tenantId: { userId, tenantId } },
     })
-    if (!m || m.disabledAt) throw new BadRequestException('Membre inactif')
+    if (!m || m.disabledAt) throw new BadRequestException(apiMessage('confirmation.memberInactive'))
     return m
   }
 
@@ -166,7 +167,7 @@ export class ConfirmationService {
     const settings = await this.getSettings(tenantId)
     if (!isWithinCallHours(new Date(), settings)) {
       throw new ForbiddenException(
-        'Hors horaires d’appel — impossible de démarrer une session.',
+        apiMessage('confirmation.outsideHoursStart'),
       )
     }
     const existing = await this.activeSession(tenantId, agentUserId)
@@ -212,7 +213,7 @@ export class ConfirmationService {
     const settings = await this.getSettings(tenantId)
     if (!isWithinCallHours(new Date(), settings)) {
       throw new ForbiddenException(
-        'Hors horaires d’appel — impossible de reprendre une session.',
+        apiMessage('confirmation.outsideHoursResume'),
       )
     }
     const session = await this.requireActiveSession(tenantId, agentUserId)
@@ -442,14 +443,14 @@ export class ConfirmationService {
   ) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (session.pausedAt) {
-      throw new BadRequestException('Session en pause — reprenez avant d’appeler')
+      throw new BadRequestException(apiMessage('confirmation.sessionPausedBeforeCall'))
     }
     if (!opts?.skipPresenceCheck) {
       const presence = await this.prisma.agentPresence.findUnique({
         where: { tenantId_userId: { tenantId, userId: agentUserId } },
       })
       if (presence && presence.status !== AgentPresenceStatus.ONLINE) {
-        throw new BadRequestException('Passez EN LIGNE pour recevoir des commandes')
+        throw new BadRequestException(apiMessage('confirmation.goOnline'))
       }
       if (!presence) {
         await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
@@ -604,7 +605,7 @@ export class ConfirmationService {
     orderIds?: string[]
   }) {
     const session = await this.requireActiveSession(args.tenantId, args.agentUserId)
-    if (session.pausedAt) throw new BadRequestException('Session en pause')
+    if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
 
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
@@ -627,7 +628,7 @@ export class ConfirmationService {
             })
             .then((u) => u?.fullName?.trim() || u?.email || 'un autre agent')
         : 'un autre agent'
-      throw new ConflictException(`Commande reprise par ${name}`)
+      throw new ConflictException(apiMessage('confirmation.orderTakenBy', { name }))
     }
 
     const targetIds = [...new Set(args.orderIds?.length ? args.orderIds : [lock.orderId])]
@@ -644,7 +645,7 @@ export class ConfirmationService {
       },
     })
     if (owned.length !== targetIds.length) {
-      throw new ConflictException('Commande reprise par un autre agent')
+      throw new ConflictException(apiMessage('confirmation.orderTakenByOther'))
     }
 
     const handleTimeMs = Math.max(0, Date.now() - lock.createdAt.getTime())
@@ -951,7 +952,7 @@ export class ConfirmationService {
   /** Relâche le lock sans tentative — passe à la suivante (garde PREFETCH si possible). */
   async skip(tenantId: string, agentUserId: string) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
-    if (session.pausedAt) throw new BadRequestException('Session en pause')
+    if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
     const current = await this.prisma.confirmationLock.findFirst({
       where: {
         agentUserId,
@@ -997,12 +998,12 @@ export class ConfirmationService {
     const attempt = await this.prisma.confirmationAttempt.findFirst({
       where: { id: attemptId, tenantId, agentUserId },
     })
-    if (!attempt) throw new NotFoundException('Tentative introuvable')
-    if (attempt.undoneAt) throw new BadRequestException('Déjà annulée')
+    if (!attempt) throw new NotFoundException(apiMessage('confirmation.attemptNotFound'))
+    if (attempt.undoneAt) throw new BadRequestException(apiMessage('confirmation.alreadyCancelled'))
     const deadline =
       attempt.undoExpiresAt?.getTime() ?? attempt.createdAt.getTime() + UNDO_WINDOW_MS
     if (Date.now() > deadline) {
-      throw new BadRequestException('Délai d’annulation dépassé (3 s)')
+      throw new BadRequestException(apiMessage('confirmation.undoWindowExpired'))
     }
 
     const session = await this.activeSession(tenantId, agentUserId)
@@ -1330,7 +1331,7 @@ export class ConfirmationService {
       where: { id: orderId, tenantId },
       select: { id: true, callbackAt: true, attemptCount: true },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     const attempts = await this.prisma.confirmationAttempt.findMany({
       where: { orderId, tenantId, undoneAt: null },
       orderBy: { createdAt: 'desc' },
@@ -1426,7 +1427,7 @@ export class ConfirmationService {
         nextStatus = rule?.targetStatus ?? OrderStatus.CANCELLED
         break
       case 'cancelled':
-        if (!reason) throw new BadRequestException('Motif d’annulation requis')
+        if (!reason) throw new BadRequestException(apiMessage('confirmation.cancelReasonRequired'))
         nextStatus = OrderStatus.CANCELLED
         break
       case 'price_refuse':
@@ -1459,7 +1460,7 @@ export class ConfirmationService {
         reason = reason || 'test_order'
         break
       default:
-        throw new BadRequestException('Outcome inconnu')
+        throw new BadRequestException(apiMessage('confirmation.unknownOutcome'))
     }
 
     let nextAttemptCount = args.attemptCount + noContactBump
@@ -1543,12 +1544,12 @@ export class ConfirmationService {
         expiresAt: { gt: new Date() },
       },
     })
-    if (!lock) throw new BadRequestException('Commande non verrouillée par vous')
+    if (!lock) throw new BadRequestException(apiMessage('confirmation.notLockedByYou'))
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { id: true, upsellOfferProposedAt: true },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (order.upsellOfferProposedAt) {
       return { ok: true as const, proposedAt: order.upsellOfferProposedAt.toISOString() }
     }
@@ -1588,7 +1589,7 @@ export class ConfirmationService {
         expiresAt: { gt: new Date() },
       },
     })
-    if (!lock) throw new BadRequestException('Commande non verrouillée par vous')
+    if (!lock) throw new BadRequestException(apiMessage('confirmation.notLockedByYou'))
 
     const existing = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
@@ -1599,7 +1600,7 @@ export class ConfirmationService {
         packageOpen: true,
       },
     })
-    if (!existing) throw new NotFoundException('Commande introuvable')
+    if (!existing) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
 
     const data: Prisma.OrderUpdateInput = {}
     const historyReasons: string[] = []
@@ -1696,7 +1697,7 @@ export class ConfirmationService {
     const m = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
     })
-    if (!m) throw new NotFoundException('Membre introuvable')
+    if (!m) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     return this.prisma.membership.update({
       where: { id: membershipId },
       data: { dailyConfirmationGoal: n },
@@ -1721,12 +1722,12 @@ export class ConfirmationService {
         connection: { select: { id: true, name: true, provider: true, externalAccountId: true } },
       },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     // Garde-fou : ne jamais servir une carte hors file (ex. SHIPPED sous lock zombie).
     if (!this.isStillQueueEligible(order)) {
       await this.prisma.confirmationLock.deleteMany({ where: { orderId } })
       throw new BadRequestException(
-        `Commande déjà en ${order.status} — sortie de file (plus confirmable)`,
+        apiMessage('confirmation.alreadyStatusLeftQueue', { orderStatus: order.status }),
       )
     }
 
@@ -2321,7 +2322,7 @@ export class ConfirmationService {
 
   private async requireActiveSession(tenantId: string, agentUserId: string) {
     const s = await this.activeSession(tenantId, agentUserId)
-    if (!s) throw new BadRequestException('Aucune session active — démarrez une session')
+    if (!s) throw new BadRequestException(apiMessage('confirmation.noActiveSession'))
     return s
   }
 

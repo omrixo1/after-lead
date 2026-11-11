@@ -14,6 +14,7 @@ import {
 } from '@prisma/client'
 
 import type { SellLine } from '../analytics/sell-delta'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   scalePoints,
@@ -116,7 +117,7 @@ export class UpsellPointsService {
       body.validateOn !== UpsellValidateOn.COD_COLLECTED
     ) {
       throw new BadRequestException(
-        'Validation : Livrée ou Encaissement reçu uniquement (jamais à la confirmation)',
+        apiMessage('confirmation.upsellValidateDeliveredOnly'),
       )
     }
     const earningRoles =
@@ -196,7 +197,7 @@ export class UpsellPointsService {
       where: { id: orderId, tenantId },
       select: { lines: true, originalLines: true },
     })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     const rules = await this.getActiveRules(tenantId)
     if (!rules.enabled) {
       return {
@@ -495,11 +496,11 @@ export class UpsellPointsService {
     points: number
     reason: string
   }) {
-    if (!args.reason.trim()) throw new BadRequestException('Motif requis')
+    if (!args.reason.trim()) throw new BadRequestException(apiMessage('inventory.reasonRequired'))
     const rules = await this.getActiveRules(args.tenantId)
     if (!rules.allowManagerAdjust) {
       throw new BadRequestException(
-        'Ajustements manager désactivés dans Points & primes',
+        apiMessage('confirmation.managerAdjustDisabled'),
       )
     }
     const row = await this.prisma.upsellPointLedger.create({

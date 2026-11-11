@@ -7,6 +7,7 @@ import {
   Prisma,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { formatOrderRef } from '../common/format-order-ref'
 import { PrismaService } from '../prisma/prisma.service'
 import { AgentScoreService } from './agent-score.service'
@@ -233,12 +234,15 @@ export class ConfirmationSupervisorService {
         .reduce((s, a) => s + Math.max(a.callsPerHour, 1), 0) || onlineCount || 1
     const etaMinutes = teamRatePerHour > 0 ? Math.ceil((pending / teamRatePerHour) * 60) : null
 
-    const alerts: Array<{ type: string; message: string }> = []
+    const alerts: Array<{ type: string; message: string; messageCode?: string; messageParams?: Record<string, string | number> }> = []
     for (const a of agents) {
       if (a.currentOrder && a.currentOrder.sinceMs > LOCK_TTL_MS) {
         alerts.push({
           type: 'lock_stale',
-          message: `${a.name} : lock > 10 min (${formatOrderRef(a.currentOrder.externalNumber, a.currentOrder.id)})`,
+          ...apiMessage('confirmation.alertLockStale', {
+            name: a.name,
+            orderRef: formatOrderRef(a.currentOrder.externalNumber, a.currentOrder.id),
+          }),
         })
       }
       if (
@@ -249,14 +253,14 @@ export class ConfirmationSupervisorService {
       ) {
         alerts.push({
           type: 'agent_idle',
-          message: `${a.name} en ligne sans commande alors que la file n’est pas vide`,
+          ...apiMessage('confirmation.alertAgentIdle', { name: a.name }),
         })
       }
     }
     if (slaBreaches > 5) {
       alerts.push({
         type: 'sla_growing',
-        message: `${slaBreaches} commandes hors SLA`,
+        ...apiMessage('confirmation.alertSlaGrowing', { count: slaBreaches }),
       })
     }
 
@@ -280,7 +284,7 @@ export class ConfirmationSupervisorService {
 
   async releaseLock(tenantId: string, orderId: string) {
     const lock = await this.prisma.confirmationLock.findUnique({ where: { orderId } })
-    if (!lock || lock.tenantId !== tenantId) throw new NotFoundException('Lock introuvable')
+    if (!lock || lock.tenantId !== tenantId) throw new NotFoundException(apiMessage('confirmation.lockNotFound'))
     await this.prisma.confirmationLock.deleteMany({
       where: {
         OR: [
@@ -379,7 +383,7 @@ export class ConfirmationSupervisorService {
 
   async deleteRule(tenantId: string, id: string) {
     const row = await this.prisma.dispatchRule.findFirst({ where: { id, tenantId } })
-    if (!row) throw new NotFoundException('Règle introuvable')
+    if (!row) throw new NotFoundException(apiMessage('inventory.ruleNotFound'))
     await this.prisma.dispatchRule.delete({ where: { id } })
     return { ok: true }
   }

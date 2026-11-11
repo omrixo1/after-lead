@@ -478,7 +478,7 @@ export type SupervisorBoard = {
     etaMinutes: number | null
     onlineAgents: number
   }
-  alerts: Array<{ type: string; message: string }>
+  alerts: Array<{ type: string; message: string; messageCode?: string; messageParams?: Record<string, string | number> }>
   at: string
 }
 

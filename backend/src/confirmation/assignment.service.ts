@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 import { AgentPresenceStatus, OrderStatus, Prisma } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   isPriorityOrder,
@@ -205,7 +206,7 @@ export class AssignmentService {
       where: { tenantId, userId: toUserId, disabledAt: null },
       select: { userId: true },
     })
-    if (!member) throw new BadRequestException('Agent introuvable ou désactivé')
+    if (!member) throw new BadRequestException(apiMessage('confirmation.agentNotFound'))
     await this.prisma.order.updateMany({
       where: { id: orderId, tenantId },
       data: { assignedUserId: toUserId },
