@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { ArrowLeft, RefreshCw, Store } from 'lucide-react'
-import { SkeletonTable } from '@afterlead/ui'
+import { Skeleton, SkeletonTable } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -186,12 +186,12 @@ export function AppsDetailPage() {
       >
         <div className="min-w-0 space-y-4">
           {isShopify && token ? (
-            <Panel title="Boutique">
+            <Panel title={t('apps.flow.panel.store')}>
               {loadingView || !providerView ? (
                 <div className="space-y-3">
-                  <div className="h-12 animate-pulse rounded-lg bg-neutral-100 dark:bg-white/10" />
-                  <div className="h-10 animate-pulse rounded-lg bg-neutral-100 dark:bg-white/10" />
-                  <div className="h-10 animate-pulse rounded-lg bg-neutral-100 dark:bg-white/10" />
+                  <Skeleton className="h-12 rounded-lg" />
+                  <Skeleton className="h-10 rounded-lg" />
+                  <Skeleton className="h-10 rounded-lg" />
                 </div>
               ) : (
                 <ShopifyMerchantFlow
@@ -207,9 +207,9 @@ export function AppsDetailPage() {
           ) : null}
 
           {isWoo && token ? (
-            <Panel title="Connexion">
+            <Panel title={t('apps.flow.panel.connection')}>
               {loadingRows ? (
-                <div className="h-24 animate-pulse rounded-lg bg-neutral-100 dark:bg-white/10" />
+                <Skeleton className="h-24 rounded-lg" />
               ) : (
                 <WooCommerceMerchantFlow
                   token={token}
@@ -224,7 +224,7 @@ export function AppsDetailPage() {
 
           {meta?.comingSoon ? (
             <Panel title={t('apps.setup')}>
-              <p className="text-[13px] text-neutral-500">Bientôt disponible.</p>
+              <p className="text-[13px] text-neutral-500">{t('apps.flow.comingSoon')}</p>
             </Panel>
           ) : null}
 
@@ -312,7 +312,9 @@ export function AppsDetailPage() {
             <DialogDescription>
               {pendingDelete
                 ? isShopify
-                  ? `Déconnecter « ${pendingDelete.name || pendingDelete.externalAccountId} » ? Les nouvelles commandes et produits Shopify ne seront plus synchronisés. L’historique After Lead est conservé.`
+                  ? t('apps.flow.disconnectShopifyBody', {
+                      name: pendingDelete.name || pendingDelete.externalAccountId,
+                    })
                   : t('apps.disconnectBody', { name: pendingDelete.name })
                 : ''}
             </DialogDescription>

@@ -52,6 +52,10 @@ export const APPS_FLOW_I18N = {
     'apps.flow.woo.consumerKey': 'Consumer key',
     'apps.flow.woo.consumerSecret': 'Consumer secret',
     'apps.flow.woo.testConnect': 'Tester et connecter',
+    'apps.flow.panel.store': 'Boutique',
+    'apps.flow.panel.connection': 'Connexion',
+    'apps.flow.comingSoon': 'Bientôt disponible.',
+    'apps.flow.disconnectShopifyBody': 'Déconnecter « {name} » ? Les nouvelles commandes et produits Shopify ne seront plus synchronisés. L’historique After Lead est conservé.',
   },
   en: {
     'apps.flow.continue': 'Continue',
@@ -102,6 +106,10 @@ export const APPS_FLOW_I18N = {
     'apps.flow.woo.consumerKey': 'Consumer key',
     'apps.flow.woo.consumerSecret': 'Consumer secret',
     'apps.flow.woo.testConnect': 'Test and connect',
+    'apps.flow.panel.store': 'Store',
+    'apps.flow.panel.connection': 'Connection',
+    'apps.flow.comingSoon': 'Coming soon.',
+    'apps.flow.disconnectShopifyBody': 'Disconnect “{name}”? New Shopify orders and products will no longer sync. Your After Lead history is kept.',
   },
   ar: {
     'apps.flow.continue': 'متابعة',
@@ -152,5 +160,9 @@ export const APPS_FLOW_I18N = {
     'apps.flow.woo.consumerKey': 'Consumer key',
     'apps.flow.woo.consumerSecret': 'Consumer secret',
     'apps.flow.woo.testConnect': 'اختبار والاتصال',
+    'apps.flow.panel.store': 'المتجر',
+    'apps.flow.panel.connection': 'الاتصال',
+    'apps.flow.comingSoon': 'قريبًا.',
+    'apps.flow.disconnectShopifyBody': 'فصل «{name}»؟ لن تتم مزامنة طلبات ومنتجات Shopify الجديدة بعد الآن. يُحتفظ بسجل After Lead.',
   },
 } as const

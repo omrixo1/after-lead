@@ -14,15 +14,9 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const SHORTCUTS = [
-  {
-    key: 'assistant.shortcut.metrics',
-    prompt: 'Donne-moi les métriques du jour (confirmation, livraison, CA).',
-  },
-  { key: 'assistant.shortcut.stock', prompt: 'Quels produits ont un stock bas ?' },
-  {
-    key: 'assistant.shortcut.help',
-    prompt: 'Comment connecter un transporteur ?',
-  },
+  { key: 'assistant.shortcut.metrics', promptKey: 'assistant.prompt.metrics' },
+  { key: 'assistant.shortcut.stock', promptKey: 'assistant.prompt.lowStock' },
+  { key: 'assistant.shortcut.help', promptKey: 'assistant.prompt.connectCarrierShort' },
 ] as const
 
 export function AskAiComposer({
@@ -186,7 +180,7 @@ export function AskAiComposer({
                 className="flex w-full rounded-lg px-2.5 py-2 text-start text-[13px] hover:bg-[var(--ask-ai-card-hover)]"
                 onClick={() => {
                   setPicker(null)
-                  onSend(s.prompt, [])
+                  onSend(t(s.promptKey), [])
                   setValue('')
                   onDraftChange?.('')
                 }}

@@ -412,7 +412,7 @@ export function AiFullscreenPage() {
                   onSend={(text, ents) => void onSend(text, ents)}
                   onStop={session.stop}
                   onDraftChange={session.setDraft}
-                  onSuggest={(s) => void onSend(s.prompt, [])}
+                  onSuggest={(s) => void onSend(t(s.promptKey), [])}
                   onShuffle={shuffleSuggestions}
                   onOpenRecent={(id) => void openConversation(id)}
                   onSearchAll={focusSearch}

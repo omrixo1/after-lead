@@ -281,7 +281,7 @@ export function AskAiPanel() {
                       whileTap={motionEnabled ? { scale: 0.98 } : undefined}
                       onClick={() => {
                         stickBottom.current = true
-                        void session.send(s.prompt, [])
+                        void session.send(t(s.promptKey), [])
                       }}
                       className="ask-ai-suggest flex w-full items-center gap-3 px-3 py-3 text-start"
                     >

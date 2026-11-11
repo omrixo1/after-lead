@@ -14,7 +14,7 @@
   "components/ui/card.tsx": 2,
   "lib/academy-ui.ts": 1,
   "lib/api-base.ts": 1,
-  "lib/api.ts": 12,
+  "lib/api.ts": 14,
   "lib/google-login-errors.ts": 10,
   "lib/legal-constants.ts": 4,
   "lib/locale-preferences.ts": 1,

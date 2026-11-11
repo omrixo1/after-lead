@@ -24,7 +24,7 @@ export type AskAiSuggestion = {
   id: string
   titleKey: MessageKey
   descKey: MessageKey
-  prompt: string
+  promptKey: MessageKey
   icon: LucideIcon
   /** Roles that see this first; empty = everyone. */
   roles?: Array<'OWNER' | 'TENANT_ADMIN' | 'AGENT'>
@@ -39,7 +39,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'daySummary',
     titleKey: 'assistant.suggest.daySummary',
     descKey: 'assistant.suggest.daySummaryDesc',
-    prompt: 'Fais-moi un résumé de la journée : KPIs, points d’attention.',
+    promptKey: 'assistant.prompt.daySummary',
     icon: BarChart3,
     scope: 'analytics',
   },
@@ -47,7 +47,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'lateConfirm',
     titleKey: 'assistant.suggest.lateConfirm',
     descKey: 'assistant.suggest.lateConfirmDesc',
-    prompt: 'Quelles commandes sont en retard de confirmation ?',
+    promptKey: 'assistant.prompt.lateConfirm',
     icon: PhoneCall,
     pathHints: ['/app/orders/confirmation'],
     scope: 'orders',
@@ -56,7 +56,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'orderStatus',
     titleKey: 'assistant.suggest.orderStatus',
     descKey: 'assistant.suggest.orderStatusDesc',
-    prompt: 'Où en est la commande — utilise @ pour en citer une.',
+    promptKey: 'assistant.prompt.orderStatus',
     icon: PackageSearch,
     pathHints: ['/app/orders'],
     scope: 'orders',
@@ -65,7 +65,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'deliveryGov',
     titleKey: 'assistant.suggest.deliveryGov',
     descKey: 'assistant.suggest.deliveryGovDesc',
-    prompt: 'Quel est le taux de livraison par gouvernorat ?',
+    promptKey: 'assistant.prompt.deliveryGov',
     icon: MapPin,
     pathHints: ['/app/analytics/livraison', '/app/orders'],
     scope: 'analytics',
@@ -74,7 +74,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'connectCarrier',
     titleKey: 'assistant.suggest.connectCarrier',
     descKey: 'assistant.suggest.connectCarrierDesc',
-    prompt: 'Comment connecter un transporteur dans After Lead ?',
+    promptKey: 'assistant.prompt.connectCarrier',
     icon: Truck,
     pathHints: ['/app/settings'],
     scope: 'help',
@@ -83,7 +83,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'lowStock',
     titleKey: 'assistant.suggest.lowStock',
     descKey: 'assistant.suggest.lowStockDesc',
-    prompt: 'Quels produits ont un stock bas ?',
+    promptKey: 'assistant.prompt.lowStock',
     icon: Warehouse,
     pathHints: ['/app/products'],
     scope: 'productsStock',
@@ -92,7 +92,7 @@ export const ASK_AI_SUGGESTION_POOL: AskAiSuggestion[] = [
     id: 'financeSnap',
     titleKey: 'assistant.suggest.financeSnap',
     descKey: 'assistant.suggest.financeSnapDesc',
-    prompt: 'Donne-moi un aperçu finance COD (encaissements, dépenses).',
+    promptKey: 'assistant.prompt.financeSnap',
     icon: Wallet,
     roles: ['OWNER', 'TENANT_ADMIN'],
     pathHints: ['/app/finance'],
@@ -104,17 +104,14 @@ export const VIZ_TILE_PRESETS = [
   {
     id: 'gov-delivered',
     placeholderKey: 'assistant.viz.preset.gov' as MessageKey,
-    prompt: 'Montre un tableau des commandes livrées par gouvernorat ce mois.',
   },
   {
     id: 'confirm-rate',
     placeholderKey: 'assistant.viz.preset.confirm' as MessageKey,
-    prompt: 'KPI : taux de confirmation des 7 derniers jours, avec détail par jour.',
   },
   {
     id: 'top-products',
     placeholderKey: 'assistant.viz.preset.products' as MessageKey,
-    prompt: 'Top 10 produits vendus ce mois en tableau (quantité et CA).',
   },
 ] as const
 

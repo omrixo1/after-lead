@@ -92,7 +92,7 @@ export function AskAiVizTiles({
     let content = ''
     await streamAiChat({
       token,
-      message: `Génère une visualisation concise (tableau markdown et/ou KPIs) pour : ${prompt}. Pas de prose longue.`,
+      message: t('assistant.viz.instruction', { prompt }),
       conversationId: null,
       locale: getAppLocale(),
       pagePath: '/app/ai',

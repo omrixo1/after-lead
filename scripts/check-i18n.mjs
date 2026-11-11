@@ -194,7 +194,9 @@ function looksLikeUiCopy(s, strict = false) {
   if (/[{}]|=>|===|\|\||&&|\$\{/.test(t)) return false
   if (/^\)\s|\s=\s*$/.test(t)) return false
   if (/^[a-z-]+:[^\s:][^;]*(;[a-z-]+:[^;]+)*;?$/.test(t)) return false
-  if (/^[,:?;]|\s[?:]\s|[,(]\s*$/.test(s)) return false
+  if (/^[,:?;]|[,(]\s*$/.test(s)) return false
+  // ` ? ` / ` : ` usually means a code fragment, but French puts a space before ? and : in prose.
+  if (/\s[?:]\s/.test(s) && !/[«»]|[a-zà-ÿ]{3,} [a-zà-ÿ]{3,} [a-zà-ÿ]{3,}/.test(s)) return false
   if (/^[\w⌘⇧⌥]+( · [\w⌘⇧⌥]+)+$/.test(t) && t.split(' · ').every((k) => k.length <= 6)) return false
   if (!/[A-Za-zÀ-ÿ]/.test(t)) return false
   if (/\s/.test(t)) return /[A-Za-zÀ-ÿ]{3,}/.test(t)
