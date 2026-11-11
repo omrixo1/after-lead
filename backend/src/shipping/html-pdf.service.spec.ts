@@ -1,13 +1,78 @@
+import { EventEmitter } from 'node:events'
+
 import { ServiceUnavailableException } from '@nestjs/common'
+import type { Browser } from 'playwright-core'
 
 import { HtmlPdfService } from './html-pdf.service'
 
+/** Fake Chromium: `pdf()` resolves when the test releases it (or hangs / crashes on demand). */
+class FakeBrowser extends EventEmitter {
+  connected = true
+  openPages = 0
+  maxOpenPages = 0
+  pdfMode: 'ok' | 'hang' | 'crash' = 'ok'
+  private readonly pending: Array<() => void> = []
+
+  isConnected() {
+    return this.connected
+  }
+
+  async newPage() {
+    this.openPages++
+    this.maxOpenPages = Math.max(this.maxOpenPages, this.openPages)
+    let closed = false
+    return {
+      setContent: async () => undefined,
+      evaluate: async () => undefined,
+      pdf: () => {
+        if (this.pdfMode === 'hang') return new Promise<Buffer>(() => undefined)
+        if (this.pdfMode === 'crash') {
+          this.crash()
+          return Promise.reject(new Error('Target page, context or browser has been closed'))
+        }
+        return new Promise<Buffer>((resolve) => this.pending.push(() => resolve(Buffer.from('%PDF-1.7'))))
+      },
+      close: async () => {
+        if (!closed) this.openPages--
+        closed = true
+      },
+    }
+  }
+
+  releaseAll() {
+    for (const done of this.pending.splice(0)) done()
+  }
+
+  crash() {
+    this.connected = false
+    this.emit('disconnected')
+  }
+
+  async close() {
+    this.crash()
+  }
+}
+
+class TestHtmlPdfService extends HtmlPdfService {
+  readonly browsers: FakeBrowser[] = []
+  /** pdf() behaviour of each launched browser, in launch order (then 'ok'). */
+  launchModes: Array<FakeBrowser['pdfMode']> = []
+
+  protected override async launchBrowser(): Promise<Browser> {
+    const b = new FakeBrowser()
+    b.pdfMode = this.launchModes.shift() ?? 'ok'
+    this.browsers.push(b)
+    return b as unknown as Browser
+  }
+}
+
+const flush = () => new Promise((r) => setImmediate(r))
+
 describe('HtmlPdfService', () => {
-  const prev = process.env.PRINT_PDF_DISABLED
+  const saved = { ...process.env }
 
   afterEach(() => {
-    if (prev === undefined) delete process.env.PRINT_PDF_DISABLED
-    else process.env.PRINT_PDF_DISABLED = prev
+    process.env = { ...saved }
   })
 
   it('refuse si PRINT_PDF_DISABLED=1', async () => {
@@ -23,5 +88,83 @@ describe('HtmlPdfService', () => {
     delete process.env.PRINT_PDF_DISABLED
     const svc = new HtmlPdfService()
     await expect(svc.htmlToPdf('   ')).rejects.toBeInstanceOf(ServiceUnavailableException)
+  })
+
+  it('one shared browser, at most 2 pages at once, the rest queued', async () => {
+    delete process.env.PRINT_PDF_DISABLED
+    const svc = new TestHtmlPdfService()
+    const jobs = Array.from({ length: 5 }, () => svc.htmlToPdf('<p>x</p>'))
+    for (let i = 0; i < 10; i++) {
+      await flush()
+      svc.browsers[0]?.releaseAll()
+    }
+    const pdfs = await Promise.all(jobs)
+    expect(pdfs.every((p) => p.toString().startsWith('%PDF'))).toBe(true)
+    expect(svc.browsers).toHaveLength(1)
+    expect(svc.browsers[0]!.maxOpenPages).toBe(2)
+    expect(svc.browsers[0]!.openPages).toBe(0)
+    await svc.onModuleDestroy()
+  })
+
+  it('rejects new jobs when the queue is full', async () => {
+    delete process.env.PRINT_PDF_DISABLED
+    process.env.PRINT_PDF_CONCURRENCY = '1'
+    process.env.PRINT_PDF_QUEUE_MAX = '1'
+    const svc = new TestHtmlPdfService()
+    const first = svc.htmlToPdf('<p>1</p>')
+    const second = svc.htmlToPdf('<p>2</p>')
+    await expect(svc.htmlToPdf('<p>3</p>')).rejects.toBeInstanceOf(ServiceUnavailableException)
+    for (let i = 0; i < 10; i++) {
+      await flush()
+      svc.browsers[0]?.releaseAll()
+    }
+    await expect(Promise.all([first, second])).resolves.toHaveLength(2)
+    await svc.onModuleDestroy()
+  })
+
+  it('times out a stuck render, closes its page, restarts Chromium after two timeouts', async () => {
+    delete process.env.PRINT_PDF_DISABLED
+    process.env.PRINT_PDF_RENDER_TIMEOUT_MS = '30'
+    const svc = new TestHtmlPdfService()
+    svc.launchModes = ['hang']
+    await expect(svc.htmlToPdf('<p>x</p>')).rejects.toThrow(/timeout 30 ms/)
+    expect(svc.browsers[0]!.openPages).toBe(0)
+    expect(svc.browsers[0]!.isConnected()).toBe(true)
+    await expect(svc.htmlToPdf('<p>x</p>')).rejects.toThrow(/timeout 30 ms/)
+    expect(svc.browsers[0]!.isConnected()).toBe(false)
+    const next = svc.htmlToPdf('<p>x</p>')
+    await flush()
+    svc.browsers[1]!.releaseAll()
+    await expect(next).resolves.toBeInstanceOf(Buffer)
+    expect(svc.browsers).toHaveLength(2)
+    await svc.onModuleDestroy()
+  })
+
+  it('relaunches Chromium after a crash and retries the interrupted job once', async () => {
+    delete process.env.PRINT_PDF_DISABLED
+    const svc = new TestHtmlPdfService()
+    svc.launchModes = ['crash']
+    const job = svc.htmlToPdf('<p>x</p>')
+    for (let i = 0; i < 10; i++) {
+      await flush()
+      svc.browsers[1]?.releaseAll()
+    }
+    await expect(job).resolves.toBeInstanceOf(Buffer)
+    expect(svc.browsers).toHaveLength(2)
+    expect(svc.browsers[0]!.isConnected()).toBe(false)
+    await svc.onModuleDestroy()
+  })
+
+  it('closes the browser after the idle delay', async () => {
+    delete process.env.PRINT_PDF_DISABLED
+    process.env.PRINT_PDF_IDLE_CLOSE_MS = '20'
+    const svc = new TestHtmlPdfService()
+    const job = svc.htmlToPdf('<p>x</p>')
+    await flush()
+    svc.browsers[0]!.releaseAll()
+    await job
+    expect(svc.browsers[0]!.isConnected()).toBe(true)
+    await new Promise((r) => setTimeout(r, 60))
+    expect(svc.browsers[0]!.isConnected()).toBe(false)
   })
 })

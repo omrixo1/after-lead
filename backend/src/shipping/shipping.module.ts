@@ -17,7 +17,7 @@ import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoController } from './intigo/intigo.controller'
 import { IntigoPollCron } from './intigo/intigo.poll'
 import { IntigoService } from './intigo/intigo.service'
-import { HtmlPdfService } from './html-pdf.service'
+import { HtmlPdfModule } from './html-pdf.module'
 import { LabelPdfService } from './label-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
@@ -34,11 +34,11 @@ import { ShippingTariffService } from './shipping-tariff.service'
     forwardRef(() => InventoryModule),
     forwardRef(() => FulfillmentModule),
     TenantModule,
+    HtmlPdfModule,
   ],
   controllers: [ShippingController, ScanController, IntigoController],
   providers: [
     LabelPdfService,
-    HtmlPdfService,
     InternalDeliveryAdapter,
     ShippingTariffService,
     ShippingCostService,
@@ -68,7 +68,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
     IntigoService,
     IntigoActionsService,
     LabelPdfService,
-    HtmlPdfService,
+    HtmlPdfModule,
     ScanTokenService,
     ScanResolveService,
     CourierService,
