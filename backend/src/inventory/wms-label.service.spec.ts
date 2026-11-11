@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common'
 import type { PrismaService } from '../prisma/prisma.service'
 import { FakeHtmlPdfService, pdfPageCount } from '../shipping/html-pdf.fake-spec'
 import type { HtmlPdfService } from '../shipping/html-pdf.service'
+import { LegacyPdfService } from '../shipping/legacy-pdf.service'
 import { WmsLabelService } from './wms-label.service'
 
 function setup(data: { locations?: unknown[]; variants?: unknown[] }) {
@@ -11,7 +12,11 @@ function setup(data: { locations?: unknown[]; variants?: unknown[] }) {
     variant: { findMany: jest.fn().mockResolvedValue(data.variants ?? []) },
   }
   const html = new FakeHtmlPdfService()
-  const service = new WmsLabelService(prisma as unknown as PrismaService, html as unknown as HtmlPdfService)
+  const service = new WmsLabelService(
+    prisma as unknown as PrismaService,
+    html as unknown as HtmlPdfService,
+    new LegacyPdfService(),
+  )
   return { prisma, html, service }
 }
 

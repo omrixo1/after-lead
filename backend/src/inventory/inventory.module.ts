@@ -35,7 +35,7 @@ import { WarehouseLayoutService } from './warehouse-layout.service'
 import { StockEventsService } from './stock-events.service'
 import { WmsLayerInvariantCron } from './wms-layer-invariant.cron'
 import { ActivityModule } from '../activity/activity.module'
-import { HtmlPdfModule } from '../shipping/html-pdf.module'
+import { PdfModule } from '../shipping/pdf.module'
 
 /** ConnectionsService via AppsModule ; NotificationsService est @Global. */
 @Module({
@@ -43,7 +43,7 @@ import { HtmlPdfModule } from '../shipping/html-pdf.module'
     forwardRef(() => AppsModule),
     forwardRef(() => OrdersModule),
     ActivityModule,
-    HtmlPdfModule,
+    PdfModule,
   ],
   controllers: [InventoryController, WmsStructureController],
   providers: [

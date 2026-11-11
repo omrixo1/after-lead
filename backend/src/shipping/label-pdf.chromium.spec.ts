@@ -5,6 +5,7 @@ import { WmsLabelService } from '../inventory/wms-label.service'
 import { HtmlPdfService } from './html-pdf.service'
 import { pdfPageCount, sampleLabelsPayload } from './html-pdf.fake-spec'
 import { LabelPdfService } from './label-pdf.service'
+import { LegacyPdfService } from './legacy-pdf.service'
 
 /** Real Chromium render of every server-side document; skipped where no Chromium is installed. */
 function chromiumAvailable(): boolean {
@@ -24,7 +25,7 @@ const describeChromium = chromiumAvailable() ? describe : describe.skip
 
 describeChromium('LabelPdfService (Chromium)', () => {
   const htmlPdf = new HtmlPdfService()
-  const labels = new LabelPdfService(htmlPdf)
+  const labels = new LabelPdfService(htmlPdf, new LegacyPdfService())
 
   afterAll(() => htmlPdf.onModuleDestroy())
 
@@ -100,7 +101,7 @@ describeChromium('LabelPdfService (Chromium)', () => {
         ]),
       },
     }
-    const wms = new WmsLabelService(prisma as unknown as PrismaService, htmlPdf)
+    const wms = new WmsLabelService(prisma as unknown as PrismaService, htmlPdf, new LegacyPdfService())
     const thermal = await wms.locationLabelsPdf('t1', ['x'], '50x25')
     const a4 = await wms.locationLabelsPdf('t1', ['x'], 'A4')
     const products = await wms.productLabelsPdf('t1', ['x'], '50x30')

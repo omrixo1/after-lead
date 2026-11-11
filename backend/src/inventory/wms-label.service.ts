@@ -9,6 +9,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service'
 import { barcodeSvg } from '../shipping/barcode-svg'
 import { HtmlPdfService } from '../shipping/html-pdf.service'
+import { LegacyPdfService } from '../shipping/legacy-pdf.service'
+import { pdfRendererMode } from '../shipping/pdf-renderer'
 
 export type { LocationLabelFormat } from '@afterlead/shared'
 
@@ -22,6 +24,7 @@ export class WmsLabelService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly htmlPdf: HtmlPdfService,
+    private readonly legacy: LegacyPdfService,
   ) {}
 
   async locationLabelsPdf(
@@ -35,6 +38,7 @@ export class WmsLabelService {
       select: { code: true, barcode: true },
     })
     if (!locs.length) throw new NotFoundException('Aucun emplacement')
+    if (pdfRendererMode() === 'legacy') return this.legacy.renderLocationLabelsPdf(locs, format)
     const labels = await Promise.all(
       locs.map(async (loc) => {
         const payload = loc.barcode || loc.code
@@ -60,6 +64,12 @@ export class WmsLabelService {
     })
     if (!variants.length) throw new NotFoundException('Aucune variante')
     const large = format === '100x150'
+    if (pdfRendererMode() === 'legacy') {
+      return this.legacy.renderProductLabelsPdf(
+        variants.map((v) => ({ title: v.title?.trim() || v.product.title, code: v.barcode || v.sku || v.id.slice(-8) })),
+        large ? '100x150' : '50x30',
+      )
+    }
     const labels = await Promise.all(
       variants.map(async (v) => {
         const code = v.barcode || v.sku || v.id.slice(-8)

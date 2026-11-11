@@ -2,6 +2,7 @@ import { PDFDocument } from 'pdf-lib'
 
 import { mergePdfBuffers, type HtmlPdfService } from './html-pdf.service'
 import { LabelPdfService } from './label-pdf.service'
+import { LegacyPdfService } from './legacy-pdf.service'
 import type { PrintLabelRow, PrintLabelsPayload } from './print-payload.types'
 
 /**
@@ -34,7 +35,7 @@ export class FakeHtmlPdfService {
 
 export function fakeLabelPdfService(): { labels: LabelPdfService; html: FakeHtmlPdfService } {
   const html = new FakeHtmlPdfService()
-  return { labels: new LabelPdfService(html as unknown as HtmlPdfService), html }
+  return { labels: new LabelPdfService(html as unknown as HtmlPdfService, new LegacyPdfService()), html }
 }
 
 export async function pdfPageCount(pdf: Buffer): Promise<number> {

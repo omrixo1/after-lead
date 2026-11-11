@@ -1460,6 +1460,7 @@ export class ShipmentService {
           fifoHint: r.fifoHint,
         })),
         qrSvg: qrSvg || null,
+        qrUrl: issued.url,
       }
       detail.push(orderRow)
       const sectionName = o.warehouse?.name ?? 'Sans entrepôt'
@@ -1772,6 +1773,7 @@ export class ShipmentService {
     } else if (created.label?.type === 'url' && typeof created.label.data === 'string') {
       labelPdf = await this.labels.renderQrCoverSheet({
         qrSvg: await this.labels.toSvg('qrcode', issued.url, { scale: 3, widthMm: 30 }),
+        qrUrl: issued.url,
         trackingNumber: created.trackingNumber,
         ref: order.externalNumber ?? order.id.slice(-8),
         customerName: order.customerName,

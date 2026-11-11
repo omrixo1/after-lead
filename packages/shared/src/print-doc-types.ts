@@ -73,6 +73,8 @@ export type PrintPickingOrderRow = {
   warehouseName?: string | null
   lines: Array<PrintPickingLocation & { title: string; qty: number }>
   qrSvg: string | null
+  /** Scan URL behind the QR (server legacy renderer only). */
+  qrUrl?: string | null
 }
 
 export type PrintPickingPayload = {
@@ -124,6 +126,8 @@ export type PrintManifestPayload = {
 /** QR sheet placed before a carrier-provided label (carrier PDF unchanged). */
 export type PrintQrCoverPayload = {
   qrSvg: string
+  /** Scan URL behind the QR (server legacy renderer only). */
+  qrUrl?: string
   ref: string
   customerName: string
   trackingNumber: string
