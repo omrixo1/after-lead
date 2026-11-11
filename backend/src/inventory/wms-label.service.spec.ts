@@ -93,4 +93,16 @@ describe('WmsLabelService (HTML → PDF)', () => {
     const { service } = setup({ variants: [] })
     await expect(service.productLabelsPdf('t1', ['v1'])).rejects.toBeInstanceOf(NotFoundException)
   })
+
+  it('large batches are rendered in chunks (100 thermal labels, 10 A4 sheets per render)', async () => {
+    const locations = Array.from({ length: 250 }, (_, i) => ({ code: `L-${i}`, barcode: null }))
+    const thermal = setup({ locations })
+    const pdf = await thermal.service.locationLabelsPdf('t1', ['x'], '50x30')
+    expect(thermal.html.htmls.map((h) => sheetCount(h, 'loc'))).toEqual([100, 100, 50])
+    expect(await pdfPageCount(pdf)).toBe(3)
+
+    const a4 = setup({ locations: [...locations, ...locations.slice(0, 50)] })
+    await a4.service.locationLabelsPdf('t1', ['x'], 'A4')
+    expect(a4.html.htmls.map((h) => sheetCount(h, 'a4'))).toEqual([10, 3])
+  })
 })

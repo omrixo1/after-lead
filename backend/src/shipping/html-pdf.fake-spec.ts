@@ -1,6 +1,6 @@
 import { PDFDocument } from 'pdf-lib'
 
-import type { HtmlPdfService } from './html-pdf.service'
+import { mergePdfBuffers, type HtmlPdfService } from './html-pdf.service'
 import { LabelPdfService } from './label-pdf.service'
 import type { PrintLabelRow, PrintLabelsPayload } from './print-payload.types'
 
@@ -21,6 +21,14 @@ export class FakeHtmlPdfService {
     const doc = await PDFDocument.create()
     doc.addPage([283, 425])
     return Buffer.from(await doc.save())
+  }
+
+  async htmlToPdfChunked<T>(items: T[], perRender: number, build: (chunk: T[]) => string): Promise<Buffer> {
+    const parts: Buffer[] = []
+    for (let i = 0; i < Math.max(items.length, 1); i += perRender) {
+      parts.push(await this.htmlToPdf(build(items.slice(i, i + perRender))))
+    }
+    return mergePdfBuffers(parts)
   }
 }
 

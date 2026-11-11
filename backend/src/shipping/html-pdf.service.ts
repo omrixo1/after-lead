@@ -20,6 +20,20 @@ function envInt(name: string, fallback: number): number {
 
 class RenderTimeoutError extends Error {}
 
+/** Fusionne plusieurs PDF en un seul document (pages dans l’ordre). */
+export async function mergePdfBuffers(pdfs: Buffer[]): Promise<Buffer> {
+  if (pdfs.length === 0) return Buffer.alloc(0)
+  if (pdfs.length === 1) return pdfs[0]!
+  const { PDFDocument } = await import('pdf-lib')
+  const merged = await PDFDocument.create()
+  for (const buf of pdfs) {
+    const src = await PDFDocument.load(buf)
+    const pages = await merged.copyPages(src, src.getPageIndices())
+    for (const p of pages) merged.addPage(p)
+  }
+  return Buffer.from(await merged.save())
+}
+
 /**
  * HTML → PDF via one shared headless Chromium (Playwright). Même document que l’impression navigateur.
  *
@@ -84,6 +98,25 @@ export class HtmlPdfService implements OnModuleDestroy {
     } finally {
       this.release()
     }
+  }
+
+  /**
+   * Large batches are rendered `perRender` items at a time and merged: Chromium memory grows with the
+   * pages of one render (400 labels in one render ≈ 2× the peak of 8 renders of 50), and each chunk
+   * stays well under the render timeout while other users' jobs can interleave between chunks.
+   */
+  async htmlToPdfChunked<T>(
+    items: T[],
+    perRender: number,
+    build: (chunk: T[]) => string,
+    opts: HtmlPdfOptions = {},
+  ): Promise<Buffer> {
+    if (items.length <= perRender) return this.htmlToPdf(build(items), opts)
+    const parts: Buffer[] = []
+    for (let i = 0; i < items.length; i += perRender) {
+      parts.push(await this.htmlToPdf(build(items.slice(i, i + perRender)), opts))
+    }
+    return mergePdfBuffers(parts)
   }
 
   async onModuleDestroy(): Promise<void> {

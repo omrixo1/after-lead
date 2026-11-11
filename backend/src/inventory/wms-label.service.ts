@@ -12,6 +12,10 @@ import { HtmlPdfService } from '../shipping/html-pdf.service'
 
 export type { LocationLabelFormat } from '@afterlead/shared'
 
+/** One QR or Code128 per page: lighter than shipping labels. A4 chunks are whole sheets (24 per sheet). */
+const THERMAL_LABELS_PER_RENDER = 100
+const A4_LOCATIONS_PER_RENDER = 24 * 10
+
 /** Étiquettes WMS : emplacements (thermique + A4) et produits — templates HTML partagés rendus par Chromium. */
 @Injectable()
 export class WmsLabelService {
@@ -37,8 +41,12 @@ export class WmsLabelService {
         return { code: loc.code, payload, qrSvg: await barcodeSvg('qrcode', payload) }
       }),
     )
-    const html = buildLocationLabelsHtml({ format, labels })
-    return this.htmlPdf.htmlToPdf(html, { marginMm: 0 })
+    return this.htmlPdf.htmlToPdfChunked(
+      labels,
+      format === 'A4' ? A4_LOCATIONS_PER_RENDER : THERMAL_LABELS_PER_RENDER,
+      (chunk) => buildLocationLabelsHtml({ format, labels: chunk }),
+      { marginMm: 0 },
+    )
   }
 
   async productLabelsPdf(
@@ -62,7 +70,11 @@ export class WmsLabelService {
         }
       }),
     )
-    const html = buildProductLabelsHtml({ format: large ? '100x150' : '50x30', labels })
-    return this.htmlPdf.htmlToPdf(html, { marginMm: 0 })
+    return this.htmlPdf.htmlToPdfChunked(
+      labels,
+      THERMAL_LABELS_PER_RENDER,
+      (chunk) => buildProductLabelsHtml({ format: large ? '100x150' : '50x30', labels: chunk }),
+      { marginMm: 0 },
+    )
   }
 }

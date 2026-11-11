@@ -11,10 +11,13 @@ import {
 } from '@afterlead/shared'
 
 import { barcodeSvg } from './barcode-svg'
-import { HtmlPdfService } from './html-pdf.service'
+import { HtmlPdfService, mergePdfBuffers } from './html-pdf.service'
 
 /** Server-rendered dates follow the merchants' time zone, not the container's (UTC). */
 const DOCUMENT_TIME_ZONE = 'Africa/Tunis'
+
+/** Shipping labels carry a QR + a Code128 each: the heaviest pages, so the smallest chunks. */
+const LABELS_PER_RENDER = 50
 
 /**
  * Server-side PDFs (labels, picking lists, manifests, QR cover sheets): the shared HTML templates of the
@@ -24,9 +27,14 @@ const DOCUMENT_TIME_ZONE = 'Africa/Tunis'
 export class LabelPdfService {
   constructor(private readonly htmlPdf: HtmlPdfService) {}
 
-  /** All labels of the payload in one document (one Chromium render per batch). */
+  /** All labels of the payload in one document, rendered LABELS_PER_RENDER at a time. */
   renderLabelsPdf(data: PrintLabelsPayload): Promise<Buffer> {
-    return this.htmlPdf.htmlToPdf(buildLabelsPrintHtml(data), { pageSize: '100mm 150mm', marginMm: 0 })
+    return this.htmlPdf.htmlToPdfChunked(
+      data.labels,
+      LABELS_PER_RENDER,
+      (labels) => buildLabelsPrintHtml({ ...data, labels }),
+      { pageSize: '100mm 150mm', marginMm: 0 },
+    )
   }
 
   renderPickingListPdf(data: PrintPickingPayload): Promise<Buffer> {
@@ -47,18 +55,8 @@ export class LabelPdfService {
   }
 
   /** Fusionne plusieurs PDF en un seul document (pages séparées). */
-  async mergePdfs(pdfs: Buffer[]): Promise<Buffer> {
-    if (pdfs.length === 0) return Buffer.alloc(0)
-    if (pdfs.length === 1) return pdfs[0]
-    const { PDFDocument } = await import('pdf-lib')
-    const merged = await PDFDocument.create()
-    for (const buf of pdfs) {
-      const src = await PDFDocument.load(buf)
-      const pages = await merged.copyPages(src, src.getPageIndices())
-      for (const p of pages) merged.addPage(p)
-    }
-    const out = await merged.save()
-    return Buffer.from(out)
+  mergePdfs(pdfs: Buffer[]): Promise<Buffer> {
+    return mergePdfBuffers(pdfs)
   }
 
   /** SVG inline pour impression HTML (QR / Code128). */

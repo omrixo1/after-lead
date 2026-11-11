@@ -96,6 +96,22 @@ describe('Shipping Phase 1', () => {
       expect(doc).toContain('وصل تسليم رقم ALAR1')
       expect(doc).toContain('باجة')
     })
+
+    it('large batch: 50 labels per Chromium render, merged in order', async () => {
+      const one = sampleLabelsPayload({ trackingNumber: 'ALX' })
+      const row = one.labels[0]!
+      const batch = {
+        ...one,
+        labels: Array.from({ length: 120 }, (_, i) => ({ ...row, orderId: `o${i}`, trackingNumber: `ALX${i}` })),
+      }
+      const before = renderedHtml.htmls.length
+      const pdf = await labels.renderLabelsPdf(batch)
+      const renders = renderedHtml.htmls.slice(before)
+      expect(renders.map((h) => h.split('Bon de livraison N° ').length - 1)).toEqual([50, 50, 20])
+      expect(renders[0]).toContain('Bon de livraison N° ALX0<')
+      expect(renders[2]).toContain('Bon de livraison N° ALX119<')
+      expect(await pdfPageCount(pdf)).toBe(3)
+    })
   })
 
   describe('bulk sync partial failure', () => {

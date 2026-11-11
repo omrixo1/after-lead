@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 
 import { ServiceUnavailableException } from '@nestjs/common'
+import { PDFDocument } from 'pdf-lib'
 import type { Browser } from 'playwright-core'
 
 import { HtmlPdfService } from './html-pdf.service'
@@ -166,5 +167,26 @@ describe('HtmlPdfService', () => {
     expect(svc.browsers[0]!.isConnected()).toBe(true)
     await new Promise((r) => setTimeout(r, 60))
     expect(svc.browsers[0]!.isConnected()).toBe(false)
+  })
+
+  it('htmlToPdfChunked: renders perRender items at a time and merges the pages in order', async () => {
+    class OnePagePerRender extends HtmlPdfService {
+      readonly htmls: string[] = []
+      override async htmlToPdf(html: string): Promise<Buffer> {
+        this.htmls.push(html)
+        const doc = await PDFDocument.create()
+        doc.addPage([100, 100 + this.htmls.length])
+        return Buffer.from(await doc.save())
+      }
+    }
+    const svc = new OnePagePerRender()
+    const pdf = await svc.htmlToPdfChunked(['a', 'b', 'c', 'd', 'e'], 2, (chunk) => chunk.join(','))
+    expect(svc.htmls).toEqual(['a,b', 'c,d', 'e'])
+    const merged = await PDFDocument.load(pdf)
+    expect(merged.getPages().map((p) => p.getHeight())).toEqual([101, 102, 103])
+
+    const single = new OnePagePerRender()
+    await single.htmlToPdfChunked(['a', 'b'], 2, (chunk) => chunk.join(','))
+    expect(single.htmls).toEqual(['a,b'])
   })
 })
