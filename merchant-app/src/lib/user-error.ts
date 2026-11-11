@@ -1,4 +1,5 @@
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
+import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 
 export type UserFacingError = {
   message: string
@@ -7,8 +8,7 @@ export type UserFacingError = {
   retryable: boolean
 }
 
-const SAFE_FALLBACK =
-  'Une erreur est survenue. Réessayez dans un instant.'
+const text = (key: MessageKey) => translate(getAppLocale(), key)
 
 /** Map any thrown value to a safe user-facing error (no paths/stacks). */
 export function toUserFacingError(err: unknown): UserFacingError {
@@ -22,9 +22,9 @@ export function toUserFacingError(err: unknown): UserFacingError {
         : null
 
   if (asApi) {
-    let message = asApi.message || SAFE_FALLBACK
+    let message = asApi.message || text('errors.generic')
     if (/\/Users\/|node_modules|ENOENT|at\s+\S+\s+\(/.test(message)) {
-      message = SAFE_FALLBACK
+      message = text('errors.generic')
     }
     const body =
       asApi.body && typeof asApi.body === 'object'
@@ -37,7 +37,7 @@ export function toUserFacingError(err: unknown): UserFacingError {
       asApi.code || (typeof body?.code === 'string' ? body.code : undefined)
     if (asApi.status === NETWORK_ERROR_STATUS) {
       return {
-        message: 'Impossible de joindre le serveur — réessayez',
+        message: text('errors.serverUnreachable'),
         code: 'NETWORK_ERROR',
         requestId,
         retryable: true,
@@ -58,7 +58,7 @@ export function toUserFacingError(err: unknown): UserFacingError {
     navigator.onLine === false
   ) {
     return {
-      message: 'Connexion indisponible. Vérifiez votre réseau.',
+      message: text('errors.offline'),
       code: 'NETWORK_ERROR',
       retryable: true,
     }
@@ -66,12 +66,12 @@ export function toUserFacingError(err: unknown): UserFacingError {
 
   if (err instanceof Error) {
     const message = /\/Users\/|node_modules|ENOENT/.test(err.message)
-      ? SAFE_FALLBACK
-      : err.message || SAFE_FALLBACK
+      ? text('errors.generic')
+      : err.message || text('errors.generic')
     return { message, retryable: true }
   }
 
-  return { message: SAFE_FALLBACK, retryable: true }
+  return { message: text('errors.generic'), retryable: true }
 }
 
 export function formatRequestRef(requestId?: string | null): string | null {

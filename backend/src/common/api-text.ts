@@ -25,6 +25,12 @@ export function apiMessage(code: ApiMessageCode, params?: ApiMessageParams): Api
   }
 }
 
+/** Empty-state hints: `emptyHintCodes` for the app + FR `emptyHints` for older clients. */
+export function apiHints(codes: readonly ApiMessageCode[]): { emptyHints: string[]; emptyHintCodes: ApiText[] } {
+  const emptyHintCodes = codes.map((code) => ({ code }))
+  return { emptyHints: emptyHintCodes.map((text) => formatApiText(text, 'fr')), emptyHintCodes }
+}
+
 export function joinApiTexts(parts: readonly ApiText[], locale: AppLocale): string {
   return parts.map((part) => formatApiText(part, locale)).join(' — ')
 }

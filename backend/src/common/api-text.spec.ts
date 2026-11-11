@@ -1,7 +1,7 @@
 import { OrderStatus } from '@prisma/client'
 
 import { buildLookupGuidance } from '../orders/order-lookup.guidance'
-import { apiMessage, localizeApiResponse, requestLocale } from './api-text'
+import { apiHints, apiMessage, localizeApiResponse, requestLocale } from './api-text'
 
 describe('api-text', () => {
   it('apiMessage keeps the FR message and exposes code + params', () => {
@@ -40,5 +40,13 @@ describe('api-text', () => {
     expect(requestLocale({ headers: { 'accept-language': 'ar' } })).toBe('ar')
     expect(requestLocale({ headers: {}, query: { locale: 'en' } })).toBe('en')
     expect(requestLocale({ headers: {} })).toBe('fr')
+  })
+
+  it('apiHints exposes codes and keeps FR hints for older clients', () => {
+    expect(apiHints(['analytics.noOrders'])).toEqual({
+      emptyHints: ['Aucune commande sur la période.'],
+      emptyHintCodes: [{ code: 'analytics.noOrders' }],
+    })
+    expect(apiHints([])).toEqual({ emptyHints: [], emptyHintCodes: [] })
   })
 })

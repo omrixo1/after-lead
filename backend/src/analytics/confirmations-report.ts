@@ -4,6 +4,7 @@
  */
 import { OrderStatus, Prisma, ShippingCostSource } from '@prisma/client'
 
+import { apiHints } from '../common/api-text'
 import type { DashboardFilters } from '../dashboard/dashboard.service'
 import type { PrismaService } from '../prisma/prisma.service'
 import {
@@ -485,7 +486,7 @@ export async function buildConfirmationsReport(
     },
     costs,
     ratesExport,
-    emptyHints: counts.prospects === 0 ? ['Aucune commande sur la période'] : [],
+    ...apiHints(counts.prospects === 0 ? ['analytics.noOrders'] : []),
   }
 }
 

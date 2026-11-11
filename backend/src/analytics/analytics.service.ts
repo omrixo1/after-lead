@@ -9,6 +9,7 @@ import {
   type DateBase,
   type PeriodPreset,
 } from '../dashboard/dashboard.service'
+import { apiHints } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { buildConfirmationsReport } from './confirmations-report'
 
@@ -231,7 +232,7 @@ export class AnalyticsService {
       callCenter: overview.calls,
       logistics: overview.logistics,
       topCustomers,
-      emptyHints: [],
+      ...apiHints([]),
     }
   }
 
@@ -271,9 +272,7 @@ export class AnalyticsService {
       funnel,
       governorates: overview.topGovernorates,
       profitability,
-      emptyHints: missingCost
-        ? ['Ajoutez le prix de revient pour voir la marge']
-        : [],
+      ...apiHints(missingCost ? ['analytics.costPriceMissing'] : []),
     }
   }
 
@@ -316,7 +315,7 @@ export class AnalyticsService {
       statusBreakdown: resolvedId
         ? await this.statusBreakdown(tenantId, { ...filters, memberIds: [resolvedId] })
         : [],
-      emptyHints: [],
+      ...apiHints([]),
     }
   }
 
@@ -353,7 +352,7 @@ export class AnalyticsService {
       period: overview.period,
       filtersData: overview.filtersData,
       members: agents.map((a) => ({ ...a, sparkline })),
-      emptyHints: [],
+      ...apiHints([]),
     }
   }
 
@@ -411,7 +410,7 @@ export class AnalyticsService {
         since: p.since.toISOString(),
       })),
       heatmap,
-      emptyHints: heatmap.length ? [] : ['Aucune donnée de présence sur la période'],
+      ...apiHints(heatmap.length ? [] : ['analytics.noPresence']),
     }
   }
 
@@ -446,7 +445,7 @@ export class AnalyticsService {
       blockReasons: await this.blockReasons(tenantId, filters),
       zones,
       avoidZones: zones.filter((z) => (z.deliveryRate ?? 100) < 50 || (z.returnRate ?? 0) > 25),
-      emptyHints: feeStats.known === 0 ? ['Configurez les frais carrier (Intigo / défaut) pour le coût'] : [],
+      ...apiHints(feeStats.known === 0 ? ['analytics.carrierFeesMissing'] : []),
     }
   }
 

@@ -22,15 +22,11 @@ import {
   type AnalyticsFilters,
   type AnalyticsReportId,
 } from '@/lib/analytics-api'
+import { isApiMessageCode, type ApiText, type AppLocale } from '@afterlead/shared'
+import { apiTextLabel } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ORDER_STATUS_TONE } from '@afterlead/ui'
 import { AnalyticsFilterBar } from '@/pages/analytics/AnalyticsFilterBar'
-import {
-  CARRIER_FEE_HINT_KEYWORDS,
-  COST_PRICE_HINT_KEYWORDS,
-  PRESENCE_HINT_KEYWORDS,
-  matchesHint,
-} from '@/pages/analytics/empty-hint-keywords'
 import {
   formatCount,
   formatDurationMs,
@@ -78,7 +74,7 @@ function kpiVal(data: Record<string, unknown>, key: string): { value: number | n
 }
 
 export function AnalyticsReportPage() {
-  const { t } = useI18n()
+  const { locale, t } = useI18n()
   const { token } = useAuth()
   const { reportPath } = useParams()
   const reportId = PATH_TO_ID[reportPath ?? ''] ?? 'orders'
@@ -180,7 +176,7 @@ export function AnalyticsReportPage() {
           {error ? <p className="text-sm text-red-600">{error}</p> : null}
           {data ? (
             <>
-              <EmptyHint messages={mapEmptyHints((data.emptyHints as string[]) ?? [], t)} />
+              <EmptyHint messages={emptyHintTexts(data, locale, t)} />
               <ReportBody reportId={reportId} data={data} onExport={(table) => void downloadCsv(table)} />
             </>
           ) : null}
@@ -212,20 +208,11 @@ function ReportBody({
 
 type TFn = (key: MessageKey, vars?: Record<string, string | number>) => string
 
-function mapEmptyHints(raw: string[], t: TFn): string[] {
-  return raw.map((m) => {
-    const lower = m.toLowerCase()
-    if (matchesHint(lower, COST_PRICE_HINT_KEYWORDS)) {
-      return t('analytics.empty.costPrice')
-    }
-    if (matchesHint(lower, CARRIER_FEE_HINT_KEYWORDS)) {
-      return t('analytics.empty.carrierFees')
-    }
-    if (matchesHint(lower, PRESENCE_HINT_KEYWORDS)) {
-      return t('analytics.empty.presence')
-    }
-    return m
-  })
+/** Empty-state hints from `emptyHintCodes`; older API responses only carry the raw `emptyHints`. */
+function emptyHintTexts(data: Record<string, unknown>, locale: AppLocale, t: TFn): string[] {
+  const codes = Array.isArray(data.emptyHintCodes) ? (data.emptyHintCodes as ApiText[]) : null
+  if (codes) return codes.filter((c) => isApiMessageCode(c.code)).map((c) => apiTextLabel(c, locale, t))
+  return Array.isArray(data.emptyHints) ? (data.emptyHints as string[]) : []
 }
 
 function OrdersReport({

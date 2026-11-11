@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '@/lib/api'
+import { getAppLocale, translate } from '@/lib/i18n'
 import { formatRequestRef, toUserFacingError } from '@/lib/user-error'
 
 describe('toUserFacingError', () => {
@@ -21,5 +22,10 @@ describe('toUserFacingError', () => {
   it('formats short request refs', () => {
     expect(formatRequestRef('abcdef0123456789')).toBe('abcdef012345')
     expect(formatRequestRef(null)).toBeNull()
+  })
+
+  it('uses the translated safe fallback for internal error details', () => {
+    const u = toUserFacingError(new Error('ENOENT /Users/x/node_modules'))
+    expect(u.message).toBe(translate(getAppLocale(), 'errors.generic'))
   })
 })

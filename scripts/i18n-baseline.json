@@ -33,7 +33,6 @@
   "lib/relative-ago.ts": 3,
   "lib/theme.ts": 1,
   "lib/tn-governorates.ts": 24,
-  "lib/user-error.ts": 3,
   "lib/user-reading-preferences.ts": 2,
   "pages/_ui/UiGalleryPage.tsx": 50,
   "pages/auth/GoogleCallbackPage.tsx": 3,

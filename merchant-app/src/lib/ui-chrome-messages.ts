@@ -16,6 +16,9 @@ export const UI_CHROME_I18N = {
     'assistant.prompt.metrics': 'Donne-moi les métriques du jour (confirmation, livraison, CA).',
     'assistant.prompt.connectCarrierShort': 'Comment connecter un transporteur ?',
     'assistant.viz.instruction': 'Génère une visualisation concise (tableau markdown et/ou KPIs) pour : {prompt}. Pas de prose longue.',
+    'errors.generic': 'Une erreur est survenue. Réessayez dans un instant.',
+    'errors.serverUnreachable': 'Impossible de joindre le serveur — réessayez',
+    'errors.offline': 'Connexion indisponible. Vérifiez votre réseau.',
   },
   en: {
     'uiChrome.menu.search': 'Search…',
@@ -30,6 +33,9 @@ export const UI_CHROME_I18N = {
     'assistant.prompt.metrics': 'Give me today\'s metrics (confirmation, delivery, revenue).',
     'assistant.prompt.connectCarrierShort': 'How do I connect a carrier?',
     'assistant.viz.instruction': 'Generate a concise visualization (markdown table and/or KPIs) for: {prompt}. No long prose.',
+    'errors.generic': 'Something went wrong. Try again in a moment.',
+    'errors.serverUnreachable': 'Can’t reach the server — try again',
+    'errors.offline': 'No connection. Check your network.',
   },
   ar: {
     'uiChrome.menu.search': 'بحث…',
@@ -44,5 +50,8 @@ export const UI_CHROME_I18N = {
     'assistant.prompt.metrics': 'قدّم لي مؤشرات اليوم (التأكيد، التسليم، رقم المعاملات).',
     'assistant.prompt.connectCarrierShort': 'كيف أربط شركة توصيل؟',
     'assistant.viz.instruction': 'أنشئ تمثيلًا مرئيًا موجزًا (جدول markdown و/أو مؤشرات) لـ: {prompt}. بدون نص طويل.',
+    'errors.generic': 'حدث خطأ. أعد المحاولة بعد قليل.',
+    'errors.serverUnreachable': 'تعذّر الوصول إلى الخادم — أعد المحاولة',
+    'errors.offline': 'لا يوجد اتصال. تحقّق من شبكتك.',
   },
 } as const

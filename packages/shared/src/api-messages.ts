@@ -89,6 +89,26 @@ export const API_MESSAGES = {
     en: 'Quantity already complete for this item',
     ar: 'الكمية مكتملة مسبقًا لهذا المنتج',
   },
+  'analytics.noOrders': {
+    fr: 'Aucune commande sur la période.',
+    en: 'No orders in this period.',
+    ar: 'لا توجد طلبات في هذه الفترة.',
+  },
+  'analytics.noPresence': {
+    fr: 'Aucune donnée de présence sur la période.',
+    en: 'No presence data for this period.',
+    ar: 'لا بيانات حضور لهذه الفترة.',
+  },
+  'analytics.costPriceMissing': {
+    fr: 'Ajoutez le prix de revient pour voir la marge.',
+    en: 'Add cost price to see margin.',
+    ar: 'أضف سعر التكلفة لعرض الهامش.',
+  },
+  'analytics.carrierFeesMissing': {
+    fr: 'Configurez les frais transporteur pour le coût de livraison.',
+    en: 'Configure carrier fees for delivery cost.',
+    ar: 'اضبط رسوم الناقل لتكلفة التوصيل.',
+  },
 } as const satisfies Record<string, StageLocaleText>
 
 export type ApiMessageCode = keyof typeof API_MESSAGES
