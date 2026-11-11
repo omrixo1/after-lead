@@ -7,6 +7,7 @@ import {
   buildLabelsPrintHtml,
   buildManifestPrintHtml,
   buildPickingPrintHtml,
+  buildQrCoverSheetHtml,
   type PrintManifestPayload,
   type PrintPickingPayload,
 } from '@afterlead/shared'
@@ -69,6 +70,44 @@ describe('printed documents follow the workspace document language', () => {
     const html = buildPickingPrintHtml(data)
     expect(html).toContain('Picking list')
     expect(html).toContain('Warehouse: 2 warehouses')
+  })
+
+  it('picking list shows WMS location and FIFO hint as one left-to-right run', () => {
+    const data: PrintPickingPayload = {
+      type: 'picking',
+      warehouseName: 'WH',
+      documentLocale: 'ar',
+      generatedAt: '2026-11-11T10:00:00.000Z',
+      aggregated: [{ title: 'منتج', sku: null, qty: 2, locationCode: 'A-01-02', fifoHint: 'FIFO 01/11/26' }],
+      orders: [],
+    }
+    expect(buildPickingPrintHtml(data)).toContain('2× منتج \u2066@ A-01-02 — FIFO 01/11/26\u2069')
+  })
+
+  it('manifest: signatures always, QR column only with inline QR codes', () => {
+    const plain = buildManifestPrintHtml(manifest('en'))
+    expect(plain).toContain('Warehouse signature')
+    expect(plain).toContain('Courier signature')
+    expect(plain).not.toContain('class="qr-cell"')
+    const withQr = buildManifestPrintHtml({
+      ...manifest('en'),
+      manifestQrSvg: '<svg id="mqr"></svg>',
+      rows: manifest().rows.map((r) => ({ ...r, qrSvg: '<svg id="rqr"></svg>' })),
+    })
+    expect(withQr).toContain('<svg id="mqr"></svg><div>Manifest QR</div>')
+    expect(withQr).toContain('<td class="qr-cell"><svg id="rqr"></svg></td>')
+  })
+
+  it('QR cover sheet in the document language', () => {
+    const html = buildQrCoverSheetHtml({
+      qrSvg: '<svg></svg>',
+      ref: '1001',
+      customerName: 'Ali',
+      trackingNumber: 'T1',
+      documentLocale: 'ar',
+    })
+    expect(html).toContain('<html lang="ar" dir="rtl">')
+    expect(html).toContain('المرجع: 1001')
   })
 
   it('manifest in French and Arabic', () => {

@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common'
 import { OrderStatus } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
-import { LabelPdfService } from '../../label-pdf.service'
 import type {
   CarrierAdapter,
   CarrierCapabilities,
@@ -18,33 +17,22 @@ const CAPABILITIES: CarrierCapabilities = {
   cashReport: 'none',
 }
 
-/** Livraison interne — pas d’API externe ; tracking + bordereau After Lead. */
+/**
+ * Livraison interne — pas d’API externe ; tracking only. The After Lead label is rendered at print time from
+ * the shared template (browser print or server PDF), never stored with the shipment.
+ */
 @Injectable()
 export class InternalDeliveryAdapter implements CarrierAdapter {
   readonly key = 'internal'
   readonly displayName = 'Livraison interne'
   readonly capabilities = CAPABILITIES
 
-  constructor(private readonly labels: LabelPdfService) {}
-
   async createShipment(
     order: CarrierOrderInput,
-    ctx: CreateShipmentContext,
+    _ctx: CreateShipmentContext,
   ): Promise<CreateShipmentResult> {
     const trackingNumber = this.generateTracking(order)
-    const pdf = await this.labels.renderInternalLabel({
-      order,
-      trackingNumber,
-      sender: ctx.sender,
-      labelFormat: ctx.labelFormat,
-      pickupDate: ctx.pickupDate,
-      qrUrl: ctx.qrUrl,
-    })
-    return {
-      trackingNumber,
-      carrierRef: `INT-${trackingNumber}`,
-      label: { type: 'pdf', data: pdf, contentType: 'application/pdf' },
-    }
+    return { trackingNumber, carrierRef: `INT-${trackingNumber}` }
   }
 
   async cancelShipment(_trackingNumber: string): Promise<void> {

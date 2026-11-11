@@ -37,6 +37,15 @@ import type {
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 
+const LABEL_ORDER_INCLUDE = {
+  carrierAccount: true,
+  warehouse: {
+    select: { name: true, phone: true, address: true, city: true, governorate: true },
+  },
+} satisfies Prisma.OrderInclude
+
+type LabelOrder = Prisma.OrderGetPayload<{ include: typeof LABEL_ORDER_INCLUDE }>
+
 export type OrphanFulfillmentRepairAction = 'fixed' | 'awaiting_stock' | 'skipped' | 'failed'
 
 export type OrphanFulfillmentRepairRow = {
@@ -1213,12 +1222,7 @@ export class ShipmentService {
 
     const orders = await this.prisma.order.findMany({
       where: { tenantId, id: { in: ids }, shipmentSyncedAt: { not: null } },
-      include: {
-        carrierAccount: true,
-        warehouse: {
-          select: { name: true, phone: true, address: true, city: true, governorate: true },
-        },
-      },
+      include: LABEL_ORDER_INCLUDE,
     })
     if (!orders.length) throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
 
@@ -1253,11 +1257,8 @@ export class ShipmentService {
       return { kind: 'carrier_pdf', orderIds: orders.map((o) => o.id) }
     }
 
-    const allHtmlLabels = orders.every((o) => {
-      const key = o.carrierAccount?.carrierKey || o.carrier || ''
-      return !key || key === 'internal' || key === CARRIER_NONE
-    })
-    // PDF carrier tiers uniquement — Sans transporteur / interne → HTML same-page.
+    const allHtmlLabels = orders.every((o) => this.usesAfterLeadLabel(o))
+    // PDF carrier tiers uniquement — Sans transporteur / interne / Intigo « After Lead » → HTML same-page.
     if (!allHtmlLabels) {
       const allHavePdf = orders.every((o) => o.labelPdf && o.labelPdf.length > 0)
       if (allHavePdf) {
@@ -1268,6 +1269,25 @@ export class ShipmentService {
       }
     }
 
+    const data = await this.buildLabelsPayload(tenantId, orders)
+    // markPrinted côté client après afterprint (pas au clic / génération HTML).
+    return { kind: 'labels', data, count: data.labels.length }
+  }
+
+  /** After Lead label (shared template), rendered at print time — not a carrier-provided label. */
+  private usesAfterLeadLabel(o: LabelOrder): boolean {
+    const key = o.carrierAccount?.carrierKey || o.carrier || ''
+    if (!key || key === 'internal' || key === CARRIER_NONE) return true
+    return (
+      key === 'intigo' &&
+      !!o.carrierAccount &&
+      !!this.intigo &&
+      this.intigo.settingsOf(o.carrierAccount).labelMode === 'afterlead'
+    )
+  }
+
+  /** Label rows for the shared template: browser print and server-side PDF use the same payload. */
+  private async buildLabelsPayload(tenantId: string, orders: LabelOrder[]): Promise<PrintLabelsPayload> {
     const [settings, tenant] = await Promise.all([
       this.settings.getSettings(tenantId),
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
@@ -1353,7 +1373,7 @@ export class ShipmentService {
       })
     }
 
-    const data: PrintLabelsPayload = {
+    return {
       type: 'labels',
       labelFormat: settings.labelFormat as 'A6_THERMAL' | 'A4_1' | 'A4_4',
       carrierName,
@@ -1370,8 +1390,6 @@ export class ShipmentService {
       createdAt: new Date().toISOString(),
       documentLocale: await this.company.documentLocale(tenantId),
     }
-    // markPrinted côté client après afterprint (pas au clic / génération HTML).
-    return { kind: 'labels', data, count: labels.length }
   }
 
   async createPickingPrintJob(
@@ -1393,32 +1411,54 @@ export class ShipmentService {
       orderBy: [{ warehouseId: 'asc' }, { createdAt: 'asc' }],
       take: 500,
     })
-    const agg = new Map<string, { title: string; sku: string | null; qty: number }>()
-    const detail: Array<{
-      ref: string
-      customer: string
-      warehouseName: string | null
-      lines: Array<{ title: string; qty: number }>
-      qrSvg: string | null
-    }> = []
+    type PickRow = {
+      title: string
+      sku: string | null
+      qty: number
+      locationCode?: string | null
+      fifoHint?: string | null
+    }
+    const agg = new Map<string, PickRow>()
+    const detail: PrintPickingPayload['orders'] = []
     // Sections par entrepôt : les commandes sont déjà triées par warehouseId.
     const sectionsMap = new Map<
       string,
       {
         warehouseName: string
-        aggregated: Map<string, { title: string; sku: string | null; qty: number }>
+        aggregated: Map<string, PickRow>
         orders: typeof detail
       }
     >()
+    const addTo = (map: Map<string, PickRow>, row: PickRow) => {
+      const key = `${row.locationCode ?? ''}|${row.sku ?? ''}|${row.title}`
+      const prev = map.get(key)
+      if (prev) prev.qty += row.qty
+      else map.set(key, { ...row })
+    }
     for (const o of orders) {
-      const lines = this.parseLines(o.lines)
       const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
       const qrSvg = await this.labels.toSvg('qrcode', issued.url, { scale: 2 })
+      // WMS : emplacement + indice FIFO de la tâche de picking ; sinon les lignes de la commande.
+      const alloc = this.wmsPick ? await this.wmsPick.allocationForOrder(tenantId, o.id) : null
+      const rows: PickRow[] = alloc?.length
+        ? alloc.map((a) => ({
+            title: a.title,
+            sku: a.sku,
+            qty: a.qty,
+            locationCode: a.locationCode,
+            fifoHint: a.fifoHint,
+          }))
+        : this.parseLines(o.lines).map((l) => ({ title: l.title, sku: l.sku ?? null, qty: l.quantity }))
       const orderRow = {
         ref: o.externalNumber ?? o.id.slice(-8),
         customer: o.customerName,
         warehouseName: o.warehouse?.name ?? null,
-        lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
+        lines: rows.map((r) => ({
+          title: r.title,
+          qty: r.qty,
+          locationCode: r.locationCode,
+          fifoHint: r.fifoHint,
+        })),
         qrSvg: qrSvg || null,
       }
       detail.push(orderRow)
@@ -1429,14 +1469,9 @@ export class ShipmentService {
         sectionsMap.set(sectionName, section)
       }
       section.orders.push(orderRow)
-      for (const l of lines) {
-        const key = `${l.sku ?? ''}|${l.title}`
-        const prev = agg.get(key)
-        if (prev) prev.qty += l.quantity
-        else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
-        const prevS = section.aggregated.get(key)
-        if (prevS) prevS.qty += l.quantity
-        else section.aggregated.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
+      for (const r of rows) {
+        addTo(agg, r)
+        addTo(section.aggregated, r)
       }
     }
     const sections = [...sectionsMap.values()].map((s) => ({
@@ -1477,7 +1512,7 @@ export class ShipmentService {
   }> {
     const orders = await this.prisma.order.findMany({
       where: { tenantId, id: { in: orderIds }, shipmentSyncedAt: { not: null } },
-      include: { carrierAccount: true },
+      include: LABEL_ORDER_INCLUDE,
     })
     if (orders.length === 0) {
       throw new BadRequestException('Aucune commande synchronisée')
@@ -1495,10 +1530,25 @@ export class ShipmentService {
         skipped: [],
       }
     }
+    // After Lead labels: one render per consecutive run (shared template, current settings and document
+    // language) — stored PDFs from older shipments are ignored. Carrier-provided PDFs stay as stored.
     const pdfs: Buffer[] = []
     const used: string[] = []
     const skipped: string[] = []
+    let run: LabelOrder[] = []
+    const flushRun = async () => {
+      if (!run.length) return
+      const data = await this.buildLabelsPayload(tenantId, run)
+      pdfs.push(await this.labels.renderLabelsPdf(data))
+      used.push(...run.map((o) => o.id))
+      run = []
+    }
     for (const o of orders) {
+      if (this.usesAfterLeadLabel(o)) {
+        run.push(o)
+        continue
+      }
+      await flushRun()
       if (o.labelPdf) {
         pdfs.push(Buffer.from(o.labelPdf))
         used.push(o.id)
@@ -1506,6 +1556,7 @@ export class ShipmentService {
         skipped.push(o.id)
       }
     }
+    await flushRun()
     if (pdfs.length === 0) {
       throw new BadRequestException('Aucun bordereau PDF disponible')
     }
@@ -1570,103 +1621,13 @@ export class ShipmentService {
     return { pdf, printedByCarrier }
   }
 
+  /** Same payload as the browser picking print (WMS locations included), rendered server-side. */
   async pickingListPdf(
     tenantId: string,
     opts: { warehouseId?: string | null; statuses?: OrderStatus[]; orderIds?: string[] },
   ): Promise<Buffer> {
-    const statuses =
-      opts.statuses ?? [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.CONFIRMED]
-    const where: Prisma.OrderWhereInput = {
-      tenantId,
-      cancelled: false,
-      status: { in: statuses },
-      ...(opts.warehouseId ? { warehouseId: opts.warehouseId } : {}),
-      ...(opts.orderIds?.length ? { id: { in: opts.orderIds } } : {}),
-    }
-    const orders = await this.prisma.order.findMany({
-      where,
-      include: { warehouse: { select: { id: true, name: true } } },
-      orderBy: [{ warehouseId: 'asc' }, { createdAt: 'asc' }],
-      take: 500,
-    })
-    const agg = new Map<
-      string,
-      { title: string; sku: string | null; qty: number; locationCode?: string | null; fifoHint?: string | null }
-    >()
-    const detail: Array<{
-      ref: string
-      customer: string
-      lines: Array<{
-        title: string
-        qty: number
-        locationCode?: string | null
-        fifoHint?: string | null
-      }>
-      qrUrl?: string | null
-    }> = []
-    for (const o of orders) {
-      const lines = this.parseLines(o.lines)
-      const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
-      const alloc = this.wmsPick
-        ? await this.wmsPick.allocationForOrder(tenantId, o.id)
-        : null
-      if (alloc?.length) {
-        detail.push({
-          ref: o.externalNumber ?? o.id.slice(-8),
-          customer: o.customerName,
-          lines: alloc.map((a) => ({
-            title: a.title,
-            qty: a.qty,
-            locationCode: a.locationCode,
-            fifoHint: a.fifoHint,
-          })),
-          qrUrl: issued.url,
-        })
-        for (const a of alloc) {
-          const key = `${a.locationCode ?? ''}|${a.sku ?? ''}|${a.title}`
-          const prev = agg.get(key)
-          if (prev) prev.qty += a.qty
-          else
-            agg.set(key, {
-              title: a.title,
-              sku: a.sku,
-              qty: a.qty,
-              locationCode: a.locationCode,
-              fifoHint: a.fifoHint,
-            })
-        }
-      } else {
-        detail.push({
-          ref: o.externalNumber ?? o.id.slice(-8),
-          customer: o.customerName,
-          lines: lines.map((l) => ({ title: l.title, qty: l.quantity })),
-          qrUrl: issued.url,
-        })
-        for (const l of lines) {
-          const key = `${l.sku ?? ''}|${l.title}`
-          const prev = agg.get(key)
-          if (prev) prev.qty += l.quantity
-          else agg.set(key, { title: l.title, sku: l.sku ?? null, qty: l.quantity })
-        }
-      }
-    }
-    const warehouseNames = [
-      ...new Set(orders.map((o) => o.warehouse?.name).filter(Boolean) as string[]),
-    ]
-    const warehouseName =
-      warehouseNames.length === 1
-        ? warehouseNames[0]!
-        : warehouseNames.length > 1
-          ? `${warehouseNames.length} entrepôts`
-          : opts.warehouseId
-            ? 'Entrepôt'
-            : 'Tous entrepôts'
-    return this.labels.renderPickingListPdf({
-      warehouseName,
-      generatedAt: new Date(),
-      aggregated: [...agg.values()].sort((a, b) => a.title.localeCompare(b.title)),
-      orders: detail,
-    })
+    const data = await this.createPickingPrintJob(tenantId, opts)
+    return this.labels.renderPickingListPdf(data)
   }
 
   async readyChipOrderIds(
@@ -1809,13 +1770,13 @@ export class ShipmentService {
     if (created.label?.type === 'pdf' && Buffer.isBuffer(created.label.data)) {
       labelPdf = created.label.data
     } else if (created.label?.type === 'url' && typeof created.label.data === 'string') {
-      const cover = await this.labels.renderQrCoverSheet({
-        qrUrl: issued.url,
+      labelPdf = await this.labels.renderQrCoverSheet({
+        qrSvg: await this.labels.toSvg('qrcode', issued.url, { scale: 3, widthMm: 30 }),
         trackingNumber: created.trackingNumber,
         ref: order.externalNumber ?? order.id.slice(-8),
         customerName: order.customerName,
+        documentLocale: await this.company.documentLocale(tenantId),
       })
-      labelPdf = await this.labels.mergePdfs([cover])
       labelUrl = created.label.data
     }
 

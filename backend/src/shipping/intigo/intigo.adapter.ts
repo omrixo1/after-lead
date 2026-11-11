@@ -2,7 +2,6 @@ import { Injectable } from '@nestjs/common'
 import { OrderStatus } from '@prisma/client'
 
 import { PrismaService } from '../../prisma/prisma.service'
-import { LabelPdfService } from '../label-pdf.service'
 import type {
   CarrierAdapter,
   CarrierCapabilities,
@@ -42,7 +41,6 @@ export class IntigoAdapter implements CarrierAdapter {
   constructor(
     private readonly prisma: PrismaService,
     private readonly intigo: IntigoService,
-    private readonly labels: LabelPdfService,
   ) {}
 
   async createShipment(
@@ -62,22 +60,7 @@ export class IntigoAdapter implements CarrierAdapter {
     if (!outcome.ok) throw new Error(outcome.error)
     await this.intigo.persistCreateOutcome(order.id, account.id, outcome)
 
-    const settings = this.intigo.settingsOf(account)
-    if (settings.labelMode === 'afterlead') {
-      const pdf = await this.labels.renderInternalLabel({
-        order,
-        trackingNumber: outcome.trackingNumber,
-        sender: ctx.sender,
-        labelFormat: ctx.labelFormat,
-        pickupDate: ctx.pickupDate,
-        qrUrl: ctx.qrUrl,
-      })
-      return {
-        trackingNumber: outcome.trackingNumber,
-        carrierRef: outcome.trackingNumber,
-        label: { type: 'pdf', data: pdf, contentType: 'application/pdf' },
-      }
-    }
+    // Both label modes print at print time: Intigo's signed HTML, or the After Lead template (labelMode 'afterlead').
     return { trackingNumber: outcome.trackingNumber, carrierRef: outcome.trackingNumber }
   }
 

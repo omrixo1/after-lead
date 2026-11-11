@@ -466,23 +466,17 @@ export class ManifestShippingService {
 
   async pdf(tenantId: string, manifestId: string): Promise<Buffer> {
     const data = await this.printData(tenantId, manifestId)
+    const rows = []
+    for (const r of data.rows) {
+      rows.push({
+        ...r,
+        qrSvg: r.qrUrl ? await this.labels.toSvg('qrcode', r.qrUrl, { scale: 2, widthMm: 10 }) : null,
+      })
+    }
     return this.labels.renderManifestPdf({
-      code: data.code,
-      carrierName: data.carrierName,
-      warehouseName: data.warehouseName,
-      pickupDate: data.pickupDate ? new Date(data.pickupDate) : null,
-      manifestQrUrl: data.manifestQrUrl,
-      rows: data.rows.map((r) => ({
-        ref: r.ref,
-        tracking: r.tracking,
-        client: r.client,
-        phone: r.phone,
-        governorate: r.governorate,
-        cod: r.cod,
-        qrUrl: r.qrUrl,
-      })),
-      totalParcels: data.totalParcels,
-      totalCod: data.totalCod,
+      ...data,
+      manifestQrSvg: await this.labels.toSvg('qrcode', data.manifestQrUrl, { scale: 3, widthMm: 25 }),
+      rows,
     })
   }
 

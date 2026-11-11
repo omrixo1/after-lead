@@ -57,6 +57,18 @@ export type PrintLabelsPayload = {
   documentLocale: DocumentLocale
 }
 
+/** WMS pick allocation (emplacement + indice FIFO) quand l’entrepôt utilise le WMS. */
+type PickingLocation = { locationCode?: string | null; fifoHint?: string | null }
+
+type PickingOrderRow = {
+  ref: string
+  customer: string
+  /** Entrepôt de la commande. */
+  warehouseName: string | null
+  lines: Array<PickingLocation & { title: string; qty: number }>
+  qrSvg: string | null
+}
+
 export type PrintPickingPayload = {
   type: 'picking'
   warehouseName: string
@@ -66,25 +78,12 @@ export type PrintPickingPayload = {
   /** Nom commercial Entreprise (en-tête). */
   storeName?: string | null
   generatedAt: string
-  aggregated: Array<{ title: string; sku: string | null; qty: number }>
-  orders: Array<{
-    ref: string
-    customer: string
-    /** Entrepôt de la commande. */
-    warehouseName: string | null
-    lines: Array<{ title: string; qty: number }>
-    qrSvg: string | null
-  }>
+  aggregated: Array<PickingLocation & { title: string; sku: string | null; qty: number }>
+  orders: PickingOrderRow[]
   /** Une section par entrepôt impliqué (triées par entrepôt). */
   sections: Array<{
     warehouseName: string
-    aggregated: Array<{ title: string; sku: string | null; qty: number }>
-    orders: Array<{
-      ref: string
-      customer: string
-      warehouseName: string | null
-      lines: Array<{ title: string; qty: number }>
-      qrSvg: string | null
-    }>
+    aggregated: Array<PickingLocation & { title: string; sku: string | null; qty: number }>
+    orders: PickingOrderRow[]
   }>
 }

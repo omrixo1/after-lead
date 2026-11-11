@@ -1,18 +1,18 @@
 import { MembershipRole, OrderStatus } from '@prisma/client'
 
-import { LabelPdfService } from '../shipping/label-pdf.service'
 import { InternalDeliveryAdapter } from '../shipping/carrier/adapters/internal-delivery.adapter'
+import { fakeLabelPdfService, sampleLabelsPayload } from '../shipping/html-pdf.fake-spec'
 import { ScanResolveService } from './scan-resolve.service'
 import { ScanTokenService } from './scan-token.service'
 
 describe('Shipping QR / scan', () => {
-  const labels = new LabelPdfService()
+  const { labels, html: renderedHtml } = fakeLabelPdfService()
 
   describe('QR on all label formats', () => {
     const formats = ['A6_THERMAL', 'A4_1', 'A4_4'] as const
     for (const format of formats) {
       it(`QR URL embedded on ${format}`, async () => {
-        const adapter = new InternalDeliveryAdapter(labels)
+        const adapter = new InternalDeliveryAdapter()
         const qrUrl = 'https://app.afterlead.test/s/AbCdEfGhIjKlMnOpQrStUv'
         const result = await adapter.createShipment(
           {
@@ -38,12 +38,23 @@ describe('Shipping QR / scan', () => {
             qrUrl,
           },
         )
-        expect(result.label?.type).toBe('pdf')
-        const pdf = result.label!.data as Buffer
-        expect(pdf.subarray(0, 4).toString()).toBe('%PDF')
-        // QR payload is not plaintext in PDF streams reliably — size sanity + Code128 tracking present
-        expect(pdf.length).toBeGreaterThan(800)
         expect(result.trackingNumber.length).toBeGreaterThan(8)
+        // The label is rendered at print time from the shared template, with the scan QR inline.
+        const qrSvg = await labels.toSvg('qrcode', qrUrl, { scale: 4, widthMm: 25 })
+        const barcodeSvg = await labels.toSvg('code128', result.trackingNumber, { height: 10 })
+        expect(qrSvg).toContain('<svg')
+        expect(barcodeSvg).toContain('<svg')
+        const pdf = await labels.renderLabelsPdf(
+          sampleLabelsPayload(
+            { trackingNumber: result.trackingNumber, qrSvg, barcodeSvg, qrUrl },
+            { labelFormat: format },
+          ),
+        )
+        expect(pdf.subarray(0, 4).toString()).toBe('%PDF')
+        const doc = renderedHtml.htmls.at(-1)!
+        expect(doc).toContain(qrSvg)
+        expect(doc).toContain(barcodeSvg)
+        expect(doc).toContain(result.trackingNumber)
       })
     }
   })

@@ -59,11 +59,19 @@ export type PrintLabelsPayload = {
   documentLocale?: DocLocale
 }
 
+/** WMS pick allocation (location code, oldest stock hint) when the warehouse runs the WMS. */
+export type PrintPickingLocation = {
+  locationCode?: string | null
+  fifoHint?: string | null
+}
+
+export type PrintPickingAggregatedRow = PrintPickingLocation & { title: string; sku: string | null; qty: number }
+
 export type PrintPickingOrderRow = {
   ref: string
   customer: string
   warehouseName?: string | null
-  lines: Array<{ title: string; qty: number }>
+  lines: Array<PrintPickingLocation & { title: string; qty: number }>
   qrSvg: string | null
 }
 
@@ -75,12 +83,12 @@ export type PrintPickingPayload = {
   documentLocale?: DocLocale
   storeName?: string | null
   generatedAt: string
-  aggregated: Array<{ title: string; sku: string | null; qty: number }>
+  aggregated: PrintPickingAggregatedRow[]
   orders: PrintPickingOrderRow[]
   /** Une section par entrepôt quand plusieurs sont impliqués. */
   sections?: Array<{
     warehouseName: string
-    aggregated: Array<{ title: string; sku: string | null; qty: number }>
+    aggregated: PrintPickingAggregatedRow[]
     orders: PrintPickingOrderRow[]
   }>
 }
@@ -92,6 +100,8 @@ export type PrintManifestPayload = {
   warehouseName: string | null
   pickupDate: string | null
   manifestQrUrl: string
+  /** Inline QR of the manifest itself (server-side PDF). */
+  manifestQrSvg?: string | null
   rows: Array<{
     ref: string
     tracking: string
@@ -102,12 +112,26 @@ export type PrintManifestPayload = {
     address?: string
     cod: string
     qrUrl?: string | null
+    /** Inline parcel QR (server-side PDF); adds a QR column when present. */
+    qrSvg?: string | null
   }>
   totalParcels: number
   totalCod: string
   generatedAt: string
   documentLocale?: DocLocale
 }
+
+/** QR sheet placed before a carrier-provided label (carrier PDF unchanged). */
+export type PrintQrCoverPayload = {
+  qrSvg: string
+  ref: string
+  customerName: string
+  trackingNumber: string
+  documentLocale?: DocLocale
+}
+
+/** Server-side rendering only: the browser uses its own time zone. */
+export type PrintRenderOptions = { timeZone?: string }
 
 export type PrintLotLabelPayload = {
   type: 'lot_label'

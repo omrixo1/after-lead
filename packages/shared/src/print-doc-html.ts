@@ -3,7 +3,11 @@ import type {
   PrintLabelsPayload,
   PrintLotLabelPayload,
   PrintManifestPayload,
+  PrintPickingAggregatedRow,
+  PrintPickingLocation,
   PrintPickingPayload,
+  PrintQrCoverPayload,
+  PrintRenderOptions,
 } from './print-doc-types.js'
 import {
   docDate,
@@ -346,8 +350,15 @@ ${body}
 </html>`
 }
 
+function pickingLocation(row: PrintPickingLocation): string {
+  const code = row.locationCode?.trim()
+  const hint = row.fifoHint?.trim()
+  const text = [code ? `@ ${code}` : '', hint ?? ''].filter(Boolean).join(' — ')
+  return text ? ` ${escapeHtml(docLtr(text))}` : ''
+}
+
 /** Document HTML complet — liste de préparation. */
-export function buildPickingPrintHtml(data: PrintPickingPayload): string {
+export function buildPickingPrintHtml(data: PrintPickingPayload, opts?: PrintRenderOptions): string {
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
     escapeHtml(docText(loc, key, vars))
@@ -357,15 +368,13 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
       : (data.warehouseCount ?? 1) > 1
         ? docText(loc, 'printDoc.picking.warehouseCount', { count: data.warehouseCount ?? 0 })
         : data.warehouseName
-  const renderAggregated = (
-    rows: Array<{ title: string; sku: string | null; qty: number }>,
-  ) =>
+  const renderAggregated = (rows: PrintPickingAggregatedRow[]) =>
     rows
       .map(
         (a) =>
           `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(a.qty))}× ${escapeHtml(a.title)}${
             a.sku ? ` (${escapeHtml(a.sku)})` : ''
-          }</li>`,
+          }${pickingLocation(a)}</li>`,
       )
       .join('')
 
@@ -375,7 +384,7 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
         const lines = o.lines
           .map(
             (l) =>
-              `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(l.qty))}× ${escapeHtml(l.title)}</li>`,
+              `<li dir="auto" style="unicode-bidi:plaintext">${escapeHtml(String(l.qty))}× ${escapeHtml(l.title)}${pickingLocation(l)}</li>`,
           )
           .join('')
         const qr = o.qrSvg ? `<div class="qr">${o.qrSvg}</div>` : ''
@@ -420,7 +429,7 @@ export function buildPickingPrintHtml(data: PrintPickingPayload): string {
   <div class="meta">
     ${data.storeName ? `<div>${escapeHtml(data.storeName)}</div>` : ''}
     <div>${tx('printDoc.warehouse', { name: warehouseName })}</div>
-    <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt) })}</div>
+    <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
   </div>
   ${body}
 </div>
@@ -444,14 +453,26 @@ const MANIFEST_PRINT_CSS = `
   td { font-size: 9.5pt; }
   .totals { margin-top: 5mm; font-weight: 600; }
   .foot { margin-top: 8mm; font-size: 8pt; color: #666; }
+  .head { display: flex; justify-content: space-between; gap: 6mm; align-items: flex-start; }
+  .head-qr { text-align: center; font-size: 7pt; flex-shrink: 0; }
+  .head-qr svg { width: 25mm; height: 25mm; display: block; }
+  td.qr-cell { width: 12mm; padding: 1mm; }
+  td.qr-cell svg { width: 10mm; height: 10mm; display: block; }
+  tr { page-break-inside: avoid; }
+  .signatures { display: flex; gap: 12mm; margin-top: 10mm; page-break-inside: avoid; }
+  .signatures div { flex: 1; border-top: 0.6pt solid #222; padding-top: 2mm; font-size: 9pt; }
 `
 
-/** Document HTML — manifeste d’enlèvement (impression iframe srcdoc). */
-export function buildManifestPrintHtml(data: PrintManifestPayload): string {
+/** Document HTML — manifeste d’enlèvement (impression iframe srcdoc et PDF serveur). */
+export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintRenderOptions): string {
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
     escapeHtml(docText(loc, key, vars))
-  const pickup = data.pickupDate ? docDate(loc, data.pickupDate) : '—'
+  const pickup = data.pickupDate ? docDate(loc, data.pickupDate, opts?.timeZone) : '—'
+  const withQr = data.rows.some((r) => r.qrSvg)
+  const headQr = data.manifestQrSvg
+    ? `<div class="head-qr">${data.manifestQrSvg}<div>${tx('printDoc.manifest.qr')}</div></div>`
+    : ''
   const rows = data.rows
     .map(
       (r, i) => `<tr>
@@ -466,6 +487,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload): string {
           .join(' · ') || '—',
       )}</td>
       <td>${escapeHtml(docLtr(r.cod))}</td>
+      ${withQr ? `<td class="qr-cell">${r.qrSvg ?? ''}</td>` : ''}
     </tr>`,
     )
     .join('')
@@ -478,18 +500,24 @@ export function buildManifestPrintHtml(data: PrintManifestPayload): string {
 <style>${MANIFEST_PRINT_CSS}</style>
 </head>
 <body>
-  <h1>${tx('printDoc.manifest.title', { code: data.code })}</h1>
-  <div class="meta">
-    <div>${tx('printDoc.manifest.carrier', { name: data.carrierName })}</div>
-    <div>${tx('printDoc.warehouse', { name: data.warehouseName ?? '—' })}</div>
-    <div>${tx('printDoc.manifest.pickupDate', { date: pickup })}</div>
-    <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt) })}</div>
+  <div class="head">
+    <div>
+      <h1>${tx('printDoc.manifest.title', { code: data.code })}</h1>
+      <div class="meta">
+        <div>${tx('printDoc.manifest.carrier', { name: data.carrierName })}</div>
+        <div>${tx('printDoc.warehouse', { name: data.warehouseName ?? '—' })}</div>
+        <div>${tx('printDoc.manifest.pickupDate', { date: pickup })}</div>
+        <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
+      </div>
+    </div>
+    ${headQr}
   </div>
   <table>
     <thead>
       <tr>
         <th>#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
         <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.col.governorate')}</th><th>${tx('printDoc.col.cod')}</th>
+        ${withQr ? `<th>${tx('printDoc.col.qr')}</th>` : ''}
       </tr>
     </thead>
     <tbody>${rows}</tbody>
@@ -497,7 +525,50 @@ export function buildManifestPrintHtml(data: PrintManifestPayload): string {
   <div class="totals">
     ${tx('printDoc.manifest.totals', { parcels: data.totalParcels, cod: docLtr(data.totalCod) })}
   </div>
+  <div class="signatures">
+    <div>${tx('printDoc.manifest.signWarehouse')}</div>
+    <div>${tx('printDoc.manifest.signCourier')}</div>
+  </div>
   <div class="foot">${tx('printDoc.footer')}</div>
+</body>
+</html>`
+}
+
+const QR_COVER_PRINT_CSS = `
+  @page { size: 100mm 70mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: #fff; color: #000;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Arial, 'Noto Sans Arabic', sans-serif;
+  }
+  .cover { width: 100mm; height: 70mm; padding: 4mm 5mm; overflow: hidden; display: flex; gap: 4mm; }
+  .cover-text { flex: 1; min-width: 0; font-size: 9pt; line-height: 1.35; overflow-wrap: anywhere; }
+  .cover-title { font-weight: 700; font-size: 10pt; margin-bottom: 1.5mm; }
+  .cover-qr svg { width: 30mm; height: 30mm; display: block; }
+`
+
+/** Feuille QR placée devant un bordereau fourni par le transporteur (PDF serveur). */
+export function buildQrCoverSheetHtml(data: PrintQrCoverPayload): string {
+  const loc = docLocale(data.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
+    escapeHtml(docText(loc, key, vars))
+  return `<!DOCTYPE html>
+<html lang="${loc}" dir="${docDir(loc)}">
+<head>
+<meta charset="utf-8" />
+<title>${tx('printDoc.cover.title')}</title>
+<style>${QR_COVER_PRINT_CSS}</style>
+</head>
+<body>
+  <div class="cover">
+    <div class="cover-text">
+      <div class="cover-title">After Lead · ${tx('printDoc.cover.title')}</div>
+      <div>${tx('printDoc.cover.ref', { ref: data.ref })}</div>
+      ${bidi(escapeHtml(data.customerName))}
+      <div>${escapeHtml(data.trackingNumber)}</div>
+    </div>
+    <div class="cover-qr">${data.qrSvg}</div>
+  </div>
 </body>
 </html>`
 }

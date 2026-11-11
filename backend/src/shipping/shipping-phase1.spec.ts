@@ -2,13 +2,13 @@ import { LabelFormat, OrderStatus } from '@prisma/client'
 
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
-import { LabelPdfService } from './label-pdf.service'
+import { fakeLabelPdfService, pdfPageCount, sampleLabelsPayload } from './html-pdf.fake-spec'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 
 describe('Shipping Phase 1', () => {
-  const labels = new LabelPdfService()
+  const { labels, html: renderedHtml } = fakeLabelPdfService()
 
   describe('cutoff', () => {
     const settings = new ShippingSettingsService({} as never)
@@ -31,8 +31,8 @@ describe('Shipping Phase 1', () => {
   })
 
   describe('Livraison interne end-to-end', () => {
-    it('createShipment génère tracking + PDF', async () => {
-      const adapter = new InternalDeliveryAdapter(labels)
+    it('createShipment génère le tracking ; le bordereau est rendu à l’impression', async () => {
+      const adapter = new InternalDeliveryAdapter()
       const result = await adapter.createShipment(
         {
           id: 'ord1',
@@ -64,78 +64,41 @@ describe('Shipping Phase 1', () => {
         },
       )
       expect(result.trackingNumber).toMatch(/^AL/)
-      expect(result.label?.type).toBe('pdf')
-      expect(Buffer.isBuffer(result.label?.data)).toBe(true)
-      expect((result.label!.data as Buffer).subarray(0, 4).toString()).toBe('%PDF')
+      expect(result.carrierRef).toBe(`INT-${result.trackingNumber}`)
+      // No PDF stored with the shipment: labels come from the shared template at print time.
+      expect(result.label).toBeUndefined()
     })
 
     it('mapRawStatus normalise', () => {
-      const adapter = new InternalDeliveryAdapter(labels)
+      const adapter = new InternalDeliveryAdapter()
       expect(adapter.mapRawStatus('livré')).toBe(OrderStatus.DELIVERED)
       expect(adapter.mapRawStatus('OUT_FOR_DELIVERY')).toBe(OrderStatus.OUT_FOR_DELIVERY)
     })
   })
 
   describe('label merge', () => {
-    it('merge plusieurs PDF', async () => {
-      const adapter = new InternalDeliveryAdapter(labels)
-      const a = await adapter.createShipment(
-        {
-          id: 'a',
-          externalNumber: '1',
-          customerName: 'A',
-          customerPhone: '1',
-          shippingAddress: 'x',
-          shippingCity: 'T',
-          shippingGov: null,
-          shippingNotes: null,
-          total: 10,
-          currency: 'TND',
-          isCod: false,
-          shippingFee: 0,
-          lines: [],
-        },
-        {
-          account: { id: '1', carrierKey: 'internal', name: 'I', credentials: {} },
-          sender: { name: 'S', phone: '', address: '', city: '', gov: '' },
-          labelFormat: LabelFormat.A6_THERMAL,
-          pickupDate: new Date(),
-        },
-      )
-      const b = await adapter.createShipment(
-        {
-          id: 'b',
-          externalNumber: '2',
-          customerName: 'B',
-          customerPhone: '2',
-          shippingAddress: 'y',
-          shippingCity: 'T',
-          shippingGov: null,
-          shippingNotes: null,
-          total: 20,
-          currency: 'TND',
-          isCod: true,
-          shippingFee: 0,
-          lines: [],
-        },
-        {
-          account: { id: '1', carrierKey: 'internal', name: 'I', credentials: {} },
-          sender: { name: 'S', phone: '', address: '', city: '', gov: '' },
-          labelFormat: LabelFormat.A6_THERMAL,
-          pickupDate: new Date(),
-        },
-      )
-      const merged = await labels.mergePdfs([
-        a.label!.data as Buffer,
-        b.label!.data as Buffer,
-      ])
+    it('merge plusieurs PDF de bordereaux (template partagé)', async () => {
+      const a = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'ALA1' }))
+      const b = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'ALB2' }))
+      expect(renderedHtml.htmls.at(-2)).toContain('Bon de livraison N° ALA1')
+      expect(renderedHtml.htmls.at(-1)).toContain('Bon de livraison N° ALB2')
+      const merged = await labels.mergePdfs([a, b])
       expect(merged.subarray(0, 4).toString()).toBe('%PDF')
-      expect(merged.length).toBeGreaterThan((a.label!.data as Buffer).length)
+      expect(await pdfPageCount(merged)).toBe(2)
+    })
+
+    it('bordereau serveur en arabe : RTL + gouvernorat arabe', async () => {
+      await labels.renderLabelsPdf(
+        sampleLabelsPayload({ trackingNumber: 'ALAR1' }, { documentLocale: 'ar' }),
+      )
+      const doc = renderedHtml.htmls.at(-1)!
+      expect(doc).toContain('<html lang="ar" dir="rtl">')
+      expect(doc).toContain('وصل تسليم رقم ALAR1')
+      expect(doc).toContain('باجة')
     })
   })
 
   describe('bulk sync partial failure', () => {
-    // Génère 47 PDF d’étiquettes : ~8 s seul, plus sous charge parallèle.
     it('50 commandes avec échecs partiels', async () => {
       const orderIds = Array.from({ length: 50 }, (_, i) => `o${i}`)
       const failSet = new Set(['o3', 'o17', 'o42'])
@@ -222,7 +185,7 @@ describe('Shipping Phase 1', () => {
       }
       const prevFlag = process.env.FEATURE_INTERNAL_DELIVERY
       process.env.FEATURE_INTERNAL_DELIVERY = 'true'
-      const internal = new InternalDeliveryAdapter(labels)
+      const internal = new InternalDeliveryAdapter()
       const registry = new CarrierRegistry(internal)
       registry.onModuleInit()
       process.env.FEATURE_INTERNAL_DELIVERY = prevFlag
@@ -452,7 +415,7 @@ describe('Shipping Phase 1', () => {
       }
       const prevFlag = process.env.FEATURE_INTERNAL_DELIVERY
       process.env.FEATURE_INTERNAL_DELIVERY = 'true'
-      const internal = new InternalDeliveryAdapter(labels)
+      const internal = new InternalDeliveryAdapter()
       const registry = new CarrierRegistry(internal)
       registry.onModuleInit()
       process.env.FEATURE_INTERNAL_DELIVERY = prevFlag
@@ -604,39 +567,28 @@ describe('Shipping Phase 1', () => {
 
     it('PDF fusionné : picking puis labels', async () => {
       const picking = await labels.renderPickingListPdf({
+        type: 'picking',
         warehouseName: 'WH',
-        generatedAt: new Date(),
-        aggregated: [{ title: 'P', sku: null, qty: 2 }],
-        orders: [{ ref: '1', customer: 'A', lines: [{ title: 'P', qty: 2 }] }],
+        warehouseCount: 1,
+        documentLocale: 'fr',
+        generatedAt: new Date().toISOString(),
+        aggregated: [{ title: 'P', sku: null, qty: 2, locationCode: 'A-01-02', fifoHint: 'FIFO 01/11/26' }],
+        orders: [
+          {
+            ref: '1',
+            customer: 'A',
+            warehouseName: 'WH',
+            lines: [{ title: 'P', qty: 2, locationCode: 'A-01-02' }],
+            qrSvg: null,
+          },
+        ],
+        sections: [],
       })
-      const a = await new InternalDeliveryAdapter(labels).createShipment(
-        {
-          id: 'o1',
-          externalNumber: '1',
-          customerName: 'A',
-          customerPhone: '1',
-          shippingAddress: 'x',
-          shippingCity: 'Tunis',
-          shippingGov: 'Tunis',
-          shippingNotes: null,
-          total: 10,
-          currency: 'TND',
-          isCod: true,
-          shippingFee: 0,
-          lines: [{ title: 'P', quantity: 1 }],
-          warehouse: null,
-        },
-        {
-          account: { id: 'a', carrierKey: 'internal', name: 'I', credentials: {} },
-          sender: { name: 'S', phone: '', address: '', city: '', gov: '' },
-          labelFormat: 'A6_THERMAL',
-          pickupDate: new Date(),
-          qrUrl: 'https://app.test/s/x',
-        },
-      )
-      const merged = await labels.mergePdfs([picking, a.label!.data as Buffer])
+      expect(renderedHtml.htmls.at(-1)).toContain('2× P \u2066@ A-01-02 — FIFO 01/11/26\u2069')
+      const label = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'AL1' }))
+      const merged = await labels.mergePdfs([picking, label])
       expect(merged.subarray(0, 4).toString()).toBe('%PDF')
-      expect(merged.length).toBeGreaterThan(picking.length)
+      expect(await pdfPageCount(merged)).toBe(2)
     })
 
     it('cancel depuis PACKING → CONFIRMED', async () => {
