@@ -4,6 +4,7 @@ import { join } from 'path'
 
 import { Injectable, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { apiMessage } from '../common/api-text'
 
 /**
  * Stockage privé des pièces jointes Finance.
@@ -62,7 +63,7 @@ export class FinanceStorageService {
 
   openStream(storageKey: string) {
     const path = join(this.rootDir(), storageKey)
-    if (!existsSync(path)) throw new NotFoundException('Fichier introuvable')
+    if (!existsSync(path)) throw new NotFoundException(apiMessage('finance.fileNotFound'))
     return createReadStream(path)
   }
 }

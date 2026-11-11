@@ -15,6 +15,7 @@ import {
   Prisma,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -89,7 +90,7 @@ export class FinanceService {
     patch: { payrollVisibleToAdmins?: boolean },
   ) {
     if (actor.role !== MembershipRole.OWNER) {
-      throw new ForbiddenException('Seul le propriétaire peut modifier ce réglage.')
+      throw new ForbiddenException(apiMessage('finance.ownerOnlySetting'))
     }
     await this.ensureDefaults(tenantId)
     const row = await this.prisma.tenantFinanceSettings.update({
@@ -110,7 +111,7 @@ export class FinanceService {
   assertPayrollAccess(actor: Actor, payrollVisibleToAdmins: boolean) {
     if (actor.role === MembershipRole.OWNER) return
     if (actor.role === MembershipRole.TENANT_ADMIN && payrollVisibleToAdmins) return
-    throw new ForbiddenException('Salaires & commissions réservés au propriétaire.')
+    throw new ForbiddenException(apiMessage('finance.ownerOnlyPayroll'))
   }
 
   // ─── P&L ───────────────────────────────────────────────────────────
@@ -328,7 +329,7 @@ export class FinanceService {
     },
   ) {
     if (!Number.isFinite(body.amountMillimes) || body.amountMillimes <= 0) {
-      throw new BadRequestException('Montant invalide')
+      throw new BadRequestException(apiMessage('finance.invalidAmount'))
     }
     const remittance = await this.prisma.financeRemittance.create({
       data: {
@@ -367,7 +368,7 @@ export class FinanceService {
       where: { id: remittanceId, tenantId, deletedAt: null },
       include: { matches: true },
     })
-    if (!rem) throw new NotFoundException('Versement introuvable')
+    if (!rem) throw new NotFoundException(apiMessage('finance.payoutNotFound'))
 
     const unpaid = await this.prisma.order.findMany({
       where: {
@@ -416,13 +417,13 @@ export class FinanceService {
       where: { id: remittanceId, tenantId, deletedAt: null },
       include: { matches: true },
     })
-    if (!rem) throw new NotFoundException('Versement introuvable')
+    if (!rem) throw new NotFoundException(apiMessage('finance.payoutNotFound'))
 
     for (const link of links) {
       const order = await this.prisma.order.findFirst({
         where: { id: link.orderId, tenantId },
       })
-      if (!order) throw new NotFoundException(`Commande ${link.orderId}`)
+      if (!order) throw new NotFoundException(apiMessage('finance.orderNotFound', { orderId: link.orderId }))
       await this.prisma.financeRemittanceMatch.upsert({
         where: {
           remittanceId_orderId: { remittanceId, orderId: link.orderId },
@@ -606,7 +607,7 @@ export class FinanceService {
     },
   ) {
     if (!Number.isFinite(body.amountMillimes) || body.amountMillimes <= 0) {
-      throw new BadRequestException('Montant invalide')
+      throw new BadRequestException(apiMessage('finance.invalidAmount'))
     }
     const row = await this.prisma.financeExpense.create({
       data: {
@@ -969,7 +970,7 @@ export class FinanceService {
 
     const categories = await this.listCategories(tenantId)
     const payrollCat = categories.find((c) => c.key === 'payroll')
-    if (!payrollCat) throw new BadRequestException('Catégorie salaires manquante')
+    if (!payrollCat) throw new BadRequestException(apiMessage('finance.salaryCategoryMissing'))
 
     const total = run.lines.reduce((s, l) => s + l.netMillimes, 0)
     await this.prisma.$transaction(async (tx) => {
@@ -1097,7 +1098,7 @@ export class FinanceService {
   ) {
     const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
     if (!allowed.includes(file.mimetype)) {
-      throw new BadRequestException('Type de fichier non supporté (image/PDF)')
+      throw new BadRequestException(apiMessage('finance.unsupportedFileType'))
     }
     const stored = await this.storage.putPrivate({
       tenantId,

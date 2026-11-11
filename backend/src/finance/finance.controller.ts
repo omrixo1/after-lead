@@ -18,6 +18,7 @@ import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { apiMessage } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
@@ -308,7 +309,7 @@ export class FinanceController {
   async payslip(@Req() req: AuthedRequest, @Param('id') id: string, @Res() res: Response) {
     const { tenantId } = await this.assertPayroll(req)
     const run = await this.finance.getPayrollRun(tenantId, id)
-    if (!run) throw new BadRequestException('Fiche introuvable')
+    if (!run) throw new BadRequestException(apiMessage('finance.recordNotFound'))
     const text = this.finance.payrollSummaryText(run)
     res.setHeader('Content-Type', 'text/plain; charset=utf-8')
     res.setHeader('Content-Disposition', `attachment; filename="payslip-${id}.txt"`)
@@ -513,12 +514,12 @@ export class FinanceController {
     body: { fileName: string; mimeType: string; contentBase64: string },
   ) {
     if (!body?.contentBase64 || !body.fileName || !body.mimeType) {
-      throw new BadRequestException('Fichier requis (fileName, mimeType, contentBase64)')
+      throw new BadRequestException(apiMessage('finance.filePayloadRequired'))
     }
     const { tenantId, actor } = await this.ctx(req)
     const buffer = Buffer.from(body.contentBase64, 'base64')
     if (buffer.length > 8_000_000) {
-      throw new BadRequestException('Fichier trop volumineux (max 8 Mo)')
+      throw new BadRequestException(apiMessage('finance.fileTooLarge'))
     }
     return this.finance.uploadAttachment(tenantId, actor, {
       originalname: body.fileName,
@@ -537,7 +538,7 @@ export class FinanceController {
   ) {
     const exp = Number(expRaw)
     if (!key || !this.storage.verifySigned(key, exp, sig)) {
-      throw new ForbiddenException('Lien expiré ou invalide')
+      throw new ForbiddenException(apiMessage('finance.linkExpiredOrInvalid'))
     }
     const stream = this.storage.openStream(key)
     stream.pipe(res)

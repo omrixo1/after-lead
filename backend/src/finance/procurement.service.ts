@@ -11,6 +11,7 @@ import {
   Prisma,
 } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from '../inventory/stock.service'
 import { isGiftCardProduct } from '../inventory/gift-card'
@@ -388,11 +389,11 @@ export class ProcurementService {
       lines: Array<{ variantId: string; qty: number; unitCostMillimes: number }>
     },
   ) {
-    if (!body.lines?.length) throw new BadRequestException('Lignes requises')
+    if (!body.lines?.length) throw new BadRequestException(apiMessage('finance.linesRequired'))
     const supplier = await this.prisma.financeSupplier.findFirst({
       where: { id: body.supplierId, tenantId, deletedAt: null },
     })
-    if (!supplier) throw new BadRequestException('Fournisseur introuvable')
+    if (!supplier) throw new BadRequestException(apiMessage('finance.supplierNotFound'))
 
     const transport = body.transportCostMillimes ?? 0
     const customs = body.customsCostMillimes ?? 0
@@ -472,7 +473,7 @@ export class ProcurementService {
     })
     if (!purchase) throw new NotFoundException()
     if (purchase.status !== FinancePurchaseStatus.DRAFT) {
-      throw new BadRequestException('Seul un brouillon peut être modifié')
+      throw new BadRequestException(apiMessage('finance.onlyDraftEditable'))
     }
     const transport = body.transportCostMillimes ?? purchase.transportCostMillimes
     const customs = body.customsCostMillimes ?? purchase.customsCostMillimes
@@ -535,9 +536,9 @@ export class ProcurementService {
     })
     if (!purchase) throw new NotFoundException()
     if (purchase.status !== FinancePurchaseStatus.DRAFT) {
-      throw new BadRequestException('Seul un brouillon peut être envoyé')
+      throw new BadRequestException(apiMessage('finance.onlyDraftSendable'))
     }
-    if (!purchase.lines.length) throw new BadRequestException('Lignes requises')
+    if (!purchase.lines.length) throw new BadRequestException(apiMessage('finance.linesRequired'))
 
     const whId = purchase.warehouseId
     for (const line of purchase.lines) {
@@ -574,7 +575,7 @@ export class ProcurementService {
       purchase.status === FinancePurchaseStatus.CLOSED ||
       purchase.status === FinancePurchaseStatus.CANCELLED
     ) {
-      throw new BadRequestException('Bon déjà clôturé / annulé')
+      throw new BadRequestException(apiMessage('finance.poAlreadyClosed'))
     }
     if (OPEN_INCOMING.has(purchase.status)) {
       for (const line of purchase.lines) {
@@ -615,7 +616,7 @@ export class ProcurementService {
       purchase.status !== FinancePurchaseStatus.RECEIVED &&
       purchase.status !== FinancePurchaseStatus.PARTIALLY_RECEIVED
     ) {
-      throw new BadRequestException('Clôture réservée aux bons reçus')
+      throw new BadRequestException(apiMessage('finance.closeOnlyReceived'))
     }
     // Annule le reliquat Entrant
     for (const line of purchase.lines) {
@@ -672,9 +673,9 @@ export class ProcurementService {
       purchase.status === FinancePurchaseStatus.CANCELLED ||
       purchase.status === FinancePurchaseStatus.CLOSED
     ) {
-      throw new BadRequestException('Réception impossible dans cet état')
+      throw new BadRequestException(apiMessage('finance.receiveWrongState'))
     }
-    if (!body.lines?.length) throw new BadRequestException('Lignes requises')
+    if (!body.lines?.length) throw new BadRequestException(apiMessage('finance.linesRequired'))
 
     const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
@@ -1125,12 +1126,12 @@ export class ProcurementService {
     },
   ) {
     if (!body.amountMillimes || body.amountMillimes <= 0) {
-      throw new BadRequestException('Montant invalide')
+      throw new BadRequestException(apiMessage('finance.invalidAmount'))
     }
     const supplier = await this.prisma.financeSupplier.findFirst({
       where: { id: body.supplierId, tenantId, deletedAt: null },
     })
-    if (!supplier) throw new BadRequestException('Fournisseur introuvable')
+    if (!supplier) throw new BadRequestException(apiMessage('finance.supplierNotFound'))
 
     const payment = await this.prisma.financeSupplierPayment.create({
       data: {
