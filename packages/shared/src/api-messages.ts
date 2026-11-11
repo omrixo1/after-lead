@@ -1,6 +1,7 @@
 import type { AppLocale } from './date.js'
 import { COMMON_API_MESSAGES } from './api-messages-common.js'
 import { INVENTORY_API_MESSAGES } from './api-messages-inventory.js'
+import { AUTH_API_MESSAGES } from './api-messages-auth.js'
 import { CONFIRMATION_API_MESSAGES } from './api-messages-confirmation.js'
 import { SHIPPING_API_MESSAGES } from './api-messages-shipping.js'
 import { STAGE_STATUS_LABELS, type StageLocaleText } from './stage-label.js'
@@ -13,6 +14,7 @@ import { STAGE_STATUS_LABELS, type StageLocaleText } from './stage-label.js'
 export const API_MESSAGES = {
   ...COMMON_API_MESSAGES,
   ...INVENTORY_API_MESSAGES,
+  ...AUTH_API_MESSAGES,
   ...CONFIRMATION_API_MESSAGES,
   ...SHIPPING_API_MESSAGES,
   'scan.empty': { fr: 'Scan vide', en: 'Empty scan', ar: 'مسح فارغ' },

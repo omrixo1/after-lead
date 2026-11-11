@@ -16,6 +16,7 @@ import type { Request, Response } from 'express'
 // Authenticator prototype methods (authenticate → not a function in dist).
 import passport from 'passport'
 
+import { apiMessage } from '../common/api-text'
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { getClientIp } from '../common/http/client-ip.util'
@@ -65,7 +66,7 @@ export class AuthController {
   private async assertTurnstileToken(token: string, req: Request): Promise<void> {
     const valid = await this.turnstile.verifyTurnstileToken(token, getClientIp(req))
     if (!valid) {
-      throw new UnauthorizedException('Vérification bot échouée. Réessayez.')
+      throw new UnauthorizedException(apiMessage('auth.botCheckFailed'))
     }
   }
 
@@ -367,7 +368,7 @@ export class AuthController {
   @Post('admin/totp/verify')
   async totpVerify(@Req() req: { user: JwtPayloadUser }, @Body() dto: TotpVerifyDto) {
     const ok = await this.totp.verifyForUser(req.user.sub, dto.code)
-    if (!ok) throw new UnauthorizedException('Code TOTP invalide')
+    if (!ok) throw new UnauthorizedException(apiMessage('auth.totpInvalid'))
     return { ok: true }
   }
 }

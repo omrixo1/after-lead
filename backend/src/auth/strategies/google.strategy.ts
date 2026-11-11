@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PassportStrategy } from '@nestjs/passport'
 import { Strategy } from 'passport-google-oauth20'
+import { apiMessage } from '../../common/api-text'
 
 /**
  * Profil Google vérifié — la strategy ne décide JAMAIS login vs signup.
@@ -45,12 +46,12 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
   ): Promise<GoogleOAuthProfile> {
     const email = profile.emails?.[0]?.value?.trim().toLowerCase()
     if (!email) {
-      throw new UnauthorizedException('Google account has no email')
+      throw new UnauthorizedException(apiMessage('auth.googleNoEmail'))
     }
 
     const googleId = (profile.id || profile._json?.sub || '').toString().trim()
     if (!googleId) {
-      throw new UnauthorizedException('Google account has no subject id')
+      throw new UnauthorizedException(apiMessage('auth.googleNoSubject'))
     }
 
     const emailVerified =

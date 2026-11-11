@@ -4,6 +4,7 @@ import { PassportStrategy } from '@nestjs/passport'
 import { MembershipRole, PlatformPermission, PlatformRole } from '@prisma/client'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
+import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { JwtAuthCacheService } from '../jwt-auth-cache.service'
 import {
@@ -47,10 +48,10 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
   async validate(payload: JwtPayloadUser): Promise<JwtPayloadUser> {
     if (!payload?.sid || typeof payload.sid !== 'string') {
-      throw new UnauthorizedException('Jeton invalide ou session obsolète — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.tokenInvalidOrStale'))
     }
     if (typeof payload.tokenVersion !== 'number') {
-      throw new UnauthorizedException('Session révoquée — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
 
     const aud: TokenAudience = isTokenAudience(payload.aud) ? payload.aud : TOKEN_AUDIENCE_APP
@@ -91,17 +92,17 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     })
     if (!user) throw new UnauthorizedException()
     if (user.status === 'DISABLED') {
-      throw new UnauthorizedException('Compte désactivé.')
+      throw new UnauthorizedException(apiMessage('auth.accountDisabled'))
     }
     if (payload.tokenVersion !== user.tokenVersion) {
-      throw new UnauthorizedException('Session révoquée — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
     await this.assertSession(payload.sid, user.id, aud)
 
     const platformRole =
       user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
     if (!platformRole) {
-      throw new UnauthorizedException('Compte sans rôle plateforme.')
+      throw new UnauthorizedException(apiMessage('auth.noPlatformRole'))
     }
     const permissions =
       platformRole === PlatformRole.SUPER_ADMIN
@@ -138,20 +139,20 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     })
     if (!user) throw new UnauthorizedException()
     if (user.status === 'DISABLED') {
-      throw new UnauthorizedException('Compte désactivé.')
+      throw new UnauthorizedException(apiMessage('auth.accountDisabled'))
     }
     if (payload.tokenVersion !== user.tokenVersion) {
-      throw new UnauthorizedException('Session révoquée — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
     await this.assertSession(payload.sid, user.id, aud)
 
     if (user.platformRole || user.isSuperAdmin) {
-      throw new UnauthorizedException('Compte After Lead : utilisez admin.afterlead.io')
+      throw new UnauthorizedException(apiMessage('auth.useAdminHost'))
     }
 
     const tenantId = payload.tenantId?.trim()
     if (!tenantId) {
-      throw new UnauthorizedException('Aucune organisation active — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.noActiveOrgReconnect'))
     }
 
     const membership = await this.prisma.membership.findFirst({
@@ -159,7 +160,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       select: { role: true },
     })
     if (!membership) {
-      throw new UnauthorizedException('Membership inactive — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.membershipInactive'))
     }
 
     return {
@@ -182,11 +183,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       select: { audience: true },
     })
     if (!session) {
-      throw new UnauthorizedException('Jeton invalide ou session obsolète — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.tokenInvalidOrStale'))
     }
     const sessionAud = session.audience === 'ADMIN' ? TOKEN_AUDIENCE_ADMIN : TOKEN_AUDIENCE_APP
     if (sessionAud !== aud) {
-      throw new UnauthorizedException('Audience de session incohérente — reconnectez-vous.')
+      throw new UnauthorizedException(apiMessage('auth.audienceMismatch'))
     }
   }
 }

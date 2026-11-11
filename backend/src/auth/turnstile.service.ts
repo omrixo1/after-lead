@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
+import { apiMessage } from '../common/api-text'
 
 type TurnstileVerifyResponse = {
   success?: boolean
@@ -20,7 +21,7 @@ export class TurnstileService {
     if (!secret) {
       this.logger.error('TURNSTILE_SECRET_KEY is not configured')
       throw new ServiceUnavailableException(
-        'Service de vérification indisponible. Réessayez dans un instant.',
+        apiMessage('auth.turnstileUnavailable'),
       )
     }
 
@@ -41,7 +42,7 @@ export class TurnstileService {
       if (!response.ok) {
         this.logger.error(`Turnstile siteverify HTTP ${response.status}`)
         throw new ServiceUnavailableException(
-          'Service de vérification indisponible. Réessayez dans un instant.',
+          apiMessage('auth.turnstileUnavailable'),
         )
       }
 
@@ -54,7 +55,7 @@ export class TurnstileService {
         err instanceof Error ? err.message : String(err),
       )
       throw new ServiceUnavailableException(
-        'Service de vérification indisponible. Réessayez dans un instant.',
+        apiMessage('auth.turnstileUnavailable'),
       )
     }
   }

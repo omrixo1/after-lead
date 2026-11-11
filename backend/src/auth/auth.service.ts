@@ -19,6 +19,7 @@ import {
 import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
+import { apiMessage } from '../common/api-text'
 import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { ALL_PLATFORM_PERMISSIONS } from '../platform-admin/platform-permissions'
 import { PlatformAuditService } from '../platform-admin/platform-audit.service'
@@ -131,7 +132,7 @@ export class AuthService {
   ) {
     const email = dto.email.toLowerCase().trim()
     const exists = await this.prisma.user.findUnique({ where: { email } })
-    if (exists) throw new ConflictException('Email already registered')
+    if (exists) throw new ConflictException(apiMessage('auth.emailAlreadyRegistered'))
 
     const passwordHash = await bcrypt.hash(dto.password, 12)
     const fullName = dto.fullName?.trim() || null
@@ -176,12 +177,12 @@ export class AuthService {
     const passwordOk = user ? await bcrypt.compare(password, user.passwordHash) : false
     if (!user || !passwordOk) {
       await this.recordMerchantLogin(normalized, user?.id ?? null, false, meta)
-      throw new UnauthorizedException('Invalid credentials')
+      throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
     }
     this.assertCanSignIn(user)
     if (user.platformRole || user.isSuperAdmin) {
       throw new ForbiddenException(
-        'Compte After Lead : utilisez admin.afterlead.io',
+        apiMessage('auth.useAdminHost'),
       )
     }
     return this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_APP, meta)
@@ -280,7 +281,7 @@ export class AuthService {
         userAgent,
         description: 'Échec connexion admin',
       })
-      throw new UnauthorizedException('Invalid credentials')
+      throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
     }
     this.assertCanSignIn(user)
 
@@ -297,13 +298,13 @@ export class AuthService {
         description: 'Tentative login admin avec compte marchand',
       })
       throw new ForbiddenException(
-        'Compte marchand — utilisez afterlead.io / app.afterlead.io.',
+        apiMessage('auth.useMerchantHost'),
       )
     }
 
     const result = await this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_ADMIN, meta)
     if (!('user' in result)) {
-      throw new UnauthorizedException('Invalid credentials')
+      throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
     }
     await this.recordPlatformLoginAttempt(normalized, ip, true)
     await this.audit.record({
@@ -329,9 +330,9 @@ export class AuthService {
       where: { email: email.toLowerCase().trim() },
       select: this.authUserSelect(),
     })
-    if (!user) throw new UnauthorizedException('Invalid credentials')
+    if (!user) throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
     const ok = await bcrypt.compare(password, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Invalid credentials')
+    if (!ok) throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
     this.assertCanSignIn(user)
 
     // Porte 2FA (comptes marchands uniquement) : aucun jeton tant que le
@@ -357,21 +358,21 @@ export class AuthService {
     try {
       payload = await this.jwt.verifyAsync(challengeToken)
     } catch {
-      throw new UnauthorizedException('Session de vérification expirée — reconnectez-vous')
+      throw new UnauthorizedException(apiMessage('auth.verifySessionExpired'))
     }
     if (payload.purpose !== 'totp-login' || !payload.sub) {
-      throw new UnauthorizedException('Session de vérification invalide')
+      throw new UnauthorizedException(apiMessage('auth.verifySessionInvalid'))
     }
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: this.authUserSelect(),
     })
-    if (!user) throw new UnauthorizedException('Compte introuvable')
+    if (!user) throw new UnauthorizedException(apiMessage('auth.accountNotFound'))
     this.assertCanSignIn(user)
     const ok = await this.totp.verifyMerchantLogin(user.id, code)
     if (!ok) {
       await this.recordMerchantLogin(user.email, user.id, false, meta)
-      throw new UnauthorizedException('Code invalide')
+      throw new UnauthorizedException(apiMessage('auth.invalidCode'))
     }
     return this.issueSession(user, TOKEN_AUDIENCE_APP, meta)
   }
@@ -459,7 +460,7 @@ export class AuthService {
     const failures = await this.prisma.platformLoginAttempt.count({ where: whereEmail })
     if (failures >= ADMIN_LOGIN_MAX_FAILURES) {
       throw new ForbiddenException(
-        'Trop de tentatives — réessayez dans 15 minutes.',
+        apiMessage('auth.tooManyAttempts15m'),
       )
     }
     if (ip) {
@@ -468,7 +469,7 @@ export class AuthService {
       })
       if (ipFailures >= ADMIN_LOGIN_MAX_FAILURES * 2) {
         throw new ForbiddenException(
-          'Trop de tentatives depuis cette adresse — réessayez plus tard.',
+          apiMessage('auth.tooManyAttemptsIp'),
         )
       }
     }
@@ -510,7 +511,7 @@ export class AuthService {
         `[${rid}] Google blocked: platform user email=${email} role=${user.platformRole}`,
       )
       throw new ForbiddenException(
-        'Compte After Lead : utilisez admin.afterlead.io',
+        apiMessage('auth.useAdminHost'),
       )
     }
 
@@ -548,7 +549,7 @@ export class AuthService {
       if (intent === 'login') {
         this.logger.log(`[${rid}] Google login: no account email=${email}`)
         throw new UnauthorizedException(
-          'Aucun compte After Lead n’est associé à cet e-mail Google',
+          apiMessage('auth.googleNoAfterLeadAccount'),
         )
       }
       await this.assertGoogleSignupRateLimit(email, ip)
@@ -571,7 +572,7 @@ export class AuthService {
     if (!user.googleId) {
       if (!googleUser.emailVerified) {
         throw new ForbiddenException(
-          'Impossible de lier Google : e-mail non vérifié chez Google.',
+          apiMessage('auth.googleEmailUnverified'),
         )
       }
       this.logger.log(
@@ -631,11 +632,11 @@ export class AuthService {
     })
     if (existing?.platformRole || existing?.isSuperAdmin) {
       throw new ForbiddenException(
-        'Compte After Lead : utilisez admin.afterlead.io',
+        apiMessage('auth.useAdminHost'),
       )
     }
     if (existing) {
-      throw new ConflictException('Un compte existe déjà pour cet e-mail')
+      throw new ConflictException(apiMessage('auth.accountExistsForEmail'))
     }
 
     const pendingInvite = await this.findPendingTenantInvitation(email)
@@ -741,7 +742,7 @@ export class AuthService {
     this.assertCanSignIn(user)
     if (user.platformRole || user.isSuperAdmin) {
       throw new ForbiddenException(
-        'Compte After Lead : utilisez admin.afterlead.io',
+        apiMessage('auth.useAdminHost'),
       )
     }
 
@@ -927,7 +928,7 @@ export class AuthService {
     ])
     if (byEmail >= GOOGLE_SIGNUP_MAX_PER_EMAIL || byIp >= GOOGLE_SIGNUP_MAX_PER_IP) {
       throw new HttpException(
-        'Trop de tentatives d’inscription. Réessayez plus tard.',
+        apiMessage('auth.tooManySignups'),
         HttpStatus.TOO_MANY_REQUESTS,
       )
     }
@@ -966,7 +967,7 @@ export class AuthService {
       payload = await this.jwt.verifyAsync<GoogleSignupJwtPayload>(token)
     } catch {
       throw new UnauthorizedException(
-        'Jeton d’inscription Google expiré ou invalide. Recommencez avec Google.',
+        apiMessage('auth.googleSignupTokenExpiredOrInvalid'),
       )
     }
     if (
@@ -975,7 +976,7 @@ export class AuthService {
       !payload.email ||
       !payload.googleId
     ) {
-      throw new UnauthorizedException('Jeton d’inscription Google invalide.')
+      throw new UnauthorizedException(apiMessage('auth.googleSignupTokenInvalid'))
     }
 
     const row = await this.prisma.googleSignupToken.findUnique({
@@ -983,11 +984,11 @@ export class AuthService {
     })
     if (!row || row.usedAt || row.expiresAt.getTime() < Date.now()) {
       throw new UnauthorizedException(
-        'Jeton d’inscription Google expiré ou déjà utilisé. Recommencez avec Google.',
+        apiMessage('auth.googleSignupTokenExpiredOrUsed'),
       )
     }
     if (row.email !== payload.email.toLowerCase().trim() || row.googleId !== payload.googleId) {
-      throw new UnauthorizedException('Jeton d’inscription Google invalide.')
+      throw new UnauthorizedException(apiMessage('auth.googleSignupTokenInvalid'))
     }
 
     const updated = await this.prisma.googleSignupToken.updateMany({
@@ -996,7 +997,7 @@ export class AuthService {
     })
     if (updated.count !== 1) {
       throw new UnauthorizedException(
-        'Jeton d’inscription Google déjà utilisé. Recommencez avec Google.',
+        apiMessage('auth.googleSignupTokenUsed'),
       )
     }
 
@@ -1031,7 +1032,7 @@ export class AuthService {
 
   private assertCanSignIn(user: { status: UserStatus }) {
     if (user.status === UserStatus.DISABLED) {
-      throw new UnauthorizedException('Compte désactivé.')
+      throw new UnauthorizedException(apiMessage('auth.accountDisabled'))
     }
   }
 
@@ -1046,7 +1047,7 @@ export class AuthService {
     })
     if (!membership) {
       throw new ForbiddenException(
-        'Aucune organisation active — contactez le propriétaire du compte.',
+        apiMessage('auth.noActiveOrgContactOwner'),
       )
     }
     return membership
@@ -1069,7 +1070,7 @@ export class AuthService {
       const platformRole =
         user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
       if (!platformRole) {
-        throw new ForbiddenException('Compte sans rôle plateforme.')
+        throw new ForbiddenException(apiMessage('auth.noPlatformRole'))
       }
       const permissions =
         platformRole === PlatformRole.SUPER_ADMIN
@@ -1165,7 +1166,7 @@ export class AuthService {
       },
     })
     if (!session?.user) {
-      throw new UnauthorizedException('Refresh token invalide ou expiré.')
+      throw new UnauthorizedException(apiMessage('auth.refreshInvalidOrExpired'))
     }
     this.assertCanSignIn(session.user)
     const ageMs = Date.now() - session.createdAt.getTime()
@@ -1174,7 +1175,7 @@ export class AuthService {
         where: { id: session.id },
         data: { revokedAt: new Date(), refreshTokenHash: null },
       })
-      throw new UnauthorizedException('Refresh token expiré.')
+      throw new UnauthorizedException(apiMessage('auth.refreshExpired'))
     }
 
     const user = session.user
@@ -1182,7 +1183,7 @@ export class AuthService {
       session.audience === AuthTokenAudience.ADMIN ? TOKEN_AUDIENCE_ADMIN : TOKEN_AUDIENCE_APP
     if (audience === TOKEN_AUDIENCE_APP && (user.platformRole || user.isSuperAdmin)) {
       throw new ForbiddenException(
-        'Compte After Lead : utilisez admin.afterlead.io',
+        apiMessage('auth.useAdminHost'),
       )
     }
     const membership =

@@ -17,6 +17,7 @@ import {
 import { PlatformRole } from '@prisma/client'
 
 import { APP_CREDENTIALS_ENCRYPTION_KEY } from '../apps/core/credentials-crypto'
+import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
 const PREFIX = 'totp:gcm1:'
@@ -71,10 +72,10 @@ export class TotpService {
       where: { id: userId },
       select: { totpSecretEnc: true },
     })
-    if (!user.totpSecretEnc) throw new BadRequestException('Lancez d’abord /auth/admin/totp/setup')
+    if (!user.totpSecretEnc) throw new BadRequestException(apiMessage('auth.totpSetupFirst'))
     const secret = this.decryptSecret(user.totpSecretEnc)
     if (!this.verifyCode(secret, code)) {
-      throw new BadRequestException('Code TOTP invalide')
+      throw new BadRequestException(apiMessage('auth.totpInvalid'))
     }
     await this.prisma.user.update({
       where: { id: userId },
@@ -128,10 +129,10 @@ export class TotpService {
       select: { totpSecretEnc: true },
     })
     if (!user.totpSecretEnc) {
-      throw new BadRequestException('Lancez d’abord la configuration de la double authentification')
+      throw new BadRequestException(apiMessage('auth.totpConfigFirst'))
     }
     if (!this.verifyMerchantCode(user.totpSecretEnc, code)) {
-      throw new BadRequestException('Code invalide — vérifiez l’heure de votre téléphone')
+      throw new BadRequestException(apiMessage('auth.totpInvalidCheckClock'))
     }
     const backupCodes = generateBackupCodes()
     await this.prisma.user.update({
@@ -152,10 +153,10 @@ export class TotpService {
       select: { totpSecretEnc: true, totpEnabled: true },
     })
     if (!user.totpEnabled || !user.totpSecretEnc) {
-      throw new BadRequestException('Double authentification non activée')
+      throw new BadRequestException(apiMessage('auth.totpNotEnabled'))
     }
     if (!this.verifyMerchantCode(user.totpSecretEnc, code)) {
-      throw new BadRequestException('Code invalide')
+      throw new BadRequestException(apiMessage('auth.invalidCode'))
     }
     const backupCodes = generateBackupCodes()
     await this.prisma.user.update({
@@ -172,12 +173,12 @@ export class TotpService {
       select: { passwordHash: true, totpSecretEnc: true, totpEnabled: true },
     })
     const ok = await bcrypt.compare(password, user.passwordHash)
-    if (!ok) throw new UnauthorizedException('Mot de passe incorrect')
+    if (!ok) throw new UnauthorizedException(apiMessage('auth.wrongPassword'))
     if (!user.totpEnabled) return { enabled: false }
     const codeOk =
       (user.totpSecretEnc && this.verifyMerchantCode(user.totpSecretEnc, code)) ||
       (await this.consumeBackupCode(userId, code))
-    if (!codeOk) throw new BadRequestException('Code invalide')
+    if (!codeOk) throw new BadRequestException(apiMessage('auth.invalidCode'))
     await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -270,13 +271,13 @@ export class TotpService {
       select: { platformRole: true, isSuperAdmin: true },
     })
     if (!user || (user.platformRole !== PlatformRole.SUPER_ADMIN && !user.isSuperAdmin)) {
-      throw new ForbiddenException('TOTP réservé aux SUPER_ADMIN')
+      throw new ForbiddenException(apiMessage('auth.totpSuperAdminOnly'))
     }
   }
 
   private assertCryptoReady() {
     if (!this.key.length) {
-      throw new ServiceUnavailableException('APP_CREDENTIALS_ENCRYPTION_KEY requis pour TOTP')
+      throw new ServiceUnavailableException(apiMessage('auth.totpEncryptionKeyRequired'))
     }
   }
 
@@ -289,7 +290,7 @@ export class TotpService {
   }
 
   private decryptSecret(stored: string): string {
-    if (!stored.startsWith(PREFIX)) throw new BadRequestException('Secret TOTP invalide')
+    if (!stored.startsWith(PREFIX)) throw new BadRequestException(apiMessage('auth.totpSecretInvalid'))
     const [ivB64, tagB64, dataB64] = stored.slice(PREFIX.length).split(':')
     const decipher = createDecipheriv('aes-256-gcm', this.key, Buffer.from(ivB64, 'base64'))
     decipher.setAuthTag(Buffer.from(tagB64, 'base64'))
