@@ -1,17 +1,35 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common'
+import { Controller, Get, ServiceUnavailableException, UseGuards } from '@nestjs/common'
+
+import { SuperAdminOrTenantsManageGuard } from '../apps/guards/super-admin-or-tenants-manage.guard'
+import { TOKEN_AUDIENCE_ADMIN } from '../auth/token-audience'
 
 import { isBackgroundJobsDisabled } from '../common/background-jobs'
 import { Public } from '../common/decorators/public.decorator'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import {
   describeDatabaseMode,
   isLocalDbHost,
   resolveRuntimeDatabaseUrl,
 } from '../prisma/db-url'
 import { PrismaService } from '../prisma/prisma.service'
+import { PrintHealthService } from '../shipping/print-health.service'
 
 @Controller('health')
 export class HealthController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly printHealth: PrintHealthService,
+  ) {}
+
+  /** Admin console Monitoring: renders one small label through the live PDF renderer. */
+  @Get('print')
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_ADMIN)
+  @UseGuards(SuperAdminOrTenantsManageGuard)
+  print() {
+    return this.printHealth.check()
+  }
 
   @Public()
   @Get()

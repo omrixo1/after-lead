@@ -8,6 +8,7 @@ import type { HtmlPdfService } from './html-pdf.service'
 import { LabelPdfService } from './label-pdf.service'
 import { LegacyPdfService } from './legacy-pdf.service'
 import { pdfRendererMode } from './pdf-renderer'
+import { PrintHealthService } from './print-health.service'
 
 const isPdf = (pdf: Buffer) => pdf.subarray(0, 4).toString() === '%PDF'
 
@@ -95,5 +96,46 @@ describe('PDF_RENDERER switch', () => {
       ServiceUnavailableException,
     )
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+describe('PrintHealthService', () => {
+  const saved = process.env.PDF_RENDERER
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env.PDF_RENDERER
+    else process.env.PDF_RENDERER = saved
+  })
+
+  const stats = () => ({ browserRunning: true, active: 0, queued: 0, concurrency: 2, timeoutMs: 30_000, lastFailure: null })
+
+  it('renders one label and reports time, size, renderer and pool state', async () => {
+    delete process.env.PDF_RENDERER
+    const { labels, html } = fakeLabelPdfService()
+    const health = new PrintHealthService(labels, { stats } as unknown as HtmlPdfService)
+    const res = await health.check()
+    expect(res).toMatchObject({ ok: true, renderer: 'html', error: null, pool: { concurrency: 2 } })
+    expect(res.bytes).toBeGreaterThan(0)
+    expect(res.ms).toBeGreaterThanOrEqual(0)
+    expect(html.htmls).toHaveLength(1)
+    expect(html.htmls[0]).toContain('AL-HEALTH-0001')
+  })
+
+  it('reports a failed render with its message code instead of throwing', async () => {
+    delete process.env.PDF_RENDERER
+    const failing = {
+      htmlToPdfChunked: jest.fn().mockRejectedValue(new ServiceUnavailableException(apiMessage('print.unavailable'))),
+      stats,
+    }
+    const labels = new LabelPdfService(failing as unknown as HtmlPdfService, new LegacyPdfService())
+    const res = await new PrintHealthService(labels, failing as unknown as HtmlPdfService).check()
+    expect(res).toMatchObject({ ok: false, bytes: 0, error: 'print.unavailable' })
+  })
+
+  it('legacy renderer is reported', async () => {
+    process.env.PDF_RENDERER = 'legacy'
+    const { labels } = fakeLabelPdfService()
+    const res = await new PrintHealthService(labels, { stats } as unknown as HtmlPdfService).check()
+    expect(res).toMatchObject({ ok: true, renderer: 'legacy' })
   })
 })

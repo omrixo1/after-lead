@@ -6,6 +6,7 @@ import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/plat
 import { listAiErrors, type AiErrorEventRow } from '@/lib/admin-ai-api'
 import { apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import { PrintHealthCard } from '@/components/platform/print-health-card'
 import { PageHeader, SkeletonTable } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 
@@ -129,6 +130,8 @@ export function MonitoringPage() {
         subtitle="Webhooks · callbacks · erreurs IA"
         className="mb-0"
       />
+
+      <PrintHealthCard />
 
       <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
         <h2 className="text-sm font-semibold">Erreurs IA</h2>
