@@ -290,7 +290,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
           ${bidi(escapeHtml(data.sender.name), 'div', 'party-name')}
           ${label.warehouseName?.trim() ? bidi(escapeHtml(tx('printDoc.warehouse', { name: label.warehouseName.trim() })), 'div', 'addr-sm') : ''}
           ${bidi(escapeHtml(tx('printDoc.label.address', { address: data.sender.address })), 'div', 'addr-sm')}
-          ${data.sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: data.sender.mf.trim() }))}</div>` : ''}
+          ${data.sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: docLtr(data.sender.mf.trim()) }))}</div>` : ''}
           <div>${escapeHtml(tx('printDoc.label.phone', { phone: docLtr(formatLabelPhone(data.sender.phone)) }))}</div>
         </td>
         <td class="party-cell">
@@ -447,7 +447,8 @@ const MANIFEST_PRINT_CSS = `
   }
   h1 { font-size: 18pt; margin: 0 0 4mm; }
   .meta { color: #444; font-size: 10pt; margin-bottom: 6mm; line-height: 1.45; }
-  table { width: 100%; border-collapse: collapse; }
+  /* 1pt short of the page box: Chromium clips the outer half of the collapsed right border at the edge. */
+  table { width: calc(100% - 1pt); border-collapse: collapse; }
   th, td { border: 0.6pt solid #222; padding: 2.5mm 2mm; text-align: start; vertical-align: top; }
   th { background: #f3f3f3; font-size: 9pt; }
   td { font-size: 9.5pt; }

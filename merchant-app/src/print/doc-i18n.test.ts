@@ -118,6 +118,21 @@ describe('printed documents follow the workspace document language', () => {
     expect(ar).toContain('باجة')
   })
 
+  it('times use a 24-hour clock (fr-TN would print AM/PM)', () => {
+    const html = buildManifestPrintHtml({ ...manifest(), generatedAt: '2026-11-11T13:34:06.000Z' }, { timeZone: 'Africa/Tunis' })
+    expect(html).toContain('14:34:06')
+    expect(html).not.toMatch(/\b(AM|PM)\b/)
+  })
+
+  it('Arabic label keeps the sender tax ID in reading order', () => {
+    const html = buildLabelsPrintHtml({
+      ...sample(),
+      sender: { ...sample().sender, mf: '1234567/A/M/000' },
+      documentLocale: 'ar',
+    })
+    expect(html).toContain('\u20661234567/A/M/000\u2069')
+  })
+
   it('lot label uses the document language, including the no-carrier fallback', () => {
     const lot: LotPrintData = {
       type: 'lot_label',

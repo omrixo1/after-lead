@@ -43,8 +43,9 @@ export function docDate(locale: DocLocale, iso: string, timeZone?: string): stri
   return new Date(iso).toLocaleDateString(docDateLocale(locale), timeZone ? { timeZone } : undefined)
 }
 
+/** 24-hour clock in every language (CLDR `fr-TN` defaults to AM/PM). */
 export function docDateTime(locale: DocLocale, iso: string, timeZone?: string): string {
-  return new Date(iso).toLocaleString(docDateLocale(locale), timeZone ? { timeZone } : undefined)
+  return new Date(iso).toLocaleString(docDateLocale(locale), { hourCycle: 'h23', ...(timeZone ? { timeZone } : {}) })
 }
 
 export function docGovernorate(locale: DocLocale, value: string | null | undefined): string {
