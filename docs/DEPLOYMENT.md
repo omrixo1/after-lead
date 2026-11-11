@@ -2,12 +2,16 @@
 
 ## Vue d’ensemble
 
-| Service | Domaine | Conteneur | Port hôte (127.0.0.1) |
-|---------|---------|-----------|------------------------|
-| API Nest | `api.afterlead.io` | after-lead-backend | 5002 → 5001 |
-| App marchand | `app.afterlead.io` | after-lead-frontend | 3003 → 80 |
-| Admin plateforme | `admin.afterlead.io` | after-lead-admin | 3006 → 80 |
-| Landing | `afterlead.io` | after-lead-landing | 3004 → 3000 |
+| Service | Domaine | Service Compose | Conteneur (projet `after-lead`) | Port hôte (127.0.0.1) |
+|---------|---------|-----------------|----------------------------------|------------------------|
+| API Nest | `api.afterlead.io` | `after-lead-backend` | `after-lead-after-lead-backend-1` | 5002 → 5001 |
+| App marchand | `app.afterlead.io` | `after-lead-frontend` | `after-lead-after-lead-frontend-1` | 3003 → 80 |
+| Admin plateforme | `admin.afterlead.io` | `after-lead-admin` | `after-lead-after-lead-admin-1` | 3006 → 80 |
+| Landing | `afterlead.io` | `after-lead-landing` | `after-lead-after-lead-landing-1` | 3004 → 3000 |
+
+`docker compose … build|up` takes the **service** name (`after-lead-backend`).
+`docker stats`, `docker exec`, `docker logs` take the **container** name
+(`after-lead-after-lead-backend-1`).
 
 Reverse proxy **Caddy** (`deploy/Caddyfile`) : HTTPS automatique
 (Let’s Encrypt), gzip, journaux par domaine. Les conteneurs n’écoutent
@@ -195,6 +199,17 @@ docker compose -f docker-compose.prod.yml build \
 
 Rollback : `git checkout <commit précédent>` + `build` + `up -d`.
 Ne jamais « dé-migrer » : corriger par une migration suivante.
+
+Mémoire API (Chromium PDF) et bascule d’urgence :
+
+```bash
+# Watch RSS / limit (1g hard cap on after-lead-backend)
+docker stats after-lead-after-lead-backend-1
+
+# PDF renderer: PDF_RENDERER=html (default) | legacy (PDFKit, no Chromium)
+# Set in backend/.env on the VPS, then recreate only this service:
+docker compose -f docker-compose.prod.yml up -d --no-deps --force-recreate after-lead-backend
+```
 
 Le workflow `.github/workflows/deploy.yml` automatise pull → backup
 conseillé hors CI → build → up → curls santé sur push `main`.
