@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import type { AppConnection } from '@prisma/client'
 
+import { type ApiText, obsText } from '../../common/api-text'
 import { AppRegistry } from './app-registry'
-import { formatDurationFr } from './format-duration'
 import { PublicApiUrlService } from './public-api-url.service'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
 
@@ -12,10 +12,15 @@ export type WebhookDiagnoseCheck = {
   detail: string
   /** Action suggérée si FAIL. */
   fix?: string | null
+  /** Translatable `name` / `detail` / `fix` (catalog code + params); the FR strings stay for older clients. */
+  nameText?: ApiText
+  detailText?: ApiText
+  fixText?: ApiText
 }
 
 const HEALTH_TIMEOUT_MS = 5_000
 const SHOPIFY_LIST_TIMEOUT_MS = 8_000
+const LIST_TIMEOUT = obsText('detail', 'apps.diag.listTimeout')
 
 @Injectable()
 export class WebhookDiagnoseService {
@@ -41,37 +46,35 @@ export class WebhookDiagnoseService {
       detail: local.ok
         ? `http://127.0.0.1:${port}/health → ${local.code}`
         : `http://127.0.0.1:${port}/health → ${local.code || local.body}`,
-      fix: local.ok ? null : 'Relancez l’API : npm run dev:api',
+      ...(local.ok ? { fix: null } : obsText('fix', 'apps.diag.restartApi')),
     })
 
     // 2) Tunnel / URL publique joignable (timeout court)
     if (!publicUrl) {
       checks.push({
-        name: 'Tunnel / URL publique',
+        ...obsText('name', 'apps.diag.tunnel'),
         ok: false,
-        detail: 'PUBLIC_API_URL vide',
-        fix: 'Relancez le tunnel : npm run dev:tunnel:launchd',
+        ...obsText('detail', 'apps.diag.publicUrlEmpty'),
+        ...obsText('fix', 'apps.diag.restartTunnel'),
       })
     } else {
       const health = await curlHealth(`${publicUrl}/health`, HEALTH_TIMEOUT_MS)
       checks.push({
-        name: 'Tunnel / URL publique',
+        ...obsText('name', 'apps.diag.tunnel'),
         ok: health.ok,
         detail: health.ok
           ? `${publicUrl}/health → ${health.code}`
           : `${publicUrl}/health → ${health.code || health.body}`,
-        fix: health.ok
-          ? null
-          : 'Relancez le tunnel : npm run dev:tunnel:launchd',
+        ...(health.ok ? { fix: null } : obsText('fix', 'apps.diag.restartTunnel')),
       })
     }
 
     // 3) Subscriptions Shopify = callback attendu
     if (connection.provider !== 'shopify') {
       checks.push({
-        name: 'Subscriptions Shopify',
+        ...obsText('name', 'apps.diag.subscriptions'),
         ok: false,
-        detail: 'Diagnostic réservé à Shopify',
+        ...obsText('detail', 'apps.diag.shopifyOnly'),
         fix: null,
       })
     } else {
@@ -80,7 +83,7 @@ export class WebhookDiagnoseService {
         const listed = await withTimeout(
           adapter.listWebhookSubscriptions(connection),
           SHOPIFY_LIST_TIMEOUT_MS,
-          'Timeout liste webhooks Shopify',
+          LIST_TIMEOUT.detail,
         )
         const needed = ['ORDERS_CREATE', 'ORDERS_UPDATED', 'ORDERS_CANCELLED', 'APP_UNINSTALLED']
         const missing = needed.filter(
@@ -91,28 +94,28 @@ export class WebhookDiagnoseService {
           .filter((s) => needed.includes(s.topic) && s.callbackUrl !== expectedCallback)
           .map((s) => `${s.topic}→${s.callbackUrl}`)
         const ok = missing.length === 0 && wrong.length === 0
+        const topics = missing.join(',')
+        const callbacks = wrong.join(',').slice(0, 300)
         checks.push({
-          name: 'Subscriptions Shopify',
+          ...obsText('name', 'apps.diag.subscriptions'),
           ok,
-          detail: ok
-            ? `${listed.subscriptions.length} subs → ${expectedCallback}`
-            : [
-                missing.length ? `manquantes=[${missing.join(',')}]` : null,
-                wrong.length ? `mauvais callback=[${wrong.join(',')}]` : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-                .slice(0, 400),
-          fix: ok
-            ? null
-            : 'Ré-enregistrez les webhooks (Ré-autoriser ou DEV_DOCTOR_REREGISTER=1 npm run dev:doctor)',
+          ...(ok
+            ? { detail: `${listed.subscriptions.length} subs → ${expectedCallback}` }
+            : missing.length && wrong.length
+              ? obsText('detail', 'apps.diag.missingAndWrong', { topics, callbacks })
+              : missing.length
+                ? obsText('detail', 'apps.diag.missingTopics', { topics })
+                : obsText('detail', 'apps.diag.wrongCallback', { callbacks })),
+          ...(ok ? { fix: null } : obsText('fix', 'apps.diag.reregister')),
         })
       } catch (err) {
         checks.push({
-          name: 'Subscriptions Shopify',
+          ...obsText('name', 'apps.diag.subscriptions'),
           ok: false,
-          detail: err instanceof Error ? err.message : String(err),
-          fix: 'Vérifiez le token Shopify (Ré-autoriser) et que l’API GraphQL répond',
+          ...(err instanceof Error && err.message === LIST_TIMEOUT.detail
+            ? LIST_TIMEOUT
+            : { detail: err instanceof Error ? err.message : String(err) }),
+          ...obsText('fix', 'apps.diag.checkToken'),
         })
       }
     }
@@ -127,18 +130,20 @@ export class WebhookDiagnoseService {
     const silent =
       webhookAt == null ||
       (ageMs != null && ageMs > 15 * 60_000 && syncAt > 0 && syncAt > webhookAt)
+    const flag = silent ? ' · SYNC-ONLY' : ''
     checks.push({
-      name: 'Dernier webhook',
+      ...obsText('name', 'apps.diag.lastWebhook'),
       ok: !silent,
-      detail:
-        webhookAt == null
-          ? 'jamais reçu'
-          : `il y a ${formatDurationFr(ageMs!)}${
-              syncAt > 0 ? ` · dernière sync il y a ${formatDurationFr(Date.now() - syncAt)}` : ''
-            }${silent ? ' · SYNC-ONLY' : ''}`,
-      fix: silent
-        ? 'Corrigez tunnel + subscriptions, puis créez une commande test sur Shopify'
-        : null,
+      ...(webhookAt == null
+        ? obsText('detail', 'apps.diag.neverReceived')
+        : syncAt > 0
+          ? obsText('detail', 'apps.diag.lastWebhookAgeSync', {
+              durationMs: ageMs!,
+              syncDurationMs: Date.now() - syncAt,
+              flag,
+            })
+          : obsText('detail', 'apps.diag.lastWebhookAge', { durationMs: ageMs!, flag })),
+      ...(silent ? obsText('fix', 'apps.diag.fixSilent') : { fix: null }),
     })
 
     return { checks, generatedAt: new Date().toISOString() }

@@ -5,6 +5,8 @@ import { fetchAppReceipts, retryAppReceipt, type WebhookReceiptRow } from '@/lib
 import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/platform-tenants-api'
 import { listAiErrors, type AiErrorEventRow } from '@/lib/admin-ai-api'
 import { apiFetch } from '@/lib/api'
+import { apiTextOr, type ApiTextRef } from '@/lib/api-text'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PrintHealthCard } from '@/components/platform/print-health-card'
 import { PageHeader, SkeletonTable } from '@afterlead/ui'
@@ -15,6 +17,8 @@ type AppsAlert = {
   code: string
   title: string
   detail: string
+  titleText?: ApiTextRef
+  detailText?: ApiTextRef
   href?: string
 }
 
@@ -57,6 +61,7 @@ const TN_GOVERNORATES = [
 
 export function MonitoringPage() {
   const { token } = useAuth()
+  const { locale } = useI18n()
   const [receipts, setReceipts] = useState<
     Array<WebhookReceiptRow & { tenantName?: string; connectionName?: string; connectionId: string }>
   >([])
@@ -236,9 +241,11 @@ export function MonitoringPage() {
                     : 'text-amber-900 dark:text-amber-100',
                 )}
               >
-                [{a.severity}] {a.title}
+                [{a.severity}] {apiTextOr(a.titleText, a.title, locale)}
               </span>
-              <p className="text-[12px] text-amber-800/90 dark:text-amber-200/80">{a.detail}</p>
+              <p className="text-[12px] text-amber-800/90 dark:text-amber-200/80">
+                {apiTextOr(a.detailText, a.detail, locale)}
+              </p>
             </li>
           ))}
         </ul>

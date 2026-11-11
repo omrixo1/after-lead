@@ -5,6 +5,7 @@ import { randomBytes } from 'crypto'
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { PublicApiUrlService } from '../../apps/core/public-api-url.service'
 import { getExternalWebhookMutationBlockReason } from '../../common/external-webhook-guard'
+import { storedReason } from '../../common/stored-reason'
 import { StockService } from '../../inventory/stock.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -216,7 +217,7 @@ export class ShipperService {
         variantId: row.variantId,
         warehouseId: account.warehouseId,
         targetOnHand: row.availableQty,
-        reason: 'Sync Shipper',
+        reason: storedReason('shipperSync').reason,
       })
     }
     await this.prisma.fulfillmentAccount.update({
@@ -422,7 +423,7 @@ export class ShipperService {
       tenantId: args.account.tenantId,
       actorUserId: args.actorUserId,
       source: 'shipping',
-      reason: 'Envoyer à Shipper',
+      reason: storedReason('sendToShipper').reason,
     })
     return { orderId: order.id, ok: true, shipperOrderId: shipperId }
   }
@@ -441,7 +442,7 @@ export class ShipperService {
       tenantId: args.tenantId,
       actorUserId: args.actorUserId,
       source: 'shipping',
-      reason: 'Annuler chez Shipper',
+      reason: storedReason('cancelAtShipper').reason,
     })
     return { ok: true as const }
   }
@@ -563,7 +564,9 @@ export class ShipperService {
       await this.transitions.transition(order.id, target, {
         tenantId: account.tenantId,
         source: 'shipping',
-        reason: mapped.reason ? `Échec livraison : ${mapped.reason}` : `Shipper ${body.data.status}`,
+        reason: mapped.reason
+          ? storedReason('deliveryFailedReason', { reason: mapped.reason }).reason
+          : storedReason('shipperStatus', { status: body.data.status }).reason,
         targetStageId,
       })
     }

@@ -17,6 +17,7 @@ import { comparePickPath } from '@afterlead/shared'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -564,7 +565,7 @@ export class WmsPickService {
           type: InventoryMovementType.PICK,
           qty,
           orderId: task.orderId,
-          reason: 'Préparation FIFO',
+          ...storedReason('fifoPick'),
           actorUserId: args.actorUserId ?? null,
         },
       })
@@ -704,7 +705,7 @@ export class WmsPickService {
                 type: InventoryMovementType.MOVE,
                 qty: l.qtyPicked,
                 orderId: task.orderId,
-                reason: 'Short pick — retour stock',
+                ...storedReason('shortPickReturn'),
                 actorUserId: args.actorUserId ?? null,
               },
             })
@@ -727,7 +728,7 @@ export class WmsPickService {
         await this.transitions.transition(task.orderId, OrderStatus.AWAITING_STOCK, {
           tenantId,
           actorUserId: args.actorUserId,
-          reason: `Short pick : ${reason}`,
+          reason: storedReason('shortPick', { reason }).reason,
           source: 'table',
         })
       }

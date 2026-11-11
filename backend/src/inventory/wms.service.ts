@@ -15,6 +15,7 @@ import { AuditSource } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { reasonWithCode } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
@@ -204,7 +205,7 @@ export class WmsService {
           locationToId: to.id,
           type: InventoryMovementType.MOVE,
           qty,
-          reason: `MOVE ${from.code} → ${to.code}`,
+          ...reasonWithCode(`MOVE ${from.code} → ${to.code}`),
           actorUserId: args.actorUserId ?? null,
         },
       })

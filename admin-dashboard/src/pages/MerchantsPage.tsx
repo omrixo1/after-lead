@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { apiTextOr } from '@/lib/api-text'
+import { useI18n } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PageHeader, SkeletonTable, SkeletonText } from '@afterlead/ui'
 import { MerchantAiQuotaTab } from '@/pages/platform/MerchantAiQuotaTab'
@@ -219,6 +221,7 @@ export function MerchantDetailPage() {
   const { tenantId = '' } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
+  const { locale } = useI18n()
   const tabParam = searchParams.get('tab')
   const initialTab: Tab =
     tabParam && (TABS as readonly string[]).includes(tabParam)
@@ -579,10 +582,14 @@ export function MerchantDetailPage() {
                           <span className={check.ok ? 'font-semibold text-emerald-700' : 'font-semibold text-red-600'}>
                             {check.ok ? 'OK' : 'FAIL'}
                           </span>{' '}
-                          <span className="font-medium">{check.name}</span>
-                          <div className="text-neutral-600 dark:text-neutral-400">{check.detail}</div>
+                          <span className="font-medium">{apiTextOr(check.nameText, check.name, locale)}</span>
+                          <div className="text-neutral-600 dark:text-neutral-400">
+                            {apiTextOr(check.detailText, check.detail, locale)}
+                          </div>
                           {!check.ok && check.fix ? (
-                            <div className="text-amber-800 dark:text-amber-200">→ {check.fix}</div>
+                            <div className="text-amber-800 dark:text-amber-200">
+                              → {apiTextOr(check.fixText, check.fix, locale)}
+                            </div>
                           ) : null}
                         </li>
                       ))}

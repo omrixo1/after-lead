@@ -11,6 +11,7 @@ import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
+import { storedReason } from '../common/stored-reason'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
@@ -419,7 +420,7 @@ export class ShipmentService {
             {
               tenantId,
               actorUserId: opts.actorUserId,
-              reason: 'Envoyer en préparation',
+              reason: storedReason('sendToPacking').reason,
               source: 'shipping',
             },
           )
@@ -672,7 +673,7 @@ export class ShipmentService {
     await this.transitions.transition(order.id, OrderStatus.AWAITING_STOCK, {
       tenantId,
       actorUserId,
-      reason: 'Réparation: packing sans réservation — stock insuffisant',
+      reason: storedReason('repairPackingNoReservation').reason,
       source: 'shipping',
       orderPatch: { deliveryNote: note.slice(0, 2000) },
     })
@@ -962,7 +963,7 @@ export class ShipmentService {
           ok: [],
           failed: ids.map((orderId) => ({
             orderId,
-            reason: 'Bordereau Intigo : imprimez-le depuis la liste des commandes',
+            reason: storedReason('intigoLabelFromList').reason,
           })),
           total: ids.length,
           ignored: 0,
@@ -992,7 +993,7 @@ export class ShipmentService {
           await this.transitions.transition(orderId, OrderStatus.RETURNED, {
             tenantId,
             actorUserId: args.actorUserId,
-            reason: 'Scan réception retour',
+            reason: storedReason('returnReceiptScan').reason,
             source: 'scan',
             returnDecisions: undefined,
           })
@@ -1053,7 +1054,7 @@ export class ShipmentService {
         await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
           tenantId,
           actorUserId,
-          reason: 'Marquer emballée',
+          reason: storedReason('markPacked').reason,
           source: 'scan',
         })
         ok.push({
@@ -1138,7 +1139,7 @@ export class ShipmentService {
       await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
         tenantId,
         actorUserId: opts?.actorUserId,
-        reason: 'Annuler l’envoi',
+        reason: storedReason('cancelShipment').reason,
         source: 'shipping',
       })
     }

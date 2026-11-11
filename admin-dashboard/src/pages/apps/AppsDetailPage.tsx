@@ -31,6 +31,7 @@ import {
   type WebhookReceiptRow,
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
+import { apiTextOr } from '@/lib/api-text'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -53,7 +54,7 @@ const CATEGORY_KEY = {
 
 export function AppsDetailPage({ scope }: { scope: AppsScope }) {
   const { provider = '' } = useParams()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { token, user } = useAuth()
   const [meta, setMeta] = useState<AppCatalogItem | null>(null)
   const [tenantId, setTenantId] = useState('')
@@ -459,10 +460,14 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                         {c.ok ? 'OK' : 'FAIL'}
                       </span>
                       <div className="min-w-0">
-                        <div className="font-medium">{c.name}</div>
-                        <div className="text-neutral-600 dark:text-neutral-400">{c.detail}</div>
+                        <div className="font-medium">{apiTextOr(c.nameText, c.name, locale)}</div>
+                        <div className="text-neutral-600 dark:text-neutral-400">
+                          {apiTextOr(c.detailText, c.detail, locale)}
+                        </div>
                         {!c.ok && c.fix ? (
-                          <div className="mt-1 text-amber-800 dark:text-amber-200">→ {c.fix}</div>
+                          <div className="mt-1 text-amber-800 dark:text-amber-200">
+                            → {apiTextOr(c.fixText, c.fix, locale)}
+                          </div>
                         ) : null}
                       </div>
                     </div>

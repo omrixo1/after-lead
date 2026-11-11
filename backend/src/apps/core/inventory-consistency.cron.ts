@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 
+import { obsText } from '../../common/api-text'
 import { runScheduledJob } from '../../common/run-job'
 import { InventoryConsistencyService } from '../../inventory/inventory-consistency.service'
 import { AppsObservabilityService } from './apps-observability.service'
@@ -30,7 +31,7 @@ export class InventoryConsistencyCron {
         this.observability.reportRuntimeAlert({
           severity: 'P1',
           code: 'inventory_consistency_mismatch',
-          title: 'Écart stock / ledger',
+          ...obsText('title', 'apps.obs.stockLedgerMismatch'),
           detail,
           href: '/monitoring',
           meta: {

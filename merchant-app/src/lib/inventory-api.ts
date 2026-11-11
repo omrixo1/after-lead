@@ -664,6 +664,8 @@ export type InventoryMovementRow = {
   type: string
   qty: number
   reason: string | null
+  reasonCode?: string | null
+  reasonParams?: Record<string, string | number> | null
   createdAt: string
   orderId?: string | null
   orderRef?: string | null

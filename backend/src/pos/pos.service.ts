@@ -12,6 +12,7 @@ import {
 } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { readDocumentLocale, type DocumentLocale } from '../tenant/document-locale'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -470,7 +471,7 @@ export class PosService {
           fromStatus: null,
           toStatus: OrderStatus.PENDING,
           actorUserId: actor.userId,
-          reason: 'Vente POS',
+          ...storedReason('posSale'),
         },
       })
 
@@ -704,7 +705,7 @@ export class PosService {
       actorUserId: actor.userId,
       actorRole: (actor.role as 'OWNER' | 'TENANT_ADMIN' | 'AGENT' | 'COURIER' | 'PREPARATEUR' | null) ?? null,
       source: 'undo',
-      reason: 'Annuler la vente POS',
+      reason: storedReason('posCancel').reason,
     })
 
     const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]

@@ -54,6 +54,17 @@ export function apiHints(codes: readonly ApiMessageCode[]): { emptyHints: string
   return { emptyHints: emptyHintCodes.map((text) => formatApiText(text, 'fr')), emptyHintCodes }
 }
 
+/** `<field>` (FR) + `<field>Text` (code + params) for translatable fields of status payloads (alerts, checks). */
+export function obsText<F extends string>(
+  field: F,
+  code: ApiMessageCode,
+  params?: ApiMessageParams,
+): Record<F, string> & Record<`${F}Text`, ApiText> {
+  const text: ApiText = params ? { code, params } : { code }
+  return { [field]: formatApiText(text, 'fr'), [`${field}Text`]: text } as Record<F, string> &
+    Record<`${F}Text`, ApiText>
+}
+
 export function joinApiTexts(parts: readonly ApiText[], locale: AppLocale): string {
   return parts.map((part) => formatApiText(part, locale)).join(' — ')
 }

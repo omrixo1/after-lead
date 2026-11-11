@@ -15,7 +15,7 @@ import {
   type TenantMovementRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
-import { localizeMovementReason } from '@/lib/movement-reasons'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
@@ -145,7 +145,7 @@ export function MovementsPage() {
           movementTypeLabel(t, r.type),
           r.qty,
           r.stockAfter ?? '',
-          JSON.stringify(localizeMovementReason(r.reason, t)),
+          JSON.stringify(localizeStoredReason(r, t)),
           JSON.stringify(r.actorName ?? ''),
           JSON.stringify(r.orderRef ?? ''),
         ].join(','),
@@ -353,7 +353,7 @@ export function MovementsPage() {
                     {r.stockAfter ?? '—'}
                   </td>
                   <td className={cn('max-w-[160px] truncate px-3 py-2.5', dt.secondary)}>
-                    {localizeMovementReason(r.reason, t) || '—'}
+                    {localizeStoredReason(r, t) || '—'}
                   </td>
                   <td className={cn('px-3 py-2.5', dt.secondary)}>{r.actorName ?? '—'}</td>
                   <td className="px-3.5 py-2.5">

@@ -7,6 +7,7 @@ import { OrderStatus, ShippingManifestStatus } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
@@ -333,7 +334,7 @@ export class ManifestShippingService {
           tenantId,
           actorUserId,
           source: 'shipping',
-          reason: `Manifeste ${manifest.code} — enlèvement validé`,
+          reason: storedReason('manifestPickupValidated', { code: manifest.code }).reason,
         })
         results.push({ orderId: item.orderId, ok: true })
       } catch (err) {

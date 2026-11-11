@@ -8,6 +8,7 @@ import { useScanWedge } from '@/components/scan/useScanWedge'
 import { useAuth } from '@/auth/auth-context'
 import { Button, ButtonKbd } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import {
   lookupOrder,
   type OrderLookupGuidance,
@@ -330,7 +331,7 @@ function OrderSheet({
                   <span className="text-neutral-500"> · {h.actorName}</span>
                 ) : null}
                 {h.reason ? (
-                  <span className="text-neutral-500"> — {h.reason}</span>
+                  <span className="text-neutral-500"> — {localizeStoredReason(h, t)}</span>
                 ) : null}
               </li>
             ))

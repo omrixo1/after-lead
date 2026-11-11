@@ -235,6 +235,8 @@ export function fetchLayoutBinDetail(token: string, warehouseId: string, locatio
       createdAt: string
       variantId: string
       reason: string | null
+      reasonCode?: string | null
+      reasonParams?: Record<string, string | number> | null
     }>
   }>(`/inventory/wms/warehouses/${warehouseId}/layout/bins/${locationId}`, { token })
 }

@@ -12,6 +12,7 @@ import {
 } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from '../inventory/stock.service'
 import { isGiftCardProduct } from '../inventory/gift-card'
@@ -547,7 +548,7 @@ export class ProcurementService {
         variantId: line.variantId,
         warehouseId: whId,
         delta: line.qty,
-        reason: `BC ${purchase.number ?? purchase.id} envoyé`,
+        reason: storedReason('poSent', { number: purchase.number ?? purchase.id }).reason,
         actorUserId: actor.userId,
       })
     }
@@ -586,7 +587,7 @@ export class ProcurementService {
             variantId: line.variantId,
             warehouseId: purchase.warehouseId,
             delta: -remaining,
-            reason: `BC ${purchase.number ?? purchase.id} annulé`,
+            reason: storedReason('poCancelled', { number: purchase.number ?? purchase.id }).reason,
             actorUserId: actor.userId,
           })
         }
@@ -627,7 +628,7 @@ export class ProcurementService {
           variantId: line.variantId,
           warehouseId: purchase.warehouseId,
           delta: -remaining,
-          reason: `BC ${purchase.number ?? purchase.id} clôturé`,
+          reason: storedReason('poClosed', { number: purchase.number ?? purchase.id }).reason,
           actorUserId: actor.userId,
         })
       }
@@ -720,7 +721,7 @@ export class ProcurementService {
           variantId: line.variantId,
           warehouseId: purchase.warehouseId,
           delta: -consumeIncoming,
-          reason: `Réception BC ${purchase.number ?? purchase.id}`,
+          reason: storedReason('poReceipt', { number: purchase.number ?? purchase.id }).reason,
           actorUserId: actor.userId,
         })
       }
@@ -752,7 +753,7 @@ export class ProcurementService {
               warehouseId: purchase.warehouseId,
               delta: goodQty,
               type: 'RECEIVE',
-              reason: `Réception BC ${purchase.number ?? purchase.id}`,
+              reason: storedReason('poReceipt', { number: purchase.number ?? purchase.id }).reason,
               actorUserId: actor.userId,
             })
             await this.stock.moveBucketStock({
@@ -763,7 +764,7 @@ export class ProcurementService {
               toBucket: 'QC',
               qty: goodQty,
               actorUserId: actor.userId,
-              reason: `Inspection à réception BC ${purchase.number ?? purchase.id}`,
+              reason: storedReason('poInspection', { number: purchase.number ?? purchase.id }).reason,
             })
           } else {
             await this.stock.applyOnHandDelta({
@@ -772,7 +773,7 @@ export class ProcurementService {
               warehouseId: purchase.warehouseId,
               delta: goodQty,
               type: 'RECEIVE',
-              reason: `Réception BC ${purchase.number ?? purchase.id}`,
+              reason: storedReason('poReceipt', { number: purchase.number ?? purchase.id }).reason,
               actorUserId: actor.userId,
             })
           }
@@ -795,7 +796,7 @@ export class ProcurementService {
           warehouseId: purchase.warehouseId,
           delta: damaged,
           type: 'RECEIVE',
-          reason: `Réception endommagée BC ${purchase.number ?? purchase.id}`,
+          reason: storedReason('poDamagedReceipt', { number: purchase.number ?? purchase.id }).reason,
           actorUserId: actor.userId,
         })
         await this.stock.moveBucketStock({
@@ -806,7 +807,7 @@ export class ProcurementService {
           toBucket: 'ENDOMMAGE',
           qty: damaged,
           actorUserId: actor.userId,
-          reason: `Endommagé à réception BC ${purchase.number ?? purchase.id}`,
+          reason: storedReason('poDamagedOnReceipt', { number: purchase.number ?? purchase.id }).reason,
         })
       }
 

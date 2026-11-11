@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { InventoryMovementType, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
+import { reasonWithCode } from '../common/stored-reason'
 import { CatalogSyncService } from '../inventory/catalog-sync.service'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
@@ -175,7 +176,7 @@ export class OrderLineBackfillService {
             warehouseId: wh.id,
             type: InventoryMovementType.ADJUST,
             qty: 0,
-            reason: `reconcile_reserved:${level.reserved}→${after}`,
+            ...reasonWithCode(`reconcile_reserved:${level.reserved}→${after}`),
           },
         })
         await tx.inventoryLevel.update({

@@ -7,6 +7,7 @@ import {
 import { createHash } from 'crypto'
 import { OrderStatus, Prisma } from '@prisma/client'
 
+import { storedReason } from '../common/stored-reason'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from './scan-token.service'
@@ -110,7 +111,7 @@ export class CourierService {
             tenantId,
             actorUserId,
             source: 'courier',
-            reason: `Manifeste ${m.code}`,
+            reason: storedReason('manifest', { code: m.code }).reason,
           })
           from = OrderStatus.SHIPPED
         }
@@ -119,7 +120,7 @@ export class CourierService {
             tenantId,
             actorUserId,
             source: 'courier',
-            reason: 'En tournée',
+            reason: storedReason('outForDelivery').reason,
           })
         }
       }
@@ -127,7 +128,7 @@ export class CourierService {
         tenantId,
         actorUserId,
         source: 'courier',
-        reason: args.reason ?? 'Livré',
+        reason: args.reason ?? storedReason('delivered').reason,
       })
       {
         // COD uniquement : toute livraison donne lieu à un encaissement espèces.
@@ -157,7 +158,7 @@ export class CourierService {
           tenantId,
           actorUserId,
           source: 'courier',
-          reason: `Manifeste ${m.code}`,
+          reason: storedReason('manifest', { code: m.code }).reason,
         })
         cur = OrderStatus.SHIPPED
       }
@@ -166,14 +167,14 @@ export class CourierService {
           tenantId,
           actorUserId,
           source: 'courier',
-          reason: 'En tournée',
+          reason: storedReason('outForDelivery').reason,
         })
       }
       await this.transitions.transition(order.id, OrderStatus.DELIVERY_FAILED, {
         tenantId,
         actorUserId,
         source: 'courier',
-        reason: args.reason ?? 'Échec livraison',
+        reason: args.reason ?? storedReason('deliveryFailed').reason,
         orderPatch: { deliveryAttempts: { increment: 1 } } as never,
       })
       return { ok: true as const, status: OrderStatus.DELIVERY_FAILED }
@@ -187,21 +188,21 @@ export class CourierService {
           tenantId,
           actorUserId,
           source: 'courier',
-          reason: `Manifeste ${m.code}`,
+          reason: storedReason('manifest', { code: m.code }).reason,
         })
       }
       await this.transitions.transition(order.id, OrderStatus.OUT_FOR_DELIVERY, {
         tenantId,
         actorUserId,
         source: 'courier',
-        reason: 'En tournée',
+        reason: storedReason('outForDelivery').reason,
       })
     }
     await this.transitions.transition(order.id, OrderStatus.POSTPONED, {
       tenantId,
       actorUserId,
       source: 'courier',
-      reason: args.reason ?? 'Reporté',
+      reason: args.reason ?? storedReason('postponed').reason,
       orderPatch: args.callbackAt
         ? { callbackAt: new Date(args.callbackAt) }
         : undefined,

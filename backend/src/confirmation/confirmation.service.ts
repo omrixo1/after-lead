@@ -26,6 +26,7 @@ import {
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
+import { reasonWithCode, storedReason } from '../common/stored-reason'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { ShipperService } from '../fulfillment/shipper/shipper.service'
@@ -717,7 +718,7 @@ export class ConfirmationService {
         const tr = await this.transitions.transition(order.id, planned.nextStatus, {
           tenantId: args.tenantId,
           actorUserId: args.agentUserId,
-          reason: planned.reason || `Appel: ${outcome}`,
+          reason: planned.reason || storedReason('callOutcome', { outcome }).reason,
           source: 'queue',
           orderPatch,
         })
@@ -1681,7 +1682,7 @@ export class ConfirmationService {
               fromStatus: existing.status,
               toStatus: existing.status,
               actorUserId: agentUserId,
-              reason,
+              ...reasonWithCode(reason),
               enteredAt: at,
               exitedAt: at,
             },

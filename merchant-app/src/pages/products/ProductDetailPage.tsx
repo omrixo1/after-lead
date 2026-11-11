@@ -8,7 +8,7 @@ import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { localizeMovementReason } from '@/lib/movement-reasons'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
@@ -1025,7 +1025,7 @@ export function ProductDetailSheet({
                           </div>
                           <div className={cn('mt-0.5 flex flex-wrap gap-x-2 text-[12px]', dt.secondary)}>
                             <span>{new Date(m.createdAt).toLocaleString(currentAppDateLocale())}</span>
-                            {m.reason ? <span>· {localizeMovementReason(m.reason, t)}</span> : null}
+                            {m.reason ? <span>· {localizeStoredReason(m, t)}</span> : null}
                             {m.actorName ? <span>· {m.actorName}</span> : null}
                             {m.orderRef ? (
                               <Link

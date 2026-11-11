@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common'
 
 import { apiMessage, apiReason, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 
@@ -160,7 +161,7 @@ export class ProductCatalogWriteService {
       await this.stock.receive({
         tenantId,
         lines: whLines,
-        reason: 'Création produit',
+        reason: storedReason('productCreated').reason,
         actorUserId,
         warehouseId,
       })
@@ -301,7 +302,7 @@ export class ProductCatalogWriteService {
             await this.stock.receive({
               tenantId,
               lines: [{ variantId, qty }],
-              reason: 'Import catalogue',
+              reason: storedReason('catalogImport').reason,
               actorUserId,
               warehouseId,
             })

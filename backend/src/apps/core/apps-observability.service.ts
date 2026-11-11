@@ -1,5 +1,6 @@
 import { Inject, Injectable, Optional, forwardRef } from '@nestjs/common'
 
+import { type ApiText, obsText } from '../../common/api-text'
 import { InventoryConsistencyService } from '../../inventory/inventory-consistency.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { formatDurationFr } from './format-duration'
@@ -11,6 +12,9 @@ export type AppsAlert = {
   code: string
   title: string
   detail: string
+  /** Translatable `title` / `detail` (catalog code + params); the FR strings stay for older clients. */
+  titleText?: ApiText
+  detailText?: ApiText
   href?: string
   meta?: Record<string, unknown>
 }
@@ -43,7 +47,7 @@ export class AppsObservabilityService {
       alerts.push({
         severity: 'P0',
         code: 'public_api_url_blocked',
-        title: 'PUBLIC_API_URL bloquée',
+        ...obsText('title', 'apps.obs.publicApiBlocked'),
         detail: this.publicApi.getBlockedReason()!,
         href: '/monitoring',
         meta: { publicApiUrl },
@@ -57,8 +61,8 @@ export class AppsObservabilityService {
       alerts.push({
         severity: 'P0',
         code: 'dead_receipts',
-        title: `${deadCount} webhook(s) DEAD`,
-        detail: 'Des receipts ont épuisé les tentatives — retry depuis Monitoring.',
+        ...obsText('title', 'apps.obs.deadReceipts', { count: deadCount }),
+        ...obsText('detail', 'apps.obs.deadReceiptsDetail'),
         href: '/monitoring',
         meta: { deadCount },
       })
@@ -100,7 +104,7 @@ export class AppsObservabilityService {
       alerts.push({
         severity: 'P1',
         code: 'boot_resync_failed',
-        title: `Boot webhook resync failed — ${c.externalAccountId}`,
+        ...obsText('title', 'apps.obs.bootResyncFailed', { account: c.externalAccountId }),
         detail: `${c.tenant.name}: ${c.lastBootResyncError}`,
         meta: { connectionId: c.id },
       })
@@ -120,7 +124,7 @@ export class AppsObservabilityService {
       alerts.push({
         severity: 'P1',
         code: 'reconcile_error',
-        title: `Reconcile error — ${c.externalAccountId}`,
+        ...obsText('title', 'apps.obs.reconcileError', { account: c.externalAccountId }),
         detail: `${c.tenant.name}: ${c.lastReconcileError}`,
         meta: { connectionId: c.id },
       })
@@ -158,8 +162,13 @@ export class AppsObservabilityService {
       const silentAlert = {
         severity: 'P0' as const,
         code: 'webhook_path_silent',
-        title: `Webhooks non reçus depuis ${silentLabel} alors que des commandes arrivent par synchronisation`,
-        detail: `${c.tenant.name} · ${c.externalAccountId}: lastWebhookAt=${c.lastWebhookAt?.toISOString() ?? 'never'} · lastReconciledAt=${c.lastReconciledAt?.toISOString() ?? 'never'} — vérifier tunnel / PUBLIC_API_URL / subscriptions Shopify.`,
+        ...obsText('title', 'apps.obs.webhookPathSilent', { durationMs: silentMs }),
+        ...obsText('detail', 'apps.obs.webhookPathSilentDetail', {
+          tenant: c.tenant.name,
+          account: c.externalAccountId,
+          lastWebhookAt: c.lastWebhookAt?.toISOString() ?? 'never',
+          lastReconciledAt: c.lastReconciledAt?.toISOString() ?? 'never',
+        }),
         href: '/monitoring',
         meta: {
           connectionId: c.id,
@@ -224,7 +233,7 @@ export class AppsObservabilityService {
           alerts.push({
             severity: 'P1',
             code: 'inventory_consistency_mismatch',
-            title: `Écart stock — ${r.tenantName}`,
+            ...obsText('title', 'apps.obs.stockMismatch', { tenant: r.tenantName }),
             detail: `reserved≠${r.reservedMismatch}, onHand≠${r.onHandMismatch}`,
             href: '/monitoring',
             meta: {
@@ -256,8 +265,8 @@ export class AppsObservabilityService {
         alerts.push({
           severity: 'P1',
           code: 'shopify_location_missing',
-          title: `Emplacement Shopify supprimé — ${w.name}`,
-          detail: `${w.tenant.name}: réassignez les commandes ouvertes puis désactivez l’entrepôt.`,
+          ...obsText('title', 'apps.obs.shopifyLocationMissing', { warehouse: w.name }),
+          ...obsText('detail', 'apps.obs.shopifyLocationMissingDetail', { tenant: w.tenant.name }),
           href: '/app/products/locations',
           meta: {
             tenantId: w.tenantId,
@@ -284,7 +293,7 @@ export class AppsObservabilityService {
         alerts.push({
           severity: 'P1',
           code: 'shipper_unknown_status',
-          title: 'Statuts Shipper inconnus',
+          ...obsText('title', 'apps.obs.shipperUnknownStatuses'),
           detail: lines.join(', '),
           href: '/monitoring',
           meta: { statuses: unknown.map((row) => ({ raw: row.rawStatus, count: row._count._all })) },
@@ -307,7 +316,7 @@ export class AppsObservabilityService {
         alerts.push({
           severity: 'P1',
           code: 'intigo_unknown_status',
-          title: 'Statuts Intigo inconnus',
+          ...obsText('title', 'apps.obs.intigoUnknownStatuses'),
           detail: lines.join(', '),
           href: '/monitoring',
           meta: { statuses: unknown.map((row) => ({ raw: row.rawStatus, count: row._count._all })) },
@@ -325,8 +334,8 @@ export class AppsObservabilityService {
         alerts.push({
           severity: 'P2',
           code: 'intigo_region_unmatched',
-          title: 'Régions Intigo non appariées',
-          detail: `${unmatched} nom(s) de ville / délégation sans correspondance gouvernorat — à corriger dans Monitoring.`,
+          ...obsText('title', 'apps.obs.intigoRegionsUnmatched'),
+          ...obsText('detail', 'apps.obs.intigoRegionsUnmatchedDetail', { count: unmatched }),
           href: '/monitoring',
           meta: { unmatched },
         })

@@ -1497,6 +1497,9 @@ model OrderStatusHistory {
   toStatus    OrderStatus
   actorUserId String?
   reason      String?
+  /// Code of a system reason (`STORED_REASONS` in @afterlead/shared); null for free text.
+  reasonCode   String?
+  reasonParams Json?
   /// Début du séjour dans toStatus.
   enteredAt   DateTime     @default(now())
   /// Fin du séjour. Null = statut courant.
@@ -2149,6 +2152,9 @@ model InventoryMovement {
   /// Compartiment destination du mouvement.
   toBucket     String?
   reason       String?
+  /// Code of a system reason (`STORED_REASONS` in @afterlead/shared); null for free text.
+  reasonCode   String?
+  reasonParams Json?
   actorUserId  String?
   createdAt    DateTime              @default(now())
 

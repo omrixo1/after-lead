@@ -807,6 +807,8 @@ export class WarehouseLayoutService {
           locationFromId: true,
           locationToId: true,
           reason: true,
+          reasonCode: true,
+          reasonParams: true,
         },
       }),
     ])

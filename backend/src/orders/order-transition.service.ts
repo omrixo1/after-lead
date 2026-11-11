@@ -10,6 +10,7 @@ import { ModuleRef } from '@nestjs/core'
 import { OrderReturnReason, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { transitionAllowed } from '../apps/core/lifecycle'
+import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
@@ -574,11 +575,12 @@ export class OrderTransitionService implements OnModuleInit {
         toStatus: appliedStatus,
         actorUserId: ctx.actorUserId ?? null,
         enteredAt,
-        reason:
+        ...reasonWithCode(
           ctx.reason?.trim() ||
-          (shortages?.length
-            ? `stock_shortage→${appliedStatus}`
-            : `${ctx.source}:${fromStatus}→${appliedStatus}`),
+            (shortages?.length
+              ? `stock_shortage→${appliedStatus}`
+              : `${ctx.source}:${fromStatus}→${appliedStatus}`),
+        ),
       },
     })
 
@@ -658,7 +660,7 @@ export class OrderTransitionService implements OnModuleInit {
         orderId: created.id,
         fromStatus: null,
         toStatus: OrderStatus.PENDING,
-        reason: `Échange de ${originId}`,
+        ...storedReason('exchangeOf', { id: originId }),
       },
     })
     const lines = (Array.isArray(src.lines) ? src.lines : []) as StoredOrderLine[]

@@ -3,6 +3,7 @@ import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { apiMessage } from '../../common/api-text'
+import { storedReason } from '../../common/stored-reason'
 import { CarrierStageMappingService } from '../../fulfillment/carrier-stage-mapping.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -645,7 +646,9 @@ export class IntigoService {
       await this.transitions.transition(order.id, mapped.status, {
         tenantId: account.tenantId,
         source: 'shipping',
-        reason: `Intigo ${code}${statusLabel ? ` — ${statusLabel}` : ''}`,
+        reason: statusLabel
+          ? storedReason('intigoStatusLabel', { code, label: statusLabel }).reason
+          : storedReason('intigoStatus', { code }).reason,
         targetStageId,
       })
     }

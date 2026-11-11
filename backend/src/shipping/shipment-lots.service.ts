@@ -14,6 +14,7 @@ import {
 
 import { NotificationsService } from '../apps/core/notifications.service'
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { readDocumentLocale } from '../tenant/document-locale'
@@ -795,7 +796,9 @@ export class ShipmentLotsService {
           await this.transitions.transition(order.id, OrderStatus.READY_TO_SHIP, {
             tenantId,
             actorUserId,
-            reason: manual ? `Lot ${lot.ref} (sans scan)` : `Lot ${lot.ref}`,
+            reason: manual
+              ? storedReason('lotNoScan', { ref: lot.ref }).reason
+              : storedReason('lot', { ref: lot.ref }).reason,
             source: manual ? 'shipping' : 'scan',
           })
         }
@@ -945,7 +948,7 @@ export class ShipmentLotsService {
         await this.transitions.transition(order.id, OrderStatus.SHIPPED, {
           tenantId,
           actorUserId,
-          reason: `Lot ${lot.ref} remis`,
+          reason: storedReason('lotHandedOver', { ref: lot.ref }).reason,
           source: 'shipping',
         })
       }

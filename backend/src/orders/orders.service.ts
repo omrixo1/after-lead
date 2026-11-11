@@ -17,6 +17,7 @@ import {
 } from '../apps/core/normalized-order'
 import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
+import { storedReason, reasonWithCode } from '../common/stored-reason'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { displayProductTitle } from '../confirmation/confirmation.types'
@@ -405,6 +406,8 @@ export class OrdersService {
             toStatus: true,
             actorUserId: true,
             reason: true,
+            reasonCode: true,
+            reasonParams: true,
           createdAt: true,
           },
         },
@@ -457,6 +460,8 @@ export class OrdersService {
           type: true,
           qty: true,
           reason: true,
+          reasonCode: true,
+          reasonParams: true,
           actorUserId: true,
           createdAt: true,
           warehouse: { select: { id: true, name: true, code: true } },
@@ -784,7 +789,7 @@ export class OrdersService {
           fromStatus: null,
           toStatus: 'PENDING',
           actorUserId,
-          reason: 'Création manuelle',
+          ...storedReason('manualCreation'),
         },
       })
       await appendOrderEvents(tx, [
@@ -1233,7 +1238,7 @@ export class OrdersService {
               fromStatus: order.status,
               toStatus: order.status,
               actorUserId: actorUserId ?? null,
-              reason,
+              ...reasonWithCode(reason),
               enteredAt: at,
               exitedAt: at,
             },

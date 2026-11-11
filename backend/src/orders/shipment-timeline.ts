@@ -8,6 +8,9 @@ export type ShipmentTimelineEvent = {
   kind: 'label_printed' | 'manifest' | 'synced' | 'carrier_status' | 'status' | 'carrier_event'
   label: string
   detail?: string | null
+  /** Stored reason code of a `status` entry (`STORED_REASONS`), with its params. */
+  reasonCode?: string | null
+  reasonParams?: unknown
   status?: string
   code?: string
   count?: number
@@ -26,6 +29,8 @@ export function buildShipmentTimeline(
       toStatus: string
       createdAt: string
       reason?: string | null
+      reasonCode?: string | null
+      reasonParams?: unknown
     }>
   },
   manifest: { code: string; scannedAt: string; status: string } | null,
@@ -82,6 +87,8 @@ export function buildShipmentTimeline(
         status: h.toStatus,
         label: ORDER_STATUS_LABEL_FR[h.toStatus as OrderStatus] ?? h.toStatus,
         detail: h.reason,
+        reasonCode: h.reasonCode ?? null,
+        reasonParams: h.reasonParams ?? null,
       })
     }
   }

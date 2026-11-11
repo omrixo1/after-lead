@@ -4,6 +4,7 @@ import { StockSourceMode } from '@prisma/client'
 import { AppRegistry } from '../apps/core/app-registry'
 import { normalizeExternalId, warehouseLocationMatches } from '../apps/core/external-id'
 import type { ExternalLocation } from '../apps/core/provider-catalog.types'
+import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { CatalogSyncService } from './catalog-sync.service'
 import { isPushEcho, readStockSyncEnabled } from './stock-sync.service'
@@ -121,7 +122,7 @@ export class ChannelInventoryService {
         reason: { in: ['Import Shopify', 'Import canal', 'Import channel'] },
         createdAt: { gte: new Date(Date.now() - 3000) },
       },
-      data: { reason: 'Sync inventaire boutique' },
+      data: storedReason('shopInventorySync'),
     })
     return { updated: true }
   }

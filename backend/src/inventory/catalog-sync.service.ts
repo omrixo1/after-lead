@@ -6,6 +6,7 @@ import {
 } from '@prisma/client'
 
 import { ConnectionsService } from '../apps/core/connections.service'
+import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import type { CatalogVariantInput } from './inventory.types'
 import { normalizeShopifyGidOrId } from './shopify-id'
@@ -207,7 +208,7 @@ export class CatalogSyncService {
       tenantId,
       variantId,
       targetOnHand: args.channelOnHand,
-      reason: args.reason ?? 'Import canal',
+      reason: args.reason ?? storedReason('channelImport').reason,
       actorUserId: args.actorUserId,
       warehouseId: args.warehouseId,
       tx,

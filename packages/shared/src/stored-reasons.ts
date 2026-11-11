@@ -1,0 +1,211 @@
+import type { AppLocale } from './date.js'
+
+/**
+ * System reasons stored on stock movements (`InventoryMovement.reason`) and order history
+ * (`OrderStatusHistory.reason`). New rows store `reasonCode` + `reasonParams` next to the FR text;
+ * older rows only have the FR text, matched back to a code at display time (`matchStoredReason`).
+ * Each FR value must stay identical to the text already stored in the database.
+ */
+export const STORED_REASONS = {
+  // --- stock movements ---
+  inventory: { fr: 'Inventaire', en: 'Stock count', ar: 'جرد' },
+  breakage: { fr: 'Casse', en: 'Breakage', ar: 'كسر' },
+  loss: { fr: 'Perte', en: 'Loss', ar: 'فقدان' },
+  correction: { fr: 'Correction', en: 'Correction', ar: 'تصحيح' },
+  manualCorrection: { fr: 'Correction manuelle', en: 'Manual correction', ar: 'تصحيح يدوي' },
+  release: { fr: 'Remettre en vente', en: 'Released for sale', ar: 'إعادة إلى البيع' },
+  markDamaged: { fr: 'Marquer endommagé', en: 'Marked as damaged', ar: 'تمييز كتالف' },
+  scrap: { fr: 'Mettre au rebut', en: 'Scrapped', ar: 'إتلاف' },
+  adjust: { fr: 'Ajustement', en: 'Adjustment', ar: 'تعديل' },
+  receive: { fr: 'Réception', en: 'Receipt', ar: 'استلام' },
+  posSale: { fr: 'Vente POS', en: 'POS sale', ar: 'بيع عبر نقطة البيع' },
+  posCancel: { fr: 'Annuler la vente POS', en: 'POS sale cancelled', ar: 'إلغاء بيع نقطة البيع' },
+  fifoPick: { fr: 'Préparation FIFO', en: 'FIFO picking', ar: 'تحضير FIFO' },
+  shortPickReturn: {
+    fr: 'Short pick — retour stock',
+    en: 'Short pick — returned to stock',
+    ar: 'نقص في الالتقاط — إرجاع إلى المخزون',
+  },
+  shortPick: { fr: 'Short pick : {reason}', en: 'Short pick: {reason}', ar: 'نقص في الالتقاط: {reason}' },
+  binShortage: { fr: 'Rupture emplacement', en: 'Location out of stock', ar: 'نفاد المخزون في الموقع' },
+  productCreated: { fr: 'Création produit', en: 'Product created', ar: 'إنشاء منتج' },
+  catalogImport: { fr: 'Import catalogue', en: 'Catalog import', ar: 'استيراد الكتالوج' },
+  channelImport: { fr: 'Import canal', en: 'Channel import', ar: 'استيراد من القناة' },
+  csvImport: { fr: 'Import CSV', en: 'CSV import', ar: 'استيراد CSV' },
+  ledgerReconcile: { fr: 'Réconciliation ledger', en: 'Ledger reconciliation', ar: 'تسوية السجل' },
+  bucketMove: { fr: 'Déplacement entre compartiments', en: 'Move between buckets', ar: 'نقل بين الأقسام' },
+  transferTo: { fr: 'Transfert vers {location}', en: 'Transfer to {location}', ar: 'تحويل إلى {location}' },
+  transferFrom: { fr: 'Transfert depuis {location}', en: 'Transfer from {location}', ar: 'تحويل من {location}' },
+  shopShipped: { fr: 'Expédiée (mode Boutique)', en: 'Shipped (Shop mode)', ar: 'تم الشحن (وضع المتجر)' },
+  customRule: { fr: 'Règle de stock personnalisée', en: 'Custom stock rule', ar: 'قاعدة مخزون مخصصة' },
+  shopSwitch: { fr: 'Bascule Boutique · {name}', en: 'Switch to Shop mode · {name}', ar: 'التحويل إلى وضع المتجر · {name}' },
+  shopInventorySync: { fr: 'Sync inventaire boutique', en: 'Shop inventory sync', ar: 'مزامنة مخزون المتجر' },
+  shipperSync: { fr: 'Sync Shipper', en: 'Shipper sync', ar: 'مزامنة Shipper' },
+  poReceipt: { fr: 'Réception BC {number}', en: 'PO {number} received', ar: 'استلام أمر الشراء {number}' },
+  poInspection: {
+    fr: 'Inspection à réception BC {number}',
+    en: 'Inspection on receipt, PO {number}',
+    ar: 'فحص عند استلام أمر الشراء {number}',
+  },
+  poDamagedReceipt: {
+    fr: 'Réception endommagée BC {number}',
+    en: 'Damaged receipt, PO {number}',
+    ar: 'استلام تالف لأمر الشراء {number}',
+  },
+  poDamagedOnReceipt: {
+    fr: 'Endommagé à réception BC {number}',
+    en: 'Damaged on receipt, PO {number}',
+    ar: 'تالف عند استلام أمر الشراء {number}',
+  },
+  poSent: { fr: 'BC {number} envoyé', en: 'PO {number} sent', ar: 'تم إرسال أمر الشراء {number}' },
+  poCancelled: { fr: 'BC {number} annulé', en: 'PO {number} cancelled', ar: 'تم إلغاء أمر الشراء {number}' },
+  poClosed: { fr: 'BC {number} clôturé', en: 'PO {number} closed', ar: 'تم إغلاق أمر الشراء {number}' },
+
+  // --- order history ---
+  manualCreation: { fr: 'Création manuelle', en: 'Created manually', ar: 'إنشاء يدوي' },
+  sendToPacking: { fr: 'Envoyer en préparation', en: 'Sent to packing', ar: 'إرسال إلى التحضير' },
+  repairPackingNoReservation: {
+    fr: 'Réparation: packing sans réservation — stock insuffisant',
+    en: 'Repair: packing without reservation — not enough stock',
+    ar: 'إصلاح: تحضير دون حجز — المخزون غير كافٍ',
+  },
+  intigoLabelFromList: {
+    fr: 'Bordereau Intigo : imprimez-le depuis la liste des commandes',
+    en: 'Intigo label: print it from the orders list',
+    ar: 'ملصق Intigo: اطبعه من قائمة الطلبات',
+  },
+  returnReceiptScan: { fr: 'Scan réception retour', en: 'Return receipt scan', ar: 'مسح استلام الإرجاع' },
+  markPacked: { fr: 'Marquer emballée', en: 'Marked as packed', ar: 'تمييز كمغلّف' },
+  cancelShipment: { fr: 'Annuler l’envoi', en: 'Shipment cancelled', ar: 'إلغاء الإرسال' },
+  manifest: { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
+  manifestPickupValidated: {
+    fr: 'Manifeste {code} — enlèvement validé',
+    en: 'Manifest {code} — pickup validated',
+    ar: 'البيان {code} — تم تأكيد الاستلام',
+  },
+  outForDelivery: { fr: 'En tournée', en: 'Out for delivery', ar: 'في جولة التوصيل' },
+  delivered: { fr: 'Livré', en: 'Delivered', ar: 'تم التسليم' },
+  deliveryFailed: { fr: 'Échec livraison', en: 'Delivery failed', ar: 'فشل التوصيل' },
+  deliveryFailedReason: {
+    fr: 'Échec livraison : {reason}',
+    en: 'Delivery failed: {reason}',
+    ar: 'فشل التوصيل: {reason}',
+  },
+  postponed: { fr: 'Reporté', en: 'Postponed', ar: 'مؤجَّل' },
+  sendToShipper: { fr: 'Envoyer à Shipper', en: 'Sent to Shipper', ar: 'إرسال إلى Shipper' },
+  cancelAtShipper: { fr: 'Annuler chez Shipper', en: 'Cancelled at Shipper', ar: 'إلغاء لدى Shipper' },
+  shipperStatus: { fr: 'Shipper {status}', en: 'Shipper {status}', ar: 'Shipper {status}' },
+  workflowStage: { fr: 'Étape : {name}', en: 'Stage: {name}', ar: 'المرحلة: {name}' },
+  exchangeOf: { fr: 'Échange de {id}', en: 'Exchange of {id}', ar: 'استبدال {id}' },
+  lot: { fr: 'Lot {ref}', en: 'Lot {ref}', ar: 'الدفعة {ref}' },
+  lotNoScan: { fr: 'Lot {ref} (sans scan)', en: 'Lot {ref} (no scan)', ar: 'الدفعة {ref} (دون مسح)' },
+  lotHandedOver: { fr: 'Lot {ref} remis', en: 'Lot {ref} handed over', ar: 'تم تسليم الدفعة {ref}' },
+  intigoStatus: { fr: 'Intigo {code}', en: 'Intigo {code}', ar: 'Intigo {code}' },
+  intigoStatusLabel: { fr: 'Intigo {code} — {label}', en: 'Intigo {code} — {label}', ar: 'Intigo {code} — {label}' },
+  callOutcome: { fr: 'Appel: {outcome}', en: 'Call: {outcome}', ar: 'مكالمة: {outcome}' },
+} as const satisfies Record<string, Record<AppLocale, string>>
+
+export type StoredReasonCode = keyof typeof STORED_REASONS
+export type StoredReasonParams = Record<string, string | number>
+export type StoredReasonFields = { reason: string; reasonCode: StoredReasonCode; reasonParams?: StoredReasonParams }
+
+/** Machine values written by older code paths, mapped to a code (groups fill `vars` in order). */
+const STORED_REASON_ALIASES: ReadonlyArray<{ re: RegExp; code: StoredReasonCode; vars?: string[] }> = [
+  { re: /^import_csv$/i, code: 'csvImport' },
+  { re: /^transfer→(.+)$/u, code: 'transferTo', vars: ['location'] },
+  { re: /^transfer←(.+)$/u, code: 'transferFrom', vars: ['location'] },
+]
+
+export function isStoredReasonCode(code: unknown): code is StoredReasonCode {
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(STORED_REASONS, code)
+}
+
+function interpolate(template: string, params: StoredReasonParams | undefined): string {
+  return template.replace(/\{(\w+)\}/g, (_, name: string) => String(params?.[name] ?? ''))
+}
+
+/** Text to store (FR, as before) together with its code. */
+export function storedReason(code: StoredReasonCode, params?: StoredReasonParams): StoredReasonFields {
+  return {
+    reason: interpolate(STORED_REASONS[code].fr, params),
+    reasonCode: code,
+    ...(params ? { reasonParams: params } : {}),
+  }
+}
+
+type Matcher = { code: StoredReasonCode; re: RegExp; vars: string[]; weight: number }
+let matchers: Matcher[] | null = null
+
+function buildMatchers(): Matcher[] {
+  const out: Matcher[] = []
+  for (const code of Object.keys(STORED_REASONS) as StoredReasonCode[]) {
+    for (const locale of ['fr', 'en', 'ar'] as const) {
+      const vars: string[] = []
+      let literal = 0
+      const source = STORED_REASONS[code][locale]
+        .split(/(\{\w+\})/)
+        .map((part) => {
+          const v = /^\{(\w+)\}$/.exec(part)
+          if (!v) {
+            literal += part.length
+            return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+          }
+          vars.push(v[1]!)
+          return '(.+)'
+        })
+        .join('')
+      out.push({ code, re: new RegExp(`^${source}$`, 'iu'), vars, weight: literal })
+    }
+  }
+  // Most specific templates first ("Lot {ref} (sans scan)" before "Lot {ref}").
+  out.sort((a, b) => b.weight - a.weight)
+  for (const alias of STORED_REASON_ALIASES) {
+    out.push({ code: alias.code, re: alias.re, vars: alias.vars ?? [], weight: 0 })
+  }
+  return out
+}
+
+/** Code + params of a stored system reason (any locale); null for free text. */
+export function matchStoredReason(
+  text: string | null | undefined,
+): { code: StoredReasonCode; params?: StoredReasonParams } | null {
+  const raw = (text ?? '').trim()
+  if (!raw) return null
+  matchers ??= buildMatchers()
+  for (const m of matchers) {
+    const hit = m.re.exec(raw)
+    if (!hit) continue
+    if (!m.vars.length) return { code: m.code }
+    return { code: m.code, params: Object.fromEntries(m.vars.map((v, i) => [v, hit[i + 1] ?? ''])) }
+  }
+  return null
+}
+
+/** `reasonCode` / `reasonParams` to store next to a reason text (empty for free text). */
+export function storedReasonCodeFields(
+  text: string | null | undefined,
+): { reasonCode?: StoredReasonCode; reasonParams?: StoredReasonParams } {
+  const hit = matchStoredReason(text)
+  if (!hit) return {}
+  return { reasonCode: hit.code, ...(hit.params ? { reasonParams: hit.params } : {}) }
+}
+
+/** Display text of a stored reason in `locale`: its code if any, else the legacy text matched, else as stored. */
+export function formatStoredReason(
+  row: { reason?: string | null; reasonCode?: string | null; reasonParams?: unknown },
+  locale: AppLocale,
+): string {
+  const hit = isStoredReasonCode(row.reasonCode)
+    ? { code: row.reasonCode, params: (row.reasonParams as StoredReasonParams | null) ?? undefined }
+    : matchStoredReason(row.reason)
+  if (!hit) return (row.reason ?? '').trim()
+  const params = hit.params
+    ? Object.fromEntries(
+        Object.entries(hit.params).map(([k, v]) => [
+          k,
+          k === 'reason' ? formatStoredReason({ reason: String(v) }, locale) : v,
+        ]),
+      )
+    : undefined
+  return interpolate(STORED_REASONS[hit.code][locale], params)
+}

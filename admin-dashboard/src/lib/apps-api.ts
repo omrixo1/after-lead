@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { ApiTextRef } from '@/lib/api-text'
 
 export type AppCatalogItem = {
   key: string
@@ -52,6 +53,9 @@ export type WebhookDiagnoseCheck = {
   ok: boolean
   detail: string
   fix?: string | null
+  nameText?: ApiTextRef
+  detailText?: ApiTextRef
+  fixText?: ApiTextRef
 }
 
 export type ShopifyStatus = {

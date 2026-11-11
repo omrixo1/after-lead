@@ -8,6 +8,7 @@ import {
 import { sanitizeStageNameI18n } from '@afterlead/shared'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
+import { storedReason } from '../common/stored-reason'
 import {
   canMoveToGlobalStatus,
   DEFAULT_ORDER_STAGES,
@@ -279,7 +280,7 @@ export class OrderWorkflowService {
       tenantId,
       actorUserId: actor.userId,
       source: 'table',
-      reason: `Étape : ${target.name}`,
+      reason: storedReason('workflowStage', { name: target.name }).reason,
       targetStageId: target.id,
     })
     return {

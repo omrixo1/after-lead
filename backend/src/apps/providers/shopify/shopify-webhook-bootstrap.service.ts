@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 
+import { obsText } from '../../../common/api-text'
 import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
 import { AppsObservabilityService } from '../../core/apps-observability.service'
 import { ConnectionsService } from '../../core/connections.service'
@@ -67,7 +68,7 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
       this.observability.reportRuntimeAlert({
         severity: 'P0',
         code: 'public_api_url_blocked',
-        title: 'PUBLIC_API_URL bloquée — webhooks non resync',
+        ...obsText('title', 'apps.obs.publicApiBlockedNoResync'),
         detail: blocked,
         href: '/monitoring',
       })
@@ -113,7 +114,7 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
       this.observability.reportRuntimeAlert({
         severity: 'P0',
         code: 'public_api_url_unreachable',
-        title: 'PUBLIC_API_URL unreachable — Shopify webhooks NOT rewritten',
+        ...obsText('title', 'apps.obs.publicApiUnreachable'),
         detail,
         href: '/monitoring',
         meta: {

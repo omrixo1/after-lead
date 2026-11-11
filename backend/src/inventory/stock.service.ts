@@ -17,6 +17,7 @@ import {
 
 import { NotificationsService } from '../apps/core/notifications.service'
 import { apiMessage } from '../common/api-text'
+import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockPushService } from './stock-push.service'
 import {
@@ -357,7 +358,7 @@ export class StockService {
           qty: args.qty,
           orderId: args.orderId ?? null,
           reserveCycle: args.reserveCycle ?? 0,
-          reason: args.reason ?? null,
+          ...reasonWithCode(args.reason),
           actorUserId: args.actorUserId ?? null,
           fromBucket: args.fromBucket ?? null,
           toBucket: args.toBucket ?? null,
@@ -691,7 +692,7 @@ export class StockService {
             qty: need.qty,
             orderId: args.orderId,
             actorUserId: args.actorUserId,
-            reason: 'Expédiée (mode Boutique)',
+            reason: storedReason('shopShipped').reason,
             fromBucket: 'ENGAGE',
             toBucket: 'RETIRE',
           })
@@ -932,7 +933,7 @@ export class StockService {
         warehouseId: wh.id,
         type: InventoryMovementType.ADJUST,
         qty: adjustQty,
-        reason: args.reason ?? 'Réconciliation ledger',
+        ...reasonWithCode(args.reason ?? storedReason('ledgerReconcile').reason),
         actorUserId: args.actorUserId ?? null,
       },
     })
@@ -981,7 +982,7 @@ export class StockService {
       tenantId: args.tenantId,
       variantId: args.variantId,
       delta,
-      reason: args.reason ?? 'Import canal',
+      reason: args.reason ?? storedReason('channelImport').reason,
       actorUserId: args.actorUserId,
       type: 'ADJUST',
       warehouseId: wh.id,
@@ -1010,7 +1011,7 @@ export class StockService {
         tenantId: args.tenantId,
         variantId: line.variantId,
         delta: line.qty,
-        reason: args.reason ?? (args.type === 'ADJUST' ? 'Ajustement' : 'Réception'),
+        reason: args.reason ?? storedReason(args.type === 'ADJUST' ? 'adjust' : 'receive').reason,
         actorUserId: args.actorUserId,
         type: isReceive ? 'RECEIVE' : 'ADJUST',
         warehouseId: args.warehouseId,
@@ -1401,7 +1402,7 @@ export class StockService {
           qty: need.qty,
           orderId: args.orderId,
           actorUserId: args.actorUserId,
-          reason: 'Règle de stock personnalisée',
+          reason: storedReason('customRule').reason,
         })
       }
     }
@@ -1480,7 +1481,7 @@ export class StockService {
         to: args.toBucket,
         qty,
         actorUserId: args.actorUserId,
-        reason: args.reason ?? 'Déplacement entre compartiments',
+        reason: args.reason ?? storedReason('bucketMove').reason,
         type:
           args.fromBucket === 'ENDOMMAGE' && args.toBucket === 'RETIRE'
             ? InventoryMovementType.DAMAGED

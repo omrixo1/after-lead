@@ -385,4 +385,174 @@ export const APPS_API_MESSAGES = {
     en: 'Connection credentials unreadable.',
     ar: 'بيانات اعتماد الاتصال غير قابلة للقراءة.',
   },
+  'apps.obs.publicApiBlocked': {
+    fr: 'PUBLIC_API_URL bloquée',
+    en: 'PUBLIC_API_URL blocked',
+    ar: 'PUBLIC_API_URL محظور',
+  },
+  'apps.obs.publicApiBlockedNoResync': {
+    fr: 'PUBLIC_API_URL bloquée — webhooks non resync',
+    en: 'PUBLIC_API_URL blocked — webhooks not resynced',
+    ar: 'PUBLIC_API_URL محظور — لم تتم إعادة مزامنة webhooks',
+  },
+  'apps.obs.publicApiUnreachable': {
+    fr: 'PUBLIC_API_URL injoignable — webhooks Shopify NON réécrits',
+    en: 'PUBLIC_API_URL unreachable — Shopify webhooks NOT rewritten',
+    ar: 'تعذّر الوصول إلى PUBLIC_API_URL — لم تُعَد كتابة webhooks في Shopify',
+  },
+  'apps.obs.stockLedgerMismatch': {
+    fr: 'Écart stock / ledger',
+    en: 'Stock / ledger mismatch',
+    ar: 'فرق بين المخزون والسجل',
+  },
+  'apps.obs.deadReceipts': {
+    fr: '{count} webhook(s) DEAD',
+    en: '{count} DEAD webhook(s)',
+    ar: '{count} webhook بحالة DEAD',
+  },
+  'apps.obs.deadReceiptsDetail': {
+    fr: 'Des receipts ont épuisé les tentatives — retry depuis Monitoring.',
+    en: 'Some receipts used up their retries — retry them from Monitoring.',
+    ar: 'استنفدت بعض الإيصالات محاولاتها — أعد المحاولة من المراقبة.',
+  },
+  'apps.obs.bootResyncFailed': {
+    fr: 'Échec de la resynchronisation des webhooks au démarrage — {account}',
+    en: 'Boot webhook resync failed — {account}',
+    ar: 'فشلت إعادة مزامنة webhooks عند الإقلاع — {account}',
+  },
+  'apps.obs.reconcileError': {
+    fr: 'Erreur de réconciliation — {account}',
+    en: 'Reconcile error — {account}',
+    ar: 'خطأ في التسوية — {account}',
+  },
+  'apps.obs.webhookPathSilent': {
+    fr: 'Webhooks non reçus depuis {duration} alors que des commandes arrivent par synchronisation',
+    en: 'No webhooks received for {duration} while orders keep arriving through sync',
+    ar: 'لم تصل أي webhooks منذ {duration} بينما تصل الطلبات عبر المزامنة',
+  },
+  'apps.obs.webhookPathSilentDetail': {
+    fr: '{tenant} · {account} : lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — vérifier tunnel / PUBLIC_API_URL / subscriptions Shopify.',
+    en: '{tenant} · {account}: lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — check the tunnel / PUBLIC_API_URL / Shopify subscriptions.',
+    ar: '{tenant} · {account}: lastWebhookAt={lastWebhookAt} · lastReconciledAt={lastReconciledAt} — تحقق من النفق / PUBLIC_API_URL / اشتراكات Shopify.',
+  },
+  'apps.obs.stockMismatch': {
+    fr: 'Écart stock — {tenant}',
+    en: 'Stock mismatch — {tenant}',
+    ar: 'فرق في المخزون — {tenant}',
+  },
+  'apps.obs.shopifyLocationMissing': {
+    fr: 'Emplacement Shopify supprimé — {warehouse}',
+    en: 'Shopify location deleted — {warehouse}',
+    ar: 'تم حذف موقع Shopify — {warehouse}',
+  },
+  'apps.obs.shopifyLocationMissingDetail': {
+    fr: '{tenant} : réassignez les commandes ouvertes puis désactivez l’entrepôt.',
+    en: '{tenant}: reassign the open orders, then deactivate the warehouse.',
+    ar: '{tenant}: أعد إسناد الطلبات المفتوحة ثم عطّل المستودع.',
+  },
+  'apps.obs.shipperUnknownStatuses': {
+    fr: 'Statuts Shipper inconnus',
+    en: 'Unknown Shipper statuses',
+    ar: 'حالات Shipper غير معروفة',
+  },
+  'apps.obs.intigoUnknownStatuses': {
+    fr: 'Statuts Intigo inconnus',
+    en: 'Unknown Intigo statuses',
+    ar: 'حالات Intigo غير معروفة',
+  },
+  'apps.obs.intigoRegionsUnmatched': {
+    fr: 'Régions Intigo non appariées',
+    en: 'Unmatched Intigo regions',
+    ar: 'مناطق Intigo غير مطابقة',
+  },
+  'apps.obs.intigoRegionsUnmatchedDetail': {
+    fr: '{count} nom(s) de ville / délégation sans correspondance gouvernorat — à corriger dans Monitoring.',
+    en: '{count} city / delegation name(s) with no matching governorate — fix them in Monitoring.',
+    ar: '{count} اسم مدينة / معتمدية دون ولاية مطابقة — صحّحها في المراقبة.',
+  },
+  'apps.diag.tunnel': {
+    fr: 'Tunnel / URL publique',
+    en: 'Tunnel / public URL',
+    ar: 'النفق / الرابط العام',
+  },
+  'apps.diag.subscriptions': {
+    fr: 'Subscriptions Shopify',
+    en: 'Shopify subscriptions',
+    ar: 'اشتراكات Shopify',
+  },
+  'apps.diag.lastWebhook': {
+    fr: 'Dernier webhook',
+    en: 'Last webhook',
+    ar: 'آخر webhook',
+  },
+  'apps.diag.restartApi': {
+    fr: 'Relancez l’API : npm run dev:api',
+    en: 'Restart the API: npm run dev:api',
+    ar: 'أعد تشغيل الـ API: npm run dev:api',
+  },
+  'apps.diag.publicUrlEmpty': {
+    fr: 'PUBLIC_API_URL vide',
+    en: 'PUBLIC_API_URL is empty',
+    ar: 'PUBLIC_API_URL فارغ',
+  },
+  'apps.diag.restartTunnel': {
+    fr: 'Relancez le tunnel : npm run dev:tunnel:launchd',
+    en: 'Restart the tunnel: npm run dev:tunnel:launchd',
+    ar: 'أعد تشغيل النفق: npm run dev:tunnel:launchd',
+  },
+  'apps.diag.shopifyOnly': {
+    fr: 'Diagnostic réservé à Shopify',
+    en: 'Diagnostics are for Shopify only',
+    ar: 'التشخيص متاح لـ Shopify فقط',
+  },
+  'apps.diag.listTimeout': {
+    fr: 'Timeout liste webhooks Shopify',
+    en: 'Shopify webhook list timed out',
+    ar: 'انتهت مهلة قائمة webhooks في Shopify',
+  },
+  'apps.diag.missingTopics': {
+    fr: 'manquantes=[{topics}]',
+    en: 'missing=[{topics}]',
+    ar: 'ناقصة=[{topics}]',
+  },
+  'apps.diag.wrongCallback': {
+    fr: 'mauvais callback=[{callbacks}]',
+    en: 'wrong callback=[{callbacks}]',
+    ar: 'callback خاطئ=[{callbacks}]',
+  },
+  'apps.diag.missingAndWrong': {
+    fr: 'manquantes=[{topics}] · mauvais callback=[{callbacks}]',
+    en: 'missing=[{topics}] · wrong callback=[{callbacks}]',
+    ar: 'ناقصة=[{topics}] · callback خاطئ=[{callbacks}]',
+  },
+  'apps.diag.reregister': {
+    fr: 'Ré-enregistrez les webhooks (Ré-autoriser ou DEV_DOCTOR_REREGISTER=1 npm run dev:doctor)',
+    en: 'Re-register the webhooks (Re-authorize or DEV_DOCTOR_REREGISTER=1 npm run dev:doctor)',
+    ar: 'أعد تسجيل webhooks (إعادة التفويض أو DEV_DOCTOR_REREGISTER=1 npm run dev:doctor)',
+  },
+  'apps.diag.checkToken': {
+    fr: 'Vérifiez le token Shopify (Ré-autoriser) et que l’API GraphQL répond',
+    en: 'Check the Shopify token (Re-authorize) and that the GraphQL API responds',
+    ar: 'تحقق من رمز Shopify (إعادة التفويض) ومن استجابة واجهة GraphQL',
+  },
+  'apps.diag.neverReceived': {
+    fr: 'jamais reçu',
+    en: 'never received',
+    ar: 'لم يُستلم أبدًا',
+  },
+  'apps.diag.lastWebhookAge': {
+    fr: 'il y a {duration}{flag}',
+    en: '{duration} ago{flag}',
+    ar: 'منذ {duration}{flag}',
+  },
+  'apps.diag.lastWebhookAgeSync': {
+    fr: 'il y a {duration} · dernière sync il y a {syncDuration}{flag}',
+    en: '{duration} ago · last sync {syncDuration} ago{flag}',
+    ar: 'منذ {duration} · آخر مزامنة منذ {syncDuration}{flag}',
+  },
+  'apps.diag.fixSilent': {
+    fr: 'Corrigez tunnel + subscriptions, puis créez une commande test sur Shopify',
+    en: 'Fix the tunnel + subscriptions, then create a test order on Shopify',
+    ar: 'أصلح النفق + الاشتراكات، ثم أنشئ طلبًا تجريبيًا على Shopify',
+  },
 } as const

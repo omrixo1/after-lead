@@ -1,4 +1,5 @@
 import type { MessageKey } from '@/lib/i18n'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import { workflowStatusKey } from '@/lib/stage-label'
 
 type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
@@ -7,6 +8,8 @@ export type ShipmentTimelineEvent = {
   at: string
   label: string
   detail?: string | null
+  reasonCode?: string | null
+  reasonParams?: unknown
   kind?: 'label_printed' | 'manifest' | 'synced' | 'carrier_status' | 'status' | 'carrier_event'
   status?: string
   code?: string
@@ -42,7 +45,12 @@ export function shipmentEventText(e: ShipmentTimelineEvent, t: Translate): { lab
       return { label: t('shippingUi.event.carrierStatus'), detail }
     case 'status': {
       const key = workflowStatusKey(e.status)
-      return { label: key ? t(key) : e.label, detail }
+      return {
+        label: key ? t(key) : e.label,
+        detail: detail
+          ? localizeStoredReason({ reason: detail, reasonCode: e.reasonCode, reasonParams: e.reasonParams }, t)
+          : null,
+      }
     }
     default:
       return { label: e.label, detail }

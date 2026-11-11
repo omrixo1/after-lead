@@ -19,6 +19,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
 import { formatMoney } from '@/lib/money'
@@ -745,7 +746,7 @@ export function OrderDrawer({
                               <span className="text-neutral-500"> · {h.actorName}</span>
                             ) : null}
                             {h.reason ? (
-                              <span className="text-neutral-500"> — {h.reason}</span>
+                              <span className="text-neutral-500"> — {localizeStoredReason(h, t)}</span>
                             ) : null}
                           </li>
                         ))

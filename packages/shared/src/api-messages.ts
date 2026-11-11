@@ -161,10 +161,34 @@ export function isApiMessageCode(code: unknown): code is ApiMessageCode {
   return typeof code === 'string' && Object.prototype.hasOwnProperty.call(API_MESSAGES, code)
 }
 
-/** Params named `orderStatus` / `manifestStatus` carry status codes and are shown as labels. */
+const DURATION_UNITS: Record<AppLocale, { min: string; h: string; d: string }> = {
+  fr: { min: 'min', h: 'h', d: 'j' },
+  en: { min: 'min', h: 'h', d: 'd' },
+  ar: { min: 'د', h: 'س', d: 'ي' },
+}
+
+/** Short elapsed time ("5 min", "3 h", "2 j"), rounded up to at least a minute. */
+export function formatShortDuration(ms: number, locale: AppLocale): string {
+  const u = DURATION_UNITS[locale]
+  const min = Math.max(1, Math.round(Math.max(0, ms) / 60_000))
+  if (min < 60) return `${min} ${u.min}`
+  const h = Math.floor(min / 60)
+  if (h < 48) return `${h} ${u.h}`
+  return `${Math.floor(h / 24)} ${u.d}`
+}
+
+/**
+ * Params named `orderStatus` / `manifestStatus` carry status codes and are shown as labels;
+ * `<name>DurationMs` / `durationMs` (milliseconds) fill `<name>Duration` / `duration` as a short duration.
+ */
 export function localizeApiParams(params: ApiMessageParams | undefined, locale: AppLocale): ApiMessageParams {
   if (!params) return {}
   const out: ApiMessageParams = { ...params }
+  for (const [key, value] of Object.entries(params)) {
+    if (/(^d|D)urationMs$/.test(key) && typeof value === 'number') {
+      out[key.slice(0, -2)] = formatShortDuration(value, locale)
+    }
+  }
   if (typeof params.orderStatus === 'string') out.orderStatus = STAGE_STATUS_LABELS[params.orderStatus]?.[locale] ?? params.orderStatus
   if (typeof params.manifestStatus === 'string') {
     out.manifestStatus = MANIFEST_STATUS_LABELS[params.manifestStatus]?.[locale] ?? params.manifestStatus

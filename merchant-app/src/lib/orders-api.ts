@@ -152,6 +152,8 @@ export type OrderDetail = OrderListItem & {
     fromStatusLabel?: string | null
     toStatusLabel?: string
     reason: string | null
+    reasonCode?: string | null
+    reasonParams?: Record<string, string | number> | null
     createdAt: string
   }>
   confirmationAttempts?: Array<{
@@ -189,6 +191,8 @@ export type OrderDetail = OrderListItem & {
     type: string
     qty: number
     reason: string | null
+    reasonCode?: string | null
+    reasonParams?: Record<string, string | number> | null
     actorUserId: string | null
     actorName: string | null
     createdAt: string
@@ -313,6 +317,8 @@ export type OrderLookupOrder = OrderDetail & {
     type: string
     qty: number
     reason: string | null
+    reasonCode?: string | null
+    reasonParams?: Record<string, string | number> | null
     actorUserId: string | null
     actorName: string | null
     createdAt: string
@@ -339,6 +345,8 @@ export type OrderLookupOrder = OrderDetail & {
     fromStatusLabel?: string | null
     toStatusLabel?: string
     reason: string | null
+    reasonCode?: string | null
+    reasonParams?: Record<string, string | number> | null
     createdAt: string
   }>
 }

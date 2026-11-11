@@ -103,6 +103,8 @@ export class OrderLookupService {
           type: true,
           qty: true,
           reason: true,
+          reasonCode: true,
+          reasonParams: true,
           actorUserId: true,
           createdAt: true,
           warehouse: { select: { id: true, name: true, code: true } },

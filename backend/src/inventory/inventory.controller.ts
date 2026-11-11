@@ -25,6 +25,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { assertWmsVisualDesignerOn } from '../common/feature-flags'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { storedReason } from '../common/stored-reason'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
@@ -1719,7 +1720,7 @@ export class InventoryController {
             variantId,
             targetOnHand: target,
             warehouseId: wh.id,
-            reason: `Bascule Boutique · ${loc.name}`,
+            reason: storedReason('shopSwitch', { name: loc.name }).reason,
             actorUserId: req.user.sub,
           })
         }
