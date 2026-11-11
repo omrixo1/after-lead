@@ -28,8 +28,8 @@ RUN npm prune --omit=dev -w erp-backend
 
 FROM node:20-alpine AS production
 WORKDIR /app
-# Chromium pour HTML→PDF (printMode=PDF / print-jobs/html-pdf)
-RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont \
+# Chromium pour HTML→PDF (étiquettes, picking, manifestes, étiquettes WMS) ; Noto Arabic pour les documents AR
+RUN apk add --no-cache wget chromium nss freetype harfbuzz ca-certificates ttf-freefont font-noto-arabic \
   && rm -rf /var/cache/apk/*
 # Alpine package « chromium » → /usr/bin/chromium
 ENV PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium

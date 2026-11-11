@@ -7,6 +7,10 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    # Hard cap (API + Chromium PDF renders) so the other product on this server is never starved.
+    # Measured worst case (2 parallel renders of 200 labels + queued manifest/WMS batches): ~530 MB.
+    mem_limit: 1g
+    memswap_limit: 1g
     logging:
       driver: json-file
       options:
