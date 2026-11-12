@@ -29,6 +29,7 @@ After Lead is a multi-tenant ERP for cash-on-delivery (COD) e-commerce merchants
   - Any change to existing prod data: read-only report first, then wait for my explicit OK.
 - Never print secrets (.env values, tokens, keys). Show hosts only.
 - Deploy: every push to main auto-deploys via GitHub Actions. main must always be deployable. Unfinished/risky work goes to a feature branch (e.g. feat/manifests).
+- Feature branches live in a separate git worktree (e.g. `git worktree add ../ERP-wt/<branch> <branch>`), tested there with its own test API on 5099 and app on 3005 (`npm run test-server:api|app`). The main working copy and `dev:api` on 5001 must always stay on main: never check out a branch in the main working copy.
 
 # Working rules
 - One task at a time. If I send a new message while you're working, finish or safely checkpoint the current task (verify + commit) before starting the new one, and say so.
