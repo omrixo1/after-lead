@@ -25,6 +25,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { resolvePeriod } from '../dashboard/dashboard.service'
 
 import { FinanceService } from './finance.service'
 import { FinanceStorageService } from './finance-storage.service'
@@ -56,7 +57,12 @@ export class FinanceController {
     }
   }
 
+  /** Default: the same last-30-calendar-days window as Home / Analytics (`resolvePeriod('30d')`). */
   private period(from?: string, to?: string) {
+    if (!from && !to) {
+      const p = resolvePeriod('30d')
+      return { from: p.from, to: p.to }
+    }
     const end = to ? new Date(to) : new Date()
     const start = from ? new Date(from) : new Date(end.getTime() - 30 * 86_400_000)
     return { from: start, to: end }
