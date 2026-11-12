@@ -15,6 +15,8 @@ import {
   type ConnectionRequestRow,
 } from '@/lib/connection-requests-api'
 import { cn } from '@/lib/utils'
+import { formatDateTime } from '@afterlead/shared'
+import { getAppLocale } from '@/lib/i18n'
 
 const STATUS_LABEL: Record<string, string> = {
   REQUESTED: 'Nouvelle',
@@ -106,7 +108,7 @@ export function ConnectionRequestsPage() {
                   <td className="px-4 py-3 font-medium">{r.tenant?.name ?? r.tenantId}</td>
                   <td className="px-4 py-3">{r.provider}</td>
                   <td className="px-4 py-3 font-mono text-[12px]">{r.externalAccountId}</td>
-                  <td className="px-4 py-3 text-neutral-600">{new Date(r.createdAt).toLocaleString()}</td>
+                  <td className="px-4 py-3 text-neutral-600">{formatDateTime(r.createdAt, getAppLocale())}</td>
                   <td className="px-4 py-3">
                     <StatusPill status={r.status} />
                   </td>

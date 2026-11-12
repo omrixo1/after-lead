@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { formatMoney } from '@afterlead/shared'
 import { Camera, Copy, ExternalLink, Package, ScanLine, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
@@ -139,7 +140,7 @@ function LotSheet({
             label="COD"
             value={
               lot.totalCod != null
-                ? `${lot.totalCod.toFixed(3)} TND`
+                ? formatMoney(lot.totalCod)
                 : '—'
             }
           />

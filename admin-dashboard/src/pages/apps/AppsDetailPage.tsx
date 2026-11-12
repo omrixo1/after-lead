@@ -32,11 +32,12 @@ import {
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { apiTextOr } from '@/lib/api-text'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, getAppLocale } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import type { AppsScope } from './AppsCatalogPage'
 import { ShopifyConnectPanel } from './ShopifyConnectPanel'
+import { formatDateTime } from '@afterlead/shared'
 
 const STATUS_LABEL = {
   PENDING: 'apps.status.pending',
@@ -333,7 +334,7 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                     </DataTableCell>
                     <DataTableCell>
                       <span className={cn('text-[12px]', tone.secondary)}>
-                        {row.lastSyncAt ? new Date(row.lastSyncAt).toLocaleString() : '—'}
+                        {row.lastSyncAt ? formatDateTime(row.lastSyncAt, getAppLocale()) : '—'}
                       </span>
                       {row.lastError ? <span className="mt-0.5 block truncate text-[11px] text-red-600">{row.lastError}</span> : null}
                     </DataTableCell>
@@ -505,7 +506,7 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
                     <DataTableCell>
                       <span className={cn(row.status === 'DEAD' && 'font-medium text-red-600')}>{row.status}</span>
                     </DataTableCell>
-                    <DataTableCell><span className={cn('text-[12px]', tone.nums)}>{new Date(row.createdAt).toLocaleString()}</span></DataTableCell>
+                    <DataTableCell><span className={cn('text-[12px]', tone.nums)}>{formatDateTime(row.createdAt, getAppLocale())}</span></DataTableCell>
                     <DataTableCell><span className="truncate text-[12px] text-red-600">{row.lastError ?? '—'}</span></DataTableCell>
                     {isPlatform ? (
                       <>

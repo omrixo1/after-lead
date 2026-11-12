@@ -1,3 +1,6 @@
+import { formatDuration } from '@afterlead/shared'
+
+import { getAppLocale } from '@/lib/i18n'
 import { formatMoneyTn, resolveDelta, type DeltaDisplay } from '@/pages/home/home-format'
 
 export { formatMoneyTn, resolveDelta }
@@ -29,20 +32,13 @@ export function formatPct2(n: number | null | undefined, locale = 'fr-TN'): stri
 }
 
 export function formatDurationMs(ms: number | null | undefined): string {
-  if (ms == null || !Number.isFinite(ms) || ms < 0) return '—'
-  return formatDurationHours(ms / 3_600_000)
+  return formatDuration(ms, getAppLocale())
 }
 
-/** « 2 j 8 h » à partir d’heures décimales. */
+/** « 2 j 8 h » / « 2 d 8 h » à partir d’heures décimales, dans la langue de l’utilisateur. */
 export function formatDurationHours(hours: number | null | undefined): string {
   if (hours == null || !Number.isFinite(hours) || hours < 0) return '—'
-  const totalMin = Math.round(hours * 60)
-  const d = Math.floor(totalMin / (60 * 24))
-  const h = Math.floor((totalMin % (60 * 24)) / 60)
-  const m = totalMin % 60
-  if (d > 0) return h > 0 ? `${d} j ${h} h` : `${d} j`
-  if (h > 0) return m > 0 ? `${h} h ${m} min` : `${h} h`
-  return `${m} min`
+  return formatDuration(hours * 3_600_000, getAppLocale())
 }
 
 export function statusMessageKey(status: string): `workflow.status.${string}` {

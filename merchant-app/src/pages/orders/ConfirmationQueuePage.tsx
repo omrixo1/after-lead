@@ -83,7 +83,7 @@ import {
 } from '@/lib/inventory-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { ApiError } from '@/lib/api'
-import { currentAppDateLocale, TUNIS_TIME_ZONE } from '@/lib/date-format'
+import { currentAppDateLocale, TUNIS_TIME_ZONE, formatAppDateTime } from '@/lib/date-format'
 import {
   beaconReleaseLocks,
   confirmationHeartbeat,
@@ -366,7 +366,7 @@ function formatHistoryWhen(iso: string): string {
       hour12: false,
     }).format(new Date(iso))
   } catch {
-    return new Date(iso).toLocaleString(currentAppDateLocale())
+    return formatAppDateTime(iso)
   }
 }
 
@@ -2089,7 +2089,7 @@ export function ConfirmationQueuePage() {
                   {t('confirmationQueue.meta.noAnswer')}
                   {order.callbackAt
                     ? t('confirmationQueue.meta.callback', {
-                        date: new Date(order.callbackAt).toLocaleString(currentAppDateLocale()),
+                        date: formatAppDateTime(order.callbackAt),
                       })
                     : ''}
                 </span>

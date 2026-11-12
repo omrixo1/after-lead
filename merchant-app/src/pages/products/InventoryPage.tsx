@@ -66,7 +66,7 @@ import {
   filterSelect,
   searchField,
 } from '@/pages/products/products-ui'
-import { currentAppDateLocale } from '@/lib/date-format'
+import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
 
 type StockFilter = 'all' | 'in' | 'low' | 'out' | 'qc'
 type SortKey = 'available' | 'name' | 'lastMovement'
@@ -840,7 +840,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                           </span>
                         ) : null}
                       </span>
-                      <span className={cn('block text-[11px]', dt.tertiary)} title={new Date(item.enteredAt).toLocaleString(currentAppDateLocale())}>
+                      <span className={cn('block text-[11px]', dt.tertiary)} title={formatAppDateTime(item.enteredAt)}>
                         {new Date(item.enteredAt).toLocaleDateString(currentAppDateLocale())}
                       </span>
                     </td>
