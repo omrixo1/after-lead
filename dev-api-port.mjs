@@ -33,16 +33,3 @@ export function assertNotDevApi(label, value) {
     )
   }
 }
-
-/** Lève une erreur si DATABASE_URL n’est pas une base Postgres locale (jamais Supabase). */
-export function assertLocalDatabase(label, value) {
-  let host = ''
-  try {
-    host = new URL(String(value)).hostname
-  } catch {
-    throw new Error(`[test-server] ${label} is not a valid database URL.`)
-  }
-  if (/supabase\.(co|com)$/i.test(host) || /pooler/i.test(host) || !['127.0.0.1', 'localhost', '::1'].includes(host)) {
-    throw new Error(`[test-server] ${label} must be a local Postgres (got host ${host}). Supabase is refused.`)
-  }
-}

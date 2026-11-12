@@ -2,12 +2,12 @@
 /**
  * Serveurs de test temporaires (captures, vérifs UI) — isolés du dev normal.
  *
- *   npm run test-server:api     # API Nest (backend/dist) sur TEST_API_PORT (5099), Postgres local uniquement
+ *   npm run test-server:api     # API Nest (backend/dist) sur TEST_API_PORT (5099), DB de backend/.env
  *   npm run test-server:app     # merchant-app Vite sur TEST_APP_PORT (3005) → proxy TEST_API_PORT
  *   npm run test-server:admin   # admin-dashboard Vite sur TEST_ADMIN_PORT (3007) → proxy TEST_API_PORT
  *
- * Refuse de démarrer si une cible est le port dev (5001) ou si la base n’est pas locale (Supabase).
- * DB par défaut : la base locale `afterlead` (dérivée de backend/.env.test) ; surcharge : TEST_DATABASE_URL.
+ * Refuse de démarrer si une cible est le port dev (5001). Même base que dev:api (Supabase, schema
+ * public) avec les jobs de fond coupés : captures uniquement sur le tenant démo.
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -20,7 +20,6 @@ import {
   TEST_API_PORT,
   TEST_APP_PORT,
   TEST_SERVER_FLAG,
-  assertLocalDatabase,
   assertNotDevApi,
 } from '../dev-api-port.mjs'
 
@@ -32,17 +31,16 @@ function fail(message) {
   process.exit(1)
 }
 
-function localDatabaseUrl() {
-  const explicit = process.env.TEST_DATABASE_URL?.trim()
-  if (explicit) return explicit
-  const envTest = path.join(backendDir, '.env.test')
-  if (!existsSync(envTest)) fail('backend/.env.test not found; set TEST_DATABASE_URL to a local Postgres URL.')
+/** Same database as `npm run dev:api`: backend/.env (Supabase, schema public). */
+function describeDevDatabase() {
+  const envFile = path.join(backendDir, '.env')
+  if (!existsSync(envFile)) fail('backend/.env not found.')
   const dotenv = createRequire(path.join(backendDir, 'package.json'))('dotenv')
-  const testUrl = dotenv.parse(readFileSync(envTest)).DATABASE_URL
-  if (!testUrl) fail('DATABASE_URL missing in backend/.env.test.')
-  const url = new URL(testUrl)
-  url.pathname = url.pathname.replace(/_test$/, '')
-  return url.toString()
+  const raw = dotenv.parse(readFileSync(envFile)).DATABASE_URL
+  if (!raw) fail('DATABASE_URL missing in backend/.env.')
+  const url = new URL(raw)
+  const role = decodeURIComponent(url.username).split('.')[0]
+  return `host=${url.hostname} port=${url.port || '5432'} schema=${url.searchParams.get('schema') || 'public'} role=${role}`
 }
 
 function run(cmd, args, cwd, env) {
@@ -52,21 +50,14 @@ function run(cmd, args, cwd, env) {
 }
 
 function startApi() {
-  const databaseUrl = localDatabaseUrl()
   assertNotDevApi('TEST_API_PORT', TEST_API_PORT)
-  assertLocalDatabase('DATABASE_URL', databaseUrl)
   const main = path.join(backendDir, 'dist', 'main.js')
   if (!existsSync(main)) fail('backend/dist/main.js missing; run `npm run build:api` first.')
-  console.log(`[test-server] API on ${TEST_API_ORIGIN} (local DB ${new URL(databaseUrl).host}${new URL(databaseUrl).pathname})`)
+  console.log(`[test-server] API on ${TEST_API_ORIGIN} — DB ${describeDevDatabase()} (backend/.env, same as dev:api)`)
   run(process.execPath, ['--enable-source-maps', 'dist/main'], backendDir, {
     [TEST_SERVER_FLAG]: '1',
     PORT: String(TEST_API_PORT),
     NODE_ENV: 'development',
-    DATABASE_URL: databaseUrl,
-    DIRECT_URL: databaseUrl,
-    PRISMA_USE_DIRECT_URL: '1',
-    ALLOW_REMOTE_DB: '',
-    SUPABASE_ACTIVE_TARGET: 'local',
     DISABLE_BACKGROUND_JOBS: 'true',
   })
 }
