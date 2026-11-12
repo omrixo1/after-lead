@@ -152,6 +152,8 @@ export type TenantConfirmationSettings = {
   exceptionOpenings?: ExceptionOpening[]
   dispatchMode: 'SHARED_POOL' | 'RULES'
   callbackStickiness: boolean
+  inactiveFallback?: 'ANY_ONLINE' | 'SAME_TEAM' | 'WAIT'
+  inactiveAfterMinutes?: number
   maxPerHour: number | null
   /** @deprecated unused by claim */
   priorityWeights: PriorityWeights

@@ -5,8 +5,9 @@ import { runScheduledJob } from '../common/run-job'
 import { ConfirmationService } from './confirmation.service'
 
 /**
- * Every minute: ONLINE confirmation agents without queue activity for PRESENCE_STALE_MS (tab closed,
- * network lost) are marked OFFLINE, so their held callbacks and dispatch rules fall back to the team.
+ * Every minute: ONLINE confirmation agents without queue activity for the tenant's inactiveAfterMinutes (tab closed,
+ * network lost) are marked OFFLINE: their held callbacks are released and their dispatch rules apply
+ * the tenant's inactiveFallback.
  * They are back ONLINE on their next queue activity while their session is running.
  */
 @Injectable()

@@ -1413,6 +1413,10 @@ model TenantConfirmationSettings {
   dispatchMode        String  @default("SHARED_POOL")
   /// Soft: préférer l’agent d’origine s’il est ONLINE et libre (sinon pool).
   callbackStickiness  Boolean @default(false)
+  /// Dispatch rule target (agent / team) inactive: ANY_ONLINE | SAME_TEAM | WAIT.
+  inactiveFallback     String  @default("ANY_ONLINE")
+  /// Minutes without queue activity before an agent counts as inactive.
+  inactiveAfterMinutes Int     @default(10)
   /// Capacité horaire optionnelle (null = illimité).
   maxPerHour          Int?
   /// Poids score: { callback, sla, amount, attempts, freshness, store }

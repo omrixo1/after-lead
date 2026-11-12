@@ -2320,6 +2320,24 @@ const messages = {
     'settings.confirmation.priority.agentFilters': 'Autoriser les filtres agents',
     'settings.confirmation.priority.agentFiltersHelp':
       'Si activé, les agents peuvent filtrer la file par boutique. Défaut : désactivé.',
+    'settings.confirmation.priority.inactiveTitle':
+      'Agent ou équipe inactif',
+    'settings.confirmation.priority.inactiveDesc':
+      'Pour les commandes qu’une règle de répartition réserve à un agent ou une équipe.',
+    'settings.confirmation.priority.inactiveMinutes':
+      'Inactif depuis (minutes)',
+    'settings.confirmation.priority.inactiveMinutesHelp':
+      'Sans activité dans la file pendant ce délai, l’agent passe hors ligne et ses rappels sont libérés. De 5 à 240, défaut : 10.',
+    'settings.confirmation.priority.inactiveFallback':
+      'Ensuite',
+    'settings.confirmation.priority.inactiveAny':
+      'Donner à n’importe quel agent en ligne (recommandé)',
+    'settings.confirmation.priority.inactiveTeam':
+      'Donner seulement à la même équipe',
+    'settings.confirmation.priority.inactiveWait':
+      'Continuer d’attendre',
+    'settings.confirmation.priority.inactiveFallbackHelp':
+      '« Même équipe » : les coéquipiers de l’agent ciblé. Si la règle cible une équipe, ses commandes attendent un de ses membres.',
     'settings.confirmation.points.desc': 'Points, primes et offres suggérées à la confirmation.',
     'settings.outcomes.horairesHintPrefix':
       'Les délais de rappel respectent vos',
@@ -5432,6 +5450,24 @@ const messages = {
     'settings.confirmation.priority.agentFilters': 'Allow agent filters',
     'settings.confirmation.priority.agentFiltersHelp':
       'If on, agents can filter the queue by store. Default: off.',
+    'settings.confirmation.priority.inactiveTitle':
+      'Inactive agent or team',
+    'settings.confirmation.priority.inactiveDesc':
+      'For orders that a dispatch rule reserves for an agent or a team.',
+    'settings.confirmation.priority.inactiveMinutes':
+      'Inactive for (minutes)',
+    'settings.confirmation.priority.inactiveMinutesHelp':
+      'With no queue activity for this long, the agent goes offline and their callbacks are released. 5 to 240, default: 10.',
+    'settings.confirmation.priority.inactiveFallback':
+      'Then',
+    'settings.confirmation.priority.inactiveAny':
+      'Give to any online agent (recommended)',
+    'settings.confirmation.priority.inactiveTeam':
+      'Give to the same team only',
+    'settings.confirmation.priority.inactiveWait':
+      'Keep waiting',
+    'settings.confirmation.priority.inactiveFallbackHelp':
+      '“Same team”: teammates of the targeted agent. If the rule targets a team, its orders wait for one of its members.',
     'settings.confirmation.points.desc': 'Points, bonuses and suggested offers at confirmation.',
     'settings.outcomes.horairesHintPrefix': 'Callback delays follow your',
     'settings.outcomes.drawer.delayHintPrefix': 'per your',
@@ -8541,6 +8577,24 @@ const messages = {
     'settings.confirmation.priority.agentFilters': 'السماح بمرشحات الوكلاء',
     'settings.confirmation.priority.agentFiltersHelp':
       'إن فُعّل، يمكن للوكلاء تصفية القائمة حسب المتجر. الافتراضي: معطّل.',
+    'settings.confirmation.priority.inactiveTitle':
+      'وكيل أو فريق غير نشط',
+    'settings.confirmation.priority.inactiveDesc':
+      'للطلبات التي تحجزها قاعدة توزيع لوكيل أو لفريق.',
+    'settings.confirmation.priority.inactiveMinutes':
+      'غير نشط منذ (دقائق)',
+    'settings.confirmation.priority.inactiveMinutesHelp':
+      'دون نشاط في القائمة خلال هذه المدة، يصبح الوكيل غير متصل وتُحرَّر تذكيراته. من 5 إلى 240، الافتراضي: 10.',
+    'settings.confirmation.priority.inactiveFallback':
+      'بعد ذلك',
+    'settings.confirmation.priority.inactiveAny':
+      'تُمنح لأي وكيل متصل (موصى به)',
+    'settings.confirmation.priority.inactiveTeam':
+      'تُمنح لنفس الفريق فقط',
+    'settings.confirmation.priority.inactiveWait':
+      'مواصلة الانتظار',
+    'settings.confirmation.priority.inactiveFallbackHelp':
+      '«نفس الفريق»: زملاء الوكيل المستهدف. إذا استهدفت القاعدة فريقًا، تنتظر طلباته أحد أعضائه.',
     'settings.confirmation.points.desc': 'النقاط والمكافآت والعروض المقترحة عند التأكيد.',
     'settings.outcomes.horairesHintPrefix': 'مهل التذكير تحترم',
     'settings.outcomes.drawer.delayHintPrefix': 'حسب',

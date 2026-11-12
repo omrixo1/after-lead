@@ -18,7 +18,7 @@ import {
   LOCK_TTL_MS,
   MATCHER_KEYS,
   PREFETCH_TTL_MS,
-  PRESENCE_STALE_MS,
+  type InactiveFallback,
   computeClaimTier,
   enabledMatchers,
   resolvePriorityParams,
@@ -344,7 +344,7 @@ export class ConfirmationClaimService {
             AND pl."expiresAt" > ${this.sqlNow}
             AND pl."agentUserId" <> $3
         )
-        ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
+        ${stickyOn ? this.softPreferOriginalSql(args.agentUserId, args.settings.inactiveAfterMinutes) : ''}
         ${filters.sql}
       ORDER BY claim_tier ASC
       LIMIT 1
@@ -414,9 +414,14 @@ export class ConfirmationClaimService {
             include: { team: { include: { members: true } } },
           })
         : []
+    const inactiveMs = args.settings.inactiveAfterMinutes * 60_000
     const activeAgents = rules.length
-      ? await this.activeAgentIds(args.tenantId, now)
+      ? await this.activeAgentIds(args.tenantId, now, inactiveMs)
       : new Set<string>()
+    const teammates =
+      rules.length && args.settings.inactiveFallback === 'SAME_TEAM'
+        ? await this.teammateIds(args.tenantId, args.agentUserId)
+        : new Set<string>()
 
     const gate = await this.agentGateSql({
       tenantId: args.tenantId,
@@ -469,7 +474,7 @@ export class ConfirmationClaimService {
                   AND pl."expiresAt" > ${this.sqlNow}
                   AND pl."agentUserId" <> $3
               )
-              ${stickyOn ? this.softPreferOriginalSql(args.agentUserId) : ''}
+              ${stickyOn ? this.softPreferOriginalSql(args.agentUserId, args.settings.inactiveAfterMinutes) : ''}
               ${filters.sql}
               ${gate.filterSql}
               ${skipSql}
@@ -486,7 +491,14 @@ export class ConfirmationClaimService {
           const row = rows[0]
           if (!row) return null
 
-          if (rules.length && !this.agentMatchesFirstRule(args.agentUserId, row, rules, activeAgents)) {
+          if (
+            rules.length &&
+            !this.agentMatchesFirstRule(args.agentUserId, row, rules, {
+              activeAgents,
+              teammates,
+              fallback: args.settings.inactiveFallback,
+            })
+          ) {
             skipped.add(row.id)
             continue
           }
@@ -677,14 +689,23 @@ export class ConfirmationClaimService {
     return assigned ? `ORDER BY ${assigned},\n        ${parts.join(',\n        ')}` : `ORDER BY\n        ${parts.join(',\n        ')}`
   }
 
-  /** Agents ONLINE with queue activity within PRESENCE_STALE_MS. */
-  private async activeAgentIds(tenantId: string, now: Date): Promise<Set<string>> {
+  /** Agents ONLINE with queue activity within the tenant's inactivity window. */
+  private async activeAgentIds(tenantId: string, now: Date, inactiveMs: number): Promise<Set<string>> {
     const rows = await this.prisma.agentPresence.findMany({
       where: {
         tenantId,
         status: AgentPresenceStatus.ONLINE,
-        updatedAt: { gt: new Date(now.getTime() - PRESENCE_STALE_MS) },
+        updatedAt: { gt: new Date(now.getTime() - inactiveMs) },
       },
+      select: { userId: true },
+    })
+    return new Set(rows.map((r) => r.userId))
+  }
+
+  /** Agents sharing at least one dispatch team (AgentTeam) with this agent. */
+  private async teammateIds(tenantId: string, agentUserId: string): Promise<Set<string>> {
+    const rows = await this.prisma.agentTeamMember.findMany({
+      where: { team: { tenantId, members: { some: { userId: agentUserId } } } },
       select: { userId: true },
     })
     return new Set(rows.map((r) => r.userId))
@@ -692,7 +713,9 @@ export class ConfirmationClaimService {
 
   /**
    * First matching DispatchRule wins; POOL / no match → any agent. AGENT/TEAM → restricted to that
-   * target while it has an active agent; with nobody active there, any agent may claim.
+   * target while it has an active agent. With nobody active there, `inactiveFallback` decides:
+   * ANY_ONLINE → any agent, SAME_TEAM → the target agent's teammates (a TEAM target keeps waiting),
+   * WAIT → the order stays reserved for the target.
    */
   private agentMatchesFirstRule(
     agentUserId: string,
@@ -707,8 +730,13 @@ export class ConfirmationClaimService {
       targetId: string | null
       team: { members: Array<{ userId: string }> } | null
     }>,
-    activeAgents: ReadonlySet<string>,
+    ctx: {
+      activeAgents: ReadonlySet<string>
+      teammates: ReadonlySet<string>
+      fallback: InactiveFallback
+    },
   ): boolean {
+    const { activeAgents, teammates, fallback } = ctx
     for (const rule of rules) {
       const c = (rule.conditions ?? {}) as {
         connectionId?: string
@@ -729,12 +757,16 @@ export class ConfirmationClaimService {
 
       if (rule.targetType === 'POOL') return true
       if (rule.targetType === 'AGENT') {
-        return !rule.targetId || rule.targetId === agentUserId || !activeAgents.has(rule.targetId)
+        if (!rule.targetId || rule.targetId === agentUserId) return true
+        if (activeAgents.has(rule.targetId)) return false
+        if (fallback === 'ANY_ONLINE') return true
+        return fallback === 'SAME_TEAM' && teammates.has(rule.targetId)
       }
       if (rule.targetType === 'TEAM') {
         const members = rule.team?.members ?? []
         if (members.some((m) => m.userId === agentUserId)) return true
-        return !members.some((m) => activeAgents.has(m.userId))
+        if (members.some((m) => activeAgents.has(m.userId))) return false
+        return fallback === 'ANY_ONLINE'
       }
       return true
     }
@@ -743,10 +775,10 @@ export class ConfirmationClaimService {
 
   /**
    * Soft preference: hide a due callback from other agents only while the original
-   * scheduler is ONLINE (active within PRESENCE_STALE_MS) and has no CURRENT lock.
+   * scheduler is ONLINE (active within the tenant's inactivity window) and has no CURRENT lock.
    * If busy/offline/inactive → anyone may claim.
    */
-  private softPreferOriginalSql(agentUserId: string): string {
+  private softPreferOriginalSql(agentUserId: string, inactiveAfterMinutes: number): string {
     const aid = agentUserId.replace(/'/g, "''")
     // Hold the due callback for the original agent only while they are ONLINE and free
     // (no CURRENT/PREFETCH lock). Busy/offline → any agent may claim.
@@ -761,7 +793,7 @@ export class ConfirmationClaimService {
             ON ap."tenantId" = o."tenantId"
            AND ap."userId" = ca."agentUserId"
            AND ap.status = 'ONLINE'
-           AND ap."updatedAt" > ${this.sqlNow} - INTERVAL '${Math.round(PRESENCE_STALE_MS / 60_000)} minutes'
+           AND ap."updatedAt" > ${this.sqlNow} - INTERVAL '${Math.round(inactiveAfterMinutes)} minutes'
           WHERE ca."orderId" = o.id
             AND ca."undoneAt" IS NULL
             AND ca."agentUserId" <> '${aid}'

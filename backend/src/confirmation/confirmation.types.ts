@@ -197,6 +197,10 @@ export type TenantConfirmationSettingsDto = {
   exceptionOpenings: ExceptionOpening[]
   dispatchMode: DispatchMode
   callbackStickiness: boolean
+  /** Dispatch rule target with nobody active: any online agent, the target's team only, or wait. */
+  inactiveFallback: InactiveFallback
+  /** Minutes without queue activity before an agent counts as inactive (also releases held callbacks). */
+  inactiveAfterMinutes: number
   maxPerHour: number | null
   /** @deprecated unused by claim — kept for API compat */
   priorityWeights: PriorityWeights
@@ -290,6 +294,8 @@ export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
   dispatchMode: 'SHARED_POOL',
   /** Soft prefer original agent when ONLINE+free; default OFF = pool libre. */
   callbackStickiness: false,
+  inactiveFallback: 'ANY_ONLINE',
+  inactiveAfterMinutes: 10,
   maxPerHour: null,
   priorityWeights: { ...DEFAULT_PRIORITY_WEIGHTS },
   storePriority: {},
@@ -313,11 +319,20 @@ export const PREFETCH_TTL_MS = 2 * 60 * 1000
 /** Client heartbeat interval (extend CURRENT by LOCK_TTL_MS). */
 export const HEARTBEAT_INTERVAL_MS = 60 * 1000
 export const HEARTBEAT_EXTEND_MS = LOCK_TTL_MS
-/**
- * An ONLINE agent with no queue activity (stream, /next, heartbeat) for this long counts as offline:
- * dispatch rules and held callbacks fall back to the team, and the sweep marks them OFFLINE.
- */
-export const PRESENCE_STALE_MS = 10 * 60 * 1000
+export const INACTIVE_FALLBACKS = ['ANY_ONLINE', 'SAME_TEAM', 'WAIT'] as const
+export type InactiveFallback = (typeof INACTIVE_FALLBACKS)[number]
+export const INACTIVE_AFTER_MINUTES_MIN = 5
+export const INACTIVE_AFTER_MINUTES_MAX = 240
+
+export function normalizeInactiveFallback(value: unknown): InactiveFallback {
+  return INACTIVE_FALLBACKS.includes(value as InactiveFallback) ? (value as InactiveFallback) : 'ANY_ONLINE'
+}
+
+export function normalizeInactiveAfterMinutes(value: unknown): number {
+  const n = Math.round(Number(value))
+  if (!Number.isFinite(n)) return 10
+  return Math.min(INACTIVE_AFTER_MINUTES_MAX, Math.max(INACTIVE_AFTER_MINUTES_MIN, n))
+}
 /** Minimum gap between two presence activity writes. */
 export const PRESENCE_TOUCH_MS = 60 * 1000
 /** @deprecated use settings.slaHours */

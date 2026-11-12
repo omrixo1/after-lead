@@ -138,6 +138,55 @@ export function SettingsConfirmationPriorisationPage() {
           </div>
         </SettingsSection>
 
+        <SettingsSection
+          title={t('settings.confirmation.priority.inactiveTitle')}
+          description={t('settings.confirmation.priority.inactiveDesc')}
+        >
+          <SettingsField
+            label={t('settings.confirmation.priority.inactiveMinutes')}
+            help={t('settings.confirmation.priority.inactiveMinutesHelp')}
+          >
+            <input
+              type="number"
+              min={5}
+              max={240}
+              className={sx.control}
+              disabled={!canManage}
+              value={settings.inactiveAfterMinutes ?? 10}
+              onChange={(e) =>
+                setSettings((s) =>
+                  s ? { ...s, inactiveAfterMinutes: Number(e.target.value) || 10 } : s,
+                )
+              }
+            />
+          </SettingsField>
+          <SettingsField
+            label={t('settings.confirmation.priority.inactiveFallback')}
+            help={t('settings.confirmation.priority.inactiveFallbackHelp')}
+          >
+            <select
+              className={sx.control}
+              value={settings.inactiveFallback ?? 'ANY_ONLINE'}
+              disabled={!canManage}
+              onChange={(e) =>
+                setSettings((s) =>
+                  s
+                    ? {
+                        ...s,
+                        inactiveFallback: e.target
+                          .value as TenantConfirmationSettings['inactiveFallback'],
+                      }
+                    : s,
+                )
+              }
+            >
+              <option value="ANY_ONLINE">{t('settings.confirmation.priority.inactiveAny')}</option>
+              <option value="SAME_TEAM">{t('settings.confirmation.priority.inactiveTeam')}</option>
+              <option value="WAIT">{t('settings.confirmation.priority.inactiveWait')}</option>
+            </select>
+          </SettingsField>
+        </SettingsSection>
+
         {canManage ? (
           <SettingsSection
             title={t('settings.agentPriority.title')}

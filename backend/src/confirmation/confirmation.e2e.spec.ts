@@ -383,6 +383,82 @@ describe('Confirmation queue', () => {
     }
   })
 
+  it('inactive dispatch target: any online agent / same team only / keep waiting, after X minutes', async () => {
+    await prisma.order.updateMany({ where: { tenantId, status: 'PENDING' }, data: { status: 'CANCELLED' } })
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const order = await seedOrder(tenantId)
+    await prisma.order.update({ where: { id: order.id }, data: { shippingGov: 'Tunis' } })
+    const rule = await prisma.dispatchRule.create({
+      data: {
+        tenantId,
+        name: 'A only Tunis',
+        conditions: { governorate: 'Tunis' },
+        targetType: 'AGENT',
+        targetId: agentAId,
+      },
+    })
+    const presenceA = await prisma.agentPresence.upsert({
+      where: { tenantId_userId: { tenantId, userId: agentAId } },
+      create: { tenantId, userId: agentAId, status: 'ONLINE' },
+      update: { status: 'ONLINE' },
+    })
+    await prisma.agentPresence.update({
+      where: { id: presenceA.id },
+      data: { updatedAt: new Date(Date.now() - 11 * 60_000) },
+    })
+    const bGets = async () => {
+      const res = await call('GET', '/confirmation/next', undefined, agentBToken)
+      const id = (res.body.order as { id?: string } | null)?.id
+      if (id) await call('POST', '/confirmation/release-locks', undefined, agentBToken)
+      return { id, reason: res.body.reason }
+    }
+    let team: { id: string } | null = null
+    try {
+      const sanitized = await call(
+        'PATCH',
+        '/confirmation/settings',
+        { dispatchMode: 'RULES', inactiveFallback: 'BOGUS', inactiveAfterMinutes: 1 },
+        ownerToken,
+      )
+      expect(sanitized.body).toMatchObject({ inactiveFallback: 'ANY_ONLINE', inactiveAfterMinutes: 5 })
+
+      // Keep waiting: A inactive for 11 min, the order stays reserved for A.
+      await call('PATCH', '/confirmation/settings', { inactiveFallback: 'WAIT', inactiveAfterMinutes: 10 }, ownerToken)
+      expect(await bGets()).toMatchObject({ id: undefined, reason: 'held' })
+
+      // Same team only: B is not in a dispatch team with A → held; once teammates → B gets it.
+      await call('PATCH', '/confirmation/settings', { inactiveFallback: 'SAME_TEAM' }, ownerToken)
+      expect(await bGets()).toMatchObject({ id: undefined, reason: 'held' })
+      team = await prisma.agentTeam.create({
+        data: {
+          tenantId,
+          name: 'Tunis desk',
+          members: { create: [{ userId: agentAId }, { userId: agentBId }] },
+        },
+      })
+      expect((await bGets()).id).toBe(order.id)
+
+      // Any online agent, X = 15 min: 11 min of inactivity is not enough yet; X = 10 → B gets it.
+      await call('PATCH', '/confirmation/settings', { inactiveFallback: 'ANY_ONLINE', inactiveAfterMinutes: 15 }, ownerToken)
+      await prisma.agentTeam.delete({ where: { id: team.id } })
+      team = null
+      expect(await bGets()).toMatchObject({ id: undefined, reason: 'held' })
+      await call('PATCH', '/confirmation/settings', { inactiveAfterMinutes: 10 }, ownerToken)
+      expect((await bGets()).id).toBe(order.id)
+    } finally {
+      if (team) await prisma.agentTeam.delete({ where: { id: team.id } })
+      await prisma.agentPresence.delete({ where: { id: presenceA.id } })
+      await prisma.dispatchRule.delete({ where: { id: rule.id } })
+      await prisma.order.update({ where: { id: order.id }, data: { status: 'CANCELLED' } })
+      await call(
+        'PATCH',
+        '/confirmation/settings',
+        { dispatchMode: 'SHARED_POOL', inactiveFallback: 'ANY_ONLINE', inactiveAfterMinutes: 10 },
+        ownerToken,
+      )
+    }
+  })
+
   it('orders due callbacks before new PENDING', async () => {
     const due = await seedOrder(tenantId, {
       callbackAt: new Date(Date.now() - 60_000),

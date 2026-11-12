@@ -61,7 +61,9 @@ import {
   HEARTBEAT_EXTEND_MS,
   LOCK_TTL_MS,
   PREFETCH_TTL_MS,
-  PRESENCE_STALE_MS,
+  normalizeInactiveAfterMinutes,
+  normalizeInactiveFallback,
+  INACTIVE_AFTER_MINUTES_MIN,
   PRESENCE_TOUCH_MS,
   UNDO_WINDOW_MS,
   displayProductTitle,
@@ -295,16 +297,19 @@ export class ConfirmationService {
     return { ...presence, status: AgentPresenceStatus.ONLINE }
   }
 
-  /** ONLINE agents without queue activity for PRESENCE_STALE_MS → OFFLINE, their locks released. */
+  /** ONLINE agents without queue activity for the tenant's inactiveAfterMinutes → OFFLINE, their locks released. */
   async markStaleAgentsOffline(now = new Date()): Promise<number> {
-    const stale = await this.prisma.agentPresence.findMany({
-      where: {
-        status: AgentPresenceStatus.ONLINE,
-        updatedAt: { lt: new Date(now.getTime() - PRESENCE_STALE_MS) },
-      },
-      select: { tenantId: true, userId: true },
-      take: 200,
-    })
+    const stale = await this.prisma.$queryRaw<Array<{ tenantId: string; userId: string }>>`
+      SELECT ap."tenantId", ap."userId"
+      FROM "AgentPresence" ap
+      LEFT JOIN "TenantConfirmationSettings" s ON s."tenantId" = ap."tenantId"
+      WHERE ap.status = 'ONLINE'
+        AND ap."updatedAt" < (${now}::timestamptz AT TIME ZONE 'UTC') - make_interval(
+          mins => GREATEST(COALESCE(s."inactiveAfterMinutes", 10), ${INACTIVE_AFTER_MINUTES_MIN}::int)
+        )
+      ORDER BY ap."updatedAt" ASC
+      LIMIT 200
+    `
     for (const row of stale) {
       const session = await this.activeSession(row.tenantId, row.userId)
       await this.claim.releaseAgentLocks({
@@ -1165,6 +1170,8 @@ export class ConfirmationService {
       ...callHours,
       dispatchMode: mode as DispatchMode,
       callbackStickiness: row.callbackStickiness === true,
+      inactiveFallback: normalizeInactiveFallback(row.inactiveFallback),
+      inactiveAfterMinutes: normalizeInactiveAfterMinutes(row.inactiveAfterMinutes),
       maxPerHour: row.maxPerHour,
       priorityWeights: weights,
       storePriority: store,
@@ -1288,6 +1295,8 @@ export class ConfirmationService {
         exceptionOpenings: next.exceptionOpenings as Prisma.InputJsonValue,
         dispatchMode: next.dispatchMode,
         callbackStickiness: next.callbackStickiness,
+        inactiveFallback: normalizeInactiveFallback(next.inactiveFallback),
+        inactiveAfterMinutes: normalizeInactiveAfterMinutes(next.inactiveAfterMinutes),
         maxPerHour: next.maxPerHour,
         priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
         storePriority: next.storePriority as Prisma.InputJsonValue,
@@ -1320,6 +1329,8 @@ export class ConfirmationService {
         exceptionOpenings: next.exceptionOpenings as Prisma.InputJsonValue,
         dispatchMode: next.dispatchMode,
         callbackStickiness: next.callbackStickiness,
+        inactiveFallback: normalizeInactiveFallback(next.inactiveFallback),
+        inactiveAfterMinutes: normalizeInactiveAfterMinutes(next.inactiveAfterMinutes),
         maxPerHour: next.maxPerHour,
         priorityWeights: next.priorityWeights as Prisma.InputJsonValue,
         storePriority: next.storePriority as Prisma.InputJsonValue,
