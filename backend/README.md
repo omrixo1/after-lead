@@ -2,7 +2,7 @@
 
 API Nest — dev **5001**, UI dev **3003** ; prod Docker mappe hôte **5002→5001** (API) et **3003→80** (UI).
 
-**Dev = Postgres local (Postgres.app, optionally Docker)** (voir `docs/DATABASE.md`). Nest refuse une DB distante hors `production` sauf `ALLOW_REMOTE_DB=1`. Prefer `npm run db:use-local` so day-to-day work never burns Supabase egress.
+**Dev = Supabase from `backend/.env` (schema `public`); tests = same DB, schema `test` only** via `backend/.env.test` (role `afterlead_test`). See `docs/DATABASE.md`.
 
 ## Sécurité
 
@@ -58,7 +58,7 @@ Shopify Dev Dashboard : App URL / Redirect / compliance = ce host (voir `docs/SH
 npm install
 npx prisma generate
 npm run db:local          # migrate deploy + seed
-npm run db:test-setup     # afterlead_test pour Jest
+npm run db:test-setup     # schema test (Jest) — cp .env.test.example .env.test first
 npm run start:dev
 ```
 

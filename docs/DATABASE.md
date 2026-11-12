@@ -2,10 +2,13 @@
 
 ## Règle d’or (développement)
 
-**Par défaut : Postgres local via Postgres.app** (`127.0.0.1:5432`, user/db `afterlead`).  
-Docker `postgres` profile remains optional. Nest refuses a remote `DATABASE_URL` / `DIRECT_URL` outside `localhost` / `127.0.0.1` (unless `ALLOW_REMOTE_DB=1`).
+**Everything uses the Supabase DB from `backend/.env`**: `dev:api` (5001), the review servers
+(5099 / 3005 / 3007), reports and screenshots. Schema **`public`** = real app data (app.afterlead.io).
+`ALLOW_REMOTE_DB=1` and `DISABLE_BACKGROUND_JOBS=true` are set in `backend/.env`; each process prints
+`DB host=… schema=… role=…` at startup.
 
-**Prefer Postgres.app for day-to-day work** when possible (egress). When you need live merchant data, switch to Supabase with guards below.
+**Automated tests** (`npm run verify`, Jest, e2e) use the same Supabase database but only the
+Postgres schema **`test`** (see “Tests” below). `public` is never touched by tests.
 
 ### Bascule locale ↔ Supabase
 
@@ -27,7 +30,9 @@ With `DISABLE_BACKGROUND_JOBS=true`, the local API does **not** run crons/worker
 
 Startup logs: `DB host=… mode=supabase_transaction` and `Supabase project=<ref> target=prod|dev`.
 
-`seed` / `migrate dev` / `db:skeleton` / `seed:wms-demo` sont **refusés** si le host DB n’est pas local. Sur Supabase : `npx prisma migrate deploy` uniquement.
+`seed` / `migrate dev` / `db push` / `db:skeleton` / `seed:wms-demo` are **refused** unless the target
+schema is `test` (`scripts/assert-test-schema.sh`; `backend/.env` targets `public`, so always refused).
+Migrations on `public`: only the GitHub deploy (`prisma migrate deploy`).
 
 ## Migrations (baseline)
 
@@ -54,22 +59,41 @@ npm run start:dev
 
 Compte seed : `owner@local.test` / `LocalDev!2026Aa`.
 
-### Tests Jest → `afterlead_test`
+### Tests (Jest / e2e / verify) → schema `test` on Supabase
+
+`backend/.env.test` (gitignored, template `backend/.env.test.example`):
+
+- `DATABASE_URL` = transaction pooler `:6543` `?pgbouncer=true&connection_limit=2&schema=test`
+- `DIRECT_URL` = session pooler `:5432` `?schema=test` (migrations of the test schema only)
+- Role **`afterlead_test`** (never `postgres`): owns schema `test`, has no access to `public`, and its
+  `search_path` is `test`. Required because Prisma applies `?schema=` as a session `SET search_path`,
+  and through the transaction pooler that setting leaks to other clients of the same role — with the
+  prod role, prod's unqualified raw SQL could land in `test`. Supavisor pools per role, so a separate
+  role isolates it.
 
 ```bash
-npm run db:test-setup   # crée afterlead_test + migrate
-npm test                # charge backend/.env.test (jamais .env) + refuse host non local / nom ≠ *_test
-npm run verify          # idem via test:api
+npm run db:test-setup -w erp-backend   # migrate deploy on schema test + status fixtures
+npm run db:test-reset -w erp-backend   # DROP/CREATE schema test, then the above
+npm test                               # loads backend/.env.test (never .env)
+npm run verify                         # same via test:api
 ```
+
+Guards (`backend/scripts/lib/assert-test-db.cjs`, mirrored in `src/prisma/db-url.ts`), applied by
+`load-env-test.cjs`, `jest.setup-env.js`, `jest.global-setup.js` (live check: `current_schema()=test`,
+`current_user=afterlead_test`, no USAGE on `public`), `PrismaService` under Jest, the reset/seed/cleanup
+scripts:
+
+- target schema must be `test` — any reset / cleanup / truncate on `public` is refused;
+- remote: role `afterlead_test`; on `:6543`, `pgbouncer=true` and `connection_limit` ≤ 3;
+- Jest runs suites serially (`maxWorkers: 1`) on a remote DB, so tests never hold more than a few
+  pooler connections next to prod.
+
+CI (`verify.yml`) uses a throwaway Postgres container with `?schema=test` (same guard, no prod secrets).
 
 `npm run verify` peut tourner pendant `npm run dev:api` : le backend est compilé dans
 `backend/dist-verify` (`build:verify`, jamais `backend/dist`), et `@afterlead/shared` est compilé
 dans `dist-staging/` puis synchronisé vers `dist/` fichier par fichier (atomique, seulement si le
 contenu change — `dist/` n’est jamais vidé).
-
-Jest (`jest.setup-env.js` + `PrismaService`) et les scripts d’écriture test
-(`db:seed-10k`, `db:seed-status-fixtures`, `dashboard:perf`) exigent **localhost**
-et un nom de base se terminant par **`_test`**.
 
 ### Ports dev et serveurs de test temporaires
 
@@ -77,27 +101,27 @@ et un nom de base se terminant par **`_test`**.
   Le proxy Vite `/api` vise **uniquement** `DEV_API_ORIGIN` (`/dev-api-port.mjs`).
   Ne pas mettre `VITE_API_URL` / `VITE_DEV_API_PROXY` dans `merchant-app/.env` ou `admin-dashboard/.env` :
   `VITE_API_URL` n’existe que pour le build prod (build-arg Docker, `docker-compose.prod.yml`).
-- **Serveurs de test** (captures, vérifs UI, scripts Playwright) : jamais sur 5001, jamais sur Supabase.
+- **Review servers** (screenshots, UI checks, Playwright): never on 5001; same DB as `dev:api`
+  (`backend/.env`, Supabase `public`) with background jobs off.
 
 ```bash
-npm run build:api              # le serveur de test lance backend/dist/main
-npm run test-server:api        # API sur TEST_API_PORT (5099), DB locale `afterlead` (dérivée de backend/.env.test)
-npm run test-server:app        # merchant-app sur TEST_APP_PORT (3005) → proxy 5099
-npm run test-server:admin      # admin sur TEST_ADMIN_PORT (3007) → proxy 5099
-# surcharges : TEST_API_PORT, TEST_APP_PORT, TEST_ADMIN_PORT, TEST_DATABASE_URL (Postgres local uniquement)
+npm run build:api              # the review API runs backend/dist/main
+npm run test-server:api        # API on TEST_API_PORT (5099), prints DB host/schema/role
+npm run test-server:app        # merchant-app on TEST_APP_PORT (3005) → proxy 5099
+npm run test-server:admin      # admin on TEST_ADMIN_PORT (3007) → proxy 5099
+# overrides: TEST_API_PORT, TEST_APP_PORT, TEST_ADMIN_PORT
 ```
 
-Garde-fous (`AFTERLEAD_TEST_SERVER=1`) — chacun refuse de démarrer si la cible est le port dev 5001
-ou si `DATABASE_URL` / `DIRECT_URL` n’est pas un Postgres local (Supabase refusé) :
-`scripts/test-server.mjs`, le mode test des `vite.config.ts` (merchant + admin) et le boot Nest
-(`backend/src/common/dev-api-port.ts` → `testServerRefusal`). Données de test : tenant `wms-demo` uniquement.
+Guards (`AFTERLEAD_TEST_SERVER=1`) refuse to start on the dev port 5001, and the Nest boot also
+refuses unless `DISABLE_BACKGROUND_JOBS=true`: `scripts/test-server.mjs`, the test mode of the
+`vite.config.ts` files (merchant + admin) and `backend/src/common/dev-api-port.ts` → `testServerRefusal`.
+Since this is live data: manual tests and screenshots on the demo tenant only.
 
-Pollution e2e sur une DB distante (inventaire dry-run, puis suppression manuelle) :
+Test pollution on `public` (read-only inventory; `--execute` is refused unless the schema is `test` —
+deleting prod data needs a reviewed, explicitly approved one-off):
 
 ```bash
-# lit DIRECT_URL de backend/.env (ex. Supabase) — dry-run par défaut
 npm run db:cleanup-test-pollution
-CONFIRM_CLEANUP_TEST_POLLUTION=YES npm run db:cleanup-test-pollution -- --execute
 ```
 
 Comptes protégés (jamais touchés) : `omrixo@erp.com`, `omri@erp.com`,
