@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
+import { WmsStation } from '@/components/wms/WmsStation'
 import { useWmsPackSession } from '@/components/wms/useWmsPackSession'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
@@ -83,17 +84,14 @@ export function WmsPackPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
-      <header className="mb-4">
-        <Button variant="ghost" size="sm" asChild className="-ml-2 mb-1">
-          <Link to="/app/orders?stage=packing">← {t('orders.packing')}</Link>
-        </Button>
-        <h1 className="text-lg font-semibold tracking-tight">{t('wms.pack.title')}</h1>
-        <p className="text-xs text-muted-foreground">{t('wms.pack.subtitle')}</p>
-      </header>
+    <WmsStation
+      title={t('wms.pack.title')}
+      help={t('wms.pack.subtitle')}
+      back={{ to: '/app/orders?stage=packing', label: t('orders.packing') }}
+    >
 
       {!orderIdParam ? (
-        <div className="mb-4 flex gap-2">
+        <div className="mb-4 flex w-full max-w-2xl gap-2">
           <input
             className="h-11 flex-1 rounded-md border bg-background px-3"
             placeholder={t('wms.st.pack.orderPlaceholder')}
@@ -162,6 +160,6 @@ export function WmsPackPage() {
           }
         />
       ) : null}
-    </div>
+    </WmsStation>
   )
 }

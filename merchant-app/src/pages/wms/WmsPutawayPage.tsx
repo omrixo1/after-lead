@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, ChevronLeft, ScanBarcode } from 'lucide-react'
+import { Check, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
+import { WmsStation, WmsStationColumns, WmsTaskTable } from '@/components/wms/WmsStation'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
@@ -106,20 +107,11 @@ export function WmsPutawayPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
-      <header className="mb-4 flex items-center gap-2">
-        {taskId ? (
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/app/wms/putaway">
-              <ChevronLeft className="size-5" />
-            </Link>
-          </Button>
-        ) : null}
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">{t('wms.putaway.title')}</h1>
-          <p className="text-xs text-muted-foreground">{t('wms.putaway.subtitle')}</p>
-        </div>
-      </header>
+    <WmsStation
+      title={taskId && task ? putawaySourceLabel(t, task.sourceType) : t('wms.putaway.title')}
+      help={t('wms.putaway.subtitle')}
+      back={taskId ? { to: '/app/wms/putaway', label: t('wms.putaway.title') } : undefined}
+    >
 
       <WmsOfflineBanner />
 
@@ -130,36 +122,24 @@ export function WmsPutawayPage() {
       ) : null}
 
       {loading || whLoading ? (
-        <WmsStationSkeleton />
+        <WmsStationSkeleton withHeader={false} />
       ) : task && taskId && task.warehouseId !== warehouseId ? (
         <WmsOtherWarehouseNotice warehouseId={task.warehouseId} backTo="/app/wms/putaway" />
       ) : !taskId ? (
-        <ul className="flex flex-col gap-2">
-          {tasks.length === 0 ? (
-            <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-              {t('wms.st.putaway.empty')}
-            </li>
-          ) : (
-            tasks.map((row) => (
-              <li key={row.id}>
-                <Link
-                  to={`/app/wms/putaway/${row.id}`}
-                  className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
-                >
-                  <span>
-                    {putawaySourceLabel(t, row.sourceType)}
-                    <span className="ms-2 text-muted-foreground">{wmsTaskStatusLabel(t, row.status)}</span>
-                  </span>
-                  <span className="text-muted-foreground">
-                    {row.lines.filter((l) => l.qtyPutaway >= l.qtyExpected).length}/{row.lines.length}
-                  </span>
-                </Link>
-              </li>
-            ))
-          )}
-        </ul>
+        <WmsTaskTable
+          label={t('wms.putaway.title')}
+          empty={t('wms.st.putaway.empty')}
+          rows={tasks.map((row) => ({
+            id: row.id,
+            to: `/app/wms/putaway/${row.id}`,
+            title: putawaySourceLabel(t, row.sourceType),
+            status: wmsTaskStatusLabel(t, row.status),
+            done: row.lines.filter((l) => l.qtyPutaway >= l.qtyExpected).length,
+            total: row.lines.length,
+          }))}
+        />
       ) : task && nextLine ? (
-        <div className="flex flex-1 flex-col gap-4">
+        <WmsStationColumns>
           <div className="rounded-xl border bg-card p-4 shadow-sm">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {t('wms.st.putaway.suggestion')}
@@ -256,7 +236,7 @@ export function WmsPutawayPage() {
               )
             })}
           </ul>
-        </div>
+        </WmsStationColumns>
       ) : task ? (
         <div className="rounded-xl border border-dashed px-4 py-10 text-center">
           <Check className="mx-auto size-8 text-emerald-600" />
@@ -266,6 +246,6 @@ export function WmsPutawayPage() {
           </Button>
         </div>
       ) : null}
-    </div>
+    </WmsStation>
   )
 }

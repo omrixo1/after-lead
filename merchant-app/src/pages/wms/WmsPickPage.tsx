@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { Check, ChevronLeft, ScanBarcode } from 'lucide-react'
+import { Check, ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
+import { WmsStation, WmsStationColumns, WmsTaskTable } from '@/components/wms/WmsStation'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
@@ -122,20 +123,13 @@ export function WmsPickPage() {
   const waveIds = [...new Set(tasks.map((t) => t.waveId).filter(Boolean))] as string[]
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
-      <header className="mb-4 flex items-center gap-2">
-        {taskId ? (
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/app/wms/pick">
-              <ChevronLeft className="size-5" />
-            </Link>
-          </Button>
-        ) : null}
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">{t('wms.pick.title')}</h1>
-          <p className="text-xs text-muted-foreground">{t('wms.pick.subtitle')}</p>
-        </div>
-      </header>
+    <WmsStation
+      title={
+        taskId && task?.orderId ? t('wms.st.order', { ref: task.orderId.slice(-6) }) : t('wms.pick.title')
+      }
+      help={t('wms.pick.subtitle')}
+      back={taskId ? { to: '/app/wms/pick', label: t('wms.pick.title') } : undefined}
+    >
 
       <WmsOfflineBanner />
 
@@ -146,7 +140,7 @@ export function WmsPickPage() {
       ) : null}
 
       {loading || whLoading ? (
-        <WmsStationSkeleton />
+        <WmsStationSkeleton withHeader={false} />
       ) : !taskId ? (
         <div className="flex flex-col gap-3">
           {waveIds.length > 0 ? (
@@ -166,36 +160,23 @@ export function WmsPickPage() {
               </ul>
             </div>
           ) : null}
-          <ul className="flex flex-col gap-2">
-            {tasks.length === 0 ? (
-              <li className="rounded-lg border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-                {t('wms.st.pick.empty')}
-              </li>
-            ) : (
-              tasks.map((row) => (
-                <li key={row.id}>
-                  <Link
-                    to={`/app/wms/pick/${row.id}`}
-                    className="flex items-center justify-between rounded-lg border bg-card px-4 py-3 text-sm shadow-sm"
-                  >
-                    <span>
-                      {row.orderId ? t('wms.st.order', { ref: row.orderId.slice(-6) }) : row.id.slice(-6)}
-                      <span className="ms-2 text-muted-foreground">{wmsTaskStatusLabel(t, row.status)}</span>
-                    </span>
-                    <span className="text-muted-foreground">
-                      {row.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0}/
-                      {row.lines?.length ?? 0}
-                    </span>
-                  </Link>
-                </li>
-              ))
-            )}
-          </ul>
+          <WmsTaskTable
+            label={t('wms.pick.title')}
+            empty={t('wms.st.pick.empty')}
+            rows={tasks.map((row) => ({
+              id: row.id,
+              to: `/app/wms/pick/${row.id}`,
+              title: row.orderId ? t('wms.st.order', { ref: row.orderId.slice(-6) }) : row.id.slice(-6),
+              status: wmsTaskStatusLabel(t, row.status),
+              done: row.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0,
+              total: row.lines?.length ?? 0,
+            }))}
+          />
         </div>
       ) : task && task.warehouseId !== warehouseId ? (
         <WmsOtherWarehouseNotice warehouseId={task.warehouseId} backTo="/app/wms/pick" />
       ) : task ? (
-        <div className="flex flex-1 flex-col gap-4">
+        <WmsStationColumns>
           {shortLine ? (
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-sm">
               <p className="font-medium">{t('wms.st.pick.shortTitle')}</p>
@@ -334,8 +315,8 @@ export function WmsPickPage() {
               })}
             </ol>
           </div>
-        </div>
+        </WmsStationColumns>
       ) : null}
-    </div>
+    </WmsStation>
   )
 }
