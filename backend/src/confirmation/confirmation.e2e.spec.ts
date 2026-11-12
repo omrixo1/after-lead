@@ -339,10 +339,26 @@ describe('Confirmation queue', () => {
         targetId: agentAId,
       },
     })
+    const presenceA = await prisma.agentPresence.upsert({
+      where: { tenantId_userId: { tenantId, userId: agentAId } },
+      create: { tenantId, userId: agentAId, status: 'ONLINE' },
+      update: { status: 'ONLINE', updatedAt: new Date() },
+    })
     try {
+      // A en ligne et actif : la commande lui reste réservée.
       const held = await call('GET', '/confirmation/next', undefined, agentBToken)
       expect(held.body).toMatchObject({ order: null, empty: true, reason: 'held', waiting: 1 })
+
+      // A inactif depuis plus de 10 min : la règle retombe sur l’équipe, B la reçoit.
+      await prisma.agentPresence.update({
+        where: { id: presenceA.id },
+        data: { updatedAt: new Date(Date.now() - 11 * 60_000) },
+      })
+      const fallback = await call('GET', '/confirmation/next', undefined, agentBToken)
+      expect((fallback.body.order as { id?: string } | null)?.id).toBe(order.id)
+      await call('POST', '/confirmation/release-locks', undefined, agentBToken)
     } finally {
+      await prisma.agentPresence.delete({ where: { id: presenceA.id } })
       await prisma.dispatchRule.delete({ where: { id: rule.id } })
       await prisma.tenantConfirmationSettings.update({
         where: { tenantId },
@@ -804,6 +820,29 @@ describe('Confirmation queue', () => {
     expect((b2.body.order as { id: string }).id).toBe(order.id)
   })
 
+  it('inactive agent: sweep marks OFFLINE, next queue activity puts them back ONLINE', async () => {
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await prisma.agentPresence.update({
+      where: { tenantId_userId: { tenantId, userId: agentAId } },
+      data: { updatedAt: new Date(Date.now() - 11 * 60_000) },
+    })
+    const { ConfirmationService } = await import('./confirmation.service')
+    const marked = await app.get(ConfirmationService).markStaleAgentsOffline(new Date())
+    expect(marked).toBeGreaterThanOrEqual(1)
+    const swept = await prisma.agentPresence.findUnique({
+      where: { tenantId_userId: { tenantId, userId: agentAId } },
+    })
+    expect(swept?.status).toBe('OFFLINE')
+
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect(next.status).toBeLessThan(300)
+    const back = await prisma.agentPresence.findUnique({
+      where: { tenantId_userId: { tenantId, userId: agentAId } },
+    })
+    expect(back?.status).toBe('ONLINE')
+    await call('POST', '/confirmation/release-locks', undefined, agentAToken)
+  })
+
   it('RULES routing + pool fallback', async () => {
     await call(
       'PATCH',
@@ -838,6 +877,8 @@ describe('Confirmation queue', () => {
       data: { shippingGov: 'Sfax' },
     })
 
+    // A online: the Tunis rule keeps the order for A.
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
     await call('POST', '/confirmation/session/start', undefined, agentBToken)
     const b = await call('GET', '/confirmation/next', undefined, agentBToken)
     const bId = (b.body.order as { id?: string } | null)?.id
@@ -846,7 +887,6 @@ describe('Confirmation queue', () => {
     // B can get pool fallback (Sfax)
     expect(bId).toBe(oOther.id)
 
-    await call('POST', '/confirmation/session/start', undefined, agentAToken)
     const a = await call('GET', '/confirmation/next', undefined, agentAToken)
     expect((a.body.order as { id: string }).id).toBe(oTunis.id)
 

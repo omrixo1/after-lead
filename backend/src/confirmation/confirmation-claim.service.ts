@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import {
+  AgentPresenceStatus,
   AppConnectionStatus,
   ConfirmationLockKind,
   OrderStatus,
@@ -17,6 +18,7 @@ import {
   LOCK_TTL_MS,
   MATCHER_KEYS,
   PREFETCH_TTL_MS,
+  PRESENCE_STALE_MS,
   computeClaimTier,
   enabledMatchers,
   resolvePriorityParams,
@@ -412,6 +414,9 @@ export class ConfirmationClaimService {
             include: { team: { include: { members: true } } },
           })
         : []
+    const activeAgents = rules.length
+      ? await this.activeAgentIds(args.tenantId, now)
+      : new Set<string>()
 
     const gate = await this.agentGateSql({
       tenantId: args.tenantId,
@@ -481,7 +486,7 @@ export class ConfirmationClaimService {
           const row = rows[0]
           if (!row) return null
 
-          if (rules.length && !this.agentMatchesFirstRule(args.agentUserId, row, rules)) {
+          if (rules.length && !this.agentMatchesFirstRule(args.agentUserId, row, rules, activeAgents)) {
             skipped.add(row.id)
             continue
           }
@@ -672,7 +677,23 @@ export class ConfirmationClaimService {
     return assigned ? `ORDER BY ${assigned},\n        ${parts.join(',\n        ')}` : `ORDER BY\n        ${parts.join(',\n        ')}`
   }
 
-  /** First matching DispatchRule wins; POOL / no match → any agent; AGENT/TEAM → restricted. */
+  /** Agents ONLINE with queue activity within PRESENCE_STALE_MS. */
+  private async activeAgentIds(tenantId: string, now: Date): Promise<Set<string>> {
+    const rows = await this.prisma.agentPresence.findMany({
+      where: {
+        tenantId,
+        status: AgentPresenceStatus.ONLINE,
+        updatedAt: { gt: new Date(now.getTime() - PRESENCE_STALE_MS) },
+      },
+      select: { userId: true },
+    })
+    return new Set(rows.map((r) => r.userId))
+  }
+
+  /**
+   * First matching DispatchRule wins; POOL / no match → any agent. AGENT/TEAM → restricted to that
+   * target while it has an active agent; with nobody active there, any agent may claim.
+   */
   private agentMatchesFirstRule(
     agentUserId: string,
     order: {
@@ -686,6 +707,7 @@ export class ConfirmationClaimService {
       targetId: string | null
       team: { members: Array<{ userId: string }> } | null
     }>,
+    activeAgents: ReadonlySet<string>,
   ): boolean {
     for (const rule of rules) {
       const c = (rule.conditions ?? {}) as {
@@ -706,9 +728,13 @@ export class ConfirmationClaimService {
       if (c.amountMax != null && total > c.amountMax) continue
 
       if (rule.targetType === 'POOL') return true
-      if (rule.targetType === 'AGENT') return rule.targetId === agentUserId
+      if (rule.targetType === 'AGENT') {
+        return !rule.targetId || rule.targetId === agentUserId || !activeAgents.has(rule.targetId)
+      }
       if (rule.targetType === 'TEAM') {
-        return Boolean(rule.team?.members.some((m) => m.userId === agentUserId))
+        const members = rule.team?.members ?? []
+        if (members.some((m) => m.userId === agentUserId)) return true
+        return !members.some((m) => activeAgents.has(m.userId))
       }
       return true
     }
@@ -717,7 +743,8 @@ export class ConfirmationClaimService {
 
   /**
    * Soft preference: hide a due callback from other agents only while the original
-   * scheduler is ONLINE and has no CURRENT lock. If busy/offline → anyone may claim.
+   * scheduler is ONLINE (active within PRESENCE_STALE_MS) and has no CURRENT lock.
+   * If busy/offline/inactive → anyone may claim.
    */
   private softPreferOriginalSql(agentUserId: string): string {
     const aid = agentUserId.replace(/'/g, "''")
@@ -734,6 +761,7 @@ export class ConfirmationClaimService {
             ON ap."tenantId" = o."tenantId"
            AND ap."userId" = ca."agentUserId"
            AND ap.status = 'ONLINE'
+           AND ap."updatedAt" > ${this.sqlNow} - INTERVAL '${Math.round(PRESENCE_STALE_MS / 60_000)} minutes'
           WHERE ca."orderId" = o.id
             AND ca."undoneAt" IS NULL
             AND ca."agentUserId" <> '${aid}'

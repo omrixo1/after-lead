@@ -7,6 +7,7 @@ import { AgentScoreService } from './agent-score.service'
 import { AssignmentService } from './assignment.service'
 import { BackupRerouteService } from './backup-reroute.service'
 import { ConfirmationClaimService } from './confirmation-claim.service'
+import { ConfirmationPresenceCron } from './confirmation-presence.cron'
 import { ConfirmationController } from './confirmation.controller'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
 import { ConfirmationService } from './confirmation.service'
@@ -24,6 +25,7 @@ import { UpsellPointsService } from './upsell-points.service'
   providers: [
     ConfirmationService,
     ConfirmationClaimService,
+    ConfirmationPresenceCron,
     ConfirmationSupervisorService,
     ConfirmationQueueEventsService,
     AssignmentService,

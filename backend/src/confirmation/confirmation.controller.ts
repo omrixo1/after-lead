@@ -30,6 +30,7 @@ import { ConfirmationService } from './confirmation.service'
 import { ConfirmationSupervisorService } from './confirmation-supervisor.service'
 import {
   CONFIRM_STATUS_TARGETS,
+  PRESENCE_TOUCH_MS,
   type CallOutcome,
   type ConfirmStatusTarget,
   type ConfirmationPrefs,
@@ -82,8 +83,16 @@ export class ConfirmationController {
     const unsub = this.queueEvents.subscribe(tenantId, (payload) => {
       writeEvent(payload.type, payload)
     })
+    // An open queue stream is queue activity: keeps the agent counted as online.
+    const touch = () => void this.confirmation.touchPresence(tenantId, req.user.sub).catch(() => undefined)
+    touch()
+    let lastTouch = Date.now()
     const ping = setInterval(() => {
       res.write(`: ping ${Date.now()}\n\n`)
+      if (Date.now() - lastTouch >= PRESENCE_TOUCH_MS) {
+        lastTouch = Date.now()
+        touch()
+      }
     }, 25_000)
 
     const cleanup = () => {

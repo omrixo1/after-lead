@@ -61,6 +61,8 @@ import {
   HEARTBEAT_EXTEND_MS,
   LOCK_TTL_MS,
   PREFETCH_TTL_MS,
+  PRESENCE_STALE_MS,
+  PRESENCE_TOUCH_MS,
   UNDO_WINDOW_MS,
   displayProductTitle,
   isClientRecallOutcome,
@@ -108,6 +110,7 @@ export class ConfirmationService {
   async sessionState(tenantId: string, agentUserId: string) {
     await this.releaseExpiredLocks()
     const session = await this.activeSession(tenantId, agentUserId)
+    if (session) await this.touchPresence(tenantId, agentUserId, session)
     const prefs = await this.getPrefs(tenantId, agentUserId)
     const stats = await this.stats(tenantId, agentUserId, prefs)
     const agent = await this.prisma.user.findUnique({
@@ -265,6 +268,54 @@ export class ConfirmationService {
     })
     this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
     return { ok: true }
+  }
+
+  /**
+   * Queue activity: keeps an ONLINE agent fresh (at most one write per PRESENCE_TOUCH_MS) and puts
+   * back ONLINE an agent the stale sweep marked OFFLINE while their session is still running.
+   */
+  async touchPresence(
+    tenantId: string,
+    agentUserId: string,
+    session?: { pausedAt: Date | null } | null,
+  ) {
+    const presence = await this.prisma.agentPresence.findUnique({
+      where: { tenantId_userId: { tenantId, userId: agentUserId } },
+    })
+    if (!presence) return null
+    const now = new Date()
+    if (presence.status === AgentPresenceStatus.ONLINE) {
+      if (now.getTime() - presence.updatedAt.getTime() < PRESENCE_TOUCH_MS) return presence
+      return this.prisma.agentPresence.update({ where: { id: presence.id }, data: { updatedAt: now } })
+    }
+    if (presence.status !== AgentPresenceStatus.OFFLINE) return presence
+    const active = session === undefined ? await this.activeSession(tenantId, agentUserId) : session
+    if (!active || active.pausedAt) return presence
+    await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
+    return { ...presence, status: AgentPresenceStatus.ONLINE }
+  }
+
+  /** ONLINE agents without queue activity for PRESENCE_STALE_MS → OFFLINE, their locks released. */
+  async markStaleAgentsOffline(now = new Date()): Promise<number> {
+    const stale = await this.prisma.agentPresence.findMany({
+      where: {
+        status: AgentPresenceStatus.ONLINE,
+        updatedAt: { lt: new Date(now.getTime() - PRESENCE_STALE_MS) },
+      },
+      select: { tenantId: true, userId: true },
+      take: 200,
+    })
+    for (const row of stale) {
+      const session = await this.activeSession(row.tenantId, row.userId)
+      await this.claim.releaseAgentLocks({
+        tenantId: row.tenantId,
+        agentUserId: row.userId,
+        sessionId: session?.id,
+      })
+      await this.setPresence(row.tenantId, row.userId, AgentPresenceStatus.OFFLINE)
+      this.queueEvents.notifyOrderAvailable(row.tenantId, { reason: 'lock_released' })
+    }
+    return stale.length
   }
 
   async setPresenceStatus(
@@ -447,9 +498,7 @@ export class ConfirmationService {
       throw new BadRequestException(apiMessage('confirmation.sessionPausedBeforeCall'))
     }
     if (!opts?.skipPresenceCheck) {
-      const presence = await this.prisma.agentPresence.findUnique({
-        where: { tenantId_userId: { tenantId, userId: agentUserId } },
-      })
+      const presence = await this.touchPresence(tenantId, agentUserId, session)
       if (presence && presence.status !== AgentPresenceStatus.ONLINE) {
         throw new BadRequestException(apiMessage('confirmation.goOnline'))
       }
@@ -559,6 +608,7 @@ export class ConfirmationService {
 
   async heartbeat(tenantId: string, agentUserId: string) {
     const session = await this.requireActiveSession(tenantId, agentUserId)
+    await this.touchPresence(tenantId, agentUserId, session)
     const locks = await this.prisma.confirmationLock.findMany({
       where: {
         agentUserId,

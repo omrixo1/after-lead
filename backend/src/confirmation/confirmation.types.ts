@@ -313,6 +313,13 @@ export const PREFETCH_TTL_MS = 2 * 60 * 1000
 /** Client heartbeat interval (extend CURRENT by LOCK_TTL_MS). */
 export const HEARTBEAT_INTERVAL_MS = 60 * 1000
 export const HEARTBEAT_EXTEND_MS = LOCK_TTL_MS
+/**
+ * An ONLINE agent with no queue activity (stream, /next, heartbeat) for this long counts as offline:
+ * dispatch rules and held callbacks fall back to the team, and the sweep marks them OFFLINE.
+ */
+export const PRESENCE_STALE_MS = 10 * 60 * 1000
+/** Minimum gap between two presence activity writes. */
+export const PRESENCE_TOUCH_MS = 60 * 1000
 /** @deprecated use settings.slaHours */
 export const SLA_MS = 24 * 60 * 60 * 1000
 export const CALLBACK_STICKY_WINDOW_MS = 15 * 60 * 1000
