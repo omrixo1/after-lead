@@ -54,7 +54,7 @@ import { MobileModule } from './mobile/mobile.module'
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      // Jest fixe déjà DATABASE_URL=afterlead_test — ne pas recharger .env (afterlead).
+      // Jest already sets DATABASE_URL (schema "test") — never load .env (public).
       ignoreEnvFile: Boolean(process.env.JEST_WORKER_ID) || process.env.NODE_ENV === 'test',
       envFilePath: resolveBackendEnvFile(),
     }),
