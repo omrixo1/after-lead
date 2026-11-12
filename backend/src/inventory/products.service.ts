@@ -300,12 +300,7 @@ export class ProductsService {
       (lowVariants > 0 ||
         ((available ?? 0) > 0 &&
           outVariants < trackedCount &&
-          p.variants.some((v) => {
-            const summed = this.sumLevels(v.levels, channelMode)
-            if (!summed.onHand && !summed.reserved) return false
-            const a = availableOf(summed, channelMode)
-            return a > 0 && a <= summed.reorderPoint
-          })))
+          variants.some((v) => v.lowStock)))
 
     return {
       id: p.id,
