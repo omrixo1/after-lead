@@ -15,7 +15,8 @@ loadDotenv({ path: resolve(__dirname, '../.env') })
 
 import { PrismaClient } from '@prisma/client'
 
-import { describeDatabaseMode, parseDatabaseUrl } from '../src/prisma/db-url'
+import { databaseSchema, describeDatabaseMode, parseDatabaseUrl } from '../src/prisma/db-url'
+import { assertTestDatabase } from './lib/assert-test-db'
 
 const PROTECTED_EMAILS = [
   'omrixo@erp.com',
@@ -70,11 +71,9 @@ async function main() {
   console.log('Protégés :', PROTECTED_EMAILS.join(', '))
   console.log('─'.repeat(60))
 
-  if (info.mode === 'local' && parsed.database.endsWith('_test')) {
-    console.warn(
-      'Attention : vous ciblez une base *_test locale. Ce script est prévu pour nettoyer une pollution prod/staging.',
-    )
-  }
+  console.log(`Schema   : ${databaseSchema(url)}`)
+  // Deletes only ever run on the test schema; on `public` this script is a read-only report.
+  if (execute) assertTestDatabase(url, { label: 'cleanup-test-pollution --execute' })
 
   const prisma = new PrismaClient()
 

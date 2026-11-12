@@ -7,6 +7,11 @@
  */
 import { PrismaClient } from '@prisma/client'
 
+import { assertTestDatabase } from './lib/assert-test-db'
+
+assertTestDatabase(process.env.DATABASE_URL, { label: 'cleanup-audit-prio-orders' })
+assertTestDatabase(process.env.DIRECT_URL, { label: 'cleanup-audit-prio-orders' })
+
 const prisma = new PrismaClient()
 const TAG = 'AUDIT-PRIO'
 

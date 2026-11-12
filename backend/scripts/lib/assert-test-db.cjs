@@ -1,29 +1,55 @@
 /**
- * Garde-fou commun (CJS) : Jest / seeds de test / perf.
- * Exige host local ET nom de base se terminant par `_test`.
- * Throw synchrone — à appeler avant tout PrismaClient / écriture.
+ * Guard for every automated test, test seed, reset, cleanup and truncate.
+ * They may only target the Postgres schema `test` (Supabase, same database as prod),
+ * never `public` (live merchant data).
+ *
+ * Remote (Supabase) URLs must also connect as the dedicated role `afterlead_test`:
+ * Prisma applies `?schema=` as a session `SET search_path`, and the transaction pooler
+ * shares server connections between clients of the same role, so a `postgres` client
+ * with `?schema=test` points prod's raw SQL at the test schema.
+ * Throws synchronously — call before any PrismaClient / write.
  */
 'use strict'
 
+const TEST_SCHEMA = 'test'
+const TEST_ROLE = 'afterlead_test'
+const MAX_POOLER_CONNECTIONS = 3
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1', 'postgres'])
-
-function parseDb(url) {
-  if (!url || typeof url !== 'string') {
-    return { host: '(unset)', database: '(unset)' }
-  }
-  try {
-    const u = new URL(url)
-    return {
-      host: (u.hostname || '').trim().toLowerCase(),
-      database: decodeURIComponent((u.pathname || '/').replace(/^\//, '') || ''),
-    }
-  } catch {
-    return { host: '(invalid)', database: '(invalid)' }
-  }
-}
 
 function isLocalHost(host) {
   return LOCAL.has(host) || host.endsWith('.local')
+}
+
+function parseDb(url) {
+  if (!url || typeof url !== 'string') {
+    return { host: '(unset)', port: '', database: '(unset)', schema: 'public', role: '', pgbouncer: false, connectionLimit: null }
+  }
+  try {
+    const u = new URL(url)
+    const limit = u.searchParams.get('connection_limit')
+    return {
+      host: (u.hostname || '').trim().toLowerCase(),
+      port: u.port || '5432',
+      database: decodeURIComponent((u.pathname || '/').replace(/^\//, '') || ''),
+      schema: u.searchParams.get('schema') || 'public',
+      role: decodeURIComponent(u.username || '').split('.')[0],
+      pgbouncer: u.searchParams.get('pgbouncer') === 'true',
+      connectionLimit: limit ? Number(limit) : null,
+    }
+  } catch {
+    return { host: '(invalid)', port: '', database: '(invalid)', schema: '(invalid)', role: '', pgbouncer: false, connectionLimit: null }
+  }
+}
+
+function describe(info) {
+  return `host=${info.host} port=${info.port} schema=${info.schema} role=${info.role || '(none)'}`
+}
+
+function refuse(label, reason, info) {
+  const msg = `REFUSED (${label}): ${reason} [${describe(info)}]`
+  // eslint-disable-next-line no-console
+  console.error(`\n=== ${msg}\n`)
+  throw new Error(msg)
 }
 
 /**
@@ -31,23 +57,46 @@ function isLocalHost(host) {
  * @param {{ label?: string }} [opts]
  */
 function assertTestDatabase(url, opts = {}) {
-  const label = opts.label || 'écriture test'
-  const info = parseDb(url || process.env.DIRECT_URL || process.env.DATABASE_URL)
-  const okHost = isLocalHost(info.host)
-  const okName = typeof info.database === 'string' && info.database.endsWith('_test')
-  if (okHost && okName) return info
-
-  const msg =
-    `REFUS (${label}) : host=${info.host} database=${info.database}. ` +
-    `Attendu localhost/127.0.0.1 et un nom de base se terminant par _test ` +
-    `(ex. afterlead_test). Jamais Supabase / afterlead prod.`
-  // eslint-disable-next-line no-console
-  console.error(`\n╔══════════════════════════════════════════════════════════════╗`)
-  // eslint-disable-next-line no-console
-  console.error(`║  ${msg.slice(0, 60).padEnd(60)}║`)
-  // eslint-disable-next-line no-console
-  console.error(`╚══════════════════════════════════════════════════════════════╝\n`)
-  throw new Error(msg)
+  const label = opts.label || 'test write'
+  const info = parseDb(url)
+  if (info.schema !== TEST_SCHEMA) {
+    refuse(label, `target schema must be "${TEST_SCHEMA}" (never "public")`, info)
+  }
+  if (!isLocalHost(info.host)) {
+    if (info.role !== TEST_ROLE) {
+      refuse(label, `remote test connections must use the role "${TEST_ROLE}" (a shared role leaks search_path to prod through the pooler)`, info)
+    }
+    if (info.port === '6543') {
+      if (!info.pgbouncer) refuse(label, 'transaction pooler URL needs pgbouncer=true', info)
+      if (!info.connectionLimit || info.connectionLimit > MAX_POOLER_CONNECTIONS) {
+        refuse(label, `connection_limit must be set and <= ${MAX_POOLER_CONNECTIONS} on the shared pooler`, info)
+      }
+    }
+  }
+  return info
 }
 
-module.exports = { assertTestDatabase, parseDb, isLocalHost }
+/**
+ * Same checks against the live connection: current_schema must be `test`; remotely the role
+ * must be `afterlead_test` and must not reach `public`.
+ * @param {{ $queryRawUnsafe: (sql: string) => Promise<unknown[]> }} prisma
+ * @param {string | undefined} url
+ * @param {{ label?: string }} [opts]
+ */
+async function assertTestDatabaseLive(prisma, url, opts = {}) {
+  const label = opts.label || 'test write'
+  const info = assertTestDatabase(url, opts)
+  const [row] = await prisma.$queryRawUnsafe(
+    `SELECT current_schema() AS schema, current_user AS role,
+            has_schema_privilege(current_user, 'public', 'USAGE') AS public_usage`,
+  )
+  const live = { ...info, schema: row.schema, role: row.role }
+  if (row.schema !== TEST_SCHEMA) refuse(label, `live current_schema() is "${row.schema}"`, live)
+  if (!isLocalHost(info.host)) {
+    if (row.role !== TEST_ROLE) refuse(label, `live role is "${row.role}"`, live)
+    if (row.public_usage) refuse(label, `role "${row.role}" can use schema public`, live)
+  }
+  return live
+}
+
+module.exports = { TEST_SCHEMA, TEST_ROLE, assertTestDatabase, assertTestDatabaseLive, describe, isLocalHost, parseDb }

@@ -35,3 +35,4 @@ merchant-app/test-results/
 # Local env switch backups
 **/.env.bak.*
 merchant-app/.env.bak.*
+**/.env.test

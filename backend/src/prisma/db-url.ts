@@ -60,9 +60,8 @@ export function extractSupabaseProjectRef(url: string | undefined): string | nul
   try {
     const u = new URL(url)
     const user = decodeURIComponent(u.username || '')
-    if (user.startsWith('postgres.') && user.length > 'postgres.'.length) {
-      return user.slice('postgres.'.length)
-    }
+    const dot = user.indexOf('.')
+    if (dot > 0 && dot < user.length - 1) return user.slice(dot + 1)
     const host = u.hostname
     const m = /^db\.([a-z0-9]+)\.supabase\.(co|com)$/i.exec(host)
     if (m) return m[1]
@@ -128,18 +127,45 @@ export function assertDevDatabaseAllowed(url: string | undefined): void {
   }
 }
 
-/** Jest / écritures test : host local ET nom de base se terminant par `_test`. */
-export function assertTestDatabaseName(url: string | undefined): void {
-  const info = describeDatabaseMode(url)
-  if (!isLocalDbHost(info.host)) {
-    throw new Error(
-      `Tests refusés : host DB "${info.host}" non local. Utilisez une base *_test sur 127.0.0.1.`,
-    )
+export const TEST_SCHEMA = 'test'
+export const TEST_ROLE = 'afterlead_test'
+
+/** Postgres schema targeted by a Prisma URL (`?schema=`, default `public`). */
+export function databaseSchema(url: string | undefined): string {
+  if (!url) return 'public'
+  try {
+    return new URL(url).searchParams.get('schema') || 'public'
+  } catch {
+    return '(invalid)'
   }
-  if (!info.database.endsWith('_test')) {
-    throw new Error(
-      `Tests refusés : database="${info.database}" (attendu nom se terminant par _test). ` +
-        `Ne jamais lancer Jest contre afterlead / postgres prod.`,
-    )
+}
+
+/** Role name without the Supabase `.<project-ref>` suffix. */
+export function databaseRole(url: string | undefined): string {
+  return parseDatabaseUrl(url).username.split('.')[0] ?? ''
+}
+
+/**
+ * Jest / test writes: schema `test` only, never `public`. Remote URLs must use the
+ * `afterlead_test` role (a shared role's `SET search_path` leaks to prod through the
+ * transaction pooler) and a small connection_limit. Mirrors scripts/lib/assert-test-db.cjs.
+ */
+export function assertTestDatabaseUrl(url: string | undefined): void {
+  const info = parseDatabaseUrl(url)
+  const schema = databaseSchema(url)
+  const role = databaseRole(url)
+  const where = `host=${info.host} schema=${schema} role=${role || '(none)'}`
+  if (schema !== TEST_SCHEMA) {
+    throw new Error(`Tests refused: target schema must be "${TEST_SCHEMA}", never "public" (${where}).`)
+  }
+  if (isLocalDbHost(info.host)) return
+  if (role !== TEST_ROLE) {
+    throw new Error(`Tests refused: remote test connections must use the role "${TEST_ROLE}" (${where}).`)
+  }
+  if (info.port === '6543') {
+    const limit = Number(new URL(url!).searchParams.get('connection_limit') || 0)
+    if (!info.pgbouncer || !limit || limit > 3) {
+      throw new Error(`Tests refused: pooler URL needs pgbouncer=true and connection_limit <= 3 (${where}).`)
+    }
   }
 }

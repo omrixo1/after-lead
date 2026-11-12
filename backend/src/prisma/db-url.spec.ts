@@ -1,6 +1,6 @@
 import {
   assertDevDatabaseAllowed,
-  assertTestDatabaseName,
+  assertTestDatabaseUrl,
   describeDatabaseMode,
   extractSupabaseProjectRef,
   isLocalDbHost,
@@ -59,18 +59,36 @@ describe('db-url guards', () => {
     ).not.toThrow()
   })
 
-  it('assertTestDatabaseName exige un nom se terminant par _test', () => {
+  it('assertTestDatabaseUrl only accepts the test schema, never public', () => {
+    const pooler = 'aws-0-eu-west-1.pooler.supabase.com'
     expect(() =>
-      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'),
-    ).toThrow(/_test/)
+      assertTestDatabaseUrl('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'),
+    ).toThrow(/schema must be "test"/)
     expect(() =>
-      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'),
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=2&schema=public`),
+    ).toThrow(/schema must be "test"/)
+    expect(() =>
+      assertTestDatabaseUrl('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead?schema=test'),
     ).not.toThrow()
     expect(() =>
-      assertTestDatabaseName(
-        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
-      ),
-    ).toThrow(/non local/)
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=2&schema=test`),
+    ).not.toThrow()
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test`),
+    ).not.toThrow()
+  })
+
+  it('assertTestDatabaseUrl refuses the shared prod role and a large pool on Supabase', () => {
+    const pooler = 'aws-0-eu-west-1.pooler.supabase.com'
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://postgres.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=2&schema=test`),
+    ).toThrow(/afterlead_test/)
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=8&schema=test`),
+    ).toThrow(/connection_limit/)
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?connection_limit=2&schema=test`),
+    ).toThrow(/pgbouncer/)
   })
 
   it('isLocalDbHost', () => {

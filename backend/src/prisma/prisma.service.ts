@@ -3,7 +3,9 @@ import { Prisma, PrismaClient } from '@prisma/client'
 
 import {
   assertDevDatabaseAllowed,
-  assertTestDatabaseName,
+  assertTestDatabaseUrl,
+  databaseRole,
+  databaseSchema,
   describeDatabaseMode,
   extractSupabaseProjectRef,
   resolveRuntimeDatabaseUrl,
@@ -17,7 +19,8 @@ type InteractiveTxFn<T> = (tx: TxClient) => Promise<T>
 
 /**
  * Nest = process long-lived.
- * Dev default: Postgres.app local — assertDevDatabaseAllowed.
+ * Dev: Supabase from backend/.env (ALLOW_REMOTE_DB=1) — assertDevDatabaseAllowed.
+ * Jest: schema `test` via the afterlead_test role only — assertTestDatabaseUrl.
  * Local Supabase switch: DATABASE_URL transaction pooler (PRISMA_USE_DIRECT_URL=0).
  * Prod deploy: DATABASE_URL / DIRECT_URL from server env.
  *
@@ -31,10 +34,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor() {
     const url = resolveRuntimeDatabaseUrl()
-    assertDevDatabaseAllowed(url)
-    // Sous Jest : même si .env pointe vers Supabase, refus si pas *_test local.
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
-      assertTestDatabaseName(url)
+      assertTestDatabaseUrl(url)
+    } else {
+      assertDevDatabaseAllowed(url)
     }
     const meterOn = dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled()
     super({
@@ -100,7 +103,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const info = describeDatabaseMode(url)
     const nodeEnv = (process.env.NODE_ENV || 'development').toLowerCase()
     this.logger.log(
-      `DB host=${info.host} port=${info.port} database=${info.database} mode=${info.mode} pgbouncer=${info.pgbouncer}`,
+      `DB host=${info.host} port=${info.port} database=${info.database} schema=${databaseSchema(url)} role=${databaseRole(url)} mode=${info.mode} pgbouncer=${info.pgbouncer}`,
     )
     if (info.mode !== 'local') {
       const ref = extractSupabaseProjectRef(url)

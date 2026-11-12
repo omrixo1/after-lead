@@ -1,3 +1,7 @@
+const { isLocalHost, parseDb } = require('./scripts/lib/assert-test-db.cjs')
+
+const remoteDb = !isLocalHost(parseDb(process.env.DATABASE_URL).host)
+
 /** @type {import('jest').Config} */
 module.exports = {
   moduleFileExtensions: ['js', 'json', 'ts'],
@@ -9,8 +13,12 @@ module.exports = {
   collectCoverageFrom: ['**/*.(t|j)s'],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',
-  /** Avant tout import PrismaClient / Nest */
+  /** Before any PrismaClient / Nest import */
   setupFiles: ['<rootDir>/../jest.setup-env.js'],
-  /** Les suites e2e partagent afterlead_test : au-delà, elles se marchent dessus. */
-  maxWorkers: 2,
+  globalSetup: '<rootDir>/../jest.global-setup.js',
+  /**
+   * Suites share the `test` schema. On Supabase they run one at a time so the shared
+   * pooler (also used by prod) never sees more than a couple of test connections.
+   */
+  maxWorkers: remoteDb ? 1 : 2,
 }

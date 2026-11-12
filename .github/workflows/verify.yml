@@ -27,9 +27,10 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+    # Throwaway container, same schema guard as local runs (tests only ever touch schema "test").
     env:
-      DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
-      DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
+      DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test?schema=test
+      DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test?schema=test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
