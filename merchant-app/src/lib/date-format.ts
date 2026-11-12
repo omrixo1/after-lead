@@ -42,3 +42,21 @@ export function currentAppDateLocale(numbering?: AppNumberingSystem): string {
   }
   return appDateLocale(readCachedLocale(), effective)
 }
+
+function toDate(value: string | number | Date | null | undefined): Date | null {
+  if (value == null || value === '') return null
+  const d = value instanceof Date ? value : new Date(value)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+/** Date + time without seconds (« 12 nov. 2026, 14:05 »), in the user's language and numerals. */
+export function formatAppDateTime(value: string | number | Date | null | undefined): string {
+  const d = toDate(value)
+  return d ? d.toLocaleString(currentAppDateLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '—'
+}
+
+/** Time of day without seconds (« 14:05 »). */
+export function formatAppTime(value: string | number | Date | null | undefined): string {
+  const d = toDate(value)
+  return d ? d.toLocaleTimeString(currentAppDateLocale(), { timeStyle: 'short' }) : '—'
+}
