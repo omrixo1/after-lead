@@ -10,7 +10,8 @@
     "test": "jest",
     "bundle:android": "expo export --platform android --output-dir .expo-export --clear",
     "prebuild:check": "expo prebuild --platform android --no-install --clean",
-    "verify": "npm run typecheck && npm test -- --ci"
+    "verify": "npm run typecheck && npm test -- --ci",
+    "eas-build-post-install": "cd .. && npm ci -w @afterlead/shared --include-workspace-root --ignore-scripts --no-audit --no-fund && npm run build -w @afterlead/shared"
   },
   "dependencies": {
     "@afterlead/shared": "file:../packages/shared",
