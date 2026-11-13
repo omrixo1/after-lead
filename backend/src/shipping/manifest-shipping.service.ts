@@ -40,6 +40,33 @@ export class ManifestShippingService {
     })
   }
 
+  /** « Prêt à expédier » orders in no manifest yet — what still has to be handed over. */
+  async listUnmanifested(tenantId: string) {
+    return this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: OrderStatus.READY_TO_SHIP,
+        cancelled: false,
+        manifestItems: { none: {} },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 500,
+      select: {
+        id: true,
+        externalNumber: true,
+        customerName: true,
+        shippingCity: true,
+        shippingGov: true,
+        carrier: true,
+        trackingNumber: true,
+        shipmentSyncedAt: true,
+        updatedAt: true,
+        warehouse: { select: { id: true, name: true } },
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+      },
+    })
+  }
+
   async create(
     tenantId: string,
     opts: {

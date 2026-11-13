@@ -4,22 +4,34 @@ import { Download, Eye, Lock, Plus, Printer, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
+import { ManifestsPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button, IconButton } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { addManifestItem } from '@/lib/scan-api'
 import { MANIFEST_STATUS_KEYS } from '@/pages/orders/order-actions'
+import {
+  MANIFEST_CARRIER_ALL,
+  MANIFEST_CARRIER_NONE,
+  carrierFilterKey,
+  manifestCarrierOptions,
+  matchesCarrierFilter,
+  pickManifestForOrder,
+} from '@/pages/orders/manifest-logic'
 import {
   createManifest,
   downloadManifestPdf,
   fetchManifestPrintData,
   fetchManifests,
+  fetchUnmanifestedOrders,
   downloadPdfBlob,
   validateManifest,
   type ManifestPrintData,
   type ShippingManifestListItem,
+  type UnmanifestedOrder,
 } from '@/lib/shipping-api'
 import { buildManifestPrintHtml, printManifestPayload } from '@/print/run-print'
 import { cn } from '@/lib/utils'
-import { SkeletonTable, useRetainedValue, RefreshIcon } from '@afterlead/ui'
+import { FilterSelect, FilterSelectItem, useRetainedValue, RefreshIcon } from '@afterlead/ui'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
 export function ManifestsPage() {
@@ -27,6 +39,9 @@ export function ManifestsPage() {
   const { token } = useAuth()
   const [searchParams, setSearchParams] = useSearchParams()
   const [items, setItems] = useState<ShippingManifestListItem[]>([])
+  const [pending, setPending] = useState<UnmanifestedOrder[]>([])
+  const [carrierFilter, setCarrierFilter] = useState<string>(MANIFEST_CARRIER_ALL)
+  const [addingIds, setAddingIds] = useState<ReadonlySet<string>>(new Set())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -56,8 +71,9 @@ export function ManifestsPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetchManifests(token)
+      const [res, unassigned] = await Promise.all([fetchManifests(token), fetchUnmanifestedOrders(token)])
       setItems(res.items)
+      setPending(unassigned.items)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('shippingUi.manifests.error'))
     } finally {
@@ -68,6 +84,51 @@ export function ManifestsPage() {
   useEffect(() => {
     void load()
   }, [load])
+
+  const carrierOptions = useMemo(() => manifestCarrierOptions(items, pending), [items, pending])
+  const shownItems = useMemo(
+    () => items.filter((m) => matchesCarrierFilter(m.carrierAccount, carrierFilter)),
+    [items, carrierFilter],
+  )
+  const shownPending = useMemo(
+    () => pending.filter((o) => matchesCarrierFilter(o.carrierAccount, carrierFilter)),
+    [pending, carrierFilter],
+  )
+  const carrierName = (account: { name: string } | null | undefined) =>
+    account?.name ?? t('shippingUi.manifests.noCarrier')
+
+  /** Each order joins an open manifest of its carrier, else a new one (one per carrier + warehouse). */
+  async function onAddToManifest(orders: UnmanifestedOrder[]) {
+    if (!token || orders.length === 0) return
+    setAddingIds(new Set(orders.map((o) => o.id)))
+    setError(null)
+    setNotice(null)
+    const created = new Map<string, string>()
+    let added = 0
+    let firstError: string | null = null
+    for (const o of orders) {
+      const key = `${carrierFilterKey(o.carrierAccount)}|${o.warehouse?.id ?? ''}`
+      try {
+        let manifestId = created.get(key) ?? pickManifestForOrder(items, o, activeManifestId)?.id
+        if (!manifestId) {
+          const m = await createManifest(token, {
+            ...(o.carrierAccount ? { carrierAccountId: o.carrierAccount.id } : {}),
+            ...(o.warehouse ? { warehouseId: o.warehouse.id } : {}),
+          })
+          manifestId = m.id
+          created.set(key, manifestId)
+        }
+        await addManifestItem(token, manifestId, o.id)
+        added += 1
+      } catch (e) {
+        firstError ??= `${o.externalNumber ?? o.id} — ${e instanceof Error ? e.message : t('shippingUi.manifests.pending.addError')}`
+      }
+    }
+    if (added) setNotice(t('shippingUi.manifests.pending.added', { count: added }))
+    if (firstError) setError(firstError)
+    setAddingIds(new Set())
+    await load()
+  }
 
   async function onCreate() {
     if (!token) return
@@ -182,6 +243,21 @@ export function ManifestsPage() {
             {t('shippingUi.manifests.scan')}
           </button>
         ) : null}
+        {carrierOptions.length > 1 ? (
+          <FilterSelect
+            className="ms-auto h-8 min-w-[180px] rounded-lg border border-neutral-200 bg-white px-2.5 text-[12px] dark:border-white/10 dark:bg-white/[0.04]"
+            value={carrierFilter}
+            onValueChange={(next) => setCarrierFilter(next || MANIFEST_CARRIER_ALL)}
+            aria-label={t('shippingUi.manifests.col.carrier')}
+          >
+            <FilterSelectItem value={MANIFEST_CARRIER_ALL}>{t('shippingUi.manifests.allCarriers')}</FilterSelectItem>
+            {carrierOptions.map((o) => (
+              <FilterSelectItem key={o.key} value={o.key}>
+                {o.key === MANIFEST_CARRIER_NONE ? t('shippingUi.manifests.noCarrier') : o.name}
+              </FilterSelectItem>
+            ))}
+          </FilterSelect>
+        ) : null}
       </div>
 
       {notice ? (
@@ -195,13 +271,71 @@ export function ManifestsPage() {
         </p>
       ) : null}
 
-      {loading && items.length === 0 ? (
-        <SkeletonTable
-          rows={6}
-          columnWidths={['1.2fr', '1fr', '100px', '120px', '100px']}
-          cellKinds={['long', 'medium', 'badge', 'medium', 'badge']}
-        />
-      ) : items.length === 0 ? (
+      {loading && items.length === 0 && pending.length === 0 ? (
+        <ManifestsPageSkeleton withHeader={false} />
+      ) : (
+        <section className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[13px] font-semibold text-neutral-800 dark:text-neutral-100">
+              {t('shippingUi.manifests.pending.title', { count: shownPending.length })}
+            </h2>
+            {shownPending.length > 1 ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={addingIds.size > 0}
+                onClick={() => void onAddToManifest(shownPending)}
+              >
+                <Plus />
+                {t('shippingUi.manifests.pending.addAll', { count: shownPending.length })}
+              </Button>
+            ) : null}
+          </div>
+          {shownPending.length === 0 ? (
+            <p className="text-[12px] text-neutral-500">{t('shippingUi.manifests.pending.empty')}</p>
+          ) : (
+            <div className="max-h-72 overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+              <table className="w-full min-w-[720px] text-left text-[13px]">
+                <thead className="border-b border-neutral-200 bg-neutral-50 text-[11px] uppercase tracking-wide text-neutral-500 dark:border-white/10 dark:bg-white/[0.03]">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.order')}</th>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.customer')}</th>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.city')}</th>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.carrier')}</th>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.tracking')}</th>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.actions')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownPending.map((o) => (
+                    <tr key={o.id} className="border-b border-neutral-100 dark:border-white/5">
+                      <td className="px-3 py-2 font-mono font-medium">{o.externalNumber ?? o.id.slice(-8)}</td>
+                      <td className="px-3 py-2">{o.customerName}</td>
+                      <td className="px-3 py-2">{o.shippingCity || o.shippingGov || '—'}</td>
+                      <td className="px-3 py-2">{carrierName(o.carrierAccount)}</td>
+                      <td className="px-3 py-2 font-mono text-[12px]">{o.trackingNumber || '—'}</td>
+                      <td className="px-3 py-2">
+                        <button
+                          type="button"
+                          disabled={addingIds.size > 0}
+                          onClick={() => void onAddToManifest([o])}
+                          className="inline-flex h-7 items-center gap-1 rounded-md bg-neutral-900 px-2 text-[12px] text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
+                        >
+                          <Plus className="size-3" />
+                          {t('shippingUi.manifests.pending.add')}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {loading && items.length === 0 && pending.length === 0 ? null : shownItems.length === 0 ? (
         <p className="text-[13px] text-neutral-500">{t('shippingUi.manifests.empty')}</p>
       ) : (
         <div className="overflow-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
@@ -210,13 +344,14 @@ export function ManifestsPage() {
               <tr>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.code')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.status')}</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.carrier')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.parcels')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.courier')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.actions')}</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((m) => (
+              {shownItems.map((m) => (
                 <tr
                   key={m.id}
                   className={cn(
@@ -231,6 +366,7 @@ export function ManifestsPage() {
                       <Lock className="ms-1 inline size-3 text-neutral-400" />
                     ) : null}
                   </td>
+                  <td className="px-3 py-2">{carrierName(m.carrierAccount)}</td>
                   <td className="px-3 py-2 tabular-nums">{m._count.items}</td>
                   <td className="px-3 py-2">{m.courierLabel || '—'}</td>
                   <td className="px-3 py-2">
@@ -265,7 +401,8 @@ export function ManifestsPage() {
                       {!m.locked ? (
                         <button
                           type="button"
-                          disabled={busyId === m.id}
+                          disabled={busyId === m.id || m._count.items === 0}
+                          title={m._count.items === 0 ? t('shippingUi.manifests.emptyCannotValidate') : undefined}
                           onClick={() => void onValidate(m.id)}
                           className="inline-flex h-7 items-center rounded-md bg-neutral-900 px-2 text-[12px] text-white disabled:opacity-40 dark:bg-white dark:text-neutral-900"
                         >

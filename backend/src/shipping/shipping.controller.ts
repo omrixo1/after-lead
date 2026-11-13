@@ -572,6 +572,13 @@ export class ShippingController {
     return { items: await this.manifests.list(tenantId) }
   }
 
+  @RequirePermission('manifests.view')
+  @Get('manifests/unassigned-orders')
+  async unmanifestedOrders(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.manifests.listUnmanifested(tenantId) }
+  }
+
   @RequirePermission('manifests.create')
   @Post('manifests')
   async createManifest(

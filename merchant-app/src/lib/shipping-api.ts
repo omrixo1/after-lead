@@ -538,6 +538,25 @@ export function fetchManifests(token: string) {
   return apiFetch<{ items: ShippingManifestListItem[] }>('/shipping/manifests', { token })
 }
 
+/** « Prêt à expédier » orders not in any manifest yet. */
+export type UnmanifestedOrder = {
+  id: string
+  externalNumber: string | null
+  customerName: string
+  shippingCity: string | null
+  shippingGov: string | null
+  carrier: string | null
+  trackingNumber: string | null
+  shipmentSyncedAt: string | null
+  updatedAt: string
+  warehouse: { id: string; name: string } | null
+  carrierAccount: { id: string; name: string; carrierKey: string } | null
+}
+
+export function fetchUnmanifestedOrders(token: string) {
+  return apiFetch<{ items: UnmanifestedOrder[] }>('/shipping/manifests/unassigned-orders', { token })
+}
+
 export function createManifest(
   token: string,
   body: {
@@ -548,7 +567,7 @@ export function createManifest(
     courierLabel?: string
   },
 ) {
-  return apiFetch<Record<string, unknown>>('/shipping/manifests', {
+  return apiFetch<{ id: string; code: string } & Record<string, unknown>>('/shipping/manifests', {
     token,
     method: 'POST',
     body: JSON.stringify(body),

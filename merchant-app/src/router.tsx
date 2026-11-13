@@ -16,6 +16,7 @@ import {
   CardsPageSkeleton,
   HomePageSkeleton,
   KpiBoardSkeleton,
+  ManifestsPageSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
   ProcurementPageSkeleton,
@@ -414,12 +415,7 @@ const returnsFallback = withPagePad(
     doubleLineColumns={[0]}
   />,
 )
-const manifestsFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['1.2fr', '1fr', '100px', '120px', '100px']}
-    cellKinds={['long', 'medium', 'badge', 'medium', 'badge']}
-  />,
-)
+const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
 const lotsFallback = withPagePad(
   <KpiBoardSkeleton
     kpis={4}
