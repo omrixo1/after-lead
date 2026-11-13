@@ -63,8 +63,9 @@ Compte seed : `owner@local.test` / `LocalDev!2026Aa`.
 
 `backend/.env.test` (gitignored, template `backend/.env.test.example`):
 
-- `DATABASE_URL` = transaction pooler `:6543` `?pgbouncer=true&connection_limit=2&schema=test`
-- `DIRECT_URL` = session pooler `:5432` `?schema=test` (migrations of the test schema only)
+- `DATABASE_URL` = session pooler `:5432` `?schema=test&connection_limit=2` — from a dev machine the
+  transaction pooler costs ~390 ms per query vs ~66 ms here, which times out multi-step transactions
+- `DIRECT_URL` = session pooler `:5432` `?schema=test&connection_limit=1` (migrations of the test schema)
 - Role **`afterlead_test`** (never `postgres`): owns schema `test`, has no access to `public`, and its
   `search_path` is `test`. Required because Prisma applies `?schema=` as a session `SET search_path`,
   and through the transaction pooler that setting leaks to other clients of the same role — with the
@@ -73,10 +74,15 @@ Compte seed : `owner@local.test` / `LocalDev!2026Aa`.
 
 ```bash
 npm run db:test-setup -w erp-backend   # migrate deploy on schema test + status fixtures
-npm run db:test-reset -w erp-backend   # DROP/CREATE schema test, then the above
+npm run db:test-prepare -w erp-backend # + empty every table first (verify runs this)
+npm run db:test-reset -w erp-backend   # DROP/CREATE schema test, then migrate (after migration drift)
 npm test                               # loads backend/.env.test (never .env)
-npm run verify                         # same via test:api
+npm run verify                         # db:test-prepare, then test:api
 ```
+
+The schema is shared by every worktree: run one verify at a time. On a remote test DB, Jest runs
+suites serially with longer timeouts (Jest 60 s, Prisma interactive transactions 30 s), and the
+millisecond budgets of latency tests are only asserted on CI / a local Postgres.
 
 Guards (`backend/scripts/lib/assert-test-db.cjs`, mirrored in `src/prisma/db-url.ts`), applied by
 `load-env-test.cjs`, `jest.setup-env.js`, `jest.global-setup.js` (live check: `current_schema()=test`,
@@ -84,7 +90,7 @@ Guards (`backend/scripts/lib/assert-test-db.cjs`, mirrored in `src/prisma/db-url
 scripts:
 
 - target schema must be `test` — any reset / cleanup / truncate on `public` is refused;
-- remote: role `afterlead_test`; on `:6543`, `pgbouncer=true` and `connection_limit` ≤ 3;
+- remote: role `afterlead_test` and `connection_limit` ≤ 3 (plus `pgbouncer=true` on `:6543`);
 - Jest runs suites serially (`maxWorkers: 1`) on a remote DB, so tests never hold more than a few
   pooler connections next to prod.
 
