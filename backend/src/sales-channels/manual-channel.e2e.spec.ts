@@ -353,7 +353,7 @@ describe('Canal système Manuel', () => {
     expect(dropped).toHaveLength(0)
 
     const indexes = await prisma.$queryRawUnsafe<Array<{ indexname: string }>>(
-      `SELECT indexname FROM pg_indexes WHERE indexname IN ('SalesChannel_tenant_manual_active_key', 'SalesChannel_tenant_default_key')`,
+      `SELECT indexname FROM pg_indexes WHERE schemaname = current_schema() AND indexname IN ('SalesChannel_tenant_manual_active_key', 'SalesChannel_tenant_default_key')`,
     )
     expect(indexes).toHaveLength(2)
   })
