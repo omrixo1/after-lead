@@ -10,7 +10,7 @@ const STATUS_LABEL: Record<IntegrationStatus, MessageKey> = {
   disconnected: 'settings.integrations.status.disconnected',
 }
 
-export function IntegrationStatusPill({ status }: { status: IntegrationStatus }) {
+export function IntegrationStatusPill({ status, label }: { status: IntegrationStatus; label?: string }) {
   const { t } = useI18n()
   return (
     <span
@@ -26,7 +26,7 @@ export function IntegrationStatusPill({ status }: { status: IntegrationStatus })
           'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
       )}
     >
-      {t(STATUS_LABEL[status])}
+      {label ?? t(STATUS_LABEL[status])}
     </span>
   )
 }

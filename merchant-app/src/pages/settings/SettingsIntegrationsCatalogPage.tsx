@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Bell, BookOpen, Check, Search, X } from 'lucide-react'
+import { Bell, BookOpen, Check, Search, Settings2, X } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -15,6 +15,7 @@ import {
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   INTEGRATION_CATEGORIES,
+  SHIPPING_SETTINGS_KEYS,
   connectedEntries,
   filterCatalog,
   groupByCategory,
@@ -26,7 +27,7 @@ import {
   type IntegrationUiCategory,
 } from '@/lib/integrations-api'
 import { cn } from '@/lib/utils'
-import { IntegrationLogo } from '@/pages/settings/integrations-ui'
+import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import {
   SettingsPageHeader,
   SettingsReadonlyBanner,
@@ -155,7 +156,9 @@ export function SettingsIntegrationsCatalogPage() {
             <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
               {t('settings.integrations.connectedBadge', { count: entry.connectedCount })}
             </span>
-          ) : null}
+          ) : (
+            <IntegrationStatusPill status="disconnected" label={t('settings.integrations.notConnectedBadge')} />
+          )}
         </div>
         <div className="mt-4 min-w-0 flex-1">
           <h3 className="truncate text-[15px] font-semibold leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
@@ -185,7 +188,19 @@ export function SettingsIntegrationsCatalogPage() {
                 ? t('settings.integrations.notified')
                 : t('settings.integrations.notify')}
             </Button>
-          ) : manage ? (
+          ) : null}
+          {!soon && isConnected && SHIPPING_SETTINGS_KEYS.has(entry.key) ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate(`/app/settings/livraison/${entry.key}`)}
+            >
+              <Settings2 className="size-3.5" />
+              {t('settings.integrations.openSettings')}
+            </Button>
+          ) : null}
+          {!soon && manage ? (
             <Button
               type="button"
               size="sm"

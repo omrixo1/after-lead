@@ -21,9 +21,12 @@ export const INTEGRATION_CATEGORIES: IntegrationUiCategory[] = [
  * Toujours proposées même sans compte connecté (le reste n’apparaît
  * que si `connectedCount > 0`).
  */
-export const ALWAYS_VISIBLE_INTEGRATION_KEYS = new Set(['custom_api', 'internal'])
+export const ALWAYS_VISIBLE_INTEGRATION_KEYS = new Set(['custom_api', 'internal', 'shipper', 'intigo'])
 
-/** Catalogue réduit : apps actives + API personnalisée + livraison interne. */
+/** Intégrations dont les réglages métier vivent dans Réglages → Livraison / {provider}. */
+export const SHIPPING_SETTINGS_KEYS = new Set(['shipper', 'intigo'])
+
+/** Catalogue réduit : apps actives + API personnalisée, livraison interne, Shipper, Intigo. */
 export function visibleCatalogEntries(
   entries: IntegrationCatalogEntry[],
 ): IntegrationCatalogEntry[] {

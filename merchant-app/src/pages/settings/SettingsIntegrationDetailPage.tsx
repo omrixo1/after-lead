@@ -404,6 +404,16 @@ export function SettingsIntegrationDetailPage() {
                       </span>
                     ) : null}
                   </div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-fit"
+                    onClick={() => navigate('/app/settings/livraison/shipper')}
+                  >
+                    <Truck className="size-3.5" />
+                    {t('settings.integrations.openSettings')}
+                  </Button>
                   {manage ? (
                     <div className="flex flex-wrap gap-2">
                       <Button
