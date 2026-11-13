@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   attachOrdersToLot,
@@ -166,7 +167,7 @@ export function LotsPage() {
       .then((res) => setCarriers(res.items.filter((a) => a.active !== false)))
       .catch(() => setCarriers([]))
     void fetchWarehouses(token)
-      .then((rows) => setWarehouses(rows))
+      .then((rows) => setWarehouses(operationalWarehouses(rows)))
       .catch(() => setWarehouses([]))
   }, [token])
 

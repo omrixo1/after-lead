@@ -15,6 +15,7 @@ import {
   type TenantMovementRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { cn } from '@/lib/utils'
@@ -220,6 +221,9 @@ export function MovementsPage() {
           {warehouses.map((w) => (
             <FilterSelectItem key={w.id} value={w.id}>
               {w.name}
+              {isProviderManaged(w) && w.fulfillmentProvider
+                ? ` · ${t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })}`
+                : ''}
             </FilterSelectItem>
           ))}
         </FilterSelect>

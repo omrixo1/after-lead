@@ -155,6 +155,8 @@ export type WarehouseRow = {
   kind?: 'INTERNAL' | 'WAREHOUSE' | 'EXTERNAL_FULFILLMENT'
   fulfillmentProvider?: string | null
   fulfillmentOrgName?: string | null
+  /** Provider warehouse in fulfillment mode: read-only, never offered for our operations. */
+  providerManaged?: boolean
 }
 
 export function fetchInventorySettings(token: string) {
@@ -328,7 +330,9 @@ export type PreparePreviewOrderRow = {
   stockOk: boolean
   reason: string | null
   shortages?: PreparePreviewShortage[]
+  /** Sent to / prepared by a fulfillment provider, not by us. */
   shipperRouted: boolean
+  fulfillmentProvider?: string | null
 }
 
 /** Pré-contrôle « Envoyer en préparation » : stock par entrepôt effectif. */

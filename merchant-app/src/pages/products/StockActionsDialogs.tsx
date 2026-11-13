@@ -28,6 +28,7 @@ import {
   type VariantSearchHit,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { variantSubtitle } from '@/lib/variant-display'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -131,7 +132,7 @@ export function StockActionsDialogs({
     if (!open) return
     void fetchWarehouses(token)
       .then((list) => {
-        const active = list.filter((w) => !w.archivedAt && w.active)
+        const active = operationalWarehouses(list).filter((w) => !w.archivedAt && w.active)
         setWarehouses(active)
         const def =
           defaultWarehouseId ||

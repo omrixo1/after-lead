@@ -20,6 +20,7 @@ import {
   type IntigoSettings,
 } from '@/lib/intigo-api'
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n } from '@/lib/i18n'
 import { formatMoney } from '@/lib/money'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
@@ -260,7 +261,7 @@ export function IntigoSettingsPanel() {
 
         <SettingsField label={t('settings.integrations.intigo.pickupPerWarehouse')}>
           <div className="grid gap-2">
-            {warehouses
+            {operationalWarehouses(warehouses)
               .filter((w) => w.active && !w.archivedAt)
               .map((w) => (
                 <div key={w.id} className="flex items-center gap-2">

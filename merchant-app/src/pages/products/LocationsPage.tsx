@@ -45,6 +45,7 @@ import {
   type ChannelWarehouseMapping,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { cn } from '@/lib/utils'
 import {
@@ -390,6 +391,7 @@ export function LocationsPage() {
             <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
               {active.map((w) => {
                 const external = w.kind === 'EXTERNAL_FULFILLMENT'
+                const managed = isProviderManaged(w)
                 return (
                   <li key={w.id}>
                     <button
@@ -418,7 +420,9 @@ export function LocationsPage() {
                           ) : null}
                           {external ? (
                             <span className="rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-900 dark:bg-sky-950/40 dark:text-sky-200">
-                              {t('products.locations.type.external')}
+                              {managed && w.fulfillmentProvider
+                                ? t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })
+                                : t('products.locations.type.external')}
                             </span>
                           ) : (
                             <span className="rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
@@ -496,6 +500,7 @@ export function LocationsPage() {
             <tbody>
               {active.map((w) => {
                 const external = w.kind === 'EXTERNAL_FULFILLMENT'
+                const managed = isProviderManaged(w)
                 const addressBits = [govLabel(w.governorate), w.city, w.address].filter(Boolean).join(' · ')
                 return (
                   <tr key={w.id} className={cn(px.row, !w.active && 'opacity-60')}>
@@ -528,21 +533,23 @@ export function LocationsPage() {
                     </td>
                     <td className={px.td}>{addressBits || '—'}</td>
                     <td className={px.td}>
-                      {external
-                        ? `${t('products.locations.type.external')}${w.fulfillmentOrgName || w.fulfillmentProvider ? ` · ${w.fulfillmentOrgName ?? w.fulfillmentProvider}` : ''}`
-                        : t('products.locations.type.warehouse')}
+                      {managed && w.fulfillmentProvider
+                        ? t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })
+                        : external
+                          ? `${t('products.locations.type.external')}${w.fulfillmentOrgName || w.fulfillmentProvider ? ` · ${w.fulfillmentOrgName ?? w.fulfillmentProvider}` : ''}`
+                          : t('products.locations.type.warehouse')}
                     </td>
                     <td className={px.td}>
                       <Switch
                         checked={w.active}
-                        disabled={!canManage || busyId === w.id}
+                        disabled={!canManage || managed || busyId === w.id}
                         onCheckedChange={(v) => void toggleOnline(w, v)}
                         aria-label={t('products.locations.col.online')}
                       />
                     </td>
                     <td className={cn(px.td, 'tabular-nums')}>{w.stockUnits ?? 0}</td>
                     <td className={px.td}>
-                      {canManage ? (
+                      {canManage && !managed ? (
                         <RowActions label={w.name} disabled={busyId === w.id}>
                           <DropdownMenuItem onSelect={() => openEditor(w)}>
                             <Pencil className="size-3.5" />

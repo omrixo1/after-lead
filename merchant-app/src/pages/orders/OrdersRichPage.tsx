@@ -195,11 +195,13 @@ import {
   isCarrierPrepareFailure,
   isCompanyPrepareFailure,
   isWarehousePrepareFailure,
+  prepareWarehouseOptions,
   summarizePreview,
   type PrepareResumeState,
 } from '@/pages/orders/prepare-dialog-logic'
 import { appDateLocale } from '@/lib/date-format'
 import { cn } from '@/lib/utils'
+import { fulfillmentProviderName } from '@/lib/wms-warehouse'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 type Status =
@@ -2145,7 +2147,7 @@ export function OrdersRichPage() {
       ])
       setShippingSettings(settings)
       setCarrierAccounts(accounts.items)
-      const activeWarehouses = warehouses.filter((w) => w.active && !w.archivedAt)
+      const activeWarehouses = prepareWarehouseOptions(warehouses)
       setPrepareWarehouses(activeWarehouses)
       setPrepareIds(ids)
       setMatchingTotal(ids.length)
@@ -4392,13 +4394,14 @@ export function OrdersRichPage() {
                     ) : null}
                   </div>
                 ) : null}
-                {summarizePreview(preparePreview).shipperExcluded > 0 ? (
-                  <p className="text-amber-700 dark:text-amber-300">
-                    {t('orders.prepare.shipperExcluded', {
-                      count: summarizePreview(preparePreview).shipperExcluded,
+                {summarizePreview(preparePreview).providerRouted.map((row) => (
+                  <p key={row.provider} className={dt.secondary}>
+                    {t('orders.prepare.providerRouted', {
+                      count: row.count,
+                      provider: fulfillmentProviderName(row.provider),
                     })}
                   </p>
-                ) : null}
+                ))}
               </div>
             ) : null}
             <label className="flex items-center gap-2 text-[13px]">

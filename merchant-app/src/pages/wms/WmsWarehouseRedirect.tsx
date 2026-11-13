@@ -5,6 +5,7 @@ import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import {
+  isWmsWarehouse,
   pickDefaultWarehouseId,
   wmsDesignPath,
   wmsLiveMapPath,
@@ -24,7 +25,7 @@ export function WmsWarehouseRedirect({ mode }: { mode: 'live' | 'design' }) {
     let cancelled = false
     void fetchWarehouses(token).then((list) => {
       if (cancelled) return
-      const id = pickDefaultWarehouseId(list)
+      const id = pickDefaultWarehouseId(list.filter(isWmsWarehouse))
       if (!id) {
         setMissing(true)
         return

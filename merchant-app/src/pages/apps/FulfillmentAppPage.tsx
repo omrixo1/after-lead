@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import type { AppCatalogItem } from '@/lib/apps-api'
 import { fetchWarehouses } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import {
   connectShipper,
   disconnectShipper,
@@ -381,7 +382,7 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
         ])
         if (cancelled) return
         setAccounts(rows.items.filter((row) => row.carrierKey === meta.key))
-        setWarehouses(wh.map((w) => ({ id: w.id, name: w.name })))
+        setWarehouses(operationalWarehouses(wh).map((w) => ({ id: w.id, name: w.name })))
       } catch (e) {
         if (!cancelled) showError(e instanceof Error ? e.message : t('common.error'))
       } finally {

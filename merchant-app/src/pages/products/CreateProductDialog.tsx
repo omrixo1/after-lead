@@ -18,6 +18,7 @@ import {
   type CategoryRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { cn } from '@/lib/utils'
 import { px } from '@/pages/products/products-shared'
 
@@ -104,7 +105,7 @@ function CreateProductForm({
       .catch(() => undefined)
     fetchWarehouses(token)
       .then((rows) => {
-        if (!cancelled) setWarehouses(rows.filter((w) => !w.archivedAt))
+        if (!cancelled) setWarehouses(operationalWarehouses(rows).filter((w) => !w.archivedAt))
       })
       .catch(() => undefined)
     return () => {
