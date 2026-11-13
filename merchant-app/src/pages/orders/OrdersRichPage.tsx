@@ -64,6 +64,7 @@ import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
+  bulkStatusForAction,
   getOrderActions,
   intersectOrderActions,
   type OrderAction,
@@ -114,6 +115,7 @@ import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
   UI_TO_API_STATUS,
+  bulkPatchOrderStatus,
   createManualOrder,
   deleteOrder,
   fetchOrderDetail,
@@ -151,6 +153,7 @@ import { displayProductTitle } from '@/lib/variant-display'
 import {
   cancelShipment,
   createManifest,
+  createPickingPrintJob,
   fetchCarrierAccounts,
   fetchManifests,
   fetchShippingSettings,
@@ -1852,6 +1855,81 @@ export function OrdersRichPage() {
     setReturnDialog({ mode, orders: payload })
   }
 
+  function patchRowStatuses(statusById: Map<string, Status>) {
+    if (statusById.size === 0) return
+    setOrders((current) =>
+      current.map((item) => {
+        const next = statusById.get(item.internalId)
+        return next ? { ...item, status: next } : item
+      }),
+    )
+  }
+
+  /** Bulk status: optimistic rows, one request, one list refresh. */
+  async function runBulkStatus(ids: string[], apiStatus: OrderStatusApi) {
+    if (!token || ids.length === 0) return
+    const ui = API_TO_UI_STATUS[apiStatus] as Status | undefined
+    if (!ui) return
+    const previous = new Map(
+      orders.filter((o) => ids.includes(o.internalId)).map((o) => [o.internalId, o.status] as const),
+    )
+    patchRowStatuses(new Map(ids.map((id) => [id, ui])))
+    const toastId = toast.loading(t('ordersUi.bulkStatusRunning', { count: ids.length }))
+    try {
+      const res = await bulkPatchOrderStatus(token, ids, apiStatus)
+      const rollback = new Map<string, Status>()
+      const applied = new Map<string, Status>()
+      for (const r of res.results) {
+        if (!r.ok) {
+          const prev = previous.get(r.id)
+          if (prev) rollback.set(r.id, prev)
+        } else if (r.appliedStatus !== apiStatus) {
+          const actual = API_TO_UI_STATUS[r.appliedStatus] as Status | undefined
+          if (actual) applied.set(r.id, actual)
+        }
+      }
+      patchRowStatuses(new Map([...rollback, ...applied]))
+      const firstFailure = res.results.find((r) => !r.ok)
+      const failureText =
+        firstFailure && !firstFailure.ok
+          ? apiMessageText(
+              {
+                message: firstFailure.reason,
+                messageCode: firstFailure.reasonCode,
+                messageParams: firstFailure.reasonParams,
+              },
+              locale,
+              t,
+            ) || firstFailure.reason
+          : ''
+      const parts = [
+        res.ok ? t('ordersUi.bulkStatusDone', { count: res.ok }) : null,
+        res.failed ? `${t('ordersUi.failuresCount', { count: res.failed })} — ${failureText}` : null,
+        applied.size ? t('ordersUi.movedToAwaitingStock') : null,
+      ].filter(Boolean)
+      toast.update(toastId, {
+        tone: res.failed ? (res.ok ? 'warning' : 'error') : 'success',
+        message: parts.join(' — ') || t('ordersUi.nothingToProcess'),
+      })
+      if (res.ok) {
+        setSelected(new Set())
+        setSelectAllMatching(false)
+      }
+    } catch (err) {
+      patchRowStatuses(previous)
+      toast.update(toastId, {
+        tone: 'error',
+        message: isPermissionDenied(err)
+          ? t('ordersUi.noPermissionEdit')
+          : err instanceof Error
+            ? err.message
+            : t('ordersUi.bulkStatusFailed'),
+      })
+    } finally {
+      void loadOrders({ silent: true })
+    }
+  }
+
   async function setStatus(
     internalId: string,
     status: Status,
@@ -2039,6 +2117,14 @@ export function OrdersRichPage() {
     }
     if (action.id === 'add_manifest') {
       void shipCreateManifest()
+      return
+    }
+    const bulkStatus = bulkStatusForAction(action, {
+      apiToUi: API_TO_UI_STATUS,
+      uiToApi: UI_TO_API_STATUS,
+    })
+    if (bulkStatus) {
+      void runBulkStatus(ids, bulkStatus)
       return
     }
     for (const id of ids) {
@@ -2389,6 +2475,7 @@ export function OrdersRichPage() {
         const chunk = toPrepare.slice(i, i + chunkSize)
         const res = await prepareShipments(token, chunk, prepareCarrierId || undefined)
         allOk.push(...res.ok.map((o) => o.orderId))
+        patchRowStatuses(new Map(res.ok.map((o) => [o.orderId, API_TO_UI_STATUS.PACKING as Status])))
         allFailed.push(...res.failed)
         setPrepareProgress({
           done: Math.min(processed + i + chunk.length, ids.length),
@@ -2409,9 +2496,15 @@ export function OrdersRichPage() {
       if (allFailed.some((f) => isCompanyPrepareFailure(f.reason))) {
         void refreshPreparePrerequisites()
       }
+      const pickingBody = { orderIds: allOk, statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'] }
+      const pickingJob =
+        allOk.length && preparePrintPicking ? createPickingPrintJob(token, pickingBody) : null
+      pickingJob?.catch(() => undefined)
       if (allOk.length && preparePrintLabels) {
         try {
-          const labelRes = await printLabelsFromClick(token, allOk)
+          const labelRes = await printLabelsFromClick(token, allOk, {
+            printMode: shippingSettings ? (shippingSettings.printMode === 'PDF' ? 'PDF' : 'BROWSER') : undefined,
+          })
           if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
             setBulkNotice(labelRes.message || t('ordersUi.labelsPrintedByCarrier'))
           }
@@ -2430,11 +2523,8 @@ export function OrdersRichPage() {
           }
         }
       }
-      if (allOk.length && preparePrintPicking) {
-        await printPickingFromClick(token, {
-          orderIds: allOk,
-          statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
-        })
+      if (pickingJob) {
+        await printPickingFromClick(token, pickingBody, { job: pickingJob })
       }
       const parts = [
         allOk.length ? t('ordersUi.sentToPrepare', { count: allOk.length }) : null,

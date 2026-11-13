@@ -531,6 +531,46 @@ export function getOrderActions(
 }
 
 /** Intersection des actions communes (même id) pour la barre bulk. */
+/**
+ * API status a bulk action can apply through `POST /orders/bulk-status`, or null when it needs
+ * a per-order step (prompt, dialog, navigation, shipping flow). Mirrors the single-order path
+ * (API → UI → API status) so both send the same status.
+ */
+export function bulkStatusForAction(
+  action: Pick<OrderAction, 'id' | 'toStatus'>,
+  maps: {
+    apiToUi: Partial<Record<string, string>>
+    uiToApi: Partial<Record<string, string>>
+  },
+): OrderStatusApi | null {
+  const direct: Partial<Record<OrderActionId, OrderStatusApi>> = {
+    confirm: 'CONFIRMED',
+    mark_unreachable: 'UNREACHABLE',
+    reactivate: 'PENDING',
+  }
+  const PER_ORDER: ReadonlySet<OrderActionId> = new Set([
+    'postpone',
+    'cancel',
+    'receive_return',
+    'send_packing',
+    'send_shipper',
+    'cancel_shipper',
+    'change_warehouse',
+    'reprint',
+    'cancel_shipment',
+    'add_manifest',
+    'delete',
+  ])
+  if (PER_ORDER.has(action.id)) return null
+  const api = direct[action.id] ?? action.toStatus
+  if (!api) return null
+  const ui = maps.apiToUi[api]
+  if (!ui || ui === 'returnReceived') return null
+  const sent = maps.uiToApi[ui] as OrderStatusApi | undefined
+  if (!sent || sent === 'PAID' || sent === 'RETURNED') return null
+  return sent
+}
+
 export function intersectOrderActions(
   orders: OrderActionContext[],
   role: MembershipRole | null | undefined,

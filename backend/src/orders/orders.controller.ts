@@ -17,7 +17,7 @@ import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
-import { localizeApiResponse, requestLocale } from '../common/api-text'
+import { apiMessage, localizeApiResponse, requestLocale } from '../common/api-text'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
@@ -299,6 +299,29 @@ export class OrdersController {
       reason: body.reason,
       source: body.source ?? 'table',
       returnDecisions: body.returnDecisions,
+    })
+  }
+
+  /** Bulk status change (no per-order prompt): one request, one list refresh client-side. */
+@RequirePermission('orders.manage', 'returns.manage')
+  @Post('bulk-status')
+  async bulkStatus(
+    @Req() req: AuthedRequest,
+    @Body() body: { ids: string[]; status: OrderStatus; reason?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!body?.status) throw new BadRequestException(apiMessage('common.required', { field: 'status' }))
+    if (!Array.isArray(body.ids)) throw new BadRequestException(apiMessage('common.required', { field: 'ids' }))
+    if (body.status === OrderStatus.PAID || body.status === OrderStatus.RETURNED) {
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'status' }))
+    }
+    return this.orders.bulkUpdateStatus({
+      tenantId,
+      ids: body.ids,
+      toStatus: body.status,
+      actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole as MembershipRole | undefined,
+      reason: body.reason,
     })
   }
 

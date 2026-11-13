@@ -1,3 +1,6 @@
+import { apiMessage, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
+import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
+import { perfStep } from '../common/perf-trace'
 import {
   BadRequestException,
   ForbiddenException,
@@ -32,6 +35,21 @@ import type { ReturnLineDecision, TransitionSource } from './order-transition.ty
 import { TN_GOVERNORATES } from './tn-governorates'
 
 const PAGE_SIZES = new Set([25, 50, 100])
+
+const BULK_STATUS_MAX = 200
+
+export type BulkStatusResult =
+  | { id: string; ok: true; fromStatus: OrderStatus; appliedStatus: OrderStatus; shortages: number }
+  | ({ id: string; ok: false; transient?: boolean } & ApiReasonFields)
+
+/** Lock wait / deadlock / pool exhaustion: worth one sequential retry. */
+function isTransientTxError(err: unknown): boolean {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    return err.code === 'P2034' || err.code === 'P2028' || err.code === 'P2024'
+  }
+  const msg = err instanceof Error ? err.message : ''
+  return /deadlock detected|could not serialize|Unable to start a transaction|Timed out fetching a new connection/i.test(msg)
+}
 /** Lignes renvoyées dans linesSummary.items (survol « +N »). */
 const LIST_LINE_ITEMS_MAX = 12
 
@@ -620,7 +638,7 @@ export class OrdersService {
     source?: TransitionSource
     returnDecisions?: ReturnLineDecision[]
   }) {
-    const result = await this.transitions.transition(args.id, args.toStatus, {
+    const result = await perfStep('status.transition', () => this.transitions.transition(args.id, args.toStatus, {
       tenantId: args.tenantId,
       actorUserId: args.actorUserId,
       actorRole: args.actorRole ?? null,
@@ -631,16 +649,70 @@ export class OrdersService {
       reason: args.reason,
       source: args.source ?? 'table',
       returnDecisions: args.returnDecisions,
-    })
-    const updated = await this.prisma.order.findFirstOrThrow({
+    }))
+    const updated = await perfStep('status.reload', () => this.prisma.order.findFirstOrThrow({
       where: { id: result.orderId, tenantId: args.tenantId },
       select: LIST_SELECT,
-    })
+    }))
     return {
       ...this.toListRow(updated),
       allowedNextStatuses: allowedNextStatusesForOrder(updated.status, updated.holdResumeStatus),
       shortages: result.shortages ?? null,
       appliedStatus: result.appliedStatus,
+    }
+  }
+
+  /**
+   * Same transition as `updateStatus` for many orders, without the per-order list reload.
+   * Bounded concurrency keeps one request from draining the pool; lock/pool conflicts
+   * are retried one at a time.
+   */
+  async bulkUpdateStatus(args: {
+    tenantId: string
+    ids: string[]
+    toStatus: OrderStatus
+    actorUserId: string
+    actorRole?: MembershipRole | null
+    reason?: string
+  }): Promise<{ results: BulkStatusResult[]; ok: number; failed: number }> {
+    const ids = [...new Set(args.ids.filter((id) => typeof id === 'string' && id))]
+    if (!ids.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
+    if (ids.length > BULK_STATUS_MAX) {
+      throw new BadRequestException(apiMessage('common.tooManyItems', { max: BULK_STATUS_MAX }))
+    }
+    const stockSettings = await this.stock.getSettings(args.tenantId)
+    const runOne = async (id: string): Promise<BulkStatusResult> => {
+      try {
+        const res = await this.transitions.transition(id, args.toStatus, {
+          tenantId: args.tenantId,
+          actorUserId: args.actorUserId,
+          actorRole: args.actorRole ?? null,
+          reason: args.reason,
+          source: 'bulk',
+          stockSettings,
+        })
+        return {
+          id,
+          ok: true,
+          fromStatus: res.fromStatus,
+          appliedStatus: res.appliedStatus,
+          shortages: res.shortages?.length ? res.shortages.length : 0,
+        }
+      } catch (err) {
+        return { id, ok: false, transient: isTransientTxError(err), ...apiReasonFromError(err) }
+      }
+    }
+    const results = await perfStep('bulkStatus.transitions', () =>
+      mapLimit(ids, REQUEST_DB_CONCURRENCY, runOne),
+    )
+    for (const [i, r] of results.entries()) {
+      if (!r.ok && r.transient) results[i] = await perfStep('bulkStatus.retry', () => runOne(r.id))
+    }
+    const okCount = results.filter((r) => r.ok).length
+    return {
+      results: results.map((r) => (r.ok ? r : { ...r, transient: undefined })),
+      ok: okCount,
+      failed: results.length - okCount,
     }
   }
 

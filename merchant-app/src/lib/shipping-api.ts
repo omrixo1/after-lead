@@ -502,11 +502,13 @@ export async function printLabelsFromClick(
   }
 }
 
+/** `job`: a picking job already requested (fetched while another print runs). */
 export async function printPickingFromClick(
   token: string,
   body: { warehouseId?: string; orderIds?: string[]; statuses?: string[] },
+  opts?: { job?: Promise<PrintPickingPayload> },
 ): Promise<void> {
-  const data = await createPickingPrintJob(token, body)
+  const data = await (opts?.job ?? createPickingPrintJob(token, body))
   await printPickingPayload(data)
 }
 

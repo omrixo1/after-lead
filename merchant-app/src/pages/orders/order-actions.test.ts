@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
+import { API_TO_UI_STATUS, UI_TO_API_STATUS } from '@/lib/orders-api'
+
 import {
+  bulkStatusForAction,
   getOrderActions,
   intersectOrderActions,
   type OrderActionContext,
@@ -169,5 +172,29 @@ describe('intersectOrderActions', () => {
       'OWNER',
     ).map((a) => a.id)
     expect(idsList).toEqual(['view'])
+  })
+})
+
+describe('bulkStatusForAction', () => {
+  const maps = { apiToUi: API_TO_UI_STATUS, uiToApi: UI_TO_API_STATUS }
+
+  it('maps prompt-free status actions to their API status', () => {
+    expect(bulkStatusForAction({ id: 'confirm' }, maps)).toBe('CONFIRMED')
+    expect(bulkStatusForAction({ id: 'mark_unreachable' }, maps)).toBe('UNREACHABLE')
+    expect(bulkStatusForAction({ id: 'reactivate' }, maps)).toBe('PENDING')
+    expect(bulkStatusForAction({ id: 'mark_store_pickup', toStatus: 'STORE_PICKUP' }, maps)).toBe('STORE_PICKUP')
+  })
+
+  it('keeps per-order flows (prompts, dialogs, shipping) out of the bulk endpoint', () => {
+    expect(bulkStatusForAction({ id: 'postpone', toStatus: 'POSTPONED' }, maps)).toBeNull()
+    expect(bulkStatusForAction({ id: 'cancel', toStatus: 'CANCELLED' }, maps)).toBeNull()
+    expect(bulkStatusForAction({ id: 'send_packing' }, maps)).toBeNull()
+    expect(bulkStatusForAction({ id: 'receive_return', toStatus: 'RETURNED' }, maps)).toBeNull()
+    expect(bulkStatusForAction({ id: 'view' }, maps)).toBeNull()
+  })
+
+  it('never sends COD collection or return receipt in bulk', () => {
+    expect(bulkStatusForAction({ id: 'mark_delivered', toStatus: 'PAID' }, maps)).toBeNull()
+    expect(bulkStatusForAction({ id: 'start_return', toStatus: 'RETURNED' }, maps)).toBeNull()
   })
 })
