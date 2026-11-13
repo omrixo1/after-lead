@@ -22,6 +22,7 @@ import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
+import { carrierDisplay } from '@/lib/carrier-label'
 import { formatMoney } from '@/lib/money'
 import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
@@ -398,7 +399,7 @@ export function OrderDrawer({
                         </Button>
                       </div>
                     </div>
-                  ) : order.phone ? (
+                  ) : order.phone && locationParts.length === 0 ? (
                     <p className={cn('text-[13px]', dt.nums, dt.secondary)}>
                       {order.phone}
                     </p>
@@ -558,9 +559,10 @@ export function OrderDrawer({
                         {t('orderDrawer.carrier')}
                       </dt>
                       <dd>
-                        {detail?.carrier ||
-                          (order.carrier !== '—' ? order.carrier : null) ||
-                          '—'}
+                        {carrierDisplay(
+                          detail?.carrier || (order.carrier !== '—' ? order.carrier : null) || '—',
+                          t('lots.noCarrier'),
+                        )}
                       </dd>
                     </div>
                     {detail?.carrierStatus?.raw ? (

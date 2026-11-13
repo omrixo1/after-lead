@@ -838,7 +838,8 @@ export class OrdersService {
           currency: body.currency?.trim() || 'TND',
           total: new Prisma.Decimal(total),
           shippingFee: new Prisma.Decimal(
-            body.shippingFee ?? Number(creationSettings?.manualOrderShippingFee ?? 0),
+            body.shippingFee ??
+              (body.shippingGov?.trim() ? Number(creationSettings?.manualOrderShippingFee ?? 0) : 0),
           ),
           isCod: true,
           paymentMethod: body.paymentMethod ?? 'COD',

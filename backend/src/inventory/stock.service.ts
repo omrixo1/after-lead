@@ -1687,6 +1687,7 @@ export class StockService {
           externalNumber: true,
           warehouseId: true,
           lines: true,
+          shippingGov: true,
           warehouse: {
             select: {
               name: true,
@@ -1747,6 +1748,7 @@ export class StockService {
           shortages: [] as StockShortage[],
           shipperRouted: false,
           fulfillmentProvider: null as string | null,
+          missingGovernorate: false,
         }
       }
       const fulfillmentProvider = routing.get(orderId) ?? null
@@ -1785,6 +1787,8 @@ export class StockService {
         shortages,
         shipperRouted,
         fulfillmentProvider,
+        /** No governorate: carriers reject it and no delivery fee applies — the dialog warns. */
+        missingGovernorate: !order.shippingGov?.trim(),
       }
     })
     return { orders }

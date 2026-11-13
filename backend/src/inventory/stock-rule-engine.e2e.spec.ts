@@ -571,6 +571,7 @@ describe('Stock rule engine', () => {
     const created = await call('POST', '/orders', {
       customerName: 'Nouvelle Cliente',
       customerPhone: '+21622100188',
+      shippingGov: 'Tunis',
       total: 40,
       lines: [{ title: 'Article libre', quantity: 1, unitPrice: 40 }],
     })
@@ -582,6 +583,20 @@ describe('Stock rule engine', () => {
     })
     expect(row.stageId).toBe(stageId)
     expect(Number(row.shippingFee)).toBe(7)
+
+    // Sans gouvernorat : pas de frais par défaut tant que l’adresse n’est pas complétée.
+    const noGov = await call('POST', '/orders', {
+      customerName: 'Sans Gouvernorat',
+      customerPhone: '+21622100189',
+      total: 40,
+      lines: [{ title: 'Article libre', quantity: 1, unitPrice: 40 }],
+    })
+    expect(noGov.status).toBe(201)
+    const noGovRow = await prisma.order.findUniqueOrThrow({
+      where: { id: (noGov.body as { id: string }).id },
+      select: { shippingFee: true },
+    })
+    expect(Number(noGovRow.shippingFee)).toBe(0)
 
     await call('PATCH', '/inventory/settings', {
       manualOrderStageId: null,

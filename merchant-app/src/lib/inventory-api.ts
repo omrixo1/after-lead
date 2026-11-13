@@ -333,6 +333,8 @@ export type PreparePreviewOrderRow = {
   /** Sent to / prepared by a fulfillment provider, not by us. */
   shipperRouted: boolean
   fulfillmentProvider?: string | null
+  /** No governorate on the order: no delivery fee, carriers may refuse it. */
+  missingGovernorate?: boolean
 }
 
 /** Pré-contrôle « Envoyer en préparation » : stock par entrepôt effectif. */

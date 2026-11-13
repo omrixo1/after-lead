@@ -74,6 +74,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { addOrdersToManifests } from '@/pages/orders/manifest-logic'
 import { addManifestItem } from '@/lib/scan-api'
+import { carrierDisplay } from '@/lib/carrier-label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -209,7 +210,11 @@ import {
   isReconnectPrepareFailure,
   isWarehousePrepareFailure,
   prepareWarehouseOptions,
+  missingGovernorateRefs,
+  readPreparePrintPrefs,
   summarizePreview,
+  writePreparePrintPrefs,
+  type PreparePrintPrefs,
   type PrepareResumeState,
 } from '@/pages/orders/prepare-dialog-logic'
 import { appDateLocale } from '@/lib/date-format'
@@ -1009,6 +1014,13 @@ export function OrdersRichPage() {
   const prepareCarrierTouched = useRef(false)
   const [preparePrintLabels, setPreparePrintLabels] = useState(true)
   const [preparePrintPicking, setPreparePrintPicking] = useState(true)
+  const [prepareGovAck, setPrepareGovAck] = useState(false)
+  const setPreparePrintPref = (key: keyof PreparePrintPrefs, value: boolean) => {
+    const next = { printLabels: preparePrintLabels, printPicking: preparePrintPicking, [key]: value }
+    setPreparePrintLabels(next.printLabels)
+    setPreparePrintPicking(next.printPicking)
+    writePreparePrintPrefs(user?.id, next)
+  }
   const [scanModalOpen, setScanModalOpen] = useState(false)
   const [scanBatchRows, setScanBatchRows] = useState<ScanBatchRow[]>([])
   const [pickupScanOpen, setPickupScanOpen] = useState(false)
@@ -1037,6 +1049,8 @@ export function OrdersRichPage() {
     phase?: 'checking' | 'sending' | 'done'
   }>(null)
   const [prepareBlockers, setPrepareBlockers] = useState<PreparePrerequisiteBlocker[]>([])
+  const prepareMissingGov = useMemo(() => missingGovernorateRefs(preparePreview), [preparePreview])
+  const prepareGovBlocked = prepareMissingGov.length > 0 && !prepareGovAck
   const [preparePrereqLoading, setPreparePrereqLoading] = useState(false)
   const [prepareForceOpen, setPrepareForceOpen] = useState(false)
   const [prepareForceReason, setPrepareForceReason] = useState('')
@@ -2337,8 +2351,10 @@ export function OrdersRichPage() {
               warehouseId: effectiveWarehouseId,
             })
       setPrepareCarrierId(carrierId)
-      setPreparePrintLabels(resume?.printLabels ?? true)
-      setPreparePrintPicking(resume?.printPicking ?? true)
+      const printPrefs = readPreparePrintPrefs(user?.id)
+      setPrepareGovAck(false)
+      setPreparePrintLabels(resume?.printLabels ?? printPrefs.printLabels)
+      setPreparePrintPicking(resume?.printPicking ?? printPrefs.printPicking)
     } catch (e) {
       setPrepareOpen(false)
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.carriersLoadError'))
@@ -3986,7 +4002,7 @@ export function OrdersRichPage() {
                           </span>
                         </span>
                       ) : (
-                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.carrier}>{order.carrier}</span>
+                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={carrierDisplay(order.carrier, t('lots.noCarrier'))}>{carrierDisplay(order.carrier, t('lots.noCarrier'))}</span>
                       )
                     ) : col.id === 'lot' ? (
                       order.lotRef ? (
@@ -4578,6 +4594,27 @@ export function OrdersRichPage() {
                     })}
                   </p>
                 ))}
+                {prepareMissingGov.length > 0 ? (
+                  <div className="space-y-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-3 py-2.5 dark:border-amber-500/40 dark:bg-amber-950/40">
+                    <p className="font-medium text-amber-950 dark:text-amber-100">
+                      {t('orders.prepare.missingGov', {
+                        count: prepareMissingGov.length,
+                        refs: prepareMissingGov.slice(0, 8).join(', ') + (prepareMissingGov.length > 8 ? '…' : ''),
+                      })}
+                    </p>
+                    <p className="text-amber-900/90 dark:text-amber-100/90">{t('orders.prepare.missingGovHint')}</p>
+                    <label className="flex items-center gap-2 font-medium text-amber-950 dark:text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={prepareGovAck}
+                        disabled={shipBusy}
+                        onChange={(e) => setPrepareGovAck(e.target.checked)}
+                        className="size-3.5 accent-amber-700"
+                      />
+                      {t('orders.prepare.missingGovAck')}
+                    </label>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             <label className="flex items-center gap-2 text-[13px]">
@@ -4585,7 +4622,7 @@ export function OrdersRichPage() {
                 type="checkbox"
                 checked={preparePrintLabels}
                 disabled={shipBusy}
-                onChange={(e) => setPreparePrintLabels(e.target.checked)}
+                onChange={(e) => setPreparePrintPref('printLabels', e.target.checked)}
                 className="size-3.5 accent-neutral-900"
               />
               {t('orders.prepare.printLabels')}
@@ -4595,7 +4632,7 @@ export function OrdersRichPage() {
                 type="checkbox"
                 checked={preparePrintPicking}
                 disabled={shipBusy}
-                onChange={(e) => setPreparePrintPicking(e.target.checked)}
+                onChange={(e) => setPreparePrintPref('printPicking', e.target.checked)}
                 className="size-3.5 accent-neutral-900"
               />
               {t('orders.prepare.printPicking')}
@@ -4742,6 +4779,7 @@ export function OrdersRichPage() {
                     shipBusy ||
                     prepareBlockers.length > 0 ||
                     preparePrereqLoading ||
+                    prepareGovBlocked ||
                     prepareForceReason.trim().length < 3
                   }
                   onClick={() => void runPrepareJob(undefined, { force: true })}
@@ -4756,7 +4794,7 @@ export function OrdersRichPage() {
               ) : (
                 <Button
                   type="button"
-                  disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading}
+                  disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading || prepareGovBlocked}
                   onClick={() => void runPrepareJob()}
                 >
                   {shipBusy && !prepareInitLoading

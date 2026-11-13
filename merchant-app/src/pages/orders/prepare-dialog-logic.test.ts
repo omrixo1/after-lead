@@ -10,6 +10,9 @@ import {
   initialWarehouseChoice,
   isCompanyPrepareFailure,
   isReconnectPrepareFailure,
+  missingGovernorateRefs,
+  readPreparePrintPrefs,
+  writePreparePrintPrefs,
   prepareWarehouseOptions,
   previewMatchesWarehouse,
   summarizePreview,
@@ -272,5 +275,32 @@ describe('prepareWarehouseOptions', () => {
       wh('old', { archivedAt: '2026-01-01' }),
     ]
     expect(prepareWarehouseOptions(rows).map((w) => w.id)).toEqual(['tunis'])
+  })
+})
+
+describe('missingGovernorateRefs', () => {
+  it('lists order refs without a governorate', () => {
+    expect(
+      missingGovernorateRefs([
+        order({ orderId: 'a', externalNumber: '#1027', missingGovernorate: true }),
+        order({ orderId: 'b', externalNumber: '1028' }),
+        order({ orderId: 'cmw-xyz123', externalNumber: null, missingGovernorate: true }),
+      ]),
+    ).toEqual(['#1027', 'xyz123'])
+  })
+})
+
+describe('prepare print prefs', () => {
+  function memoryStorage() {
+    const map = new Map<string, string>()
+    return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) }
+  }
+
+  it('defaults to both on and remembers the choice per user', () => {
+    const storage = memoryStorage()
+    expect(readPreparePrintPrefs('u1', storage)).toEqual({ printLabels: true, printPicking: true })
+    writePreparePrintPrefs('u1', { printLabels: false, printPicking: true }, storage)
+    expect(readPreparePrintPrefs('u1', storage)).toEqual({ printLabels: false, printPicking: true })
+    expect(readPreparePrintPrefs('u2', storage)).toEqual({ printLabels: true, printPicking: true })
   })
 })
