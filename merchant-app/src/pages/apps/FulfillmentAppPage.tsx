@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, ExternalLink, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
+import { ChevronRight, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -148,162 +148,133 @@ function ShipperConnectPanel() {
         {loading ? (
           <AppSettingsPanelsSkeleton />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-            <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
-              <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
-                <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
-                  {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
-                </h2>
-              </div>
-              <div className="p-5">
-                {account?.connected ? (
-                  <div className="space-y-5">
-                    <dl className="grid grid-cols-2 gap-3 text-[13px]">
-                      <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.organisation')}</dt>
-                        <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
-                          {account.orgName || 'Shipper'}
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.warehouse')}</dt>
-                        <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
-                          {account.warehouse?.name ?? 'Shipper'}
-                        </dd>
-                      </div>
-                    </dl>
-                    <div className="space-y-3 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
-                      <SettingRow
-                        title={t('shippingUi.app.preferStock')}
-                        detail={t('shippingUi.app.preferStockHint')}
-                        checked={Boolean(account.preferWhenStock)}
-                        disabled={!canManage}
-                        onChange={(checked) => saveSetting({ preferWhenStock: checked })}
-                      />
+          <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
+            <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
+              <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                {account?.connected ? t('shippingUi.app.account') : t('shippingUi.app.connection')}
+              </h2>
+            </div>
+            <div className="p-5">
+              {account?.connected ? (
+                <div className="space-y-5">
+                  <dl className="grid grid-cols-2 gap-3 text-[13px]">
+                    <div>
+                      <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.organisation')}</dt>
+                      <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
+                        {account.orgName || 'Shipper'}
+                      </dd>
                     </div>
-                    {token ? (
-                      <ShipperSettingsSection token={token} account={account} canManage={canManage} onSave={saveSetting} />
-                    ) : null}
-                    <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
+                    <div>
+                      <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.warehouse')}</dt>
+                      <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
+                        {account.warehouse?.name ?? 'Shipper'}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="space-y-3 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
+                    <SettingRow
+                      title={t('shippingUi.app.preferStock')}
+                      detail={t('shippingUi.app.preferStockHint')}
+                      checked={Boolean(account.preferWhenStock)}
+                      disabled={!canManage}
+                      onChange={(checked) => saveSetting({ preferWhenStock: checked })}
+                    />
+                  </div>
+                  {token ? (
+                    <ShipperSettingsSection token={token} account={account} canManage={canManage} onSave={saveSetting} />
+                  ) : null}
+                  <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      loading={busy}
+                      onClick={() => {
+                        if (!token) return
+                        setBusy(true)
+                        setError(null)
+                        setNotice(null)
+                        void syncShipper(token)
+                          .then(() => setNotice(t('shippingUi.app.synced')))
+                          .catch((err: Error) => setError(err.message))
+                          .finally(() => setBusy(false))
+                      }}
+                    >
+                      <RefreshCw className="size-3.5" />
+                      {t('shippingUi.app.sync')}
+                    </Button>
+                    {canManage ? (
                       <Button
                         type="button"
                         variant="outline"
-                        loading={busy}
+                        className="text-red-700 hover:text-red-800 dark:text-red-300"
                         onClick={() => {
                           if (!token) return
                           setBusy(true)
-                          setError(null)
-                          setNotice(null)
-                          void syncShipper(token)
-                            .then(() => setNotice(t('shippingUi.app.synced')))
+                          void disconnectShipper(token)
+                            .then(() => {
+                              setAccount({ connected: false })
+                              setNotice(null)
+                            })
                             .catch((err: Error) => setError(err.message))
                             .finally(() => setBusy(false))
                         }}
                       >
-                        <RefreshCw className="size-3.5" />
-                        {t('shippingUi.app.sync')}
+                        {t('shippingUi.app.disconnect')}
                       </Button>
-                      {canManage ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="text-red-700 hover:text-red-800 dark:text-red-300"
-                          onClick={() => {
-                            if (!token) return
-                            setBusy(true)
-                            void disconnectShipper(token)
-                              .then(() => {
-                                setAccount({ connected: false })
-                                setNotice(null)
-                              })
-                              .catch((err: Error) => setError(err.message))
-                              .finally(() => setBusy(false))
-                          }}
-                        >
-                          {t('shippingUi.app.disconnect')}
-                        </Button>
-                      ) : null}
-                    </div>
+                    ) : null}
                   </div>
-                ) : canManage ? (
-                  <form
-                    className="space-y-4"
-                    onSubmit={(e) => {
-                      e.preventDefault()
-                      if (!token) return
-                      setBusy(true)
-                      setError(null)
-                      void connectShipper(token, apiKey)
-                        .then(() => fetchShipperAccount(token))
-                        .then((next) => {
-                          setAccount(next)
-                          setApiKey('')
-                          setNotice(t('shippingUi.app.shipperConnected'))
-                        })
-                        .catch((err: Error) => setError(err.message))
-                        .finally(() => setBusy(false))
-                    }}
-                  >
-                    <label className="block">
-                      <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('shippingUi.app.apiKey')}</span>
-                      <span className="mt-1 block text-[12px] leading-4 text-neutral-500">
-                        {t('shippingUi.app.apiKeyHint')}
-                      </span>
-                      <span className="relative mt-2 block">
-                        <input
-                          value={apiKey}
-                          onChange={(e) => setApiKey(e.target.value)}
-                          type={showKey ? 'text' : 'password'}
-                          autoComplete="off"
-                          placeholder={t('shippingUi.app.pasteKey')}
-                          className={cn(sx.control, 'pe-10')}
-                        />
-                        <button
-                          type="button"
-                          className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-neutral-400 hover:text-neutral-700"
-                          onClick={() => setShowKey((value) => !value)}
-                          aria-label={showKey ? t('shippingUi.app.hideKey') : t('shippingUi.app.showKey')}
-                        >
-                          {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
-                        </button>
-                      </span>
-                    </label>
-                    <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8} loading={busy}>
-                      {t('shippingUi.app.testConnect')}
-                    </Button>
-                  </form>
-                ) : (
-                  <p className="text-[13px] text-neutral-500">{t('shippingUi.app.ownerOnly')}</p>
-                )}
-              </div>
+                </div>
+              ) : canManage ? (
+                <form
+                  className="space-y-4"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (!token) return
+                    setBusy(true)
+                    setError(null)
+                    void connectShipper(token, apiKey)
+                      .then(() => fetchShipperAccount(token))
+                      .then((next) => {
+                        setAccount(next)
+                        setApiKey('')
+                        setNotice(t('shippingUi.app.shipperConnected'))
+                      })
+                      .catch((err: Error) => setError(err.message))
+                      .finally(() => setBusy(false))
+                  }}
+                >
+                  <label className="block">
+                    <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('shippingUi.app.apiKey')}</span>
+                    <span className="mt-1 block text-[12px] leading-4 text-neutral-500">
+                      {t('shippingUi.app.apiKeyHint')}
+                    </span>
+                    <span className="relative mt-2 block">
+                      <input
+                        value={apiKey}
+                        onChange={(e) => setApiKey(e.target.value)}
+                        type={showKey ? 'text' : 'password'}
+                        autoComplete="off"
+                        placeholder={t('shippingUi.app.pasteKey')}
+                        className={cn(sx.control, 'pe-10')}
+                      />
+                      <button
+                        type="button"
+                        className="absolute inset-y-0 end-0 flex w-9 items-center justify-center text-neutral-400 hover:text-neutral-700"
+                        onClick={() => setShowKey((value) => !value)}
+                        aria-label={showKey ? t('shippingUi.app.hideKey') : t('shippingUi.app.showKey')}
+                      >
+                        {showKey ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                      </button>
+                    </span>
+                  </label>
+                  <Button type="submit" className="w-full" disabled={busy || apiKey.trim().length < 8} loading={busy}>
+                    {t('shippingUi.app.testConnect')}
+                  </Button>
+                </form>
+              ) : (
+                <p className="text-[13px] text-neutral-500">{t('shippingUi.app.ownerOnly')}</p>
+              )}
             </div>
-
-            <aside className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-              <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">{t('shippingUi.app.howItWorks')}</h2>
-              <ol className="mt-4 space-y-3 text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-                <li className="flex gap-2.5">
-                  <Step n={1} />
-                  {t('shippingUi.app.step1')}
-                </li>
-                <li className="flex gap-2.5">
-                  <Step n={2} />
-                  {t('shippingUi.app.step2')}
-                </li>
-                <li className="flex gap-2.5">
-                  <Step n={3} />
-                  {t('shippingUi.app.step3')}
-                </li>
-              </ol>
-              <a
-                href="https://shipper.network/tn/en/documentation/api/"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-5 inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
-              >
-                {t('shippingUi.app.documentation')}
-                <ExternalLink className="size-3.5" />
-              </a>
-            </aside>
           </div>
         )}
 
@@ -316,14 +287,6 @@ function ShipperConnectPanel() {
         ) : null}
       </div>
     </section>
-  )
-}
-
-function Step({ n }: { n: number }) {
-  return (
-    <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#7ddb40] text-[11px] font-semibold text-[#163300]">
-      {n}
-    </span>
   )
 }
 
