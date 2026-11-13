@@ -1,3 +1,5 @@
+import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
+import { perfStep } from '../common/perf-trace'
 import {
   BadRequestException,
   Injectable,
@@ -47,6 +49,25 @@ const LABEL_ORDER_INCLUDE = {
 } satisfies Prisma.OrderInclude
 
 type LabelOrder = Prisma.OrderGetPayload<{ include: typeof LABEL_ORDER_INCLUDE }>
+
+const SYNC_WAREHOUSE_SELECT = {
+  name: true,
+  address: true,
+  city: true,
+  governorate: true,
+  phone: true,
+} as const satisfies Prisma.WarehouseSelect
+
+type SyncOrder = Prisma.OrderGetPayload<{
+  include: { warehouse: { select: typeof SYNC_WAREHOUSE_SELECT } }
+}>
+
+/** Shared across one bulk prepare: sender/carrier per warehouse, cost estimates run after transitions. */
+type SyncShared = {
+  senders: Map<string, ReturnType<TenantCompanyService['resolveSender']>>
+  accounts: Map<string, ReturnType<CarrierAccountsService['resolveForOrder']>>
+  deferredCosts: Array<{ orderId: string; carrierAccountId?: string }>
+}
 
 export type OrphanFulfillmentRepairAction = 'fixed' | 'awaiting_stock' | 'skipped' | 'failed'
 
@@ -214,7 +235,7 @@ export class ShipmentService {
     orderIds: string[],
     explicitAccountId?: string,
   ): Promise<void> {
-    if (!this.intigo || !orderIds.length) return
+    if (!this.intigo || !orderIds.length || explicitAccountId === CARRIER_NONE) return
     try {
       const orders = await this.prisma.order.findMany({
         where: { id: { in: orderIds }, tenantId },
@@ -230,11 +251,15 @@ export class ShipmentService {
         )
       })
       const byAccount = new Map<string, { accountId: string; orders: typeof eligible }>()
+      const accountByWarehouse = new Map<string, ReturnType<CarrierAccountsService['resolveForOrder']>>()
       for (const order of eligible) {
-        const account =
-          explicitAccountId === CARRIER_NONE
-            ? null
-            : await this.accounts.resolveForOrder(tenantId, order.warehouseId, explicitAccountId)
+        const key = order.warehouseId ?? ''
+        let accountPromise = accountByWarehouse.get(key)
+        if (!accountPromise) {
+          accountPromise = this.accounts.resolveForOrder(tenantId, order.warehouseId, explicitAccountId)
+          accountByWarehouse.set(key, accountPromise)
+        }
+        const account = await accountPromise
         if (!account || account.carrierKey !== 'intigo') continue
         const group = byAccount.get(account.id) ?? { accountId: account.id, orders: [] }
         group.orders.push(order)
@@ -283,7 +308,31 @@ export class ShipmentService {
       href?: string
     }> = []
 
-    const company = await this.company.get(tenantId)
+    const carrierId = opts?.carrierAccountId?.trim()
+    const checkCarrier = Boolean(carrierId && carrierId !== CARRIER_NONE && carrierId !== 'none')
+    const [company, warehouseCount, wh, account] = await Promise.all([
+      this.company.get(tenantId),
+      this.prisma.warehouse.count({
+        where: { tenantId, active: true, archivedAt: null },
+      }),
+      opts?.warehouseId
+        ? this.prisma.warehouse.findFirst({
+            where: {
+              id: opts.warehouseId,
+              tenantId,
+              active: true,
+              archivedAt: null,
+            },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+      checkCarrier
+        ? this.prisma.carrierAccount.findFirst({
+            where: { id: carrierId!, tenantId },
+            select: { id: true, active: true, name: true },
+          })
+        : Promise.resolve(null),
+    ])
     if (!company.senderReady) {
       const missing = company.missingSenderFields
       blockers.push({
@@ -296,9 +345,6 @@ export class ShipmentService {
       })
     }
 
-    const warehouseCount = await this.prisma.warehouse.count({
-      where: { tenantId, active: true, archivedAt: null },
-    })
     if (warehouseCount === 0) {
       blockers.push({
         code: 'warehouse',
@@ -306,15 +352,6 @@ export class ShipmentService {
         href: '/app/products/locations',
       })
     } else if (opts?.warehouseId) {
-      const wh = await this.prisma.warehouse.findFirst({
-        where: {
-          id: opts.warehouseId,
-          tenantId,
-          active: true,
-          archivedAt: null,
-        },
-        select: { id: true },
-      })
       if (!wh) {
         blockers.push({
           code: 'warehouse',
@@ -324,12 +361,7 @@ export class ShipmentService {
       }
     }
 
-    const carrierId = opts?.carrierAccountId?.trim()
-    if (carrierId && carrierId !== CARRIER_NONE && carrierId !== 'none') {
-      const account = await this.prisma.carrierAccount.findFirst({
-        where: { id: carrierId, tenantId },
-        select: { id: true, active: true, name: true },
-      })
+    if (checkCarrier) {
       if (!account) {
         blockers.push({
           code: 'carrier',
@@ -359,14 +391,18 @@ export class ShipmentService {
     orderIds: string[],
     opts: { carrierAccountId?: string; actorUserId: string },
   ): Promise<PrepareResult> {
-    const pre = await this.checkPreparePrerequisites(tenantId, {
-      carrierAccountId: opts.carrierAccountId,
-    })
+    const [pre, settings] = await Promise.all([
+      perfStep('prepare.prerequisites', () =>
+        this.checkPreparePrerequisites(tenantId, {
+          carrierAccountId: opts.carrierAccountId,
+        }),
+      ),
+      perfStep('prepare.settings', () => this.settings.getSettings(tenantId)),
+    ])
     if (!pre.ok) {
       throw new BadRequestException(pre.blockers[0]?.message ?? 'Prérequis manquants')
     }
 
-    const settings = await this.settings.getSettings(tenantId)
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
     const ok: SyncOk[] = []
     const failed: SyncFailure[] = []
@@ -374,26 +410,60 @@ export class ShipmentService {
     // Intigo : création groupée batch-by-name (≤100 par appel) avant la
     // boucle unitaire — les succès y sont déjà synchronisés, les échecs
     // portent leur erreur et restent Confirmées / En préparation.
-    await this.preCreateIntigoBatch(tenantId, orderIds, opts.carrierAccountId)
+    await perfStep('prepare.intigoPreBatch', () =>
+      this.preCreateIntigoBatch(tenantId, orderIds, opts.carrierAccountId),
+    )
 
-    for (const orderId of orderIds) {
-      let externalNumber: string | null = null
+    const [loaded, stockSettings] = await Promise.all([
+      perfStep('prepare.loadOrders', () =>
+        this.prisma.order.findMany({
+          where: { id: { in: orderIds }, tenantId },
+          include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
+        }),
+      ),
+      perfStep('prepare.stockSettings', () => this.stock.getSettings(tenantId)),
+    ])
+    const byId = new Map(loaded.map((o) => [o.id, o]))
+    const shared: SyncShared = { senders: new Map(), accounts: new Map(), deferredCosts: [] }
+    const syncCtx = {
+      carrierAccountId: opts.carrierAccountId,
+      pickupDate,
+      settings,
+    }
+
+    // Phase 1 — sync transporteur des Confirmées / Attente stock, en parallèle borné
+    // (lectures + appels transporteur ; aucun verrou de stock).
+    type Synced = Awaited<ReturnType<ShipmentService['syncOne']>>
+    const syncs = await mapLimit(orderIds, REQUEST_DB_CONCURRENCY, async (orderId) => {
+      const order = byId.get(orderId)
+      if (
+        !order ||
+        order.cancelled ||
+        (order.status !== OrderStatus.CONFIRMED && order.status !== OrderStatus.AWAITING_STOCK)
+      ) {
+        return null
+      }
       try {
-        const order = await this.prisma.order.findFirst({
-          where: { id: orderId, tenantId },
-          select: {
-            id: true,
-            status: true,
-            externalNumber: true,
-            cancelled: true,
-            shipmentSyncedAt: true,
-            trackingNumber: true,
-            lines: true,
-            deliveryNote: true,
-          },
-        })
+        const synced = await perfStep('prepare.syncOne', () =>
+          this.syncOne(
+            tenantId,
+            orderId,
+            { ...syncCtx, allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK] },
+            { preloaded: order, shared },
+          ),
+        )
+        return { synced } as { synced: Synced; error?: undefined }
+      } catch (err) {
+        return { error: err } as { synced?: undefined; error: unknown }
+      }
+    })
+
+    // Phase 2 — transitions une par une (verrous commande + stock), dans l’ordre reçu.
+    for (const [index, orderId] of orderIds.entries()) {
+      const order = byId.get(orderId)
+      const externalNumber = order?.externalNumber ?? null
+      try {
         if (!order) throw new Error('Commande introuvable')
-        externalNumber = order.externalNumber
         if (order.cancelled || order.status === OrderStatus.CANCELLED) {
           throw new Error('Commande annulée')
         }
@@ -407,22 +477,19 @@ export class ShipmentService {
           order.status === OrderStatus.CONFIRMED ||
           order.status === OrderStatus.AWAITING_STOCK
         ) {
-          const synced = await this.syncOne(tenantId, orderId, {
-            carrierAccountId: opts.carrierAccountId,
-            pickupDate,
-            settings,
-            allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK],
-          })
+          const sync = syncs[index]
+          if (sync?.error !== undefined) throw sync.error
+          if (!sync?.synced) throw new Error('Commande introuvable')
 
-          const transitioned = await this.transitions.transition(
-            orderId,
-            OrderStatus.PACKING,
-            {
+          const transitioned = await perfStep('prepare.transition', () =>
+            this.transitions.transition(orderId, OrderStatus.PACKING, {
               tenantId,
               actorUserId: opts.actorUserId,
               reason: storedReason('sendToPacking').reason,
               source: 'shipping',
-            },
+              orderPatch: { shipmentLastError: null },
+              stockSettings,
+            }),
           )
           if (transitioned.appliedStatus !== OrderStatus.PACKING) {
             throw new Error(
@@ -432,12 +499,7 @@ export class ShipmentService {
             )
           }
 
-          await this.prisma.order.update({
-            where: { id: orderId },
-            data: { shipmentLastError: null },
-          })
-
-          ok.push({ ...synced, externalNumber })
+          ok.push({ ...sync.synced, externalNumber })
         } else if (orphanFulfillment) {
           const reserved = await this.ensureReservationOrDemote(
             tenantId,
@@ -449,12 +511,12 @@ export class ShipmentService {
               'Stock insuffisant — commande renvoyée en attente de stock',
             )
           }
-          const synced = await this.syncOne(tenantId, orderId, {
-            carrierAccountId: opts.carrierAccountId,
-            pickupDate,
-            settings,
-            allowStatuses: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP],
-          })
+          const synced = await this.syncOne(
+            tenantId,
+            orderId,
+            { ...syncCtx, allowStatuses: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP] },
+            { preloaded: order, shared },
+          )
           await this.prisma.order.update({
             where: { id: orderId },
             data: { shipmentLastError: null },
@@ -487,20 +549,34 @@ export class ShipmentService {
       }
     }
 
-    // WMS : création auto des tâches pick / vague (no-op si wmsEnabled=false).
-    if (ok.length > 0 && this.wmsPick) {
-      try {
-        await this.wmsPick.createPickTasksForOrders(
-          tenantId,
-          ok.map((o) => o.orderId),
-          { actorUserId: opts.actorUserId },
-        )
-      } catch (err) {
-        this.logger.warn(
-          `prepare WMS pick tasks: ${err instanceof Error ? err.message : String(err)}`,
-        )
-      }
-    }
+    // Phase 3 — coûts estimés (grille) + tâches WMS, en parallèle (hors transaction).
+    await Promise.all([
+      perfStep('prepare.shippingCosts', () =>
+        mapLimit(shared.deferredCosts, REQUEST_DB_CONCURRENCY, (c) =>
+          this.shippingCosts
+            .applyEstimateFromTariff(c.orderId, c.carrierAccountId ? { carrierAccountId: c.carrierAccountId } : undefined)
+            .catch((err) =>
+              this.logger.warn(
+                `prepare cost estimate ${c.orderId}: ${err instanceof Error ? err.message : String(err)}`,
+              ),
+            ),
+        ),
+      ),
+      // WMS : création auto des tâches pick / vague (no-op si wmsEnabled=false).
+      ok.length > 0 && this.wmsPick
+        ? perfStep('prepare.wmsPickTasks', () =>
+            this.wmsPick!.createPickTasksForOrders(
+              tenantId,
+              ok.map((o) => o.orderId),
+              { actorUserId: opts.actorUserId },
+            ),
+          ).catch((err) =>
+            this.logger.warn(
+              `prepare WMS pick tasks: ${err instanceof Error ? err.message : String(err)}`,
+            ),
+          )
+        : Promise.resolve(),
+    ])
 
     return {
       ok,
@@ -1212,7 +1288,7 @@ export class ShipmentService {
 
     const requested = await this.prisma.order.findMany({
       where: { tenantId, id: { in: ids } },
-      select: { id: true, shipmentSyncedAt: true, trackingNumber: true },
+      include: LABEL_ORDER_INCLUDE,
     })
     if (!requested.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
     const missingShipment = requested.filter(
@@ -1222,10 +1298,7 @@ export class ShipmentService {
       throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
     }
 
-    const orders = await this.prisma.order.findMany({
-      where: { tenantId, id: { in: ids }, shipmentSyncedAt: { not: null } },
-      include: LABEL_ORDER_INCLUDE,
-    })
+    const orders = requested.filter((o) => o.shipmentSyncedAt != null)
     if (!orders.length) throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
 
     // Intigo (mode « Bordereau Intigo ») : HTML signé récupéré côté serveur,
@@ -1290,16 +1363,20 @@ export class ShipmentService {
 
   /** Label rows for the shared template: browser print and server-side PDF use the same payload. */
   private async buildLabelsPayload(tenantId: string, orders: LabelOrder[]): Promise<PrintLabelsPayload> {
-    const [settings, tenant] = await Promise.all([
-      this.settings.getSettings(tenantId),
-      this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
-    ])
     const whId = orders.find((o) => o.warehouseId)?.warehouseId ?? null
     // Bordereau groupé : identité de la boutique si toutes les commandes
     // du lot partagent la même, sinon l’Entreprise.
     const boutiqueIds = new Set(orders.map((o) => o.boutiqueId).filter(Boolean))
     const sharedBoutiqueId = boutiqueIds.size === 1 ? [...boutiqueIds][0]! : null
-    const sender = await this.company.resolveSender(tenantId, whId, sharedBoutiqueId)
+    const [settings, tenant, sender, documentLocale, tokens] = await Promise.all([
+      this.settings.getSettings(tenantId),
+      this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
+      this.company.resolveSender(tenantId, whId, sharedBoutiqueId),
+      this.company.documentLocale(tenantId),
+      perfStep('labels.scanToken', () =>
+        this.scanTokens.ensureForPrintMany(tenantId, orders.map((o) => o.id)),
+      ),
+    ])
     this.company.assertSenderReady(sender)
 
     const firstCarrier = orders[0]?.carrier?.trim() || ''
@@ -1317,10 +1394,9 @@ export class ShipmentService {
     const senderMf = sender.mf
     const maxLines = 8
 
-    const labels: PrintLabelRow[] = []
-    for (const o of orders) {
-      const tracking = await this.ensureCode128Tracking(tenantId, o)
-      const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
+    const labels: PrintLabelRow[] = await mapLimit(orders, REQUEST_DB_CONCURRENCY, async (o) => {
+      const tracking = await perfStep('labels.tracking', () => this.ensureCode128Tracking(tenantId, o))
+      const issued = tokens.get(o.id) ?? (await this.scanTokens.ensureForPrint(tenantId, o.id))
       const parsed = this.parsePrintLines(o.lines)
       const shippingFee = Number(o.shippingFee) || 0
       const totalTtc = Number(o.total) || 0
@@ -1330,10 +1406,12 @@ export class ShipmentService {
       const vatAmount = totalTtc - totalHt
       const shown = parsed.slice(0, maxLines)
       const omitted = Math.max(0, parsed.length - shown.length)
-      const [qrSvg, barcodeSvg] = await Promise.all([
-        this.labels.toSvg('qrcode', issued.url, { scale: 4, widthMm: 25 }),
-        this.labels.toSvg('code128', tracking, { height: 10 }),
-      ])
+      const [qrSvg, barcodeSvg] = await perfStep('labels.svg', () =>
+        Promise.all([
+          this.labels.toSvg('qrcode', issued.url, { scale: 4, widthMm: 25 }),
+          this.labels.toSvg('code128', tracking, { height: 10 }),
+        ]),
+      )
       if (!qrSvg || !barcodeSvg) {
         this.logger.error(
           `Bordereau SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${issued.url.length}`,
@@ -1345,7 +1423,7 @@ export class ShipmentService {
       const packageOpen =
         o.packageOpen != null ? o.packageOpen : settings.packageOpenDefault
       const remark = o.deliveryNote?.trim() || o.shippingNotes?.trim() || null
-      labels.push({
+      return {
         orderId: o.id,
         ref: o.externalNumber ?? o.id.slice(-8),
         trackingNumber: tracking,
@@ -1372,8 +1450,8 @@ export class ShipmentService {
         barcodeSvg,
         qrUrl: issued.url,
         dateLabel: formatGregorianDate(new Date()),
-      })
-    }
+      }
+    })
 
     return {
       type: 'labels',
@@ -1390,7 +1468,7 @@ export class ShipmentService {
       },
       labels,
       createdAt: new Date().toISOString(),
-      documentLocale: await this.company.documentLocale(tenantId),
+      documentLocale,
     }
   }
 
@@ -1437,11 +1515,24 @@ export class ShipmentService {
       if (prev) prev.qty += row.qty
       else map.set(key, { ...row })
     }
-    for (const o of orders) {
-      const issued = await this.scanTokens.ensureForPrint(tenantId, o.id)
-      const qrSvg = await this.labels.toSvg('qrcode', issued.url, { scale: 2 })
+    const orderIds = orders.map((o) => o.id)
+    const [tokens, company, allocations] = await Promise.all([
+      perfStep('picking.scanToken', () => this.scanTokens.ensureForPrintMany(tenantId, orderIds)),
+      this.company.get(tenantId),
       // WMS : emplacement + indice FIFO de la tâche de picking ; sinon les lignes de la commande.
-      const alloc = this.wmsPick ? await this.wmsPick.allocationForOrder(tenantId, o.id) : null
+      this.wmsPick
+        ? perfStep('picking.wmsAllocation', () => this.wmsPick!.allocationForOrders(tenantId, orderIds))
+        : Promise.resolve(null),
+    ])
+    const qrSvgs = await perfStep('picking.qr', () =>
+      mapLimit(orders, REQUEST_DB_CONCURRENCY, async (o) => {
+        const issued = tokens.get(o.id) ?? (await this.scanTokens.ensureForPrint(tenantId, o.id))
+        return { issued, qrSvg: await this.labels.toSvg('qrcode', issued.url, { scale: 2 }) }
+      }),
+    )
+    for (const [index, o] of orders.entries()) {
+      const { issued, qrSvg } = qrSvgs[index]!
+      const alloc = allocations?.get(o.id) ?? null
       const rows: PickRow[] = alloc?.length
         ? alloc.map((a) => ({
             title: a.title,
@@ -1491,7 +1582,6 @@ export class ShipmentService {
         : warehouseNames.length > 1
           ? `${warehouseNames.length} entrepôts`
           : 'Tous entrepôts'
-    const company = await this.company.get(tenantId)
     const storeName =
       company.tradeName?.trim() || company.legalName?.trim() || null
     return {
@@ -1665,21 +1755,14 @@ export class ShipmentService {
       settings: Awaited<ReturnType<ShippingSettingsService['getSettings']>>
       allowStatuses: OrderStatus[]
     },
+    batch?: { preloaded?: SyncOrder; shared?: SyncShared },
   ) {
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId },
-      include: {
-        warehouse: {
-          select: {
-            name: true,
-            address: true,
-            city: true,
-            governorate: true,
-            phone: true,
-          },
-        },
-      },
-    })
+    const order =
+      batch?.preloaded ??
+      (await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
+      }))
     if (!order) throw new Error('Commande introuvable')
     if (order.cancelled || order.status === OrderStatus.CANCELLED) {
       throw new Error('Commande annulée')
@@ -1699,12 +1782,29 @@ export class ShipmentService {
       }
     }
 
-    const issued = await this.scanTokens.ensureForPrint(tenantId, order.id)
-    const senderResolved = await this.company.resolveSender(
-      tenantId,
-      order.warehouseId,
-      order.boutiqueId,
-    )
+    const senderKey = `${order.warehouseId ?? ''}|${order.boutiqueId ?? ''}`
+    let senderPromise = batch?.shared?.senders.get(senderKey)
+    if (!senderPromise) {
+      senderPromise = this.company.resolveSender(tenantId, order.warehouseId, order.boutiqueId)
+      batch?.shared?.senders.set(senderKey, senderPromise)
+    }
+    // Choix explicite « Sans transporteur » du dialogue : ne jamais
+    // retomber sur le transporteur par défaut du tenant.
+    const [issued, senderResolved, account] = await Promise.all([
+      perfStep('sync.scanToken', () => this.scanTokens.ensureForPrint(tenantId, order.id)),
+      perfStep('sync.sender', () => senderPromise),
+      ctx.carrierAccountId === CARRIER_NONE
+        ? Promise.resolve(null)
+        : perfStep('sync.resolveCarrier', () => {
+            const key = order.warehouseId ?? ''
+            let accountPromise = batch?.shared?.accounts.get(key)
+            if (!accountPromise) {
+              accountPromise = this.accounts.resolveForOrder(tenantId, order.warehouseId, ctx.carrierAccountId)
+              batch?.shared?.accounts.set(key, accountPromise)
+            }
+            return accountPromise
+          }),
+    ])
     this.company.assertSenderReady(senderResolved)
     const sender = {
       name: senderResolved.name,
@@ -1714,21 +1814,11 @@ export class ShipmentService {
       gov: senderResolved.gov,
     }
 
-    // Choix explicite « Sans transporteur » du dialogue : ne jamais
-    // retomber sur le transporteur par défaut du tenant.
-    const account =
-      ctx.carrierAccountId === CARRIER_NONE
-        ? null
-        : await this.accounts.resolveForOrder(
-            tenantId,
-            order.warehouseId,
-            ctx.carrierAccountId,
-          )
 
     /** Mode Sans transporteur — numéro After Lead + label HTML (pas de compte). */
     if (!account) {
       const trackingNumber = this.generateAfterLeadTracking(order)
-      await this.prisma.order.update({
+      await perfStep('sync.orderUpdate', () => this.prisma.order.update({
         where: { id: order.id },
         data: {
           carrier: CARRIER_NONE,
@@ -1741,8 +1831,11 @@ export class ShipmentService {
           labelPdf: null,
           labelUrl: null,
         },
-      })
-      await this.shippingCosts.applyEstimateFromTariff(order.id)
+      }))
+      if (batch?.shared) batch.shared.deferredCosts.push({ orderId: order.id })
+      else {
+        await perfStep('sync.shippingCost', () => this.shippingCosts.applyEstimateFromTariff(order.id))
+      }
       return {
         orderId: order.id,
         trackingNumber,
@@ -1755,7 +1848,7 @@ export class ShipmentService {
     const adapter = this.registry.require(account.carrierKey)
     const creds = this.accounts.decryptCredentials(account.credentialsEnc)
     const input = this.toCarrierInput(order)
-    const created = await adapter.createShipment(input, {
+    const created = await perfStep('carrier.createShipment', () => adapter.createShipment(input, {
       account: {
         id: account.id,
         carrierKey: account.carrierKey,
@@ -1766,7 +1859,7 @@ export class ShipmentService {
       labelFormat: ctx.settings.labelFormat,
       pickupDate: ctx.pickupDate,
       qrUrl: issued.url,
-    })
+    }), { external: true })
 
     let labelPdf: Buffer | null = null
     let labelUrl: string | null = null
@@ -1800,9 +1893,13 @@ export class ShipmentService {
     })
     // Intigo remplit déjà via persistCreateOutcome ; sinon grille ESTIMATE.
     if (account.carrierKey !== 'intigo') {
-      await this.shippingCosts.applyEstimateFromTariff(order.id, {
-        carrierAccountId: account.id,
-      })
+      if (batch?.shared) {
+        batch.shared.deferredCosts.push({ orderId: order.id, carrierAccountId: account.id })
+      } else {
+        await this.shippingCosts.applyEstimateFromTariff(order.id, {
+          carrierAccountId: account.id,
+        })
+      }
     }
 
     return {

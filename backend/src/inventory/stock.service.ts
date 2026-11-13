@@ -19,6 +19,8 @@ import { NotificationsService } from '../apps/core/notifications.service'
 import { apiMessage } from '../common/api-text'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
+import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
+import { perfStep } from '../common/perf-trace'
 import { StockPushService } from './stock-push.service'
 import {
   availableOf,
@@ -1665,11 +1667,10 @@ export class StockService {
     const skip = await this.inventorySettings.shouldSkipLocalReserveShip(tenantId)
     const channelMode = skip
 
-    const orders = []
-    for (const orderId of orderIds) {
+    const orders = await mapLimit(orderIds, REQUEST_DB_CONCURRENCY, async (orderId) => {
       const order = byId.get(orderId)
       if (!order) {
-        orders.push({
+        return {
           orderId,
           externalNumber: null,
           assignedWarehouseId: null,
@@ -1680,8 +1681,7 @@ export class StockService {
           shortages: [] as StockShortage[],
           shipperRouted: false,
           fulfillmentProvider: null as string | null,
-        })
-        continue
+        }
       }
       const managedWarehouse =
         order.warehouse &&
@@ -1696,13 +1696,15 @@ export class StockService {
       let shortages: StockShortage[] = []
       if (!shipperRouted) {
         const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-        const demand = await this.expandDemand(tenantId, lines)
-        const pick = await this.warehouseSelection.pickForDemand({
-          tenantId,
-          demand,
-          forceWarehouseId: effectiveWarehouseId ?? undefined,
-          channelMode,
-        })
+        const demand = await perfStep('preview.expandDemand', () => this.expandDemand(tenantId, lines))
+        const pick = await perfStep('preview.pickForDemand', () =>
+          this.warehouseSelection.pickForDemand({
+            tenantId,
+            demand,
+            forceWarehouseId: effectiveWarehouseId ?? undefined,
+            channelMode,
+          }),
+        )
         stockOk = pick.ok
         if (!pick.ok) {
           shortages = pick.shortages
@@ -1711,7 +1713,7 @@ export class StockService {
             'Stock insuffisant dans l’entrepôt choisi'
         }
       }
-      orders.push({
+      return {
         orderId,
         externalNumber: order.externalNumber,
         assignedWarehouseId: order.warehouseId,
@@ -1722,8 +1724,8 @@ export class StockService {
         shortages,
         shipperRouted,
         fulfillmentProvider,
-      })
-    }
+      }
+    })
     return { orders }
   }
 

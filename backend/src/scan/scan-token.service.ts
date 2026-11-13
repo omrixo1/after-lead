@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config'
 import { OrderStatus } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
+import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type IssuedScanToken = {
@@ -151,6 +152,39 @@ export class ScanTokenService {
     // Legacy (hash seul) : nouvel enregistrement imprimable, sans révoquer l’ancien hash
     // pour que les étiquettes déjà collées restent scannables.
     return this.issueForOrder(tenantId, orderId, { revokePrevious: false })
+  }
+
+  /** `ensureForPrint` for many orders: one lookup, then issue only the missing ones. */
+  async ensureForPrintMany(
+    tenantId: string,
+    orderIds: string[],
+  ): Promise<Map<string, IssuedScanToken>> {
+    const out = new Map<string, IssuedScanToken>()
+    const ids = [...new Set(orderIds)]
+    if (!ids.length) return out
+    const rows = await this.prisma.orderScanToken.findMany({
+      where: { tenantId, orderId: { in: ids }, revokedAt: null, rawToken: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, orderId: true, rawToken: true },
+    })
+    const latest = new Map<string, (typeof rows)[number]>()
+    for (const r of rows) if (!latest.has(r.orderId)) latest.set(r.orderId, r)
+    await mapLimit(ids, REQUEST_DB_CONCURRENCY, async (orderId) => {
+      const withRaw = latest.get(orderId)
+      if (!withRaw?.rawToken) {
+        out.set(orderId, await this.issueForOrder(tenantId, orderId, { revokePrevious: false }))
+        return
+      }
+      const raw = this.revealRaw(withRaw.rawToken)
+      if (!this.crypto.isEncrypted(withRaw.rawToken)) {
+        await this.prisma.orderScanToken.update({
+          where: { id: withRaw.id },
+          data: { rawToken: this.sealRaw(raw) },
+        })
+      }
+      out.set(orderId, this.toIssued(orderId, raw))
+    })
+    return out
   }
 
   /** Alias historique — même sémantique que ensureForPrint (stable). */

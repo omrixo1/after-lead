@@ -32,7 +32,13 @@ export class WmsLocationService {
     warehouseId: string,
     db: Tx | PrismaService = this.prisma,
   ) {
+    const existing = await db.warehouseZone.findMany({
+      where: { warehouseId },
+      select: { type: true },
+    })
+    const present = new Set(existing.map((z) => z.type))
     for (const z of ZONE_DEFAULTS) {
+      if (present.has(z.type)) continue
       await db.warehouseZone.upsert({
         where: { warehouseId_type: { warehouseId, type: z.type } },
         create: {

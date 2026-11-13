@@ -4,6 +4,7 @@ import type {
   OrderReturnReason,
   OrderStatus,
   Prisma,
+  StockSourceMode,
 } from '@prisma/client'
 
 import type { StoredOrderLine } from '../inventory/inventory.types'
@@ -54,6 +55,8 @@ export type TransitionContext = {
   silent?: boolean
   /** Réutiliser une transaction Prisma existante (ingest webhook). */
   tx?: Prisma.TransactionClient
+  /** Bulk callers: settings already loaded once for the whole batch. */
+  stockSettings?: { stockSourceMode: StockSourceMode; allowConfirmUnmapped: boolean }
   /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
   targetStageId?: string | null
   cancelReason?: OrderCancelReason | null

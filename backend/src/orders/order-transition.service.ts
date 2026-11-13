@@ -10,6 +10,7 @@ import { ModuleRef } from '@nestjs/core'
 import { OrderReturnReason, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { transitionAllowed } from '../apps/core/lifecycle'
+import { perfStep } from '../common/perf-trace'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
@@ -31,6 +32,16 @@ import type {
 } from './order-transition.types'
 
 type Tx = Prisma.TransactionClient
+
+const STAGE_ROW_SELECT = {
+  id: true,
+  globalStatus: true,
+  enabled: true,
+  position: true,
+  hidden: true,
+  isDefault: true,
+} as const satisfies Prisma.OrderStageSelect
+type StageRow = Prisma.OrderStageGetPayload<{ select: typeof STAGE_ROW_SELECT }>
 
 /**
  * Unique point d’écriture de Order.status.
@@ -59,7 +70,9 @@ export class OrderTransitionService implements OnModuleInit {
     toStatus: OrderStatus,
     ctx: TransitionContext,
   ): Promise<TransitionResult> {
-    const settings = await this.inventorySettings.getSettings(ctx.tenantId)
+    const settings =
+      ctx.stockSettings ??
+      (await perfStep('transition.settings', () => this.inventorySettings.getSettings(ctx.tenantId)))
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
 
     const run = (tx: Tx) =>
@@ -70,7 +83,7 @@ export class OrderTransitionService implements OnModuleInit {
 
     const result = ctx.tx
       ? await run(ctx.tx)
-      : await this.prisma.$transaction((tx) => run(tx))
+      : await perfStep('transition.tx', () => this.prisma.$transaction((tx) => run(tx)))
 
     if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
       void this.outbox?.dispatchBatch(25)
@@ -313,6 +326,7 @@ export class OrderTransitionService implements OnModuleInit {
     // ── Règles de stock déclaratives (déclencheur étape > statut global) ──
     let stockEffect: StockEffect = 'NONE'
     let ruleApplied = false
+    let targetStageRows: StageRow[] | undefined
     const involvesHold = appliedStatus === OrderStatus.ON_HOLD || fromStatus === OrderStatus.ON_HOLD
     if (!involvesHold && !ctx.partialDelivery && this.stockRuleService) {
       const versionedRules = await this.stockRuleService.rulesForOrderVersion(
@@ -328,9 +342,9 @@ export class OrderTransitionService implements OnModuleInit {
         // commandes figées sur une version antérieure au modèle par règles).
         ruleApplied = true
         // Étape cible provisoire (recalculée après les effets comme avant).
-        const targetStageRows = await tx.orderStage.findMany({
+        targetStageRows = await tx.orderStage.findMany({
           where: { tenantId: ctx.tenantId, globalStatus: toStatus, enabled: true },
-          select: { id: true, globalStatus: true, enabled: true, position: true, hidden: true, isDefault: true },
+          select: STAGE_ROW_SELECT,
         })
         const targetStageId = resolveStageAssignment(targetStageRows, toStatus, ctx.targetStageId)
         const matched = resolveStockRule(versionedRules, targetStageId, toStatus)
@@ -553,10 +567,13 @@ export class OrderTransitionService implements OnModuleInit {
       patch.codCollectedAmount = new Prisma.Decimal(ctx.codCollection.amount)
       patch.codCollectionRef = ctx.codCollection.reference.trim()
     }
-    const stageRows = await tx.orderStage.findMany({
-      where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
-      select: { id: true, globalStatus: true, enabled: true, position: true, hidden: true, isDefault: true },
-    })
+    const stageRows =
+      targetStageRows && appliedStatus === toStatus
+        ? targetStageRows
+        : await tx.orderStage.findMany({
+            where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
+            select: STAGE_ROW_SELECT,
+          })
     const stageId = resolveStageAssignment(stageRows, appliedStatus, ctx.targetStageId)
     await tx.order.update({
       where: { id: orderId },

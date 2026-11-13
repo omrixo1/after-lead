@@ -403,6 +403,13 @@ describe('Shipping Phase 1', () => {
           }),
           update: jest.fn(async () => ({})),
           updateMany: jest.fn(async () => ({ count: 1 })),
+          // Prepare loads the batch at once; same rows as findFirst (tests may swap findFirst).
+          findMany: jest.fn(
+            async ({ where }: { where: { id: { in: string[] } } }): Promise<unknown[]> =>
+              Promise.all(
+                where.id.in.map((id): Promise<unknown> => prisma.order.findFirst({ where: { id } })),
+              ),
+          ),
         },
         shippingManifestItem: { findFirst: jest.fn() },
       }
@@ -486,7 +493,7 @@ describe('Shipping Phase 1', () => {
         scanTokens as never,
         { transition } as never,
         company as never,
-      {} as never,
+        { getSettings: jest.fn(async () => ({ stockSourceMode: 'LOCAL', allowConfirmUnmapped: false })) } as never,
         { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       )
       return { svc, transition, prisma, accounts }
