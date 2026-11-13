@@ -17,6 +17,7 @@ import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
+import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderOutboxService } from './order-outbox.service'
 import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
 import { holdStockEffect, splitPartialLines } from './order-stock-effects'
@@ -46,6 +47,7 @@ export class OrderTransitionService implements OnModuleInit {
     private readonly moduleRef: ModuleRef,
     @Optional() private readonly outbox?: OrderOutboxService,
     @Optional() private readonly stockRuleService?: StockRuleService,
+    @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
 
   onModuleInit() {
@@ -72,6 +74,15 @@ export class OrderTransitionService implements OnModuleInit {
 
     if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
       void this.outbox?.dispatchBatch(25)
+      this.changeHooks?.emit({
+        tenantId: ctx.tenantId,
+        orderId,
+        fromStatus: result.fromStatus,
+        toStatus: result.appliedStatus,
+        fromStageId: result.fromStageId ?? null,
+        toStageId: result.toStageId ?? null,
+        actorUserId: ctx.actorUserId,
+      })
     }
 
     if (result.stockEffect === 'RETURN' && !ctx.tx) {
@@ -616,6 +627,8 @@ export class OrderTransitionService implements OnModuleInit {
       toStatus,
       stockEffect,
       appliedStatus,
+      fromStageId: order.stageId,
+      toStageId: stageId ?? order.stageId,
       shortages,
       lines,
       isCod: order.isCod,

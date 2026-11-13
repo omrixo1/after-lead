@@ -14,12 +14,13 @@ const divisions = {
 
 /** Shipper HTTP stub: counts order creations, answers order searches from `remote`. */
 function shipperStub(opts: { create?: { status: number; body?: unknown }; search?: 'fail' } = {}) {
-  const calls = { creates: 0, searches: 0 }
+  const calls = { creates: 0, searches: 0, lastBody: null as Record<string, unknown> | null }
   const remote: Array<{ id: number; external_order_id: string }> = []
   const fetchImpl: ShipperFetch = async (input) => {
     const path = input.url.replace('https://server.shipper.network/api/v1', '')
     if (input.method === 'POST' && path === '/orders') {
       calls.creates += 1
+      calls.lastBody = input.body ? (JSON.parse(input.body) as Record<string, unknown>) : null
       const answer = opts.create ?? { status: 201, body: { id: 9000 + calls.creates } }
       return { status: answer.status, body: answer.body ?? {}, headers: {} }
     }
@@ -188,6 +189,19 @@ describe('Shipper send on a real database: claim, uncertain answers, recovery', 
     expect(transition).not.toHaveBeenCalled()
     const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
     expect(row).toMatchObject({ status: 'CANCELLED', fulfillmentExternalId: '888', fulfillmentError: null })
+  })
+
+  it('uses the account store name and auto_fulfill setting, else the tenant name', async () => {
+    const stub = shipperStub()
+    const first = await newOrder()
+    await svc.sendOrders({ tenantId, orderIds: [first.id], fetchImpl: stub.fetchImpl })
+    expect(stub.calls.lastBody).toMatchObject({ store_name: `Boutique ${stamp}`, auto_fulfill: true, is_cod: true })
+
+    await prisma.fulfillmentAccount.update({ where: { id: accountId }, data: { storeName: 'Ma Boutique', autoFulfill: false } })
+    const second = await newOrder()
+    await svc.sendOrders({ tenantId, orderIds: [second.id], fetchImpl: stub.fetchImpl })
+    expect(stub.calls.lastBody).toMatchObject({ store_name: 'Ma Boutique', auto_fulfill: false })
+    await prisma.fulfillmentAccount.update({ where: { id: accountId }, data: { storeName: null, autoFulfill: true } })
   })
 
   it('a 4xx refusal is final: the error is stored and a later send creates normally', async () => {

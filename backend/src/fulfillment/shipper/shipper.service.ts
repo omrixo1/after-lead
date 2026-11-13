@@ -1,12 +1,22 @@
-import { BadRequestException, Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common'
-import { OrderStatus, WebhookReceiptStatus, type Order } from '@prisma/client'
+import { BadRequestException, Inject, Injectable, Logger, OnModuleInit, Optional, forwardRef } from '@nestjs/common'
+import {
+  FulfillmentConfirmationBy,
+  FulfillmentSendTrigger,
+  FulfillmentServiceMode,
+  OrderStatus,
+  WebhookReceiptStatus,
+  type FulfillmentAccount,
+  type Order,
+} from '@prisma/client'
 import { randomBytes } from 'crypto'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { PublicApiUrlService } from '../../apps/core/public-api-url.service'
+import { apiMessage } from '../../common/api-text'
 import { getExternalWebhookMutationBlockReason } from '../../common/external-webhook-guard'
 import { storedReason } from '../../common/stored-reason'
 import { StockService } from '../../inventory/stock.service'
+import { OrderChangeHooks, type OrderChange } from '../../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../../shipping/shipping-cost.service'
@@ -21,6 +31,7 @@ import {
   verifyShipperSignature,
 } from './shipper-payload'
 import { CarrierStageMappingService } from '../carrier-stage-mapping.service'
+import type { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
 import { mapShipperStatus } from './shipper-status'
 
 /**
@@ -34,6 +45,10 @@ const SENDING = 'SENDING'
 /** Past this age a SENDING marker is checked at Shipper before the order can be sent again. */
 export const STALE_SENDING_MS = 10 * 60_000
 const UNCERTAIN_SEND = 'Réponse Shipper incertaine : vérification automatique en cours'
+/** Per-tenant send settings read on every order change; refreshed after this long. */
+const SEND_SETTINGS_TTL_MS = 60_000
+
+type SendSettings = Pick<FulfillmentAccount, 'id' | 'sendTrigger' | 'sendStageId'>
 
 type ProductRow = {
   uuid: string
@@ -43,9 +58,20 @@ type ProductRow = {
   variants?: Array<{ uuid: string; name: string; sku?: string | null; available_qte?: number }>
 }
 
+export const SETTINGS_SELECT = {
+  preferWhenStock: true,
+  serviceMode: true,
+  confirmationBy: true,
+  sendTrigger: true,
+  sendStageId: true,
+  autoFulfill: true,
+  storeName: true,
+} as const
+
 @Injectable()
-export class ShipperService {
+export class ShipperService implements OnModuleInit {
   private readonly logger = new Logger(ShipperService.name)
+  private readonly sendSettings = new Map<string, { value: SendSettings | null; at: number }>()
 
   constructor(
     private readonly prisma: PrismaService,
@@ -57,7 +83,78 @@ export class ShipperService {
     @Optional()
     @Inject(forwardRef(() => ShippingCostService))
     private readonly shippingCosts?: ShippingCostService,
+    @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
+
+  onModuleInit() {
+    this.changeHooks?.register('shipper.autoSend', (change) => this.onOrderChange(change))
+  }
+
+  /** Send trigger: entering CONFIRMED (ON_CONFIRMATION) or the chosen stage (ON_STAGE). */
+  async onOrderChange(change: OrderChange) {
+    const settings = await this.cachedSendSettings(change.tenantId)
+    if (!settings) return
+    const confirmed =
+      settings.sendTrigger === FulfillmentSendTrigger.ON_CONFIRMATION &&
+      change.toStatus === OrderStatus.CONFIRMED &&
+      change.fromStatus !== OrderStatus.CONFIRMED
+    const atStage =
+      settings.sendTrigger === FulfillmentSendTrigger.ON_STAGE &&
+      settings.sendStageId != null &&
+      change.toStageId === settings.sendStageId &&
+      change.fromStageId !== change.toStageId
+    if (confirmed || atStage) await this.maybeAutoSend(change.tenantId, change.orderId)
+  }
+
+  private async cachedSendSettings(tenantId: string): Promise<SendSettings | null> {
+    const hit = this.sendSettings.get(tenantId)
+    if (hit && Date.now() - hit.at < SEND_SETTINGS_TTL_MS) return hit.value
+    const value = await this.prisma.fulfillmentAccount.findFirst({
+      where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
+      select: { id: true, sendTrigger: true, sendStageId: true },
+    })
+    this.sendSettings.set(tenantId, { value, at: Date.now() })
+    return value
+  }
+
+  async updateSettings(tenantId: string, dto: PatchShipperSettingsDto) {
+    if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) {
+      throw new BadRequestException(apiMessage('apps.shipperModeNotAvailable'))
+    }
+    if (dto.confirmationBy === FulfillmentConfirmationBy.PROVIDER) {
+      throw new BadRequestException(apiMessage('apps.shipperConfirmationNotAvailable'))
+    }
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({
+      where: { tenantId_provider: { tenantId, provider: 'shipper' } },
+    })
+    const sendTrigger = dto.sendTrigger ?? account.sendTrigger
+    const sendStageId = dto.sendStageId !== undefined ? dto.sendStageId : account.sendStageId
+    if (sendTrigger === FulfillmentSendTrigger.ON_STAGE) {
+      if (!sendStageId) throw new BadRequestException(apiMessage('apps.shipperSendStageRequired'))
+      const stage = await this.prisma.orderStage.findFirst({
+        where: { id: sendStageId, tenantId, enabled: true, globalStatus: OrderStatus.CONFIRMED },
+        select: { id: true },
+      })
+      if (!stage) throw new BadRequestException(apiMessage('apps.shipperSendStageInvalid'))
+    }
+    const storeName = dto.storeName !== undefined ? dto.storeName?.trim() || null : undefined
+    const updated = await this.prisma.fulfillmentAccount.update({
+      where: { id: account.id },
+      data: {
+        ...(dto.preferWhenStock != null ? { preferWhenStock: dto.preferWhenStock } : {}),
+        ...(dto.serviceMode ? { serviceMode: dto.serviceMode } : {}),
+        ...(dto.confirmationBy ? { confirmationBy: dto.confirmationBy } : {}),
+        ...(dto.autoFulfill != null ? { autoFulfill: dto.autoFulfill } : {}),
+        ...(storeName !== undefined ? { storeName } : {}),
+        sendTrigger,
+        sendStageId: sendTrigger === FulfillmentSendTrigger.ON_STAGE ? sendStageId : null,
+        autoSend: sendTrigger !== FulfillmentSendTrigger.MANUAL,
+      },
+      select: SETTINGS_SELECT,
+    })
+    this.sendSettings.delete(tenantId)
+    return updated
+  }
 
   client(apiKey: string, fetchImpl?: ShipperFetch) {
     return new ShipperClient(apiKey, fetchImpl ?? defaultFetch)
@@ -122,6 +219,7 @@ export class ShipperService {
       where: { id: account.id },
       data: { warehouseId: warehouse.id },
     })
+    this.sendSettings.delete(args.tenantId)
     await this.registerWebhooks(account.id, secret, args.fetchImpl)
     await this.refreshDivisions(account.id, args.fetchImpl)
     await this.syncProducts(account.id, args.fetchImpl)
@@ -140,6 +238,7 @@ export class ShipperService {
       where: { id: account.id },
       data: { status: 'DISCONNECTED', disconnectedAt: new Date(), webhookRemoteIds: [] },
     })
+    this.sendSettings.delete(tenantId)
     if (account.warehouseId) {
       await this.prisma.warehouse.update({
         where: { id: account.warehouseId },
@@ -269,9 +368,9 @@ export class ShipperService {
 
   async maybeAutoSend(tenantId: string, orderId: string) {
     const account = await this.prisma.fulfillmentAccount.findFirst({
-      where: { tenantId, provider: 'shipper', status: 'CONNECTED', autoSend: true },
+      where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
     })
-    if (!account?.warehouseId) return
+    if (!account?.warehouseId || account.sendTrigger === FulfillmentSendTrigger.MANUAL) return
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { warehouseId: true, status: true, fulfillmentExternalId: true },
@@ -293,7 +392,7 @@ export class ShipperService {
       level2ByParent.set(row.parent_id ?? 0, list)
     }
     const tenant = await this.prisma.tenant.findUnique({ where: { id: args.tenantId }, select: { name: true } })
-    const storeName = tenant?.name?.trim() || 'After Lead'
+    const storeName = account.storeName?.trim() || tenant?.name?.trim() || 'After Lead'
     const results: Array<{ orderId: string; ok: boolean; error?: string; shipperOrderId?: string }> = []
     for (const orderId of args.orderIds) {
       results.push(await this.sendOne({
@@ -310,7 +409,7 @@ export class ShipperService {
   }
 
   private async sendOne(args: {
-    account: { id: string; tenantId: string; warehouseId: string | null; orgName: string | null }
+    account: { id: string; tenantId: string; warehouseId: string | null; autoFulfill: boolean }
     orderId: string
     client: ShipperClient
     level1: ShipperDivision[]
@@ -428,6 +527,7 @@ export class ShipperService {
       shippingTotal: Number(order.shippingFee ?? 0),
       isCod: order.isCod,
       storeName: args.storeName,
+      autoFulfill: args.account.autoFulfill,
       externalOrderId: shipperExternalOrderId(order),
       externalOrderUrl: `${frontend}/app/orders/${order.id}`,
     })

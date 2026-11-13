@@ -3,6 +3,7 @@ import { Module, forwardRef } from '@nestjs/common'
 import { InventoryModule } from '../inventory/inventory.module'
 import { SalesChannelsModule } from '../sales-channels/sales-channels.module'
 import { ShippingModule } from '../shipping/shipping.module'
+import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderLineBackfillService } from './order-line-backfill.service'
 import { OrderLookupService } from './order-lookup.service'
 import { OrderOutboxService } from './order-outbox.service'
@@ -18,6 +19,7 @@ import { OrdersService } from './orders.service'
   imports: [forwardRef(() => InventoryModule), forwardRef(() => ShippingModule), SalesChannelsModule],
   controllers: [OrdersController, OrderWorkflowController],
   providers: [
+    OrderChangeHooks,
     OrdersService,
     OrdersEventsService,
     OrderTransitionService,
@@ -28,6 +30,7 @@ import { OrdersService } from './orders.service'
     OrderLookupService,
   ],
   exports: [
+    OrderChangeHooks,
     OrdersService,
     OrdersEventsService,
     OrderTransitionService,

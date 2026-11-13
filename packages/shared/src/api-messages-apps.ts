@@ -1,5 +1,25 @@
 /** API messages (APPS_API_MESSAGES): `code` -> FR/EN/AR, merged into API_MESSAGES. */
 export const APPS_API_MESSAGES = {
+  'apps.shipperModeNotAvailable': {
+    fr: 'Le mode « livraison seule » n’est pas encore disponible.',
+    en: 'Delivery-only mode is not available yet.',
+    ar: 'وضع «التوصيل فقط» غير متاح بعد.',
+  },
+  'apps.shipperConfirmationNotAvailable': {
+    fr: 'La confirmation par Shipper n’est pas encore disponible.',
+    en: 'Confirmation by Shipper is not available yet.',
+    ar: 'التأكيد عبر Shipper غير متاح بعد.',
+  },
+  'apps.shipperSendStageRequired': {
+    fr: 'Choisissez l’étape qui envoie les commandes chez Shipper.',
+    en: 'Choose the stage that sends orders to Shipper.',
+    ar: 'اختر المرحلة التي ترسل الطلبات إلى Shipper.',
+  },
+  'apps.shipperSendStageInvalid': {
+    fr: 'L’étape doit être une étape active du statut « Confirmée ».',
+    en: 'The stage must be an active stage of the “Confirmed” status.',
+    ar: 'يجب أن تكون المرحلة مرحلة نشطة من حالة «مؤكد».',
+  },
   'apps.platformAccessRequired': {
     fr: 'Accès plateforme requis',
     en: 'Platform access required',
