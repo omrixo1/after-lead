@@ -96,9 +96,23 @@ describe('Stock rule engine', () => {
         },
       })
     }
-    await prisma.inventoryLevel.create({
-      data: { variantId: variant.id, warehouseId: whId, locationId: loc.id, onHand },
-    })
+    await prisma.$transaction([
+      prisma.inventoryLevel.create({
+        data: { variantId: variant.id, warehouseId: whId, locationId: loc.id, onHand },
+      }),
+      prisma.stockLayer.create({
+        data: {
+          tenantId: tid,
+          variantId: variant.id,
+          warehouseId: whId,
+          locationId: loc.id,
+          receivedAt: new Date(),
+          sourceType: 'MIGRATION',
+          qtyReceived: onHand,
+          qtyRemaining: onHand,
+        },
+      }),
+    ])
     return variant.id
   }
 
@@ -203,6 +217,7 @@ describe('Stock rule engine', () => {
   afterAll(async () => {
     const tids = [tenantId, tenantBId]
     await prisma.inventoryMovement.deleteMany({ where: { tenantId: { in: tids } } })
+    await prisma.stockLayer.deleteMany({ where: { tenantId: { in: tids } } })
     await prisma.inventoryLevel.deleteMany({ where: { warehouse: { tenantId: { in: tids } } } })
     await prisma.stockRule.deleteMany({ where: { tenantId: { in: tids } } })
     await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId: { in: tids } } } })
@@ -646,5 +661,24 @@ describe('Stock rule engine', () => {
     expect(level.qualityControl).toBe(2)
     expect(level.damaged).toBe(0)
     expect(level.onHand - level.reserved - level.qualityControl - level.damaged).toBe(4)
+  })
+
+  it('après tous les mouvements : couches FIFO = onHand par emplacement', async () => {
+    const drifts = await prisma.$queryRaw<
+      Array<{ variantId: string; locationId: string; onHand: number; layerSum: number }>
+    >`
+      SELECT il."variantId", il."locationId", il."onHand",
+             COALESCE(SUM(sl."qtyRemaining"), 0)::int AS "layerSum"
+      FROM "InventoryLevel" il
+      JOIN "Warehouse" w ON w.id = il."warehouseId"
+      LEFT JOIN "StockLayer" sl
+        ON sl."variantId" = il."variantId" AND sl."locationId" = il."locationId"
+      WHERE w."tenantId" IN (${tenantId}, ${tenantBId})
+      GROUP BY il."variantId", il."locationId", il."onHand"
+      HAVING il."onHand" <> COALESCE(SUM(sl."qtyRemaining"), 0)
+         AND il."onHand" > 0
+      LIMIT 10
+    `
+    expect(drifts).toEqual([])
   })
 })
