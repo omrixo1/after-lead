@@ -1,5 +1,5 @@
 import { BadRequestException, Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common'
-import { OrderStatus, WebhookReceiptStatus } from '@prisma/client'
+import { OrderStatus, WebhookReceiptStatus, type Order } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
@@ -10,9 +10,16 @@ import { StockService } from '../../inventory/stock.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShippingCostService } from '../../shipping/shipping-cost.service'
-import { ShipperClient, type ShipperFetch } from './shipper-client'
+import { ShipperClient, type ShipperFetch, type ShipperResponse } from './shipper-client'
 import { resolveShipperAddress, type ShipperDivision } from './shipper-divisions'
-import { buildShipperOrderBody, frenchShipperError, newWebhookSecret, verifyShipperSignature } from './shipper-payload'
+import {
+  buildShipperOrderBody,
+  frenchShipperError,
+  newWebhookSecret,
+  shipperExternalOrderId,
+  shipperPhones,
+  verifyShipperSignature,
+} from './shipper-payload'
 import { CarrierStageMappingService } from '../carrier-stage-mapping.service'
 import { mapShipperStatus } from './shipper-status'
 
@@ -21,6 +28,12 @@ import { mapShipperStatus } from './shipper-status'
  * (order.status, shipment.status, tracking_numbers uniquement).
  * Les frais viennent donc de la grille tarifaire (ESTIMATE).
  */
+
+/** `fulfillmentError` marker: a send is in flight, or its outcome at Shipper is unknown (hidden in the UI). */
+const SENDING = 'SENDING'
+/** Past this age a SENDING marker is checked at Shipper before the order can be sent again. */
+export const STALE_SENDING_MS = 10 * 60_000
+const UNCERTAIN_SEND = 'Réponse Shipper incertaine : vérification automatique en cours'
 
 type ProductRow = {
   uuid: string
@@ -279,6 +292,8 @@ export class ShipperService {
       list.push(row)
       level2ByParent.set(row.parent_id ?? 0, list)
     }
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: args.tenantId }, select: { name: true } })
+    const storeName = tenant?.name?.trim() || 'After Lead'
     const results: Array<{ orderId: string; ok: boolean; error?: string; shipperOrderId?: string }> = []
     for (const orderId of args.orderIds) {
       results.push(await this.sendOne({
@@ -287,6 +302,7 @@ export class ShipperService {
         client,
         level1: divisions.level1,
         level2ByParent,
+        storeName,
         actorUserId: args.actorUserId,
       }))
     }
@@ -299,6 +315,7 @@ export class ShipperService {
     client: ShipperClient
     level1: ShipperDivision[]
     level2ByParent: Map<number, ShipperDivision[]>
+    storeName: string
     actorUserId?: string
   }) {
     const order = await this.prisma.order.findFirst({
@@ -308,9 +325,21 @@ export class ShipperService {
     if (order.fulfillmentExternalId) {
       return { orderId: order.id, ok: true, shipperOrderId: order.fulfillmentExternalId }
     }
+    // A SENDING marker means an earlier attempt may have created the order at Shipper.
+    const stale = order.fulfillmentError === SENDING
+    if (stale && order.updatedAt.getTime() > Date.now() - STALE_SENDING_MS) {
+      return { orderId: order.id, ok: false, error: 'Envoi déjà en cours' }
+    }
     const claimed = await this.prisma.order.updateMany({
-      where: { id: order.id, fulfillmentExternalId: null, fulfillmentError: { not: 'SENDING' } },
-      data: { fulfillmentError: 'SENDING', fulfillmentAccountId: args.account.id },
+      // `{ not: SENDING }` alone never matches NULL in SQL.
+      where: stale
+        ? { id: order.id, fulfillmentExternalId: null, fulfillmentError: SENDING, updatedAt: order.updatedAt }
+        : {
+            id: order.id,
+            fulfillmentExternalId: null,
+            OR: [{ fulfillmentError: null }, { fulfillmentError: { not: SENDING } }],
+          },
+      data: { fulfillmentError: SENDING, fulfillmentAccountId: args.account.id },
     })
     if (claimed.count === 0) {
       const again = await this.prisma.order.findUnique({ where: { id: order.id } })
@@ -318,6 +347,16 @@ export class ShipperService {
         return { orderId: order.id, ok: true, shipperOrderId: again.fulfillmentExternalId }
       }
       return { orderId: order.id, ok: false, error: 'Envoi déjà en cours' }
+    }
+    if (stale) {
+      const remoteId = await this.findRemoteOrder(args.client, order)
+      if (remoteId === undefined) {
+        return { orderId: order.id, ok: false, error: 'Vérification Shipper impossible, réessayez plus tard' }
+      }
+      if (remoteId) {
+        await this.recordSent({ order, shipperId: remoteId, account: args.account, actorUserId: args.actorUserId })
+        return { orderId: order.id, ok: true, shipperOrderId: remoteId }
+      }
     }
     const address = resolveShipperAddress({
       governorate: order.shippingGov,
@@ -388,24 +427,50 @@ export class ShipperService {
       items,
       shippingTotal: Number(order.shippingFee ?? 0),
       isCod: order.isCod,
-      storeName: args.account.orgName || 'After Lead',
-      externalOrderId: order.externalNumber || order.id,
+      storeName: args.storeName,
+      externalOrderId: shipperExternalOrderId(order),
       externalOrderUrl: `${frontend}/app/orders/${order.id}`,
     })
-    const res = await args.client.request('POST', '/orders', body)
-    if (res.status === 422 || res.status >= 400) {
+    // Timeouts and 5xx may still have created the order: keep SENDING so the
+    // next attempt (or the reconcile cron) looks it up before sending again.
+    let res: ShipperResponse
+    try {
+      res = await args.client.request('POST', '/orders', body)
+    } catch (err) {
+      this.logger.warn(`Shipper envoi ${order.id} incertain: ${err instanceof Error ? err.message : err}`)
+      return { orderId: order.id, ok: false, error: UNCERTAIN_SEND }
+    }
+    if (res.status >= 400 && res.status < 500) {
       const message = frenchShipperError(res.status, res.body)
       await this.failSend(order.id, message)
       return { orderId: order.id, ok: false, error: message }
     }
-    const shipperId = String((res.body as { id?: number }).id ?? '')
+    const createdId = (res.body as { id?: number } | null)?.id
+    if (res.status >= 500 || createdId == null) {
+      this.logger.warn(`Shipper envoi ${order.id} incertain: HTTP ${res.status}`)
+      return { orderId: order.id, ok: false, error: UNCERTAIN_SEND }
+    }
+    const shipperId = String(createdId)
+    await this.recordSent({ order, shipperId, account: args.account, address, actorUserId: args.actorUserId })
+    return { orderId: order.id, ok: true, shipperOrderId: shipperId }
+  }
+
+  private async recordSent(args: {
+    order: Order
+    shipperId: string
+    account: { id: string; tenantId: string; warehouseId: string | null }
+    address?: { division1: string | null; division2: string | null }
+    actorUserId?: string
+  }) {
+    const { order } = args
     await this.prisma.order.update({
       where: { id: order.id },
       data: {
-        fulfillmentExternalId: shipperId,
+        fulfillmentExternalId: args.shipperId,
         fulfillmentError: null,
-        fulfillmentDivision1: address.division1,
-        fulfillmentDivision2: address.division2,
+        ...(args.address
+          ? { fulfillmentDivision1: args.address.division1, fulfillmentDivision2: args.address.division2 }
+          : {}),
         warehouseId: args.account.warehouseId,
         fulfillmentAccountId: args.account.id,
         shipmentSyncedAt: new Date(),
@@ -425,7 +490,66 @@ export class ShipperService {
       source: 'shipping',
       reason: storedReason('sendToShipper').reason,
     })
-    return { orderId: order.id, ok: true, shipperOrderId: shipperId }
+  }
+
+  /**
+   * Shipper order created for this order, if any. No idempotency key and no
+   * external_order_id filter in the API: search by phone, match external_order_id.
+   * Returns undefined when the lookup itself failed.
+   */
+  private async findRemoteOrder(
+    client: ShipperClient,
+    order: Pick<Order, 'id' | 'externalNumber' | 'customerPhone' | 'customerPhone2'>,
+  ): Promise<string | null | undefined> {
+    const phone = shipperPhones(order.customerPhone, order.customerPhone2).phone1
+    const externalId = shipperExternalOrderId(order)
+    try {
+      const res = await client.request('GET', `/orders?per_page=100&search=${encodeURIComponent(phone)}`)
+      if (res.status >= 400) return undefined
+      const rows = ((res.body as { data?: Array<{ id?: number; external_order_id?: string | null }> } | null)?.data ?? [])
+      const hit = rows.find((row) => row.id != null && row.external_order_id === externalId)
+      return hit ? String(hit.id) : null
+    } catch {
+      return undefined
+    }
+  }
+
+  /**
+   * Orders left in SENDING (crash or uncertain answer): confirmed ones go through
+   * sendOrders, which looks them up before creating; others only adopt the Shipper
+   * id if one exists, so they stay tracked.
+   */
+  async recoverStaleSends(accountId: string, fetchImpl?: ShipperFetch) {
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    const stale = await this.prisma.order.findMany({
+      where: {
+        tenantId: account.tenantId,
+        fulfillmentAccountId: accountId,
+        fulfillmentExternalId: null,
+        fulfillmentError: SENDING,
+        updatedAt: { lt: new Date(Date.now() - STALE_SENDING_MS) },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 20,
+    })
+    const confirmed = stale.filter((row) => row.status === OrderStatus.CONFIRMED).map((row) => row.id)
+    if (confirmed.length) {
+      await this.sendOrders({ tenantId: account.tenantId, orderIds: confirmed, fetchImpl })
+    }
+    const others = stale.filter((row) => row.status !== OrderStatus.CONFIRMED)
+    if (!others.length) return
+    const client = this.client(this.crypto.decryptUtf8(account.credentialsEnc), fetchImpl)
+    for (const order of others) {
+      const remoteId = await this.findRemoteOrder(client, order)
+      if (remoteId === undefined) continue
+      await this.prisma.order.updateMany({
+        where: { id: order.id, fulfillmentExternalId: null, fulfillmentError: SENDING },
+        data: remoteId ? { fulfillmentExternalId: remoteId, fulfillmentError: null } : { fulfillmentError: null },
+      })
+      if (remoteId) {
+        this.logger.warn(`Shipper: commande ${order.id} (${order.status}) existe chez Shipper (${remoteId}) après un envoi interrompu`)
+      }
+    }
   }
 
   async cancel(args: { tenantId: string; orderId: string; actorUserId?: string; fetchImpl?: ShipperFetch }) {
@@ -573,6 +697,7 @@ export class ShipperService {
   }
 
   async reconcileOpen(accountId: string, fetchImpl?: ShipperFetch) {
+    await this.recoverStaleSends(accountId, fetchImpl)
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
     const client = this.client(key, fetchImpl)

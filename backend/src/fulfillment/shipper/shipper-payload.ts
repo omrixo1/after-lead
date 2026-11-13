@@ -21,6 +21,11 @@ export function shipperPhones(primary: string, secondary?: string | null): { pho
   return phone2 ? { phone1, phone2 } : { phone1 }
 }
 
+/** Our reference on the Shipper order; also the key to find it again (no idempotency key in the API). */
+export function shipperExternalOrderId(order: { id: string; externalNumber?: string | null }): string {
+  return order.externalNumber || order.id
+}
+
 export type ShipperOrderItem = { id: string; quantity: number; total_price: number }
 
 export function buildShipperOrderBody(args: {
