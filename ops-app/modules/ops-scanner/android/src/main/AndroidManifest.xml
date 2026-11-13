@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Android 11+ package visibility: DataWedge (Zebra) and the Honeywell data collection service. -->
+  <queries>
+    <package android:name="com.symbol.datawedge" />
+    <package android:name="com.intermec.datacollectionservice" />
+  </queries>
+</manifest>

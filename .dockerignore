@@ -33,6 +33,7 @@ docs
 web-builder
 landing-page
 agent-transcripts
+ops-app
 
 # Sorties locales des apps
 admin-dashboard/dist
