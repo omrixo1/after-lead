@@ -8,3 +8,4 @@ coverage
 uploads
 prisma/_archived_migrations_*
 .env.test
+.wms-demo.local
