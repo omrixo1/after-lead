@@ -71,22 +71,37 @@ describe('StockService.previewOrdersWarehouse', () => {
         }),
       ),
       formatAwaitingMessage: jest.fn(() => 'Stock insuffisant : Produit (besoin 2, dispo 0)'),
+      loadLevels: jest.fn(async () => new Map()),
     }
     const inventorySettings = {
       shouldSkipLocalReserveShip: jest.fn(async () => false),
       getSettings: jest.fn(async () => ({ stockSourceMode: 'AFTER_LEAD' })),
     }
+    const warehouses = {
+      listActiveOrdered: jest.fn(async () => [{ id: 'wh-tunis' }, { id: 'wh-sfax' }]),
+    }
     const svc = new StockService(
       prisma as never,
-      {} as never,
+      warehouses as never,
       warehouseSelection as never,
       {} as never,
       { createInbound: jest.fn(), consumeAtLocation: jest.fn(async () => []), splitMove: jest.fn() } as never,
       {} as never,
       inventorySettings as never,
     )
-    return { svc, warehouseSelection }
+    return { svc, warehouseSelection, prisma }
   }
+
+  it('lot : un seul chargement catalogue et un seul chargement de niveaux', async () => {
+    const { svc, warehouseSelection, prisma } = makeService(() => true)
+    await svc.previewOrdersWarehouse('t1', ['o1', 'o2', 'o3'])
+    expect(prisma.variant.findMany).toHaveBeenCalledTimes(1)
+    expect(warehouseSelection.loadLevels).toHaveBeenCalledTimes(1)
+    expect(warehouseSelection.loadLevels).toHaveBeenCalledWith(
+      expect.arrayContaining(['wh-tunis', 'wh-sfax']),
+      ['v1'],
+    )
+  })
 
   it('entrepôts mixtes : assignés conservés, Shipper marqué exclu', async () => {
     const { svc } = makeService(() => true)

@@ -10,6 +10,7 @@ import {
   initialWarehouseChoice,
   isCompanyPrepareFailure,
   prepareWarehouseOptions,
+  previewMatchesWarehouse,
   summarizePreview,
   type PreparePreviewOrder,
 } from './prepare-dialog-logic'
@@ -32,6 +33,32 @@ function order(partial: Partial<PreparePreviewOrder>): PreparePreviewOrder {
     ...partial,
   }
 }
+
+describe('previewMatchesWarehouse', () => {
+  it('toutes assignées et vérifiées sur l’entrepôt → pas de 2e pré-contrôle', () => {
+    expect(
+      previewMatchesWarehouse(
+        [order({}), order({ orderId: 'o2' }), order({ orderId: 'o3', shipperRouted: true, assignedWarehouseId: null })],
+        'wh-tunis',
+      ),
+    ).toBe(true)
+  })
+
+  it('une commande ailleurs ou sans entrepôt → 2e pré-contrôle nécessaire', () => {
+    expect(
+      previewMatchesWarehouse(
+        [order({}), order({ orderId: 'o2', assignedWarehouseId: 'wh-sfax', effectiveWarehouseId: 'wh-sfax' })],
+        'wh-tunis',
+      ),
+    ).toBe(false)
+    expect(
+      previewMatchesWarehouse(
+        [order({ assignedWarehouseId: null, effectiveWarehouseId: 'wh-tunis' })],
+        'wh-tunis',
+      ),
+    ).toBe(false)
+  })
+})
 
 describe('initialWarehouseChoice', () => {
   it('un seul entrepôt actif → présélectionné', () => {

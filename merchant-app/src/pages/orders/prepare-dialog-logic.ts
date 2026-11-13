@@ -70,6 +70,22 @@ export function initialWarehouseChoice(
   return PREPARE_ASSIGNED
 }
 
+/**
+ * True when a preview made on the assigned warehouses already answers for `warehouseId`:
+ * every locally prepared order is assigned to it and was checked there.
+ */
+export function previewMatchesWarehouse(
+  previewOrders: PreparePreviewOrder[],
+  warehouseId: string,
+): boolean {
+  const local = previewOrders.filter((o) => !o.shipperRouted)
+  return local.every(
+    (o) =>
+      o.assignedWarehouseId === warehouseId &&
+      (o.effectiveWarehouseId ?? o.assignedWarehouseId) === warehouseId,
+  )
+}
+
 /** Répartition « 3 · Tunis, 2 · Sfax » des entrepôts assignés (hors Shipper). */
 export function assignedWarehouseChips(
   previewOrders: PreparePreviewOrder[],

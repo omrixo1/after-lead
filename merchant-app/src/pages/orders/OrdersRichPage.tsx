@@ -13,6 +13,7 @@ import {
   useFreshIds,
   useMotionEnabled,
   RefreshIcon,
+  Skeleton,
   toast,
 } from '@afterlead/ui'
 import {
@@ -196,6 +197,7 @@ import {
   defaultCarrierId,
   groupPrepareFailures,
   initialWarehouseChoice,
+  previewMatchesWarehouse,
   isCarrierPrepareFailure,
   isCompanyPrepareFailure,
   isWarehousePrepareFailure,
@@ -992,6 +994,7 @@ export function OrdersRichPage() {
   const [prepareWarehouseChoice, setPrepareWarehouseChoice] = useState<string>(PREPARE_ASSIGNED)
   const [preparePreview, setPreparePreview] = useState<PreparePreviewOrderRow[]>([])
   const [preparePreviewLoading, setPreparePreviewLoading] = useState(false)
+  const [prepareInitLoading, setPrepareInitLoading] = useState(false)
   const [prepareIds, setPrepareIds] = useState<string[]>([])
   const prepareCarrierTouched = useRef(false)
   const [preparePrintLabels, setPreparePrintLabels] = useState(true)
@@ -2216,14 +2219,36 @@ export function OrdersRichPage() {
     setShipBusy(true)
     setPrepareBlockers([])
     setPrepareProgress(null)
+    setPreparePreview([])
+    setPrepareEstimates([])
+    setPrepareForceOpen(false)
+    setPrepareForceReason('')
+    setPrepareInitLoading(true)
+    setPrepareOpen(true)
     try {
       const ids = preselectedIds?.length
         ? [...preselectedIds]
         : resume?.ids?.length
           ? [...resume.ids]
           : await resolveSelectedIds()
-      if (ids.length === 0) return
-      const [settings, accounts, warehouses] = await Promise.all([
+      if (ids.length === 0) {
+        setPrepareOpen(false)
+        return
+      }
+      setPrepareIds(ids)
+      setMatchingTotal(ids.length)
+      const gov = orders.find((o) => ids.includes(o.internalId))?.governorate ?? null
+      // Company / warehouse / carrier blockers load alongside; warehouse and carrier
+      // choices below come from the active lists, so no second check is needed.
+      setPreparePrereqLoading(true)
+      void fetchPreparePrerequisites(token, {
+        warehouseId: null,
+        carrierAccountId: resume?.carrierId || PREPARE_NO_CARRIER,
+      })
+        .then((res) => setPrepareBlockers(res.blockers))
+        .catch(() => setPrepareBlockers([]))
+        .finally(() => setPreparePrereqLoading(false))
+      const [settings, accounts, warehouses, base] = await Promise.all([
         shippingSettings
           ? Promise.resolve(shippingSettings)
           : fetchShippingSettings(token),
@@ -2231,17 +2256,21 @@ export function OrdersRichPage() {
           ? Promise.resolve({ items: carrierAccounts })
           : fetchCarrierAccounts(token),
         fetchWarehouses(token),
+        // Pré-contrôle sur l’entrepôt assigné ; réutilisé si le choix initial est le même.
+        previewPrepareWarehouses(token, ids, null),
       ])
       setShippingSettings(settings)
       setCarrierAccounts(accounts.items)
+      void fetchCarrierEstimates(token, {
+        governorate: gov,
+        carrierAccountIds: accounts.items.map((a) => a.id),
+      })
+        .then((res) => setPrepareEstimates(res.items))
+        .catch(() => setPrepareEstimates([]))
       const activeWarehouses = prepareWarehouseOptions(warehouses)
       setPrepareWarehouses(activeWarehouses)
-      setPrepareIds(ids)
-      setMatchingTotal(ids.length)
       prepareCarrierTouched.current = Boolean(resume?.carrierId)
 
-      // Pré-contrôle sur l’entrepôt assigné, puis choix initial.
-      const base = await previewPrepareWarehouses(token, ids, null)
       const choice =
         resume?.warehouseChoice &&
         (resume.warehouseChoice === PREPARE_ASSIGNED ||
@@ -2250,7 +2279,7 @@ export function OrdersRichPage() {
           : initialWarehouseChoice(activeWarehouses, base.orders)
       setPrepareWarehouseChoice(choice)
       const preview =
-        choice === PREPARE_ASSIGNED
+        choice === PREPARE_ASSIGNED || previewMatchesWarehouse(base.orders, choice)
           ? base.orders
           : (await previewPrepareWarehouses(token, ids, choice)).orders
       setPreparePreview(preview)
@@ -2279,22 +2308,11 @@ export function OrdersRichPage() {
       setPrepareCarrierId(carrierId)
       setPreparePrintLabels(resume?.printLabels ?? true)
       setPreparePrintPicking(resume?.printPicking ?? true)
-      setPrepareForceOpen(false)
-      setPrepareForceReason('')
-      setPrepareProgress(null)
-      const gov =
-        orders.find((o) => ids.includes(o.internalId))?.governorate ?? null
-      void fetchCarrierEstimates(token, {
-        governorate: gov,
-        carrierAccountIds: accounts.items.map((a) => a.id),
-      })
-        .then((res) => setPrepareEstimates(res.items))
-        .catch(() => setPrepareEstimates([]))
-      setPrepareOpen(true)
-      void refreshPreparePrerequisites({ warehouseChoice: choice, carrierId })
     } catch (e) {
+      setPrepareOpen(false)
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.carriersLoadError'))
     } finally {
+      setPrepareInitLoading(false)
       setShipBusy(false)
     }
   }
@@ -2364,8 +2382,9 @@ export function OrdersRichPage() {
       failed: [],
       phase: 'checking',
     })
-    const blockers = await refreshPreparePrerequisites()
-    if (blockers.length) {
+    // Blockers shown in the dialog are current (refreshed on every choice change);
+    // the server re-checks them on send.
+    if (prepareBlockers.length) {
       setPrepareProgress(null)
       setShipBusy(false)
       return
@@ -4261,7 +4280,7 @@ export function OrdersRichPage() {
       <Dialog
         open={prepareOpen}
         onOpenChange={(open) => {
-          if (!open && !shipBusy) {
+          if (!open && (!shipBusy || prepareInitLoading)) {
             setPrepareOpen(false)
             setPrepareProgress(null)
           }
@@ -4313,7 +4332,19 @@ export function OrdersRichPage() {
               </div>
             ) : null}
 
-            {prepareWarehouses.length === 1 ? (
+            {prepareInitLoading ? (
+              <div className="space-y-3" aria-busy="true" aria-label={t('orders.prepare.checking')}>
+                <div className="space-y-1.5">
+                  <Skeleton variant="line" className="w-20" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <div className="space-y-1.5">
+                  <Skeleton variant="line" className="w-24" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <Skeleton variant="line" className="w-2/3" />
+              </div>
+            ) : prepareWarehouses.length === 1 ? (
               <div className="block text-[13px]">
                 <span className={cn('mb-1 block font-medium', dt.primary)}>
                   {t('orders.prepare.warehouse')}
@@ -4355,6 +4386,7 @@ export function OrdersRichPage() {
                 ) : null}
               </label>
             ) : null}
+            {prepareInitLoading ? null : (
             <label className="block text-[13px]">
               <span className={cn('mb-1 block font-medium', dt.primary)}>
                 {t('orders.prepare.carrier')}
@@ -4395,7 +4427,8 @@ export function OrdersRichPage() {
                 </option>
               </select>
             </label>
-            {preparePreviewLoading ? (
+            )}
+            {prepareInitLoading ? null : preparePreviewLoading ? (
               <p className="text-[12px] text-neutral-500">{t('orders.prepare.checking')}</p>
             ) : preparePreview.length > 0 ? (
               <div className="space-y-2 text-[12px]">
@@ -4606,7 +4639,7 @@ export function OrdersRichPage() {
           <DialogFooter className="gap-2 sm:justify-between">
             <button
               type="button"
-              disabled={shipBusy}
+              disabled={shipBusy && !prepareInitLoading}
               onClick={() => {
                 setPrepareOpen(false)
                 setPrepareProgress(null)
@@ -4659,7 +4692,7 @@ export function OrdersRichPage() {
                   disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading}
                   onClick={() => void runPrepareJob()}
                 >
-                  {shipBusy
+                  {shipBusy && !prepareInitLoading
                     ? prepareProgress?.phase === 'checking'
                       ? t('orders.prepare.phaseChecking')
                       : t('orders.prepare.sending')

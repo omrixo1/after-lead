@@ -33,12 +33,20 @@ import { isGiftCardProduct, isPhysicalVariant } from './gift-card'
 import { InventorySettingsService } from './inventory-settings.service'
 import { providerWarehouseRole } from './provider-warehouse'
 import { StockLayerService } from './stock-layer.service'
-import { WarehouseSelectionService } from './warehouse-selection.service'
+import { WarehouseSelectionService, type DemandMap } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsStructureService } from './wms-structure.service'
 
 type Tx = Prisma.TransactionClient
+
+type CatalogVariant = Prisma.VariantGetPayload<{
+  include: { product: { select: { sellWithoutStock: true; title: true } } }
+}>
+type DemandCatalog = {
+  variantById: Map<string, CatalogVariant & { bundleComponents: Prisma.BundleComponentGetPayload<object>[] }>
+  componentById: Map<string, CatalogVariant>
+}
 
 @Injectable()
 export class StockService {
@@ -132,20 +140,31 @@ export class StockService {
     tenantId: string,
     lines: StoredOrderLine[],
     db: Tx | PrismaService = this.prisma,
-  ): Promise<
-    Map<
-      string,
-      { qty: number; title: string; sku: string | null; sellWithoutStock: boolean }
-    >
-  > {
-    const demand = new Map<
-      string,
-      { qty: number; title: string; sku: string | null; sellWithoutStock: boolean }
-    >()
+  ): Promise<DemandMap> {
+    const catalog = await this.loadDemandCatalog(tenantId, [lines], db)
+    return this.buildDemand(lines, catalog)
+  }
+
+  /** expandDemand for several orders with one catalog load. */
+  async expandDemandMany(
+    tenantId: string,
+    linesPerOrder: StoredOrderLine[][],
+    db: Tx | PrismaService = this.prisma,
+  ): Promise<DemandMap[]> {
+    const catalog = await this.loadDemandCatalog(tenantId, linesPerOrder, db)
+    return linesPerOrder.map((lines) => this.buildDemand(lines, catalog))
+  }
+
+  private async loadDemandCatalog(
+    tenantId: string,
+    linesPerOrder: StoredOrderLine[][],
+    db: Tx | PrismaService,
+  ) {
     // Batch variant loads — remote pooler RTT makes per-line findFirst ruin list latency.
     const lineVariantIds = [
       ...new Set(
-        lines
+        linesPerOrder
+          .flat()
           .filter(
             (line) =>
               line.lineType !== 'CUSTOM' &&
@@ -158,7 +177,9 @@ export class StockService {
           .map((line) => line.variantId as string),
       ),
     ]
-    if (!lineVariantIds.length) return demand
+    if (!lineVariantIds.length) {
+      return { variantById: new Map(), componentById: new Map() } as DemandCatalog
+    }
 
     const variants = await db.variant.findMany({
       where: { tenantId, id: { in: lineVariantIds } },
@@ -183,7 +204,12 @@ export class StockService {
             include: { product: { select: { sellWithoutStock: true, title: true } } },
           })
     const componentById = new Map(components.map((c) => [c.id, c]))
+    return { variantById, componentById }
+  }
 
+  private buildDemand(lines: StoredOrderLine[], catalog: DemandCatalog): DemandMap {
+    const { variantById, componentById } = catalog
+    const demand: DemandMap = new Map()
     for (const line of lines) {
       if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') continue
       // Non physique signalé sur la ligne (carte cadeau…) : jamais de stock.
@@ -1651,26 +1677,61 @@ export class StockService {
     orderIds: string[],
     targetWarehouseId?: string | null,
   ) {
-    const rows = await this.prisma.order.findMany({
-      where: { tenantId, id: { in: orderIds } },
-      select: {
-        id: true,
-        externalNumber: true,
-        warehouseId: true,
-        lines: true,
-        warehouse: {
-          select: {
-            name: true,
-            kind: true,
-            fulfillmentAccount: { select: { provider: true, status: true, serviceMode: true } },
+    // Three parallel rounds for the whole batch: orders + settings + warehouses,
+    // then the variant catalog, then summed levels — no per-order queries.
+    const [rows, skip, settings, candidates] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { tenantId, id: { in: orderIds } },
+        select: {
+          id: true,
+          externalNumber: true,
+          warehouseId: true,
+          lines: true,
+          warehouse: {
+            select: {
+              name: true,
+              kind: true,
+              fulfillmentAccount: { select: { provider: true, status: true, serviceMode: true } },
+            },
           },
+          fulfillmentAccount: { select: { provider: true } },
         },
-        fulfillmentAccount: { select: { provider: true } },
-      },
-    })
+      }),
+      this.inventorySettings.shouldSkipLocalReserveShip(tenantId),
+      this.inventorySettings.getSettings(tenantId),
+      this.warehouses.listActiveOrdered(tenantId),
+    ])
     const byId = new Map(rows.map((r) => [r.id, r]))
-    const skip = await this.inventorySettings.shouldSkipLocalReserveShip(tenantId)
     const channelMode = skip
+
+    const routing = new Map(
+      rows.map((order) => {
+        const managedWarehouse =
+          order.warehouse &&
+          providerWarehouseRole(order.warehouse, order.warehouse.fulfillmentAccount) === 'managed'
+        const fulfillmentProvider =
+          order.fulfillmentAccount?.provider ??
+          (managedWarehouse ? (order.warehouse?.fulfillmentAccount?.provider ?? null) : null)
+        return [order.id, fulfillmentProvider] as const
+      }),
+    )
+    const localOrders = rows.filter((o) => routing.get(o.id) === null)
+    const demands = await perfStep('preview.expandDemand', () =>
+      this.expandDemandMany(
+        tenantId,
+        localOrders.map((o) => (Array.isArray(o.lines) ? o.lines : []) as StoredOrderLine[]),
+      ),
+    )
+    const demandByOrder = new Map(localOrders.map((o, i) => [o.id, demands[i]!]))
+    const warehouseIds = new Set(candidates.map((c) => c.id))
+    for (const o of localOrders) {
+      const effective = targetWarehouseId ?? o.warehouseId
+      if (effective) warehouseIds.add(effective)
+    }
+    const variantIds = new Set(demands.flatMap((d) => [...d.keys()]))
+    const levels = await perfStep('preview.levels', () =>
+      this.warehouseSelection.loadLevels([...warehouseIds], [...variantIds]),
+    )
 
     const orders = await mapLimit(orderIds, REQUEST_DB_CONCURRENCY, async (orderId) => {
       const order = byId.get(orderId)
@@ -1688,26 +1749,21 @@ export class StockService {
           fulfillmentProvider: null as string | null,
         }
       }
-      const managedWarehouse =
-        order.warehouse &&
-        providerWarehouseRole(order.warehouse, order.warehouse.fulfillmentAccount) === 'managed'
-      const fulfillmentProvider =
-        order.fulfillmentAccount?.provider ??
-        (managedWarehouse ? (order.warehouse?.fulfillmentAccount?.provider ?? null) : null)
+      const fulfillmentProvider = routing.get(orderId) ?? null
       const shipperRouted = fulfillmentProvider !== null
       const effectiveWarehouseId = targetWarehouseId ?? order.warehouseId
       let stockOk = true
       let reason: string | null = null
       let shortages: StockShortage[] = []
       if (!shipperRouted) {
-        const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-        const demand = await perfStep('preview.expandDemand', () => this.expandDemand(tenantId, lines))
+        const demand = demandByOrder.get(orderId) ?? new Map()
         const pick = await perfStep('preview.pickForDemand', () =>
           this.warehouseSelection.pickForDemand({
             tenantId,
             demand,
             forceWarehouseId: effectiveWarehouseId ?? undefined,
             channelMode,
+            preloaded: { settings, candidates, levels },
           }),
         )
         stockOk = pick.ok

@@ -173,4 +173,35 @@ describe('WarehouseSelectionService', () => {
     })
     expect(pick.ok).toBe(false)
   })
+
+  it('niveaux préchargés : aucune requête, même décision', async () => {
+    const svc = makeService({
+      mode: WarehouseSelectionMode.PRIORITY,
+      warehouses: [
+        { id: 'a', name: 'A', isDefault: true, priority: 0, governorate: null },
+        { id: 'b', name: 'B', isDefault: false, priority: 1, governorate: null },
+      ],
+      levels: {},
+    })
+    const levels = new Map([
+      ['a', new Map([['v1', { onHand: 6, reserved: 3 }]])],
+      ['b', new Map([['v1', { onHand: 9, reserved: 0 }]])],
+    ])
+    const pick = await svc.pickForDemand({
+      tenantId: 't1',
+      demand,
+      preloaded: {
+        settings: { stockSourceMode: 'AFTER_LEAD', warehouseSelectionMode: 'PRIORITY' } as never,
+        candidates: [
+          { id: 'a', name: 'A' },
+          { id: 'b', name: 'B' },
+        ] as never,
+        levels,
+      },
+    })
+    expect(pick.ok).toBe(true)
+    if (pick.ok) expect(pick.warehouseId).toBe('b')
+    const prisma = (svc as unknown as { prisma: { inventoryLevel: { findMany: jest.Mock } } }).prisma
+    expect(prisma.inventoryLevel.findMany).not.toHaveBeenCalled()
+  })
 })
