@@ -52,7 +52,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       // Response payload size is not in the event; estimate from SQL text + fixed overhead.
       this.$on('query' as never, (e: Prisma.QueryEvent) => {
         dbTrafficMeter.recordQuery(e.query)
-        perfRecordQuery(e.duration)
+        perfRecordQuery(e.duration, e.query)
       })
     }
   }
@@ -96,7 +96,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         ...(perfEnabled() ? { log: [{ emit: 'event', level: 'query' } as const] } : {}),
       })
       if (perfEnabled()) {
-        this.sessionClient.$on('query' as never, (e: Prisma.QueryEvent) => perfRecordQuery(e.duration))
+        this.sessionClient.$on('query' as never, (e: Prisma.QueryEvent) => perfRecordQuery(e.duration, e.query))
       }
     }
     return this.sessionClient

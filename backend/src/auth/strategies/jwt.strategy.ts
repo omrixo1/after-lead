@@ -78,18 +78,21 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     payload: JwtPayloadUser,
     aud: TokenAudience,
   ): Promise<JwtPayloadUser> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        status: true,
-        tokenVersion: true,
-        platformRole: true,
-        isSuperAdmin: true,
-        platformPermissions: { select: { permission: true } },
-      },
-    })
+    const [user, session] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: {
+          id: true,
+          email: true,
+          status: true,
+          tokenVersion: true,
+          platformRole: true,
+          isSuperAdmin: true,
+          platformPermissions: { select: { permission: true } },
+        },
+      }),
+      this.findSession(payload.sid, payload.sub),
+    ])
     if (!user) throw new UnauthorizedException()
     if (user.status === 'DISABLED') {
       throw new UnauthorizedException(apiMessage('auth.accountDisabled'))
@@ -97,7 +100,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (payload.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
-    await this.assertSession(payload.sid, user.id, aud)
+    this.assertSession(session, aud)
 
     const platformRole =
       user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
@@ -126,17 +129,27 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     payload: JwtPayloadUser,
     aud: TokenAudience,
   ): Promise<JwtPayloadUser> {
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-      select: {
-        id: true,
-        email: true,
-        status: true,
-        tokenVersion: true,
-        platformRole: true,
-        isSuperAdmin: true,
-      },
-    })
+    const tenantId = payload.tenantId?.trim()
+    const [user, session, membership] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: payload.sub },
+        select: {
+          id: true,
+          email: true,
+          status: true,
+          tokenVersion: true,
+          platformRole: true,
+          isSuperAdmin: true,
+        },
+      }),
+      this.findSession(payload.sid, payload.sub),
+      tenantId
+        ? this.prisma.membership.findFirst({
+            where: { userId: payload.sub, tenantId, disabledAt: null },
+            select: { role: true },
+          })
+        : Promise.resolve(null),
+    ])
     if (!user) throw new UnauthorizedException()
     if (user.status === 'DISABLED') {
       throw new UnauthorizedException(apiMessage('auth.accountDisabled'))
@@ -144,21 +157,16 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (payload.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
-    await this.assertSession(payload.sid, user.id, aud)
+    this.assertSession(session, aud)
 
     if (user.platformRole || user.isSuperAdmin) {
       throw new UnauthorizedException(apiMessage('auth.useAdminHost'))
     }
 
-    const tenantId = payload.tenantId?.trim()
     if (!tenantId) {
       throw new UnauthorizedException(apiMessage('auth.noActiveOrgReconnect'))
     }
 
-    const membership = await this.prisma.membership.findFirst({
-      where: { userId: user.id, tenantId, disabledAt: null },
-      select: { role: true },
-    })
     if (!membership) {
       throw new UnauthorizedException(apiMessage('auth.membershipInactive'))
     }
@@ -177,11 +185,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     }
   }
 
-  private async assertSession(sid: string, userId: string, aud: TokenAudience) {
-    const session = await this.prisma.authSession.findFirst({
+  private findSession(sid: string, userId: string) {
+    return this.prisma.authSession.findFirst({
       where: { id: sid, userId, revokedAt: null },
       select: { audience: true },
     })
+  }
+
+  private assertSession(session: { audience: string } | null, aud: TokenAudience) {
     if (!session) {
       throw new UnauthorizedException(apiMessage('auth.tokenInvalidOrStale'))
     }

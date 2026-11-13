@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -617,10 +618,14 @@ export class StockService {
     tx?: Tx
     /** Conservé pour compat : la libération ne touche que `reserved` (jamais onHand). */
     skipLocal?: boolean
+    /** Already resolved by the caller (same order lines) — avoids re-reading inside the tx. */
+    preloaded?: { warehouseId: string; demand: Awaited<ReturnType<StockService['expandDemand']>> }
   }) {
     const run = async (tx: Tx) => {
-      const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
-      const demand = await this.expandDemand(args.tenantId, args.lines, tx)
+      const wh = args.preloaded
+        ? { id: args.preloaded.warehouseId }
+        : (await this.orderWarehouse(args.tenantId, args.orderId, tx)).warehouse
+      const demand = args.preloaded?.demand ?? (await this.expandDemand(args.tenantId, args.lines, tx))
       for (const [variantId, need] of demand) {
         const level = await this.lockLevel(tx, variantId, wh.id)
         const wrote = await this.writeOrderStockMovement(tx, {
@@ -1739,36 +1744,49 @@ export class StockService {
     warehouseId: string
     actorUserId?: string
   }) {
-    return this.prisma.$transaction(async (tx) => {
-      const order = await tx.order.findFirst({
+    // Reads and validation run before the transaction (parallel); the transaction only
+    // locks levels and writes, guarded by a conditional update on the order.
+    const [order, newWh, skip] = await Promise.all([
+      this.prisma.order.findFirst({
         where: { id: args.orderId, tenantId: args.tenantId },
+        select: { id: true, status: true, warehouseId: true, lines: true },
+      }),
+      this.resolveWarehouseId(args.tenantId, args.warehouseId),
+      this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId),
+    ])
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    if (
+      order.status !== OrderStatus.CONFIRMED &&
+      order.status !== OrderStatus.READY_TO_SHIP &&
+      order.status !== OrderStatus.AWAITING_STOCK
+    ) {
+      throw new BadRequestException(apiMessage('inventory.changeWarehouseStatus'))
+    }
+    if (order.warehouseId === args.warehouseId) {
+      return { ok: true as const, warehouseId: args.warehouseId }
+    }
+    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+    const demand =
+      order.status === OrderStatus.AWAITING_STOCK
+        ? null
+        : await this.expandDemand(args.tenantId, lines)
+
+    return this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.order.updateMany({
+        where: {
+          id: args.orderId,
+          tenantId: args.tenantId,
+          status: order.status,
+          warehouseId: order.warehouseId,
+        },
+        data: { warehouseId: newWh.id },
       })
-      if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
-      if (
-        order.status !== OrderStatus.CONFIRMED &&
-        order.status !== OrderStatus.READY_TO_SHIP &&
-        order.status !== OrderStatus.AWAITING_STOCK
-      ) {
-        throw new BadRequestException(
-          apiMessage('inventory.changeWarehouseStatus'),
-        )
+      if (claimed.count !== 1) {
+        throw new ConflictException(apiMessage('inventory.orderChangedRetry'))
       }
-      if (order.warehouseId === args.warehouseId) {
-        return { ok: true as const, warehouseId: args.warehouseId }
-      }
-      const newWh = await this.resolveWarehouseId(args.tenantId, args.warehouseId, tx)
 
       // Attente stock : pas de réserve — on réassigne seulement l’entrepôt cible.
-      if (order.status === OrderStatus.AWAITING_STOCK) {
-        await tx.order.update({
-          where: { id: args.orderId },
-          data: { warehouseId: newWh.id },
-        })
-        return { ok: true as const, warehouseId: newWh.id }
-      }
-
-      const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
-      const skip = await this.inventorySettings.shouldSkipLocalReserveShip(args.tenantId)
+      if (!demand) return { ok: true as const, warehouseId: newWh.id }
 
       if (order.warehouseId) {
         await this.releaseOrder({
@@ -1778,10 +1796,10 @@ export class StockService {
           actorUserId: args.actorUserId,
           tx,
           skipLocal: false,
+          preloaded: { warehouseId: order.warehouseId, demand },
         })
       }
 
-      const demand = await this.expandDemand(args.tenantId, lines, tx)
       const pick = await this.warehouseSelection.pickForDemand({
         tenantId: args.tenantId,
         demand,
@@ -1796,11 +1814,6 @@ export class StockService {
             `Stock insuffisant sur l’entrepôt cible : ${formatStockHoldReason(pick.shortages)}`,
         )
       }
-
-      await tx.order.update({
-        where: { id: args.orderId },
-        data: { warehouseId: newWh.id },
-      })
 
       {
         for (const [variantId, need] of demand) {

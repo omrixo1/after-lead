@@ -3,33 +3,60 @@ import { AsyncLocalStorage } from 'async_hooks'
 import { Logger } from '@nestjs/common'
 
 type StepStat = { calls: number; ms: number; queries: number; external: boolean }
-type Trace = { label: string; t0: number; q0: number; dbMs0: number; overlapped: boolean; steps: Map<string, StepStat> }
+type Trace = {
+  label: string
+  t0: number
+  q0: number
+  dbMs0: number
+  tables0: number
+  overlapped: boolean
+  steps: Map<string, StepStat>
+}
 
 const als = new AsyncLocalStorage<Trace>()
 const logger = new Logger('Perf')
 const inFlight = new Set<Trace>()
 let queryCount = 0
 let queryMs = 0
+const queryTables: string[] = []
+
+function flag(name: string): boolean {
+  const v = (process.env[name] ?? '').trim().toLowerCase()
+  return v === '1' || v === 'true' || v === 'yes'
+}
 
 /** Request timing traces. Opt-in only: DEBUG_PERF=1. */
 export function perfEnabled(): boolean {
-  const v = (process.env.DEBUG_PERF ?? '').trim().toLowerCase()
-  return v === '1' || v === 'true' || v === 'yes'
+  return flag('DEBUG_PERF')
 }
 
 /**
  * Prisma query events carry no async context, so queries are counted globally and
  * attributed by difference; a request that overlapped another one is marked `~`.
+ * DEBUG_PERF_QUERIES=1 also lists the tables hit per request (`seq`: in statement order).
  */
-export function perfRecordQuery(durationMs: number): void {
+export function perfRecordQuery(durationMs: number, sql?: string): void {
   queryCount += 1
   queryMs += durationMs
+  if (sql && (flag('DEBUG_PERF_QUERIES') || process.env.DEBUG_PERF_QUERIES === 'seq')) {
+    const table = /"public"\."(\w+)"/.exec(sql)?.[1] ?? sql.trim().split(/\s+/)[0]?.toUpperCase() ?? '?'
+    queryTables.push(table)
+  }
 }
 
 /** Binds a trace to the rest of the async request (Express middleware). */
 export function perfEnterRequest(label: string): Trace | null {
   if (!perfEnabled()) return null
-  const trace: Trace = { label, t0: performance.now(), q0: queryCount, dbMs0: queryMs, overlapped: inFlight.size > 0, steps: new Map() }
+  if (inFlight.size === 0) queryTables.length = 0
+  const trace: Trace = {
+    label,
+    t0: performance.now(),
+    q0: queryCount,
+    dbMs0: queryMs,
+    tables0: queryTables.length,
+    overlapped: inFlight.size > 0,
+    steps: new Map(),
+  }
   for (const other of inFlight) other.overlapped = true
   inFlight.add(trace)
   als.enterWith(trace)
@@ -68,8 +95,16 @@ export function perfLogRequest(trace: Trace, status: number): void {
         `${s.external ? 'ext:' : ''}${name}=${Math.round(s.ms)}ms/${s.calls}x/${approx}${s.queries}q`,
     )
     .join(' ')
+  const tableCounts = new Map<string, number>()
+  for (const table of queryTables.slice(trace.tables0)) tableCounts.set(table, (tableCounts.get(table) ?? 0) + 1)
+  const tables = [...tableCounts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([table, n]) => `${table}×${n}`)
+    .join(' ')
   logger.log(
     `${trace.label} ${status} total=${Math.round(total)}ms queries=${approx}${queryCount - trace.q0} db=${approx}${Math.round(queryMs - trace.dbMs0)}ms` +
-      (steps ? ` | ${steps}` : ''),
+      (steps ? ` | ${steps}` : '') +
+      (tables ? ` | tables: ${tables}` : ''),
   )
+  if (process.env.DEBUG_PERF_QUERIES === 'seq') logger.log(`${trace.label} seq: ${queryTables.slice(trace.tables0).join(' ')}`)
 }

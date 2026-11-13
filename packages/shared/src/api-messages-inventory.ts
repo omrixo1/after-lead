@@ -185,6 +185,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Warehouse can only be changed on a confirmed, awaiting-stock or ready-to-ship order',
     ar: 'لا يمكن تغيير المستودع إلا لطلب مؤكد أو بانتظار المخزون أو جاهز للشحن',
   },
+  'inventory.orderChangedRetry': {
+    fr: 'La commande vient d’être modifiée. Rechargez puis réessayez.',
+    en: 'The order was just changed. Reload and try again.',
+    ar: 'تم تعديل الطلب للتو. أعد التحميل ثم حاول مرة أخرى.',
+  },
   'inventory.reasonMin3': {
     fr: 'Motif obligatoire (3 caractères minimum)',
     en: 'Reason required (at least 3 characters)',

@@ -399,38 +399,45 @@ export class OrdersService {
   }
 
   async getById(tenantId: string, id: string) {
-    const row = await this.prisma.order.findFirst({
-      where: { id, tenantId },
-      select: {
-        ...LIST_SELECT,
-        deliveryFeeSource: true,
-        returnFeeSource: true,
-        relanceFeesSource: true,
-        otherFeesSource: true,
-        tariffVersionId: true,
-        apiFetchedAt: true,
-        costDiscrepancy: true,
-        costDiscrepancyAmount: true,
-        carrierDistrictFallback: true,
-        attemptCount: true,
-        callbackAt: true,
-        unreachableAt: true,
-        statusHistory: {
-        orderBy: { createdAt: 'desc' },
+    // Everything keyed by order id loads in one parallel batch; nothing is returned
+    // unless the tenant-scoped order read below succeeds.
+    const [row, statusHistory, confirmationAttempts, manifestItem, movements, latestCarrierEvent, carrierEvents] =
+      await Promise.all([
+        this.prisma.order.findFirst({
+          where: { id, tenantId },
+          select: {
+            ...LIST_SELECT,
+            deliveryFeeSource: true,
+            returnFeeSource: true,
+            relanceFeesSource: true,
+            otherFeesSource: true,
+            tariffVersionId: true,
+            apiFetchedAt: true,
+            costDiscrepancy: true,
+            costDiscrepancyAmount: true,
+            carrierDistrictFallback: true,
+            attemptCount: true,
+            callbackAt: true,
+            unreachableAt: true,
+          },
+        }),
+        this.prisma.orderStatusHistory.findMany({
+          where: { orderId: id },
+          orderBy: { createdAt: 'desc' },
           take: 50,
-        select: {
-          id: true,
+          select: {
+            id: true,
             fromStatus: true,
             toStatus: true,
             actorUserId: true,
             reason: true,
             reasonCode: true,
             reasonParams: true,
-          createdAt: true,
+            createdAt: true,
           },
-        },
-        confirmationAttempts: {
-          where: { undoneAt: null },
+        }),
+        this.prisma.confirmationAttempt.findMany({
+          where: { orderId: id, undoneAt: null },
           orderBy: { createdAt: 'desc' },
           take: 50,
           select: {
@@ -442,53 +449,75 @@ export class OrdersService {
             agentUserId: true,
             createdAt: true,
           },
-        },
-      },
-    })
-    if (!row) throw new NotFoundException('Commande introuvable')
-    const { statusHistory, confirmationAttempts, attemptCount, callbackAt, unreachableAt, ...rest } =
-      row
-
-    const [manifestItem, movements, duplicatePeer] = await Promise.all([
-      this.prisma.shippingManifestItem.findFirst({
-        where: { orderId: id, manifest: { tenantId } },
-        orderBy: { scannedAt: 'desc' },
-        select: {
-          scannedAt: true,
-          manifest: {
-      select: {
-        id: true,
-              code: true,
-              status: true,
-        createdAt: true,
-              closedAt: true,
-              validatedAt: true,
-              courierLabel: true,
-              courierUserId: true,
-      },
+        }),
+        this.prisma.shippingManifestItem.findFirst({
+          where: { orderId: id, manifest: { tenantId } },
+          orderBy: { scannedAt: 'desc' },
+          select: {
+            scannedAt: true,
+            manifest: {
+              select: {
+                id: true,
+                code: true,
+                status: true,
+                createdAt: true,
+                closedAt: true,
+                validatedAt: true,
+                courierLabel: true,
+                courierUserId: true,
+              },
+            },
           },
-        },
-      }),
-      this.prisma.inventoryMovement.findMany({
-        where: { tenantId, orderId: id },
-      orderBy: { createdAt: 'desc' },
-        take: 50,
-      select: {
-        id: true,
-          type: true,
-          qty: true,
-          reason: true,
-          reasonCode: true,
-          reasonParams: true,
-          actorUserId: true,
-          createdAt: true,
-          warehouse: { select: { id: true, name: true, code: true } },
-          variant: { select: { id: true, sku: true, title: true } },
-        },
-      }),
+        }),
+        this.prisma.inventoryMovement.findMany({
+          where: { tenantId, orderId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: {
+            id: true,
+            type: true,
+            qty: true,
+            reason: true,
+            reasonCode: true,
+            reasonParams: true,
+            actorUserId: true,
+            createdAt: true,
+            warehouse: { select: { id: true, name: true, code: true } },
+            variant: { select: { id: true, sku: true, title: true } },
+          },
+        }),
+        this.prisma.shipmentEvent.findFirst({
+          where: { orderId: id, source: { in: ['shipper', 'intigo'] } },
+          orderBy: { createdAt: 'desc' },
+          select: { rawStatus: true, status: true },
+        }),
+        this.prisma.shipmentEvent.findMany({
+          where: { orderId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          select: { createdAt: true, message: true, rawStatus: true },
+        }),
+      ])
+    if (!row) throw new NotFoundException('Commande introuvable')
+    const { attemptCount, callbackAt, unreachableAt, ...rest } = row
+
+    const actorIds = [
+      ...confirmationAttempts.map((a) => a.agentUserId),
+      ...statusHistory.map((h) => h.actorUserId),
+      ...movements.map((m) => m.actorUserId),
+      manifestItem?.manifest.courierUserId ?? null,
+    ]
+    const uniqueActorIds = [...new Set(actorIds.filter((x): x is string => Boolean(x)))]
+    const [actors, duplicatePeer] = await Promise.all([
+      uniqueActorIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: uniqueActorIds } },
+            select: { id: true, fullName: true, email: true },
+          })
+        : Promise.resolve([]),
       rest.customerPhone
         ? this.prisma.order.findFirst({
-      where: {
+            where: {
               tenantId,
               id: { not: id },
               customerPhone: rest.customerPhone,
@@ -498,20 +527,6 @@ export class OrdersService {
           })
         : Promise.resolve(null),
     ])
-
-    const actorIds = [
-      ...confirmationAttempts.map((a) => a.agentUserId),
-      ...statusHistory.map((h) => h.actorUserId),
-      ...movements.map((m) => m.actorUserId),
-      manifestItem?.manifest.courierUserId ?? null,
-    ]
-    const uniqueActorIds = [...new Set(actorIds.filter((x): x is string => Boolean(x)))]
-    const actors = uniqueActorIds.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: uniqueActorIds } },
-          select: { id: true, fullName: true, email: true },
-        })
-      : []
     const actorName = new Map(
       actors.map((a) => [a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8)]),
     )
@@ -548,17 +563,7 @@ export class OrdersService {
       toStatusLabel: ORDER_STATUS_LABEL_FR[h.toStatus] ?? h.toStatus,
     }))
 
-    const latestCarrierEvent = await this.prisma.shipmentEvent.findFirst({
-      where: { orderId: id, source: { in: ['shipper', 'intigo'] } },
-      orderBy: { createdAt: 'desc' },
-      select: { rawStatus: true, status: true },
-    })
-    const currentStage = row.stageId
-      ? await this.prisma.orderStage.findUnique({
-          where: { id: row.stageId },
-          select: { id: true, name: true, nameI18n: true, globalStatus: true },
-        })
-      : null
+    const currentStage = row.stageId ? row.stage : null
 
     return {
       ...detailBase,
@@ -608,13 +613,7 @@ export class OrdersService {
           { ...detailBase, statusHistory: statusHistoryOut },
           manifest,
         ),
-        ...(
-          await this.prisma.shipmentEvent.findMany({
-            where: { orderId: id },
-            orderBy: { createdAt: 'desc' },
-            take: 30,
-          })
-        ).map(
+        ...carrierEvents.map(
           (ev): ShipmentTimelineEvent => ({
             at: ev.createdAt.toISOString(),
             kind: 'carrier_event',
