@@ -1,4 +1,4 @@
-import type { AppLocale } from './date.js'
+import { DURATION_UNITS, type AppLocale } from './date.js'
 import { COMMON_API_MESSAGES } from './api-messages-common.js'
 import { INVENTORY_API_MESSAGES } from './api-messages-inventory.js'
 import { AUTH_API_MESSAGES } from './api-messages-auth.js'
@@ -161,11 +161,6 @@ export function isApiMessageCode(code: unknown): code is ApiMessageCode {
   return typeof code === 'string' && Object.prototype.hasOwnProperty.call(API_MESSAGES, code)
 }
 
-const DURATION_UNITS: Record<AppLocale, { min: string; h: string; d: string }> = {
-  fr: { min: 'min', h: 'h', d: 'j' },
-  en: { min: 'min', h: 'h', d: 'd' },
-  ar: { min: 'د', h: 'س', d: 'ي' },
-}
 
 /** Short elapsed time ("5 min", "3 h", "2 j"), rounded up to at least a minute. */
 export function formatShortDuration(ms: number, locale: AppLocale): string {

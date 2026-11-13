@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { ChevronLeft, ScanBarcode } from 'lucide-react'
+import { useParams } from 'react-router-dom'
+import { ScanBarcode } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
+import { WmsStation, WmsStationColumns } from '@/components/wms/WmsStation'
 import { useI18n } from '@/lib/i18n'
 import { fetchWmsWaveConsolidated, fetchWmsWaveSort } from '@/lib/inventory-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
@@ -63,22 +64,11 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
   }
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
-      <header className="mb-4 flex items-center gap-2">
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/app/wms/pick">
-            <ChevronLeft className="size-5" />
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">
-            {isSort ? t('wms.st.wave.sort') : t('wms.st.wave.consolidated')}
-          </h1>
-          <p className="text-xs text-muted-foreground">
-            {waveId ? t('wms.st.wave.ref', { id: waveId.slice(-8) }) : ''}
-          </p>
-        </div>
-      </header>
+    <WmsStation
+      title={isSort ? t('wms.st.wave.sort') : t('wms.st.wave.consolidated')}
+      back={{ to: '/app/wms/pick', label: t('wms.pick.title') }}
+      meta={waveId ? <span className="font-mono">{t('wms.st.wave.ref', { id: waveId.slice(-8) })}</span> : null}
+    >
 
       {error ? (
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -87,10 +77,11 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
       ) : null}
 
       {whLoading || (loading && !waveWarehouseId) ? (
-        <WmsStationSkeleton />
+        <WmsStationSkeleton withHeader={false} />
       ) : waveWarehouseId && waveWarehouseId !== warehouseId ? (
         <WmsOtherWarehouseNotice warehouseId={waveWarehouseId} backTo="/app/wms/pick" />
       ) : isSort ? (
+        <WmsStationColumns>
         <div className="flex flex-col gap-4">
           <div className="relative">
             <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -108,6 +99,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
           <Button onClick={() => void onSortScan()} disabled={!scan.trim()} loading={loading}>
             {t('wms.st.wave.resolve')}
           </Button>
+        </div>
           {sortResult ? (
             <div className="rounded-xl border bg-card p-4">
               <p className="font-medium">{sortResult.variant.title}</p>
@@ -140,11 +132,11 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
               </ul>
             </div>
           ) : null}
-        </div>
+        </WmsStationColumns>
       ) : loading ? (
-        <WmsStationSkeleton />
+        <WmsStationSkeleton withHeader={false} />
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
           {lines.map((l) => (
             <li
               key={`${l.locationId}-${l.variantId}`}
@@ -168,10 +160,10 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
             </li>
           ))}
           {lines.length === 0 ? (
-            <li className="text-center text-sm text-muted-foreground">{t('wms.st.wave.noLines')}</li>
+            <li className="col-span-full text-center text-sm text-muted-foreground">{t('wms.st.wave.noLines')}</li>
           ) : null}
         </ul>
       )}
-    </div>
+    </WmsStation>
   )
 }

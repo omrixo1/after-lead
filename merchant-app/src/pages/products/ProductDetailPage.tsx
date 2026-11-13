@@ -47,7 +47,7 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { normalizeShopifyShop, shopifyShopPrefix } from '@/lib/shopify-shop'
 import { cn } from '@/lib/utils'
-import { currentAppDateLocale } from '@/lib/date-format'
+import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
 
 type VariantRow = {
   id: string
@@ -1024,7 +1024,7 @@ export function ProductDetailSheet({
                             ) : null}
                           </div>
                           <div className={cn('mt-0.5 flex flex-wrap gap-x-2 text-[12px]', dt.secondary)}>
-                            <span>{new Date(m.createdAt).toLocaleString(currentAppDateLocale())}</span>
+                            <span>{formatAppDateTime(m.createdAt)}</span>
                             {m.reason ? <span>· {localizeStoredReason(m, t)}</span> : null}
                             {m.actorName ? <span>· {m.actorName}</span> : null}
                             {m.orderRef ? (
@@ -1180,7 +1180,7 @@ export function ProductDetailSheet({
                             {m.connection?.lastSyncAt ? (
                               <div className={dt.secondary}>
                                 {t('productsUi.detail.lastSync', {
-                                  date: new Date(m.connection.lastSyncAt).toLocaleString(currentAppDateLocale()),
+                                  date: formatAppDateTime(m.connection.lastSyncAt),
                                 })}
                               </div>
                             ) : null}
@@ -1205,7 +1205,7 @@ export function ProductDetailSheet({
                           {c.connection?.lastSyncAt ? (
                             <div className={dt.secondary}>
                               {t('productsUi.detail.lastSync', {
-                                date: new Date(c.connection.lastSyncAt).toLocaleString(currentAppDateLocale()),
+                                date: formatAppDateTime(c.connection.lastSyncAt),
                               })}
                             </div>
                           ) : null}

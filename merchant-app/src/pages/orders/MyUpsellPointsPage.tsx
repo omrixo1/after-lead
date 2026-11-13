@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { formatMoney } from '@afterlead/shared'
 import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
@@ -63,7 +64,7 @@ export function MyUpsellPointsPage() {
             <Kpi label={t('upsell.points.status.PENDING')} value={String(Math.round(data.usage.pendingPoints))} />
             <Kpi
               label={t('upsell.points.kpi.tndEquivalent')}
-              value={`${data.convertedValidatedTnd.toFixed(3)} TND`}
+              value={formatMoney(data.convertedValidatedTnd)}
             />
           </div>
           {data.rank.rank ? (

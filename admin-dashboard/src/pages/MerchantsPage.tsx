@@ -4,7 +4,7 @@ import { Plus, Stethoscope } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { apiTextOr } from '@/lib/api-text'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, getAppLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PageHeader, SkeletonTable, SkeletonText } from '@afterlead/ui'
 import { MerchantAiQuotaTab } from '@/pages/platform/MerchantAiQuotaTab'
@@ -43,6 +43,7 @@ import {
   type PlatformTenantMember,
 } from '@/lib/platform-tenants-api'
 import { cn } from '@/lib/utils'
+import { formatDateTime } from '@afterlead/shared'
 
 export function MerchantsPage() {
   const { token } = useAuth()
@@ -351,7 +352,7 @@ export function MerchantDetailPage() {
           </div>
           <div>
             <dt className="text-neutral-500">Créé</dt>
-            <dd>{new Date(tenant.createdAt).toLocaleString()}</dd>
+            <dd>{formatDateTime(tenant.createdAt, getAppLocale())}</dd>
           </div>
           <div>
             <dt className="text-neutral-500">Compteurs</dt>
@@ -452,12 +453,12 @@ export function MerchantDetailPage() {
                       <div className="mt-1 space-y-0.5 text-[12px] text-neutral-600 dark:text-neutral-400">
                         <p>
                           Dernier webhook :{' '}
-                          {c.lastWebhookAt ? new Date(c.lastWebhookAt).toLocaleString() : 'jamais'}
+                          {c.lastWebhookAt ? formatDateTime(c.lastWebhookAt, getAppLocale()) : 'jamais'}
                         </p>
                         <p>
                           Dernière sync :{' '}
                           {c.lastSyncAt || c.lastReconciledAt
-                            ? new Date(c.lastReconciledAt ?? c.lastSyncAt!).toLocaleString()
+                            ? formatDateTime(c.lastReconciledAt ?? c.lastSyncAt!, getAppLocale())
                             : 'jamais'}
                         </p>
                         {(c.authFailureCount ?? 0) > 0 ? (
@@ -624,7 +625,7 @@ export function MerchantDetailPage() {
                       <tr key={r.id} className="border-b last:border-0">
                         <td className="px-3 py-2 font-medium">{r.topic}</td>
                         <td className="px-3 py-2">{r.status}</td>
-                        <td className="px-3 py-2 tabular-nums">{new Date(r.createdAt).toLocaleString()}</td>
+                        <td className="px-3 py-2 tabular-nums">{formatDateTime(r.createdAt, getAppLocale())}</td>
                         <td className="max-w-[160px] truncate px-3 py-2 text-red-600">{r.lastError ?? '—'}</td>
                         <td className="max-w-[200px] truncate px-3 py-2 font-mono text-[10px] text-neutral-500">
                           {r.payload != null ? JSON.stringify(r.payload).slice(0, 80) : '—'}
@@ -645,7 +646,7 @@ export function MerchantDetailPage() {
                 <div className="border-t border-neutral-100 px-3 py-2 text-[12px] text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
                   Sync log : {selectedConn.lastError ?? 'OK'}
                   {selectedConn.lastSyncAt
-                    ? ` · lastSyncAt ${new Date(selectedConn.lastSyncAt).toLocaleString()}`
+                    ? ` · lastSyncAt ${formatDateTime(selectedConn.lastSyncAt, getAppLocale())}`
                     : ''}
                 </div>
               ) : null}
@@ -823,7 +824,7 @@ export function MerchantDetailPage() {
             <li key={row.id} className="px-3 py-2">
               <div className="font-medium">{row.action}</div>
               <div className="text-neutral-500">
-                {row.description} · {new Date(row.createdAt).toLocaleString()}
+                {row.description} · {formatDateTime(row.createdAt, getAppLocale())}
               </div>
             </li>
           ))}

@@ -15,6 +15,7 @@ export {
   DataTable,
   DataTableCell,
   DataTableRow,
+  isColumnEmpty,
   dt,
   dtDensity,
   dtFont,

@@ -24,7 +24,7 @@ import {
   type AgentCriterionKey,
   type AgentPrioritySettings,
 } from '@/lib/confirmation-api'
-import { currentAppDateLocale } from '@/lib/date-format'
+import { formatAppDateTime } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { SettingsField, SettingsToggleRow, sx } from '@/pages/settings/settings-ui'
@@ -254,7 +254,7 @@ export function AgentPriorityEditor({
               <span className="text-[12px] text-neutral-500">
                 {lastComputedAt
                   ? t('settings.agentPriority.lastComputed', {
-                      date: new Date(lastComputedAt).toLocaleString(currentAppDateLocale()),
+                      date: formatAppDateTime(lastComputedAt),
                     })
                   : t('settings.agentPriority.neverComputed')}
               </span>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { formatMoney } from '@afterlead/shared'
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import { KpiBoardSkeleton } from '@/components/skeletons/page-skeletons'
 import { Link, Navigate } from 'react-router-dom'
@@ -20,7 +21,7 @@ import { fetchQcItems, type QcItemsResponse } from '@/lib/inventory-api'
 import { fetchUpsellLeaderboard } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
 import { PriorityCriteriaDialog } from '@/pages/orders/confirmation-priority-criteria'
-import { currentAppDateLocale } from '@/lib/date-format'
+import { formatAppTime } from '@/lib/date-format'
 import { Avatar, Button, KpiCard, PageHeader, StatusBadge } from '@afterlead/ui'
 
 function fmtMs(ms: number | null | undefined) {
@@ -202,7 +203,7 @@ export function ConfirmationSupervisorPage() {
                   <td className="px-3 py-2 font-medium">{row.name}</td>
                   <td className="px-3 py-2 text-end tabular-nums">{Math.round(row.points)}</td>
                   <td className="px-3 py-2 text-end tabular-nums">
-                    {row.addedValueTnd.toFixed(3)} TND
+                    {formatMoney(row.addedValueTnd)}
                   </td>
                   <td className="px-3 py-2 text-end tabular-nums">
                     {row.offerAcceptRate != null ? `${row.offerAcceptRate}%` : '—'}
@@ -397,7 +398,7 @@ export function ConfirmationSupervisorPage() {
       </div>
       <p className={cn('text-[11px]', dt.tertiary)}>
         {t('supervision.footer', {
-          time: new Date(board.at).toLocaleTimeString(currentAppDateLocale()),
+          time: formatAppTime(board.at),
           n: q.onlineAgents,
         })}
       </p>

@@ -19,7 +19,7 @@ import { localizeStoredReason } from '@/lib/movement-reasons'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { cn } from '@/lib/utils'
 import { btnSecondary, filterSelect, searchField } from '@/pages/products/products-ui'
-import { currentAppDateLocale } from '@/lib/date-format'
+import { formatAppDateTime } from '@/lib/date-format'
 
 const MOVE_FILTER_TYPES = [
   'RECEIVE',
@@ -308,7 +308,7 @@ export function MovementsPage() {
                   className="border-t border-neutral-100 dark:border-white/[0.06]"
                 >
                   <td className={cn('whitespace-nowrap px-3.5 py-2.5 tabular-nums', dt.nums, dt.secondary)}>
-                    {new Date(r.createdAt).toLocaleString(currentAppDateLocale())}
+                    {formatAppDateTime(r.createdAt)}
                   </td>
                   <td className="px-3 py-2.5">
                     <Link

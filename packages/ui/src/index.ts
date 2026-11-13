@@ -18,6 +18,8 @@ export {
 export { Button, IconButton, ButtonKbd, buttonVariants, type ButtonProps } from './components/button'
 export { Checkbox } from './components/checkbox'
 export { PageHeader } from './components/page-header'
+export { HelpTooltip } from './components/help-tooltip'
+export { UiStringsProvider, useUiStrings, type UiStrings } from './components/ui-strings'
 export { EmptyState } from './components/empty-state'
 export { Avatar, AvatarGroup, type AvatarPresence } from './components/avatar'
 export { KpiCard } from './components/kpi-card'
@@ -105,6 +107,7 @@ export {
   DataTable,
   DataTableCell,
   DataTableRow,
+  isColumnEmpty,
   type DataColumn,
 } from './data-table/data-table'
 export {

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { formatMoney } from '@afterlead/shared'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -68,7 +69,6 @@ import {
   type ProductStats,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
-import { currentAppDateLocale } from '@/lib/date-format'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
@@ -84,11 +84,6 @@ import {
 
 type StockFilter = 'all' | 'in' | 'low' | 'out'
 type ProductStatusFilter = 'ACTIVE' | 'ARCHIVED'
-
-function formatPrice(n: number | null | undefined) {
-  if (n == null || !Number.isFinite(n)) return '—'
-  return n.toLocaleString(currentAppDateLocale(), { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-}
 
 function stockTone(available: number | null | undefined, lowStock: boolean): 'green' | 'orange' | 'red' {
   if (available == null) return 'orange'
@@ -924,7 +919,7 @@ export function ProductsPage() {
                                     {v.sku || '—'}
                                   </span>
                                   <span className={cn('shrink-0 text-[12px] tabular-nums', dt.nums, dt.secondary)}>
-                                    {formatPrice(v.price)} TND
+                                    {v.price == null ? '—' : formatMoney(v.price)}
                                   </span>
                                 </div>
                               </DataTableCell>

@@ -6,11 +6,12 @@ import { fetchPlatformTenantConnections, fetchPlatformTenants } from '@/lib/plat
 import { listAiErrors, type AiErrorEventRow } from '@/lib/admin-ai-api'
 import { apiFetch } from '@/lib/api'
 import { apiTextOr, type ApiTextRef } from '@/lib/api-text'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, getAppLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PrintHealthCard } from '@/components/platform/print-health-card'
 import { PageHeader, SkeletonTable } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
+import { formatDateTime } from '@afterlead/shared'
 
 type AppsAlert = {
   severity: 'P0' | 'P1' | 'P2'
@@ -359,7 +360,7 @@ export function MonitoringPage() {
                     {row.status}
                   </span>
                   {' · '}
-                  {new Date(row.createdAt).toLocaleString()}
+                  {formatDateTime(row.createdAt, getAppLocale())}
                   {row.lastError ? ` · ${row.lastError}` : ''}
                 </p>
               </div>

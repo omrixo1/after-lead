@@ -20,6 +20,7 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { printPosReceipt } from '@/print/pos-receipt'
 import { cn } from '@/lib/utils'
 import { usePosDeviceKey } from '@/pages/pos/pos-device'
+import { formatAppDateTime, formatAppTime } from '@/lib/date-format'
 
 export function PosSalesPage() {
   const { t } = useI18n()
@@ -95,7 +96,7 @@ export function PosSalesPage() {
                   </Link>
                 </td>
                 <td className="px-3 py-2 tabular-nums text-neutral-600">
-                  {new Date(s.createdAt).toLocaleTimeString()}
+                  {formatAppTime(s.createdAt)}
                 </td>
                 <td className="px-3 py-2">{s.customerName}</td>
                 <td className="px-3 py-2 tabular-nums font-medium">{formatPosMoney(s.total)}</td>
@@ -211,7 +212,7 @@ export function PosSaleDetailPage() {
       <div className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <h1 className="text-[18px] font-semibold">{sale.number}</h1>
         <p className="mt-1 text-[13px] text-neutral-500">
-          {new Date(sale.createdAt).toLocaleString()} · {sale.customerName}
+          {formatAppDateTime(sale.createdAt)} · {sale.customerName}
         </p>
         <p className="mt-4 text-[28px] font-semibold tabular-nums">{formatPosMoney(sale.total)}</p>
         <p className="text-[13px] text-neutral-500">

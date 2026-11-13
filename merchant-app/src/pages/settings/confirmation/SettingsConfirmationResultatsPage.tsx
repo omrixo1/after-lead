@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 
 import type { CallOutcomeRule } from '@/lib/confirmation-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
-import { currentAppDateLocale } from '@/lib/date-format'
+import { formatAppDateTime } from '@/lib/date-format'
 import {
   OutcomeRuleDrawer,
   OutcomesList,
@@ -139,7 +139,7 @@ export function SettingsConfirmationResultatsPage() {
                   </div>
                   <span className="text-[12px] text-[var(--settings-body,#525252)]">
                     {o.unreachableAt
-                      ? new Date(o.unreachableAt).toLocaleString(currentAppDateLocale())
+                      ? formatAppDateTime(o.unreachableAt)
                       : '—'}
                   </span>
                 </li>

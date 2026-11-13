@@ -43,6 +43,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { formatAppDateTime } from '@/lib/date-format'
 
 const LS_VIEWS = 'activity.savedViews.v1'
 const PAGE_SIZES = [25, 50, 100] as const
@@ -509,9 +510,7 @@ export function SettingsActivityPage() {
                             </span>
                           </TooltipTrigger>
                           <TooltipContent>
-                            {new Date(row.occurredAt).toLocaleString(
-                              locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
-                            )}
+                            {formatAppDateTime(row.occurredAt)}
                           </TooltipContent>
                         </Tooltip>
                       </td>
@@ -627,9 +626,7 @@ export function SettingsActivityPage() {
               <div className="grid grid-cols-2 gap-2 text-neutral-600 dark:text-neutral-300">
                 <div>
                   <div className="text-[11px] uppercase text-neutral-400">{t('activity.col.when')}</div>
-                  {new Date(detail.occurredAt).toLocaleString(
-                    locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
-                  )}
+                  {formatAppDateTime(detail.occurredAt)}
                 </div>
                 <div>
                   <div className="text-[11px] uppercase text-neutral-400">{t('activity.col.actor')}</div>

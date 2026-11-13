@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import {
+  useRetainedValue,
+  FilterSelect,
+  FilterSelectItem,
+} from '@afterlead/ui'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   MoreHorizontal,
@@ -18,6 +22,7 @@ import {
   DataTable,
   DataTableCell,
   DataTableRow,
+  isColumnEmpty,
   type DataColumn,
 } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
@@ -430,10 +435,27 @@ export function LotsPage() {
     { id: 'ref', width: '140px', header: t('lots.col.ref'), sticky: true },
     { id: 'status', width: '110px', header: t('lots.col.status') },
     { id: 'carrier', width: '160px', header: t('lots.col.carrier') },
-    { id: 'warehouse', width: '140px', header: t('lots.col.warehouse') },
+    {
+      id: 'warehouse',
+      width: '140px',
+      header: t('lots.col.warehouse'),
+      empty: isColumnEmpty(visibleItems, (lot) => lot.warehouseName),
+    },
     { id: 'parcels', width: '120px', header: t('lots.col.parcels') },
-    { id: 'cod', width: '120px', align: 'end', header: t('lots.col.cod') },
-    { id: 'createdBy', width: '140px', header: t('lots.col.createdBy') },
+    {
+      id: 'cod',
+      width: '120px',
+      align: 'end',
+      header: t('lots.col.cod'),
+      empty: isColumnEmpty(visibleItems, (lot) => lot.totalCod),
+    },
+    {
+      id: 'createdBy',
+      width: '140px',
+      header: t('lots.col.createdBy'),
+      defaultHidden: true,
+      empty: isColumnEmpty(visibleItems, (lot) => lot.createdByName),
+    },
     { id: 'date', width: '120px', header: t('lots.col.date') },
     { id: 'actions', width: '200px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
   ]
@@ -543,6 +565,7 @@ export function LotsPage() {
         <DataTable
           bare
           columns={columns}
+          columnsKey="manifests"
           label={t('lots.title')}
           loading={loading}
           isEmpty={!loading && visibleItems.length === 0}

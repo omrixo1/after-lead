@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { formatMoney } from '@afterlead/shared'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import type { StageNameI18n } from '@afterlead/shared'
@@ -4288,7 +4289,7 @@ export function OrdersRichPage() {
                         {a.warehouseName ? ` · ${a.warehouseName}` : ''}
                         {a.carrierKey === 'shipper' ? t('ordersUi.viaShipper') : ''}
                         {est
-                          ? ` · ${est.deliveryFee.toFixed(3)} TND`
+                          ? ` · ${formatMoney(est.deliveryFee)}`
                           : ''}
                       </option>
                     )
@@ -4297,7 +4298,7 @@ export function OrdersRichPage() {
                   {t('orders.prepare.noCarrier')}
                   {(() => {
                     const est = prepareEstimates.find((e) => e.carrierAccountId === 'none')
-                    return est ? ` · ${est.deliveryFee.toFixed(3)} TND` : ''
+                    return est ? ` · ${formatMoney(est.deliveryFee)}` : ''
                   })()}
                 </option>
               </select>

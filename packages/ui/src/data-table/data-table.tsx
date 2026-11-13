@@ -2,16 +2,29 @@ import {
   Children,
   createContext,
   isValidElement,
+  useCallback,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { Columns3 } from 'lucide-react'
 import { AnimatePresence, usePresence } from 'motion/react'
 
 import { cn } from '../cn'
+import { IconButton } from '../components/button'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../components/menu'
+import { useUiStrings } from '../components/ui-strings'
 import { useMotionEnabled } from '../motion/motion-env'
 import { MOTION_DURATION, MOTION_EASE, MOTION_MAX_ANIMATED_ROWS } from '../motion/tokens'
 
@@ -23,9 +36,57 @@ export type DataColumn = {
   width: string
   align?: 'end'
   sticky?: boolean
+  /** Label in the column picker when `header` is not plain text. */
+  pickerLabel?: string
+  /** Can be hidden from the column picker (default: true unless sticky or without a header label). */
+  hideable?: boolean
+  /** Hidden until the user shows it from the column picker. */
+  defaultHidden?: boolean
+  /** Every row is empty for this column: hidden while `hideEmptyColumns` is on. */
+  empty?: boolean
 }
 
 const DensityCtx = createContext<TableDensity>('comfortable')
+/** Indexes of the rendered columns, or null when every column is shown. */
+const VisibleColumnsCtx = createContext<readonly number[] | null>(null)
+
+const COLUMNS_STORAGE_PREFIX = 'al.dt.columns.'
+
+type ColumnPrefs = { hidden: string[]; shown: string[] }
+
+function readColumnPrefs(key: string | undefined): ColumnPrefs {
+  if (!key || typeof window === 'undefined') return { hidden: [], shown: [] }
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(COLUMNS_STORAGE_PREFIX + key) ?? 'null') as Partial<ColumnPrefs> | null
+    return {
+      hidden: Array.isArray(raw?.hidden) ? raw.hidden.filter((v): v is string => typeof v === 'string') : [],
+      shown: Array.isArray(raw?.shown) ? raw.shown.filter((v): v is string => typeof v === 'string') : [],
+    }
+  } catch {
+    return { hidden: [], shown: [] }
+  }
+}
+
+function columnLabel(column: DataColumn): string {
+  if (column.pickerLabel) return column.pickerLabel
+  return typeof column.header === 'string' ? column.header : ''
+}
+
+function isHideable(column: DataColumn): boolean {
+  return column.hideable ?? (!column.sticky && columnLabel(column) !== '')
+}
+
+/** True when `value` has nothing to show for every row (null, undefined, '', '—', empty array). */
+export function isColumnEmpty<T>(rows: readonly T[], value: (row: T) => unknown): boolean {
+  if (rows.length === 0) return false
+  return rows.every((row) => {
+    const v = value(row)
+    if (v == null) return true
+    if (typeof v === 'string') return v.trim() === '' || v.trim() === '—'
+    if (Array.isArray(v)) return v.length === 0
+    return false
+  })
+}
 
 /** Au-delà de ce nombre de lignes ajoutées/retirées d’un coup (filtre, page), pas d’animation. */
 const ROW_BURST_LIMIT = 5
@@ -78,6 +139,8 @@ export function DataTable({
   bare = false,
   density = 'comfortable',
   renderSkeletonCell,
+  columnsKey,
+  hideEmptyColumns = true,
 }: {
   columns: DataColumn[]
   loading?: boolean
@@ -91,13 +154,59 @@ export function DataTable({
   density?: TableDensity
   /** Contenu de chargement par colonne (sinon avatar + deux lignes). */
   renderSkeletonCell?: (column: DataColumn, rowIndex: number) => ReactNode
+  /**
+   * Enables the column picker; the user's choice is remembered per table under this key.
+   * Rows must render one DataTableCell per column, in column order.
+   */
+  columnsKey?: string
+  /** Hide columns flagged `empty` (no value on any row). */
+  hideEmptyColumns?: boolean
 }) {
   const sizes = dtDensity[density]
+  const strings = useUiStrings()
   const motionEnabled = useMotionEnabled()
+  const [prefs, setPrefs] = useState<ColumnPrefs>(() => readColumnPrefs(columnsKey))
+  const savePrefs = useCallback(
+    (next: ColumnPrefs) => {
+      setPrefs(next)
+      if (!columnsKey) return
+      try {
+        window.localStorage.setItem(COLUMNS_STORAGE_PREFIX + columnsKey, JSON.stringify(next))
+      } catch {
+        /* storage full or blocked: the choice lasts for this page only */
+      }
+    },
+    [columnsKey],
+  )
+  const isUserHidden = useCallback(
+    (column: DataColumn) =>
+      isHideable(column) &&
+      (prefs.hidden.includes(column.id) || (column.defaultHidden === true && !prefs.shown.includes(column.id))),
+    [prefs],
+  )
+  const visibleIndexes = useMemo(() => {
+    const out: number[] = []
+    columns.forEach((column, index) => {
+      if (isUserHidden(column)) return
+      if (hideEmptyColumns && column.empty && isHideable(column) && !loading) return
+      out.push(index)
+    })
+    return out
+  }, [columns, isUserHidden, hideEmptyColumns, loading])
+  const allVisible = visibleIndexes.length === columns.length
+  const shownColumns = allVisible ? columns : visibleIndexes.map((index) => columns[index]!)
+  const pickable = columnsKey ? columns.filter(isHideable) : []
+  const toggleColumn = (column: DataColumn, visible: boolean) => {
+    const hidden = prefs.hidden.filter((id) => id !== column.id)
+    const shown = prefs.shown.filter((id) => id !== column.id)
+    if (visible) shown.push(column.id)
+    else hidden.push(column.id)
+    savePrefs({ hidden, shown })
+  }
   const rows = loading || isEmpty ? null : children
   const rowMotion = useRowMotion(rows, motionEnabled)
   let stickyLeft = 0
-  const stickyOffsets = columns.map((column) => {
+  const stickyOffsets = shownColumns.map((column) => {
     if (!column.sticky) return null
     const offset = stickyLeft
     const px = column.width.endsWith('px') ? Number.parseInt(column.width, 10) : 0
@@ -107,14 +216,48 @@ export function DataTable({
 
   return (
     <DensityCtx.Provider value={density}>
+      <VisibleColumnsCtx.Provider value={allVisible ? null : visibleIndexes}>
       <div
         className={cn(
+          'relative',
           !bare && 'overflow-hidden rounded-xl border shadow-card',
           !bare && dt.headerLine,
           dt.surface,
         )}
         style={dtFont}
       >
+        {pickable.length > 0 ? (
+          <div className="absolute end-1.5 top-1.5 z-40">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <IconButton size="icon-sm" label={strings.columns} icon={<Columns3 />} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" searchable={false}>
+                {pickable.map((column) => {
+                  const autoHidden = hideEmptyColumns && column.empty === true
+                  return (
+                    <DropdownMenuCheckboxItem
+                      key={column.id}
+                      checked={!isUserHidden(column) && !autoHidden}
+                      disabled={autoHidden}
+                      onSelect={(event) => event.preventDefault()}
+                      onCheckedChange={(checked) => toggleColumn(column, checked === true)}
+                    >
+                      {columnLabel(column)}
+                      {autoHidden ? (
+                        <span className="ms-1 text-neutral-400 dark:text-neutral-500">({strings.emptyColumn})</span>
+                      ) : null}
+                    </DropdownMenuCheckboxItem>
+                  )
+                })}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => savePrefs({ hidden: [], shown: [] })}>
+                  {strings.resetColumns}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
         <div className="overflow-x-auto">
           <table
             className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
@@ -122,13 +265,13 @@ export function DataTable({
             aria-busy={loading}
           >
             <colgroup>
-              {columns.map((column) => (
+              {shownColumns.map((column) => (
                 <col key={column.id} style={{ width: column.width }} />
               ))}
             </colgroup>
             <thead>
               <tr>
-                {columns.map((column, index) => (
+                {shownColumns.map((column, index) => (
                   <th
                     key={column.id}
                     scope="col"
@@ -142,6 +285,7 @@ export function DataTable({
                       dt.nowrap,
                       column.align === 'end' && 'text-end',
                       column.sticky && 'z-30',
+                      pickable.length > 0 && index === shownColumns.length - 1 && 'pe-11',
                     )}
                   >
                     {column.header}
@@ -153,7 +297,7 @@ export function DataTable({
               {loading
                 ? Array.from({ length: skeletonRows }, (_, index) => (
                     <tr key={index} className={cn(sizes.row, 'border-b', dt.line)}>
-                      {columns.map((column, colIndex) => (
+                      {shownColumns.map((column, colIndex) => (
                         <td
                           key={column.id}
                           style={column.sticky ? { left: stickyOffsets[colIndex] ?? 0 } : undefined}
@@ -181,7 +325,7 @@ export function DataTable({
                 : isEmpty
                   ? (
                       <tr>
-                        <td colSpan={columns.length} className="px-4 py-16 text-center text-[13px] leading-5 text-neutral-500">
+                        <td colSpan={shownColumns.length} className="px-4 py-16 text-center text-[13px] leading-5 text-neutral-500">
                           {empty}
                         </td>
                       </tr>
@@ -200,6 +344,7 @@ export function DataTable({
         </div>
         {footer ? <div className={cn('border-t px-4 py-2.5', dt.headerLine, dt.headerBg)}>{footer}</div> : null}
       </div>
+      </VisibleColumnsCtx.Provider>
     </DensityCtx.Provider>
   )
 }
@@ -225,6 +370,7 @@ export function DataTableRow({
 }) {
   const density = useContext(DensityCtx)
   const sizes = dtDensity[density]
+  const visibleColumns = useContext(VisibleColumnsCtx)
   const rowMotion = useContext(RowMotionCtx)
   const [isPresent, safeToRemove] = usePresence()
   const [entering] = useState(() => rowMotion.enter)
@@ -294,7 +440,9 @@ export function DataTableRow({
         className,
       )}
     >
-      {children}
+      {visibleColumns
+        ? Children.map(children, (child, index) => (visibleColumns.includes(index) ? child : null))
+        : children}
     </tr>
   )
 }

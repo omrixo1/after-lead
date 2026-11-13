@@ -293,24 +293,23 @@ export function ConfirmationQueueSkeleton() {
 }
 
 /** Stations WMS (pick / pack / putaway / move) : scan + cartes. */
-export function WmsStationSkeleton() {
+export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean }) {
   return (
-    <div aria-busy="true" className="mx-auto w-full max-w-lg space-y-4 py-2">
-      <div className="flex items-center gap-2">
-        <Skeleton className="size-9 rounded-lg" />
-        <Skeleton className="h-6 w-40" />
-      </div>
-      <Skeleton className="h-12 w-full rounded-xl" />
-      <Skeleton className="h-10 w-full rounded-lg" />
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div
-          key={i}
-          className="space-y-2 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4"
-        >
-          <Skeleton className="h-4 w-36" />
+    <div aria-busy="true" className="w-full space-y-4">
+      {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+          <Skeleton className="h-3 w-24" />
+          <Skeleton className="h-8 w-40" />
           <SkeletonText lines={2} />
+          <Skeleton className="h-11 w-full rounded-md" />
         </div>
-      ))}
+        <div className="space-y-2">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full rounded-md" />
+          ))}
+        </div>
+      </div>
     </div>
   )
 }

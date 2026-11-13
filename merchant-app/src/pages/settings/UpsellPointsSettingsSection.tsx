@@ -34,6 +34,7 @@ import {
   sx,
   useUnsavedGuard,
 } from '@/pages/settings/settings-ui'
+import { formatAppDateTime } from '@/lib/date-format'
 
 const ROLE_OPTIONS: UpsellEarningRole[] = ['AGENT', 'TENANT_ADMIN', 'OWNER']
 
@@ -1083,7 +1084,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     {rules.validFrom ? (
                       <p className="text-[11px] text-neutral-500">
                         {t('settings.upsell.versionSince', {
-                          date: new Date(rules.validFrom).toLocaleString(dateLocale),
+                          date: formatAppDateTime(rules.validFrom),
                         })}
                       </p>
                     ) : null}

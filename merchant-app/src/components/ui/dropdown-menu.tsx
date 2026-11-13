@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from 'react'
 
-import { MenuStringsProvider } from '@afterlead/ui'
+import { MenuStringsProvider, UiStringsProvider } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 
@@ -30,5 +30,20 @@ export function AppMenuStrings({ children }: { children: ReactNode }) {
     () => ({ search: t('uiChrome.menu.search'), noResults: t('uiChrome.menu.noResults') }),
     [t],
   )
-  return <MenuStringsProvider value={value}>{children}</MenuStringsProvider>
+  const kit = useMemo(
+    () => ({
+      help: t('uiChrome.kit.help'),
+      moreActions: t('uiChrome.kit.moreActions'),
+      breadcrumb: t('uiChrome.kit.breadcrumb'),
+      columns: t('uiChrome.kit.columns'),
+      resetColumns: t('uiChrome.kit.resetColumns'),
+      emptyColumn: t('uiChrome.kit.emptyColumn'),
+    }),
+    [t],
+  )
+  return (
+    <MenuStringsProvider value={value}>
+      <UiStringsProvider value={kit}>{children}</UiStringsProvider>
+    </MenuStringsProvider>
+  )
 }

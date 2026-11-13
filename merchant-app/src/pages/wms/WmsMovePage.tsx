@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRightLeft, ChevronLeft, ScanBarcode } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { ArrowRightLeft, ScanBarcode } from 'lucide-react'
 import { Spinner } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsStation } from '@/components/wms/WmsStation'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { fetchWmsTree, resolveWmsBarcode, wmsMoveStock } from '@/lib/inventory-api'
@@ -19,7 +20,7 @@ export function WmsMovePage() {
   const { warehouseId, loading } = useWmsWarehouse()
   if (loading) {
     return (
-      <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
+      <div className="p-4 md:p-5">
         <WmsStationSkeleton />
       </div>
     )
@@ -167,18 +168,11 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
           : t('wms.st.move.step.qty')
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] max-w-lg flex-col bg-background px-4 pb-8 pt-4">
-      <header className="mb-4 flex items-center gap-2">
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/app/products/locations">
-            <ChevronLeft className="size-5" />
-          </Link>
-        </Button>
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">{t('wms.move.title')}</h1>
-          <p className="text-xs text-muted-foreground">{stepLabel}</p>
-        </div>
-      </header>
+    <WmsStation
+      title={t('wms.move.title')}
+      back={{ to: '/app/products/locations', label: t('nav.warehouse.locations') }}
+      meta={stepLabel}
+    >
 
       {error ? (
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -191,8 +185,8 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
         </p>
       ) : null}
 
-      <div className="rounded-xl border bg-card p-4 shadow-sm">
-        <ul className="mb-4 space-y-1 text-sm">
+      <div className="w-full max-w-2xl rounded-xl border bg-card p-4 shadow-sm">
+        <ul className="mb-4 grid gap-2 text-sm sm:grid-cols-3">
           <li>
             {t('wms.st.move.from')} <span className="font-mono font-semibold">{fromLoc?.code ?? '—'}</span>
           </li>
@@ -237,6 +231,6 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
         </div>
         {busy ? <Spinner className="mt-3 size-5 text-muted-foreground" /> : null}
       </div>
-    </div>
+    </WmsStation>
   )
 }

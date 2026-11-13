@@ -19,6 +19,7 @@ import type { ShipmentLotRow } from '@/lib/shipping-lots-api'
 import { cn } from '@/lib/utils'
 import { statusMessageKey } from '@/pages/analytics/analytics-format'
 import { formatLotCod } from '@/pages/orders/LotGroupHeader'
+import { formatAppDateTime } from '@/lib/date-format'
 
 type Props = {
   open: boolean
@@ -91,9 +92,7 @@ export function LotDrawer({
   const showScan =
     (lot.status === 'OPEN' || lot.status === 'CLOSED') && lot.orderCount > 0
   const verified = Boolean(lot.contentsVerifiedAt)
-  const createdExact = new Date(lot.createdAt).toLocaleString(
-    locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
-  )
+  const createdExact = formatAppDateTime(lot.createdAt)
   const scanPath = `/app/orders?status=ready&scanAction=pickup&lotId=${encodeURIComponent(lot.id)}`
   const moreActions = [
     ...(showScan
@@ -257,9 +256,7 @@ export function LotDrawer({
               label={t('lots.verified')}
               value={
                 verified
-                  ? `${t('lots.verifiedYes')} · ${new Date(lot.contentsVerifiedAt!).toLocaleString(
-                      locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
-                    )}`
+                  ? `${t('lots.verifiedYes')} · ${formatAppDateTime(lot.contentsVerifiedAt!)}`
                   : t('lots.verifiedNo')
               }
             />
@@ -356,9 +353,7 @@ export function LotDrawer({
                   const sansScan =
                     ev.metadata &&
                     (ev.metadata.sansScan === true || ev.metadata.manual === true)
-                  const exact = new Date(ev.at).toLocaleString(
-                    locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
-                  )
+                  const exact = formatAppDateTime(ev.at)
                   const relative = formatRelativeAgoIso(ev.at, locale)
                   return (
                     <li key={`${ev.action}-${ev.at}-${i}`} className="relative min-w-0 ps-1">
