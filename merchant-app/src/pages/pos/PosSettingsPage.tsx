@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
-import { fetchWarehouses } from '@/lib/inventory-api'
+import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { getPosRegister, patchPosRegister, type PosRegister } from '@/lib/pos-api'
 import { fetchBoutiques } from '@/lib/sales-channels-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
@@ -32,12 +33,12 @@ export function PosSettingsPage() {
       const [r, b, w, wf] = await Promise.all([
         getPosRegister(token, deviceKey),
         fetchBoutiques(token).catch(() => ({ items: [] as Array<{ id: string; name: string }> })),
-        fetchWarehouses(token).catch(() => [] as Array<{ id: string; name: string }>),
+        fetchWarehouses(token).catch(() => [] as WarehouseRow[]),
         fetchWorkflow(token).catch(() => null),
       ])
       setReg(r)
       setBoutiques((b.items ?? []).map((x) => ({ id: x.id, name: x.name })))
-      setWarehouses((w ?? []).map((x) => ({ id: x.id, name: x.name })))
+      setWarehouses(operationalWarehouses(w ?? []).map((x) => ({ id: x.id, name: x.name })))
       const stageItems =
         wf?.stages?.filter((x) => x.globalStatus === 'DELIVERED' && x.enabled !== false) ?? []
       setStages(stageItems)

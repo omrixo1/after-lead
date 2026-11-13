@@ -20,6 +20,7 @@ import {
   type StockSyncRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { cn } from '@/lib/utils'
 import {
   ProductsEmpty,
@@ -109,7 +110,7 @@ export function StockSyncPage() {
       .then(([data, whs]) => {
         if (cancelled) return
         setRows(data)
-        setWarehouses(whs.filter((w) => !w.archivedAt))
+        setWarehouses(operationalWarehouses(whs).filter((w) => !w.archivedAt))
       })
       .catch((e: Error) => {
         if (!cancelled) showError(e.message)

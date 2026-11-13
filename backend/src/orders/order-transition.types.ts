@@ -77,6 +77,8 @@ export type TransitionResult = {
   stockEffect: StockEffect
   /** Statut effectivement appliqué (peut être AWAITING_STOCK si réserve insuffisante). */
   appliedStatus: OrderStatus
+  fromStageId?: string | null
+  toStageId?: string | null
   shortages?: Array<{
     variantId: string
     title: string

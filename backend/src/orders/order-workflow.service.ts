@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common'
 import { sanitizeStageNameI18n } from '@afterlead/shared'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
@@ -16,6 +17,7 @@ import {
   STAGE_PALETTE,
 } from './order-stages'
 import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
+import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderTransitionService } from './order-transition.service'
 import { computeEffectiveAccess, sanitizePermissionKeys } from '../team/permissions'
 import { PrismaService } from '../prisma/prisma.service'
@@ -33,6 +35,7 @@ export class OrderWorkflowService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
+    @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
 
   async list(tenantId: string, actor: Actor) {
@@ -269,6 +272,17 @@ export class OrderWorkflowService {
       // Même statut global : seul l’étape change, jamais le statut.
       const stageOnly: Prisma.OrderUpdateInput = { stage: { connect: { id: target.id } } }
       await this.prisma.order.update({ where: { id: orderId }, data: stageOnly })
+      if (order.stageId !== target.id) {
+        this.changeHooks?.emit({
+          tenantId,
+          orderId,
+          fromStatus: order.status,
+          toStatus: order.status,
+          fromStageId: order.stageId,
+          toStageId: target.id,
+          actorUserId: actor.userId,
+        })
+      }
       return { orderId, stageId: target.id, status: order.status, stockEffect: 'NONE' as const }
     }
     if (!canMoveToGlobalStatus(order.status, target.globalStatus)) {

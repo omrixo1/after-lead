@@ -11,6 +11,7 @@ import { RequirePermission } from '../../common/decorators/require-permission.de
 import { TenantRoleGuard } from '../../common/guards/tenant-role.guard'
 import { TenantContextService } from '../../common/tenant/tenant-context.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
 import { ShipperService } from './shipper.service'
 
 type Authed = Request & { user: JwtPayloadUser }
@@ -52,7 +53,7 @@ export class ShipperController {
     const tenantId = await this.tenants.resolveTenantId(req.user)
     const row = await this.prisma.fulfillmentAccount.findFirst({
       where: { tenantId, provider: 'shipper' },
-      include: { warehouse: { select: { id: true, name: true } } },
+      include: { warehouse: { select: { id: true, name: true } }, tenant: { select: { name: true } } },
     })
     if (!row) return { connected: false }
     return {
@@ -61,8 +62,14 @@ export class ShipperController {
       status: row.status,
       orgName: row.orgName,
       warehouse: row.warehouse,
-      autoSend: row.autoSend,
       preferWhenStock: row.preferWhenStock,
+      serviceMode: row.serviceMode,
+      confirmationBy: row.confirmationBy,
+      sendTrigger: row.sendTrigger,
+      sendStageId: row.sendStageId,
+      autoFulfill: row.autoFulfill,
+      storeName: row.storeName,
+      defaultStoreName: row.tenant.name,
       lastProductSyncAt: row.lastProductSyncAt,
       lastStockSyncAt: row.lastStockSyncAt,
     }
@@ -70,19 +77,8 @@ export class ShipperController {
 
   @RequirePermission('delivery.manage')
   @Patch('settings')
-  async settings(
-    @Req() req: Authed,
-    @Body() body: { autoSend?: boolean; preferWhenStock?: boolean },
-  ) {
-    const tenantId = await this.tenants.resolveTenantId(req.user)
-    return this.prisma.fulfillmentAccount.update({
-      where: { tenantId_provider: { tenantId, provider: 'shipper' } },
-      data: {
-        ...(body.autoSend != null ? { autoSend: body.autoSend } : {}),
-        ...(body.preferWhenStock != null ? { preferWhenStock: body.preferWhenStock } : {}),
-      },
-      select: { autoSend: true, preferWhenStock: true },
-    })
+  async settings(@Req() req: Authed, @Body() body: PatchShipperSettingsDto) {
+    return this.shipper.updateSettings(await this.tenants.resolveTenantId(req.user), body)
   }
 
   @RequirePermission('delivery.manage')

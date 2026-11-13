@@ -54,6 +54,8 @@ import {
   type StockVariantRow,
   type WarehouseRow,
 } from '@/lib/inventory-api'
+import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
@@ -143,7 +145,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const [qcData, setQcData] = useState<QcItemsResponse | null>(null)
   const [qcSelected, setQcSelected] = useState<Set<string>>(new Set())
   const [qcBusy, setQcBusy] = useState(false)
-  const canTransfer = warehouses.filter((w) => !w.archivedAt && w.active).length >= 2
+  const canTransfer = operationalWarehouses(warehouses).filter((w) => !w.archivedAt && w.active).length >= 2
 
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
   const pageSize = 50
@@ -531,6 +533,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   <FilterSelectItem key={w.id} value={w.id}>
                     {w.name}
                     {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
+                    {isProviderManaged(w) && w.fulfillmentProvider
+                      ? ` · ${t('warehouses.managedBy', { provider: fulfillmentProviderName(w.fulfillmentProvider) })}`
+                      : ''}
                   </FilterSelectItem>
                 ))}
               </FilterSelect>

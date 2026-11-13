@@ -21,7 +21,15 @@ type CardTone = 'connected' | 'idle' | 'soon'
 
 const NOTIFY_KEY = 'apps.notify'
 const DETAIL_BASE = '/app/settings/livraison'
-const HIDDEN_KEYS = new Set(['youcan', 'prestashop', 'google_sheets', 'tunisia_express'])
+const HIDDEN_KEYS = new Set([
+  'youcan',
+  'prestashop',
+  'google_sheets',
+  'tunisia_express',
+  'first_delivery',
+  'aramex',
+  'fulfillment_center',
+])
 
 function toneOf(app: AppCatalogItem, accounts = 0): CardTone {
   if (app.comingSoon) return 'soon'

@@ -38,12 +38,16 @@ const ENTRIES: IntegrationCatalogEntry[] = [
 ]
 
 describe('visibleCatalogEntries', () => {
-  it('garde les connectées + API personnalisée + livraison interne', () => {
+  it('garde les connectées + API personnalisée, livraison interne, Shipper, Intigo', () => {
     expect(visibleCatalogEntries(ENTRIES).map((e) => e.key).sort()).toEqual([
       'custom_api',
       'first_delivery',
       'internal',
+      'shipper',
       'shopify',
+    ])
+    expect(visibleCatalogEntries([entry('intigo', 'livraison', 0, 'Intigo')]).map((e) => e.key)).toEqual([
+      'intigo',
     ])
   })
 })

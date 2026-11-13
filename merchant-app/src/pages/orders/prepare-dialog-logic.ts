@@ -4,6 +4,8 @@
  * résumé du pré-contrôle de stock. Testé unitairement.
  */
 
+import { operationalWarehouses } from '@/lib/wms-warehouse'
+
 /** Choix explicite « Sans transporteur (bordereau After Lead) ». */
 export const PREPARE_NO_CARRIER = 'none'
 
@@ -28,9 +30,17 @@ export type PreparePreviewOrder = {
   reason: string | null
   shortages?: PreparePreviewShortage[]
   shipperRouted: boolean
+  fulfillmentProvider?: string | null
 }
 
 export type PrepareWarehouseLike = { id: string; name: string }
+
+/** Warehouses the dialog may offer: active, not archived, not provider-managed. */
+export function prepareWarehouseOptions<
+  T extends { active: boolean; archivedAt: string | null; kind?: string | null; providerManaged?: boolean },
+>(rows: T[]): T[] {
+  return operationalWarehouses(rows).filter((w) => w.active && !w.archivedAt)
+}
 
 export type PrepareCarrierLike = {
   id: string
@@ -106,13 +116,19 @@ export function defaultCarrierId(opts: {
   return PREPARE_NO_CARRIER
 }
 
-/** Résumé du pré-contrôle : prêtes / sans stock / exclues Shipper. */
+/** Résumé du pré-contrôle : prêtes / sans stock / envoyées au fulfillment (par provider). */
 export function summarizePreview(previewOrders: PreparePreviewOrder[]) {
   const local = previewOrders.filter((o) => !o.shipperRouted)
+  const byProvider = new Map<string, number>()
+  for (const o of previewOrders) {
+    if (!o.shipperRouted) continue
+    const provider = o.fulfillmentProvider ?? 'shipper'
+    byProvider.set(provider, (byProvider.get(provider) ?? 0) + 1)
+  }
   return {
     ready: local.filter((o) => o.stockOk).length,
     noStock: local.filter((o) => !o.stockOk).length,
-    shipperExcluded: previewOrders.length - local.length,
+    providerRouted: [...byProvider].map(([provider, count]) => ({ provider, count })),
     total: previewOrders.length,
   }
 }

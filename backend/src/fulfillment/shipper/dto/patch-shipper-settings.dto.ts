@@ -1,0 +1,39 @@
+import {
+  FulfillmentConfirmationBy,
+  FulfillmentSendTrigger,
+  FulfillmentServiceMode,
+} from '@prisma/client'
+import { IsBoolean, IsEnum, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator'
+
+export class PatchShipperSettingsDto {
+  @IsOptional()
+  @IsBoolean()
+  preferWhenStock?: boolean
+
+  @IsOptional()
+  @IsEnum(FulfillmentServiceMode)
+  serviceMode?: FulfillmentServiceMode
+
+  @IsOptional()
+  @IsEnum(FulfillmentConfirmationBy)
+  confirmationBy?: FulfillmentConfirmationBy
+
+  @IsOptional()
+  @IsEnum(FulfillmentSendTrigger)
+  sendTrigger?: FulfillmentSendTrigger
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  sendStageId?: string | null
+
+  @IsOptional()
+  @IsBoolean()
+  autoFulfill?: boolean
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(80)
+  storeName?: string | null
+}

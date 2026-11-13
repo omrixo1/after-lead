@@ -1,0 +1,160 @@
+import { useEffect, useState } from 'react'
+
+import { useI18n } from '@/lib/i18n'
+import type { ShipperAccount, ShipperSendTrigger, ShipperSettings } from '@/lib/shipper-api'
+import { useStageLabel } from '@/lib/stage-label'
+import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
+import {
+  SettingsChoiceCard,
+  SettingsField,
+  SettingsSoonPill,
+  SettingsToggleRow,
+  sx,
+} from '@/pages/settings/settings-ui'
+
+const TRIGGERS: Array<{ value: ShipperSendTrigger; label: 'triggerOnConfirmation' | 'triggerManual' | 'triggerOnStage' }> = [
+  { value: 'ON_CONFIRMATION', label: 'triggerOnConfirmation' },
+  { value: 'MANUAL', label: 'triggerManual' },
+  { value: 'ON_STAGE', label: 'triggerOnStage' },
+]
+
+/** Option of a later phase: visible, not selectable. */
+function SoonChoice({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="relative opacity-60" aria-disabled="true">
+      <SettingsChoiceCard selected={false} onSelect={() => undefined} title={title} description={description} />
+      <span className="absolute end-3 top-3">
+        <SettingsSoonPill />
+      </span>
+    </div>
+  )
+}
+
+export function ShipperSettingsSection({
+  token,
+  account,
+  canManage,
+  onSave,
+}: {
+  token: string
+  account: ShipperAccount
+  canManage: boolean
+  onSave: (patch: Partial<ShipperSettings>) => void
+}) {
+  const { t } = useI18n()
+  const label = useStageLabel()
+  const [stages, setStages] = useState<WorkflowStage[]>([])
+  const [trigger, setTrigger] = useState<ShipperSendTrigger>(account.sendTrigger ?? 'ON_CONFIRMATION')
+  const [storeName, setStoreName] = useState(account.storeName ?? '')
+
+  useEffect(() => {
+    setTrigger(account.sendTrigger ?? 'ON_CONFIRMATION')
+  }, [account.sendTrigger])
+
+  useEffect(() => {
+    void fetchWorkflow(token)
+      .then((catalog) =>
+        setStages(catalog.stages.filter((stage) => stage.enabled && stage.globalStatus === 'CONFIRMED')),
+      )
+      .catch(() => setStages([]))
+  }, [token])
+
+  function chooseTrigger(next: ShipperSendTrigger) {
+    setTrigger(next)
+    // ON_STAGE is saved once a stage is picked (the API requires one).
+    if (next !== 'ON_STAGE') onSave({ sendTrigger: next })
+    else if (account.sendStageId) onSave({ sendTrigger: next, sendStageId: account.sendStageId })
+  }
+
+  return (
+    <div className="space-y-4 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
+      <h3 className={sx.label}>{t('shippingUi.app.settingsTitle')}</h3>
+
+      <div className="space-y-2">
+        <p className={sx.label}>{t('shippingUi.app.serviceMode')}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <SettingsChoiceCard
+            selected
+            onSelect={() => undefined}
+            title={t('shippingUi.app.modeFulfillment')}
+            description={t('shippingUi.app.modeFulfillmentHint')}
+          />
+          <SoonChoice title={t('shippingUi.app.modeDelivery')} description={t('shippingUi.app.modeDeliveryHint')} />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <p className={sx.label}>{t('shippingUi.app.confirmationBy')}</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <SettingsChoiceCard
+            selected
+            onSelect={() => undefined}
+            title={t('shippingUi.app.confirmAfterLead')}
+            description={t('shippingUi.app.confirmAfterLeadHint')}
+          />
+          <SoonChoice title={t('shippingUi.app.confirmShipper')} description={t('shippingUi.app.confirmShipperHint')} />
+        </div>
+      </div>
+
+      <div>
+        <SettingsField label={t('shippingUi.app.sendTrigger')} help={t('shippingUi.app.sendTriggerHint')}>
+          <select
+            className={sx.control}
+            value={trigger}
+            disabled={!canManage}
+            onChange={(e) => chooseTrigger(e.target.value as ShipperSendTrigger)}
+          >
+            {TRIGGERS.map((row) => (
+              <option key={row.value} value={row.value}>
+                {t(`shippingUi.app.${row.label}`)}
+              </option>
+            ))}
+          </select>
+        </SettingsField>
+        {trigger === 'ON_STAGE' ? (
+          <SettingsField
+            label={t('shippingUi.app.sendStage')}
+            help={stages.length ? t('shippingUi.app.sendStageHint') : t('shippingUi.app.noConfirmedStage')}
+          >
+            <select
+              className={sx.control}
+              value={account.sendTrigger === 'ON_STAGE' ? (account.sendStageId ?? '') : ''}
+              disabled={!canManage || !stages.length}
+              onChange={(e) => {
+                if (e.target.value) onSave({ sendTrigger: 'ON_STAGE', sendStageId: e.target.value })
+              }}
+            >
+              <option value="">{t('shippingUi.app.chooseStage')}</option>
+              {stages.map((stage) => (
+                <option key={stage.id} value={stage.id}>
+                  {label(stage)}
+                </option>
+              ))}
+            </select>
+          </SettingsField>
+        ) : null}
+        <SettingsField label={t('shippingUi.app.storeName')} help={t('shippingUi.app.storeNameHint')}>
+          <input
+            className={sx.control}
+            value={storeName}
+            maxLength={80}
+            disabled={!canManage}
+            placeholder={account.defaultStoreName ?? ''}
+            onChange={(e) => setStoreName(e.target.value)}
+            onBlur={() => {
+              if (storeName.trim() !== (account.storeName ?? '')) onSave({ storeName: storeName.trim() || null })
+            }}
+          />
+        </SettingsField>
+      </div>
+
+      <SettingsToggleRow
+        label={t('shippingUi.app.autoFulfill')}
+        help={t('shippingUi.app.autoFulfillHint')}
+        checked={account.autoFulfill ?? true}
+        disabled={!canManage}
+        onCheckedChange={(checked) => onSave({ autoFulfill: checked })}
+      />
+    </div>
+  )
+}

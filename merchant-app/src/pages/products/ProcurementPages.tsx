@@ -20,6 +20,7 @@ import {
   updateFinanceSupplier,
 } from '@/lib/finance-api'
 import { fetchWarehouses, searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
+import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
@@ -345,9 +346,10 @@ export function PurchaseOrdersPage() {
       ])
       setRows(pos as Array<Record<string, unknown>>)
       setSuppliers(sups as Array<Record<string, unknown>>)
-      setWarehouses(wh.map((w) => ({ id: w.id, name: w.name })))
+      const receivable = operationalWarehouses(wh)
+      setWarehouses(receivable.map((w) => ({ id: w.id, name: w.name })))
       setSuggestions(sug as Array<Record<string, unknown>>)
-      if (!warehouseId && wh[0]) setWarehouseId(wh[0].id)
+      if (!warehouseId && receivable[0]) setWarehouseId(receivable[0].id)
     } finally {
       setLoading(false)
     }

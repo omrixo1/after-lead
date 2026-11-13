@@ -25,8 +25,26 @@ export function writeLastWarehouseId(id: string, userId?: string | null) {
   }
 }
 
-export function isWmsWarehouse(w: { kind?: string | null; archivedAt?: string | null }) {
-  return w.kind !== 'EXTERNAL_FULFILLMENT' && !w.archivedAt
+type ProviderAware = { kind?: string | null; providerManaged?: boolean }
+
+/** Stored and shipped by a fulfillment provider (Shipper, …): a stock source, never one of our operations. */
+export function isProviderManaged(w: ProviderAware) {
+  return w.providerManaged ?? w.kind === 'EXTERNAL_FULFILLMENT'
+}
+
+/** Warehouses offered for our own operations (preparation, transfers, receptions, WMS, POS…). */
+export function operationalWarehouses<T extends ProviderAware>(rows: T[]): T[] {
+  return rows.filter((w) => !isProviderManaged(w))
+}
+
+/** Display name of a fulfillment provider key (`shipper` → `Shipper`). */
+export function fulfillmentProviderName(key: string | null | undefined) {
+  if (!key) return ''
+  return key.charAt(0).toUpperCase() + key.slice(1).replace(/_/g, ' ')
+}
+
+export function isWmsWarehouse(w: ProviderAware & { archivedAt?: string | null }) {
+  return !isProviderManaged(w) && !w.archivedAt
 }
 
 /**

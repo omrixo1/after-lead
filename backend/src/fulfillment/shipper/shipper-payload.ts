@@ -40,6 +40,7 @@ export function buildShipperOrderBody(args: {
   shippingTotal: number
   isCod: boolean
   storeName: string
+  autoFulfill: boolean
   externalOrderId: string
   externalOrderUrl: string
 }) {
@@ -58,7 +59,7 @@ export function buildShipperOrderBody(args: {
     items: args.items,
     shipping_total: args.shippingTotal,
     is_cod: true,
-    auto_fulfill: true,
+    auto_fulfill: args.autoFulfill,
     with_confirmation: false,
     store_name: args.storeName,
     external_order_id: args.externalOrderId,

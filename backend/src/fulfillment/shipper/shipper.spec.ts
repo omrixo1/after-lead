@@ -113,6 +113,7 @@ describe('Shipper payload', () => {
       shippingTotal: 7,
       isCod: true,
       storeName: 'Boutique',
+      autoFulfill: true,
       externalOrderId: 'AL-1',
       externalOrderUrl: 'http://localhost:3003/app/orders/o1',
     })
@@ -129,6 +130,7 @@ describe('Shipper payload', () => {
       shippingTotal: 0,
       isCod: true,
       storeName: 'Boutique',
+      autoFulfill: false,
       externalOrderId: 'AL-2',
       externalOrderUrl: 'http://localhost:3003/app/orders/o2',
     })
@@ -136,6 +138,7 @@ describe('Shipper payload', () => {
     expect(withSecond.address.phone2).toBe('22111222')
     expect(shipperPhones('98123456 / 22111222').phone2).toBe('22111222')
     expect(body.auto_fulfill).toBe(true)
+    expect(withSecond.auto_fulfill).toBe(false)
     expect(body.with_confirmation).toBe(false)
     expect(body.external_order_id).toBe('AL-1')
     expect(frenchShipperError(422, { error: 'No shipments available to cancel' })).toBe(
@@ -180,6 +183,9 @@ describe('Shipper service', () => {
       orgName: 'Tunisia',
       webhookRemoteIds: [4],
       autoSend: true,
+      sendTrigger: 'ON_CONFIRMATION',
+      autoFulfill: true,
+      storeName: null,
       divisionsJson: divisions,
     }
     return {

@@ -427,6 +427,26 @@ export function TwoPanelFormSkeleton() {
   )
 }
 
+/** Body of an app / provider settings page under its own header: settings card + help aside. */
+export function AppSettingsPanelsSkeleton({ fields = 6 }: { fields?: number }) {
+  return (
+    <div aria-busy="true" className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+      <div className="space-y-4 rounded-2xl border border-surface-border bg-surface-2 p-5 shadow-card">
+        <Skeleton className="h-5 w-32" />
+        <SkeletonForm fields={fields} />
+        <div className="flex gap-2">
+          <Skeleton className="h-9 w-32 rounded-lg" />
+          <Skeleton className="h-9 w-28 rounded-lg" />
+        </div>
+      </div>
+      <div className="space-y-3 rounded-2xl border border-surface-border bg-surface-2 p-5 shadow-card">
+        <Skeleton className="h-5 w-36" />
+        <SkeletonText lines={4} />
+      </div>
+    </div>
+  )
+}
+
 /** Approvisionnement : en-tête + section formulaire + tableau. */
 export function ProcurementPageSkeleton() {
   return (

@@ -2,12 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
-  Inject,
   Injectable,
   Logger,
   NotFoundException,
   Optional,
-  forwardRef,
 } from '@nestjs/common'
 import {
   AgentPresenceStatus,
@@ -29,7 +27,6 @@ import { apiMessage } from '../common/api-text'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
-import { ShipperService } from '../fulfillment/shipper/shipper.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -94,7 +91,6 @@ export class ConfirmationService {
     private readonly transitions: OrderTransitionService,
     private readonly claim: ConfirmationClaimService,
     @Optional() private readonly stock?: StockService,
-    @Optional() @Inject(forwardRef(() => ShipperService)) private readonly shipper?: ShipperService,
     @Optional() private readonly assignments?: AssignmentService,
     @Optional() private readonly upsellPoints?: UpsellPointsService,
   ) {
@@ -779,7 +775,6 @@ export class ConfirmationService {
         })
         appliedStatus = tr.appliedStatus
         if (appliedStatus === OrderStatus.CONFIRMED) {
-          void this.shipper?.maybeAutoSend(args.tenantId, order.id).catch(() => undefined)
           void this.upsellPoints
             ?.onConfirmed({
               tenantId: args.tenantId,

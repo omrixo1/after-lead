@@ -9,6 +9,7 @@ import {
   groupPrepareFailures,
   initialWarehouseChoice,
   isCompanyPrepareFailure,
+  prepareWarehouseOptions,
   summarizePreview,
   type PreparePreviewOrder,
 } from './prepare-dialog-logic'
@@ -123,7 +124,7 @@ describe('assignedWarehouseChips / summarizePreview', () => {
       stockOk: false,
       reason: 'Stock insuffisant',
     }),
-    order({ orderId: 'o6', shipperRouted: true }),
+    order({ orderId: 'o6', shipperRouted: true, fulfillmentProvider: 'shipper' }),
   ]
 
   it('chips « 3 · Tunis, 2 · Sfax »', () => {
@@ -133,11 +134,11 @@ describe('assignedWarehouseChips / summarizePreview', () => {
     ])
   })
 
-  it('résumé prêtes / sans stock / Shipper exclues', () => {
+  it('résumé prêtes / sans stock / envoyées au fulfillment', () => {
     expect(summarizePreview(preview)).toEqual({
       ready: 3,
       noStock: 2,
-      shipperExcluded: 1,
+      providerRouted: [{ provider: 'shipper', count: 1 }],
       total: 6,
     })
   })
@@ -213,5 +214,26 @@ describe('groupPrepareFailures', () => {
     expect(groups[0]?.count).toBe(2)
     expect(groups[0]?.samples).toEqual(['#1028', '#1025'])
     expect(isCompanyPrepareFailure(groups[0]!.reason)).toBe(true)
+  })
+})
+
+describe('prepareWarehouseOptions', () => {
+  const wh = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    name: id,
+    active: true,
+    archivedAt: null as string | null,
+    ...extra,
+  })
+
+  it('never offers a provider-managed warehouse (fulfillment mode)', () => {
+    const rows = [
+      wh('tunis'),
+      wh('shipper', { kind: 'EXTERNAL_FULFILLMENT', providerManaged: true }),
+      wh('legacy-external', { kind: 'EXTERNAL_FULFILLMENT' }),
+      wh('off', { active: false }),
+      wh('old', { archivedAt: '2026-01-01' }),
+    ]
+    expect(prepareWarehouseOptions(rows).map((w) => w.id)).toEqual(['tunis'])
   })
 })

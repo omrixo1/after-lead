@@ -78,7 +78,13 @@ export class WarehouseSelectionService {
     let candidates = await this.warehouses.listActiveOrdered(args.tenantId, db)
     if (!args.forceWarehouseId && typeof db.fulfillmentAccount?.findFirst === 'function') {
       const shipper = await db.fulfillmentAccount.findFirst({
-        where: { tenantId: args.tenantId, provider: 'shipper', status: 'CONNECTED', preferWhenStock: true },
+        where: {
+          tenantId: args.tenantId,
+          provider: 'shipper',
+          status: 'CONNECTED',
+          serviceMode: 'FULFILLMENT',
+          preferWhenStock: true,
+        },
         select: { warehouseId: true },
       })
       if (shipper?.warehouseId) {
