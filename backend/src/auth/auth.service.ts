@@ -35,6 +35,7 @@ import {
   type GoogleOAuthIntent,
 } from './google-oauth-state'
 import { JwtAuthCacheService } from './jwt-auth-cache.service'
+import { isReviewTenantAllowed, reviewTenantAllowlist } from './review-tenant-restriction'
 import { TotpService } from './totp.service'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
@@ -130,6 +131,7 @@ export class AuthService {
     dto: RegisterDto,
     meta?: { userAgent?: string; ip?: string },
   ) {
+    this.assertReviewSignupAllowed()
     const email = dto.email.toLowerCase().trim()
     const exists = await this.prisma.user.findUnique({ where: { email } })
     if (exists) throw new ConflictException(apiMessage('auth.emailAlreadyRegistered'))
@@ -400,6 +402,7 @@ export class AuthService {
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
 
+    if (audience === TOKEN_AUDIENCE_APP) await this.assertReviewMembershipAllowed(user.id)
     await this.revokeActiveSessionsForIp(user.id, ip, audience)
 
     const session = await this.prisma.authSession.create({
@@ -619,6 +622,7 @@ export class AuthService {
     dto: CompleteGoogleSignupDto,
     meta?: { userAgent?: string; ip?: string },
   ) {
+    this.assertReviewSignupAllowed()
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const claims = await this.consumeGoogleSignupCompleteToken(dto.token.trim())
@@ -746,6 +750,7 @@ export class AuthService {
       )
     }
 
+    await this.assertReviewMembershipAllowed(user.id)
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
@@ -1053,6 +1058,28 @@ export class AuthService {
     return membership
   }
 
+  /** Review server (REVIEW_TENANT_ALLOWLIST): merchant sessions only for the demo tenants. */
+  private async assertReviewTenantAllowed(tenantId: string): Promise<void> {
+    const allowlist = reviewTenantAllowlist()
+    if (!allowlist) return
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } })
+    if (!isReviewTenantAllowed(tenant?.slug, allowlist)) {
+      throw new ForbiddenException(apiMessage('auth.reviewTenantNotAllowed'))
+    }
+  }
+
+  /** Checked before any session row is written. */
+  private async assertReviewMembershipAllowed(userId: string): Promise<void> {
+    if (!reviewTenantAllowlist()) return
+    const membership = await this.requireActiveMembership(userId)
+    await this.assertReviewTenantAllowed(membership.tenantId)
+  }
+
+  /** Sign-up creates a tenant: never on the review server. */
+  private assertReviewSignupAllowed(): void {
+    if (reviewTenantAllowlist()) throw new ForbiddenException(apiMessage('auth.reviewSignupDisabled'))
+  }
+
   private async accessPayload(
     user: {
       id: string
@@ -1091,6 +1118,7 @@ export class AuthService {
     }
 
     const active = membership ?? (await this.requireActiveMembership(user.id))
+    await this.assertReviewTenantAllowed(active.tenantId)
     return {
       sub: user.id,
       email: user.email,
@@ -1118,6 +1146,7 @@ export class AuthService {
     googleUser: GoogleOAuthProfile,
     email: string,
   ) {
+    this.assertReviewSignupAllowed()
     const tenantName = this.googleSignupTenantName(googleUser, email)
 
     await this.prisma.$transaction(async (tx) => {

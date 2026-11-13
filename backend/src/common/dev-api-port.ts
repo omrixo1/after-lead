@@ -19,5 +19,6 @@ export function testServerRefusal(env: NodeJS.ProcessEnv = process.env): string 
     return 'DATABASE_URL is not a valid URL.'
   }
   if (env.DISABLE_BACKGROUND_JOBS !== 'true') return 'DISABLE_BACKGROUND_JOBS must be true.'
+  if (!env.REVIEW_TENANT_ALLOWLIST?.trim()) return 'REVIEW_TENANT_ALLOWLIST must list the demo tenant slugs.'
   return null
 }

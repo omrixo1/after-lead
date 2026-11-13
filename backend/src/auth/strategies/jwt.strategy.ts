@@ -7,6 +7,7 @@ import { Strategy, ExtractJwt } from 'passport-jwt'
 import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
 import { JwtAuthCacheService } from '../jwt-auth-cache.service'
+import { isReviewTenantAllowed, reviewTenantAllowlist } from '../review-tenant-restriction'
 import {
   isTokenAudience,
   TOKEN_AUDIENCE_ADMIN,
@@ -161,6 +162,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     })
     if (!membership) {
       throw new UnauthorizedException(apiMessage('auth.membershipInactive'))
+    }
+
+    const reviewAllowlist = reviewTenantAllowlist()
+    if (reviewAllowlist) {
+      const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { slug: true } })
+      if (!isReviewTenantAllowed(tenant?.slug, reviewAllowlist)) {
+        throw new UnauthorizedException(apiMessage('auth.reviewTenantNotAllowed'))
+      }
     }
 
     return {

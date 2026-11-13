@@ -85,6 +85,16 @@ export const AUTH_API_MESSAGES = {
     en: 'Account has no platform role.',
     ar: 'الحساب بلا دور على المنصة.',
   },
+  'auth.reviewTenantNotAllowed': {
+    fr: 'Serveur de revue : seul le compte de démonstration peut se connecter.',
+    en: 'Review server: only the demo account can sign in.',
+    ar: 'خادم المراجعة: يمكن لحساب العرض فقط تسجيل الدخول.',
+  },
+  'auth.reviewSignupDisabled': {
+    fr: 'Serveur de revue : la création de compte est désactivée.',
+    en: 'Review server: sign-up is disabled.',
+    ar: 'خادم المراجعة: إنشاء الحسابات معطّل.',
+  },
   'auth.useAdminHost': {
     fr: 'Compte After Lead : utilisez admin.afterlead.io',
     en: 'After Lead account: use admin.afterlead.io',
