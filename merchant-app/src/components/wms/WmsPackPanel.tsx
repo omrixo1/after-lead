@@ -29,6 +29,8 @@ type Props = {
   onScanChange: (v: string) => void
   onScanSubmit: () => void
   onMarkMissing: (lineId: string, reason: WmsPackMissingReason) => void
+  /** +1 without scan — only passed to users holding inventory.adjust. */
+  onManualConfirm?: (lineId: string) => void
   onComplete: () => void
   onReset?: () => void
   /** Masquer Valider si auto-complete (embedded). */
@@ -47,6 +49,7 @@ export function WmsPackPanel({
   onScanChange,
   onScanSubmit,
   onMarkMissing,
+  onManualConfirm,
   onComplete,
   onReset,
   hideComplete = false,
@@ -117,8 +120,18 @@ export function WmsPackPanel({
                   })}
                 </p>
               ) : null}
+              {!done && onManualConfirm && !l.variant?.sku && !l.variant?.barcode ? (
+                <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+                  {t('wms.st.pack.manualConfirmHint')}
+                </p>
+              ) : null}
               {!done ? (
                 <div className="mt-2 flex flex-wrap gap-1">
+                  {onManualConfirm ? (
+                    <Button size="sm" disabled={busy} onClick={() => onManualConfirm(l.id)}>
+                      {t('wms.st.pack.manualConfirm')}
+                    </Button>
+                  ) : null}
                   {(Object.keys(MISSING_LABEL_KEYS) as WmsPackMissingReason[]).map((r) => (
                     <Button
                       key={r}

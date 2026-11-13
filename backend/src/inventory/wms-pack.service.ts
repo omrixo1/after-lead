@@ -194,6 +194,53 @@ export class WmsPackService {
     return { ok: true as const, code: 'OK' as const, ...apiMessage('pack.ok'), pack }
   }
 
+  /**
+   * +1 without a scan (variant with no SKU / barcode, unreadable label). Caller holds
+   * inventory.adjust; each confirmation is written to the order's history.
+   */
+  async manualConfirm(tenantId: string, orderId: string, lineId: string, actorUserId?: string) {
+    const [v, order] = await Promise.all([
+      this.prisma.packVerification.findUnique({
+        where: { tenantId_orderId: { tenantId, orderId } },
+        include: { lines: true },
+      }),
+      this.prisma.order.findFirst({ where: { id: orderId, tenantId }, select: { externalNumber: true } }),
+    ])
+    if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
+    if (v.status === PackVerificationStatus.PASSED) {
+      throw new BadRequestException(apiMessage('pack.alreadyPassed'))
+    }
+    const line = v.lines.find((l) => l.id === lineId)
+    if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
+    if (line.qtyScanned >= line.qtyExpected) {
+      throw new BadRequestException(apiMessage('wms.lineAlreadyComplete'))
+    }
+    const [, variant] = await Promise.all([
+      this.prisma.packVerificationLine.update({
+        where: { id: line.id },
+        data: { qtyScanned: { increment: 1 }, missingReason: null },
+      }),
+      this.prisma.variant.findUnique({
+        where: { id: line.variantId },
+        select: { title: true, sku: true, product: { select: { title: true } } },
+      }),
+    ])
+    const item = displayProductTitle(variant?.product?.title, variant?.title) || variant?.sku || line.variantId
+    await this.activity?.append(this.prisma, {
+      tenantId,
+      actorUserId: actorUserId ?? undefined,
+      action: 'wms.pack.manual_confirm',
+      entityType: 'Order',
+      entityId: orderId,
+      entityRef: order?.externalNumber ?? null,
+      summaryParams: { item, qty: 1 },
+      description: `Colisage : ${item} confirmé sans scan`,
+      source: AuditSource.WEB,
+      metadata: { module: 'wms', lineId: line.id, variantId: line.variantId, packId: v.id },
+    })
+    return this.get(tenantId, orderId)
+  }
+
   /** Déclare un manquant avec motif structuré (bloque la clôture sinon). */
   async markMissing(
     tenantId: string,

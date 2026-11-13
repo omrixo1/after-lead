@@ -1311,6 +1311,13 @@ export function completeWmsPack(token: string, orderId: string) {
   })
 }
 
+export function confirmWmsPackLine(token: string, orderId: string, lineId: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/lines/${lineId}/confirm`, {
+    method: 'POST',
+    token,
+  })
+}
+
 export function markWmsPackMissing(
   token: string,
   orderId: string,

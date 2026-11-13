@@ -76,6 +76,51 @@ describe('WmsPackService.startOrGet — idempotent', () => {
     )
   })
 
+  it('manual +1: increments the line and writes the order history', async () => {
+    const { prisma } = makeSvc()
+    const activity = { append: jest.fn(async () => undefined) }
+    const svc = new WmsPackService(
+      prisma as never,
+      { getSettings: jest.fn(async () => ({ wmsEnabled: true })) } as never,
+      {} as never,
+      activity as never,
+    )
+    prisma.packVerification.findUnique.mockResolvedValue(session(PackVerificationStatus.OPEN))
+    ;(prisma.order as Record<string, unknown>).findFirst = jest.fn(async () => ({ externalNumber: '#1049' }))
+    const lineUpdate = jest.fn(async () => ({}))
+    ;(prisma as Record<string, unknown>).packVerificationLine = { update: lineUpdate }
+    ;(prisma.variant as Record<string, unknown>).findUnique = jest.fn(async () => ({
+      title: 'Default Title',
+      sku: null,
+      product: { title: 'Sérum' },
+    }))
+    await svc.manualConfirm('t1', 'o1', 'l1', 'u1')
+    expect(lineUpdate).toHaveBeenCalledWith({
+      where: { id: 'l1' },
+      data: { qtyScanned: { increment: 1 }, missingReason: null },
+    })
+    expect(activity.append).toHaveBeenCalledWith(
+      prisma,
+      expect.objectContaining({
+        action: 'wms.pack.manual_confirm',
+        entityType: 'Order',
+        entityId: 'o1',
+        entityRef: '#1049',
+        actorUserId: 'u1',
+        summaryParams: { item: 'Sérum', qty: 1 },
+      }),
+    )
+  })
+
+  it('manual +1 on a complete line is refused', async () => {
+    const { svc, prisma } = makeSvc()
+    const full = session(PackVerificationStatus.OPEN)
+    full.lines[0]!.qtyScanned = 2
+    prisma.packVerification.findUnique.mockResolvedValue(full)
+    ;(prisma.order as Record<string, unknown>).findFirst = jest.fn(async () => ({ externalNumber: '#1' }))
+    await expect(svc.manualConfirm('t1', 'o1', 'l1')).rejects.toThrow()
+  })
+
   it('other errors still surface', async () => {
     const { svc, prisma } = makeSvc()
     prisma.packVerification.create.mockRejectedValueOnce(new Error('db down'))

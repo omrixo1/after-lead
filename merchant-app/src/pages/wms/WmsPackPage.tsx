@@ -8,6 +8,7 @@ import { WmsStation } from '@/components/wms/WmsStation'
 import { useWmsPackSession } from '@/components/wms/useWmsPackSession'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import { fetchShippingSettings, verifyScan } from '@/lib/shipping-api'
 import {
@@ -29,6 +30,8 @@ export function WmsPackPage() {
   const [scan, setScan] = useState('')
   const [lotsEnabled, setLotsEnabled] = useState(false)
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
+  const { access, can } = useMyAccess(token)
+  const canManualConfirm = Boolean(access?.isAdmin || can('inventory.adjust'))
 
   const session = useWmsPackSession({
     token,
@@ -144,6 +147,13 @@ export function WmsPackPage() {
           onMarkMissing={(lineId, reason) => {
             void session.markMissing(lineId, reason)
           }}
+          onManualConfirm={
+            canManualConfirm
+              ? (lineId) => {
+                  void session.confirmLine(lineId)
+                }
+              : undefined
+          }
           onComplete={() => {
             void session.complete()
           }}

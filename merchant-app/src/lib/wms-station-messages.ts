@@ -77,6 +77,9 @@ export const WMS_STATION_I18N = {
     'wms.st.pack.wrongQty': 'Échec — quantités incorrectes',
     'wms.st.pack.scanOk': 'Scan OK',
     'wms.st.pack.markedMissing': 'Marqué manquant : {reason}',
+    'wms.st.pack.manualConfirm': '+1 Confirmer',
+    'wms.st.pack.manualConfirmHint': 'Article sans code-barres : confirmer sans scan (tracé dans l’historique)',
+    'wms.st.pack.manualConfirmed': 'Confirmé sans scan : {item}',
     'wms.st.pack.reset': 'Réinitialisé',
 
     'wms.st.labels.a4': 'Planche A4',
@@ -172,6 +175,9 @@ export const WMS_STATION_I18N = {
     'wms.st.pack.wrongQty': 'Failed — quantities do not match',
     'wms.st.pack.scanOk': 'Scan OK',
     'wms.st.pack.markedMissing': 'Marked missing: {reason}',
+    'wms.st.pack.manualConfirm': '+1 Confirm',
+    'wms.st.pack.manualConfirmHint': 'Item without barcode: confirm without scanning (logged in the history)',
+    'wms.st.pack.manualConfirmed': 'Confirmed without scan: {item}',
     'wms.st.pack.reset': 'Reset',
 
     'wms.st.labels.a4': 'A4 sheet',
@@ -267,6 +273,9 @@ export const WMS_STATION_I18N = {
     'wms.st.pack.wrongQty': 'فشل — الكميات غير مطابقة',
     'wms.st.pack.scanOk': 'تم المسح',
     'wms.st.pack.markedMissing': 'سُجّل كناقص: {reason}',
+    'wms.st.pack.manualConfirm': '+1 تأكيد',
+    'wms.st.pack.manualConfirmHint': 'منتج بدون رمز شريطي: تأكيد دون مسح (يُسجَّل في السجل)',
+    'wms.st.pack.manualConfirmed': 'تم التأكيد دون مسح: {item}',
     'wms.st.pack.reset': 'تمت إعادة التعيين',
 
     'wms.st.labels.a4': 'ورقة A4',

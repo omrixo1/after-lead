@@ -667,6 +667,20 @@ export class InventoryController {
     return this.wmsPack.markMissing(tenantId, orderId, { lineId, reason })
   }
 
+  /** +1 sans scan (article sans SKU / code-barres) — responsable stock, tracé dans l’historique. */
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pack/:orderId/lines/:lineId/confirm')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsPackManualConfirm(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+    @Param('lineId') lineId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.orderWarehouse(tenantId, orderId))
+    return this.wmsPack.manualConfirm(tenantId, orderId, lineId, req.user.sub)
+  }
+
   @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/reset')
   @TenantRoles(...WMS_FLOOR)
