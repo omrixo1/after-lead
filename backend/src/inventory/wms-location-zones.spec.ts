@@ -49,4 +49,33 @@ describe('WmsLocationService seeding', () => {
       expect.objectContaining({ code: 'RECV-IN', zoneId: 'z-rc' }),
     ])
   })
+
+  it('seeds outside the caller transaction; the transaction only reads', async () => {
+    const recv = { id: 'loc-recv', code: 'RECV-IN' }
+    const prisma = {
+      warehouseLocation: { createMany: jest.fn(async () => ({ count: 2 })) },
+      warehouseZone: {
+        createMany: jest.fn(async () => ({ count: 10 })),
+        findMany: jest.fn(async () => [
+          { id: 'z-st', type: 'STORAGE' },
+          { id: 'z-rc', type: 'RECEIVING' },
+        ]),
+      },
+    }
+    const tx = {
+      warehouseLocation: {
+        findUnique: jest.fn(async () => null),
+        findUniqueOrThrow: jest.fn(async () => recv),
+        createMany: jest.fn(),
+      },
+      warehouseZone: { createMany: jest.fn(), findMany: jest.fn() },
+    }
+    const svc = new WmsLocationService(prisma as never)
+    await expect(svc.receivingLocationId('t1', 'wh1', tx as never)).resolves.toBe('loc-recv')
+    expect(prisma.warehouseZone.createMany).toHaveBeenCalledTimes(1)
+    expect(prisma.warehouseLocation.createMany).toHaveBeenCalledTimes(1)
+    expect(tx.warehouseZone.createMany).not.toHaveBeenCalled()
+    expect(tx.warehouseLocation.createMany).not.toHaveBeenCalled()
+    expect(tx.warehouseLocation.findUniqueOrThrow).toHaveBeenCalledTimes(1)
+  })
 })

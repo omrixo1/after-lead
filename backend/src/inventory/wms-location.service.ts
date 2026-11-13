@@ -115,7 +115,10 @@ export class WmsLocationService {
     await seedWarehouseLocations(db, tenantId, warehouseId)
   }
 
-  /** Request path: one lookup. Seeds only for a warehouse the backfill missed. */
+  /**
+   * Request path: one lookup. Seeds only for a warehouse the backfill missed, on its own
+   * connection (idempotent) so the caller's transaction stays short.
+   */
   async ensureDefaultLocation(
     tenantId: string,
     warehouseId: string,
@@ -126,7 +129,7 @@ export class WmsLocationService {
     })
     if (existing) return existing
     this.logger.warn(`seeding unseeded warehouse ${warehouseId} (default location)`)
-    await this.seedWarehouse(tenantId, warehouseId, db)
+    await this.seedWarehouse(tenantId, warehouseId, this.prisma)
     return db.warehouseLocation.findUniqueOrThrow({
       where: { warehouseId_code: { warehouseId, code: DEFAULT_LOCATION_CODE } },
     })
@@ -152,7 +155,7 @@ export class WmsLocationService {
     })
     if (existing) return existing
     this.logger.warn(`seeding unseeded warehouse ${warehouseId} (receiving location)`)
-    await this.seedWarehouse(tenantId, warehouseId, db)
+    await this.seedWarehouse(tenantId, warehouseId, this.prisma)
     return db.warehouseLocation.findUniqueOrThrow({
       where: { warehouseId_code: { warehouseId, code: RECEIVING_LOCATION_CODE } },
     })
