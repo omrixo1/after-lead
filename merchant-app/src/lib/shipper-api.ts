@@ -1,14 +1,28 @@
 import { apiFetch } from '@/lib/api'
 
+export type ShipperServiceMode = 'FULFILLMENT' | 'DELIVERY_ONLY'
+export type ShipperConfirmationBy = 'AFTER_LEAD' | 'PROVIDER'
+export type ShipperSendTrigger = 'ON_CONFIRMATION' | 'MANUAL' | 'ON_STAGE'
+
+export type ShipperSettings = {
+  preferWhenStock: boolean
+  serviceMode: ShipperServiceMode
+  confirmationBy: ShipperConfirmationBy
+  sendTrigger: ShipperSendTrigger
+  sendStageId: string | null
+  autoFulfill: boolean
+  storeName: string | null
+}
+
 export type ShipperAccount = {
   connected: boolean
   accountId?: string
   status?: string
   orgName?: string | null
   warehouse?: { id: string; name: string } | null
-  autoSend?: boolean
-  preferWhenStock?: boolean
-}
+  /** Tenant name, sent as store_name when storeName is empty. */
+  defaultStoreName?: string
+} & Partial<ShipperSettings>
 
 export function fetchShipperAccount(token: string) {
   return apiFetch<ShipperAccount>('/fulfillment/shipper/account', { token })
@@ -30,8 +44,8 @@ export function syncShipper(token: string) {
   return apiFetch<{ ok: true }>('/fulfillment/shipper/sync', { token, method: 'POST' })
 }
 
-export function patchShipperSettings(token: string, body: { autoSend?: boolean; preferWhenStock?: boolean }) {
-  return apiFetch<{ autoSend: boolean; preferWhenStock: boolean }>('/fulfillment/shipper/settings', {
+export function patchShipperSettings(token: string, body: Partial<ShipperSettings>) {
+  return apiFetch<ShipperSettings>('/fulfillment/shipper/settings', {
     token,
     method: 'PATCH',
     body: JSON.stringify(body),

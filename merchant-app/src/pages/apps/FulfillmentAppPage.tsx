@@ -22,8 +22,11 @@ import {
   patchShipperSettings,
   syncShipper,
   type ShipperAccount,
+  type ShipperSettings,
 } from '@/lib/shipper-api'
+import { AppSettingsPanelsSkeleton } from '@/components/skeletons/page-skeletons'
 import { CarrierStageMappingSection } from './CarrierStageMappingSection'
+import { ShipperSettingsSection } from './ShipperSettingsSection'
 import {
   createCarrierAccount,
   fetchCarrierAccounts,
@@ -84,14 +87,19 @@ function ShipperConnectPanel() {
       .finally(() => setLoading(false))
   }, [token])
 
-  function saveSetting(patch: { autoSend?: boolean; preferWhenStock?: boolean }) {
-    if (!token) return
-    setAccount((current) => (current ? { ...current, ...patch } : current))
+  function saveSetting(patch: Partial<ShipperSettings>) {
+    if (!token || !account) return
+    const previous = account
+    setError(null)
+    setAccount({ ...account, ...patch })
     void patchShipperSettings(token, patch)
-      .then((next) => setAccount((current) => (current ? { ...current, ...next } : current)))
+      .then((next) => {
+        setAccount((current) => (current ? { ...current, ...next } : current))
+        setNotice(t('shippingUi.app.settingSaved'))
+      })
       .catch((err: Error) => {
         setError(err.message)
-        setAccount((current) => (current ? { ...current, ...invert(patch) } : current))
+        setAccount(previous)
       })
   }
 
@@ -137,7 +145,7 @@ function ShipperConnectPanel() {
         ) : null}
 
         {loading ? (
-          <div className="h-56 animate-pulse rounded-2xl border border-surface-border bg-surface-2 shadow-card" />
+          <AppSettingsPanelsSkeleton />
         ) : (
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
             <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
@@ -165,13 +173,6 @@ function ShipperConnectPanel() {
                     </dl>
                     <div className="space-y-3 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
                       <SettingRow
-                        title={t('shippingUi.app.autoSend')}
-                        detail={t('shippingUi.app.autoSendHint')}
-                        checked={Boolean(account.autoSend)}
-                        disabled={!canManage}
-                        onChange={(checked) => saveSetting({ autoSend: checked })}
-                      />
-                      <SettingRow
                         title={t('shippingUi.app.preferStock')}
                         detail={t('shippingUi.app.preferStockHint')}
                         checked={Boolean(account.preferWhenStock)}
@@ -179,6 +180,9 @@ function ShipperConnectPanel() {
                         onChange={(checked) => saveSetting({ preferWhenStock: checked })}
                       />
                     </div>
+                    {token ? (
+                      <ShipperSettingsSection token={token} account={account} canManage={canManage} onSave={saveSetting} />
+                    ) : null}
                     <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
                       <Button
                         type="button"
@@ -312,13 +316,6 @@ function ShipperConnectPanel() {
       </div>
     </section>
   )
-}
-
-function invert(patch: { autoSend?: boolean; preferWhenStock?: boolean }) {
-  return {
-    ...(patch.autoSend !== undefined ? { autoSend: !patch.autoSend } : {}),
-    ...(patch.preferWhenStock !== undefined ? { preferWhenStock: !patch.preferWhenStock } : {}),
-  }
 }
 
 function Step({ n }: { n: number }) {
