@@ -38,6 +38,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
+import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import { useAuth } from '@/auth/auth-context'
 import { useWorkflowQuery } from '@/lib/config-queries'
@@ -318,8 +319,17 @@ export function OrderDrawer({
             ) : null}
 
             {order.shipmentLastError ? (
-              <div className="border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
-                {t('orderDrawer.syncError', { error: order.shipmentLastError })}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
+                <span>
+                  {t('orderDrawer.syncError', {
+                    error: localizeStoredReason({ reason: order.shipmentLastError }, t),
+                  })}
+                </span>
+                {isReconnectPrepareFailure(order.shipmentLastError) ? (
+                  <Link to={RECONNECT_APPS_HREF} className="font-medium underline underline-offset-2">
+                    {t('orders.prepare.reconnectShop')}
+                  </Link>
+                ) : null}
               </div>
             ) : null}
 

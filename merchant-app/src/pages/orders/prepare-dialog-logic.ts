@@ -4,6 +4,8 @@
  * résumé du pré-contrôle de stock. Testé unitairement.
  */
 
+import { matchStoredReason } from '@afterlead/shared'
+
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 
 /** Choix explicite « Sans transporteur (bordereau After Lead) ». */
@@ -189,6 +191,13 @@ export function groupPrepareFailures(
 
 export function isCompanyPrepareFailure(reason: string): boolean {
   return /infos Entreprise|Réglages\s*→\s*Entreprise|settings\/entreprise/i.test(reason)
+}
+
+export const RECONNECT_APPS_HREF = '/app/apps'
+
+/** Credentials the server cannot decrypt: the shop / app connection must be reconnected. */
+export function isReconnectPrepareFailure(reason: string | null | undefined): boolean {
+  return matchStoredReason(reason)?.code === 'credentialsReconnect'
 }
 
 export function isWarehousePrepareFailure(reason: string): boolean {

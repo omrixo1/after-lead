@@ -7,6 +7,13 @@ import { apiMessage } from '../../common/api-text'
 const PREFIX = 'enc:gcm1:'
 export const APP_CREDENTIALS_ENCRYPTION_KEY = 'APP_CREDENTIALS_ENCRYPTION_KEY'
 
+/** Ciphertext that this key cannot open (other key or corrupted): the secret must be re-entered. */
+export class CredentialsUndecryptableError extends ServiceUnavailableException {
+  constructor() {
+    super(apiMessage('apps.credentialsReconnect'))
+  }
+}
+
 /** AES-256-GCM pour les credentials AppConnection. Clé obligatoire — pas de fallback. */
 @Injectable()
 export class CredentialsCryptoService {
@@ -48,9 +55,13 @@ export class CredentialsCryptoService {
     const iv = Buffer.from(ivB64, 'base64')
     const tag = Buffer.from(tagB64, 'base64')
     const data = Buffer.from(dataB64, 'base64')
-    const decipher = createDecipheriv('aes-256-gcm', this.key, iv)
-    decipher.setAuthTag(tag)
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', this.key, iv)
+      decipher.setAuthTag(tag)
+      return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8')
+    } catch {
+      throw new CredentialsUndecryptableError()
+    }
   }
 
   isEncrypted(stored: string | null | undefined): boolean {

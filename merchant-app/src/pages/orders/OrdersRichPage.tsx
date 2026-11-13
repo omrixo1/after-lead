@@ -192,6 +192,7 @@ import {
   PREPARE_ASSIGNED,
   PREPARE_NO_CARRIER,
   PREPARE_RESUME_KEY,
+  RECONNECT_APPS_HREF,
   aggregatePrepareShortages,
   assignedWarehouseChips,
   defaultCarrierId,
@@ -200,12 +201,14 @@ import {
   previewMatchesWarehouse,
   isCarrierPrepareFailure,
   isCompanyPrepareFailure,
+  isReconnectPrepareFailure,
   isWarehousePrepareFailure,
   prepareWarehouseOptions,
   summarizePreview,
   type PrepareResumeState,
 } from '@/pages/orders/prepare-dialog-logic'
 import { appDateLocale } from '@/lib/date-format'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import { cn } from '@/lib/utils'
 import { fulfillmentProviderName } from '@/lib/wms-warehouse'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
@@ -2863,7 +2866,12 @@ export function OrdersRichPage() {
           (order.fulfillmentError && order.fulfillmentError !== 'SENDING' ? order.fulfillmentError : null)
         : null
     if (syncError) {
-      flags.push({ id: 'sync', icon: CloudAlert, tone: 'red', label: t('ordersUi.flag.syncError', { error: syncError }) })
+      flags.push({
+        id: 'sync',
+        icon: CloudAlert,
+        tone: 'red',
+        label: t('ordersUi.flag.syncError', { error: localizeStoredReason({ reason: syncError }, t) }),
+      })
     }
     if (isUrgent(order)) {
       flags.push({ id: 'sla', icon: AlarmClock, tone: 'red', label: t('ordersUi.flag.slaLate') })
@@ -4593,6 +4601,7 @@ export function OrdersRichPage() {
                       const company = isCompanyPrepareFailure(g.reason)
                       const warehouse = isWarehousePrepareFailure(g.reason)
                       const carrier = isCarrierPrepareFailure(g.reason)
+                      const reconnect = isReconnectPrepareFailure(g.reason)
                       return (
                         <li
                           key={g.reason}
@@ -4604,8 +4613,22 @@ export function OrdersRichPage() {
                               : g.samples[0]}
                             {g.count > 1 ? ` · ${g.samples.join(', ')}${g.count > 4 ? '…' : ''}` : null}
                           </p>
-                          <p className="mt-0.5 leading-snug opacity-90">{g.reason}</p>
-                          {company || warehouse || carrier ? (
+                          <p className="mt-0.5 leading-snug opacity-90">
+                            {localizeStoredReason({ reason: g.reason }, t)}
+                          </p>
+                          {reconnect ? (
+                            <button
+                              type="button"
+                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                              onClick={() => {
+                                savePrepareResume()
+                                setPrepareOpen(false)
+                                navigate(RECONNECT_APPS_HREF)
+                              }}
+                            >
+                              {t('orders.prepare.reconnectShop')}
+                            </button>
+                          ) : company || warehouse || carrier ? (
                             <button
                               type="button"
                               className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"

@@ -240,4 +240,29 @@ describe('ScanTokenService — token stable à la réimpression', () => {
     expect(issued.token).toBe(plain)
     expect(crypto.isEncrypted(tokens[0]!.rawToken)).toBe(true)
   })
+
+  it('rawToken scellé avec une autre clé → nouveau token imprimable, ancien hash toujours actif', async () => {
+    const { svc, tokens } = makeSvc()
+    const old = 'tokenSealedWithAnotherKey0123'
+    const otherKey = new CredentialsCryptoService({
+      get: (k: string) => (k === 'APP_CREDENTIALS_ENCRYPTION_KEY' ? 'some-other-key' : undefined),
+    } as never)
+    tokens.push({
+      id: 'tok-other-key',
+      tenantId: 't1',
+      orderId: 'o1',
+      tokenHash: hash(old),
+      tokenPrefix: old.slice(0, 8),
+      rawToken: otherKey.encryptUtf8(old),
+      revokedAt: null,
+      createdAt: new Date(),
+      order: { id: 'o1', tenantId: 't1', status: OrderStatus.PACKING, cancelled: false, shipmentSyncedAt: new Date() },
+    })
+    const issued = await svc.ensureForPrint('t1', 'o1')
+    expect(issued.token).not.toBe(old)
+    expect(tokens).toHaveLength(2)
+    expect(tokens[0]!.revokedAt).toBeNull()
+    expect((await svc.lookupToken(old)).state).toBe('active')
+    expect((await svc.ensureForPrint('t1', 'o1')).token).toBe(issued.token)
+  })
 })

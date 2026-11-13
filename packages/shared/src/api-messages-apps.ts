@@ -295,6 +295,11 @@ export const APPS_API_MESSAGES = {
     en: 'Only DEAD or FAILED receipts can be retried',
     ar: 'يمكن إعادة محاولة إيصالات DEAD أو FAILED فقط',
   },
+  'apps.credentialsReconnect': {
+    fr: 'Connexion boutique à reconnecter : identifiants illisibles',
+    en: 'Shop connection must be reconnected: credentials unreadable',
+    ar: 'يجب إعادة ربط المتجر: بيانات الاعتماد غير مقروءة',
+  },
   'apps.encryptedCredsInvalid': {
     fr: 'Credentials chiffrés invalides.',
     en: 'Invalid encrypted credentials.',

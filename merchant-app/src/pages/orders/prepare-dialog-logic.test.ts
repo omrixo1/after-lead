@@ -9,6 +9,7 @@ import {
   groupPrepareFailures,
   initialWarehouseChoice,
   isCompanyPrepareFailure,
+  isReconnectPrepareFailure,
   prepareWarehouseOptions,
   previewMatchesWarehouse,
   summarizePreview,
@@ -241,6 +242,15 @@ describe('groupPrepareFailures', () => {
     expect(groups[0]?.count).toBe(2)
     expect(groups[0]?.samples).toEqual(['#1028', '#1025'])
     expect(isCompanyPrepareFailure(groups[0]!.reason)).toBe(true)
+  })
+})
+
+describe('isReconnectPrepareFailure', () => {
+  it('detects the reconnect code text and the legacy raw AES-GCM error', () => {
+    expect(isReconnectPrepareFailure('Connexion boutique à reconnecter : identifiants illisibles')).toBe(true)
+    expect(isReconnectPrepareFailure('Unsupported state or unable to authenticate data')).toBe(true)
+    expect(isReconnectPrepareFailure('Stock insuffisant')).toBe(false)
+    expect(isReconnectPrepareFailure(null)).toBe(false)
   })
 })
 
