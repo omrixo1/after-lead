@@ -67,10 +67,13 @@ import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
   bulkStatusForAction,
   getOrderActions,
+  openManifestIdOf,
   intersectOrderActions,
   type OrderAction,
   type OrderActionContext,
 } from '@/pages/orders/order-actions'
+import { addOrdersToManifests } from '@/pages/orders/manifest-logic'
+import { addManifestItem } from '@/lib/scan-api'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -132,6 +135,7 @@ import {
 import {
   useChannelOptionsQuery,
   useConfirmationSettingsQuery,
+  useInventorySettingsQuery,
   useOrderSourcesQuery,
   useShippingSettingsQuery,
   useWorkflowQuery,
@@ -154,10 +158,12 @@ import { displayProductTitle } from '@/lib/variant-display'
 import {
   cancelShipment,
   createManifest,
+  createManifestFor,
   createPickingPrintJob,
   fetchCarrierAccounts,
   fetchManifests,
   fetchShippingSettings,
+  fetchUnmanifestedOrders,
   markOrdersPacked,
   downloadLabelsPdf,
   downloadPdfBlob,
@@ -866,6 +872,8 @@ export function OrdersRichPage() {
   const channelsQ = useChannelOptionsQuery(token, queryScope)
   const shippingQ = useShippingSettingsQuery(token, queryScope)
   const workflowQ = useWorkflowQuery(token, queryScope)
+  const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
+  const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
 
   const showUnreachableTab = (confSettingsQ.data?.callOutcomeRules ?? []).some(
     (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
@@ -1630,6 +1638,7 @@ export function OrdersRichPage() {
       shipmentSyncedAt: order.shipmentSyncedAt,
       printCount: order.printCount,
       fulfillmentProvider: order.fulfillmentProvider,
+      wmsEnabled,
     }
   }
 
@@ -2053,18 +2062,30 @@ export function OrdersRichPage() {
         setWhDialogOrderId(orderId)
         return
       case 'reprint':
-        setSelected(new Set([orderId]))
-        void shipPrintSelected()
+        void shipPrintSelected([orderId])
         return
       case 'cancel_shipment':
         if (!window.confirm(t('ordersUi.cancelShipmentConfirm'))) return
-        setSelected(new Set([orderId]))
-        void shipCancelSelected()
+        void shipCancelSelected([orderId])
         return
       case 'add_manifest':
-        setSelected(new Set([orderId]))
-        void shipCreateManifest()
+        void addOrderToManifest(orderId)
         return
+      case 'start_pack':
+        navigate(`/app/wms/pack?orderId=${encodeURIComponent(orderId)}`)
+        return
+      case 'mark_packed':
+        void shipMarkPacked([orderId])
+        return
+      case 'validate_pickup': {
+        const manifestId = detail?.id === orderId ? openManifestIdOf(detail.manifest) : null
+        navigate(
+          manifestId
+            ? `/app/orders/manifests?manifest=${encodeURIComponent(manifestId)}`
+            : '/app/orders/manifests',
+        )
+        return
+      }
       case 'receive_return':
         openReturnDialog([{ order }], 'single')
         return
@@ -2122,6 +2143,14 @@ export function OrdersRichPage() {
     }
     if (action.id === 'add_manifest') {
       void shipCreateManifest()
+      return
+    }
+    if (action.id === 'mark_packed') {
+      void shipMarkPacked()
+      return
+    }
+    if (action.id === 'start_pack') {
+      navigate('/app/wms/pack')
       return
     }
     const bulkStatus = bulkStatusForAction(action, {
@@ -2548,9 +2577,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipMarkPacked() {
+  async function shipMarkPacked(explicitIds?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     try {
@@ -2573,9 +2602,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipPrintSelected() {
+  async function shipPrintSelected(explicitIds?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     /** Filet de sécurité UI — ne jamais laisser les boutons grisés indéfiniment. */
@@ -2646,9 +2675,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipCancelSelected() {
+  async function shipCancelSelected(explicitIds?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     try {
@@ -2689,6 +2718,39 @@ export function OrdersRichPage() {
       setSelected(new Set())
       setSelectAllMatching(false)
       window.location.assign('/app/orders/manifests')
+    } catch (e) {
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
+    } finally {
+      setShipBusy(false)
+    }
+  }
+
+  async function addOrderToManifest(orderId: string) {
+    if (!token) return
+    setShipBusy(true)
+    try {
+      const [manifests, pending] = await Promise.all([
+        fetchManifests(token),
+        fetchUnmanifestedOrders(token),
+      ])
+      const order = pending.items.find((o) => o.id === orderId)
+      if (!order) {
+        setBulkNotice(t('ordersUi.notManifestable'))
+        return
+      }
+      const res = await addOrdersToManifests([order], {
+        manifests: manifests.items,
+        create: (o) => createManifestFor(token, o),
+        add: (manifestId, id) => addManifestItem(token, manifestId, id),
+      })
+      const failure = res.failures[0]
+      if (failure || !res.firstManifestId) {
+        setBulkNotice(
+          failure?.error instanceof Error ? failure.error.message : t('ordersUi.manifestError'),
+        )
+        return
+      }
+      navigate(`/app/orders/manifests?manifest=${encodeURIComponent(res.firstManifestId)}`)
     } catch (e) {
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
     } finally {

@@ -44,6 +44,9 @@ export type OrderActionId =
   | 'reprint'
   | 'cancel_shipment'
   | 'add_manifest'
+  | 'start_pack'
+  | 'mark_packed'
+  | 'validate_pickup'
   | 'identify'
   | 'open_delivery_retry'
   | 'receive_return'
@@ -100,6 +103,10 @@ export type OrderActionContext = {
   shipmentSyncedAt?: string | null
   printCount?: number
   fulfillmentProvider?: string | null
+  /** Tenant WMS: En préparation → pack station; else → mark packed. */
+  wmsEnabled?: boolean
+  /** Open (not yet picked-up) manifest holding the order: next step is the pickup. */
+  openManifestId?: string | null
 }
 
 const CONFIRMATION_PHONE_STAGES: OrderUiStatus[] = [
@@ -156,6 +163,9 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'reprint',
   'cancel_shipment',
   'add_manifest',
+  'start_pack',
+  'mark_packed',
+  'validate_pickup',
   'open_delivery_retry',
   'receive_return',
   'reactivate',
@@ -356,6 +366,11 @@ export function getOrderActions(
       break
 
     case 'packing':
+      actions.push(
+        order.wmsEnabled
+          ? { id: 'start_pack', label: tr('orderActions.startPack'), icon: 'package', primary: true }
+          : { id: 'mark_packed', label: tr('orderActions.markPacked'), icon: 'package', primary: true },
+      )
       actions.push({
         id: 'reprint',
         label: tr('orderActions.reprintLabel'),
@@ -386,11 +401,11 @@ export function getOrderActions(
         label: tr('orderActions.reprint'),
         icon: 'printer',
       })
-      actions.push({
-        id: 'add_manifest',
-        label: tr('orderActions.addManifest'),
-        icon: 'truck',
-      })
+      actions.push(
+        order.openManifestId
+          ? { id: 'validate_pickup', label: tr('orderActions.validatePickup'), icon: 'truck', primary: true }
+          : { id: 'add_manifest', label: tr('orderActions.addManifest'), icon: 'truck', primary: true },
+      )
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
@@ -596,6 +611,15 @@ export function statusPillReadonly(
   role: MembershipRole | null | undefined,
 ): boolean {
   return getStatusPillActions(order, role).length === 0
+}
+
+const PICKUP_PENDING_MANIFEST = new Set(['OPEN', 'CLOSED'])
+
+/** Manifest still waiting for its carrier pickup (validation) — null otherwise. */
+export function openManifestIdOf(
+  manifest: { id: string; status: string } | null | undefined,
+): string | null {
+  return manifest && PICKUP_PENDING_MANIFEST.has(manifest.status) ? manifest.id : null
 }
 
 export function showPhoneCallActions(status: OrderUiStatus): boolean {

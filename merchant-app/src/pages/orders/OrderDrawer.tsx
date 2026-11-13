@@ -30,6 +30,7 @@ import {
   MANIFEST_STATUS_KEYS,
   ORDER_ACTIVITY_ENTITY,
   notesEditable,
+  openManifestIdOf,
   showLogisticsTab,
   showPhoneCallActions,
   showStockIndicators,
@@ -41,7 +42,7 @@ import { buildNextStatuses } from '@/pages/orders/order-status-menu'
 import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import { useAuth } from '@/auth/auth-context'
-import { useWorkflowQuery } from '@/lib/config-queries'
+import { useInventorySettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
 import { UI_TO_API_STATUS } from '@/lib/orders-api'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
@@ -86,6 +87,7 @@ export type OrderDrawerRow = {
   packageOpen?: boolean | null
   lotId?: string | null
   lotRef?: string | null
+  fulfillmentProvider?: string | null
 }
 
 type StockLine = {
@@ -175,7 +177,10 @@ export function OrderDrawer({
   const govLabel = useGovernorateLabel()
   const stageLabel = useStageLabel()
   const { token } = useAuth()
-  const workflowQ = useWorkflowQuery(token, useQueryScope())
+  const queryScope = useQueryScope()
+  const workflowQ = useWorkflowQuery(token, queryScope)
+  const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
+  const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
   const [tab, setTab] = useState<TabId>('summary')
 
   const actions = useMemo(() => {
@@ -187,10 +192,13 @@ export function OrderDrawer({
         phone: order.phone,
         shipmentSyncedAt: order.shipmentSyncedAt ?? detail?.shipmentSyncedAt,
         printCount: order.printCount ?? detail?.printCount,
+        fulfillmentProvider: order.fulfillmentProvider,
+        wmsEnabled,
+        openManifestId: openManifestIdOf(detail?.manifest),
       },
       role,
     )
-  }, [order, detail, role, t])
+  }, [order, detail, role, wmsEnabled, t])
 
   const footerActions = useMemo(
     () =>

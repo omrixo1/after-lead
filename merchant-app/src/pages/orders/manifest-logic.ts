@@ -45,3 +45,44 @@ export function pickManifestForOrder(
   )
   return fits.find((m) => m.id === preferredId) ?? fits[0] ?? null
 }
+
+export type AddToManifestResult = {
+  added: number
+  /** Manifest the first added order landed in (to open it afterwards). */
+  firstManifestId: string | null
+  failures: Array<{ order: UnmanifestedOrder; error: unknown }>
+}
+
+/**
+ * Adds orders to a fitting open manifest, creating one per carrier + warehouse when none fits.
+ * Sequential on purpose: a manifest created for the first order is reused by the next ones.
+ */
+export async function addOrdersToManifests(
+  orders: UnmanifestedOrder[],
+  ctx: {
+    manifests: ShippingManifestListItem[]
+    preferredId?: string | null
+    create: (order: UnmanifestedOrder) => Promise<string>
+    add: (manifestId: string, orderId: string) => Promise<unknown>
+  },
+): Promise<AddToManifestResult> {
+  const created = new Map<string, string>()
+  const result: AddToManifestResult = { added: 0, firstManifestId: null, failures: [] }
+  for (const order of orders) {
+    const key = `${carrierFilterKey(order.carrierAccount)}|${order.warehouse?.id ?? ''}`
+    try {
+      let manifestId =
+        created.get(key) ?? pickManifestForOrder(ctx.manifests, order, ctx.preferredId)?.id
+      if (!manifestId) {
+        manifestId = await ctx.create(order)
+        created.set(key, manifestId)
+      }
+      await ctx.add(manifestId, order.id)
+      result.added += 1
+      result.firstManifestId ??= manifestId
+    } catch (error) {
+      result.failures.push({ order, error })
+    }
+  }
+  return result
+}

@@ -6,6 +6,7 @@ import {
   bulkStatusForAction,
   getOrderActions,
   intersectOrderActions,
+  openManifestIdOf,
   type OrderActionContext,
   type OrderActionId,
   type OrderUiStatus,
@@ -69,20 +70,52 @@ describe('getOrderActions', () => {
     expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'mark_store_pickup', 'view', 'cancel'])
   })
 
-  it('packing: reprint; cancel_shipment manage only', () => {
-    expect(ids('packing', 'OWNER')).toEqual(['reprint', 'view', 'cancel_shipment'])
-    expect(ids('packing', 'AGENT')).toEqual(['reprint', 'view'])
+  it('packing: pack next step primary; reprint; cancel_shipment manage only', () => {
+    expect(ids('packing', 'OWNER')).toEqual(['mark_packed', 'reprint', 'view', 'cancel_shipment'])
+    expect(ids('packing', 'AGENT')).toEqual(['mark_packed', 'reprint', 'view'])
+    expect(ids('packing', 'AGENT', { wmsEnabled: true })).toEqual(['start_pack', 'reprint', 'view'])
   })
 
-  it('ready: store pickup + reprint + add_manifest secondary', () => {
+  it('ready: add_manifest primary next step, then store pickup + reprint', () => {
     const list = getOrderActions({ status: 'ready' }, 'AGENT')
     expect(list.map((a) => a.id)).toEqual([
+      'add_manifest',
       'mark_store_pickup',
       'reprint',
-      'add_manifest',
       'view',
     ])
-    expect(list.find((a) => a.id === 'add_manifest')?.primary).toBeFalsy()
+    expect(list.find((a) => a.id === 'add_manifest')?.primary).toBe(true)
+  })
+
+  it('ready in an open manifest: validate_pickup replaces add_manifest', () => {
+    expect(ids('ready', 'AGENT', { openManifestId: 'm1' })).toEqual([
+      'validate_pickup',
+      'mark_store_pickup',
+      'reprint',
+      'view',
+    ])
+  })
+
+  it('exactly one primary next step per flow status', () => {
+    const cases: Array<[OrderUiStatus, Partial<OrderActionContext>, OrderActionId]> = [
+      ['confirmed', {}, 'send_packing'],
+      ['packing', { wmsEnabled: true }, 'start_pack'],
+      ['ready', {}, 'add_manifest'],
+      ['ready', { openManifestId: 'm1' }, 'validate_pickup'],
+    ]
+    for (const [status, extra, expected] of cases) {
+      const primaries = getOrderActions({ status, ...extra }, 'OWNER').filter(
+        (a) => a.primary && !a.destructive,
+      )
+      expect(primaries.map((a) => a.id)).toEqual([expected])
+    }
+  })
+
+  it('openManifestIdOf: only manifests still waiting for pickup', () => {
+    expect(openManifestIdOf({ id: 'm1', status: 'OPEN' })).toBe('m1')
+    expect(openManifestIdOf({ id: 'm1', status: 'CLOSED' })).toBe('m1')
+    expect(openManifestIdOf({ id: 'm1', status: 'VALIDATED' })).toBeNull()
+    expect(openManifestIdOf(null)).toBeNull()
   })
 
   it('shipped / delivering: view + identify only', () => {
@@ -158,12 +191,12 @@ describe('getOrderActions', () => {
 })
 
 describe('intersectOrderActions', () => {
-  it('multi ready → store pickup + reprint + add_manifest + view', () => {
+  it('multi ready → add_manifest + store pickup + reprint + view', () => {
     const idsList = intersectOrderActions(
       [{ status: 'ready' }, { status: 'ready' }],
       'AGENT',
     ).map((a) => a.id)
-    expect(idsList).toEqual(['mark_store_pickup', 'reprint', 'add_manifest', 'view'])
+    expect(idsList).toEqual(['add_manifest', 'mark_store_pickup', 'reprint', 'view'])
   })
 
   it('mix pending + shipped → empty or view only if shared', () => {

@@ -574,6 +574,18 @@ export function createManifest(
   })
 }
 
+/** Empty manifest for the order's carrier account + warehouse; resolves to its id. */
+export async function createManifestFor(
+  token: string,
+  order: Pick<UnmanifestedOrder, 'carrierAccount' | 'warehouse'>,
+): Promise<string> {
+  const m = await createManifest(token, {
+    ...(order.carrierAccount ? { carrierAccountId: order.carrierAccount.id } : {}),
+    ...(order.warehouse ? { warehouseId: order.warehouse.id } : {}),
+  })
+  return m.id
+}
+
 export function validateManifest(token: string, id: string) {
   return apiFetch<{
     validated: boolean

@@ -12,13 +12,13 @@ import { MANIFEST_STATUS_KEYS } from '@/pages/orders/order-actions'
 import {
   MANIFEST_CARRIER_ALL,
   MANIFEST_CARRIER_NONE,
-  carrierFilterKey,
+  addOrdersToManifests,
   manifestCarrierOptions,
   matchesCarrierFilter,
-  pickManifestForOrder,
 } from '@/pages/orders/manifest-logic'
 import {
   createManifest,
+  createManifestFor,
   downloadManifestPdf,
   fetchManifestPrintData,
   fetchManifests,
@@ -103,29 +103,19 @@ export function ManifestsPage() {
     setAddingIds(new Set(orders.map((o) => o.id)))
     setError(null)
     setNotice(null)
-    const created = new Map<string, string>()
-    let added = 0
-    let firstError: string | null = null
-    for (const o of orders) {
-      const key = `${carrierFilterKey(o.carrierAccount)}|${o.warehouse?.id ?? ''}`
-      try {
-        let manifestId = created.get(key) ?? pickManifestForOrder(items, o, activeManifestId)?.id
-        if (!manifestId) {
-          const m = await createManifest(token, {
-            ...(o.carrierAccount ? { carrierAccountId: o.carrierAccount.id } : {}),
-            ...(o.warehouse ? { warehouseId: o.warehouse.id } : {}),
-          })
-          manifestId = m.id
-          created.set(key, manifestId)
-        }
-        await addManifestItem(token, manifestId, o.id)
-        added += 1
-      } catch (e) {
-        firstError ??= `${o.externalNumber ?? o.id} — ${e instanceof Error ? e.message : t('shippingUi.manifests.pending.addError')}`
-      }
-    }
+    const { added, failures } = await addOrdersToManifests(orders, {
+      manifests: items,
+      preferredId: activeManifestId,
+      create: (o) => createManifestFor(token, o),
+      add: (manifestId, orderId) => addManifestItem(token, manifestId, orderId),
+    })
     if (added) setNotice(t('shippingUi.manifests.pending.added', { count: added }))
-    if (firstError) setError(firstError)
+    const first = failures[0]
+    if (first) {
+      setError(
+        `${first.order.externalNumber ?? first.order.id} — ${first.error instanceof Error ? first.error.message : t('shippingUi.manifests.pending.addError')}`,
+      )
+    }
     setAddingIds(new Set())
     await load()
   }
