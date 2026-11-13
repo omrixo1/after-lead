@@ -1,11 +1,19 @@
 import type { ReactNode } from 'react'
 import { Check, RotateCcw, ScanBarcode } from 'lucide-react'
 
+import { ImageThumb } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import type { WmsPackVerification } from '@/lib/inventory-api'
+import type { WmsPackLine, WmsPackVerification } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
+import { displayProductTitle, variantSubtitle } from '@/lib/variant-display'
 import type { WmsPackMissingReason } from '@/components/wms/useWmsPackSession'
+
+/** Product name only (variant shown below); never « Default Title ». */
+function lineName(l: WmsPackLine): string {
+  const v = l.variant
+  return displayProductTitle(v?.productTitle, null, '') || variantSubtitle(v?.title) || v?.sku || v?.barcode || l.variantId
+}
 
 const MISSING_LABEL_KEYS: Record<WmsPackMissingReason, MessageKey> = {
   RUPTURE: 'wms.pack.missing.rupture',
@@ -83,9 +91,19 @@ export function WmsPackPanel({
                 done ? 'bg-emerald-500/10' : 'bg-card',
               )}
             >
-              <div className="flex justify-between gap-2">
-                <span className="font-medium">{l.variant?.title ?? l.variantId}</span>
-                <span className="font-mono">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <ImageThumb src={l.variant?.imageUrl ?? undefined} name={lineName(l)} size={compact ? 32 : 36} />
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">{lineName(l)}</p>
+                    {variantSubtitle(l.variant?.title) || l.variant?.sku ? (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {[variantSubtitle(l.variant?.title), l.variant?.sku].filter(Boolean).join(' · ')}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+                <span className="shrink-0 font-mono">
                   {l.qtyScanned}/{l.qtyExpected}
                 </span>
               </div>

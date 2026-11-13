@@ -8,6 +8,7 @@ import { AuditSource, OrderStatus, PackVerificationStatus, Prisma } from '@prism
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { displayProductTitle } from '../confirmation/confirmation.types'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsService } from './wms.service'
@@ -159,10 +160,14 @@ export class WmsPackService {
     }
     const line = v.lines.find((l) => l.variantId === variant.id)
     if (!line) {
+      const product = variant.productId
+        ? await this.prisma.product.findUnique({ where: { id: variant.productId }, select: { title: true } })
+        : null
+      const item = displayProductTitle(product?.title, variant.title) || variant.sku || variant.barcode || variant.id
       return {
         ok: false as const,
         code: 'WRONG_ITEM' as const,
-        ...apiMessage('pack.wrongItem', { item: variant.title }),
+        ...apiMessage('pack.wrongItem', { item }),
         variant: { id: variant.id, title: variant.title, sku: variant.sku, barcode: variant.barcode },
         pack: v,
       }
@@ -307,9 +312,25 @@ export class WmsPackService {
   ) {
     const variants = await this.prisma.variant.findMany({
       where: { id: { in: v.lines.map((l) => l.variantId) } },
-      select: { id: true, title: true, sku: true, barcode: true },
+      select: {
+        id: true,
+        title: true,
+        sku: true,
+        barcode: true,
+        imageUrl: true,
+        product: { select: { title: true, imageUrl: true } },
+      },
     })
-    const map = new Map(variants.map((x) => [x.id, x]))
+    const map = new Map(
+      variants.map(({ product, ...x }) => [
+        x.id,
+        {
+          ...x,
+          productTitle: product?.title ?? null,
+          imageUrl: x.imageUrl ?? product?.imageUrl ?? null,
+        },
+      ]),
+    )
     const allDone = v.lines.every(
       (l) => l.qtyScanned >= l.qtyExpected || Boolean(l.missingReason),
     )

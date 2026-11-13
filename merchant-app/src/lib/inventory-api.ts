@@ -1257,7 +1257,14 @@ export type WmsPackLine = {
   qtyExpected: number
   qtyScanned: number
   missingReason?: string | null
-  variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+  variant: {
+    id: string
+    title: string
+    sku: string | null
+    barcode: string | null
+    productTitle?: string | null
+    imageUrl?: string | null
+  } | null
 }
 
 export type WmsPackVerification = {
