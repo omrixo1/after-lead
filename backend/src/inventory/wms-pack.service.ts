@@ -4,7 +4,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { AuditSource, OrderStatus, PackVerificationStatus } from '@prisma/client'
+import { AuditSource, OrderStatus, PackVerificationStatus, Prisma } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
@@ -41,14 +41,27 @@ export class WmsPackService {
     }
   }
 
+  /**
+   * Idempotent: returns the open session; a concurrent second call (double effect, two
+   * stations) gets the session the first one created instead of a unique violation.
+   */
   async startOrGet(tenantId: string, orderId: string, actorUserId?: string) {
-    const s = await this.inventorySettings.getSettings(tenantId)
+    const findSession = () =>
+      this.prisma.packVerification.findUnique({
+        where: { tenantId_orderId: { tenantId, orderId } },
+        include: { lines: true },
+      })
+    const [s, order, existing] = await Promise.all([
+      this.inventorySettings.getSettings(tenantId),
+      this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: { id: true, status: true, lines: true },
+      }),
+      findSession(),
+    ])
     if (!s.wmsEnabled) {
       throw new BadRequestException(apiMessage('wms.enableForPackCheck'))
     }
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId },
-    })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (
       order.status !== OrderStatus.PACKING &&
@@ -58,10 +71,6 @@ export class WmsPackService {
       throw new BadRequestException(apiMessage('wms.statusNotPackable', { orderStatus: order.status }))
     }
 
-    const existing = await this.prisma.packVerification.findUnique({
-      where: { tenantId_orderId: { tenantId, orderId } },
-      include: { lines: true },
-    })
     if (existing && existing.status !== PackVerificationStatus.CANCELLED) {
       return this.enrich(existing)
     }
@@ -77,22 +86,36 @@ export class WmsPackService {
     }
     if (!demand.size) throw new BadRequestException(apiMessage('wms.noPhysicalLine'))
 
-    const created = await this.prisma.packVerification.create({
-      data: {
-        tenantId,
-        orderId,
-        status: PackVerificationStatus.OPEN,
-        actorUserId: actorUserId ?? null,
-        lines: {
-          create: [...demand.entries()].map(([variantId, qtyExpected]) => ({
-            variantId,
-            qtyExpected,
-          })),
-        },
-      },
-      include: { lines: true },
-    })
-    return this.enrich(created)
+    const lineData = [...demand.entries()].map(([variantId, qtyExpected]) => ({ variantId, qtyExpected }))
+    try {
+      const row = existing
+        ? await this.prisma.packVerification.update({
+            where: { id: existing.id },
+            data: {
+              status: PackVerificationStatus.OPEN,
+              completedAt: null,
+              actorUserId: actorUserId ?? null,
+              lines: { deleteMany: {}, create: lineData },
+            },
+            include: { lines: true },
+          })
+        : await this.prisma.packVerification.create({
+            data: {
+              tenantId,
+              orderId,
+              status: PackVerificationStatus.OPEN,
+              actorUserId: actorUserId ?? null,
+              lines: { create: lineData },
+            },
+            include: { lines: true },
+          })
+      return this.enrich(row)
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err
+      const winner = await findSession()
+      if (!winner) throw err
+      return this.enrich(winner)
+    }
   }
 
   async get(tenantId: string, orderId: string) {

@@ -60,11 +60,12 @@ export function WmsPackPage() {
 
   const startOrder = useCallback(
     async (id: string) => {
-      setParams({ orderId: id })
-      await session.start(id)
+      // The orderId effect below starts the session; same order → start it here.
+      if (id === orderIdParam) await session.start(id)
+      else setParams({ orderId: id })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session.start, setParams],
+    [session.start, setParams, orderIdParam],
   )
 
   useEffect(() => {
