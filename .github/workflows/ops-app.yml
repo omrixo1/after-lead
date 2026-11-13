@@ -1,0 +1,51 @@
+name: Ops app (typecheck + tests + Android bundle)
+
+# ops-app est un package isolé (lockfile propre, hors workspaces npm) : il a son propre job.
+# Aucun build natif ici : les APK/AAB passent par EAS Build.
+
+on:
+  pull_request:
+    paths:
+      - 'ops-app/**'
+      - 'packages/shared/**'
+      - '.github/workflows/ops-app.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops-app/**'
+      - 'packages/shared/**'
+      - '.github/workflows/ops-app.yml'
+
+jobs:
+  ops-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: ops-app/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ops-app/package-lock.json
+      - name: Build @afterlead/shared
+        run: |
+          npm ci -w @afterlead/shared --include-workspace-root
+          npm run build -w @afterlead/shared
+      - name: Install ops-app
+        working-directory: ops-app
+        run: npm ci
+      - name: Typecheck + unit tests
+        working-directory: ops-app
+        run: npm run verify
+      - name: Android JS bundle (Metro + shared resolution)
+        working-directory: ops-app
+        run: npm run bundle:android
+      - name: Build guard refuses prod API in a review build
+        working-directory: ops-app
+        run: |
+          if APP_ENV=review OPS_API_URL=https://api.afterlead.io npx expo config --type public >/dev/null 2>&1; then
+            echo "expected the review build with the production API to be refused" >&2
+            exit 1
+          fi
