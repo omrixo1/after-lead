@@ -2874,6 +2874,9 @@ const messages = {
     'teamPerm.wms.pick.desc': 'Préparer les commandes (picking).',
     'teamPerm.wms.pack': 'Colisage',
     'teamPerm.wms.pack.desc': 'Vérifier le colisage.',
+    'teamPerm.wms.pack.manual_confirm': 'Colisage : confirmation manuelle',
+    'teamPerm.wms.pack.manual_confirm.desc':
+      'Confirmer +1 sans scan un article sans SKU / code-barres (tracé dans l’historique). Activé par défaut pour les responsables entrepôt.',
     'teamPerm.wms.labels': 'Étiquettes',
     'teamPerm.wms.labels.desc': 'Imprimer les étiquettes emplacement et produit.',
     'teamPerm.wms.move': 'Déplacer',
@@ -6011,6 +6014,9 @@ const messages = {
     'teamPerm.wms.pick.desc': 'Pick orders.',
     'teamPerm.wms.pack': 'Packing',
     'teamPerm.wms.pack.desc': 'Verify packing.',
+    'teamPerm.wms.pack.manual_confirm': 'Packing: manual confirmation',
+    'teamPerm.wms.pack.manual_confirm.desc':
+      'Confirm +1 without scanning for items with no SKU / barcode (logged in the history). On by default for warehouse managers.',
     'teamPerm.wms.labels': 'Labels',
     'teamPerm.wms.labels.desc': 'Print place and product labels.',
     'teamPerm.wms.move': 'Move',
@@ -9146,6 +9152,9 @@ const messages = {
     'teamPerm.wms.pick.desc': 'تحضير الطلبات.',
     'teamPerm.wms.pack': 'التغليف',
     'teamPerm.wms.pack.desc': 'التحقق من التغليف.',
+    'teamPerm.wms.pack.manual_confirm': 'التغليف: تأكيد يدوي',
+    'teamPerm.wms.pack.manual_confirm.desc':
+      'تأكيد +1 دون مسح لمنتج بدون SKU / رمز شريطي (يُسجَّل في السجل). مفعّل افتراضياً لمسؤولي المستودع.',
     'teamPerm.wms.labels': 'الملصقات',
     'teamPerm.wms.labels.desc': 'طباعة ملصقات الأماكن والمنتجات.',
     'teamPerm.wms.move': 'النقل',

@@ -39,7 +39,7 @@ export function WmsPackPage() {
   const [lotsEnabled, setLotsEnabled] = useState(false)
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const { access, can } = useMyAccess(token)
-  const canManualConfirm = Boolean(access?.isAdmin || can('inventory.adjust'))
+  const canManualConfirm = Boolean(access?.isAdmin || can('wms.pack.manual_confirm'))
   const queryScope = useQueryScope()
   const queryClient = useQueryClient()
   const { warehouseId, loading: whLoading } = useWmsWarehouse()

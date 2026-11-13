@@ -35,6 +35,7 @@ import { useMyAccess } from '@/lib/use-my-access'
 import {
   ALL_PERMISSION_KEYS,
   PERMISSION_MODULES,
+  grantPermission,
   permissionDescKey,
   permissionLabelKey,
   permissionModuleLabelKey,
@@ -626,7 +627,7 @@ function TeamDrawer({
                             checked={draft.permissions.includes(permission.key)}
                             onChange={(event) => {
                               const next = event.target.checked
-                                ? [...draft.permissions, permission.key]
+                                ? grantPermission(draft.permissions, permission.key)
                                 : draft.permissions.filter((key) => key !== permission.key)
                               onChange({ ...draft, permissions: next })
                               setDirty(true)

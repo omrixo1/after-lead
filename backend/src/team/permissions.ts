@@ -46,6 +46,13 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'wms.putaway', module: 'wms', moduleLabel: 'WMS', label: 'Rangement', description: 'Confirmer le rangement (putaway).' },
   { key: 'wms.pick', module: 'wms', moduleLabel: 'WMS', label: 'Préparation', description: 'Préparer les commandes (picking).' },
   { key: 'wms.pack', module: 'wms', moduleLabel: 'WMS', label: 'Colisage', description: 'Vérifier le colisage.' },
+  {
+    key: 'wms.pack.manual_confirm',
+    module: 'wms',
+    moduleLabel: 'WMS',
+    label: 'Colisage : confirmation manuelle',
+    description: 'Confirmer +1 sans scan un article sans SKU / code-barres (tracé dans l’historique).',
+  },
   { key: 'wms.labels', module: 'wms', moduleLabel: 'WMS', label: 'Étiquettes', description: 'Imprimer les étiquettes emplacement / produit.' },
   { key: 'wms.move', module: 'wms', moduleLabel: 'WMS', label: 'Déplacer', description: 'Déplacer du stock entre emplacements.' },
   { key: 'wms.counts', module: 'wms', moduleLabel: 'WMS', label: 'Inventaires', description: 'Lancer et valider les inventaires cycliques.' },

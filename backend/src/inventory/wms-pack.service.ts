@@ -242,7 +242,7 @@ export class WmsPackService {
 
   /**
    * +1 without a scan (variant with no SKU / barcode, unreadable label). Caller holds
-   * inventory.adjust; each confirmation is written to the order's history.
+   * wms.pack.manual_confirm; each confirmation is written to the order's history.
    */
   async manualConfirm(tenantId: string, orderId: string, lineId: string, actorUserId?: string) {
     const [v, order] = await Promise.all([

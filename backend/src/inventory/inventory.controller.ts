@@ -713,8 +713,8 @@ export class InventoryController {
     return this.wmsPack.markMissing(tenantId, orderId, { lineId, reason })
   }
 
-  /** +1 sans scan (article sans SKU / code-barres) — responsable stock, tracé dans l’historique. */
-  @RequirePermission('inventory.adjust')
+  /** +1 sans scan (article sans SKU / code-barres) — responsable entrepôt, tracé dans l’historique. */
+  @RequirePermission('wms.pack.manual_confirm')
   @Post('wms/pack/:orderId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
   async wmsPackManualConfirm(

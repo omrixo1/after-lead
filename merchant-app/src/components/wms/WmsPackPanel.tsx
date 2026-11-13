@@ -29,7 +29,7 @@ type Props = {
   onScanChange: (v: string) => void
   onScanSubmit: () => void
   onMarkMissing: (lineId: string, reason: WmsPackMissingReason) => void
-  /** +1 without scan — only passed to users holding inventory.adjust. */
+  /** +1 without scan — only passed to users holding wms.pack.manual_confirm. */
   onManualConfirm?: (lineId: string) => void
   onComplete: () => void
   onReset?: () => void
