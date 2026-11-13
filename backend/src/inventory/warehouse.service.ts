@@ -8,6 +8,7 @@ import { StockSourceMode, type Prisma, type Warehouse } from '@prisma/client'
 import { apiMessage } from '../common/api-text'
 import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
+import { providerWarehouseRole, STOCK_SOURCE_WAREHOUSE_WHERE } from './provider-warehouse'
 import { ensureDefaultWarehouseRow } from '../tenant/tenant-seed'
 import { warehouseLocationMatches } from './shopify-id'
 import { WmsLocationService } from './wms-location.service'
@@ -94,6 +95,8 @@ export class WarehouseService {
   /**
    * Liste pour l’écran Emplacements : unités physiques en stock et
    * provider de fulfillment externe rattaché, en plus des champs bruts.
+   * Les entrepôts provider sans compte actif ou en mode « livraison seule » sont omis ;
+   * `providerManaged` marque ceux du mode fulfillment (lecture seule côté UI).
    */
   async listForUi(tenantId: string, opts?: { includeArchived?: boolean }) {
     const [warehouses, units, accounts] = await Promise.all([
@@ -105,7 +108,7 @@ export class WarehouseService {
       }),
       this.prisma.fulfillmentAccount.findMany({
         where: { tenantId, warehouseId: { not: null } },
-        select: { warehouseId: true, provider: true, orgName: true },
+        select: { warehouseId: true, provider: true, orgName: true, status: true, serviceMode: true },
       }),
     ])
     const unitsByWarehouse = new Map(
@@ -116,24 +119,29 @@ export class WarehouseService {
         .filter((a) => a.warehouseId)
         .map((a) => [a.warehouseId as string, a]),
     )
-    return warehouses.map((warehouse) => {
+    return warehouses.flatMap((warehouse) => {
       const account = accountByWarehouse.get(warehouse.id)
-      return {
-        ...warehouse,
-        stockUnits: unitsByWarehouse.get(warehouse.id) ?? 0,
-        fulfillmentProvider: account?.provider ?? null,
-        fulfillmentOrgName: account?.orgName ?? null,
-      }
+      const role = providerWarehouseRole(warehouse, account ?? null)
+      if (role === 'hidden') return []
+      return [
+        {
+          ...warehouse,
+          stockUnits: unitsByWarehouse.get(warehouse.id) ?? 0,
+          fulfillmentProvider: account?.provider ?? null,
+          fulfillmentOrgName: account?.orgName ?? null,
+          providerManaged: role === 'managed',
+        },
+      ]
     })
   }
 
-  /** Entrepôts actifs (non archivés), tri priorité. */
+  /** Entrepôts actifs (non archivés) pouvant servir de source de stock, tri priorité. */
   async listActiveOrdered(
     tenantId: string,
     db: Prisma.TransactionClient | PrismaService = this.prisma,
   ): Promise<Warehouse[]> {
     return db.warehouse.findMany({
-      where: { tenantId, archivedAt: null, active: true },
+      where: { tenantId, archivedAt: null, active: true, ...STOCK_SOURCE_WAREHOUSE_WHERE },
       orderBy: [{ priority: 'asc' }, { name: 'asc' }],
     })
   }

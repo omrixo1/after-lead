@@ -28,6 +28,7 @@ import {
 } from './inventory.types'
 import { isGiftCardProduct, isPhysicalVariant } from './gift-card'
 import { InventorySettingsService } from './inventory-settings.service'
+import { providerWarehouseRole } from './provider-warehouse'
 import { StockLayerService } from './stock-layer.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
@@ -1631,7 +1632,13 @@ export class StockService {
         externalNumber: true,
         warehouseId: true,
         lines: true,
-        warehouse: { select: { name: true, code: true } },
+        warehouse: {
+          select: {
+            name: true,
+            kind: true,
+            fulfillmentAccount: { select: { provider: true, status: true, serviceMode: true } },
+          },
+        },
         fulfillmentAccount: { select: { provider: true } },
       },
     })
@@ -1653,12 +1660,17 @@ export class StockService {
           reason: 'Commande introuvable',
           shortages: [] as StockShortage[],
           shipperRouted: false,
+          fulfillmentProvider: null as string | null,
         })
         continue
       }
-      const shipperRouted =
-        order.fulfillmentAccount?.provider === 'shipper' ||
-        order.warehouse?.code === 'SHIPPER'
+      const managedWarehouse =
+        order.warehouse &&
+        providerWarehouseRole(order.warehouse, order.warehouse.fulfillmentAccount) === 'managed'
+      const fulfillmentProvider =
+        order.fulfillmentAccount?.provider ??
+        (managedWarehouse ? (order.warehouse?.fulfillmentAccount?.provider ?? null) : null)
+      const shipperRouted = fulfillmentProvider !== null
       const effectiveWarehouseId = targetWarehouseId ?? order.warehouseId
       let stockOk = true
       let reason: string | null = null
@@ -1690,6 +1702,7 @@ export class StockService {
         reason,
         shortages,
         shipperRouted,
+        fulfillmentProvider,
       })
     }
     return { orders }
