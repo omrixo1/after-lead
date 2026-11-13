@@ -218,6 +218,7 @@ describe('Shipper service', () => {
         update: jest.fn(async () => ({})),
       },
       shipmentEvent: { create: jest.fn(async () => ({})) },
+      tenant: { findUnique: jest.fn(async () => ({ name: 'Boutique Ali' })) },
       user: { findMany: jest.fn(async () => [{ id: 'admin' }]) },
       inAppNotification: { createMany: jest.fn(async () => ({ count: 1 })) },
     }
@@ -290,6 +291,8 @@ describe('Shipper service', () => {
     const payload = JSON.parse(posted?.body ?? '{}')
     expect(payload.items[0].id).toBe('var-uuid')
     expect(payload.auto_fulfill).toBe(true)
+    expect(payload.store_name).toBe('Boutique Ali')
+    expect(payload.external_order_id).toBe('AL-1')
 
     prisma.order.findFirst.mockResolvedValue({ ...order, fulfillmentExternalId: '55' })
     const again = await svc.sendOrders({ tenantId: 't1', orderIds: ['o1'], fetchImpl })
