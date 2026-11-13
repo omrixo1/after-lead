@@ -610,6 +610,17 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 3 : Colisage ———
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pack/queue')
+  @TenantRoles(...WMS_OPS)
+  async wmsPackQueue(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scope = await this.warehouseScope(req, tenantId)
+    return this.wmsPack.listQueue(tenantId, {
+      warehouseId: this.warehouseAccess.listFilter(scope, warehouseId),
+    })
+  }
+
   @RequirePermission('wms.pack', 'inventory.adjust')
   @Post('wms/pack/:orderId/start')
   @TenantRoles(...WMS_FLOOR)

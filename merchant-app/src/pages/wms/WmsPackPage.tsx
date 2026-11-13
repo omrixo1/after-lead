@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { useQueryClient } from '@tanstack/react-query'
+
 import { useAuth } from '@/auth/auth-context'
+import { WmsPackStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
+import { WmsPackQueue } from '@/components/wms/WmsPackQueue'
 import { WmsStation } from '@/components/wms/WmsStation'
 import { useWmsPackSession } from '@/components/wms/useWmsPackSession'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
+import { useOrdersSse, useWmsPackQueueQuery } from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 import { fetchShippingSettings, verifyScan } from '@/lib/shipping-api'
 import {
@@ -32,11 +40,20 @@ export function WmsPackPage() {
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const { access, can } = useMyAccess(token)
   const canManualConfirm = Boolean(access?.isAdmin || can('inventory.adjust'))
+  const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
+  const queueQ = useWmsPackQueueQuery(token, queryScope, warehouseId, !orderIdParam && !whLoading)
+  useOrdersSse(token, queryScope)
+  const [openingId, setOpeningId] = useState<string | null>(null)
 
   const session = useWmsPackSession({
     token,
     autoCompleteOnAllDone: false,
     onPassed: () => {
+      if (queryScope) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.orders.packQueue(queryScope, warehouseId) })
+      }
       if (!token || !lotsEnabled || !orderIdParam) return
       void ensureLotForOrder(token, {
         orderId: orderIdParam,
@@ -91,7 +108,11 @@ export function WmsPackPage() {
     <WmsStation
       title={t('wms.pack.title')}
       help={t('wms.pack.subtitle')}
-      back={{ to: '/app/orders?stage=packing', label: t('orders.packing') }}
+      back={
+        orderIdParam
+          ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }
+          : { to: '/app/orders?stage=packing', label: t('orders.packing') }
+      }
     >
 
       {!orderIdParam ? (
@@ -132,6 +153,21 @@ export function WmsPackPage() {
         <p className="mb-3 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-200">
           {session.okMsg}
         </p>
+      ) : null}
+
+      {!orderIdParam ? (
+        queueQ.isLoading || whLoading ? (
+          <WmsPackStationSkeleton withHeader={false} withScan={false} />
+        ) : (
+          <WmsPackQueue
+            rows={queueQ.data ?? []}
+            busyId={openingId}
+            onStart={(id) => {
+              setOpeningId(id)
+              void startOrder(id).finally(() => setOpeningId(null))
+            }}
+          />
+        )
       ) : null}
 
       {session.pack ? (

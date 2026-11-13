@@ -11,6 +11,7 @@ import { apiMessage } from '../common/api-text'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
+import { buildPackQueue } from './wms-pack-queue'
 import { WmsService } from './wms.service'
 
 export const PACK_MISSING_REASONS = ['RUPTURE', 'DAMAGED', 'NOT_FOUND'] as const
@@ -28,6 +29,51 @@ export class WmsPackService {
     private readonly wms: WmsService,
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
+
+  /** Orders « En préparation » waiting at the pack station, with pick progress and picker. */
+  async listQueue(tenantId: string, opts?: { warehouseId?: string | { in: string[] } }) {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: OrderStatus.PACKING,
+        cancelled: false,
+        ...(opts?.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 300,
+      select: {
+        id: true,
+        externalNumber: true,
+        customerName: true,
+        updatedAt: true,
+        lines: true,
+        warehouse: { select: { id: true, name: true } },
+        carrierAccount: { select: { id: true, name: true } },
+      },
+    })
+    if (orders.length === 0) return { items: [] }
+    const orderIds = orders.map((o) => o.id)
+    const [tasks, sessions] = await Promise.all([
+      this.prisma.pickTask.findMany({
+        where: { tenantId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'desc' },
+        select: { orderId: true, status: true, assignedUserId: true },
+      }),
+      this.prisma.packVerification.findMany({
+        where: { tenantId, orderId: { in: orderIds } },
+        select: { orderId: true, status: true },
+      }),
+    ])
+    const userIds = [...new Set(tasks.map((t) => t.assignedUserId).filter((id): id is string => !!id))]
+    const users = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email || u.id.slice(0, 8)]))
+    return { items: buildPackQueue(orders, tasks, sessions, names) }
+  }
 
   async assertPackAllowed(tenantId: string, orderId: string) {
     const s = await this.inventorySettings.getSettings(tenantId)

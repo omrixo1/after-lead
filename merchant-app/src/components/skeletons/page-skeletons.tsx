@@ -345,6 +345,40 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
   )
 }
 
+/** Colisage : champ bordereau + bouton, puis la file des commandes à emballer. */
+export function WmsPackStationSkeleton({
+  withHeader = true,
+  withScan = true,
+}: {
+  withHeader?: boolean
+  withScan?: boolean
+}) {
+  return (
+    <div aria-busy="true" className="w-full space-y-4">
+      {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
+      {withScan ? (
+        <div className="flex w-full max-w-2xl gap-2">
+          <Skeleton className="h-11 flex-1 rounded-md" />
+          <Skeleton className="h-11 w-24 rounded-md" />
+        </div>
+      ) : null}
+      <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-4">
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3 w-36" />
+            </div>
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-3.5 w-16" />
+            <Skeleton className="h-7 w-20 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Mon entrepôt : en-tête (1 action + menu) + 3 chiffres + cartes d’allée (lettre + dessin d’étagères). */
 export function WmsStructureSkeleton() {
   return (

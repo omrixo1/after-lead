@@ -1285,6 +1285,27 @@ export type WmsPackScanResult = {
   variant?: { id: string; title: string; sku: string | null; barcode: string | null }
 }
 
+export type WmsPackQueuePickState = 'NO_TASK' | 'TO_PICK' | 'PICKING' | 'PICKED'
+
+/** « En préparation » order waiting at the pack station. */
+export type WmsPackQueueRow = {
+  id: string
+  externalNumber: string | null
+  customerName: string
+  updatedAt: string
+  units: number
+  warehouse: { id: string; name: string } | null
+  carrierAccount: { id: string; name: string } | null
+  pickState: WmsPackQueuePickState
+  picker: { id: string; name: string } | null
+  packStatus: WmsPackVerification['status'] | null
+}
+
+export function fetchWmsPackQueue(token: string, opts?: { warehouseId?: string | null }) {
+  const q = opts?.warehouseId ? `?warehouseId=${encodeURIComponent(opts.warehouseId)}` : ''
+  return apiFetch<{ items: WmsPackQueueRow[] }>(`/inventory/wms/pack/queue${q}`, { token })
+}
+
 export function startWmsPack(token: string, orderId: string) {
   return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/start`, {
     method: 'POST',
