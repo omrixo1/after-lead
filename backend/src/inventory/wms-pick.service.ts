@@ -58,11 +58,11 @@ export class WmsPickService {
   }
 
   async ensureStagingLocation(tenantId: string, warehouseId: string) {
-    await this.locations.ensureZonesForWarehouse(tenantId, warehouseId)
     const existing = await this.prisma.warehouseLocation.findUnique({
       where: { warehouseId_code: { warehouseId, code: 'STAGING-OUT' } },
     })
     if (existing) return existing
+    await this.locations.ensureZonesForWarehouse(tenantId, warehouseId)
     const zone = await this.prisma.warehouseZone.findUnique({
       where: { warehouseId_type: { warehouseId, type: 'STAGING' } },
     })

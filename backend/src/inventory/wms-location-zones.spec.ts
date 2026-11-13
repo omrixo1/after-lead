@@ -1,36 +1,52 @@
 import { WmsLocationService } from './wms-location.service'
 
-describe('WmsLocationService.ensureZonesForWarehouse', () => {
-  it('reads existing zones once and only upserts the missing ones', async () => {
+describe('WmsLocationService seeding', () => {
+  it('ensures default zones in one statement, skipping existing ones', async () => {
+    const db = { warehouseZone: { createMany: jest.fn(async () => ({ count: 0 })) } }
+    await new WmsLocationService(db as never).ensureZonesForWarehouse('t1', 'wh1')
+    expect(db.warehouseZone.createMany).toHaveBeenCalledTimes(1)
+    const arg = (db.warehouseZone.createMany.mock.calls[0] as unknown as [{ data: Array<{ type: string }>; skipDuplicates: boolean }])[0]
+    expect(arg.skipDuplicates).toBe(true)
+    expect(arg.data.map((z) => z.type)).toEqual(
+      expect.arrayContaining(['RECEIVING', 'STORAGE', 'PICKING', 'PACKING', 'SHIPPING', 'QUARANTINE']),
+    )
+  })
+
+  it('request path: an existing default location costs one lookup and no write', async () => {
+    const loc = { id: 'loc1', code: 'STOCK-GENERAL' }
     const db = {
+      warehouseLocation: { findUnique: jest.fn(async () => loc), createMany: jest.fn() },
+      warehouseZone: { createMany: jest.fn(), findMany: jest.fn() },
+    }
+    const svc = new WmsLocationService(db as never)
+    await expect(svc.defaultLocationId('t1', 'wh1')).resolves.toBe('loc1')
+    expect(db.warehouseLocation.findUnique).toHaveBeenCalledTimes(1)
+    expect(db.warehouseZone.createMany).not.toHaveBeenCalled()
+    expect(db.warehouseLocation.createMany).not.toHaveBeenCalled()
+  })
+
+  it('seeds an unseeded warehouse once (zones + STOCK-GENERAL + RECV-IN)', async () => {
+    const created = { id: 'loc-new', code: 'STOCK-GENERAL' }
+    const db = {
+      warehouseLocation: {
+        findUnique: jest.fn(async () => null),
+        findUniqueOrThrow: jest.fn(async () => created),
+        createMany: jest.fn(async () => ({ count: 2 })),
+      },
       warehouseZone: {
-        findMany: jest.fn(async () => [{ type: 'RECEIVING' }, { type: 'STORAGE' }, { type: 'PICKING' }]),
-        upsert: jest.fn(async () => ({})),
+        createMany: jest.fn(async () => ({ count: 10 })),
+        findMany: jest.fn(async () => [
+          { id: 'z-st', type: 'STORAGE' },
+          { id: 'z-rc', type: 'RECEIVING' },
+        ]),
       },
     }
     const svc = new WmsLocationService(db as never)
-    await svc.ensureZonesForWarehouse('t1', 'wh1')
-    const types = db.warehouseZone.upsert.mock.calls.map(
-      (c) => (c as unknown as [{ create: { type: string } }])[0].create.type,
-    )
-    expect(db.warehouseZone.findMany).toHaveBeenCalledTimes(1)
-    expect(types).not.toContain('RECEIVING')
-    expect(types).not.toContain('STORAGE')
-    expect(types).toContain('SHIPPING')
-  })
-
-  it('does no write when every default zone exists', async () => {
-    const all = [
-      'RECEIVING', 'QUALITY_CHECK', 'STORAGE', 'PICKING', 'STAGING', 'PACKING', 'SHIPPING',
-      'RETURNS_QC', 'QUARANTINE', 'SCRAP',
-    ]
-    const db = {
-      warehouseZone: {
-        findMany: jest.fn(async () => all.map((type) => ({ type }))),
-        upsert: jest.fn(async () => ({})),
-      },
-    }
-    await new WmsLocationService(db as never).ensureZonesForWarehouse('t1', 'wh1')
-    expect(db.warehouseZone.upsert).not.toHaveBeenCalled()
+    await expect(svc.ensureDefaultLocation('t1', 'wh1')).resolves.toBe(created)
+    const locs = (db.warehouseLocation.createMany.mock.calls[0] as unknown as [{ data: Array<{ code: string; zoneId: string }> }])[0].data
+    expect(locs).toEqual([
+      expect.objectContaining({ code: 'STOCK-GENERAL', zoneId: 'z-st' }),
+      expect.objectContaining({ code: 'RECV-IN', zoneId: 'z-rc' }),
+    ])
   })
 })

@@ -242,7 +242,7 @@ export class WarehouseService {
           isDefault,
         },
       })
-      await this.wmsLocations.ensureDefaultLocation(tenantId, row.id, tx)
+      await this.wmsLocations.seedWarehouse(tenantId, row.id, tx)
       return row
     })
   }
@@ -315,7 +315,7 @@ export class WarehouseService {
             priority: (maxP._max.priority ?? -1) + 1,
           },
         })
-        await this.wmsLocations.ensureDefaultLocation(tenantId, row.id)
+        await this.wmsLocations.seedWarehouse(tenantId, row.id)
         existing.push(row)
         seenWarehouseIds.add(row.id)
         created += 1
