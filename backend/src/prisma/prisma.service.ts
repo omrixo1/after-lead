@@ -11,6 +11,7 @@ import {
   shouldWarnProdRuntimeOnSessionPort,
 } from './db-url'
 import { dbTrafficMeter } from './db-traffic-meter'
+import { perfEnabled, perfRecordQuery } from '../common/perf-trace'
 
 type TxClient = Prisma.TransactionClient
 type InteractiveTxFn<T> = (tx: TxClient) => Promise<T>
@@ -36,7 +37,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
       assertTestDatabaseName(url)
     }
-    const meterOn = dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled()
+    const meterOn =
+      dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled()
     super({
       ...(url ? { datasources: { db: { url } } } : {}),
       ...(meterOn
@@ -50,6 +52,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       // Response payload size is not in the event; estimate from SQL text + fixed overhead.
       this.$on('query' as never, (e: Prisma.QueryEvent) => {
         dbTrafficMeter.recordQuery(e.query)
+        perfRecordQuery(e.duration)
       })
     }
   }
@@ -90,7 +93,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       )
       this.sessionClient = new PrismaClient({
         datasources: { db: { url: direct } },
+        ...(perfEnabled() ? { log: [{ emit: 'event', level: 'query' } as const] } : {}),
       })
+      if (perfEnabled()) {
+        this.sessionClient.$on('query' as never, (e: Prisma.QueryEvent) => perfRecordQuery(e.duration))
+      }
     }
     return this.sessionClient
   }
