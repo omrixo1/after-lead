@@ -281,13 +281,14 @@ export class ShippingController {
   @Post('prepare')
   async prepare(
     @Req() req: AuthedRequest,
-    @Body() body: { orderIds: string[]; carrierAccountId?: string },
+    @Body() body: { orderIds: string[]; carrierAccountId?: string; warehouseId?: string | null },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
     return this.shipments.sendToPreparation(tenantId, ids, {
       carrierAccountId: body.carrierAccountId,
       actorUserId: req.user.sub,
+      warehouseId: typeof body.warehouseId === 'string' && body.warehouseId ? body.warehouseId : null,
     })
   }
 

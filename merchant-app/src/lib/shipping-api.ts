@@ -227,11 +227,12 @@ export function prepareShipments(
   token: string,
   orderIds: string[],
   carrierAccountId?: string,
+  warehouseId?: string | null,
 ) {
   return apiFetch<PrepareResult>('/shipping/prepare', {
     token,
     method: 'POST',
-    body: JSON.stringify({ orderIds, carrierAccountId }),
+    body: JSON.stringify({ orderIds, carrierAccountId, ...(warehouseId ? { warehouseId } : {}) }),
   })
 }
 

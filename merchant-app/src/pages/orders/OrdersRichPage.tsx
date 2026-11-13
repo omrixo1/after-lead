@@ -174,7 +174,6 @@ import { cancelShipmentLot, fetchLotPrintData } from '@/lib/shipping-lots-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import {
-  changeOrderWarehouse,
   fetchWarehouses,
   forcePrepareStock,
   previewOrderStock,
@@ -2467,23 +2466,6 @@ export function OrdersRichPage() {
           processed += 1
           continue
         }
-        if (
-          targetWarehouse &&
-          preview &&
-          preview.assignedWarehouseId !== targetWarehouse
-        ) {
-          try {
-            await changeOrderWarehouse(token, id, targetWarehouse)
-          } catch (e) {
-            allFailed.push({
-              orderId: id,
-              reason: `${e instanceof Error ? e.message : t('ordersUi.moveFailed')} — ${staysLabel}`,
-              externalNumber: preview.externalNumber,
-            })
-            processed += 1
-            continue
-          }
-        }
         toPrepare.push(id)
       }
       setPrepareProgress({
@@ -2495,7 +2477,7 @@ export function OrdersRichPage() {
 
       for (let i = 0; i < toPrepare.length; i += chunkSize) {
         const chunk = toPrepare.slice(i, i + chunkSize)
-        const res = await prepareShipments(token, chunk, prepareCarrierId || undefined)
+        const res = await prepareShipments(token, chunk, prepareCarrierId || undefined, targetWarehouse)
         allOk.push(...res.ok.map((o) => o.orderId))
         patchRowStatuses(new Map(res.ok.map((o) => [o.orderId, API_TO_UI_STATUS.PACKING as Status])))
         allFailed.push(...res.failed)

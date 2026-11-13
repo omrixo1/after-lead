@@ -7,7 +7,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { apiMessage } from '../common/api-text'
+import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
 import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
@@ -381,6 +381,37 @@ export class ShipmentService {
   }
 
   /**
+   * Moves the orders not yet in `warehouseId` (reserve follows), one at a time: moves of
+   * orders sharing variants lock the same stock rows. Failures stay in their warehouse.
+   */
+  private async moveToWarehouse(
+    tenantId: string,
+    orderIds: string[],
+    warehouseId: string,
+    actorUserId: string,
+  ): Promise<SyncFailure[]> {
+    const rows = await this.prisma.order.findMany({
+      where: {
+        id: { in: orderIds },
+        tenantId,
+        OR: [{ warehouseId: null }, { warehouseId: { not: warehouseId } }],
+      },
+      select: { id: true, externalNumber: true },
+    })
+    const failed: SyncFailure[] = []
+    for (const row of rows) {
+      try {
+        await this.stock.changeOrderWarehouse({ tenantId, orderId: row.id, warehouseId, actorUserId })
+      } catch (err) {
+        const { reason } = apiReasonFromError(err)
+        this.logger.warn(`prepare move ${row.id} → ${warehouseId}: ${reason}`)
+        failed.push({ orderId: row.id, reason, externalNumber: row.externalNumber })
+      }
+    }
+    return failed
+  }
+
+  /**
    * Confirmées / Attente stock → sync carrier + impression → PACKING.
    * Flux unique Entrepôt. Échecs carrier : reste au statut source + shipmentLastError.
    * Accepte aussi PACKING / READY_TO_SHIP sans bordereau (réparation orphelin).
@@ -388,8 +419,8 @@ export class ShipmentService {
    */
   async sendToPreparation(
     tenantId: string,
-    orderIds: string[],
-    opts: { carrierAccountId?: string; actorUserId: string },
+    requestedIds: string[],
+    opts: { carrierAccountId?: string; actorUserId: string; warehouseId?: string | null },
   ): Promise<PrepareResult> {
     const [pre, settings] = await Promise.all([
       perfStep('prepare.prerequisites', () =>
@@ -406,6 +437,17 @@ export class ShipmentService {
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
     const ok: SyncOk[] = []
     const failed: SyncFailure[] = []
+
+    // Entrepôt choisi dans le dialogue : même service que POST /inventory/orders/:id/warehouse,
+    // avant toute sync (expéditeur / compte transporteur dépendent de l’entrepôt).
+    const moveFailed = opts.warehouseId
+      ? await perfStep('prepare.moveWarehouse', () =>
+          this.moveToWarehouse(tenantId, requestedIds, opts.warehouseId!, opts.actorUserId),
+        )
+      : []
+    failed.push(...moveFailed)
+    const skipped = new Set(moveFailed.map((f) => f.orderId))
+    const orderIds = skipped.size ? requestedIds.filter((id) => !skipped.has(id)) : requestedIds
 
     // Intigo : création groupée batch-by-name (≤100 par appel) avant la
     // boucle unitaire — les succès y sont déjà synchronisés, les échecs
