@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { Bell, Search, X } from 'lucide-react'
 
@@ -10,6 +10,7 @@ import {
   type AppCatalogItem,
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
+import { fetchIntegrationsCatalog } from '@/lib/integrations-api'
 import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -47,6 +48,8 @@ export function ShippingCarriersTab() {
   const { token } = useAuth()
   const [items, setItems] = useState<AppCatalogItem[]>(() => peekAppsCatalog() ?? [])
   const [accounts, setAccounts] = useState<CarrierAccount[]>([])
+  /** Tenant-scoped connected count per integration (carriers + fulfillment accounts such as Shipper). */
+  const [connectedCounts, setConnectedCounts] = useState<Map<string, number>>(new Map())
   const [loading, setLoading] = useState(!peekAppsCatalog())
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -81,6 +84,11 @@ export function ShippingCarriersTab() {
         if (!cancelled) setAccounts(rows.items)
       })
       .catch(() => undefined)
+    fetchIntegrationsCatalog(token)
+      .then((rows) => {
+        if (!cancelled) setConnectedCounts(new Map(rows.map((row) => [row.key, row.connectedCount])))
+      })
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
@@ -96,12 +104,17 @@ export function ShippingCarriersTab() {
     return map
   }, [accounts])
 
+  const connectedCountOf = useCallback(
+    (key: string) => Math.max(accountsByKey.get(key)?.length ?? 0, connectedCounts.get(key) ?? 0),
+    [accountsByKey, connectedCounts],
+  )
+
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
     const rows = items.filter((app) => {
       if (HIDDEN_KEYS.has(app.key)) return false
       if (app.section !== 'fulfillment' && app.category !== 'carrier' && app.category !== 'fulfillment') return false
-      const card = toneOf(app, accountsByKey.get(app.key)?.length ?? 0)
+      const card = toneOf(app, connectedCountOf(app.key))
       if (status !== 'all' && card !== status) return false
       if (!needle) return true
       return (
@@ -113,7 +126,7 @@ export function ShippingCarriersTab() {
       const cmp = a.displayName.localeCompare(b.displayName, 'fr', { sensitivity: 'base' })
       return sort === 'nameDesc' ? -cmp : cmp
     })
-  }, [items, query, status, sort, accountsByKey])
+  }, [items, query, status, sort, connectedCountOf])
 
   const carriers = filtered.filter((app) => (app.group ?? 'carrier') === 'carrier')
   const internal = filtered.filter((app) => app.group === 'internal')
@@ -135,7 +148,7 @@ export function ShippingCarriersTab() {
 
   function renderCard(app: AppCatalogItem) {
     const carrierAccounts = accountsByKey.get(app.key) ?? []
-    const cardTone = toneOf(app, carrierAccounts.length)
+    const cardTone = toneOf(app, connectedCountOf(app.key))
     const soon = cardTone === 'soon'
     const logo = appLogoSrc(app.key, app.logo)
     const logoBg = appLogoBg(app.key)

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { Bell, ChevronRight, RefreshCw, Trash2, Truck } from 'lucide-react'
+import { Bell, ChevronRight, Trash2, Truck } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -31,15 +31,10 @@ import {
   type IntegrationCatalogEntry,
   type UnifiedConnectionRow,
 } from '@/lib/integrations-api'
-import {
-  connectShipper,
-  disconnectShipper,
-  fetchShipperAccount,
-  syncShipper,
-  type ShipperAccount,
-} from '@/lib/shipper-api'
+import { disconnectShipper, syncShipper } from '@/lib/shipper-api'
 import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
 import { IntigoSettingsPanel } from '@/pages/settings/IntigoSettingsPanel'
+import { ShipperIntegrationPanel } from '@/pages/settings/ShipperIntegrationPanel'
 import { ShopifyMerchantFlow } from '@/pages/apps/ShopifyMerchantFlow'
 import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
 import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
@@ -88,9 +83,8 @@ export function SettingsIntegrationDetailPage() {
   const [wooConnected, setWooConnected] = useState(false)
   // Comptes unifiés du provider (panneaux génériques)
   const [accounts, setAccounts] = useState<UnifiedConnectionRow[]>([])
-  // Shipper
-  const [shipper, setShipper] = useState<ShipperAccount | null>(null)
-  const [shipperKey, setShipperKey] = useState('')
+  // Shipper (state lives in ShipperIntegrationPanel; bumped after a disconnect)
+  const [shipperReloadKey, setShipperReloadKey] = useState(0)
   // Transporteurs
   const [carrierAccounts, setCarrierAccounts] = useState<CarrierAccount[]>([])
   // Formulaire générique api_key
@@ -111,16 +105,9 @@ export function SettingsIntegrationDetailPage() {
       .catch(() => setAccounts([]))
   }
 
-  function loadShipper() {
-    if (!token) return
-    fetchShipperAccount(token)
-      .then(setShipper)
-      .catch(() => setShipper(null))
-  }
-
   function reloadAll() {
     loadAccounts()
-    if (isShipper) loadShipper()
+    if (isShipper) setShipperReloadKey((k) => k + 1)
     if (isWoo && token) {
       fetchAppConnections(token, 'woocommerce')
         .then((rows) => setWooConnected(rows.some((r) => r.status === 'CONNECTED')))
@@ -165,7 +152,6 @@ export function SettingsIntegrationDetailPage() {
   useEffect(() => {
     if (!token || loading) return
     loadAccounts()
-    if (isShipper) loadShipper()
     if (isWoo) {
       fetchAppConnections(token, 'woocommerce')
         .then((rows) => setWooConnected(rows.some((r) => r.status === 'CONNECTED')))
@@ -209,22 +195,6 @@ export function SettingsIntegrationDetailPage() {
       showSuccess(t('settings.integrations.status.connected'))
       setForm({ name: '', account: '', key: '' })
       reloadAll()
-    } catch (e) {
-      showError(e instanceof Error ? e.message : t('common.error'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function submitShipperConnect() {
-    if (!token || busy || !shipperKey.trim()) return
-    setBusy(true)
-    try {
-      await connectShipper(token, shipperKey.trim())
-      showSuccess(t('settings.integrations.status.connected'))
-      setShipperKey('')
-      loadShipper()
-      loadAccounts()
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
     } finally {
@@ -389,92 +359,17 @@ export function SettingsIntegrationDetailPage() {
             </section>
           ) : isIntigo ? (
             <IntigoSettingsPanel />
-          ) : isShipper ? (
+          ) : isShipper && token ? (
             <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-              {shipper?.connected ? (
-                <div className="grid gap-4">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <IntegrationStatusPill status="connected" />
-                    <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
-                      {shipper.orgName ?? 'Shipper'}
-                    </span>
-                    {shipper.warehouse ? (
-                      <span className="text-[12.5px] text-neutral-500">
-                        {t('settings.integrations.usedBy.warehouse')} : {shipper.warehouse.name}
-                      </span>
-                    ) : null}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="w-fit"
-                    onClick={() => navigate('/app/settings/livraison/shipper')}
-                  >
-                    <Truck className="size-3.5" />
-                    {t('settings.integrations.openSettings')}
-                  </Button>
-                  {manage ? (
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        disabled={busy}
-                        onClick={() => {
-                          if (!token) return
-                          setBusy(true)
-                          syncShipper(token)
-                            .then(() => showSuccess(t('settings.integrations.detail.synced')))
-                            .catch((e: Error) => showError(e.message))
-                            .finally(() => setBusy(false))
-                        }}
-                      >
-                        <RefreshCw className="size-3.5" />
-                        {t('settings.integrations.detail.sync')}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="sm"
-                        onClick={() =>
-                          openDelete({ id: 'shipper', name: 'Shipper', kind: 'shipper' })
-                        }
-                      >
-                        <Trash2 className="size-3.5" />
-                        {t('settings.integrations.action.delete')}
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              ) : manage ? (
-                <div className="grid max-w-md gap-3">
-                  <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                    {t('settings.integrations.detail.shipperKey')}
-                    <input
-                      type="password"
-                      value={shipperKey}
-                      onChange={(e) => setShipperKey(e.target.value)}
-                      className={inputClass}
-                      autoComplete="off"
-                    />
-                  </label>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="w-fit"
-                    disabled={busy || !shipperKey.trim()}
-                    onClick={() => void submitShipperConnect()}
-                    loading={busy}
-                  >
-                    {t('settings.integrations.detail.shipperConnect')}
-                  </Button>
-                </div>
-              ) : (
-                <p className="text-[13px] text-neutral-500">
-                  {t('settings.integrations.detail.noAccount')}
-                </p>
-              )}
+              <ShipperIntegrationPanel
+                token={token}
+                manage={manage}
+                reloadKey={shipperReloadKey}
+                onChanged={reloadAll}
+                onDisconnect={() => openDelete({ id: 'shipper', name: 'Shipper', kind: 'shipper' })}
+                showSuccess={showSuccess}
+                showError={showError}
+              />
             </section>
           ) : isCarrier ? (
             <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">

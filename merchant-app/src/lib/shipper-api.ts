@@ -22,7 +22,14 @@ export type ShipperAccount = {
   warehouse?: { id: string; name: string } | null
   /** Tenant name, sent as store_name when storeName is empty. */
   defaultStoreName?: string
+  lastProductSyncAt?: string | null
+  lastStockSyncAt?: string | null
 } & Partial<ShipperSettings>
+
+/** A Shipper account exists on this workspace (connected or in error), as opposed to none / disconnected. */
+export function hasShipperAccount(account: ShipperAccount | null | undefined): boolean {
+  return Boolean(account?.accountId) && account?.status !== 'DISCONNECTED'
+}
 
 export function fetchShipperAccount(token: string) {
   return apiFetch<ShipperAccount>('/fulfillment/shipper/account', { token })
@@ -42,6 +49,11 @@ export function disconnectShipper(token: string) {
 
 export function syncShipper(token: string) {
   return apiFetch<{ ok: true }>('/fulfillment/shipper/sync', { token, method: 'POST' })
+}
+
+/** Checks the stored key against Shipper (server-side; the key is never sent back). */
+export function testShipperAccount(token: string) {
+  return apiFetch<{ ok: true; country: string }>('/fulfillment/shipper/account/test', { token, method: 'POST' })
 }
 
 export function patchShipperSettings(token: string, body: Partial<ShipperSettings>) {
