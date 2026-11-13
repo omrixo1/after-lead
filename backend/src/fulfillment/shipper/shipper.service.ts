@@ -171,6 +171,15 @@ export class ShipperService implements OnModuleInit {
     return { ok: true as const, country: tn?.name ?? 'Tunisia' }
   }
 
+  /** Checks the stored key against Shipper (read-only call); the key never leaves the server. */
+  async testStoredKey(tenantId: string, fetchImpl?: ShipperFetch) {
+    const account = await this.prisma.fulfillmentAccount.findFirst({
+      where: { tenantId, provider: 'shipper', status: { not: 'DISCONNECTED' } },
+    })
+    if (!account) throw new BadRequestException('Shipper n’est pas connecté')
+    return this.testKey(this.crypto.decryptUtf8(account.credentialsEnc), fetchImpl)
+  }
+
   async connect(args: { tenantId: string; apiKey: string; fetchImpl?: ShipperFetch }) {
     const key = args.apiKey.trim()
     if (key.length < 8) throw new BadRequestException('Clé API requise')

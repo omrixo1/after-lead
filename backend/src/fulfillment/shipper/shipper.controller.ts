@@ -36,6 +36,12 @@ export class ShipperController {
   }
 
   @RequirePermission('delivery.manage')
+  @Post('account/test')
+  async testAccount(@Req() req: Authed) {
+    return this.shipper.testStoredKey(await this.tenants.resolveTenantId(req.user))
+  }
+
+  @RequirePermission('delivery.manage')
   @Post('connect')
   async connect(@Body() body: { apiKey: string }, @Req() req: Authed) {
     return this.shipper.connect({ tenantId: await this.tenants.resolveTenantId(req.user), apiKey: body.apiKey ?? '' })

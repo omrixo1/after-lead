@@ -6,6 +6,7 @@ import { AppModule } from '../../app.module'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { OrderWorkflowService } from '../../orders/order-workflow.service'
 import { seedTenantDefaults } from '../../tenant/tenant-seed'
+import type { ShipperFetch } from './shipper-client'
 import { ShipperService } from './shipper.service'
 
 jest.setTimeout(90_000)
@@ -141,5 +142,31 @@ describe('Shipper settings and send triggers (S1)', () => {
     await workflow.move(tenantId, order.id, confirmedStageId, owner)
     await settle()
     expect(autoSend).not.toHaveBeenCalled()
+  })
+
+  it('reconnecting with a key keeps the settings; Test connection checks the stored key', async () => {
+    await shipper.updateSettings(tenantId, { sendTrigger: 'MANUAL', storeName: 'Ma Boutique' })
+    const key = 'shipper-test-key-1234'
+    let refuse = false
+    const fetchImpl: ShipperFetch = async (input) => {
+      const path = input.url.replace('https://server.shipper.network/api/v1', '')
+      if (refuse) return { status: 401, body: {}, headers: {} }
+      if (path === '/countries') return { status: 200, body: [{ code: 'TN', name: 'Tunisia' }], headers: {} }
+      if (input.method === 'POST') return { status: 201, body: { id: 1 }, headers: {} }
+      return { status: 200, body: { data: [] }, headers: {} }
+    }
+    await shipper.connect({ tenantId, apiKey: key, fetchImpl })
+    const row = await prisma.fulfillmentAccount.findFirstOrThrow({ where: { tenantId } })
+    expect(row).toMatchObject({
+      status: 'CONNECTED',
+      serviceMode: 'FULFILLMENT',
+      sendTrigger: 'MANUAL',
+      storeName: 'Ma Boutique',
+    })
+    expect(row.credentialsEnc).not.toContain(key)
+
+    await expect(shipper.testStoredKey(tenantId, fetchImpl)).resolves.toEqual({ ok: true, country: 'Tunisia' })
+    refuse = true
+    await expect(shipper.testStoredKey(tenantId, fetchImpl)).rejects.toThrow()
   })
 })
