@@ -5,6 +5,7 @@ import {
   assertDevDatabaseAllowed,
   assertTestDatabaseName,
   describeDatabaseMode,
+  devTransactionOptions,
   extractSupabaseProjectRef,
   resolveRuntimeDatabaseUrl,
   resolveSupabaseActiveTarget,
@@ -39,8 +40,10 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     }
     const meterOn =
       dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled()
+    const transactionOptions = devTransactionOptions(process.env.NODE_ENV, process.env.PRISMA_TX_TIMEOUT_MS)
     super({
       ...(url ? { datasources: { db: { url } } } : {}),
+      ...(transactionOptions ? { transactionOptions } : {}),
       ...(meterOn
         ? {
             log: [{ emit: 'event', level: 'query' } as const],

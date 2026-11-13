@@ -135,4 +135,5 @@ Au démarrage : `DB host=… port=… database=… mode=…` (+ project ref when
 - `DATABASE_URL` — Nest runtime when `PRISMA_USE_DIRECT_URL=0`  
 - `DIRECT_URL` — Prisma `directUrl` (migrate); also Nest runtime if `PRISMA_USE_DIRECT_URL` ≠ `0`  
 - `ALLOW_REMOTE_DB=1` — required for local Nest against Supabase  
+- `PRISMA_TX_TIMEOUT_MS` — dev only: default interactive-transaction timeout for a local API on a remote DB (ignored when `NODE_ENV=production`, which keeps Prisma's 5 s)  
 - `SUPABASE_ACTIVE_TARGET` — `local` \| `prod` \| `dev` (set by switch scripts)
