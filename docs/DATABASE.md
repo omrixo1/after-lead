@@ -63,9 +63,13 @@ Compte seed : `owner@local.test` / `LocalDev!2026Aa`.
 
 `backend/.env.test` (gitignored, template `backend/.env.test.example`):
 
-- `DATABASE_URL` = session pooler `:5432` `?schema=test&connection_limit=2` — from a dev machine the
-  transaction pooler costs ~390 ms per query vs ~66 ms here, which times out multi-step transactions
-- `DIRECT_URL` = session pooler `:5432` `?schema=test&connection_limit=1` (migrations of the test schema)
+- `DATABASE_URL` = transaction pooler `:6543` `?pgbouncer=true&connection_limit=2&schema=test`
+- `DIRECT_URL` = session pooler `:5432` `?schema=test&connection_limit=1` (migrations of the test schema,
+  interactive transactions)
+- Not the session pooler for queries: there every client connection holds a Postgres connection, Jest
+  suites that don't disconnect pile up past the role cap, and Supabase then bans the machine's IP on
+  :5432 after the failed connections (happened once). From a dev machine the transaction pooler costs
+  ~390 ms per query, hence the remote-only timeouts below; expect ~35 min per verify.
 - Role **`afterlead_test`** (never `postgres`): owns schema `test`, has no access to `public`, and its
   `search_path` is `test`. Required because Prisma applies `?schema=` as a session `SET search_path`,
   and through the transaction pooler that setting leaks to other clients of the same role — with the

@@ -9,8 +9,8 @@
 const { assertTestDatabase } = require('./scripts/lib/assert-test-db.cjs')
 
 process.env.NODE_ENV = 'test'
-// Runtime = DATABASE_URL (Supabase: session pooler :5432, ~6x fewer ms per query than :6543
-// from a dev machine); interactive transactions move to DIRECT_URL only on a pgbouncer URL.
+// Runtime = DATABASE_URL (Supabase: transaction pooler, connections shared, so the role's
+// connection cap can't be hit); interactive transactions use DIRECT_URL (1 session connection).
 process.env.PRISMA_USE_DIRECT_URL = '0'
 delete process.env.ALLOW_REMOTE_DB
 
