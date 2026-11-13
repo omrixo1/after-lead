@@ -1206,6 +1206,45 @@ export function createWmsPickTasks(
   })
 }
 
+export type WmsPickBoardTask = {
+  id: string
+  status: string
+  waveId: string | null
+  createdAt: string
+  order: { id: string; externalNumber: string | null; customerName: string } | null
+  assignee: { id: string; name: string } | null
+  done: number
+  total: number
+}
+
+/** « Préparation & vagues » for one warehouse: all open tasks, orders without a task, pickers. */
+export type WmsPickBoard = {
+  tasks: WmsPickBoardTask[]
+  ordersWithoutTask: Array<{ id: string; externalNumber: string | null; customerName: string; updatedAt: string }>
+  pickers: Array<{ id: string; name: string }>
+}
+
+export function fetchWmsPickBoard(token: string, warehouseId: string) {
+  return apiFetch<WmsPickBoard>(
+    `/inventory/wms/pick/board?warehouseId=${encodeURIComponent(warehouseId)}`,
+    { token },
+  )
+}
+
+export function claimWmsPickTask(token: string, taskId: string) {
+  return apiFetch<{ id: string; assignedUserId: string | null }>(
+    `/inventory/wms/pick/tasks/${taskId}/claim`,
+    { method: 'POST', token },
+  )
+}
+
+export function assignWmsPickTask(token: string, taskId: string, userId: string | null) {
+  return apiFetch<{ id: string; assignedUserId: string | null }>(
+    `/inventory/wms/pick/tasks/${taskId}/assign`,
+    { method: 'POST', token, body: JSON.stringify({ userId }) },
+  )
+}
+
 export type WmsPutawayTask = {
   id: string
   warehouseId: string

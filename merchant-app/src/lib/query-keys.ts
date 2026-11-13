@@ -47,6 +47,9 @@ export const queryKeys = {
     /** Orders waiting at the pack station; under `orders` so order SSE events refresh it. */
     packQueue: (scope: QueryScope, warehouseId: string | null) =>
       ['orders', ...scopePrefix(scope), 'packQueue', warehouseId] as const,
+    /** « Préparation & vagues » board; under `orders` so order SSE events refresh it. */
+    pickBoard: (scope: QueryScope, warehouseId: string | null) =>
+      ['orders', ...scopePrefix(scope), 'pickBoard', warehouseId] as const,
   },
   confirmation: {
     all: (scope: QueryScope) => ['confirmation', ...scopePrefix(scope)] as const,

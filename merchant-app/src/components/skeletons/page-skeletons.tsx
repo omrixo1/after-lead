@@ -379,6 +379,34 @@ export function WmsPackStationSkeleton({
   )
 }
 
+/** Préparation & vagues : sections titrées (mes tâches, toutes les tâches), lignes de tableau. */
+export function WmsPickBoardSkeleton({ withHeader = true }: { withHeader?: boolean }) {
+  return (
+    <div aria-busy="true" className="w-full space-y-5">
+      {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
+      {[2, 5].map((rows, s) => (
+        <div key={s} className="space-y-2">
+          <Skeleton className="h-3 w-32" />
+          <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+            {Array.from({ length: rows }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-20" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+                <Skeleton className="h-3.5 w-16" />
+                <Skeleton className="h-7 w-36 rounded-lg" />
+                <Skeleton className="h-3.5 w-10" />
+                <Skeleton className="h-7 w-16 rounded-md" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Mon entrepôt : en-tête (1 action + menu) + 3 chiffres + cartes d’allée (lettre + dessin d’étagères). */
 export function WmsStructureSkeleton() {
   return (

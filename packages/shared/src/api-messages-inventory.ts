@@ -525,6 +525,21 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Picking task not found',
     ar: 'مهمة التحضير غير موجودة',
   },
+  'wms.pickTaskTaken': {
+    fr: 'Tâche déjà en cours chez un autre préparateur',
+    en: 'Task already in progress with another picker',
+    ar: 'المهمة قيد التنفيذ لدى محضّر آخر',
+  },
+  'wms.pickTaskClosed': {
+    fr: 'Tâche de préparation déjà terminée',
+    en: 'Picking task already finished',
+    ar: 'مهمة التحضير منتهية بالفعل',
+  },
+  'wms.pickerNotEligible': {
+    fr: 'Ce membre ne peut pas préparer dans cet entrepôt',
+    en: 'This member cannot pick in this warehouse',
+    ar: 'لا يمكن لهذا العضو التحضير في هذا المستودع',
+  },
   'wms.remainingToPick': {
     fr: 'Reste {remaining} à préparer',
     en: '{remaining} left to pick',

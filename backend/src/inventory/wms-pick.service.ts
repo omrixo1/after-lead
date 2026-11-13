@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -29,6 +30,7 @@ import { InventorySettingsService } from './inventory-settings.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
 import { findPackingWithoutPickTask } from './wms-pick-backfill'
+import { eligiblePickers, pickLineProgress, PICKER_ROLES } from './wms-pick-board'
 import { WmsLocationService } from './wms-location.service'
 import { WmsStructureService } from './wms-structure.service'
 
@@ -540,6 +542,164 @@ export class WmsPickService implements OnModuleInit {
       orderBy: { createdAt: 'asc' },
       take: 100,
     })
+  }
+
+  /** Members who may pick in this warehouse (+ display names of every picker-role member). */
+  async pickersFor(tenantId: string, warehouseId: string) {
+    const members = await this.prisma.membership.findMany({
+      where: { tenantId, disabledAt: null, role: { in: [...PICKER_ROLES] } },
+      select: { userId: true, role: true, user: { select: { fullName: true, email: true } } },
+    })
+    const memberIds = members.map((m) => m.userId)
+    const [staff, teams] = memberIds.length
+      ? await Promise.all([
+          this.prisma.warehouseStaff.findMany({
+            where: { tenantId, userId: { in: memberIds }, warehouse: { archivedAt: null } },
+            select: { userId: true, warehouseId: true },
+          }),
+          this.prisma.workTeamMember.findMany({
+            where: { userId: { in: memberIds }, team: { tenantId } },
+            select: { userId: true, team: { select: { permissions: true } } },
+          }),
+        ])
+      : [[], []]
+    const names = new Map(
+      members.map((m) => [m.userId, m.user?.fullName?.trim() || m.user?.email || m.userId.slice(0, 8)]),
+    )
+    const pickers = eligiblePickers(
+      members.map((m) => ({
+        userId: m.userId,
+        role: m.role,
+        name: names.get(m.userId) ?? '',
+        warehouseIds: staff.filter((r) => r.userId === m.userId).map((r) => r.warehouseId),
+        teamPermissions: teams.filter((r) => r.userId === m.userId).map((r) => r.team.permissions),
+      })),
+      warehouseId,
+    )
+    return { pickers, names }
+  }
+
+  /**
+   * « Préparation & vagues » board for one warehouse: every open task with its order,
+   * picker and progress, orders en préparation without a task, and the eligible pickers.
+   */
+  async board(tenantId: string, warehouseId: string) {
+    const [tasks, packing, { pickers, names }] = await Promise.all([
+      this.prisma.pickTask.findMany({
+        where: {
+          tenantId,
+          warehouseId,
+          status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS] },
+        },
+        orderBy: { createdAt: 'asc' },
+        take: 300,
+        select: {
+          id: true,
+          status: true,
+          waveId: true,
+          orderId: true,
+          assignedUserId: true,
+          createdAt: true,
+          lines: { select: { qtyExpected: true, qtyPicked: true, shortReason: true } },
+        },
+      }),
+      this.prisma.order.findMany({
+        where: { tenantId, warehouseId, status: OrderStatus.PACKING, cancelled: false },
+        orderBy: { updatedAt: 'asc' },
+        take: 300,
+        select: { id: true, externalNumber: true, customerName: true, updatedAt: true },
+      }),
+      this.pickersFor(tenantId, warehouseId),
+    ])
+    const packingIds = new Set(packing.map((o) => o.id))
+    const missingRefs = [
+      ...new Set(tasks.map((t) => t.orderId).filter((id): id is string => !!id && !packingIds.has(id))),
+    ]
+    const [withTask, otherOrders] = await Promise.all([
+      packing.length
+        ? this.prisma.pickTask.findMany({
+            where: { tenantId, orderId: { in: [...packingIds] }, status: { not: PickTaskStatus.CANCELLED } },
+            select: { orderId: true },
+            distinct: ['orderId'],
+          })
+        : Promise.resolve([]),
+      missingRefs.length
+        ? this.prisma.order.findMany({
+            where: { tenantId, id: { in: missingRefs } },
+            select: { id: true, externalNumber: true, customerName: true, updatedAt: true },
+          })
+        : Promise.resolve([]),
+    ])
+    const hasTask = new Set(withTask.map((t) => t.orderId))
+    const orderById = new Map([...packing, ...otherOrders].map((o) => [o.id, o]))
+    const orderRef = (id: string | null) => {
+      const o = id ? orderById.get(id) : undefined
+      return o ? { id: o.id, externalNumber: o.externalNumber, customerName: o.customerName } : null
+    }
+    return {
+      tasks: tasks.map((t) => ({
+        id: t.id,
+        status: t.status,
+        waveId: t.waveId,
+        createdAt: t.createdAt.toISOString(),
+        order: orderRef(t.orderId),
+        assignee: t.assignedUserId
+          ? { id: t.assignedUserId, name: names.get(t.assignedUserId) ?? t.assignedUserId.slice(0, 8) }
+          : null,
+        ...pickLineProgress(t.lines),
+      })),
+      ordersWithoutTask: packing
+        .filter((o) => !hasTask.has(o.id))
+        .map((o) => ({
+          id: o.id,
+          externalNumber: o.externalNumber,
+          customerName: o.customerName,
+          updatedAt: o.updatedAt.toISOString(),
+        })),
+      pickers,
+    }
+  }
+
+  /** Assign (or unassign with null) an open pick task; the picker must be eligible for its warehouse. */
+  async assignTask(
+    tenantId: string,
+    taskId: string,
+    userId: string | null,
+    opts?: { claim?: boolean },
+  ) {
+    const task = await this.prisma.pickTask.findFirst({
+      where: { id: taskId, tenantId },
+      select: { id: true, status: true, warehouseId: true, assignedUserId: true },
+    })
+    if (!task) throw new NotFoundException(apiMessage('wms.pickTaskNotFound'))
+    if (task.status !== PickTaskStatus.OPEN && task.status !== PickTaskStatus.IN_PROGRESS) {
+      throw new BadRequestException(apiMessage('wms.pickTaskClosed'))
+    }
+    if (
+      opts?.claim &&
+      task.status === PickTaskStatus.IN_PROGRESS &&
+      task.assignedUserId &&
+      task.assignedUserId !== userId
+    ) {
+      throw new ConflictException(apiMessage('wms.pickTaskTaken'))
+    }
+    if (userId) {
+      const { pickers } = await this.pickersFor(tenantId, task.warehouseId)
+      if (!pickers.some((p) => p.id === userId)) {
+        throw new BadRequestException(apiMessage('wms.pickerNotEligible'))
+      }
+    }
+    const res = await this.prisma.pickTask.updateMany({
+      where: {
+        id: task.id,
+        tenantId,
+        status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS] },
+        assignedUserId: task.assignedUserId,
+      },
+      data: { assignedUserId: userId },
+    })
+    if (res.count === 0) throw new ConflictException(apiMessage('wms.pickTaskTaken'))
+    return { id: task.id, assignedUserId: userId }
   }
 
   async getTaskForPick(tenantId: string, taskId: string) {

@@ -1,25 +1,33 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Check, ScanBarcode } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
-import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsPickBoardSkeleton, WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsPickBoard } from '@/components/wms/WmsPickBoard'
 import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
-import { WmsStation, WmsStationColumns, WmsTaskTable } from '@/components/wms/WmsStation'
+import { WmsStation, WmsStationColumns } from '@/components/wms/WmsStation'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import {
+  assignWmsPickTask,
+  claimWmsPickTask,
   confirmWmsPickLine,
+  createWmsPickTasks,
   fetchWmsPickTask,
-  fetchWmsPickTasks,
   shortWmsPickLine,
   type WmsPickTask,
   type WmsPickTaskLine,
 } from '@/lib/inventory-api'
+import { useOrdersSse, useWmsPickBoardQuery } from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { useMyAccess } from '@/lib/use-my-access'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { wmsTaskStatusLabel } from '@/lib/wms-task-status'
 
 /**
  * PWA préparation (picking) — écran tactile mobile.
@@ -27,36 +35,68 @@ import { wmsTaskStatusLabel } from '@/lib/wms-task-status'
  * Short : attente stock ou expédition partielle (si réglage).
  */
 export function WmsPickPage() {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { t } = useI18n()
+  const navigate = useNavigate()
   const { taskId } = useParams<{ taskId?: string }>()
   const { warehouseId, loading: whLoading } = useWmsWarehouse()
-  const [tasks, setTasks] = useState<WmsPickTask[]>([])
+  const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
+  const { access, can } = useMyAccess(token)
+  const canClaim = Boolean(access?.isAdmin || can('wms.pick') || can('inventory.adjust'))
+  const canAssign = Boolean(access?.isAdmin)
+  const boardQ = useWmsPickBoardQuery(token, queryScope, warehouseId, !taskId && !whLoading)
+  useOrdersSse(token, taskId ? null : queryScope)
+  const [boardBusy, setBoardBusy] = useState<string | null>(null)
   const [task, setTask] = useState<WmsPickTask | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(Boolean(taskId))
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [scan, setScan] = useState('')
   const [shortLine, setShortLine] = useState<WmsPickTaskLine | null>(null)
   const [shortReason, setShortReason] = useState(() => t('wms.pack.missing.rupture'))
 
-  const reloadList = useCallback(async () => {
-    if (!token || whLoading) return
-    if (!warehouseId) {
-      setTasks([])
-      setLoading(false)
-      return
+  const refreshBoard = () => {
+    if (queryScope) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.orders.pickBoard(queryScope, warehouseId) })
     }
-    setLoading(true)
+  }
+
+  const runBoardAction = async (id: string, action: () => Promise<unknown>, done: string) => {
+    setBoardBusy(id)
     try {
-      setTasks(await fetchWmsPickTasks(token, { warehouseId, mine: true }))
-      setError(null)
+      await action()
+      toast.success(done)
+      return true
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('wms.st.err.load'))
+      toast.error(e instanceof Error ? e.message : t('wms.st.err.load'))
+      return false
     } finally {
-      setLoading(false)
+      setBoardBusy(null)
+      refreshBoard()
     }
-  }, [token, t, warehouseId, whLoading])
+  }
+
+  const onClaim = async (id: string) => {
+    if (!token) return
+    if (await runBoardAction(id, () => claimWmsPickTask(token, id), t('wms.st.pickBoard.claimed'))) {
+      navigate(`/app/wms/pick/${id}`)
+    }
+  }
+
+  const onAssign = (id: string, userId: string | null) => {
+    if (!token) return
+    void runBoardAction(id, () => assignWmsPickTask(token, id, userId), t('wms.st.pickBoard.assigned'))
+  }
+
+  const onCreateTask = (orderId: string) => {
+    if (!token || !warehouseId) return
+    void runBoardAction(
+      orderId,
+      () => createWmsPickTasks(token, { warehouseId, orderIds: [orderId] }),
+      t('wms.st.pickBoard.taskCreated'),
+    )
+  }
 
   const reloadTask = useCallback(async () => {
     if (!token || !taskId) return
@@ -73,8 +113,7 @@ export function WmsPickPage() {
 
   useEffect(() => {
     if (taskId) void reloadTask()
-    else void reloadList()
-  }, [taskId, reloadTask, reloadList])
+  }, [taskId, reloadTask])
 
   const nextLine = task?.lines.find((l) => l.qtyPicked < l.qtyExpected && !l.shortReason)
 
@@ -120,7 +159,8 @@ export function WmsPickPage() {
     else setError(t('wms.st.pick.codeMismatch'))
   }
 
-  const waveIds = [...new Set(tasks.map((t) => t.waveId).filter(Boolean))] as string[]
+  const waveIds = [...new Set((boardQ.data?.tasks ?? []).map((t) => t.waveId).filter(Boolean))] as string[]
+  const boardError = !taskId && boardQ.error instanceof Error ? boardQ.error.message : null
 
   return (
     <WmsStation
@@ -133,13 +173,15 @@ export function WmsPickPage() {
 
       <WmsOfflineBanner />
 
-      {error ? (
+      {error || boardError ? (
         <p className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          {error}
+          {error ?? boardError}
         </p>
       ) : null}
 
-      {loading || whLoading ? (
+      {!taskId && (whLoading || boardQ.isLoading) ? (
+        <WmsPickBoardSkeleton withHeader={false} />
+      ) : loading || whLoading ? (
         <WmsStationSkeleton withHeader={false} />
       ) : !taskId ? (
         <div className="flex flex-col gap-3">
@@ -160,18 +202,18 @@ export function WmsPickPage() {
               </ul>
             </div>
           ) : null}
-          <WmsTaskTable
-            label={t('wms.pick.title')}
-            empty={t('wms.st.pick.empty')}
-            rows={tasks.map((row) => ({
-              id: row.id,
-              to: `/app/wms/pick/${row.id}`,
-              title: row.orderId ? t('wms.st.order', { ref: row.orderId.slice(-6) }) : row.id.slice(-6),
-              status: wmsTaskStatusLabel(t, row.status),
-              done: row.lines?.filter((l) => l.qtyPicked >= l.qtyExpected).length ?? 0,
-              total: row.lines?.length ?? 0,
-            }))}
-          />
+          {boardQ.data ? (
+            <WmsPickBoard
+              board={boardQ.data}
+              meId={user?.id ?? null}
+              canClaim={canClaim}
+              canAssign={canAssign}
+              busyId={boardBusy}
+              onClaim={(id) => void onClaim(id)}
+              onAssign={onAssign}
+              onCreateTask={onCreateTask}
+            />
+          ) : null}
         </div>
       ) : task && task.warehouseId !== warehouseId ? (
         <WmsOtherWarehouseNotice warehouseId={task.warehouseId} backTo="/app/wms/pick" />

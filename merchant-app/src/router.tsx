@@ -26,6 +26,7 @@ import {
   WarehouseLayoutSkeleton,
   WmsLocationsSkeleton,
   WmsPackStationSkeleton,
+  WmsPickBoardSkeleton,
   WmsStationSkeleton,
   WmsStructureSkeleton,
   withPagePad,
@@ -468,6 +469,7 @@ const stockSyncFallback = withPagePad(
 )
 const wmsStationFallback = withPagePad(<WmsStationSkeleton />)
 const wmsPackFallback = withPagePad(<WmsPackStationSkeleton />)
+const wmsPickBoardFallback = withPagePad(<WmsPickBoardSkeleton />)
 const wmsLabelsFallback = withPagePad(<TwoPanelFormSkeleton />)
 const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
 const wmsStructureFallback = withPagePad(<WmsStructureSkeleton />)
@@ -921,7 +923,7 @@ const router = createBrowserRouter([
                 path: 'wms/pick',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
+                    <LazyOutlet fallback={wmsPickBoardFallback}>
                       <WmsPickPage />
                     </LazyOutlet>
                   </PermissionGate>

@@ -519,6 +519,41 @@ export class InventoryController {
   }
 
   @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/board')
+  @TenantRoles(...WMS_OPS)
+  async wmsPickBoard(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!warehouseId?.trim()) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'warehouseId' }))
+    }
+    await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.wmsPick.board(tenantId, warehouseId)
+  }
+
+  /** Take an open task for yourself (a task already being picked by someone else is refused). */
+  @RequirePermission('wms.pick', 'inventory.adjust')
+  @Post('wms/pick/tasks/:taskId/claim')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsClaimPickTask(@Req() req: AuthedRequest, @Param('taskId') taskId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.pickTaskWarehouse(tenantId, taskId))
+    return this.wmsPick.assignTask(tenantId, taskId, req.user.sub, { claim: true })
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pick/tasks/:taskId/assign')
+  @TenantRoles(...MANAGERS)
+  async wmsAssignPickTask(
+    @Req() req: AuthedRequest,
+    @Param('taskId') taskId: string,
+    @Body() body: { userId?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.pickTaskWarehouse(tenantId, taskId))
+    return this.wmsPick.assignTask(tenantId, taskId, body.userId?.trim() || null)
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/pick/tasks')
   @TenantRoles(...WMS_OPS)
   async wmsListPickTasks(
