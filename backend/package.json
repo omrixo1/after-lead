@@ -48,7 +48,8 @@
     "intigo:order-test": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/intigo-order-test.ts",
     "dashboard:perf": "node -r ./scripts/load-env-test.cjs ./node_modules/ts-node/dist/bin.js --compiler-options {\"module\":\"CommonJS\"} scripts/dashboard-perf.ts",
     "outcomes:backfill": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/backfill-outcome-rules.ts",
-    "db:test-reset": "bash scripts/db-test-setup.sh --reset"
+    "db:test-reset": "bash scripts/db-test-setup.sh --reset",
+    "db:test-prepare": "bash scripts/db-test-setup.sh --clean"
   },
   "dependencies": {
     "@afterlead/shared": "*",

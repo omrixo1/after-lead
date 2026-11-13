@@ -21,4 +21,6 @@ module.exports = {
    * pooler (also used by prod) never sees more than a couple of test connections.
    */
   maxWorkers: remoteDb ? 1 : 2,
+  /** Each query on a remote DB pays a network round trip (specs with their own timeout keep it). */
+  testTimeout: remoteDb ? 60_000 : 5_000,
 }

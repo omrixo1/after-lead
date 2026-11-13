@@ -8,6 +8,7 @@ import {
   databaseSchema,
   describeDatabaseMode,
   extractSupabaseProjectRef,
+  isRemoteTestDatabase,
   resolveRuntimeDatabaseUrl,
   resolveSupabaseActiveTarget,
   shouldWarnProdRuntimeOnSessionPort,
@@ -34,7 +35,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor() {
     const url = resolveRuntimeDatabaseUrl()
-    if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
+    const underTest = Boolean(process.env.JEST_WORKER_ID) || process.env.NODE_ENV === 'test'
+    if (underTest) {
       assertTestDatabaseUrl(url)
     } else {
       assertDevDatabaseAllowed(url)
@@ -42,6 +44,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     const meterOn = dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled()
     super({
       ...(url ? { datasources: { db: { url } } } : {}),
+      // Every query of a remote test DB pays a network round trip; Prisma's 5 s default
+      // closes multi-step transactions that take ~100 ms on a local Postgres.
+      ...(underTest && isRemoteTestDatabase(url)
+        ? { transactionOptions: { maxWait: 15_000, timeout: 30_000 } }
+        : {}),
       ...(meterOn
         ? {
             log: [{ emit: 'event', level: 'query' } as const],

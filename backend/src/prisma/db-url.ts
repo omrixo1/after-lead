@@ -162,10 +162,16 @@ export function assertTestDatabaseUrl(url: string | undefined): void {
   if (role !== TEST_ROLE) {
     throw new Error(`Tests refused: remote test connections must use the role "${TEST_ROLE}" (${where}).`)
   }
-  if (info.port === '6543') {
-    const limit = Number(new URL(url!).searchParams.get('connection_limit') || 0)
-    if (!info.pgbouncer || !limit || limit > 3) {
-      throw new Error(`Tests refused: pooler URL needs pgbouncer=true and connection_limit <= 3 (${where}).`)
-    }
+  if (info.port === '6543' && !info.pgbouncer) {
+    throw new Error(`Tests refused: transaction pooler URL needs pgbouncer=true (${where}).`)
   }
+  const limit = Number(new URL(url!).searchParams.get('connection_limit') || 0)
+  if (!limit || limit > 3) {
+    throw new Error(`Tests refused: pooler URL needs connection_limit <= 3 (${where}).`)
+  }
+}
+
+/** Test-only: a remote test DB adds a network round trip to every query. */
+export function isRemoteTestDatabase(url: string | undefined = process.env.DATABASE_URL): boolean {
+  return !isLocalDbHost(parseDatabaseUrl(url).host)
 }

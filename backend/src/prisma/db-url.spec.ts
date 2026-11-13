@@ -4,6 +4,7 @@ import {
   describeDatabaseMode,
   extractSupabaseProjectRef,
   isLocalDbHost,
+  isRemoteTestDatabase,
   shouldWarnProdRuntimeOnSessionPort,
 } from './db-url'
 
@@ -74,8 +75,11 @@ describe('db-url guards', () => {
       assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=2&schema=test`),
     ).not.toThrow()
     expect(() =>
-      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test`),
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test&connection_limit=2`),
     ).not.toThrow()
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test`),
+    ).toThrow(/connection_limit/)
   })
 
   it('assertTestDatabaseUrl refuses the shared prod role and a large pool on Supabase', () => {
@@ -89,6 +93,13 @@ describe('db-url guards', () => {
     expect(() =>
       assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?connection_limit=2&schema=test`),
     ).toThrow(/pgbouncer/)
+  })
+
+  it('isRemoteTestDatabase', () => {
+    expect(isRemoteTestDatabase('postgresql://a:b@127.0.0.1:5432/afterlead_test?schema=test')).toBe(false)
+    expect(
+      isRemoteTestDatabase('postgresql://afterlead_test.ref:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres?schema=test'),
+    ).toBe(true)
   })
 
   it('isLocalDbHost', () => {

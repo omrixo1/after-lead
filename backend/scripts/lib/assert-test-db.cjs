@@ -66,11 +66,11 @@ function assertTestDatabase(url, opts = {}) {
     if (info.role !== TEST_ROLE) {
       refuse(label, `remote test connections must use the role "${TEST_ROLE}" (a shared role leaks search_path to prod through the pooler)`, info)
     }
-    if (info.port === '6543') {
-      if (!info.pgbouncer) refuse(label, 'transaction pooler URL needs pgbouncer=true', info)
-      if (!info.connectionLimit || info.connectionLimit > MAX_POOLER_CONNECTIONS) {
-        refuse(label, `connection_limit must be set and <= ${MAX_POOLER_CONNECTIONS} on the shared pooler`, info)
-      }
+    if (info.port === '6543' && !info.pgbouncer) {
+      refuse(label, 'transaction pooler URL needs pgbouncer=true', info)
+    }
+    if (!info.connectionLimit || info.connectionLimit > MAX_POOLER_CONNECTIONS) {
+      refuse(label, `connection_limit must be set and <= ${MAX_POOLER_CONNECTIONS} on the shared pooler`, info)
     }
   }
   return info
