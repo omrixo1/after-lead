@@ -2,7 +2,9 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  type OnModuleInit,
   Optional,
   forwardRef,
 } from '@nestjs/common'
@@ -20,20 +22,24 @@ import { apiMessage } from '../common/api-text'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
 import { storedReason } from '../common/stored-reason'
+import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
+import { findPackingWithoutPickTask } from './wms-pick-backfill'
 import { WmsLocationService } from './wms-location.service'
 import { WmsStructureService } from './wms-structure.service'
+
+const PICK_TASK_BATCH_MS = 300
 
 /**
  * Préparation (picking) FIFO : alloue les emplacements aux couches les plus
  * anciennes, chemin de picking, vague optionnelle.
  */
 @Injectable()
-export class WmsPickService {
+export class WmsPickService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly stockLayers: StockLayerService,
@@ -44,7 +50,64 @@ export class WmsPickService {
     private readonly transitions: OrderTransitionService,
     @Optional() private readonly activity?: ActivityLogService,
     @Optional() private readonly structure?: WmsStructureService,
+    @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
+
+  private readonly logger = new Logger(WmsPickService.name)
+  /** Orders entering PACKING, flushed per tenant in one batch (one wave lookup, no wave race). */
+  private readonly pendingPick = new Map<string, { ids: Set<string>; actorUserId?: string }>()
+  private readonly pickChain = new Map<string, Promise<void>>()
+
+  onModuleInit() {
+    // « Envoyer en préparation » (source 'shipping') creates its tasks itself, in one batch.
+    this.changeHooks?.register('wms.pickTasks', async (change) => {
+      if (change.toStatus !== OrderStatus.PACKING || change.source === 'shipping') return
+      this.queuePickTask(change.tenantId, change.orderId, change.actorUserId ?? undefined)
+    })
+  }
+
+  private queuePickTask(tenantId: string, orderId: string, actorUserId?: string) {
+    const pending = this.pendingPick.get(tenantId)
+    if (pending) {
+      pending.ids.add(orderId)
+      return
+    }
+    const entry = { ids: new Set([orderId]), actorUserId }
+    this.pendingPick.set(tenantId, entry)
+    const timer = setTimeout(() => {
+      this.pendingPick.delete(tenantId)
+      const next = (this.pickChain.get(tenantId) ?? Promise.resolve())
+        .then(() =>
+          this.createPickTasksForOrders(tenantId, [...entry.ids], { actorUserId: entry.actorUserId }),
+        )
+        .then(() => undefined)
+        .catch((err) =>
+          this.logger.warn(`pick tasks ${[...entry.ids].join(',')}: ${err instanceof Error ? err.message : String(err)}`),
+        )
+      this.pickChain.set(tenantId, next)
+      void next.finally(() => {
+        if (this.pickChain.get(tenantId) === next) this.pickChain.delete(tenantId)
+      })
+    }, PICK_TASK_BATCH_MS)
+    timer.unref?.()
+  }
+
+  /** Creates the missing pick tasks of PACKING orders (one batch per tenant). */
+  async backfillPickTasks(tenantId?: string | null) {
+    const missing = await findPackingWithoutPickTask(this.prisma, tenantId)
+    const byTenant = new Map<string, string[]>()
+    for (const o of missing) byTenant.set(o.tenantId, [...(byTenant.get(o.tenantId) ?? []), o.id])
+    const out: Array<{ tenantId: string; orders: number; created: number; error?: string }> = []
+    for (const [tid, ids] of byTenant) {
+      try {
+        const res = await this.createPickTasksForOrders(tid, ids)
+        out.push({ tenantId: tid, orders: ids.length, created: res.tasks.length })
+      } catch (err) {
+        out.push({ tenantId: tid, orders: ids.length, created: 0, error: err instanceof Error ? err.message : String(err) })
+      }
+    }
+    return out
+  }
 
   private async assertWms(tenantId: string) {
     const s = await this.inventorySettings.getSettings(tenantId)
