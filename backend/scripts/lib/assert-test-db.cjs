@@ -13,7 +13,10 @@
 
 const TEST_SCHEMA = 'test'
 const TEST_ROLE = 'afterlead_test'
-const MAX_POOLER_CONNECTIONS = 3
+/** Transaction pooler (:6543): connections are shared server-side. */
+const MAX_POOLER_CONNECTIONS = 2
+/** Session pooler (:5432): one server connection per client; the role is capped at 5. */
+const MAX_SESSION_CONNECTIONS = 1
 const LOCAL = new Set(['localhost', '127.0.0.1', '::1', 'postgres'])
 
 function isLocalHost(host) {
@@ -69,8 +72,9 @@ function assertTestDatabase(url, opts = {}) {
     if (info.port === '6543' && !info.pgbouncer) {
       refuse(label, 'transaction pooler URL needs pgbouncer=true', info)
     }
-    if (!info.connectionLimit || info.connectionLimit > MAX_POOLER_CONNECTIONS) {
-      refuse(label, `connection_limit must be set and <= ${MAX_POOLER_CONNECTIONS} on the shared pooler`, info)
+    const max = info.port === '6543' ? MAX_POOLER_CONNECTIONS : MAX_SESSION_CONNECTIONS
+    if (!info.connectionLimit || info.connectionLimit > max) {
+      refuse(label, `connection_limit must be set and <= ${max} on port ${info.port} of the shared pooler`, info)
     }
   }
   return info
@@ -99,4 +103,9 @@ async function assertTestDatabaseLive(prisma, url, opts = {}) {
   return live
 }
 
-module.exports = { TEST_SCHEMA, TEST_ROLE, assertTestDatabase, assertTestDatabaseLive, describe, isLocalHost, parseDb }
+module.exports = {
+  TEST_SCHEMA,
+  TEST_ROLE,
+  MAX_POOLER_CONNECTIONS,
+  MAX_SESSION_CONNECTIONS,
+  assertTestDatabase, assertTestDatabaseLive, describe, isLocalHost, parseDb }

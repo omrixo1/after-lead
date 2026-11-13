@@ -165,9 +165,11 @@ export function assertTestDatabaseUrl(url: string | undefined): void {
   if (info.port === '6543' && !info.pgbouncer) {
     throw new Error(`Tests refused: transaction pooler URL needs pgbouncer=true (${where}).`)
   }
+  // Transaction pooler shares server connections; session pooler is 1:1 (role capped at 5).
+  const max = info.port === '6543' ? 2 : 1
   const limit = Number(new URL(url!).searchParams.get('connection_limit') || 0)
-  if (!limit || limit > 3) {
-    throw new Error(`Tests refused: pooler URL needs connection_limit <= 3 (${where}).`)
+  if (!limit || limit > max) {
+    throw new Error(`Tests refused: connection_limit must be set and <= ${max} on port ${info.port} (${where}).`)
   }
 }
 

@@ -75,11 +75,21 @@ describe('db-url guards', () => {
       assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=2&schema=test`),
     ).not.toThrow()
     expect(() =>
-      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test&connection_limit=2`),
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test&connection_limit=1`),
     ).not.toThrow()
     expect(() =>
       assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test`),
     ).toThrow(/connection_limit/)
+  })
+
+  it('assertTestDatabaseUrl caps remote pools: 2 on the transaction pooler, 1 on the session pooler', () => {
+    const pooler = 'aws-0-eu-west-1.pooler.supabase.com'
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:6543/postgres?pgbouncer=true&connection_limit=3&schema=test`),
+    ).toThrow(/<= 2 on port 6543/)
+    expect(() =>
+      assertTestDatabaseUrl(`postgresql://afterlead_test.ref:p@${pooler}:5432/postgres?schema=test&connection_limit=2`),
+    ).toThrow(/<= 1 on port 5432/)
   })
 
   it('assertTestDatabaseUrl refuses the shared prod role and a large pool on Supabase', () => {

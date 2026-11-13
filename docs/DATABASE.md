@@ -94,9 +94,15 @@ Guards (`backend/scripts/lib/assert-test-db.cjs`, mirrored in `src/prisma/db-url
 scripts:
 
 - target schema must be `test` — any reset / cleanup / truncate on `public` is refused;
-- remote: role `afterlead_test` and `connection_limit` ≤ 3 (plus `pgbouncer=true` on `:6543`);
-- Jest runs suites serially (`maxWorkers: 1`) on a remote DB, so tests never hold more than a few
-  pooler connections next to prod.
+- remote: role `afterlead_test`, `connection_limit` ≤ 2 on `:6543` (plus `pgbouncer=true`) and
+  ≤ 1 on the session pooler `:5432` (one server connection per client; the role is capped at 5);
+- Jest runs serially on a remote DB (`maxWorkers: 1`, `maxConcurrency: 1`);
+- `jest.environment.js` disconnects every PrismaClient a test file created (tracked through
+  `jest.prisma-client.js`), even when the file's own `afterAll` never ran, so connections never
+  pile up across suites;
+- remote circuit breaker: after the first connection rejection (P1001, too many connections,
+  auth failure…), every following suite fails without connecting. Supabase bans an IP after
+  repeated rejected connections (Database settings → Network Bans to lift it).
 
 CI (`verify.yml`) uses a throwaway Postgres container with `?schema=test` (same guard, no prod secrets).
 
