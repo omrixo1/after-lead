@@ -220,9 +220,6 @@ export function AppShell() {
   const ordersActive = under('/app/orders') && !shippingActive
   const warehouseActive = under('/app/wms')
   const productsActive = under('/app/products')
-  const financeActive = under('/app/finance')
-  const analyticsActive = under('/app/analytics')
-
   const [unmappedCount, setUnmappedCount] = useState(0)
 
   useEffect(() => {
@@ -524,35 +521,43 @@ export function AppShell() {
                   ) : null}
 
                   {moduleEnabled('finance') && financeChildren.length > 0 ? (
-                    <SidebarSection
-                      id="finance"
-                      token={token}
-                      collapsed={collapsed}
-                      active={financeActive}
-                      title={t('nav.finance')}
-                      toggleLabel={t('nav.finance.toggle')}
-                      icon={<Wallet />}
-                      items={financeChildren}
-                      renderItems={renderItems}
-                      flyoutItems={flyout}
-                      itemBadge={itemBadge}
-                    />
+                    collapsed ? (
+                      <RailLink
+                        to="/app/finance"
+                        end
+                        icon={<Wallet />}
+                        label={t('nav.finance')}
+                      />
+                    ) : (
+                      <NavLink
+                        to="/app/finance"
+                        end
+                        className={({ isActive }) => shellNavClass({ isActive })}
+                      >
+                        <Wallet />
+                        <span className={sidebarFadeClass(false)}>{t('nav.finance')}</span>
+                      </NavLink>
+                    )
                   ) : null}
 
                   {analyticsChildren.length > 0 ? (
-                    <SidebarSection
-                      id="analytics"
-                      token={token}
-                      collapsed={collapsed}
-                      active={analyticsActive}
-                      title={t('nav.analytics')}
-                      toggleLabel={t('nav.analytics.toggle')}
-                      icon={<BarChart3 />}
-                      items={analyticsChildren}
-                      renderItems={renderItems}
-                      flyoutItems={flyout}
-                      itemBadge={itemBadge}
-                    />
+                    collapsed ? (
+                      <RailLink
+                        to="/app/analytics"
+                        end
+                        icon={<BarChart3 />}
+                        label={t('nav.analytics')}
+                      />
+                    ) : (
+                      <NavLink
+                        to="/app/analytics"
+                        end
+                        className={({ isActive }) => shellNavClass({ isActive })}
+                      >
+                        <BarChart3 />
+                        <span className={sidebarFadeClass(false)}>{t('nav.analytics')}</span>
+                      </NavLink>
+                    )
                   ) : null}
                 </nav>
               </div>
