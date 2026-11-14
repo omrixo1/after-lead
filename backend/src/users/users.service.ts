@@ -12,10 +12,9 @@ import * as bcrypt from 'bcrypt'
 import * as bwipjs from 'bwip-js'
 import { createHash, randomBytes } from 'crypto'
 
-import { AuthService } from '../auth/auth.service'
+import { AuthService, REFRESH_TOKEN_TTL_MS } from '../auth/auth.service'
 import { TotpService } from '../auth/totp.service'
 import { apiMessage } from '../common/api-text'
-import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { PrismaService } from '../prisma/prisma.service'
 
 import { sanitizeAppearance } from './appearance-sanitize'
@@ -258,45 +257,21 @@ export class UsersService {
     return { ok: true as const }
   }
 
-  private sessionIpKey(ip: string | null): string {
-    return normalizeSessionIp(ip)
-  }
-
+  /** One row per signed-in device/browser (each has its own refresh token). */
   async listSessions(userId: string, currentSessionId: string) {
     const rows = await this.prisma.authSession.findMany({
-      where: { userId, revokedAt: null },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
+      where: {
+        userId,
+        revokedAt: null,
+        createdAt: { gt: new Date(Date.now() - REFRESH_TOKEN_TTL_MS) },
+      },
+      orderBy: [{ lastSeenAt: { sort: 'desc', nulls: 'last' } }, { createdAt: 'desc' }],
+      take: 50,
     })
 
-    // Web : une entrée par IP. Mobile : une entrée par device (toutes visibles pour révocation).
-    const byKey = new Map<string, (typeof rows)[number]>()
-    for (const row of rows) {
-      const key =
-        row.clientKind === 'mobile' && row.deviceId
-          ? `mobile:${row.deviceId}`
-          : `web:${this.sessionIpKey(row.ip)}`
-      if (!byKey.has(key)) {
-        byKey.set(key, row)
-      }
-    }
+    const picked = [...rows].sort((a, b) => Number(b.id === currentSessionId) - Number(a.id === currentSessionId))
 
-    const currentRow = rows.find((r) => r.id === currentSessionId)
-    if (currentRow) {
-      const key =
-        currentRow.clientKind === 'mobile' && currentRow.deviceId
-          ? `mobile:${currentRow.deviceId}`
-          : `web:${this.sessionIpKey(currentRow.ip)}`
-      byKey.set(key, currentRow)
-    }
-
-    const picked = [...byKey.values()].sort((a, b) => {
-      if (a.id === currentSessionId) return -1
-      if (b.id === currentSessionId) return 1
-      return b.createdAt.getTime() - a.createdAt.getTime()
-    })
-
-    return picked.slice(0, 50).map((s) => ({
+    return picked.map((s) => ({
       id: s.id,
       createdAt: s.createdAt.toISOString(),
       userAgent: s.userAgent,
@@ -315,29 +290,17 @@ export class UsersService {
       throw new BadRequestException(apiMessage('users.cannotRevokeActiveSession'))
     }
     const target = await this.prisma.authSession.findFirst({
-      where: { id: sessionId, userId },
-      select: { ip: true },
+      where: { id: sessionId, userId, revokedAt: null },
+      select: { id: true },
     })
     if (!target) throw new NotFoundException(apiMessage('users.sessionNotFound'))
 
-    const ipKey = this.sessionIpKey(target.ip)
-    const active = await this.prisma.authSession.findMany({
-      where: { userId, revokedAt: null, id: { not: currentSessionId } },
-      select: { id: true, ip: true },
-    })
-    const ids = active.filter((s) => this.sessionIpKey(s.ip) === ipKey).map((s) => s.id)
-    if (!ids.length) throw new NotFoundException(apiMessage('users.sessionNotFound'))
-
-    await this.prisma.authSession.deleteMany({
-      where: { userId, id: { in: ids } },
-    })
+    await this.authService.revokeSession(sessionId, userId)
     return { ok: true as const }
   }
 
   async revokeOtherSessions(userId: string, currentSessionId: string) {
-    await this.prisma.authSession.deleteMany({
-      where: { userId, id: { not: currentSessionId } },
-    })
+    await this.authService.revokeOtherSessions(userId, currentSessionId)
     return { ok: true as const }
   }
 
@@ -668,28 +631,39 @@ export class UsersService {
   /* --------------------- Sécurité de l’espace ---------------------- */
 
   async getWorkspaceSecurity(tenantId: string | null | undefined) {
-    if (!tenantId) return { requireTwoFactorForAdmins: false }
+    if (!tenantId) return { requireTwoFactorForAdmins: false, singleSessionPerUser: false }
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: tenantId },
-      select: { requireTwoFactorForAdmins: true },
+      select: { requireTwoFactorForAdmins: true, singleSessionPerUser: true },
     })
-    return { requireTwoFactorForAdmins: tenant?.requireTwoFactorForAdmins ?? false }
+    return {
+      requireTwoFactorForAdmins: tenant?.requireTwoFactorForAdmins ?? false,
+      singleSessionPerUser: tenant?.singleSessionPerUser ?? false,
+    }
   }
 
   async updateWorkspaceSecurity(
     tenantId: string | null | undefined,
     role: MembershipRole | null | undefined,
-    requireTwoFactorForAdmins: boolean,
+    patch: { requireTwoFactorForAdmins?: boolean; singleSessionPerUser?: boolean },
   ) {
     if (role !== MembershipRole.OWNER) {
       throw new ForbiddenException(apiMessage('users.ownerOnlySecurity'))
     }
     if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
-    await this.prisma.tenant.update({
+    const tenant = await this.prisma.tenant.update({
       where: { id: tenantId },
-      data: { requireTwoFactorForAdmins },
+      data: {
+        ...(patch.requireTwoFactorForAdmins !== undefined
+          ? { requireTwoFactorForAdmins: patch.requireTwoFactorForAdmins }
+          : {}),
+        ...(patch.singleSessionPerUser !== undefined
+          ? { singleSessionPerUser: patch.singleSessionPerUser }
+          : {}),
+      },
+      select: { requireTwoFactorForAdmins: true, singleSessionPerUser: true },
     })
-    return { requireTwoFactorForAdmins }
+    return tenant
   }
 
   async leaveWorkspace(

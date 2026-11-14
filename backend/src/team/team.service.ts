@@ -12,6 +12,7 @@ import { MembershipRole, UserStatus } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
+import { revokeUserSessions } from '../auth/session-revocation'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { apiMessage } from '../common/api-text'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
@@ -373,6 +374,7 @@ export class TeamService {
       where: { id: membership.userId },
       data: { tokenVersion: { increment: 1 } },
     })
+    if (disabled) await revokeUserSessions(this.prisma, membership.userId)
     this.jwtAuthCache.invalidateUser(membership.userId)
     this.tenantContext.invalidateUser(membership.userId)
 
@@ -601,6 +603,7 @@ export class TeamService {
       where: { id: membership.userId },
       data: { passwordHash, tokenVersion: { increment: 1 } },
     })
+    await revokeUserSessions(this.prisma, membership.userId)
     this.jwtAuthCache.invalidateUser(membership.userId)
     this.tenantContext.invalidateUser(membership.userId)
     await this.audit.record({

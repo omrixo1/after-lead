@@ -3,6 +3,7 @@ import { PlatformPermission, PlatformRole } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
+import { revokeUserSessions } from '../auth/session-revocation'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -131,6 +132,7 @@ export class PlatformAdminService {
       data: { status: 'DISABLED', tokenVersion: { increment: 1 } },
       select: adminSelect,
     })
+    await revokeUserSessions(this.prisma, target.id)
     this.jwtAuthCache.invalidateUser(target.id)
     await this.audit.record({
       actorUserId: actor.sub,

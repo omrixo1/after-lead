@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config'
 import { MembershipRole } from '@prisma/client'
 
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
+import { revokeUserSessions } from '../auth/session-revocation'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { seedTenantDefaults } from '../tenant/tenant-seed'
@@ -244,6 +245,7 @@ export class PlatformTenantsService {
       where: { id: membership.userId },
       data: { tokenVersion: { increment: 1 } },
     })
+    if (disabled) await revokeUserSessions(this.prisma, membership.userId)
     this.jwtAuthCache.invalidateUser(membership.userId)
     this.tenantContext.invalidateUser(membership.userId)
 

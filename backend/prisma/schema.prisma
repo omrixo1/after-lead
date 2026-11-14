@@ -20,6 +20,8 @@ model Tenant {
   sidebarModules Json?
   /// Exiger la 2FA pour les propriétaires et administrateurs (Sécurité).
   requireTwoFactorForAdmins Boolean @default(false)
+  /// Une seule session par utilisateur : une nouvelle connexion révoque ses autres sessions (Sécurité).
+  singleSessionPerUser Boolean @default(false)
   /// Rétention journal d’activité (mois) — défaut 24. OWNER seul.
   activityLogRetentionMonths Int @default(24)
   createdAt  DateTime     @default(now())
