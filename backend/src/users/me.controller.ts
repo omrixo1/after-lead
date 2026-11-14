@@ -222,11 +222,10 @@ export class MeController {
   @Patch('me/security/workspace')
   @HttpCode(HttpStatus.OK)
   updateWorkspaceSecurity(@Req() req: MeReq, @Body() dto: UpdateWorkspaceSecurityDto) {
-    return this.users.updateWorkspaceSecurity(
-      req.user.tenantId,
-      req.user.membershipRole,
-      dto.requireTwoFactorForAdmins,
-    )
+    return this.users.updateWorkspaceSecurity(req.user.tenantId, req.user.membershipRole, {
+      requireTwoFactorForAdmins: dto.requireTwoFactorForAdmins,
+      singleSessionPerUser: dto.singleSessionPerUser,
+    })
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

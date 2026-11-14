@@ -20,7 +20,6 @@ import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
 import { apiMessage } from '../common/api-text'
-import { normalizeSessionIp } from '../common/http/session-ip.util'
 import { ALL_PLATFORM_PERMISSIONS } from '../platform-admin/platform-permissions'
 import { PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -35,6 +34,7 @@ import {
   type GoogleOAuthIntent,
 } from './google-oauth-state'
 import { JwtAuthCacheService } from './jwt-auth-cache.service'
+import { revokeUserSessions } from './session-revocation'
 import { TotpService } from './totp.service'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
 import type { GoogleOAuthProfile } from './strategies/google.strategy'
@@ -44,7 +44,7 @@ import {
   type TokenAudience,
 } from './token-audience'
 
-const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
+export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000
 /** Fenêtre de comptage des échecs login admin. */
 const ADMIN_LOGIN_WINDOW_MS = 15 * 60 * 1000
 /** Échecs max avant verrouillage temporaire. */
@@ -400,8 +400,6 @@ export class AuthService {
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
 
-    await this.revokeActiveSessionsForIp(user.id, ip, audience)
-
     const session = await this.prisma.authSession.create({
       data: {
         userId: user.id,
@@ -409,6 +407,7 @@ export class AuthService {
         ip,
         refreshTokenHash,
         audience: audience === TOKEN_AUDIENCE_ADMIN ? AuthTokenAudience.ADMIN : AuthTokenAudience.APP,
+        lastSeenAt: new Date(),
       },
     })
     await this.prisma.user.update({
@@ -418,6 +417,7 @@ export class AuthService {
 
     const membership =
       audience === TOKEN_AUDIENCE_APP ? await this.requireActiveMembership(user.id) : null
+    if (membership) await this.enforceSingleSession(user.id, membership.tenantId, session.id)
     const { accessToken, expiresIn } = await this.issueAccessToken(
       await this.accessPayload(user, session.id, audience, membership),
     )
@@ -749,8 +749,6 @@ export class AuthService {
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
-    await this.revokeActiveSessionsForIp(user.id, meta.ip, TOKEN_AUDIENCE_APP)
-
     const session = await this.prisma.authSession.create({
       data: {
         userId: user.id,
@@ -758,6 +756,7 @@ export class AuthService {
         ip: meta.ip,
         refreshTokenHash,
         audience: AuthTokenAudience.APP,
+        lastSeenAt: new Date(),
       },
     })
     await this.prisma.user.update({
@@ -776,6 +775,7 @@ export class AuthService {
       )
       throw e
     }
+    await this.enforceSingleSession(user.id, membership.tenantId, session.id)
 
     const { accessToken, expiresIn } = await this.issueAccessToken(
       await this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP, membership),
@@ -1202,33 +1202,28 @@ export class AuthService {
     }
   }
 
-  private async revokeActiveSessionsForIp(
-    userId: string,
-    ip: string | null,
-    audience?: TokenAudience,
-  ): Promise<void> {
-    const targetKey = normalizeSessionIp(ip)
-    const audienceFilter =
-      audience === TOKEN_AUDIENCE_ADMIN
-        ? AuthTokenAudience.ADMIN
-        : audience === TOKEN_AUDIENCE_APP
-          ? AuthTokenAudience.APP
-          : undefined
-    const active = await this.prisma.authSession.findMany({
-      where: {
-        userId,
-        revokedAt: null,
-        ...(audienceFilter ? { audience: audienceFilter } : {}),
-      },
-      select: { id: true, ip: true },
+  /**
+   * Logging in never signs the user out elsewhere, unless the workspace opted into
+   * « Une seule session par utilisateur ».
+   */
+  private async enforceSingleSession(userId: string, tenantId: string, keepSessionId: string) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { singleSessionPerUser: true },
     })
-    const ids = active.filter((s) => normalizeSessionIp(s.ip) === targetKey).map((s) => s.id)
-    if (!ids.length) return
-    await this.prisma.authSession.updateMany({
-      where: { id: { in: ids } },
-      data: { revokedAt: new Date(), refreshTokenHash: null },
+    if (!tenant?.singleSessionPerUser) return
+    const revoked = await revokeUserSessions(this.prisma, userId, {
+      exceptSessionId: keepSessionId,
+      audience: AuthTokenAudience.APP,
     })
+    if (revoked) this.jwtAuthCache.invalidateUser(userId)
+  }
+
+  /** « Déconnecter les autres appareils », password change, admin actions. */
+  async revokeOtherSessions(userId: string, keepSessionId?: string): Promise<number> {
+    const revoked = await revokeUserSessions(this.prisma, userId, { exceptSessionId: keepSessionId })
     this.jwtAuthCache.invalidateUser(userId)
+    return revoked
   }
 
   async revokeSession(sessionId: string, userId: string): Promise<void> {

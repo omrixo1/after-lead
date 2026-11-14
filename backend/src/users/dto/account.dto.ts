@@ -85,8 +85,13 @@ export class UpdateNotificationsDto {
 }
 
 export class UpdateWorkspaceSecurityDto {
+  @IsOptional()
   @IsBoolean()
-  requireTwoFactorForAdmins!: boolean
+  requireTwoFactorForAdmins?: boolean
+
+  @IsOptional()
+  @IsBoolean()
+  singleSessionPerUser?: boolean
 }
 
 export class TransferOwnershipDto {

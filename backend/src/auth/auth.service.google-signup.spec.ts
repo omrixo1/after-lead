@@ -68,6 +68,7 @@ describe('AuthService Google signup/login intents', () => {
         create: jest.fn(),
         update: jest.fn(),
       },
+      tenant: { findUnique: jest.fn().mockResolvedValue({ singleSessionPerUser: false }) },
       workTeam: { findMany: jest.fn().mockResolvedValue([]) },
       workTeamMember: { createMany: jest.fn() },
       authSession: {

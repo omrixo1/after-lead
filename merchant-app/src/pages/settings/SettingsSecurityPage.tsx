@@ -19,6 +19,7 @@ import {
   type LoginHistoryRow,
   type SessionRow,
   type TotpStatus,
+  type WorkspaceSecurity,
 } from '@/lib/me-api'
 import { cn } from '@/lib/utils'
 import {
@@ -65,7 +66,7 @@ export function SettingsSecurityPage() {
   const [status, setStatus] = useState<TotpStatus | null>(null)
   const [sessions, setSessions] = useState<SessionRow[] | null>(null)
   const [history, setHistory] = useState<LoginHistoryRow[] | null>(null)
-  const [requireAdmin, setRequireAdmin] = useState<boolean | null>(null)
+  const [workspace, setWorkspace] = useState<WorkspaceSecurity | null>(null)
 
   const [setup, setSetup] = useState<{ secret: string; qrSvg: string } | null>(null)
   const [code, setCode] = useState('')
@@ -97,8 +98,7 @@ export function SettingsSecurityPage() {
     }
     if (isOwner) {
       try {
-        const ws = await getWorkspaceSecurity(token)
-        setRequireAdmin(ws.requireTwoFactorForAdmins)
+        setWorkspace(await getWorkspaceSecurity(token))
       } catch {
         /* ignore */
       }
@@ -204,6 +204,16 @@ export function SettingsSecurityPage() {
     } finally {
       setBusy(null)
     }
+  }
+
+  const updateWorkspace = (patch: Partial<WorkspaceSecurity>) => {
+    if (!token || !workspace) return
+    const previous = workspace
+    setWorkspace({ ...workspace, ...patch })
+    void updateWorkspaceSecurity(token, patch).catch((e: unknown) => {
+      setWorkspace(previous)
+      showError(e instanceof Error ? e.message : String(e))
+    })
   }
 
   if (!status) return <SettingsPageSkeleton />
@@ -376,24 +386,19 @@ export function SettingsSecurityPage() {
           ) : null}
         </SettingsSection>
 
-        {isOwner && requireAdmin !== null ? (
+        {isOwner && workspace ? (
           <SettingsSection title={t('settings.security.workspaceTitle')}>
             <SettingsToggleRow
               label={t('settings.security.requireTotp')}
               help={t('settings.security.requireTotpHelp')}
-              checked={requireAdmin}
-              onCheckedChange={(v) => {
-                setRequireAdmin(v)
-                void (async () => {
-                  if (!token) return
-                  try {
-                    await updateWorkspaceSecurity(token, v)
-                  } catch (e) {
-                    setRequireAdmin(!v)
-                    showError(e instanceof Error ? e.message : String(e))
-                  }
-                })()
-              }}
+              checked={workspace.requireTwoFactorForAdmins}
+              onCheckedChange={(v) => updateWorkspace({ requireTwoFactorForAdmins: v })}
+            />
+            <SettingsToggleRow
+              label={t('settings.security.singleSession')}
+              help={t('settings.security.singleSessionHelp')}
+              checked={workspace.singleSessionPerUser}
+              onCheckedChange={(v) => updateWorkspace({ singleSessionPerUser: v })}
             />
           </SettingsSection>
         ) : null}
@@ -407,7 +412,11 @@ export function SettingsSecurityPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[13px] font-medium text-neutral-900 dark:text-neutral-50">
-                          {describeUa(s.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
+                          {s.clientKind === 'mobile'
+                            ? [t('settings.security.mobileApp'), s.deviceModel, s.appVersion ? `v${s.appVersion}` : null]
+                                .filter(Boolean)
+                                .join(' · ')
+                            : describeUa(s.userAgent, t('settings.security.unknownDevice'), t('security.unknownBrowser'))}
                         </span>
                         {s.current ? (
                           <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-100">
@@ -416,7 +425,8 @@ export function SettingsSecurityPage() {
                         ) : null}
                       </div>
                       <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">
-                        {s.ip ?? '—'} · {t('settings.security.lastActivity')} {formatDate(s.createdAt)}
+                        {s.ip ?? '—'} · {t('settings.security.lastActivity')} {formatDate(s.lastSeenAt ?? s.createdAt)} ·{' '}
+                        {t('settings.security.signedInAt')} {formatDate(s.createdAt)}
                       </p>
                     </div>
                     {!s.current ? (

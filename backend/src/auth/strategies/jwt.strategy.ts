@@ -32,6 +32,8 @@ export type JwtPayloadUser = {
 
 export type JwtPayload = JwtPayloadUser
 
+const LAST_SEEN_WRITE_INTERVAL_MS = 5 * 60 * 1000
+
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   constructor(
@@ -188,7 +190,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
   private findSession(sid: string, userId: string) {
     return this.prisma.authSession.findFirst({
       where: { id: sid, userId, revokedAt: null },
-      select: { audience: true },
+      select: { audience: true, lastSeenAt: true },
     })
   }
 
@@ -200,5 +202,18 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (sessionAud !== aud) {
       throw new UnauthorizedException(apiMessage('auth.audienceMismatch'))
     }
+    this.touchSession(sid, session.lastSeenAt)
+  }
+
+  /** « Dernière activité » for Settings › Sécurité, written at most every few minutes. */
+  private touchSession(sid: string, lastSeenAt: Date | null) {
+    const staleBefore = new Date(Date.now() - LAST_SEEN_WRITE_INTERVAL_MS)
+    if (lastSeenAt && lastSeenAt > staleBefore) return
+    void this.prisma.authSession
+      .updateMany({
+        where: { id: sid, OR: [{ lastSeenAt: null }, { lastSeenAt: { lt: staleBefore } }] },
+        data: { lastSeenAt: new Date() },
+      })
+      .catch(() => undefined)
   }
 }
