@@ -24,6 +24,10 @@ export type MerchantNavItem = {
   requireWms?: boolean
   /** true → visible seulement si lotsEnabled */
   requireLots?: boolean
+  /** Rarely used: listed under the section's « Plus ». */
+  more?: boolean
+  /** Extra module switch (Réglages → Modules) for pages hosted in another section. */
+  module?: 'analytics' | 'procurement'
 }
 
 export type MerchantNavGroup = {
@@ -31,8 +35,14 @@ export type MerchantNavGroup = {
   items: readonly MerchantNavItem[]
 }
 
-/** Commandes — vente & confirmation. */
+/** Commandes — appels de confirmation, liste, suivi. Statistiques dans « Plus ». */
 export const ORDERS_NAV: MerchantNavItem[] = [
+  {
+    id: 'orders.confirmation',
+    to: '/app/orders/confirmation',
+    labelKey: 'nav.orders.confirmation',
+    viewPermission: 'confirmation.view',
+  },
   {
     id: 'orders.list',
     to: '/app/orders',
@@ -41,149 +51,56 @@ export const ORDERS_NAV: MerchantNavItem[] = [
     viewPermission: 'orders.view',
   },
   {
-    id: 'orders.confirmation',
-    to: '/app/orders/confirmation',
-    labelKey: 'nav.orders.confirmation',
-    viewPermission: 'confirmation.view',
-  },
-  {
     id: 'orders.supervision',
     to: '/app/orders/supervision',
     labelKey: 'nav.orders.supervision',
     managersOnly: true,
     viewPermission: 'supervision.view',
   },
-]
-
-/** Expédition — manifestes / retours (Lots hidden from main; replaced by Manifests). */
-export const SHIPPING_NAV: MerchantNavItem[] = [
   {
-    id: 'shipping.manifests',
-    to: '/app/orders/manifests',
-    labelKey: 'nav.orders.manifests',
-    viewPermission: 'manifests.view',
+    id: 'analytics.orders',
+    to: '/app/analytics/commandes',
+    labelKey: 'nav.stats.orders',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
   },
   {
-    id: 'shipping.returns',
-    to: '/app/orders/returns',
-    labelKey: 'nav.orders.returns',
-    viewPermission: 'returns.view',
-  },
-]
-
-/** Produits — catalogue & stock. */
-export const PRODUCTS_NAV: MerchantNavItem[] = [
-  {
-    id: 'products.catalog',
-    to: '/app/products',
-    labelKey: 'nav.products.catalog',
-    end: true,
-    viewPermission: 'products.view',
+    id: 'analytics.confirmations',
+    to: '/app/analytics/confirmations',
+    labelKey: 'nav.stats.confirmations',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
   },
   {
-    id: 'products.categories',
-    to: '/app/products/categories',
-    labelKey: 'nav.products.categories',
-    viewPermission: 'products.view',
+    id: 'analytics.agents',
+    to: '/app/analytics/agents',
+    labelKey: 'nav.stats.agents',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
   },
   {
-    id: 'products.inventory',
-    to: '/app/products/inventory',
-    labelKey: 'nav.products.inventory',
-    viewPermission: 'inventory.view',
+    id: 'analytics.teams',
+    to: '/app/analytics/equipes',
+    labelKey: 'nav.stats.teams',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
   },
   {
-    id: 'products.movements',
-    to: '/app/products/movements',
-    labelKey: 'nav.products.movements',
-    viewPermission: 'inventory.view',
-  },
-  {
-    id: 'products.stockSync',
-    to: '/app/products/stock-sync',
-    labelKey: 'nav.products.stockSync',
-    viewPermission: 'inventory.view',
-  },
-  {
-    id: 'products.catalogSync',
-    to: '/app/products/catalog-sync',
-    labelKey: 'nav.products.catalogSync',
-    badge: 'unmapped',
-    viewPermission: 'products.view',
-  },
-  {
-    id: 'products.warehouses',
-    to: '/app/products/locations',
-    labelKey: 'nav.products.warehouses',
-    viewPermission: 'inventory.view',
-    ...(WMS_VISUAL_DESIGNER ? { requireWms: false } : {}),
+    id: 'analytics.presence',
+    to: '/app/analytics/presence',
+    labelKey: 'nav.stats.presence',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
   },
 ]
 
-/** Approvisionnement. */
-export const PROCUREMENT_NAV: MerchantNavItem[] = [
-  {
-    id: 'procurement.suppliers',
-    to: '/app/products/approvisionnement/fournisseurs',
-    labelKey: 'nav.procurement.suppliers',
-    viewPermission: 'procurement.view',
-  },
-  {
-    id: 'procurement.purchaseOrders',
-    to: '/app/products/approvisionnement/bons-de-commande',
-    labelKey: 'nav.procurement.purchaseOrders',
-    viewPermission: 'procurement.view',
-  },
-  {
-    id: 'procurement.receipts',
-    to: '/app/products/approvisionnement/receptions',
-    labelKey: 'nav.procurement.receipts',
-    viewPermission: 'procurement.view',
-  },
-]
-
-/** Entrepôt — wmsEnabled ou shell PREPARATEUR. */
+/** Entrepôt — préparer, emballer, ranger, réceptionner (wmsEnabled ou shell PREPARATEUR). */
 export const WAREHOUSE_NAV: MerchantNavItem[] = [
-  ...(WMS_VISUAL_DESIGNER
-    ? ([
-        {
-          id: 'warehouse.map',
-          to: '/app/wms/map',
-          labelKey: 'nav.warehouse.map',
-          viewPermission: 'wms.view',
-          requireWms: true,
-        },
-        {
-          id: 'warehouse.layout',
-          to: '/app/wms/layout',
-          labelKey: 'nav.warehouse.layout',
-          viewPermission: 'wms.layout',
-          managersOnly: true,
-          requireWms: true,
-        },
-      ] satisfies MerchantNavItem[])
-    : []),
-  {
-    id: 'warehouse.structure',
-    to: '/app/wms/structure',
-    labelKey: 'nav.warehouse.structure',
-    viewPermission: 'wms.view',
-    requireWms: true,
-  },
-  {
-    id: 'warehouse.locations',
-    to: '/app/wms/locations',
-    labelKey: 'nav.warehouse.locations',
-    viewPermission: 'inventory.view',
-    requireWms: true,
-  },
-  {
-    id: 'warehouse.putaway',
-    to: '/app/wms/putaway',
-    labelKey: 'nav.wms.putaway',
-    viewPermission: 'wms.putaway',
-    requireWms: true,
-  },
   {
     id: 'warehouse.pick',
     to: '/app/wms/pick',
@@ -199,37 +116,176 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     requireWms: true,
   },
   {
+    id: 'warehouse.putaway',
+    to: '/app/wms/putaway',
+    labelKey: 'nav.wms.putaway',
+    viewPermission: 'wms.putaway',
+    requireWms: true,
+  },
+  {
+    id: 'procurement.receipts',
+    to: '/app/products/approvisionnement/receptions',
+    labelKey: 'nav.procurement.receipts',
+    module: 'procurement',
+    viewPermission: 'procurement.view',
+  },
+  {
     id: 'warehouse.counts',
     to: '/app/wms/counts',
     labelKey: 'nav.warehouse.counts',
+    more: true,
     viewPermission: 'wms.counts',
     requireWms: true,
   },
   {
+    id: 'warehouse.locations',
+    to: '/app/wms/locations',
+    labelKey: 'nav.warehouse.locations',
+    more: true,
+    viewPermission: 'inventory.view',
+    requireWms: true,
+  },
+  {
+    id: 'warehouse.structure',
+    to: '/app/wms/structure',
+    labelKey: 'nav.warehouse.structure',
+    more: true,
+    viewPermission: 'wms.view',
+    requireWms: true,
+  },
+  ...(WMS_VISUAL_DESIGNER
+    ? ([
+        {
+          id: 'warehouse.map',
+          to: '/app/wms/map',
+          labelKey: 'nav.warehouse.map',
+          more: true,
+          viewPermission: 'wms.view',
+          requireWms: true,
+        },
+        {
+          id: 'warehouse.layout',
+          to: '/app/wms/layout',
+          labelKey: 'nav.warehouse.layout',
+          more: true,
+          viewPermission: 'wms.layout',
+          managersOnly: true,
+          requireWms: true,
+        },
+      ] satisfies MerchantNavItem[])
+    : []),
+  {
     id: 'warehouse.labels',
     to: '/app/wms/labels',
     labelKey: 'nav.wms.labels',
+    more: true,
     viewPermission: 'wms.view',
     requireWms: true,
   },
 ]
 
-/** Analytique. */
-export const ANALYTICS_NAV: MerchantNavItem[] = [
-  { id: 'analytics.orders', to: '/app/analytics/commandes', labelKey: 'nav.analytics.orders' },
-  { id: 'analytics.products', to: '/app/analytics/produits', labelKey: 'nav.analytics.products' },
-  { id: 'analytics.agents', to: '/app/analytics/agents', labelKey: 'nav.analytics.agents' },
-  { id: 'analytics.teams', to: '/app/analytics/equipes', labelKey: 'nav.analytics.teams' },
+/** Expédition — remise au livreur, retours. */
+export const SHIPPING_NAV: MerchantNavItem[] = [
   {
-    id: 'analytics.confirmations',
-    to: '/app/analytics/confirmations',
-    labelKey: 'nav.analytics.confirmations',
+    id: 'shipping.manifests',
+    to: '/app/orders/manifests',
+    labelKey: 'nav.orders.manifests',
+    viewPermission: 'manifests.view',
   },
-  { id: 'analytics.presence', to: '/app/analytics/presence', labelKey: 'nav.analytics.presence' },
-  { id: 'analytics.delivery', to: '/app/analytics/livraison', labelKey: 'nav.analytics.delivery' },
+  {
+    id: 'shipping.returns',
+    to: '/app/orders/returns',
+    labelKey: 'nav.orders.returns',
+    viewPermission: 'returns.view',
+  },
+  {
+    id: 'analytics.delivery',
+    to: '/app/analytics/livraison',
+    labelKey: 'nav.stats.delivery',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
+  },
 ]
 
-/** Finance. */
+/** Produits — catalogue & stock ; réglages produit, achats et synchronisations dans « Plus ». */
+export const PRODUCTS_NAV: MerchantNavItem[] = [
+  {
+    id: 'products.catalog',
+    to: '/app/products',
+    labelKey: 'nav.products.catalog',
+    end: true,
+    viewPermission: 'products.view',
+  },
+  {
+    id: 'products.inventory',
+    to: '/app/products/inventory',
+    labelKey: 'nav.products.inventory',
+    viewPermission: 'inventory.view',
+  },
+  {
+    id: 'products.movements',
+    to: '/app/products/movements',
+    labelKey: 'nav.products.movements',
+    viewPermission: 'inventory.view',
+  },
+  {
+    id: 'products.categories',
+    to: '/app/products/categories',
+    labelKey: 'nav.products.categories',
+    more: true,
+    viewPermission: 'products.view',
+  },
+  {
+    id: 'products.warehouses',
+    to: '/app/products/locations',
+    labelKey: 'nav.products.warehouses',
+    more: true,
+    viewPermission: 'inventory.view',
+    ...(WMS_VISUAL_DESIGNER ? { requireWms: false } : {}),
+  },
+  {
+    id: 'products.stockSync',
+    to: '/app/products/stock-sync',
+    labelKey: 'nav.products.stockSync',
+    more: true,
+    viewPermission: 'inventory.view',
+  },
+  {
+    id: 'products.catalogSync',
+    to: '/app/products/catalog-sync',
+    labelKey: 'nav.products.catalogSync',
+    more: true,
+    badge: 'unmapped',
+    viewPermission: 'products.view',
+  },
+  {
+    id: 'procurement.suppliers',
+    to: '/app/products/approvisionnement/fournisseurs',
+    labelKey: 'nav.procurement.suppliers',
+    more: true,
+    module: 'procurement',
+    viewPermission: 'procurement.view',
+  },
+  {
+    id: 'procurement.purchaseOrders',
+    to: '/app/products/approvisionnement/bons-de-commande',
+    labelKey: 'nav.procurement.purchaseOrders',
+    more: true,
+    module: 'procurement',
+    viewPermission: 'procurement.view',
+  },
+  {
+    id: 'analytics.products',
+    to: '/app/analytics/produits',
+    labelKey: 'nav.stats.products',
+    more: true,
+    module: 'analytics',
+    viewPermission: 'analytics.view',
+  },
+]
+
+/** Finance — argent collecté et dépenses ; paie, fournisseurs à payer et rapports dans « Plus ». */
 export const FINANCE_NAV: MerchantNavItem[] = [
   { id: 'finance.overview', to: '/app/finance/vue-ensemble', labelKey: 'nav.finance.overview' },
   {
@@ -238,22 +294,22 @@ export const FINANCE_NAV: MerchantNavItem[] = [
     labelKey: 'nav.finance.remittances',
   },
   { id: 'finance.expenses', to: '/app/finance/depenses', labelKey: 'nav.finance.expenses' },
-  { id: 'finance.payroll', to: '/app/finance/salaires', labelKey: 'nav.finance.payroll' },
+  { id: 'finance.payroll', to: '/app/finance/salaires', labelKey: 'nav.finance.payroll', more: true },
   {
     id: 'finance.payables',
     to: '/app/finance/fournisseurs-a-payer',
     labelKey: 'nav.finance.payables',
+    more: true,
   },
-  { id: 'finance.reports', to: '/app/finance/rapports', labelKey: 'nav.finance.reports' },
+  { id: 'finance.reports', to: '/app/finance/rapports', labelKey: 'nav.finance.reports', more: true },
 ]
 
+/** Sections in the order of the daily flow: confirm → prepare/pack → hand to the courier → stock → cash. */
 export const ALL_MERCHANT_NAV_GROUPS: readonly MerchantNavGroup[] = [
   { id: 'orders', items: ORDERS_NAV },
-  { id: 'shipping', items: SHIPPING_NAV },
   { id: 'warehouse', items: WAREHOUSE_NAV },
+  { id: 'shipping', items: SHIPPING_NAV },
   { id: 'products', items: PRODUCTS_NAV },
-  { id: 'procurement', items: PROCUREMENT_NAV },
-  { id: 'analytics', items: ANALYTICS_NAV },
   { id: 'finance', items: FINANCE_NAV },
 ] as const
 

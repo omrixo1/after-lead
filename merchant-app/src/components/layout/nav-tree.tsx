@@ -635,6 +635,37 @@ export const navTreeChildDarkClass =
   'navtree-child-on-dark flex h-[34px] items-center gap-2 rounded-[8px] px-[10px] text-[14px] font-normal leading-[20px] tracking-[-0.01em] transition-colors duration-100'
 export const navTreeChildDarkActiveClass = 'navtree-active'
 
+/** Non-link child row on the dark sidebar (e.g. « Plus »), registered so the tree draws its branch. */
+export function NavTreeButton({
+  id,
+  expanded,
+  onClick,
+  children,
+}: {
+  id: string
+  expanded: boolean
+  onClick: () => void
+  children: ReactNode
+}) {
+  const ctx = useContext(NavTreeContext)
+  return (
+    <Button
+      ref={(el: HTMLButtonElement | null) => ctx?.register(id, el)}
+      type="button"
+      variant="ghost"
+      aria-expanded={expanded}
+      onClick={onClick}
+      className={cn(
+        navTreeChildDarkClass,
+        'relative z-[1] w-full justify-start border-0 bg-transparent text-neutral-500 active:scale-100 hover:bg-white/[0.06] aria-expanded:bg-transparent aria-expanded:hover:bg-white/[0.06] dark:hover:bg-white/[0.06] dark:aria-expanded:bg-transparent',
+        'hover:text-neutral-200 aria-expanded:text-neutral-500 aria-expanded:hover:text-neutral-200 dark:hover:text-neutral-200',
+      )}
+    >
+      {children}
+    </Button>
+  )
+}
+
 export function NavTreeLink({
   to,
   end,

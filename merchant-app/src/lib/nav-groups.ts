@@ -32,6 +32,10 @@ export type NavGroupId =
   | 'settings.confirmation'
   | 'settings.inventory'
   | 'settings.teams'
+  | NavMoreId
+
+/** « Plus » list at the end of a sidebar section — closed unless opened. Device-local (the profile keeps only section ids). */
+export type NavMoreId = 'more.orders' | 'more.shipping' | 'more.warehouse' | 'more.products' | 'more.finance'
 
 export type NavGroupState = Partial<Record<NavGroupId, boolean>>
 
@@ -132,13 +136,18 @@ export function useNavGroups(token: string | null) {
   return {
     /** Ouvert sauf repli explicite (absent = ouvert). */
     isOpen: (id: NavGroupId) => snapshot[id] !== false,
-    toggle: (id: NavGroupId) => {
-      state = { ...state, [id]: state[id] === false }
-      writeLocal()
-      emit()
-      scheduleProfileSave()
-    },
+    /** Explicitly opened (absent = closed) — for lists closed by default. */
+    isOpened: (id: NavGroupId) => snapshot[id] === true,
+    toggle: (id: NavGroupId) => setNavGroup(id, state[id] === false),
+    set: setNavGroup,
   }
+}
+
+function setNavGroup(id: NavGroupId, open: boolean) {
+  state = { ...state, [id]: open }
+  writeLocal()
+  emit()
+  scheduleProfileSave()
 }
 
 /**
@@ -167,9 +176,10 @@ export function useNavGroupState(
   token: string | null,
   id: NavGroupId,
   containsActive: boolean,
+  { defaultOpen = true }: { defaultOpen?: boolean } = {},
 ) {
-  const { isOpen, toggle } = useNavGroups(token)
-  const storedOpen = isOpen(id)
+  const { isOpen, isOpened, set } = useNavGroups(token)
+  const storedOpen = defaultOpen ? isOpen(id) : isOpened(id)
   const [closedWhileActive, setClosedWhileActive] = useState(false)
   // Réarmement à la sortie de la section (patron React « ajuster l’état
   // quand une prop change », pas d’effet).
@@ -181,7 +191,7 @@ export function useNavGroupState(
   const open = resolveNavGroupOpen(storedOpen, containsActive, closedWhileActive)
   const onToggle = useCallback(() => {
     if (containsActive) setClosedWhileActive((value) => !value)
-    else toggle(id)
-  }, [containsActive, toggle, id])
+    else set(id, !storedOpen)
+  }, [containsActive, set, id, storedOpen])
   return { open, onToggle }
 }

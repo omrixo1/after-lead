@@ -1,7 +1,6 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  BarChart3,
-  ClipboardList,
+  ChevronDown,
   Home,
   Package,
   PanelLeftOpen,
@@ -47,6 +46,7 @@ import {
   navTreeChildDarkActiveClass,
   navTreeChildDarkClass,
   navTreeChildrenClass,
+  NavTreeButton,
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
@@ -61,11 +61,9 @@ import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery } from '@/lib/orders-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
-  ANALYTICS_NAV,
   filterNavByFlags,
   FINANCE_NAV,
   ORDERS_NAV,
-  PROCUREMENT_NAV,
   PRODUCTS_NAV,
   SHIPPING_NAV,
   WAREHOUSE_NAV,
@@ -96,40 +94,89 @@ function useBelowLg() {
   return below
 }
 
-function SidebarNavGroup({
-  collapsed,
+type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance'
+
+function itemMatches(pathname: string, item: MerchantNavItem) {
+  return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`)
+}
+
+function SidebarMoreRow({
+  id,
   open,
   onToggle,
+  count,
+  badge,
+}: {
+  id: string
+  open: boolean
+  onToggle: () => void
+  count: number
+  badge: string | null
+}) {
+  const { t } = useI18n()
+  return (
+    <NavTreeButton id={`more:${id}`} expanded={open} onClick={onToggle}>
+      <span className="min-w-0 flex-1 truncate text-start">
+        {open ? t('nav.more.less') : t('nav.more.count', { n: count })}
+      </span>
+      {badge && !open ? <span className={academyNavBadge}>{badge}</span> : null}
+      <ChevronDown
+        aria-hidden
+        className={cn(
+          'size-[14px] shrink-0 transition-transform duration-200 motion-reduce:transition-none',
+          open && 'rotate-180',
+        )}
+      />
+    </NavTreeButton>
+  )
+}
+
+/** One sidebar section: main pages, then rarely used ones under « Plus » (collapsed rail: flyout). */
+function SidebarSection({
+  id,
+  token,
+  collapsed,
   active,
-  anchorRef,
   title,
   toggleLabel,
   icon,
+  items,
+  renderItems,
   flyoutItems,
+  itemBadge,
   badge,
   badgeLabel,
-  children,
 }: {
+  id: NavSectionId
+  token: string | null
   collapsed: boolean
-  open: boolean
-  onToggle: () => void
   active: boolean
-  anchorRef: RefObject<HTMLDivElement | null>
   title: string
   toggleLabel: string
   icon: ReactNode
-  flyoutItems: RailFlyoutItem[]
+  items: MerchantNavItem[]
+  renderItems: (items: MerchantNavItem[]) => ReactNode
+  flyoutItems: (items: MerchantNavItem[]) => RailFlyoutItem[]
+  itemBadge: (item: MerchantNavItem) => string | null
   badge?: string | null
   badgeLabel?: string
-  children: ReactNode
 }) {
+  const { pathname } = useLocation()
+  const anchorRef = useRef<HTMLDivElement | null>(null)
+  const main = items.filter((item) => !item.more)
+  const more = items.filter((item) => item.more)
+  const moreActive = more.some((item) => itemMatches(pathname, item))
+  const { open, onToggle } = useNavGroupState(token, id, active)
+  const moreState = useNavGroupState(token, `more.${id}` as const, moreActive, { defaultOpen: false })
+  const moreBadge = more.map(itemBadge).find(Boolean) ?? null
+
   if (collapsed) {
     return (
       <RailGroup
         icon={icon}
         label={title}
         active={active}
-        items={flyoutItems}
+        items={flyoutItems(items)}
         badge={badge}
         badgeLabel={badgeLabel}
       />
@@ -166,7 +213,23 @@ function SidebarNavGroup({
         />
       </div>
       <NavTreeCollapse open={open}>
-        <div className={navTreeChildrenClass}>{children}</div>
+        <div className={navTreeChildrenClass}>
+          {renderItems(main)}
+          {more.length > 0 ? (
+            <>
+              <SidebarMoreRow
+                id={id}
+                open={moreState.open}
+                onToggle={moreState.onToggle}
+                count={more.length}
+                badge={moreBadge}
+              />
+              <NavTreeCollapse open={moreState.open}>
+                <div className="flex flex-col gap-[2px]">{renderItems(more)}</div>
+              </NavTreeCollapse>
+            </>
+          ) : null}
+        </div>
       </NavTreeCollapse>
     </NavTreeGroup>
   )
@@ -202,66 +265,30 @@ export function AppShell() {
   const wmsEnabled = Boolean(invSettingsQ.data?.wmsEnabled)
   const lotsEnabled = shipSettingsQ.data?.lotsEnabled === true
 
-  const shippingPaths = ['/app/orders/lots', '/app/orders/manifests', '/app/orders/returns']
-  const shippingActive = shippingPaths.some(
-    (p) => location.pathname === p || location.pathname.startsWith(`${p}/`),
-  )
+  const path = location.pathname
+  const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
+  const shippingActive = [
+    '/app/orders/lots',
+    '/app/orders/manifests',
+    '/app/orders/returns',
+    '/app/analytics/livraison',
+  ].some(under)
   const ordersActive =
-    location.pathname.startsWith('/app/orders') && !shippingActive
-  const procurementActive = location.pathname.startsWith('/app/products/approvisionnement')
+    (under('/app/orders') && !shippingActive) ||
+    [
+      '/app/analytics/commandes',
+      '/app/analytics/confirmations',
+      '/app/analytics/agents',
+      '/app/analytics/equipes',
+      '/app/analytics/presence',
+    ].some(under)
   const warehouseActive =
-    location.pathname.startsWith('/app/wms') ||
-    (wmsEnabled && location.pathname.startsWith('/app/products/locations'))
-  const productsActive =
-    location.pathname.startsWith('/app/products') &&
-    !procurementActive &&
-    !(wmsEnabled && location.pathname.startsWith('/app/products/locations'))
-  const analyticsActive = location.pathname.startsWith('/app/analytics')
-  const financeActive = location.pathname.startsWith('/app/finance')
+    under('/app/wms') ||
+    under('/app/products/approvisionnement/receptions') ||
+    (wmsEnabled && under('/app/products/locations'))
+  const productsActive = (under('/app/products') && !warehouseActive) || under('/app/analytics/produits')
+  const financeActive = under('/app/finance')
 
-  const { open: ordersOpen, onToggle: toggleOrders } = useNavGroupState(
-    token,
-    'orders',
-    ordersActive,
-  )
-  const { open: shippingOpen, onToggle: toggleShipping } = useNavGroupState(
-    token,
-    'shipping',
-    shippingActive,
-  )
-  const { open: productsOpen, onToggle: toggleProducts } = useNavGroupState(
-    token,
-    'products',
-    productsActive,
-  )
-  const { open: procurementOpen, onToggle: toggleProcurement } = useNavGroupState(
-    token,
-    'procurement',
-    procurementActive,
-  )
-  const { open: warehouseOpen, onToggle: toggleWarehouse } = useNavGroupState(
-    token,
-    'warehouse',
-    warehouseActive,
-  )
-  const { open: analyticsOpen, onToggle: toggleAnalytics } = useNavGroupState(
-    token,
-    'analytics',
-    analyticsActive,
-  )
-  const { open: financeOpen, onToggle: toggleFinance } = useNavGroupState(
-    token,
-    'finance',
-    financeActive,
-  )
-
-  const ordersAnchorRef = useRef<HTMLDivElement | null>(null)
-  const shippingAnchorRef = useRef<HTMLDivElement | null>(null)
-  const productsAnchorRef = useRef<HTMLDivElement | null>(null)
-  const procurementAnchorRef = useRef<HTMLDivElement | null>(null)
-  const warehouseAnchorRef = useRef<HTMLDivElement | null>(null)
-  const analyticsAnchorRef = useRef<HTMLDivElement | null>(null)
-  const financeAnchorRef = useRef<HTMLDivElement | null>(null)
   const [unmappedCount, setUnmappedCount] = useState(0)
 
   useEffect(() => {
@@ -350,9 +377,10 @@ export function AppShell() {
     (items: readonly MerchantNavItem[]) =>
       filterNavByFlags(items, { wmsEnabled: effectiveWms, lotsEnabled })
         .filter((item) => !item.managersOnly || canSupervise)
+        .filter((item) => !item.module || moduleEnabled(item.module))
         .filter((item) => canSee(item.viewPermission)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [access, effectiveWms, lotsEnabled, canSupervise, user?.membershipRole],
+    [access, effectiveWms, lotsEnabled, canSupervise, user?.membershipRole, sidebarModules],
   )
 
   const ordersChildren = useMemo(
@@ -367,16 +395,7 @@ export function AppShell() {
     () => (isPreparateur ? [] : filterMerchant(PRODUCTS_NAV)),
     [filterMerchant, isPreparateur],
   )
-  const procurementChildren = useMemo(
-    () => (isPreparateur ? [] : filterMerchant(PROCUREMENT_NAV)),
-    [filterMerchant, isPreparateur],
-  )
   const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
-  const analyticsChildren = useMemo(
-    () => (isPreparateur || !canSee('analytics.view') ? [] : filterMerchant(ANALYTICS_NAV)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filterMerchant, isPreparateur, access],
-  )
   const financeChildren = useMemo(
     () => (isPreparateur || !canSee('finance.view') ? [] : filterMerchant(FINANCE_NAV)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -395,18 +414,20 @@ export function AppShell() {
       readyForCourier: step('readyForCourier', 'nav.badge.readyForCourier'),
     }
   }, [countsQ.data, t])
-  const itemBadge = (id: string): string | null =>
-    id === 'orders.confirmation'
-      ? flowBadges.toConfirm.value
-      : id === 'warehouse.pack'
-        ? flowBadges.toPack.value
-        : id === 'shipping.manifests'
-          ? flowBadges.readyForCourier.value
-          : null
+  const itemBadge = (item: MerchantNavItem): string | null =>
+    item.badge === 'unmapped'
+      ? badgeCount(unmappedCount)
+      : item.id === 'orders.confirmation'
+        ? flowBadges.toConfirm.value
+        : item.id === 'warehouse.pack'
+          ? flowBadges.toPack.value
+          : item.id === 'shipping.manifests'
+            ? flowBadges.readyForCourier.value
+            : null
 
   const renderItems = (items: MerchantNavItem[]) =>
     items.map((item) => {
-      const badge = item.badge === 'unmapped' ? (unmappedCount > 0 ? String(unmappedCount) : null) : itemBadge(item.id)
+      const badge = itemBadge(item)
       return (
         <NavTreeLink
           key={item.id}
@@ -427,7 +448,8 @@ export function AppShell() {
       to: item.to,
       end: item.end,
       label: t(item.labelKey as MessageKey),
-      badge: item.badge === 'unmapped' ? badgeCount(unmappedCount) : itemBadge(item.id),
+      badge: itemBadge(item),
+      more: item.more,
     }))
 
   const navScrollRef = useRef<HTMLDivElement | null>(null)
@@ -440,7 +462,7 @@ export function AppShell() {
       root.querySelector<HTMLElement>('[aria-current="page"]')
     if (!activeEl) return
     activeEl.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-  }, [location.pathname, ordersOpen, shippingOpen, productsOpen, warehouseOpen])
+  }, [location.pathname, collapsed])
 
   return (
     <SidebarStateProvider value={sidebarState}>
@@ -480,124 +502,90 @@ export function AppShell() {
                     </NavLink>
                   )}
 
-                  {moduleEnabled('orders') && !isPreparateur && ordersChildren.length > 0 ? (
-                    <SidebarNavGroup
+                  {moduleEnabled('orders') && ordersChildren.length > 0 ? (
+                    <SidebarSection
+                      id="orders"
+                      token={token}
                       collapsed={collapsed}
-                      open={ordersOpen}
-                      onToggle={toggleOrders}
                       active={ordersActive}
-                      anchorRef={ordersAnchorRef}
                       title={t('nav.orders')}
                       toggleLabel={t('nav.orders.toggle')}
                       icon={<ShoppingCart />}
-                      flyoutItems={flyout(ordersChildren)}
+                      items={ordersChildren}
+                      renderItems={renderItems}
+                      flyoutItems={flyout}
+                      itemBadge={itemBadge}
                       badge={flowBadges.toConfirm.value}
                       badgeLabel={flowBadges.toConfirm.label}
-                    >
-                      {renderItems(ordersChildren)}
-                    </SidebarNavGroup>
-                  ) : null}
-
-                  {moduleEnabled('orders') && !isPreparateur && shippingChildren.length > 0 ? (
-                    <SidebarNavGroup
-                      collapsed={collapsed}
-                      open={shippingOpen}
-                      onToggle={toggleShipping}
-                      active={shippingActive}
-                      anchorRef={shippingAnchorRef}
-                      title={t('nav.shipping')}
-                      toggleLabel={t('nav.shipping.toggle')}
-                      icon={<Truck />}
-                      flyoutItems={flyout(shippingChildren)}
-                      badge={flowBadges.readyForCourier.value}
-                      badgeLabel={flowBadges.readyForCourier.label}
-                    >
-                      {renderItems(shippingChildren)}
-                    </SidebarNavGroup>
+                    />
                   ) : null}
 
                   {warehouseChildren.length > 0 ? (
-                    <SidebarNavGroup
+                    <SidebarSection
+                      id="warehouse"
+                      token={token}
                       collapsed={collapsed}
-                      open={warehouseOpen}
-                      onToggle={toggleWarehouse}
                       active={warehouseActive}
-                      anchorRef={warehouseAnchorRef}
                       title={t('nav.warehouse')}
                       toggleLabel={t('nav.warehouse.toggle')}
                       icon={<Warehouse />}
-                      flyoutItems={flyout(warehouseChildren)}
+                      items={warehouseChildren}
+                      renderItems={renderItems}
+                      flyoutItems={flyout}
+                      itemBadge={itemBadge}
                       badge={flowBadges.toPack.value}
                       badgeLabel={flowBadges.toPack.label}
-                    >
-                      {renderItems(warehouseChildren)}
-                    </SidebarNavGroup>
+                    />
                   ) : null}
 
-                  {moduleEnabled('products') && !isPreparateur && productsChildren.length > 0 ? (
-                    <SidebarNavGroup
+                  {moduleEnabled('orders') && shippingChildren.length > 0 ? (
+                    <SidebarSection
+                      id="shipping"
+                      token={token}
                       collapsed={collapsed}
-                      open={productsOpen}
-                      onToggle={toggleProducts}
+                      active={shippingActive}
+                      title={t('nav.shipping')}
+                      toggleLabel={t('nav.shipping.toggle')}
+                      icon={<Truck />}
+                      items={shippingChildren}
+                      renderItems={renderItems}
+                      flyoutItems={flyout}
+                      itemBadge={itemBadge}
+                      badge={flowBadges.readyForCourier.value}
+                      badgeLabel={flowBadges.readyForCourier.label}
+                    />
+                  ) : null}
+
+                  {moduleEnabled('products') && productsChildren.length > 0 ? (
+                    <SidebarSection
+                      id="products"
+                      token={token}
+                      collapsed={collapsed}
                       active={productsActive}
-                      anchorRef={productsAnchorRef}
                       title={t('nav.products')}
                       toggleLabel={t('nav.products.toggle')}
                       icon={<Package />}
-                      flyoutItems={flyout(productsChildren)}
-                    >
-                      {renderItems(productsChildren)}
-                    </SidebarNavGroup>
-                  ) : null}
-
-                  {moduleEnabled('procurement') &&
-                  !isPreparateur &&
-                  procurementChildren.length > 0 ? (
-                    <SidebarNavGroup
-                      collapsed={collapsed}
-                      open={procurementOpen}
-                      onToggle={toggleProcurement}
-                      active={procurementActive}
-                      anchorRef={procurementAnchorRef}
-                      title={t('nav.procurement')}
-                      toggleLabel={t('nav.procurement.toggle')}
-                      icon={<ClipboardList />}
-                      flyoutItems={flyout(procurementChildren)}
-                    >
-                      {renderItems(procurementChildren)}
-                    </SidebarNavGroup>
-                  ) : null}
-
-                  {moduleEnabled('analytics') && analyticsChildren.length > 0 ? (
-                    <SidebarNavGroup
-                      collapsed={collapsed}
-                      open={analyticsOpen}
-                      onToggle={toggleAnalytics}
-                      active={analyticsActive}
-                      anchorRef={analyticsAnchorRef}
-                      title={t('nav.analytics')}
-                      toggleLabel={t('nav.analytics.toggle')}
-                      icon={<BarChart3 />}
-                      flyoutItems={flyout(analyticsChildren)}
-                    >
-                      {renderItems(analyticsChildren)}
-                    </SidebarNavGroup>
+                      items={productsChildren}
+                      renderItems={renderItems}
+                      flyoutItems={flyout}
+                      itemBadge={itemBadge}
+                    />
                   ) : null}
 
                   {moduleEnabled('finance') && financeChildren.length > 0 ? (
-                    <SidebarNavGroup
+                    <SidebarSection
+                      id="finance"
+                      token={token}
                       collapsed={collapsed}
-                      open={financeOpen}
-                      onToggle={toggleFinance}
                       active={financeActive}
-                      anchorRef={financeAnchorRef}
                       title={t('nav.finance')}
                       toggleLabel={t('nav.finance.toggle')}
                       icon={<Wallet />}
-                      flyoutItems={flyout(financeChildren)}
-                    >
-                      {renderItems(financeChildren)}
-                    </SidebarNavGroup>
+                      items={financeChildren}
+                      renderItems={renderItems}
+                      flyoutItems={flyout}
+                      itemBadge={itemBadge}
+                    />
                   ) : null}
                 </nav>
               </div>

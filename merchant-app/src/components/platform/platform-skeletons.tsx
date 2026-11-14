@@ -167,8 +167,9 @@ export function ShellSkeleton() {
           </div>
           <div className="mb-[8px] h-[32px] rounded-[8px] bg-white/10" />
           <div className="flex flex-col gap-[2px]">
-            <Skeleton className="h-[32px] w-full rounded-[8px] bg-white/10" />
-            <Skeleton className="h-[32px] w-full rounded-[8px] bg-white/10" />
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-[32px] w-full rounded-[8px] bg-white/10" />
+            ))}
           </div>
           <div className="mt-auto flex flex-col gap-[2px]">
             <Skeleton className="h-[32px] w-full rounded-[8px] bg-white/10" />
