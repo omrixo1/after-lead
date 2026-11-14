@@ -15,6 +15,7 @@ import {
   OrderStatus,
   PickTaskStatus,
   PickWaveStatus,
+  type PickTaskLine,
 } from '@prisma/client'
 import { comparePickPath } from '@afterlead/shared'
 
@@ -785,22 +786,44 @@ export class WmsPickService implements OnModuleInit {
     if (qty <= 0) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     await this.assertWms(tenantId)
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      const task = await tx.pickTask.findFirst({
-        where: { id: args.taskId, tenantId },
-        include: { lines: true },
-      })
-      if (!task) throw new NotFoundException(apiMessage('wms.taskNotFound'))
-      if (task.status === 'DONE' || task.status === 'CANCELLED') {
-        throw new BadRequestException(apiMessage('wms.taskAlreadyClosed'))
-      }
-      const line = task.lines.find((l) => l.id === args.lineId)
-      if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
-      const remaining = line.qtyExpected - line.qtyPicked
-      if (qty > remaining) throw new BadRequestException(apiMessage('wms.remainingToPick', { remaining }))
+    // Reads stay outside the transaction: each statement inside it holds the stock locks for a
+    // DB round trip. Keep the transaction at ≤ 10 statements.
+    const task = await this.prisma.pickTask.findFirst({
+      where: { id: args.taskId, tenantId },
+      include: { lines: true },
+    })
+    if (!task) throw new NotFoundException(apiMessage('wms.taskNotFound'))
+    if (task.status === 'DONE' || task.status === 'CANCELLED') {
+      throw new BadRequestException(apiMessage('wms.taskAlreadyClosed'))
+    }
+    const line = task.lines.find((l) => l.id === args.lineId)
+    if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
+    const remaining = line.qtyExpected - line.qtyPicked
+    if (qty > remaining) throw new BadRequestException(apiMessage('wms.remainingToPick', { remaining }))
+    const staging = await this.ensureStagingLocation(tenantId, task.warehouseId)
 
-      const staging = await this.ensureStagingLocation(tenantId, task.warehouseId)
-      // MOVE physique + couches
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Re-checked under the row lock: a concurrent confirm or a closed task claims nothing.
+      const [updated] = await tx.$queryRaw<PickTaskLine[]>`
+        UPDATE "PickTaskLine" AS l
+        SET "qtyPicked" = l."qtyPicked" + ${qty}::int
+        FROM "PickTask" AS t
+        WHERE l.id = ${line.id}
+          AND t.id = l."taskId"
+          AND t.status NOT IN ('DONE', 'CANCELLED')
+          AND l."qtyPicked" + ${qty}::int <= l."qtyExpected"
+        RETURNING l.*
+      `
+      if (!updated) {
+        const fresh = await tx.pickTaskLine.findUnique({ where: { id: line.id }, include: { task: true } })
+        if (!fresh || fresh.task.status === 'DONE' || fresh.task.status === 'CANCELLED') {
+          throw new BadRequestException(apiMessage('wms.taskAlreadyClosed'))
+        }
+        throw new BadRequestException(
+          apiMessage('wms.remainingToPick', { remaining: fresh.qtyExpected - fresh.qtyPicked }),
+        )
+      }
+
       await this.stock.applyLocationMove(tx, {
         variantId: line.variantId,
         warehouseId: task.warehouseId,
@@ -831,40 +854,29 @@ export class WmsPickService implements OnModuleInit {
         },
       })
 
-      const updated = await tx.pickTaskLine.update({
-        where: { id: line.id },
-        data: { qtyPicked: line.qtyPicked + qty },
-      })
-
-      await tx.pickTask.update({
-        where: { id: task.id },
-        data: { status: PickTaskStatus.IN_PROGRESS },
-      })
-
-      const fresh = await tx.pickTask.findUnique({
-        where: { id: task.id },
-        include: { lines: true },
-      })
-      if (fresh && fresh.lines.every((l) => l.qtyPicked >= l.qtyExpected)) {
-        await tx.pickTask.update({
-          where: { id: task.id },
-          data: { status: PickTaskStatus.DONE, completedAt: new Date() },
-        })
-        if (task.waveId) {
-          const openInWave = await tx.pickTask.count({
-            where: {
-              waveId: task.waveId,
-              status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS] },
-              id: { not: task.id },
-            },
-          })
-          if (openInWave === 0) {
-            await tx.pickWave.update({
-              where: { id: task.waveId },
-              data: { status: PickWaveStatus.DONE, completedAt: new Date() },
-            })
-          }
-        }
+      const [status] = await tx.$queryRaw<Array<{ status: PickTaskStatus }>>`
+        UPDATE "PickTask" AS t
+        SET status = (CASE WHEN o.open THEN 'IN_PROGRESS' ELSE 'DONE' END)::"PickTaskStatus",
+            "completedAt" = CASE WHEN o.open THEN t."completedAt" ELSE CURRENT_TIMESTAMP END,
+            "updatedAt" = CURRENT_TIMESTAMP
+        FROM (
+          SELECT EXISTS (
+            SELECT 1 FROM "PickTaskLine" WHERE "taskId" = ${task.id} AND "qtyPicked" < "qtyExpected"
+          ) AS open
+        ) AS o
+        WHERE t.id = ${task.id}
+        RETURNING t.status
+      `
+      if (status?.status === PickTaskStatus.DONE && task.waveId) {
+        await tx.$executeRaw`
+          UPDATE "PickWave"
+          SET status = ${PickWaveStatus.DONE}::"PickWaveStatus", "completedAt" = CURRENT_TIMESTAMP, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE id = ${task.waveId}
+            AND NOT EXISTS (
+              SELECT 1 FROM "PickTask"
+              WHERE "waveId" = ${task.waveId} AND status IN ('OPEN', 'IN_PROGRESS')
+            )
+        `
       }
 
       return updated

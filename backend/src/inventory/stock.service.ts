@@ -330,12 +330,30 @@ export class StockService {
       qty: number
     },
   ): Promise<{ fromLevelId: string; toLevelId: string }> {
-    const fromLevel = await this.lockLevelAtLocation(
-      tx,
-      args.variantId,
-      args.fromLocationId,
-      args.warehouseId,
-    )
+    const locationIds = [...new Set([args.fromLocationId, args.toLocationId])]
+    const lockBoth = () => tx.$queryRaw<InventoryLevel[]>`
+      SELECT * FROM "InventoryLevel"
+      WHERE "variantId" = ${args.variantId} AND "locationId" IN (${Prisma.join(locationIds)})
+      ORDER BY id
+      FOR UPDATE
+    `
+    let levels = await lockBoth()
+    const missing = locationIds.filter((id) => !levels.some((l) => l.locationId === id))
+    if (missing.length) {
+      await tx.inventoryLevel.createMany({
+        data: missing.map((locationId) => ({
+          variantId: args.variantId,
+          warehouseId: args.warehouseId,
+          locationId,
+          onHand: 0,
+          reserved: 0,
+        })),
+        skipDuplicates: true,
+      })
+      levels = await lockBoth()
+    }
+    const fromLevel = levels.find((l) => l.locationId === args.fromLocationId)!
+    const toLevel = levels.find((l) => l.locationId === args.toLocationId)!
     const available =
       fromLevel.onHand -
       fromLevel.reserved -
@@ -345,20 +363,14 @@ export class StockService {
     if (available < args.qty) {
       throw new BadRequestException(apiMessage('inventory.stockShort', { available }))
     }
-    await tx.inventoryLevel.update({
-      where: { id: fromLevel.id },
-      data: { onHand: fromLevel.onHand - args.qty },
-    })
-    const toLevel = await this.lockLevelAtLocation(
-      tx,
-      args.variantId,
-      args.toLocationId,
-      args.warehouseId,
-    )
-    await tx.inventoryLevel.update({
-      where: { id: toLevel.id },
-      data: { onHand: toLevel.onHand + args.qty },
-    })
+    if (fromLevel.id !== toLevel.id) {
+      await tx.$executeRaw`
+        UPDATE "InventoryLevel"
+        SET "onHand" = "onHand" + (CASE WHEN id = ${fromLevel.id} THEN ${-args.qty}::int ELSE ${args.qty}::int END),
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id IN (${fromLevel.id}, ${toLevel.id})
+      `
+    }
     return { fromLevelId: fromLevel.id, toLevelId: toLevel.id }
   }
 

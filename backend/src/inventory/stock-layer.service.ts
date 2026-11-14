@@ -107,13 +107,11 @@ export class StockLayerService {
 
     let remaining = need
     const slices: LayerConsumeSlice[] = []
+    const updates: Array<{ id: string; qtyRemaining: number }> = []
     for (const layer of layers) {
       if (remaining <= 0) break
       const take = Math.min(layer.qtyRemaining, remaining)
-      await tx.stockLayer.update({
-        where: { id: layer.id },
-        data: { qtyRemaining: layer.qtyRemaining - take },
-      })
+      updates.push({ id: layer.id, qtyRemaining: layer.qtyRemaining - take })
       slices.push({
         layerId: layer.id,
         qty: take,
@@ -126,6 +124,7 @@ export class StockLayerService {
       })
       remaining -= take
     }
+    await this.setRemaining(tx, updates)
 
     if (remaining > 0) {
       // Données pré-FIFO / drift : couche MIGRATION synthétique consommée immédiatement
@@ -182,35 +181,47 @@ export class StockLayerService {
       qty: args.qty,
       issueRule: args.issueRule,
     })
-    for (const s of slices) {
-      if (s.sourceRef === 'consume-deficit' && s.sourceType === StockLayerSourceType.MIGRATION) {
-        await this.createInbound(tx, {
+    const data = slices
+      .filter((s) => Math.trunc(s.qty) > 0)
+      .map((s): Prisma.StockLayerCreateManyInput => {
+        const deficit =
+          s.sourceRef === 'consume-deficit' && s.sourceType === StockLayerSourceType.MIGRATION
+        return {
           tenantId: args.tenantId,
           variantId: args.variantId,
           warehouseId: args.toWarehouseId,
           locationId: args.toLocationId,
-          qty: s.qty,
-          sourceType: StockLayerSourceType.MIGRATION,
-          sourceRef: 'move-deficit',
           receivedAt: s.receivedAt,
-        })
-        continue
-      }
-      await this.createInbound(tx, {
-        tenantId: args.tenantId,
-        variantId: args.variantId,
-        warehouseId: args.toWarehouseId,
-        locationId: args.toLocationId,
-        qty: s.qty,
-        sourceType: s.sourceType,
-        sourceRef: s.sourceRef,
-        unitCost: s.unitCost != null ? Number(s.unitCost) : null,
-        receivedAt: s.receivedAt,
-        batchNumber: s.batchNumber,
-        expiryDate: s.expiryDate,
+          sourceType: deficit ? StockLayerSourceType.MIGRATION : s.sourceType,
+          sourceRef: deficit ? 'move-deficit' : s.sourceRef,
+          qtyReceived: Math.trunc(s.qty),
+          qtyRemaining: Math.trunc(s.qty),
+          unitCost: deficit ? null : s.unitCost,
+          batchNumber: deficit ? null : s.batchNumber,
+          expiryDate: deficit ? null : s.expiryDate,
+        }
       })
-    }
+    if (data.length) await tx.stockLayer.createMany({ data })
     return slices
+  }
+
+  /** One statement for every consumed layer (a pick may span several receipts). */
+  private async setRemaining(tx: Tx, updates: Array<{ id: string; qtyRemaining: number }>) {
+    if (updates.length === 0) return
+    if (updates.length === 1) {
+      await tx.stockLayer.update({
+        where: { id: updates[0]!.id },
+        data: { qtyRemaining: updates[0]!.qtyRemaining },
+      })
+      return
+    }
+    const rows = Prisma.join(updates.map((u) => Prisma.sql`(${u.id}::text, ${u.qtyRemaining}::int)`))
+    await tx.$executeRaw`
+      UPDATE "StockLayer" AS s
+      SET "qtyRemaining" = v.qty, "updatedAt" = CURRENT_TIMESTAMP
+      FROM (VALUES ${rows}) AS v(id, qty)
+      WHERE s.id = v.id
+    `
   }
 
   /**

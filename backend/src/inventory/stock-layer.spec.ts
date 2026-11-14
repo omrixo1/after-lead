@@ -26,18 +26,19 @@ describe('StockLayerService FIFO', () => {
         sourceRef: null,
       },
     ]
-    const updates: Array<{ id: string; qtyRemaining: number }> = []
+    const batches: unknown[][] = []
     const tx = {
       stockLayer: {
         findMany: jest.fn(async () =>
           [...layers].sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime()),
         ),
-        update: jest.fn(async ({ where, data }: { where: { id: string }; data: { qtyRemaining: number } }) => {
-          updates.push({ id: where.id, qtyRemaining: data.qtyRemaining })
-          return {}
-        }),
+        update: jest.fn(),
         create: jest.fn(),
       },
+      $executeRaw: jest.fn(async (_sql: TemplateStringsArray, rows: { values: unknown[] }) => {
+        batches.push(rows.values)
+        return 2
+      }),
       warehouseLocation: {
         findFirst: jest.fn(async () => ({ warehouseId: 'wh1' })),
       },
@@ -51,10 +52,9 @@ describe('StockLayerService FIFO', () => {
     })
     expect(slices.map((s) => s.layerId)).toEqual(['l1', 'l2'])
     expect(slices.map((s) => s.qty)).toEqual([5, 1])
-    expect(updates).toEqual([
-      { id: 'l1', qtyRemaining: 0 },
-      { id: 'l2', qtyRemaining: 2 },
-    ])
+    // Both layers in one statement: (id, qtyRemaining) pairs in FIFO order.
+    expect(tx.stockLayer.update).not.toHaveBeenCalled()
+    expect(batches).toEqual([['l1', 0, 'l2', 2]])
   })
 
   it('allocateFifoLocations groups by location then sorts by pick path', async () => {
