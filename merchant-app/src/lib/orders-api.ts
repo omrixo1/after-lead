@@ -382,6 +382,8 @@ export function patchOrderStatus(
       variantId?: string
       mode: 'RETURN_IN' | 'DAMAGED'
     }>
+    /** Status the user saw: the API answers 409 STATUS_CHANGED if the order moved since. */
+    expectedStatus?: OrderStatusApi
   },
 ) {
   return apiFetch<
@@ -400,6 +402,7 @@ export function patchOrderStatus(
       codAmount: extra?.codAmount,
       codReference: extra?.codReference,
       returnDecisions: extra?.returnDecisions,
+      expectedStatus: extra?.expectedStatus,
     }),
   })
 }
@@ -470,8 +473,9 @@ export function createManualOrder(
   })
 }
 
-export function deleteOrder(token: string, id: string) {
-  return apiFetch<{ ok: boolean }>(`/orders/${id}`, { method: 'DELETE', token })
+export function deleteOrder(token: string, id: string, expectedStatus?: OrderStatusApi) {
+  const qs = expectedStatus ? `?expectedStatus=${encodeURIComponent(expectedStatus)}` : ''
+  return apiFetch<{ ok: boolean }>(`/orders/${id}${qs}`, { method: 'DELETE', token })
 }
 
 /** SSE Commandes — events orders.created / orders.updated. */

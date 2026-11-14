@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { ExpectedStatusMap, SkippedOrder } from '@/lib/skipped-orders'
 
 export type ShipperServiceMode = 'FULFILLMENT' | 'DELIVERY_ONLY'
 export type ShipperConfirmationBy = 'AFTER_LEAD' | 'PROVIDER'
@@ -52,11 +53,15 @@ export function patchShipperSettings(token: string, body: Partial<ShipperSetting
   })
 }
 
-export function sendOrdersToShipper(token: string, orderIds: string[]) {
-  return apiFetch<{ results: Array<{ orderId: string; ok: boolean; error?: string }> }>(
-    '/fulfillment/shipper/orders/send',
-    { token, method: 'POST', body: JSON.stringify({ orderIds }) },
-  )
+export function sendOrdersToShipper(token: string, orderIds: string[], expectedStatus?: ExpectedStatusMap) {
+  return apiFetch<{
+    results: Array<{ orderId: string; ok: boolean; error?: string }>
+    skipped?: SkippedOrder[]
+  }>('/fulfillment/shipper/orders/send', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ orderIds, expectedStatus }),
+  })
 }
 
 export function cancelShipperOrder(token: string, orderId: string) {

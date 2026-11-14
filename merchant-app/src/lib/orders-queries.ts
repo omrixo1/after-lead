@@ -1,11 +1,7 @@
-import {
-  keepPreviousData,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-} from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
+import { listFiltersFromKey, listRowScope, removeListItem, rowBelongsToList } from '@/lib/order-list-scope'
 import {
   fetchOrderCounts,
   fetchOrderDetail,
@@ -34,9 +30,27 @@ export function useOrdersListQuery(
     enabled: Boolean(token && scope),
     staleTime: ORDERS_LIST_STALE_MS,
     gcTime: 30 * 60_000,
-    placeholderData: keepPreviousData,
+    // Previous rows only while paging / sorting the same tab — never across tabs, filters or search.
+    placeholderData: (prev, prevQuery) => {
+      const prevFilters = prevQuery ? listFiltersFromKey(prevQuery.queryKey) : null
+      return prev && prevFilters && listRowScope(prevFilters) === listRowScope(filters) ? prev : undefined
+    },
     refetchOnMount: true,
     refetchOnWindowFocus: false,
+  })
+}
+
+/** Warm a tab's first page (hover / focus on the tab) so switching is instant. */
+export function prefetchOrdersList(
+  queryClient: QueryClient,
+  token: string,
+  scope: QueryScope,
+  filters: OrdersQuery,
+) {
+  return queryClient.prefetchQuery({
+    queryKey: queryKeys.orders.list(scope, filters as Record<string, unknown>),
+    queryFn: () => fetchOrders(token, filters),
+    staleTime: ORDERS_LIST_STALE_MS,
   })
 }
 
@@ -53,7 +67,6 @@ export function useOrderCountsQuery(
     enabled: Boolean(token && scope),
     staleTime: ORDERS_COUNTS_STALE_MS,
     gcTime: 30 * 60_000,
-    placeholderData: keepPreviousData,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
   })
@@ -122,18 +135,36 @@ export async function patchOrderInListCaches(
     return
   }
 
-  queryClient.setQueriesData<OrdersListResponse>(
-    { queryKey: queryKeys.orders.all(scope) },
-    (prev) => {
-      if (!prev || !('items' in prev)) return prev
-      if (eventType === 'orders.created') return upsertListItem(prev, item)
-      const idx = prev.items.findIndex((r) => r.id === orderId)
-      if (idx < 0) return prev
-      const items = prev.items.slice()
-      items[idx] = { ...items[idx], ...item }
-      return { ...prev, items }
-    },
-  )
+  const toRefetch: QueryKey[] = []
+  for (const query of queryClient.getQueryCache().findAll({ queryKey: queryKeys.orders.all(scope) })) {
+    const filters = listFiltersFromKey(query.queryKey)
+    const prev = query.state.data as OrdersListResponse | undefined
+    if (!filters || !prev || !('items' in prev)) continue
+    const belongs = rowBelongsToList(item, filters)
+    const idx = prev.items.findIndex((r) => r.id === orderId)
+
+    if (eventType === 'orders.created') {
+      if (belongs === 'yes') queryClient.setQueryData(query.queryKey, upsertListItem(prev, item))
+      else if (belongs === 'unknown') toRefetch.push(query.queryKey)
+      continue
+    }
+    if (idx < 0) {
+      // The order may have just entered this list: refetch it next time it is shown.
+      if (belongs !== 'no') void queryClient.invalidateQueries({ queryKey: query.queryKey, exact: true, refetchType: 'none' })
+      continue
+    }
+    if (belongs === 'no') {
+      // Status changed: the row leaves this tab right away.
+      queryClient.setQueryData(query.queryKey, removeListItem(prev, idx))
+      continue
+    }
+    const items = prev.items.slice()
+    items[idx] = { ...items[idx], ...item }
+    queryClient.setQueryData(query.queryKey, { ...prev, items })
+  }
+  for (const queryKey of toRefetch) {
+    void queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'active' })
+  }
 
   // Counts may shift on status changes — refresh in background (no toast).
   void queryClient.invalidateQueries({

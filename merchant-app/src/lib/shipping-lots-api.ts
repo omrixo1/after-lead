@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { ExpectedStatusMap, SkippedOrder } from '@/lib/skipped-orders'
 import type { PrintLotLabelPayload } from '@afterlead/shared'
 
 export type ShipmentLotStatus =
@@ -133,9 +134,9 @@ export function ensureLotForOrder(
 export function attachOrdersToLot(
   token: string,
   lotId: string,
-  body: { orderIds: string[]; markReady?: boolean; manual?: boolean },
+  body: { orderIds: string[]; markReady?: boolean; manual?: boolean; expectedStatus?: ExpectedStatusMap },
 ) {
-  return apiFetch<ShipmentLotRow>(`/shipping/lots/${encodeURIComponent(lotId)}/attach`, {
+  return apiFetch<ShipmentLotRow & { skipped?: SkippedOrder[] }>(`/shipping/lots/${encodeURIComponent(lotId)}/attach`, {
     token,
     method: 'POST',
     body: JSON.stringify(body),

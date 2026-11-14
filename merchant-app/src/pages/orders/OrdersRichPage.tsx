@@ -133,12 +133,21 @@ import {
   useShippingSettingsQuery,
   useWorkflowQuery,
 } from '@/lib/config-queries'
+import { idsGoneFromPage, listRowScope } from '@/lib/order-list-scope'
 import {
+  pickExpected,
+  skippedFromError,
+  type ExpectedStatusMap,
+  type SkippedOrder,
+} from '@/lib/skipped-orders'
+import {
+  prefetchOrdersList,
   useOrderCountsQuery,
   useOrdersListQuery,
   useOrdersSse,
   usePrefetchOrdersNextPage,
 } from '@/lib/orders-queries'
+import { Skeleton } from '@/components/ui/Skeleton'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useQueryClient } from '@tanstack/react-query'
@@ -346,6 +355,10 @@ const PAGE_SIZES = [25, 50, 100] as const
 const HIGHLIGHT_MS = 4000
 /** Poll only when SSE is down — keep ≥ 60s to limit idle DB egress. */
 const REFRESH_MS = 90_000
+/** Hover a tab this long before its first page is prefetched. */
+const TAB_PREFETCH_DELAY_MS = 120
+/** Per-order 409s arriving within this window share one "skipped" toast. */
+const SKIPPED_TOAST_BATCH_MS = 300
 const Q_DEBOUNCE_MS = 300
 
 const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
@@ -806,9 +819,16 @@ function stageToApiStatus(stage: Stage): string | undefined {
   return UI_TO_API_STATUS[stage]
 }
 
-/** Compteur d’onglet : pulse doucement quand la valeur change. */
-function PulseCount({ value, className }: { value: number; className?: string }) {
+/** Compteur d’onglet : pulse doucement quand la valeur change ; `null` tant que les compteurs du filtre arrivent. */
+function PulseCount({ value, className }: { value: number | null; className?: string }) {
   const enabled = useMotionEnabled()
+  if (value === null) {
+    return (
+      <span className={className} aria-hidden>
+        <Skeleton className="h-2 w-2.5 rounded-sm" />
+      </span>
+    )
+  }
   return (
     <span className={className}>
       <motion.span
@@ -965,6 +985,58 @@ export function OrdersRichPage() {
       })
       .finally(() => setShipBusy(false))
   }
+
+  /** Status each order had on screen: the API skips orders that moved since. */
+  function expectedStatusFor(ids: string[]): ExpectedStatusMap | undefined {
+    const rows = new Map(pageRows.map((o) => [o.internalId, o]))
+    const tabStatus =
+      listFilters.status && listFilters.status in API_TO_UI_STATUS
+        ? (listFilters.status as OrderStatusApi)
+        : undefined
+    const out: ExpectedStatusMap = {}
+    for (const id of ids) {
+      const row = rows.get(id)
+      const status = row ? (UI_TO_API_STATUS[row.status] as OrderStatusApi | undefined) : tabStatus
+      if (status) out[id] = status
+    }
+    return Object.keys(out).length ? out : undefined
+  }
+  function skippedRef(s: SkippedOrder) {
+    const row = orders.find((o) => o.internalId === s.orderId)
+    if (row) return row.id
+    return s.externalNumber ? `#${s.externalNumber.replace(/^#/, '')}` : s.orderId.slice(-6)
+  }
+  function skippedReason(s: SkippedOrder) {
+    return s.currentStatus
+      ? t('ordersUi.skippedNow', { status: t(orderStatusLabelKey(s.currentStatus)) })
+      : t('ordersUi.skippedDeleted')
+  }
+  function skippedSummary(skipped: SkippedOrder[]): string | null {
+    if (!skipped.length) return null
+    const refs = skipped.slice(0, 5).map(skippedRef).join(', ')
+    return t('ordersUi.skippedStatusChanged', {
+      count: skipped.length,
+      refs: skipped.length > 5 ? `${refs}…` : refs,
+    })
+  }
+  /** Per-order requests (status, cancel, delete) report their 409s together in one toast. */
+  /** Statuses captured when the prepare dialog opened (it can stay open while orders move). */
+  const prepareExpected = useRef<ExpectedStatusMap | undefined>(undefined)
+  const pendingSkipped = useRef<SkippedOrder[]>([])
+  const pendingSkippedTimer = useRef<number | null>(null)
+  function reportSkipped(skipped: SkippedOrder[]) {
+    if (!skipped.length) return
+    pendingSkipped.current.push(...skipped)
+    if (pendingSkippedTimer.current != null) return
+    pendingSkippedTimer.current = window.setTimeout(() => {
+      pendingSkippedTimer.current = null
+      const all = pendingSkipped.current
+      pendingSkipped.current = []
+      const message = skippedSummary(all)
+      if (message) toast.warning(message, { durationMs: 12000 })
+      void loadOrders({ silent: true })
+    }, SKIPPED_TOAST_BATCH_MS)
+  }
   const [shipBusy, setShipBusy] = useState(false)
   const [selectAllMatching, setSelectAllMatching] = useState(false)
   const [matchingTotal, setMatchingTotal] = useState(0)
@@ -978,6 +1050,14 @@ export function OrdersRichPage() {
   const [assignLotOpen, setAssignLotOpen] = useState(false)
   const [assignLotMode, setAssignLotMode] = useState<'pack' | 'ready'>('pack')
   const [assignLotOrders, setAssignLotOrders] = useState<OrderRow[]>([])
+  const assignLotExpected = useMemo(() => {
+    const out: ExpectedStatusMap = {}
+    for (const o of assignLotOrders) {
+      const status = UI_TO_API_STATUS[o.status] as OrderStatusApi | undefined
+      if (status) out[o.internalId] = status
+    }
+    return out
+  }, [assignLotOrders])
   const [carrierAccounts, setCarrierAccounts] = useState<CarrierAccount[]>([])
   const [prepareOpen, setPrepareOpen] = useState(false)
   const [prepareCarrierId, setPrepareCarrierId] = useState<string>('')
@@ -1173,6 +1253,28 @@ export function OrdersRichPage() {
   useOrdersSse(token, queryScope, { pollMs: REFRESH_MS })
   usePrefetchOrdersNextPage(token, queryScope, listFilters, listQ.data?.pageCount ?? 1)
 
+  /** Tab + filters + search the rows belong to (page and sort excluded). */
+  const rowScope = useMemo(() => listRowScope(listFilters), [listFilters])
+  const countsScope = useMemo(() => listRowScope(countFilters), [countFilters])
+  /** Previous page/sort of this tab shown while the requested one loads: dimmed, not selectable. */
+  const rowsStale = listQ.isPlaceholderData
+  /** Cached rows being refetched (another tab's cache may be outdated). */
+  const rowsRefetching = listQ.isFetching && listQ.isStale
+  const [ordersScope, setOrdersScope] = useState<string | null>(null)
+  const [countsFor, setCountsFor] = useState<string | null>(null)
+  const rowsReady = ordersScope === rowScope
+  const countsReady = countsFor === countsScope
+
+  // Tab, filter or search change: the selection never carries over (adjusted during render, no stale frame).
+  const [selectionScope, setSelectionScope] = useState(rowScope)
+  if (selectionScope !== rowScope) {
+    setSelectionScope(rowScope)
+    setSelected(new Set())
+    setSelectAllMatching(false)
+    setMatchingTotal(0)
+  }
+  const freshPage = useRef<{ key: string; ids: Set<string> }>({ key: '', ids: new Set() })
+
   /** Colonnes mémorisées par onglet (défauts allégés). */
   useEffect(() => {
     const key = `${LS_COLS_PREFIX}${stage}`
@@ -1233,9 +1335,27 @@ export function OrdersRichPage() {
   useEffect(() => {
     const listRes = listQ.data
     if (!listRes) return
+    const scopeChanged = ordersScope !== rowScope
+    // Another tab's cached page that is being refetched may be outdated: wait for fresh rows.
+    if (scopeChanged && (rowsStale || rowsRefetching)) return
     const mapped = listRes.items.map(mapListItem)
     const nextIds = new Set(mapped.map((o) => o.internalId))
-    if (knownIds.current.size > 0) {
+    if (!rowsStale && !rowsRefetching) {
+      const pageKey = JSON.stringify([rowScope, listFilters.page, listFilters.pageSize, listFilters.sortDir])
+      if (freshPage.current.key === pageKey) {
+        const previousIds = freshPage.current.ids
+        // Orders that left this tab (status changed elsewhere) are dropped from the selection.
+        setSelected((current) => {
+          const gone = idsGoneFromPage(previousIds, nextIds, current)
+          if (gone.length === 0) return current
+          const next = new Set(current)
+          for (const id of gone) next.delete(id)
+          return next
+        })
+      }
+      freshPage.current = { key: pageKey, ids: nextIds }
+    }
+    if (!scopeChanged && knownIds.current.size > 0) {
       const fresh: string[] = []
       for (const id of nextIds) {
         if (!knownIds.current.has(id)) fresh.push(id)
@@ -1263,6 +1383,7 @@ export function OrdersRichPage() {
     }
     knownIds.current = nextIds
     setOrders(mapped)
+    setOrdersScope(rowScope)
     setTotal(listRes.total)
     setPageCount(listRes.pageCount)
     setPurchaseNeeds(stage === 'stock' ? listRes.purchaseNeeds ?? [] : [])
@@ -1272,14 +1393,22 @@ export function OrdersRichPage() {
       patchParams({ page: String(listRes.pageCount) })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listQ.data, stage, pageIndex])
+  }, [listQ.data, rowsStale, rowsRefetching, rowScope, stage, pageIndex])
 
   useEffect(() => {
     const countsRes = countsQ.data
     if (!countsRes) return
     setStageCounts(mapCounts(countsRes))
     setByStage(countsRes.byStage ?? {})
-  }, [countsQ.data])
+    setCountsFor(countsScope)
+  }, [countsQ.data, countsScope])
+
+  // Tab badges follow the rows: fresh rows newer than the counts refresh the counts too.
+  useEffect(() => {
+    if (!listQ.dataUpdatedAt || !countsQ.dataUpdatedAt || countsQ.isFetching || !countsQ.isStale) return
+    if (listQ.dataUpdatedAt - countsQ.dataUpdatedAt > 2_000) void countsQ.refetch()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listQ.dataUpdatedAt])
 
   const loadOrders = useCallback(
     async (opts?: { silent?: boolean }) => {
@@ -1301,14 +1430,8 @@ export function OrdersRichPage() {
     [token, queryScope, queryClient, listQ.data],
   )
 
-  // Full-page skeleton only when there is no cached list yet.
-  const listBusy = reloading || (listQ.isPending && !listQ.data)
-
-  useEffect(() => {
-    setSelected(new Set())
-    setSelectAllMatching(false)
-    setMatchingTotal(0)
-  }, [stage])
+  // Skeleton until this tab's own rows are in (never another tab's rows).
+  const listBusy = reloading || (!rowsReady && !listQ.isError)
 
   useEffect(() => {
     const fromUrl = searchParams.get('order')
@@ -1479,9 +1602,7 @@ export function OrdersRichPage() {
     }
   }, [token, openId])
 
-  const pageRows = useMemo(() => {
-    return orders
-  }, [orders])
+  const pageRows = useMemo(() => (rowsReady ? orders : []), [orders, rowsReady])
 
   /** Grouper par lot sur Prêt ; aussi En préparation dès qu’un lot est présent. */
   const readyLotGroups = useMemo(() => {
@@ -1658,13 +1779,14 @@ export function OrdersRichPage() {
   async function sendShipper(ids: string[]) {
     if (!token || !ids.length) return
     try {
-      const res = await sendOrdersToShipper(token, ids)
+      const res = await sendOrdersToShipper(token, ids, expectedStatusFor(ids))
       const failed = res.results.filter((row) => !row.ok)
-      setBulkNotice(
-        failed.length
-          ? failed.map((row) => row.error || t('ordersUi.shipperError')).join(' · ')
-          : t('ordersUi.shipperSent'),
-      )
+      const sent = failed.length
+        ? failed.map((row) => row.error || t('ordersUi.shipperError')).join(' · ')
+        : res.results.length
+          ? t('ordersUi.shipperSent')
+          : null
+      setBulkNotice([sent, skippedSummary(res.skipped ?? [])].filter(Boolean).join(' — ') || null)
       await loadOrders({ silent: true })
     } catch (err) {
       setBulkNotice(err instanceof Error ? err.message : t('ordersUi.shipperError'))
@@ -1683,8 +1805,8 @@ export function OrdersRichPage() {
   }
 
   const selectedOrders = useMemo(
-    () => orders.filter((o) => selected.has(o.internalId)),
-    [orders, selected],
+    () => pageRows.filter((o) => selected.has(o.internalId)),
+    [pageRows, selected],
   )
   const bulkActions = useMemo(
     () =>
@@ -1756,7 +1878,7 @@ export function OrdersRichPage() {
   const selectColWidthPx = readyLotGroups ? 52 : 40
   const columns: DataColumn[] = [
     { id: 'select', width: `${selectColWidthPx}px`, sticky: true, header: (
-      <input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} aria-label={t('orders.all')} className="size-3.5 accent-neutral-900 dark:accent-neutral-100" />
+      <input type="checkbox" checked={allVisibleSelected} disabled={rowsStale || !rowsReady} onChange={toggleAll} aria-label={t('orders.all')} className="size-3.5 accent-neutral-900 disabled:opacity-40 dark:accent-neutral-100" />
     ) },
     ...activeCols.map((c) => ({
       id: c.id,
@@ -1772,6 +1894,7 @@ export function OrdersRichPage() {
   ]
 
   function toggleAll() {
+    if (rowsStale || !rowsReady) return
     setSelectAllMatching(false)
     setSelected((current) => {
       const next = new Set(current)
@@ -1782,6 +1905,7 @@ export function OrdersRichPage() {
   }
 
   function toggleOne(id: string, shiftKey: boolean) {
+    if (rowsStale || !rowsReady) return
     setSelectAllMatching(false)
     setSelected((current) => {
       const next = new Set(current)
@@ -1867,6 +1991,8 @@ export function OrdersRichPage() {
       openReturnDialog([{ order }], 'single')
       return
     }
+    const shown = source === 'drawer' ? undefined : orders.find((o) => o.internalId === internalId)
+    const expectedStatus = shown ? (UI_TO_API_STATUS[shown.status] as OrderStatusApi | undefined) : undefined
     let prevStatus: Status | null = null
     setOrders((currentOrders) =>
       currentOrders.map((item) => {
@@ -1885,7 +2011,11 @@ export function OrdersRichPage() {
         if (reference == null || !reference.trim()) throw new Error('cancelled')
         cod = { codAmount: Number(amountRaw.replace(',', '.')), codReference: reference.trim() }
       }
-      const res = await patchOrderStatus(token, internalId, apiStatus, reason, { source, ...cod })
+      const res = await patchOrderStatus(token, internalId, apiStatus, reason, {
+        source,
+        ...cod,
+        expectedStatus,
+      })
       if (res.appliedStatus === 'AWAITING_STOCK' && status === 'confirmed') {
         setBulkNotice(t('ordersUi.movedToAwaitingStock'))
       }
@@ -1894,6 +2024,7 @@ export function OrdersRichPage() {
       if (isPermissionDenied(err)) {
         setBulkNotice(t('ordersUi.noPermissionEdit'))
       }
+      reportSkipped(skippedFromError(err))
       if (prevStatus != null) {
         const rollback = prevStatus
         setOrders((current) =>
@@ -2151,6 +2282,7 @@ export function OrdersRichPage() {
       const activeWarehouses = prepareWarehouseOptions(warehouses)
       setPrepareWarehouses(activeWarehouses)
       setPrepareIds(ids)
+      prepareExpected.current = expectedStatusFor(ids)
       setMatchingTotal(ids.length)
       prepareCarrierTouched.current = Boolean(resume?.carrierId)
 
@@ -2266,10 +2398,12 @@ export function OrdersRichPage() {
       stage === 'stock'
         ? t('orders.prepare.staysAwaiting')
         : t('orders.prepare.staysConfirmed')
+    const expected = pickExpected(prepareExpected.current, ids) ?? expectedStatusFor(ids)
     setShipBusy(true)
     const chunkSize = 15
     const allOk: string[] = []
     const allFailed: Array<{ orderId: string; reason: string; externalNumber?: string | null }> = []
+    const allSkipped: SkippedOrder[] = []
 
     setPrepareProgress({
       done: 0,
@@ -2319,6 +2453,8 @@ export function OrdersRichPage() {
             warehouseId: forceWarehouseId,
             reason: forceReason,
           })
+          // Forced stock may promote these orders out of AWAITING_STOCK: that move is ours.
+          if (expected) for (const id of blockedIds) delete expected[id]
           const refreshed = await previewPrepareWarehouses(token, ids, targetWarehouse)
           previewRows = refreshed.orders
           setPreparePreview(previewRows)
@@ -2387,9 +2523,18 @@ export function OrdersRichPage() {
 
       for (let i = 0; i < toPrepare.length; i += chunkSize) {
         const chunk = toPrepare.slice(i, i + chunkSize)
-        const res = await prepareShipments(token, chunk, prepareCarrierId || undefined)
+        const res = await prepareShipments(
+          token,
+          chunk,
+          prepareCarrierId || undefined,
+          pickExpected(expected, chunk),
+        )
         allOk.push(...res.ok.map((o) => o.orderId))
         allFailed.push(...res.failed)
+        for (const s of res.skipped ?? []) {
+          allSkipped.push(s)
+          allFailed.push({ orderId: s.orderId, reason: skippedReason(s), externalNumber: s.externalNumber })
+        }
         setPrepareProgress({
           done: Math.min(processed + i + chunk.length, ids.length),
           total: ids.length,
@@ -2436,9 +2581,11 @@ export function OrdersRichPage() {
           statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
         })
       }
+      const failedCount = allFailed.length - allSkipped.length
       const parts = [
         allOk.length ? t('ordersUi.sentToPrepare', { count: allOk.length }) : null,
-        allFailed.length ? t('ordersUi.failuresCount', { count: allFailed.length }) : null,
+        failedCount ? t('ordersUi.failuresCount', { count: failedCount }) : null,
+        skippedSummary(allSkipped),
       ].filter(Boolean)
       setBulkNotice(parts.join(' — ') || t('ordersUi.nothingToProcess'))
       if (allFailed.length === 0) {
@@ -2460,11 +2607,12 @@ export function OrdersRichPage() {
     if (ids.length === 0) return
     setShipBusy(true)
     try {
-      const res = await markOrdersPacked(token, ids)
+      const res = await markOrdersPacked(token, ids, expectedStatusFor(ids))
       setBulkNotice(
         [
           res.ok.length ? t('ordersUi.packedCount', { count: res.ok.length }) : null,
           res.failed.length ? t('ordersUi.failuresCount', { count: res.failed.length }) : null,
+          skippedSummary(res.skipped ?? []),
         ]
           .filter(Boolean)
           .join(' — ') || t('ordersUi.nothingToPack'),
@@ -2487,16 +2635,19 @@ export function OrdersRichPage() {
     /** Filet de sécurité UI — ne jamais laisser les boutons grisés indéfiniment. */
     const busyWatch = window.setTimeout(() => setShipBusy(false), 15_000)
     try {
-      const labelRes = await printLabelsFromClick(token, ids)
-      if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-        setBulkNotice(labelRes.message || t('ordersUi.labelsPrintedByCarrier'))
-      } else {
-        setBulkNotice(t('ordersUi.labelsCount', { count: labelRes.count ?? ids.length }))
-      }
+      const labelRes = await printLabelsFromClick(token, ids, { expectedStatus: expectedStatusFor(ids) })
+      const printed =
+        labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf'
+          ? labelRes.message || t('ordersUi.labelsPrintedByCarrier')
+          : t('ordersUi.labelsCount', { count: labelRes.count ?? ids.length - labelRes.skipped.length })
+      setBulkNotice([printed, skippedSummary(labelRes.skipped)].filter(Boolean).join(' — '))
       void loadOrders({ silent: true })
     } catch (e) {
       const raw = e instanceof Error ? e.message : ''
-      if (isNoShipmentLabelError(raw)) {
+      const skipped = skippedFromError(e)
+      if (skipped.length) {
+        reportSkipped(skipped)
+      } else if (isNoShipmentLabelError(raw)) {
         setBulkNotice(t('ordersUi.noShipmentLabel'), ids, 'prepare')
       } else {
         const friendly = /bordereau|code-barres|QR/i.test(raw)
@@ -2519,15 +2670,20 @@ export function OrdersRichPage() {
     if (ids.length === 0) return
     setShipBusy(true)
     try {
-      const labelRes = await downloadLabelsPdf(token, ids)
+      const labelRes = await downloadLabelsPdf(token, ids, expectedStatusFor(ids))
+      const skipped = skippedSummary(labelRes.skipped)
       if (labelRes.kind === 'json' && labelRes.data.printedByCarrier) {
-        setBulkNotice(labelRes.data.message || t('ordersUi.labelsPrintedByCarrier'))
+        setBulkNotice(
+          [labelRes.data.message || t('ordersUi.labelsPrintedByCarrier'), skipped].filter(Boolean).join(' — '),
+        )
       } else if (labelRes.kind === 'pdf') {
         downloadPdfBlob(labelRes.blob, 'bordereaux.pdf')
-        setBulkNotice(t('ordersUi.pdfDownloaded'))
+        setBulkNotice([t('ordersUi.pdfDownloaded'), skipped].filter(Boolean).join(' — '))
       }
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.pdfDownloadError'))
+      const skipped = skippedFromError(e)
+      if (skipped.length) reportSkipped(skipped)
+      else setBulkNotice(e instanceof Error ? e.message : t('ordersUi.pdfDownloadError'))
     } finally {
       setShipBusy(false)
     }
@@ -2540,12 +2696,16 @@ export function OrdersRichPage() {
     setShipBusy(true)
     const busyWatch = window.setTimeout(() => setShipBusy(false), 15_000)
     try {
-      await printPickingFromClick(token, {
+      const res = await printPickingFromClick(token, {
         orderIds: ids,
         statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
+        expectedStatus: expectedStatusFor(ids),
       })
+      reportSkipped(res.skipped)
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.pickListError'))
+      const skipped = skippedFromError(e)
+      if (skipped.length) reportSkipped(skipped)
+      else setBulkNotice(e instanceof Error ? e.message : t('ordersUi.pickListError'))
     } finally {
       window.clearTimeout(busyWatch)
       setShipBusy(false)
@@ -2557,21 +2717,26 @@ export function OrdersRichPage() {
     const ids = await resolveSelectedIds()
     if (ids.length === 0) return
     setShipBusy(true)
+    const expected = expectedStatusFor(ids)
     try {
       let ok = 0
       let failed = 0
+      const skipped: SkippedOrder[] = []
       for (const id of ids) {
         try {
-          await cancelShipment(token, id)
+          await cancelShipment(token, id, expected?.[id])
           ok++
-        } catch {
-          failed++
+        } catch (e) {
+          const gone = skippedFromError(e)
+          if (gone.length) skipped.push(...gone)
+          else failed++
         }
       }
       setBulkNotice(
         [
           ok ? t('ordersUi.bulkCancelledCount', { count: ok }) : null,
           failed ? t('ordersUi.bulkFailedCount', { count: failed }) : null,
+          skippedSummary(skipped),
         ]
           .filter(Boolean)
           .join(', '),
@@ -2590,13 +2755,24 @@ export function OrdersRichPage() {
     if (ids.length === 0) return
     setShipBusy(true)
     try {
-      await createManifest(token, { orderIds: ids })
-      setBulkNotice(t('ordersUi.manifestCreated', { count: ids.length }))
+      const res = await createManifest(token, { orderIds: ids, expectedStatus: expectedStatusFor(ids) })
+      const skipped = res.skipped ?? []
       setSelected(new Set())
       setSelectAllMatching(false)
+      if (skipped.length) {
+        // Stay on the list so the skipped orders can be seen; the manifest has the others.
+        setBulkNotice(
+          [t('ordersUi.manifestCreated', { count: ids.length - skipped.length }), skippedSummary(skipped)].join(' — '),
+        )
+        void loadOrders({ silent: true })
+        return
+      }
+      setBulkNotice(t('ordersUi.manifestCreated', { count: ids.length }))
       window.location.assign('/app/orders/manifests')
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
+      const skipped = skippedFromError(e)
+      if (skipped.length) reportSkipped(skipped)
+      else setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
     } finally {
       setShipBusy(false)
     }
@@ -2632,6 +2808,9 @@ export function OrdersRichPage() {
     try {
       let ok = 0
       let failed = 0
+      const skipped: SkippedOrder[] = []
+      const bulk = returnDialog.mode === 'bulk'
+      const expected = bulk ? expectedStatusFor(returnDialog.orders.map((o) => o.internalId)) : undefined
       for (const order of returnDialog.orders) {
         const returnDecisions = order.lines.map((line) => ({
           lineIndex: line.lineIndex,
@@ -2640,19 +2819,26 @@ export function OrdersRichPage() {
         }))
         try {
           await patchOrderStatus(token, order.internalId, 'RETURNED', undefined, {
-            source: returnDialog.mode === 'bulk' ? 'bulk' : 'drawer',
+            source: bulk ? 'bulk' : 'drawer',
             returnDecisions,
+            expectedStatus: expected?.[order.internalId],
           })
           ok++
-        } catch {
-          failed++
+        } catch (e) {
+          const gone = skippedFromError(e)
+          if (gone.length) skipped.push(...gone)
+          else failed++
         }
       }
       setReturnDialog(null)
-      if (returnDialog.mode === 'bulk') {
+      if (bulk) {
         setSelected(new Set())
         setBulkNotice(
-          [ok ? t('ordersUi.returnsSaved', { count: ok }) : null, failed ? t('ordersUi.failuresCount', { count: failed }) : null]
+          [
+            ok ? t('ordersUi.returnsSaved', { count: ok }) : null,
+            failed ? t('ordersUi.failuresCount', { count: failed }) : null,
+            skippedSummary(skipped),
+          ]
             .filter(Boolean)
             .join(', '),
         )
@@ -2675,6 +2861,7 @@ export function OrdersRichPage() {
     }
     const drop = new Set(ids)
     const prev = orders
+    const expected = expectedStatusFor(ids)
     setOrders((current) => current.filter((item) => !drop.has(item.internalId)))
     setSelected((current) => {
       const next = new Set(current)
@@ -2683,9 +2870,12 @@ export function OrdersRichPage() {
     })
     if (openId && drop.has(openId)) setOpenId(null)
     setPendingDelete(null)
-    const results = await Promise.allSettled(ids.map((id) => deleteOrder(token, id)))
+    const results = await Promise.allSettled(ids.map((id) => deleteOrder(token, id, expected?.[id])))
+    const skipped = results.flatMap((r) => (r.status === 'rejected' ? skippedFromError(r.reason) : []))
     if (results.some((r) => r.status === 'rejected')) {
       setOrders(prev)
+      if (skipped.length) reportSkipped(skipped)
+      else void loadOrders({ silent: true })
     } else {
       void loadOrders({ silent: true })
     }
@@ -2818,9 +3008,35 @@ export function OrdersRichPage() {
     if (workflowStages.length) return !searchParams.get('stageId') && stageParam === 'all'
     return stage === step.id
   }
-  function tabCount(step: TabStep) {
+  function tabCount(step: TabStep): number | null {
+    if (!countsReady) return null
     if (step.stageId) return byStage[step.stageId] ?? 0
     return step.id === 'all' ? stageCounts.all : stageCounts[step.ui]
+  }
+  /** Same filters `openTab(step)` will produce, first page. */
+  function listFiltersForTab(step: TabStep) {
+    const ui = step.id === 'all' || step.ui === 'all' ? 'all' : parseStage(step.ui)
+    return {
+      ...listFilters,
+      status: stageToApiStatus(ui),
+      stageId: step.stageId ?? undefined,
+      stockKind: ui === 'stock' && stockKind !== 'all' ? (stockKind as 'confirmed' | 'uncalled') : undefined,
+      page: 1,
+    }
+  }
+  const tabPrefetchTimer = useRef<number | null>(null)
+  function prefetchTab(step: TabStep) {
+    if (!token || !queryScope || isTabActive(step)) return
+    if (tabPrefetchTimer.current != null) window.clearTimeout(tabPrefetchTimer.current)
+    tabPrefetchTimer.current = window.setTimeout(() => {
+      tabPrefetchTimer.current = null
+      void prefetchOrdersList(queryClient, token, queryScope, listFiltersForTab(step))
+    }, TAB_PREFETCH_DELAY_MS)
+  }
+  function cancelTabPrefetch() {
+    if (tabPrefetchTimer.current == null) return
+    window.clearTimeout(tabPrefetchTimer.current)
+    tabPrefetchTimer.current = null
   }
   function openTab(step: TabStep) {
     patchParams(
@@ -3053,12 +3269,19 @@ export function OrdersRichPage() {
                         type="button"
                         role="tab"
                         data-tab-chip
+                        data-tab-id={step.id}
                         aria-selected={active}
                         draggable={movable}
                         ref={(el) => {
                           if (el && active) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                         }}
-                        onClick={() => openTab(step)}
+                        onClick={() => {
+                          cancelTabPrefetch()
+                          openTab(step)
+                        }}
+                        onPointerEnter={() => prefetchTab(step)}
+                        onPointerLeave={cancelTabPrefetch}
+                        onFocus={() => prefetchTab(step)}
                         onDragStart={(e) => {
                           if (!movable) return
                           e.dataTransfer.effectAllowed = 'move'
@@ -3535,6 +3758,7 @@ export function OrdersRichPage() {
           columns={columns}
           label={t('nav.orders.list')}
           loading={listBusy}
+          dimmed={rowsStale}
           skeletonRows={10}
           renderSkeletonCell={(column, index) => <OrderSkeletonCell columnId={column.id} index={index} />}
           isEmpty={!listBusy && pageRows.length === 0}
@@ -3613,6 +3837,7 @@ export function OrdersRichPage() {
                   checked={allGroupSelected}
                   indeterminate={someGroupSelected}
                   onCheckChange={(checked) => {
+                    if (rowsStale) return
                     setSelectAllMatching(false)
                     setSelected((prev) => {
                       const next = new Set(prev)
@@ -3735,10 +3960,12 @@ export function OrdersRichPage() {
                     <input
                       type="checkbox"
                       checked={selected.has(order.internalId)}
+                      disabled={rowsStale}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => toggleOne(order.internalId, e.nativeEvent instanceof MouseEvent ? e.nativeEvent.shiftKey : false)}
                       aria-label={order.id}
-                      className="size-3.5 shrink-0 accent-neutral-900 dark:accent-neutral-100"
+                      data-order-status={order.status}
+                      className="size-3.5 shrink-0 accent-neutral-900 disabled:opacity-40 dark:accent-neutral-100"
                     />
                   </div>
                 </DataTableCell>
@@ -5041,10 +5268,12 @@ export function OrdersRichPage() {
         mode={assignLotMode}
         orders={assignLotOrders}
         settings={shippingSettings}
-        onDone={() => {
+        expectedStatus={assignLotExpected}
+        onDone={(skipped) => {
           setSelected(new Set())
           setSelectAllMatching(false)
-          void loadOrders({ silent: true })
+          if (skipped.length) reportSkipped(skipped)
+          else void loadOrders({ silent: true })
         }}
       />
 
