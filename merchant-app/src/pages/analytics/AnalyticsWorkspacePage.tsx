@@ -51,7 +51,7 @@ export function AnalyticsWorkspacePage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
-      <UrlTabs tabs={tabs} listClassName="flex-wrap">
+      <UrlTabs tabs={tabs}>
         {(tab) => {
           if (tab === 'overview') return <AnalyticsHubPage embedded />
           if (tab === 'entrepot') return <WmsTeamPage />

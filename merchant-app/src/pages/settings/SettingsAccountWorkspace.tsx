@@ -16,7 +16,7 @@ export function SettingsAccountWorkspace() {
   const { t } = useI18n()
   const tabs = TABS.map((x) => ({ id: x.id, label: t(x.key) }))
   return (
-    <UrlTabs tabs={tabs} listClassName="flex-wrap">
+    <UrlTabs tabs={tabs}>
       {(tab) => {
         if (tab === 'apparence') return <SettingsAppearancePage />
         if (tab === 'notifications') return <SettingsNotificationsPage />

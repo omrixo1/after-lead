@@ -148,9 +148,18 @@ export function SkeletonTabs({
   className?: string
 }) {
   return (
-    <div aria-hidden className={cn('flex gap-1 border-b border-neutral-200 pb-px dark:border-neutral-700', className)}>
+    <div
+      aria-hidden
+      className={cn(
+        'flex w-full gap-0.5 overflow-x-auto border-b border-neutral-200/90 dark:border-white/[0.08]',
+        className,
+      )}
+    >
       {Array.from({ length: count }).map((_, i) => (
-        <Skeleton key={i} className={cn('mb-2 h-6 rounded-md', i === 0 ? 'w-24' : 'w-20')} />
+        <Skeleton
+          key={i}
+          className={cn('mb-2.5 h-5 rounded-md', i === 0 ? 'w-24' : i === 1 ? 'w-28' : 'w-20')}
+        />
       ))}
     </div>
   )

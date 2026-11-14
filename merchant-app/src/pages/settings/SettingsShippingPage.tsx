@@ -199,9 +199,7 @@ export function SettingsShippingPage() {
       <AnimatedTabs
         variant="underline"
         ariaLabel={t('settings.nav.shipping')}
-        className="mb-6 flex w-full gap-1 overflow-x-auto border-neutral-200 dark:border-neutral-700"
-        itemClassName="shrink-0 px-3 py-2 text-[13.5px]"
-        indicatorClassName="bg-primary"
+        className="mb-6"
         items={[
           { id: 'options', label: t('settings.shipping.tab.options') },
           { id: 'transporteurs', label: t('settings.shipping.tab.carriers') },

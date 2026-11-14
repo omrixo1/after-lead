@@ -405,9 +405,7 @@ export function SettingsAppearancePage() {
         <AnimatedTabs
           variant="underline"
           ariaLabel={t('settings.appearance.title')}
-          className="mb-6 flex w-full gap-1 overflow-x-auto border-neutral-200 dark:border-neutral-700"
-          itemClassName="shrink-0 px-3 py-2 text-[13.5px]"
-          indicatorClassName="bg-primary"
+          className="mb-6"
           items={[
             { id: 'personal', label: t('settings.appearance.tabPersonal') },
             { id: 'team', label: t('settings.appearance.tabTeam') },
