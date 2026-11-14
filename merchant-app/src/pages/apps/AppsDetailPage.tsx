@@ -279,6 +279,8 @@ export function AppsDetailPage() {
                                 variant="outline"
                                 size="sm"
                                 disabled={busy}
+                                aria-label={t('apps.flow.shopify.syncNow')}
+                                title={t('apps.flow.shopify.syncNow')}
                                 onClick={() => {
                                   setBusy(true)
                                   syncAppConnection(token!, row.id)
