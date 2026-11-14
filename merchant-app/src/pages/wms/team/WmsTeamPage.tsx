@@ -304,6 +304,13 @@ export function WmsTeamPage() {
                   className={cn(s.lateOrders > 0 && 'border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30')}
                   hint={t('wmsTeam.kpi.lateHint', { h: settings.lateAfterHours })}
                 />
+                <KpiCard label={t('wmsTeam.kpi.parcels')} value={s.parcelsPrepacked} />
+                <KpiCard label={t('wmsTeam.kpi.fromParcels')} value={s.ordersFromParcels} />
+                <KpiCard
+                  label={t('wmsTeam.kpi.handoutMissing')}
+                  value={s.handoutMissing}
+                  className={cn(s.handoutMissing > 0 && 'border-red-300 bg-red-50 dark:border-red-900/60 dark:bg-red-950/30')}
+                />
               </div>
 
               {board.late.orders.length > 0 ? (

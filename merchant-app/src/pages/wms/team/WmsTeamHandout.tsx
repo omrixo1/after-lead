@@ -1,5 +1,6 @@
+import { Link } from 'react-router-dom'
 import { useQuery, keepPreviousData } from '@tanstack/react-query'
-import { ClipboardList, Download, Printer } from 'lucide-react'
+import { AlertTriangle, ClipboardList, Download, ExternalLink } from 'lucide-react'
 import {
   Avatar,
   Button,
@@ -9,7 +10,6 @@ import {
   DropdownMenuTrigger,
   EmptyState,
   StatusBadge,
-  toast,
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
@@ -18,22 +18,22 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { fetchWmsTeamHandout, type WmsTeamFilters, type WmsTeamHandoutLine } from '@/lib/wms-team-api'
-import { downloadTeamCsv, downloadTeamXlsx, handoutHtml, handoutTable, productLabel } from '@/lib/wms-team-export'
-import { printHtmlDocument } from '@/print/run-print'
+import { fetchWmsTeamHandout, type WmsTeamFilters, type WmsTeamHandoutRow } from '@/lib/wms-team-api'
+import { downloadTeamCsv, downloadTeamXlsx, handoutGap, handoutTable } from '@/lib/wms-team-export'
 
-const COLS: { key: MessageKey; value: (l: WmsTeamHandoutLine) => number }[] = [
-  { key: 'wmsTeam.handout.col.taken', value: (l) => l.taken },
-  { key: 'wmsTeam.handout.col.packed', value: (l) => l.packed },
-  { key: 'wmsTeam.handout.col.returned', value: (l) => l.returned },
-  { key: 'wmsTeam.handout.col.declared', value: (l) => l.declared },
-  { key: 'wmsTeam.handout.col.inProgress', value: (l) => l.inProgress },
+const COLS: { key: MessageKey; value: (r: WmsTeamHandoutRow) => number }[] = [
+  { key: 'wmsTeam.handout.col.taken', value: (r) => r.taken },
+  { key: 'wmsTeam.handout.col.parcels', value: (r) => r.parcels },
+  { key: 'wmsTeam.handout.col.prepacked', value: (r) => r.prepacked },
+  { key: 'wmsTeam.handout.col.returnedGood', value: (r) => r.returnedGood },
+  { key: 'wmsTeam.handout.col.returnedDamaged', value: (r) => r.returnedDamaged },
 ]
 
-function sum(lines: WmsTeamHandoutLine[], pick: (l: WmsTeamHandoutLine) => number) {
-  return lines.reduce((acc, l) => acc + pick(l), 0)
+function handoutLink(id: string) {
+  return `/app/wms/dotations?h=${encodeURIComponent(id)}`
 }
 
+/** Analytique › Entrepôt › Dotations: per-handout reconciliation of the period + open-handout alert. */
 export function WmsTeamHandout({
   filters,
   ready,
@@ -45,7 +45,7 @@ export function WmsTeamHandout({
 }) {
   const { token } = useAuth()
   const scope = useQueryScope()
-  const { t, locale } = useI18n()
+  const { t } = useI18n()
   const q = useQuery({
     queryKey: scope ? queryKeys.orders.wmsTeam(scope, 'handout', filters) : ['orders', 'wmsTeam', 'handout', 'disabled'],
     queryFn: () => fetchWmsTeamHandout(token!, filters),
@@ -55,27 +55,51 @@ export function WmsTeamHandout({
   })
   const h = q.data
 
-  async function print(userId?: string) {
-    if (!h) return
-    const res = await printHtmlDocument(handoutHtml(t, h, locale, userId), {
-      toastMessage: null,
-      expectedPages: userId ? 1 : Math.max(1, h.workers.length),
-      pageSelector: '.sheet',
-    })
-    if (!res.printed && !res.openedPreview && res.error) toast.error(t('wmsTeam.print.failed'))
-  }
-
   if (!h) return q.isLoading ? <TablePageSkeleton /> : null
 
-  const file = `${fileBase}-sortie`
+  const file = `${fileBase}-dotations`
+  const total = (pick: (r: WmsTeamHandoutRow) => number) => h.items.reduce((n, r) => n + pick(r), 0)
 
   return (
     <div className="flex flex-col gap-3">
+      {h.alerts.length > 0 ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-200"
+        >
+          <p className="mb-1 flex items-center gap-1.5 font-medium">
+            <AlertTriangle className="size-3.5" />
+            {t('wmsTeam.handout.alert', { n: h.alerts.length })}
+          </p>
+          <ul className="flex flex-wrap gap-1.5">
+            {h.alerts.map((a) => (
+              <li key={a.handoutId}>
+                <Link
+                  to={handoutLink(a.handoutId)}
+                  className="inline-flex items-center gap-1 rounded-md bg-white/70 px-1.5 py-0.5 underline-offset-2 hover:underline dark:bg-white/10"
+                >
+                  <span className="font-medium">{a.name}</span>
+                  <span className="tabular-nums opacity-75">
+                    {a.date} · {t(`wmsTeam.handout.shift.${a.shift}`)}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 text-[12px] text-neutral-500">{t('wmsTeam.handout.intro')}</p>
+        <p className="min-w-0 flex-1 text-xs text-neutral-500">{t('wmsTeam.handout.intro')}</p>
+        <Button variant="secondary" size="sm" asChild>
+          <Link to="/app/wms/dotations">
+            <ExternalLink className="size-4" />
+            {t('wmsTeam.handout.manage')}
+          </Link>
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="secondary" size="sm" disabled={h.workers.length === 0}>
+            <Button variant="secondary" size="sm" disabled={h.items.length === 0}>
               <Download className="size-4" />
               {t('wmsTeam.export')}
             </Button>
@@ -93,97 +117,88 @@ export function WmsTeamHandout({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="secondary" size="sm" disabled={h.workers.length === 0} onClick={() => void print()}>
-          <Printer className="size-4" />
-          {t('wmsTeam.handout.printAll')}
-        </Button>
       </div>
 
-      {h.workers.length === 0 ? (
+      {h.items.length === 0 ? (
         <EmptyState
           icon={ClipboardList}
           title={t('wmsTeam.handout.empty.title')}
           description={t('wmsTeam.handout.empty.body')}
         />
       ) : (
-        h.workers.map((w) => {
-          const diffs = w.lines.filter((l) => l.difference !== 0).length
-          return (
-            <div key={w.userId} className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
-              <div className="flex flex-wrap items-center gap-2 border-b border-surface-border px-3 py-2">
-                <Avatar name={w.name} size="sm" />
-                <span className="font-semibold">{w.name}</span>
-                <StatusBadge tone={diffs ? 'red' : 'green'}>
-                  {diffs ? t('wmsTeam.handout.diff', { n: diffs }) : t('wmsTeam.handout.ok')}
-                </StatusBadge>
-                <Button variant="ghost" size="sm" className="ms-auto" onClick={() => void print(w.userId)}>
-                  <Printer className="size-4" />
-                  {t('wmsTeam.handout.print')}
-                </Button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-[13px]">
-                  <thead className="text-[11px] uppercase tracking-[0.04em] text-neutral-500">
-                    <tr>
-                      <th className="px-3 py-1.5 text-start font-medium">{t('wmsTeam.handout.col.product')}</th>
-                      {COLS.map((c) => (
-                        <th key={c.key} className="px-3 py-1.5 text-end font-medium">
-                          {t(c.key)}
-                        </th>
-                      ))}
-                      <th className="px-3 py-1.5 text-end font-medium">{t('wmsTeam.handout.col.difference')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {w.lines.map((l) => (
-                      <tr
-                        key={l.variantId}
-                        className={cn(
-                          'border-t border-neutral-100 dark:border-white/[0.06]',
-                          l.difference !== 0 && 'bg-red-50 dark:bg-red-950/30',
-                        )}
-                      >
-                        <td className="px-3 py-1.5">
-                          <div className="font-medium">{productLabel(l.product, l.variant)}</div>
-                          {l.sku ? <div className="text-[11px] text-neutral-500">{l.sku}</div> : null}
-                        </td>
-                        {COLS.map((c) => (
-                          <td key={c.key} className={cn('px-3 py-1.5 text-end tabular-nums', !c.value(l) && 'text-neutral-400')}>
-                            {c.value(l)}
-                          </td>
-                        ))}
-                        <td
-                          className={cn(
-                            'px-3 py-1.5 text-end font-semibold tabular-nums',
-                            l.difference !== 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-400',
-                          )}
-                        >
-                          {l.difference}
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="border-t border-neutral-200 font-semibold dark:border-white/[0.1]">
-                      <td className="px-3 py-1.5">{t('wmsTeam.handout.total')}</td>
-                      {COLS.map((c) => (
-                        <td key={c.key} className="px-3 py-1.5 text-end tabular-nums">
-                          {sum(w.lines, c.value)}
-                        </td>
-                      ))}
-                      <td
-                        className={cn(
-                          'px-3 py-1.5 text-end tabular-nums',
-                          sum(w.lines, (l) => Math.abs(l.difference)) > 0 && 'text-red-600 dark:text-red-400',
-                        )}
-                      >
-                        {sum(w.lines, (l) => l.difference)}
+        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <table className="w-full min-w-[900px] text-sm">
+            <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+              <tr>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsTeam.col.worker')}</th>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsTeam.handout.col.date')}</th>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsTeam.handout.col.status')}</th>
+                {COLS.map((c) => (
+                  <th key={c.key} className="px-3 py-2 text-end font-medium">
+                    {t(c.key)}
+                  </th>
+                ))}
+                <th className="px-3 py-2 text-end font-medium">{t('wmsTeam.handout.col.gap')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {h.items.map((r) => {
+                const gap = handoutGap(r)
+                return (
+                  <tr
+                    key={r.handoutId}
+                    className={cn(
+                      'border-t border-neutral-100 dark:border-white/[0.06]',
+                      gap > 0 && 'bg-red-50 dark:bg-red-950/30',
+                    )}
+                  >
+                    <td className="px-3 py-2">
+                      <Link to={handoutLink(r.handoutId)} className="flex items-center gap-2 font-medium hover:underline">
+                        <Avatar name={r.name} size="sm" />
+                        <span className="truncate">{r.name}</span>
+                      </Link>
+                      {r.closeNote ? <p className="mt-0.5 truncate text-xs text-neutral-500">{r.closeNote}</p> : null}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 tabular-nums text-neutral-600 dark:text-neutral-300">
+                      {r.date} · {t(`wmsTeam.handout.shift.${r.shift}`)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <StatusBadge tone={r.overdue ? 'amber' : r.status === 'OPEN' ? 'blue' : 'green'}>
+                        {r.overdue ? t('wmsTeam.handout.status.overdue') : t(`wmsTeam.handout.status.${r.status}`)}
+                      </StatusBadge>
+                    </td>
+                    {COLS.map((c) => (
+                      <td key={c.key} className={cn('px-3 py-2 text-end tabular-nums', !c.value(r) && 'text-neutral-400')}>
+                        {c.value(r)}
                       </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )
-        })
+                    ))}
+                    <td
+                      className={cn(
+                        'px-3 py-2 text-end font-semibold tabular-nums',
+                        gap > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-400',
+                      )}
+                    >
+                      {gap}
+                    </td>
+                  </tr>
+                )
+              })}
+              <tr className="border-t border-neutral-200 font-semibold dark:border-white/[0.1]">
+                <td className="px-3 py-2" colSpan={3}>
+                  {t('wmsTeam.handout.total')}
+                </td>
+                {COLS.map((c) => (
+                  <td key={c.key} className="px-3 py-2 text-end tabular-nums">
+                    {total(c.value)}
+                  </td>
+                ))}
+                <td className={cn('px-3 py-2 text-end tabular-nums', total(handoutGap) > 0 && 'text-red-600 dark:text-red-400')}>
+                  {total(handoutGap)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   )

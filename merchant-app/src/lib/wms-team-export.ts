@@ -3,7 +3,7 @@ import { buildTablePrintHtml } from '@afterlead/shared'
 import { formatAppDateTime, formatAppTime } from '@/lib/date-format'
 import type { MessageKey } from '@/lib/i18n'
 import { displayProductTitle } from '@/lib/variant-display'
-import type { WmsTeamBoard, WmsTeamHandout, WmsTeamRange, WmsTeamWorker } from '@/lib/wms-team-api'
+import type { WmsTeamBoard, WmsTeamHandout, WmsTeamHandoutRow, WmsTeamRange, WmsTeamWorker } from '@/lib/wms-team-api'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
@@ -40,6 +40,12 @@ export function workersTable(t: T, workers: WmsTeamWorker[]): TeamTable {
       t('wmsTeam.col.avgPack'),
       t('wmsTeam.col.perHour'),
       t('wmsTeam.col.idle'),
+      t('wmsTeam.col.parcelsPrepacked'),
+      t('wmsTeam.col.handoutReturned'),
+      t('wmsTeam.col.handoutDamaged'),
+      t('wmsTeam.col.handoutMissing'),
+      t('wmsTeam.col.ordersFromParcels'),
+      t('wmsTeam.col.ordersPackedNormal'),
     ],
     rows: workers.map((w) => [
       w.name,
@@ -56,36 +62,47 @@ export function workersTable(t: T, workers: WmsTeamWorker[]): TeamTable {
       formatDuration(t, w.avgPackMs),
       w.ordersPerHour ?? '',
       formatDuration(t, w.idleMs),
+      w.parcelsPrepacked,
+      w.handoutReturned,
+      w.handoutDamaged,
+      w.handoutMissing,
+      w.ordersFromParcels,
+      w.ordersPackedNormal,
     ]),
   }
+}
+
+/** Écart of a handout: still held while open, booked loss once closed. */
+export function handoutGap(row: Pick<WmsTeamHandoutRow, 'held' | 'lost'>): number {
+  return row.held + row.lost
 }
 
 export function handoutTable(t: T, handout: WmsTeamHandout): TeamTable {
   return {
     headers: [
       t('wmsTeam.col.worker'),
-      t('wmsTeam.handout.col.product'),
-      t('wmsTeam.handout.col.sku'),
+      t('wmsTeam.handout.col.date'),
+      t('wmsTeam.handout.col.status'),
       t('wmsTeam.handout.col.taken'),
-      t('wmsTeam.handout.col.packed'),
-      t('wmsTeam.handout.col.returned'),
-      t('wmsTeam.handout.col.declared'),
-      t('wmsTeam.handout.col.inProgress'),
-      t('wmsTeam.handout.col.difference'),
+      t('wmsTeam.handout.col.parcels'),
+      t('wmsTeam.handout.col.prepacked'),
+      t('wmsTeam.handout.col.returnedGood'),
+      t('wmsTeam.handout.col.returnedDamaged'),
+      t('wmsTeam.handout.col.gap'),
+      t('wmsTeam.handout.col.note'),
     ],
-    rows: handout.workers.flatMap((w) =>
-      w.lines.map((l) => [
-        w.name,
-        productLabel(l.product, l.variant),
-        l.sku ?? '',
-        l.taken,
-        l.packed,
-        l.returned,
-        l.declared,
-        l.inProgress,
-        l.difference,
-      ]),
-    ),
+    rows: handout.items.map((r) => [
+      r.name,
+      `${r.date} · ${t(`wmsTeam.handout.shift.${r.shift}`)}`,
+      t(`wmsTeam.handout.status.${r.status}`),
+      r.taken,
+      r.parcels,
+      r.prepacked,
+      r.returnedGood,
+      r.returnedDamaged,
+      handoutGap(r),
+      r.closeNote ?? '',
+    ]),
   }
 }
 
@@ -145,6 +162,9 @@ export function teamSummaryHtml(t: T, board: WmsTeamBoard, lang: string): string
           ],
           [t('wmsTeam.kpi.cadence'), s.ordersPerHour != null ? t('wmsTeam.kpi.cadenceValue', { n: s.ordersPerHour }) : '—'],
           [t('wmsTeam.kpi.late'), s.lateOrders],
+          [t('wmsTeam.kpi.parcels'), s.parcelsPrepacked],
+          [t('wmsTeam.kpi.fromParcels'), s.ordersFromParcels],
+          [t('wmsTeam.kpi.handoutMissing'), s.handoutMissing],
         ],
         table: { ...workersTable(t, board.workers), numericFrom: 3 },
       },
@@ -154,33 +174,4 @@ export function teamSummaryHtml(t: T, board: WmsTeamBoard, lang: string): string
 
 function printMeta(t: T, range: WmsTeamRange): string {
   return `${t('wmsTeam.print.period', { range: formatRange(t, range) })} · ${t('wmsTeam.print.generated', { date: formatAppDateTime(new Date()) })}`
-}
-
-export function handoutHtml(t: T, handout: WmsTeamHandout, lang: string, userId?: string): string {
-  const headers = handoutTable(t, { ...handout, workers: [] }).headers.slice(1)
-  const workers = userId ? handout.workers.filter((w) => w.userId === userId) : handout.workers
-  return buildTablePrintHtml({
-    lang,
-    title: t('wmsTeam.tab.handout'),
-    sections: workers.map((w) => ({
-      title: t('wmsTeam.handout.sheetTitle', { name: w.name }),
-      meta: printMeta(t, handout.range),
-      table: {
-        headers,
-        rows: w.lines.map((l) => [
-          productLabel(l.product, l.variant),
-          l.sku ?? '',
-          l.taken,
-          l.packed,
-          l.returned,
-          l.declared,
-          l.inProgress,
-          l.difference,
-        ]),
-        numericFrom: 2,
-        alertColumn: 7,
-      },
-      signatures: [t('wmsTeam.handout.signWorker'), t('wmsTeam.handout.signManager')],
-    })),
-  })
 }

@@ -35,6 +35,9 @@ export type WmsTeamSummary = {
   avgPackMs: number | null
   ordersPerHour: number | null
   lateOrders: number
+  parcelsPrepacked: number
+  ordersFromParcels: number
+  handoutMissing: number
 }
 
 export type WmsTeamWorker = {
@@ -54,6 +57,12 @@ export type WmsTeamWorker = {
   ordersPerHour: number | null
   activeMs: number
   idleMs: number
+  parcelsPrepacked: number
+  handoutReturned: number
+  handoutDamaged: number
+  handoutMissing: number
+  ordersFromParcels: number
+  ordersPackedNormal: number
 }
 
 export type WmsTeamBoard = {
@@ -113,22 +122,31 @@ export type WmsTeamWorkerDetail = {
   }[]
 }
 
-export type WmsTeamHandoutLine = {
-  variantId: string
-  product: string
-  variant: string
-  sku: string | null
+export type WmsTeamHandoutRow = {
+  handoutId: string
+  userId: string
+  name: string
+  date: string
+  shift: 'morning' | 'afternoon'
+  status: 'OPEN' | 'CLOSED'
+  warehouse: { id: string; name: string }
+  openedAt: string
+  closedAt: string | null
+  closeNote: string | null
   taken: number
-  packed: number
-  returned: number
-  declared: number
-  inProgress: number
-  difference: number
+  prepacked: number
+  parcels: number
+  returnedGood: number
+  returnedDamaged: number
+  lost: number
+  held: number
+  overdue: boolean
 }
 
 export type WmsTeamHandout = {
   range: WmsTeamRange
-  workers: { userId: string; name: string; lines: WmsTeamHandoutLine[] }[]
+  items: WmsTeamHandoutRow[]
+  alerts: { handoutId: string; userId: string; name: string; date: string; shift: 'morning' | 'afternoon' }[]
 }
 
 export type WmsTeamMine = {

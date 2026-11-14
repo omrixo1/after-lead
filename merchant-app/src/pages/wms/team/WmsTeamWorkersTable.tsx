@@ -13,10 +13,16 @@ const NUMERIC_COLS: { key: MessageKey; value: (w: WmsTeamWorker) => number; aler
   { key: 'wmsTeam.col.ordersPicked', value: (w) => w.ordersPicked },
   { key: 'wmsTeam.col.itemsPicked', value: (w) => w.itemsPicked },
   { key: 'wmsTeam.col.ordersPacked', value: (w) => w.ordersPacked },
+  { key: 'wmsTeam.col.ordersFromParcels', value: (w) => w.ordersFromParcels },
+  { key: 'wmsTeam.col.ordersPackedNormal', value: (w) => w.ordersPackedNormal },
   { key: 'wmsTeam.col.itemsPacked', value: (w) => w.itemsPacked },
   { key: 'wmsTeam.col.damaged', value: (w) => w.damaged, alert: true },
   { key: 'wmsTeam.col.missing', value: (w) => w.missing, alert: true },
   { key: 'wmsTeam.col.notFound', value: (w) => w.notFound, alert: true },
+  { key: 'wmsTeam.col.parcelsPrepacked', value: (w) => w.parcelsPrepacked },
+  { key: 'wmsTeam.col.handoutReturned', value: (w) => w.handoutReturned },
+  { key: 'wmsTeam.col.handoutDamaged', value: (w) => w.handoutDamaged, alert: true },
+  { key: 'wmsTeam.col.handoutMissing', value: (w) => w.handoutMissing, alert: true },
 ]
 
 export function WmsTeamWorkersTable({
@@ -31,7 +37,7 @@ export function WmsTeamWorkersTable({
   const { t } = useI18n()
   return (
     <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card" style={dtFont}>
-      <table className="w-full min-w-[960px] text-start text-[13px]">
+      <table className="w-full min-w-[1440px] text-start text-[13px]">
         <thead className="border-b border-neutral-200 bg-white/85 text-[11px] font-medium uppercase tracking-[0.04em] text-neutral-500 dark:border-white/[0.08] dark:bg-neutral-900/85">
           <tr>
             <th className="sticky start-0 z-10 bg-inherit px-3 py-2 text-start">{t('wmsTeam.col.worker')}</th>
