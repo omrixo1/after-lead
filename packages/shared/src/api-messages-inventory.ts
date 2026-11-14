@@ -375,6 +375,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Task not found',
     ar: 'المهمة غير موجودة',
   },
+  'wms.teamRangeInvalid': {
+    fr: 'Période invalide (92 jours maximum)',
+    en: 'Invalid period (92 days maximum)',
+    ar: 'فترة غير صالحة (92 يومًا كحد أقصى)',
+  },
   'wms.taskAlreadyClosed': {
     fr: 'Tâche déjà clôturée',
     en: 'Task already closed',

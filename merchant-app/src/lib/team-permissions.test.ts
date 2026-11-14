@@ -7,11 +7,12 @@ describe('team permissions', () => {
     expect(ALL_PERMISSION_KEYS).toContain('wms.pack.manual_confirm')
   })
 
-  it('warehouse managers get manual pack confirmation by default', () => {
+  it('warehouse managers get manual pack confirmation and the team page by default', () => {
     expect(grantPermission(['wms.view'], 'wms.all_warehouses')).toEqual([
       'wms.view',
       'wms.all_warehouses',
       'wms.pack.manual_confirm',
+      'wms.team.view',
     ])
   })
 
@@ -23,6 +24,7 @@ describe('team permissions', () => {
     expect(grantPermission(['wms.pack.manual_confirm'], 'wms.all_warehouses')).toEqual([
       'wms.pack.manual_confirm',
       'wms.all_warehouses',
+      'wms.team.view',
     ])
   })
 })

@@ -27,6 +27,8 @@ import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
+import { WmsTeamController } from './wms-team.controller'
+import { WmsTeamService } from './wms-team.service'
 import { WmsService } from './wms.service'
 import { WmsLabelService } from './wms-label.service'
 import { WarehouseAccessService } from './warehouse-access.service'
@@ -45,7 +47,7 @@ import { PdfModule } from '../shipping/pdf.module'
     ActivityModule,
     PdfModule,
   ],
-  controllers: [InventoryController, WmsStructureController],
+  controllers: [InventoryController, WmsStructureController, WmsTeamController],
   providers: [
     WarehouseService,
     WarehouseSelectionService,
@@ -61,6 +63,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsStructureService,
     WmsPickService,
     WmsPackService,
+    WmsTeamService,
     WmsLayerInvariantCron,
     CatalogSyncService,
     CatalogCompareService,

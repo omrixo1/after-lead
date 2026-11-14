@@ -64,6 +64,13 @@ export const PERMISSIONS: PermissionDef[] = [
     description: 'Responsable entrepôt : voir et traiter les tâches de tous les entrepôts, sans affectation.',
   },
   {
+    key: 'wms.team.view',
+    module: 'wms',
+    moduleLabel: 'WMS',
+    label: 'Équipe entrepôt › Voir',
+    description: 'Voir les performances des préparateurs et emballeurs (Équipe entrepôt).',
+  },
+  {
     key: 'wms.layout',
     module: 'wms',
     moduleLabel: 'WMS',
