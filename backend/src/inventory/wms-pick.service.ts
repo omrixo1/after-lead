@@ -306,12 +306,26 @@ export class WmsPickService implements OnModuleInit {
     if (!settings.wmsWavePicking) {
       throw new BadRequestException(apiMessage('wms.enableWaves'))
     }
+    const dayStart = new Date()
+    dayStart.setUTCHours(0, 0, 0, 0)
+    const seq =
+      (await this.prisma.pickWave.count({
+        where: { tenantId, warehouseId: args.warehouseId, createdAt: { gte: dayStart } },
+      })) + 1
+    const y = dayStart.getUTCFullYear()
+    const m = String(dayStart.getUTCMonth() + 1).padStart(2, '0')
+    const d = String(dayStart.getUTCDate()).padStart(2, '0')
+    const code = `V-${y}${m}${d}-${String(seq).padStart(3, '0')}`
     const wave = await this.prisma.pickWave.create({
       data: {
         tenantId,
         warehouseId: args.warehouseId,
         status: PickWaveStatus.OPEN,
+        kind: 'MULTI',
+        code,
         carrierAccountId: args.carrierAccountId ?? null,
+        assignedUserId: args.assignedUserId ?? null,
+        orderCount: args.orderIds.length,
       },
     })
     const tasks = await this.createTasksForOrders(tenantId, {
@@ -319,6 +333,10 @@ export class WmsPickService implements OnModuleInit {
       orderIds: args.orderIds,
       waveId: wave.id,
       assignedUserId: args.assignedUserId,
+    })
+    await this.prisma.pickWave.update({
+      where: { id: wave.id },
+      data: { orderCount: tasks.length },
     })
     return { wave, tasks }
   }

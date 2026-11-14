@@ -51,7 +51,9 @@ import { WarehouseStaffService } from './warehouse-staff.service'
 import { WmsLabelService } from './wms-label.service'
 import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
+import { WmsWavePlanningService } from './wms-wave-planning.service'
 import { WmsPutawayService } from './wms-putaway.service'
+import { PickWaveKind, PickWavePriorityMode, PickWaveStatus } from '@prisma/client'
 import { WmsService } from './wms.service'
 import { WarehouseLayoutService } from './warehouse-layout.service'
 import type { LayoutSnapshot } from './warehouse-layout.types'
@@ -103,6 +105,7 @@ export class InventoryController {
     private readonly wmsLabels: WmsLabelService,
     private readonly wmsPutaway: WmsPutawayService,
     private readonly wmsPick: WmsPickService,
+    private readonly wmsWavePlanning: WmsWavePlanningService,
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
     private readonly warehouseAccess: WarehouseAccessService,
@@ -504,17 +507,248 @@ export class InventoryController {
 
   @RequirePermission('wms.pick', 'inventory.adjust')
   @Post('wms/pick/waves')
-  @TenantRoles(...MANAGERS)
+  @TenantRoles(...WMS_FLOOR)
   async wmsCreateWave(
     @Req() req: AuthedRequest,
-    @Body() body: { warehouseId: string; orderIds: string[]; carrierAccountId?: string },
+    @Body()
+    body: {
+      warehouseId: string
+      kind?: PickWaveKind
+      orderIds?: string[]
+      carrierAccountId?: string
+      boutiqueId?: string
+      cutoffAt?: string
+      priorityMode?: PickWavePriorityMode
+      maxOrders?: number
+      maxUnits?: number
+      variantIds?: string[]
+      suggestionKey?: string
+      assignedUserId?: string
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, body.warehouseId)
+    if (body.kind) {
+      return this.wmsWavePlanning.createPlannedWave(tenantId, {
+        warehouseId: body.warehouseId,
+        kind: body.kind,
+        orderIds: body.orderIds,
+        carrierAccountId: body.carrierAccountId,
+        boutiqueId: body.boutiqueId,
+        cutoffAt: body.cutoffAt,
+        priorityMode: body.priorityMode,
+        maxOrders: body.maxOrders,
+        maxUnits: body.maxUnits,
+        variantIds: body.variantIds,
+        suggestionKey: body.suggestionKey,
+        assignedUserId: body.assignedUserId,
+        actorUserId: req.user.sub,
+      })
+    }
     return this.wmsPick.createWave(tenantId, {
       warehouseId: body.warehouseId,
       orderIds: body.orderIds ?? [],
       carrierAccountId: body.carrierAccountId,
       assignedUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/board-kpis')
+  @TenantRoles(...WMS_OPS)
+  async wmsBoardKpis(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!warehouseId?.trim()) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'warehouseId' }))
+    }
+    await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.wmsWavePlanning.boardKpis(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/wave-suggestions')
+  @TenantRoles(...WMS_OPS)
+  async wmsWaveSuggestions(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!warehouseId?.trim()) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'warehouseId' }))
+    }
+    await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.wmsWavePlanning.suggestions(tenantId, warehouseId)
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/waves')
+  @TenantRoles(...WMS_OPS)
+  async wmsListWaves(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('status') status?: PickWaveStatus,
+    @Query('cursor') cursor?: string,
+    @Query('take') take?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!warehouseId?.trim()) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'warehouseId' }))
+    }
+    await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.wmsWavePlanning.listWaves(tenantId, {
+      warehouseId,
+      status,
+      cursor,
+      take: take ? Number(take) : undefined,
+    })
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/waves/:waveId')
+  @TenantRoles(...WMS_OPS)
+  async wmsGetWave(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.getWave(tenantId, waveId)
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/waves/:waveId/orders')
+  @TenantRoles(...WMS_OPS)
+  async wmsWaveOrders(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Query('cursor') cursor?: string,
+    @Query('take') take?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.listWaveOrders(tenantId, waveId, {
+      cursor,
+      take: take ? Number(take) : undefined,
+    })
+  }
+
+  @RequirePermission('wms.view', 'inventory.view')
+  @Get('wms/pick/waves/:waveId/lines')
+  @TenantRoles(...WMS_OPS)
+  async wmsWaveLines(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.getWaveLines(tenantId, waveId)
+  }
+
+  @RequirePermission('wms.pick', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/claim')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsClaimWave(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.claimWave(tenantId, waveId, req.user.sub)
+  }
+
+  @RequirePermission('inventory.adjust')
+  @Post('wms/pick/waves/:waveId/assign')
+  @TenantRoles(...MANAGERS)
+  async wmsAssignWave(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Body() body: { userId?: string | null },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.assignWave(tenantId, waveId, body.userId?.trim() || null)
+  }
+
+  @RequirePermission('wms.pick', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/lines/:lineId/confirm')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsConfirmWaveLine(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Param('lineId') lineId: string,
+    @Body() body: { qty: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.confirmWaveLine(tenantId, {
+      waveId,
+      lineId,
+      qty: body.qty,
+      actorUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/pack/next-scan')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsWaveMonoNextScan(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Body() body: { barcode: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.monoNextScan(tenantId, {
+      waveId,
+      barcode: body.barcode ?? '',
+      actorUserId: req.user.sub,
+    })
+  }
+
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/pack/tote')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsWaveMultiTote(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Body() body: { toteNumber: number },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.multiToteSession(tenantId, {
+      waveId,
+      toteNumber: body.toteNumber,
+    })
+  }
+
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/pack/mark-packed')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsWaveMarkPacked(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Body() body: { orderId: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    await this.wmsWavePlanning.markWaveOrderPacked(tenantId, waveId, body.orderId)
+    return { ok: true }
+  }
+
+  /** Batch label order IDs (packing sequence) — client prints via /shipping/labels. */
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/labels.pdf')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsWaveLabelsPdf(@Req() req: AuthedRequest, @Param('waveId') waveId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.waveLabelOrderIds(tenantId, waveId)
+  }
+
+  /** LABEL_ONLY: scan label + prepack parcel → READY_TO_SHIP. */
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @Post('wms/pick/waves/:waveId/pack/label-only')
+  @TenantRoles(...WMS_FLOOR)
+  async wmsWaveLabelOnlyPack(
+    @Req() req: AuthedRequest,
+    @Param('waveId') waveId: string,
+    @Body() body: { labelBarcode?: string; parcelBarcode?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, await this.warehouseAccess.waveWarehouse(tenantId, waveId))
+    return this.wmsWavePlanning.labelOnlyPack(tenantId, {
+      waveId,
+      labelBarcode: body.labelBarcode ?? '',
+      parcelBarcode: body.parcelBarcode ?? '',
+      actorUserId: req.user.sub,
     })
   }
 

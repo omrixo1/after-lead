@@ -116,7 +116,11 @@ describe('WMS pick confirm', () => {
         unitCost: l.cost,
       })),
     })
-    waveId = (await prisma.pickWave.create({ data: { tenantId, warehouseId } })).id
+    waveId = (
+      await prisma.pickWave.create({
+        data: { tenantId, warehouseId, code: `V-TEST-${Date.now().toString(36)}` },
+      })
+    ).id
     const task = await prisma.pickTask.create({
       data: {
         tenantId,

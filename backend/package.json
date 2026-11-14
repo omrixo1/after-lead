@@ -16,6 +16,7 @@
     "prisma:studio": "prisma studio",
     "db:seed": "bash scripts/assert-local-db.sh && prisma db seed",
     "seed:wms-demo": "bash scripts/assert-local-db.sh && TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/seed-wms-demo.ts",
+    "seed:wave-volume": "bash scripts/assert-local-db.sh && TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/seed-wave-volume.ts",
     "db:local": "bash scripts/db-local.sh",
     "db:use-local": "bash scripts/db-use-target.sh local",
     "db:use-supabase": "bash scripts/db-use-target.sh supabase",
