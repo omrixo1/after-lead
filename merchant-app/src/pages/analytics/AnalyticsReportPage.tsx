@@ -16,6 +16,10 @@ import {
 import { useAuth } from '@/auth/auth-context'
 import { getApiFetchBase } from '@/lib/api-base'
 import {
+  fetchUpsellOfferAnalytics,
+  type UpsellOfferAnalytics,
+} from '@/lib/upsell-points-api'
+import {
   ANALYTICS_REPORTS,
   analyticsExportUrl,
   fetchAnalyticsReport,
@@ -718,6 +722,81 @@ function UpsellKpi({
   )
 }
 
+function PacksOffersSection({ t }: { t: TFn }) {
+  const { token } = useAuth()
+  const [rows, setRows] = useState<UpsellOfferAnalytics | null>(null)
+  useEffect(() => {
+    if (!token) return
+    let cancelled = false
+    void fetchUpsellOfferAnalytics(token)
+      .then((res) => {
+        if (!cancelled) setRows(res)
+      })
+      .catch(() => {
+        if (!cancelled) setRows(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [token])
+  if (!rows) return null
+  const proposed = rows.events
+    .filter((e) => e.outcome === 'PROPOSED')
+    .reduce((s, e) => s + e._count._all, 0)
+  const accepted = rows.events
+    .filter((e) => e.outcome === 'ACCEPTED')
+    .reduce((s, e) => s + e._count._all, 0)
+  const acceptRate = proposed > 0 ? (accepted / proposed) * 100 : null
+  return (
+    <AnalyticsSection title={t('analytics.packs.section')}>
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <UpsellKpi label={t('analytics.packs.acceptRate')} tip={t('analytics.packs.acceptRate')}>
+          {formatPct2(acceptRate)}
+        </UpsellKpi>
+        <UpsellKpi label={t('analytics.conf.upsell.offersProposed')} tip={t('analytics.conf.upsell.offersProposed.tip')}>
+          {formatCount(proposed)}
+        </UpsellKpi>
+        <UpsellKpi label={t('analytics.conf.upsell.done')} tip={t('analytics.conf.upsell.done.tip')}>
+          {formatCount(accepted)}
+        </UpsellKpi>
+      </div>
+      {rows.packs.length ? (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[560px] text-left text-[13px]">
+            <thead>
+              <tr className="border-b border-neutral-100 text-[11px] uppercase tracking-wide text-neutral-400 dark:border-neutral-800">
+                <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.pack')}</th>
+                <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.price')}</th>
+                <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.margin')}</th>
+                <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.sold')}</th>
+                <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.buildable')}</th>
+                <th className="px-2 py-1.5 font-medium">{t('analytics.packs.col.prepack')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.packs.map((p) => (
+                <tr key={p.id} className="border-b border-neutral-50 dark:border-neutral-900">
+                  <td className="px-2 py-1.5 font-medium">{p.title}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{formatMoneyTn(p.price)}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{formatMoneyTn(p.margin)}</td>
+                  <td className="px-2 py-1.5 tabular-nums">
+                    {formatCount(p.soldQty ?? 0)}
+                    {p.soldTnd ? ` · ${formatMoneyTn(p.soldTnd)}` : ''}
+                  </td>
+                  <td className="px-2 py-1.5 tabular-nums">{formatCount(p.buildable ?? 0)}</td>
+                  <td className="px-2 py-1.5 tabular-nums">{formatCount(p.prepackFree)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <EmptyHint>{t('packs.empty')}</EmptyHint>
+      )}
+    </AnalyticsSection>
+  )
+}
+
 function ConfirmationsReport({
   data,
   onExport,
@@ -794,6 +873,8 @@ function ConfirmationsReport({
           ))}
         </div>
       </AnalyticsSection>
+
+      <PacksOffersSection t={t} />
 
       <AnalyticsSection title={t('analytics.conf.section.upsell')} onExport={() => onExport('ratesExport')}>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

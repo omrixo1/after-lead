@@ -85,6 +85,24 @@ class OfferDto {
   @IsOptional() @IsString() label?: string | null
   @IsOptional() @IsInt() sortOrder?: number
   @IsOptional() @IsBoolean() active?: boolean
+  @IsOptional() @IsString() kind?: 'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'
+  @IsOptional() @IsString() boutiqueId?: string | null
+  @IsOptional() @IsNumber() discountTnd?: number | null
+  @IsOptional() @IsNumber() discountPct?: number | null
+  @IsOptional() @IsBoolean() replaceLine?: boolean
+  @IsOptional() @IsInt() priority?: number
+  @IsOptional() @IsString() sourceVariantId?: string | null
+}
+
+class OfferEventDto {
+  @IsString() orderId!: string
+  @IsString() outcome!: 'PROPOSED' | 'ACCEPTED' | 'REFUSED'
+  @IsOptional() @IsString() kind?: 'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'
+  @IsOptional() @IsString() offerId?: string | null
+  @IsOptional() @IsString() sourceVariantId?: string | null
+  @IsOptional() @IsString() resultVariantId?: string | null
+  @IsOptional() @IsNumber() priceBefore?: number | null
+  @IsOptional() @IsNumber() priceAfter?: number | null
 }
 
 @Controller('confirmation/upsell-points')
@@ -204,6 +222,31 @@ export class UpsellPointsController {
     return this.points.upsertOffer(tenantId, dto)
   }
 
+  @Get('suggestions')
+  @TenantRoles(...ALL)
+  async suggestions(@Req() req: AuthedRequest, @Query('orderId') orderId?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!orderId?.trim()) return { items: [] }
+    return this.points.suggestionsForOrder(tenantId, orderId.trim())
+  }
+
+  @Post('events')
+  @TenantRoles(...ALL)
+  async offerEvent(@Req() req: AuthedRequest, @Body() dto: OfferEventDto) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.recordOfferEvent(tenantId, {
+      ...dto,
+      agentUserId: req.user.sub,
+    })
+  }
+
+  @Get('analytics')
+  @TenantRoles(...MANAGERS)
+  async analytics(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.points.offerAnalytics(tenantId)
+  }
+
   @Patch('offers/:id')
   @TenantRoles(...MANAGERS)
   async patchOffer(
@@ -212,11 +255,6 @@ export class UpsellPointsController {
     @Body() dto: Partial<OfferDto>,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    // Reuse upsert via fetch
-    const existing = await this.points.listOffers(tenantId, [
-      dto.sourceProductId ?? '',
-    ])
-    void existing
     void id
     return this.points.upsertOffer(tenantId, {
       sourceProductId: dto.sourceProductId!,
@@ -224,6 +262,13 @@ export class UpsellPointsController {
       label: dto.label,
       sortOrder: dto.sortOrder,
       active: dto.active,
+      kind: dto.kind,
+      boutiqueId: dto.boutiqueId,
+      discountTnd: dto.discountTnd,
+      discountPct: dto.discountPct,
+      replaceLine: dto.replaceLine,
+      priority: dto.priority,
+      sourceVariantId: dto.sourceVariantId,
     })
   }
 }

@@ -111,19 +111,66 @@ export type UpsellOffer = {
   label: string | null
   sortOrder?: number
   active?: boolean
+  kind?: string
+  replaceLine?: boolean
+  priority?: number
+  sourceVariantId?: string | null
   variant: {
     id: string
     title: string
-    variantTitle: string | null
-    productId: string
+    variantTitle?: string | null
+    productId?: string
     unitPrice: number
     imageUrl: string | null
   } | null
 }
 
+export type UpsellSuggestion = {
+  id: string
+  kind: string
+  offerId: string | null
+  replaceLine: boolean
+  sourceVariantId: string | null
+  offerVariantId: string
+  label: string | null
+  deltaPrice: number | null
+  unitPrice: number | null
+  priority: number
+  variant?: UpsellOffer['variant']
+  sourceProductTitle?: string | null
+}
+
 export function fetchUpsellOffers(token: string, productIds: string[]) {
   const qs = new URLSearchParams({ productIds: productIds.join(',') })
   return apiFetch<UpsellOffer[]>(`/confirmation/upsell-points/offers?${qs}`, { token })
+}
+
+export function fetchUpsellSuggestions(token: string, orderId: string) {
+  const qs = new URLSearchParams({ orderId })
+  return apiFetch<{ items: UpsellSuggestion[] }>(
+    `/confirmation/upsell-points/suggestions?${qs}`,
+    { token },
+  )
+}
+
+export function recordUpsellOfferEvent(
+  token: string,
+  body: {
+    orderId: string
+    outcome: 'PROPOSED' | 'ACCEPTED' | 'REFUSED'
+    kind?: string
+    offerId?: string | null
+    sourceVariantId?: string | null
+    resultVariantId?: string | null
+    priceBefore?: number | null
+    priceAfter?: number | null
+  },
+) {
+  return apiFetch('/confirmation/upsell-points/events', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 export function fetchAllUpsellOffers(token: string) {
@@ -138,6 +185,10 @@ export function upsertUpsellOffer(
     label?: string | null
     sortOrder?: number
     active?: boolean
+    kind?: string
+    replaceLine?: boolean
+    priority?: number
+    sourceVariantId?: string | null
   },
 ) {
   return apiFetch<UpsellOffer>('/confirmation/upsell-points/offers', {
@@ -145,4 +196,27 @@ export function upsertUpsellOffer(
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+export type UpsellOfferAnalytics = {
+  events: Array<{
+    agentUserId: string
+    kind: string
+    outcome: string
+    _count: { _all: number }
+  }>
+  packs: Array<{
+    id: string
+    title: string
+    price: number
+    margin: number
+    prepackFree: number
+    buildable?: number
+    soldQty?: number
+    soldTnd?: number
+  }>
+}
+
+export function fetchUpsellOfferAnalytics(token: string) {
+  return apiFetch<UpsellOfferAnalytics>('/confirmation/upsell-points/analytics', { token })
 }

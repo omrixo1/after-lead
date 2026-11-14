@@ -691,7 +691,7 @@ export class UpsellPointsService {
         active: true,
         sourceProductId: { in: productIds },
       },
-      orderBy: { sortOrder: 'asc' },
+      orderBy: [{ priority: 'asc' }, { sortOrder: 'asc' }],
     })
     return this.enrichOffers(tenantId, offers)
   }
@@ -705,6 +705,13 @@ export class UpsellPointsService {
       label: string | null
       sortOrder: number
       active: boolean
+      kind?: string
+      replaceLine?: boolean
+      priority?: number
+      sourceVariantId?: string | null
+      boutiqueId?: string | null
+      discountTnd?: unknown
+      discountPct?: unknown
     }>,
   ) {
     const variantIds = [...new Set(offers.map((o) => o.offerVariantId))]
@@ -742,6 +749,13 @@ export class UpsellPointsService {
         label: o.label,
         sortOrder: o.sortOrder,
         active: o.active,
+        kind: o.kind ?? 'COMPLEMENT',
+        replaceLine: o.replaceLine ?? false,
+        priority: o.priority ?? 100,
+        sourceVariantId: o.sourceVariantId ?? null,
+        boutiqueId: o.boutiqueId ?? null,
+        discountTnd: o.discountTnd != null ? Number(o.discountTnd) : null,
+        discountPct: o.discountPct != null ? Number(o.discountPct) : null,
         variant: v
           ? {
               id: v.id,
@@ -764,6 +778,13 @@ export class UpsellPointsService {
       label?: string | null
       sortOrder?: number
       active?: boolean
+      kind?: 'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'
+      boutiqueId?: string | null
+      discountTnd?: number | null
+      discountPct?: number | null
+      replaceLine?: boolean
+      priority?: number
+      sourceVariantId?: string | null
     },
   ) {
     return this.prisma.productUpsellOffer.upsert({
@@ -781,13 +802,346 @@ export class UpsellPointsService {
         label: body.label ?? null,
         sortOrder: body.sortOrder ?? 0,
         active: body.active ?? true,
+        kind: body.kind ?? 'COMPLEMENT',
+        boutiqueId: body.boutiqueId ?? null,
+        discountTnd: body.discountTnd ?? null,
+        discountPct: body.discountPct ?? null,
+        replaceLine: body.replaceLine ?? body.kind === 'BUNDLE_UPGRADE',
+        priority: body.priority ?? 100,
+        sourceVariantId: body.sourceVariantId ?? null,
       },
       update: {
         label: body.label ?? null,
         sortOrder: body.sortOrder ?? 0,
         active: body.active ?? true,
+        ...(body.kind ? { kind: body.kind } : {}),
+        ...(body.boutiqueId !== undefined ? { boutiqueId: body.boutiqueId } : {}),
+        ...(body.discountTnd !== undefined ? { discountTnd: body.discountTnd } : {}),
+        ...(body.discountPct !== undefined ? { discountPct: body.discountPct } : {}),
+        ...(body.replaceLine !== undefined ? { replaceLine: body.replaceLine } : {}),
+        ...(body.priority !== undefined ? { priority: body.priority } : {}),
+        ...(body.sourceVariantId !== undefined ? { sourceVariantId: body.sourceVariantId } : {}),
       },
     })
+  }
+
+  async recordOfferEvent(
+    tenantId: string,
+    args: {
+      orderId: string
+      agentUserId: string
+      outcome: 'PROPOSED' | 'ACCEPTED' | 'REFUSED'
+      kind?: 'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'
+      offerId?: string | null
+      sourceVariantId?: string | null
+      resultVariantId?: string | null
+      priceBefore?: number | null
+      priceAfter?: number | null
+    },
+  ) {
+    let kind = args.kind
+    if (!kind && args.offerId) {
+      const o = await this.prisma.productUpsellOffer.findFirst({
+        where: { id: args.offerId, tenantId },
+        select: { kind: true },
+      })
+      kind = o?.kind
+    }
+    return this.prisma.upsellOfferEvent.create({
+      data: {
+        tenantId,
+        orderId: args.orderId,
+        offerId: args.offerId ?? null,
+        kind: kind ?? 'COMPLEMENT',
+        agentUserId: args.agentUserId,
+        outcome: args.outcome,
+        sourceVariantId: args.sourceVariantId ?? null,
+        resultVariantId: args.resultVariantId ?? null,
+        priceBefore: args.priceBefore ?? null,
+        priceAfter: args.priceAfter ?? null,
+      },
+    })
+  }
+
+  /**
+   * Suggestions for confirmation: curated rules + packs containing cart variants + FBT.
+   */
+  async suggestionsForOrder(tenantId: string, orderId: string) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { lines: true, boutiqueId: true },
+    })
+    if (!order) return { items: [] as const }
+
+    const lines = (Array.isArray(order.lines) ? order.lines : []) as Array<{
+      variantId?: string | null
+      productId?: string | null
+      unitPrice?: number
+      quantity?: number
+      title?: string
+    }>
+    const productIds = [...new Set(lines.map((l) => l.productId).filter(Boolean))] as string[]
+    const variantIds = [...new Set(lines.map((l) => l.variantId).filter(Boolean))] as string[]
+    const cartPrices = new Map(lines.map((l) => [l.variantId ?? '', Number(l.unitPrice ?? 0)]))
+
+    const curated = productIds.length
+      ? await this.prisma.productUpsellOffer.findMany({
+          where: {
+            tenantId,
+            active: true,
+            sourceProductId: { in: productIds },
+            OR: [{ boutiqueId: null }, ...(order.boutiqueId ? [{ boutiqueId: order.boutiqueId }] : [])],
+          },
+          orderBy: [{ priority: 'asc' }, { sortOrder: 'asc' }],
+        })
+      : []
+
+    const containing =
+      variantIds.length > 0
+        ? await this.prisma.bundleComponent.findMany({
+            where: { componentVariantId: { in: variantIds } },
+            include: {
+              bundleVariant: {
+                select: {
+                  id: true,
+                  title: true,
+                  price: true,
+                  isBundle: true,
+                  productId: true,
+                  product: { select: { title: true, status: true } },
+                },
+              },
+            },
+          })
+        : []
+
+    const upgradeItems = containing
+      .filter((c) => c.bundleVariant.isBundle && c.bundleVariant.product.status === 'ACTIVE')
+      .filter((c) => !variantIds.includes(c.bundleVariant.id))
+      .map((c) => {
+        const srcPrice = cartPrices.get(c.componentVariantId) ?? 0
+        const packPrice = Number(c.bundleVariant.price)
+        const delta = Math.max(0, Math.round((packPrice - srcPrice) * 1000) / 1000)
+        return {
+          id: `auto-upgrade:${c.bundleVariant.id}:${c.componentVariantId}`,
+          kind: 'BUNDLE_UPGRADE' as const,
+          offerId: null as string | null,
+          replaceLine: true,
+          sourceVariantId: c.componentVariantId,
+          offerVariantId: c.bundleVariant.id,
+          label: `+${c.qty} → ${c.bundleVariant.title || c.bundleVariant.product.title}`,
+          deltaPrice: delta,
+          unitPrice: packPrice,
+          priority: 50,
+        }
+      })
+
+    const enriched = await this.enrichOffers(tenantId, curated)
+    const ruleItems = enriched.map((o, i) => {
+      const full = curated[i]!
+      return {
+        id: o.id,
+        kind: full.kind,
+        offerId: o.id,
+        replaceLine: full.replaceLine,
+        sourceVariantId: full.sourceVariantId,
+        offerVariantId: o.offerVariantId,
+        label: o.label,
+        deltaPrice: null as number | null,
+        unitPrice: o.variant?.unitPrice ?? null,
+        priority: full.priority,
+        variant: o.variant,
+        sourceProductTitle: o.sourceProductTitle,
+      }
+    })
+
+    const fbt = await this.frequentlyBoughtTogether(tenantId, variantIds, 5)
+
+    return {
+      items: [...upgradeItems, ...ruleItems, ...fbt].sort((a, b) => a.priority - b.priority),
+    }
+  }
+
+  /** Simple co-purchase: variants often on same confirmed order in last 90 days. */
+  async frequentlyBoughtTogether(tenantId: string, variantIds: string[], limit = 5) {
+    if (!variantIds.length) return []
+    const since = new Date(Date.now() - 90 * 86_400_000)
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: {
+          in: [
+            OrderStatus.CONFIRMED,
+            OrderStatus.PACKING,
+            OrderStatus.READY_TO_SHIP,
+            OrderStatus.SHIPPED,
+            OrderStatus.DELIVERED,
+            OrderStatus.PAID,
+          ],
+        },
+        confirmedAt: { gte: since },
+      },
+      select: { lines: true },
+      take: 2000,
+      orderBy: { confirmedAt: 'desc' },
+    })
+    const counts = new Map<string, number>()
+    const seed = new Set(variantIds)
+    for (const o of orders) {
+      const ids = new Set<string>()
+      if (!Array.isArray(o.lines)) continue
+      for (const raw of o.lines) {
+        const l = raw as { variantId?: string | null }
+        if (l.variantId) ids.add(l.variantId)
+      }
+      const hit = [...ids].some((id) => seed.has(id))
+      if (!hit) continue
+      for (const id of ids) {
+        if (seed.has(id)) continue
+        counts.set(id, (counts.get(id) ?? 0) + 1)
+      }
+    }
+    const top = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, limit)
+      .map(([id]) => id)
+    if (!top.length) return []
+    const variants = await this.prisma.variant.findMany({
+      where: { tenantId, id: { in: top } },
+      select: {
+        id: true,
+        title: true,
+        price: true,
+        product: { select: { title: true, imageUrl: true } },
+        imageUrl: true,
+      },
+    })
+    return variants.map((v) => ({
+      id: `fbt:${v.id}`,
+      kind: 'FBT' as const,
+      offerId: null as string | null,
+      replaceLine: false,
+      sourceVariantId: variantIds[0] ?? null,
+      offerVariantId: v.id,
+      label: v.product.title + (v.title ? ` — ${v.title}` : ''),
+      deltaPrice: null as number | null,
+      unitPrice: Number(v.price),
+      priority: 200,
+      variant: {
+        id: v.id,
+        title: v.product.title + (v.title ? ` — ${v.title}` : ''),
+        unitPrice: Number(v.price),
+        imageUrl: v.imageUrl || v.product.imageUrl || null,
+      },
+    }))
+  }
+
+  async offerAnalytics(tenantId: string, opts?: { from?: Date; to?: Date }) {
+    const from = opts?.from ?? new Date(Date.now() - 30 * 86_400_000)
+    const to = opts?.to ?? new Date()
+    const events = await this.prisma.upsellOfferEvent.groupBy({
+      by: ['agentUserId', 'kind', 'outcome'],
+      where: { tenantId, createdAt: { gte: from, lte: to } },
+      _count: { _all: true },
+    })
+    const packs = await this.prisma.variant.findMany({
+      where: { tenantId, isBundle: true },
+      select: {
+        id: true,
+        title: true,
+        price: true,
+        product: { select: { title: true } },
+        bundleComponents: {
+          select: {
+            componentVariantId: true,
+            qty: true,
+            componentVariant: { select: { costPrice: true } },
+          },
+        },
+        packTemplate: {
+          select: {
+            stocks: { select: { qtyParcels: true, qtyReserved: true } },
+          },
+        },
+      },
+      take: 200,
+    })
+    const componentIds = [
+      ...new Set(packs.flatMap((p) => p.bundleComponents.map((c) => c.componentVariantId))),
+    ]
+    const levels =
+      componentIds.length > 0
+        ? await this.prisma.inventoryLevel.findMany({
+            where: {
+              variantId: { in: componentIds },
+              warehouse: { tenantId, archivedAt: null },
+            },
+            select: { variantId: true, onHand: true, reserved: true },
+          })
+        : []
+    const freeByVariant = new Map<string, number>()
+    for (const l of levels) {
+      freeByVariant.set(
+        l.variantId,
+        (freeByVariant.get(l.variantId) ?? 0) + Math.max(0, l.onHand - l.reserved),
+      )
+    }
+    const soldByPack = new Map<string, { qty: number; tnd: number }>()
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        createdAt: { gte: from, lte: to },
+        cancelled: false,
+      },
+      select: { lines: true },
+      take: 4000,
+    })
+    for (const o of orders) {
+      const lines = Array.isArray(o.lines) ? o.lines : []
+      for (const raw of lines) {
+        const l = raw as {
+          variantId?: string | null
+          quantity?: number
+          unitPrice?: number
+          isBundle?: boolean
+        }
+        if (!l.variantId || !l.isBundle || !l.quantity) continue
+        const prev = soldByPack.get(l.variantId) ?? { qty: 0, tnd: 0 }
+        prev.qty += l.quantity
+        prev.tnd += l.quantity * Number(l.unitPrice ?? 0)
+        soldByPack.set(l.variantId, prev)
+      }
+    }
+    return {
+      events,
+      packs: packs.map((p) => {
+        const cost = p.bundleComponents.reduce(
+          (s, c) => s + Number(c.componentVariant.costPrice ?? 0) * c.qty,
+          0,
+        )
+        const prepackFree = (p.packTemplate?.stocks ?? []).reduce(
+          (s, x) => s + Math.max(0, x.qtyParcels - x.qtyReserved),
+          0,
+        )
+        let buildable = Number.POSITIVE_INFINITY
+        for (const c of p.bundleComponents) {
+          const free = freeByVariant.get(c.componentVariantId) ?? 0
+          buildable = Math.min(buildable, Math.floor(free / Math.max(1, c.qty)))
+        }
+        if (!Number.isFinite(buildable) || p.bundleComponents.length === 0) buildable = 0
+        const sold = soldByPack.get(p.id) ?? { qty: 0, tnd: 0 }
+        return {
+          id: p.id,
+          title: p.title || p.product.title,
+          price: Number(p.price),
+          margin: Math.round((Number(p.price) - cost) * 1000) / 1000,
+          prepackFree,
+          buildable,
+          soldQty: sold.qty,
+          soldTnd: Math.round(sold.tnd * 1000) / 1000,
+        }
+      }),
+    }
   }
 
   /** Bonus TND pour la paie (points VALIDATED non encore PAYÉS du mois). */

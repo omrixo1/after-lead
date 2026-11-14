@@ -15,7 +15,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
 import {
@@ -51,8 +51,17 @@ type OfferRowDraft = {
     imageUrl: string | null
     label: string | null
     existingId?: string
+    kind: 'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'
+    replaceLine: boolean
   }>
 }
+
+const OFFER_KINDS: Array<'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'> = [
+  'COMPLEMENT',
+  'BUNDLE_UPGRADE',
+  'BIGGER_PACK',
+  'FBT',
+]
 
 function tndForOnePoint(pointsPerTndAdded: number): number {
   if (!pointsPerTndAdded || pointsPerTndAdded <= 0) return 10
@@ -108,12 +117,17 @@ function offersToDraft(offers: UpsellOffer[]): OfferRowDraft[] {
       }
       map.set(o.sourceProductId, row)
     }
+    const kind = (OFFER_KINDS.includes(o.kind as (typeof OFFER_KINDS)[number])
+      ? o.kind
+      : 'COMPLEMENT') as (typeof OFFER_KINDS)[number]
     row.addons.push({
       variantId: o.offerVariantId,
       title: o.label || o.variant?.title || o.offerVariantId.slice(0, 8),
       imageUrl: o.variant?.imageUrl ?? null,
       label: o.label,
       existingId: o.id,
+      kind,
+      replaceLine: o.replaceLine ?? kind === 'BUNDLE_UPGRADE',
     })
   }
   return [...map.values()]
@@ -454,6 +468,8 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               offerVariantId: a.variantId,
               label: a.label,
               active: true,
+              kind: a.kind,
+              replaceLine: a.replaceLine || a.kind === 'BUNDLE_UPGRADE',
             })
           }
         }
@@ -862,12 +878,44 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                             {row.addons.map((a) => (
                               <span
                                 key={a.variantId}
-                                className="inline-flex items-center gap-1.5 rounded-full border border-neutral-200 bg-white py-0.5 pe-1.5 ps-0.5 dark:border-neutral-700 dark:bg-neutral-950"
+                                className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 bg-white py-0.5 pe-1.5 ps-0.5 dark:border-neutral-700 dark:bg-neutral-950"
                               >
                                 <ProductThumb imageUrl={a.imageUrl} />
                                 <span className="max-w-[9rem] truncate text-[12px]">
                                   {a.title}
                                 </span>
+                                <select
+                                  className="max-w-[8.5rem] rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 text-[11px] dark:border-neutral-700"
+                                  value={a.kind}
+                                  onChange={(e) => {
+                                    const kind = e.target.value as (typeof OFFER_KINDS)[number]
+                                    setOfferRows((rows) =>
+                                      rows.map((r, j) =>
+                                        j === i
+                                          ? {
+                                              ...r,
+                                              addons: r.addons.map((x) =>
+                                                x.variantId === a.variantId
+                                                  ? {
+                                                      ...x,
+                                                      kind,
+                                                      replaceLine: kind === 'BUNDLE_UPGRADE',
+                                                    }
+                                                  : x,
+                                              ),
+                                            }
+                                          : r,
+                                      ),
+                                    )
+                                  }}
+                                  aria-label={t('settings.upsell.offerKind')}
+                                >
+                                  {OFFER_KINDS.map((k) => (
+                                    <option key={k} value={k}>
+                                      {t(`settings.upsell.kind.${k}` as MessageKey)}
+                                    </option>
+                                  ))}
+                                </select>
                                 <button
                                   type="button"
                                   className="rounded-full p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
@@ -915,6 +963,8 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                                                 : ''),
                                             imageUrl: h.imageUrl ?? h.product.imageUrl,
                                             label: null,
+                                            kind: h.isBundle ? 'BUNDLE_UPGRADE' : 'COMPLEMENT',
+                                            replaceLine: Boolean(h.isBundle),
                                           },
                                         ],
                                       }
