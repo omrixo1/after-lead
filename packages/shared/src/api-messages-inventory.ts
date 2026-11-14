@@ -515,6 +515,51 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Wave not found',
     ar: 'الموجة غير موجودة',
   },
+  'wms.waveClosed': {
+    fr: 'Cette vague est terminée ou annulée',
+    en: 'This wave is finished or cancelled',
+    ar: 'هذه الموجة منتهية أو ملغاة',
+  },
+  'wms.waveAlreadyAssigned': {
+    fr: 'Vague déjà prise par un autre préparateur',
+    en: 'Wave already claimed by another picker',
+    ar: 'الموجة مأخوذة من محضّر آخر',
+  },
+  'wms.waveLineNotFound': {
+    fr: 'Ligne de vague introuvable',
+    en: 'Wave line not found',
+    ar: 'سطر الموجة غير موجود',
+  },
+  'wms.pickQtyExceeds': {
+    fr: 'Quantité trop élevée (reste {remaining})',
+    en: 'Quantity too high ({remaining} left)',
+    ar: 'الكمية مرتفعة جداً (يتبقى {remaining})',
+  },
+  'wms.waveNoStock': {
+    fr: 'Aucune commande de la sélection n’a pu être réservée en stock',
+    en: 'No selected order could be reserved in stock',
+    ar: 'تعذّر حجز مخزون لأي طلب من التحديد',
+  },
+  'wms.waveWrongKind': {
+    fr: 'Action incompatible avec le type de vague',
+    en: 'Action does not match this wave type',
+    ar: 'الإجراء غير متوافق مع نوع الموجة',
+  },
+  'wms.wavePackEmpty': {
+    fr: 'Plus de commande à emballer dans cette vague',
+    en: 'No more orders to pack in this wave',
+    ar: 'لا مزيد من الطلبات للتعبئة في هذه الموجة',
+  },
+  'wms.waveOrderNotInWave': {
+    fr: 'Commande introuvable dans cette vague (scan étiquette)',
+    en: 'Order not found in this wave (label scan)',
+    ar: 'الطلب غير موجود في هذه الموجة (مسح الملصق)',
+  },
+  'wms.toteNotFound': {
+    fr: 'Bac introuvable dans cette vague',
+    en: 'Tote not found in this wave',
+    ar: 'الصندوق غير موجود في هذه الموجة',
+  },
   'wms.codeRequired': {
     fr: 'Code requis',
     en: 'Code required',

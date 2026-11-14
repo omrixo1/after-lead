@@ -2298,6 +2298,12 @@ model TenantInventorySettings {
   wmsPackVerify         Boolean @default(false)
   /// Vagues de préparation (Phase 2).
   wmsWavePicking        Boolean @default(false)
+  /// Capacité max d’une vague mono-article.
+  wmsWaveMonoCap        Int @default(500)
+  /// Capacité max d’une vague multi-articles.
+  wmsWaveMultiCap       Int @default(50)
+  /// Capacité max d’une vague étiquette seule (colis prêts).
+  wmsWaveLabelOnlyCap   Int @default(1000)
   /// Règle de sortie : FIFO (défaut Phase 2) / FEFO (Phase 5).
   wmsIssueRule          WmsIssueRule @default(FIFO)
   /// FEFO (Phase 5) — UI désactivée tant que false côté produit.
@@ -2360,19 +2366,67 @@ enum PickWaveStatus {
   CANCELLED
 }
 
-model PickWave {
-  id              String         @id @default(cuid())
-  tenantId        String
-  warehouseId     String
-  status          PickWaveStatus @default(OPEN)
-  carrierAccountId String?
-  cutoffAt        DateTime?
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
-  completedAt     DateTime?
-  tasks           PickTask[]
+enum PickWaveKind {
+  LABEL_ONLY
+  MONO
+  MULTI
+}
 
-  @@index([tenantId, warehouseId, status])
+enum PickWavePriorityMode {
+  OLDEST
+  SLA
+}
+
+model PickWave {
+  id               String               @id @default(cuid())
+  tenantId         String
+  warehouseId      String
+  status           PickWaveStatus       @default(OPEN)
+  kind             PickWaveKind         @default(MULTI)
+  /// Code lisible (ex. V-20261114-014).
+  code             String
+  assignedUserId   String?
+  boutiqueId       String?
+  carrierAccountId String?
+  cutoffAt         DateTime?
+  priorityMode     PickWavePriorityMode @default(OLDEST)
+  maxOrders        Int?
+  maxUnits         Int?
+  orderCount       Int                  @default(0)
+  unitCount        Int                  @default(0)
+  pickedUnits      Int                  @default(0)
+  packedOrders     Int                  @default(0)
+  blockedOrders    Int                  @default(0)
+  /// Clé de suggestion (création idempotente).
+  suggestionKey    String?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  completedAt      DateTime?
+  tasks            PickTask[]
+  lines            PickWaveLine[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, warehouseId, status, createdAt])
+  @@index([tenantId, assignedUserId, status])
+  @@index([tenantId, warehouseId, kind, status])
+}
+
+/// Ligne de picking agrégée (vague) — ce que voit le préparateur.
+model PickWaveLine {
+  id               String    @id @default(cuid())
+  waveId           String
+  wave             PickWave  @relation(fields: [waveId], references: [id], onDelete: Cascade)
+  variantId        String
+  locationId       String
+  qtyExpected      Int
+  qtyPicked        Int       @default(0)
+  sortOrder        Int       @default(0)
+  oldestReceivedAt DateTime?
+  createdAt        DateTime  @default(now())
+
+  @@unique([waveId, variantId, locationId])
+  @@index([waveId, sortOrder])
+  @@index([locationId])
 }
 
 enum PickTaskStatus {
@@ -2392,13 +2446,19 @@ model PickTask {
   orderId         String?
   status          PickTaskStatus @default(OPEN)
   assignedUserId  String?
+  /// Bac / tote (vague MULTI) — 1…N.
+  toteNumber      Int?
+  /// Instantané du bucket à la création (LABEL_ONLY|MONO|MULTI).
+  bucketSnapshot  String?
+  /// Motif si retirée / non réservée.
+  blockReason     String?
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
   completedAt     DateTime?
   lines           PickTaskLine[]
 
   @@index([tenantId, warehouseId, status])
-  @@index([waveId])
+  @@index([waveId, status, toteNumber])
   @@index([orderId])
 }
 
