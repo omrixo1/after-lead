@@ -52,6 +52,7 @@ import { WmsLabelService } from './wms-label.service'
 import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsWavePlanningService } from './wms-wave-planning.service'
+import { PacksService } from './packs.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { PickWaveKind, PickWavePriorityMode, PickWaveStatus } from '@prisma/client'
 import { WmsService } from './wms.service'
@@ -106,6 +107,7 @@ export class InventoryController {
     private readonly wmsPutaway: WmsPutawayService,
     private readonly wmsPick: WmsPickService,
     private readonly wmsWavePlanning: WmsWavePlanningService,
+    private readonly packs: PacksService,
     private readonly wmsPack: WmsPackService,
     private readonly warehouseStaff: WarehouseStaffService,
     private readonly warehouseAccess: WarehouseAccessService,
@@ -2236,6 +2238,78 @@ export class InventoryController {
       bundleVariantId: id,
       components: body.components,
     })
+  }
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('packs')
+  @TenantRoles(...ALL)
+  async listPacks(
+    @Req() req: AuthedRequest,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('q') q?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (warehouseId) await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.packs.list(tenantId, { boutiqueId, warehouseId, q })
+  }
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('packs/:id')
+  @TenantRoles(...ALL)
+  async getPack(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('warehouseId') warehouseId?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (warehouseId) await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.packs.get(tenantId, id, warehouseId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('packs')
+  @TenantRoles(...MANAGERS)
+  async createPack(
+    @Req() req: AuthedRequest,
+    @Body()
+    body: {
+      title: string
+      boutiqueId: string
+      sku?: string | null
+      barcode?: string | null
+      price: number
+      compareAtPrice?: number | null
+      imageUrl?: string | null
+      components: Array<{ componentVariantId: string; qty: number }>
+      active?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.packs.create(tenantId, req.user.sub, body)
+  }
+
+  @RequirePermission('products.manage')
+  @Patch('packs/:id')
+  @TenantRoles(...MANAGERS)
+  async updatePack(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body: {
+      title?: string
+      boutiqueId?: string
+      sku?: string | null
+      barcode?: string | null
+      price?: number
+      compareAtPrice?: number | null
+      imageUrl?: string | null
+      components?: Array<{ componentVariantId: string; qty: number }>
+      active?: boolean
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.packs.update(tenantId, id, req.user.sub, body)
   }
 }
 

@@ -324,6 +324,63 @@ export class WmsPrepackService implements OnModuleInit {
     return lines.map((l) => `${l.qty} × ${labels.get(l.variantId)?.title ?? l.variantId}`).join(' + ')
   }
 
+  /**
+   * Keep WmsPackTemplate 1:1 with a commercial pack (bundle variant).
+   * Reuses an existing template with the same signature when present.
+   */
+  async upsertTemplateForBundle(
+    tenantId: string,
+    bundleVariantId: string,
+    opts?: { name?: string | null; actorUserId?: string | null },
+  ): Promise<{ templateId: string | null; signature: string | null }> {
+    const components = await this.prisma.bundleComponent.findMany({
+      where: { bundleVariantId },
+      select: { componentVariantId: true, qty: true },
+    })
+    if (!components.length) {
+      await this.prisma.variant.update({
+        where: { id: bundleVariantId },
+        data: { packTemplateId: null, isBundle: false },
+      })
+      return { templateId: null, signature: null }
+    }
+    const lines = normalizePrepackLines(
+      components.map((c) => ({ variantId: c.componentVariantId, qty: c.qty })),
+    )
+    const signature = prepackSignature(lines)
+    const bundle = await this.prisma.variant.findFirst({
+      where: { id: bundleVariantId, tenantId },
+      include: { product: { select: { title: true } } },
+    })
+    if (!bundle) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
+    const name =
+      opts?.name?.trim().slice(0, 120) ||
+      bundle.title?.trim() ||
+      bundle.product.title ||
+      'Pack'
+
+    let tpl = await this.prisma.wmsPackTemplate.findUnique({
+      where: { tenantId_signature: { tenantId, signature } },
+    })
+    if (!tpl) {
+      const created = await this.createTemplate(tenantId, opts?.actorUserId ?? null, {
+        name,
+        lines,
+      })
+      tpl = await this.prisma.wmsPackTemplate.findUniqueOrThrow({ where: { id: created.id } })
+    } else {
+      await this.prisma.wmsPackTemplate.update({
+        where: { id: tpl.id },
+        data: { active: true, name: name.slice(0, 120) },
+      })
+    }
+    await this.prisma.variant.update({
+      where: { id: bundleVariantId },
+      data: { packTemplateId: tpl.id, isBundle: true },
+    })
+    return { templateId: tpl.id, signature }
+  }
+
   async createTemplate(
     tenantId: string,
     actorUserId: string | null,

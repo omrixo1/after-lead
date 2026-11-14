@@ -19,6 +19,9 @@ export type StoredOrderLine = {
   /** Snapshot catalogue au mapping (titre / image ERP). */
   catalogTitle?: string
   catalogImageUrl?: string
+  /** Pack commercial (Variant.isBundle) — composants figés pour UI / retours. */
+  isBundle?: boolean
+  bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
 }
 
 /** États où la commande détient une réservation locale (After Lead). */

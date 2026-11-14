@@ -25,6 +25,7 @@ import { WmsLocationService } from './wms-location.service'
 import { WmsPackService } from './wms-pack.service'
 import { WmsPickService } from './wms-pick.service'
 import { WmsWavePlanningService } from './wms-wave-planning.service'
+import { PacksService } from './packs.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
@@ -68,6 +69,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsStructureService,
     WmsPickService,
     WmsWavePlanningService,
+    PacksService,
     WmsPackService,
     WmsTeamService,
     WmsPrepackService,
@@ -112,6 +114,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsStructureService,
     WmsPickService,
     WmsWavePlanningService,
+    PacksService,
     WmsPackService,
     WmsPrepackService,
     ShopifyCatalogSyncService,

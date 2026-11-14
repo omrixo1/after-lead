@@ -19,6 +19,7 @@ import {
 } from './inventory.types'
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { WarehouseService } from './warehouse.service'
+import { WmsPrepackService } from './wms-prepack.service'
 
 @Injectable()
 export class ProductsService {
@@ -28,6 +29,9 @@ export class ProductsService {
     @Optional()
     @Inject(forwardRef(() => OrderLineBackfillService))
     private readonly backfill?: OrderLineBackfillService,
+    @Optional()
+    @Inject(forwardRef(() => WmsPrepackService))
+    private readonly prepack?: WmsPrepackService,
   ) {}
 
   private sumLevels(
@@ -1567,6 +1571,7 @@ export class ProductsService {
         available,
         byWarehouse,
         exactMatch: exactIds.has(v.id),
+        isBundle: v.isBundle,
         product: {
           id: v.product.id,
           title: v.product.title,
@@ -1619,6 +1624,10 @@ export class ProductsService {
         data: { isBundle: cleaned.length > 0 },
       })
     })
+
+    if (this.prepack) {
+      await this.prepack.upsertTemplateForBundle(args.tenantId, args.bundleVariantId)
+    }
 
     return this.prisma.variant.findUnique({
       where: { id: args.bundleVariantId },

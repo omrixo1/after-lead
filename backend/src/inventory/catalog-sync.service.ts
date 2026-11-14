@@ -501,14 +501,27 @@ export class CatalogSyncService {
         lineType = 'CUSTOM'
       }
 
-      if (variantId && mappingStatus === 'MAPPED' && (!catalogTitle || requiresShipping === undefined)) {
+      let isBundle: boolean | undefined
+      let bundleComponents:
+        | Array<{ variantId: string; qty: number; title?: string }>
+        | undefined
+
+      if (variantId && mappingStatus === 'MAPPED') {
         const v = await db.variant.findUnique({
           where: { id: variantId },
           select: {
             title: true,
             imageUrl: true,
             requiresShipping: true,
+            isBundle: true,
             product: { select: { title: true, imageUrl: true } },
+            bundleComponents: {
+              select: {
+                qty: true,
+                componentVariantId: true,
+                componentVariant: { select: { title: true } },
+              },
+            },
           },
         })
         if (v) {
@@ -517,6 +530,14 @@ export class CatalogSyncService {
             catalogImageUrl = v.imageUrl || v.product.imageUrl || undefined
           }
           if (requiresShipping === undefined) requiresShipping = v.requiresShipping
+          if (v.isBundle && v.bundleComponents.length) {
+            isBundle = true
+            bundleComponents = v.bundleComponents.map((c) => ({
+              variantId: c.componentVariantId,
+              qty: c.qty,
+              title: c.componentVariant.title || undefined,
+            }))
+          }
         }
       }
 
@@ -528,6 +549,7 @@ export class CatalogSyncService {
         ...(requiresShipping !== undefined ? { requiresShipping } : {}),
         ...(catalogTitle ? { catalogTitle } : {}),
         ...(catalogImageUrl ? { catalogImageUrl } : {}),
+        ...(isBundle ? { isBundle, bundleComponents } : {}),
       })
     }
     return out

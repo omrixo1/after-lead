@@ -24,6 +24,8 @@ export type CatalogSyncRow = {
   ordersCount: number
   mappingId: string | null
   productId: string | null
+  /** True when at least one linked ERP variant is a commercial pack. */
+  linkedIsBundle?: boolean
 }
 
 /**
@@ -57,6 +59,7 @@ export class CatalogSyncOverviewService {
             id: true,
             productId: true,
             sku: true,
+            isBundle: true,
             product: { select: { id: true, title: true, imageUrl: true } },
             levels: {
               where: { warehouse: { archivedAt: null } },
@@ -88,6 +91,7 @@ export class CatalogSyncOverviewService {
       activeMappings: number
       inactiveMappings: number
       variantIds: Set<string>
+      linkedIsBundle: boolean
     }
     const groups = new Map<string, Group>()
     const groupByMappingId = new Map<string, Group>()
@@ -118,6 +122,7 @@ export class CatalogSyncOverviewService {
           ordersCount: 0,
           mappingId: mapping.id,
           productId: null,
+          linkedIsBundle: false,
           activeMappings: 0,
           inactiveMappings: 0,
           variantIds: new Set<string>(),
@@ -129,6 +134,7 @@ export class CatalogSyncOverviewService {
       else group.inactiveMappings += 1
       if (mapping.variantId && mapping.variant) {
         group.linkedCount += 1
+        if (mapping.variant.isBundle) group.linkedIsBundle = true
         if (!group.variantIds.has(mapping.variant.id)) {
           group.variantIds.add(mapping.variant.id)
           const available = mapping.variant.levels.reduce(

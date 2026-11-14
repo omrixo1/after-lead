@@ -685,6 +685,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Mapping not found',
     ar: 'الربط غير موجود',
   },
+  'inventory.bundleEmpty': {
+    fr: 'Ajoutez au moins un composant au pack',
+    en: 'Add at least one component to the pack',
+    ar: 'أضف مكوّناً واحداً على الأقل للباقة',
+  },
   'inventory.bundleSelf': {
     fr: 'Un bundle ne peut pas se contenir lui-même',
     en: 'A bundle cannot contain itself',

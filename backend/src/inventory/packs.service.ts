@@ -1,0 +1,357 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common'
+import { ProductStatus } from '@prisma/client'
+
+import { apiMessage } from '../common/api-text'
+import { PrismaService } from '../prisma/prisma.service'
+import { ProductsService } from './products.service'
+import { WmsPrepackService } from './wms-prepack.service'
+
+export type PackComponentInput = { componentVariantId: string; qty: number }
+
+/**
+ * Commercial packs (= Variant.isBundle) with BrandListing + synced WmsPackTemplate.
+ */
+@Injectable()
+export class PacksService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly products: ProductsService,
+    @Optional() private readonly prepack?: WmsPrepackService,
+  ) {}
+
+  async list(tenantId: string, opts?: { boutiqueId?: string; warehouseId?: string; q?: string }) {
+    const q = opts?.q?.trim()
+    const rows = await this.prisma.variant.findMany({
+      where: {
+        tenantId,
+        isBundle: true,
+        ...(opts?.boutiqueId
+          ? { brandListings: { some: { boutiqueId: opts.boutiqueId } } }
+          : {}),
+        ...(q
+          ? {
+              OR: [
+                { title: { contains: q, mode: 'insensitive' } },
+                { sku: { contains: q, mode: 'insensitive' } },
+                { barcode: { contains: q, mode: 'insensitive' } },
+                { product: { title: { contains: q, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 200,
+      include: {
+        product: { select: { id: true, title: true, imageUrl: true, status: true } },
+        brandListings: {
+          include: { boutique: { select: { id: true, name: true } } },
+        },
+        bundleComponents: {
+          include: {
+            componentVariant: {
+              select: { id: true, title: true, sku: true, barcode: true, imageUrl: true, costPrice: true },
+            },
+          },
+        },
+        packTemplate: {
+          select: {
+            id: true,
+            code: true,
+            name: true,
+            stocks: opts?.warehouseId
+              ? { where: { warehouseId: opts.warehouseId }, select: { qtyParcels: true, qtyReserved: true } }
+              : { select: { qtyParcels: true, qtyReserved: true } },
+          },
+        },
+      },
+    })
+
+    const availability = opts?.warehouseId
+      ? await this.availabilityMap(
+          tenantId,
+          opts.warehouseId,
+          rows.map((r) => ({
+            id: r.id,
+            components: r.bundleComponents.map((c) => ({
+              variantId: c.componentVariantId,
+              qty: c.qty,
+            })),
+          })),
+        )
+      : new Map<string, number>()
+
+    return {
+      items: rows.map((r) => {
+        const listing = r.brandListings[0] ?? null
+        const prepackFree = (r.packTemplate?.stocks ?? []).reduce(
+          (s, x) => s + Math.max(0, x.qtyParcels - x.qtyReserved),
+          0,
+        )
+        const costSum = r.bundleComponents.reduce(
+          (s, c) => s + Number(c.componentVariant.costPrice ?? 0) * c.qty,
+          0,
+        )
+        const price = Number(listing?.price ?? r.price)
+        return {
+          id: r.id,
+          productId: r.productId,
+          title: listing?.title || r.title || r.product.title,
+          imageUrl: listing?.imageUrl || r.imageUrl || r.product.imageUrl,
+          sku: r.sku,
+          barcode: r.barcode,
+          price,
+          compareAtPrice:
+            listing?.compareAtPrice != null
+              ? Number(listing.compareAtPrice)
+              : r.compareAtPrice != null
+                ? Number(r.compareAtPrice)
+                : null,
+          active: r.product.status === ProductStatus.ACTIVE,
+          boutique: listing
+            ? { id: listing.boutique.id, name: listing.boutique.name }
+            : null,
+          components: r.bundleComponents.map((c) => ({
+            variantId: c.componentVariantId,
+            qty: c.qty,
+            title: c.componentVariant.title,
+            sku: c.componentVariant.sku,
+            barcode: c.componentVariant.barcode,
+            imageUrl: c.componentVariant.imageUrl,
+          })),
+          packTemplate: r.packTemplate
+            ? { id: r.packTemplate.id, code: r.packTemplate.code, name: r.packTemplate.name }
+            : null,
+          available: availability.get(r.id) ?? null,
+          prepackFree,
+          marginHint: price - costSum,
+        }
+      }),
+    }
+  }
+
+  async get(tenantId: string, variantId: string, warehouseId?: string) {
+    const list = await this.list(tenantId, { warehouseId })
+    const item = list.items.find((i) => i.id === variantId)
+    if (!item) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
+    return item
+  }
+
+  async create(
+    tenantId: string,
+    actorUserId: string | null,
+    body: {
+      title: string
+      boutiqueId: string
+      sku?: string | null
+      barcode?: string | null
+      price: number
+      compareAtPrice?: number | null
+      imageUrl?: string | null
+      components: PackComponentInput[]
+      active?: boolean
+    },
+  ) {
+    if (!body.boutiqueId?.trim()) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'boutiqueId' }))
+    }
+    const boutique = await this.prisma.boutique.findFirst({
+      where: { id: body.boutiqueId, tenantId },
+    })
+    if (!boutique) throw new NotFoundException(apiMessage('common.invalid', { field: 'boutiqueId' }))
+    const title = body.title?.trim()
+    if (!title) throw new BadRequestException(apiMessage('common.required', { field: 'title' }))
+    if (!body.components?.length) {
+      throw new BadRequestException(apiMessage('inventory.bundleEmpty'))
+    }
+
+    const product = await this.prisma.product.create({
+      data: {
+        tenantId,
+        title,
+        imageUrl: body.imageUrl?.trim() || null,
+        status: body.active === false ? ProductStatus.ARCHIVED : ProductStatus.ACTIVE,
+        variants: {
+          create: {
+            tenantId,
+            title: '',
+            sku: body.sku?.trim() || null,
+            barcode: body.barcode?.trim() || null,
+            price: body.price ?? 0,
+            compareAtPrice: body.compareAtPrice ?? null,
+            imageUrl: body.imageUrl?.trim() || null,
+            isBundle: true,
+            inventoryTracked: false,
+          },
+        },
+      },
+      include: { variants: true },
+    })
+    const variant = product.variants[0]!
+    await this.products.setBundleComponents({
+      tenantId,
+      bundleVariantId: variant.id,
+      components: body.components,
+    })
+    await this.prisma.brandListing.create({
+      data: {
+        tenantId,
+        boutiqueId: body.boutiqueId,
+        variantId: variant.id,
+        title,
+        price: body.price ?? 0,
+        compareAtPrice: body.compareAtPrice ?? null,
+        imageUrl: body.imageUrl?.trim() || null,
+      },
+    })
+    if (this.prepack) {
+      await this.prepack.upsertTemplateForBundle(tenantId, variant.id, {
+        name: title,
+        actorUserId,
+      })
+    }
+    return this.get(tenantId, variant.id)
+  }
+
+  async update(
+    tenantId: string,
+    variantId: string,
+    actorUserId: string | null,
+    body: {
+      title?: string
+      boutiqueId?: string
+      sku?: string | null
+      barcode?: string | null
+      price?: number
+      compareAtPrice?: number | null
+      imageUrl?: string | null
+      components?: PackComponentInput[]
+      active?: boolean
+    },
+  ) {
+    const variant = await this.prisma.variant.findFirst({
+      where: { id: variantId, tenantId, isBundle: true },
+      include: { brandListings: true, product: true },
+    })
+    if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
+
+    if (body.components) {
+      await this.products.setBundleComponents({
+        tenantId,
+        bundleVariantId: variantId,
+        components: body.components,
+      })
+    }
+
+    const title = body.title?.trim()
+    await this.prisma.variant.update({
+      where: { id: variantId },
+      data: {
+        ...(body.sku !== undefined ? { sku: body.sku?.trim() || null } : {}),
+        ...(body.barcode !== undefined ? { barcode: body.barcode?.trim() || null } : {}),
+        ...(body.price !== undefined ? { price: body.price } : {}),
+        ...(body.compareAtPrice !== undefined ? { compareAtPrice: body.compareAtPrice } : {}),
+        ...(body.imageUrl !== undefined ? { imageUrl: body.imageUrl?.trim() || null } : {}),
+        ...(title ? { title: '' } : {}),
+      },
+    })
+    if (title || body.imageUrl !== undefined || body.active !== undefined) {
+      await this.prisma.product.update({
+        where: { id: variant.productId },
+        data: {
+          ...(title ? { title } : {}),
+          ...(body.imageUrl !== undefined ? { imageUrl: body.imageUrl?.trim() || null } : {}),
+          ...(body.active !== undefined
+            ? { status: body.active ? ProductStatus.ACTIVE : ProductStatus.ARCHIVED }
+            : {}),
+        },
+      })
+    }
+
+    const listing = variant.brandListings[0]
+    if (body.boutiqueId && (!listing || listing.boutiqueId !== body.boutiqueId)) {
+      const boutique = await this.prisma.boutique.findFirst({
+        where: { id: body.boutiqueId, tenantId },
+      })
+      if (!boutique) throw new NotFoundException(apiMessage('common.invalid', { field: 'boutiqueId' }))
+      if (listing) {
+        await this.prisma.brandListing.delete({ where: { id: listing.id } })
+      }
+      await this.prisma.brandListing.create({
+        data: {
+          tenantId,
+          boutiqueId: body.boutiqueId,
+          variantId,
+          title: title || listing?.title || variant.product.title,
+          price: body.price ?? Number(listing?.price ?? variant.price),
+          compareAtPrice:
+            body.compareAtPrice !== undefined
+              ? body.compareAtPrice
+              : listing?.compareAtPrice != null
+                ? Number(listing.compareAtPrice)
+                : null,
+          imageUrl:
+            body.imageUrl !== undefined
+              ? body.imageUrl?.trim() || null
+              : listing?.imageUrl ?? null,
+        },
+      })
+    } else if (listing) {
+      await this.prisma.brandListing.update({
+        where: { id: listing.id },
+        data: {
+          ...(title ? { title } : {}),
+          ...(body.price !== undefined ? { price: body.price } : {}),
+          ...(body.compareAtPrice !== undefined ? { compareAtPrice: body.compareAtPrice } : {}),
+          ...(body.imageUrl !== undefined ? { imageUrl: body.imageUrl?.trim() || null } : {}),
+        },
+      })
+    } else if (body.boutiqueId) {
+      throw new BadRequestException(apiMessage('common.required', { field: 'boutiqueId' }))
+    }
+
+    if (this.prepack) {
+      await this.prepack.upsertTemplateForBundle(tenantId, variantId, {
+        name: title || variant.product.title,
+        actorUserId,
+      })
+    }
+    return this.get(tenantId, variantId)
+  }
+
+  private async availabilityMap(
+    tenantId: string,
+    warehouseId: string,
+    packs: Array<{ id: string; components: Array<{ variantId: string; qty: number }> }>,
+  ) {
+    const variantIds = [...new Set(packs.flatMap((p) => p.components.map((c) => c.variantId)))]
+    if (!variantIds.length) return new Map<string, number>()
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: {
+        warehouseId,
+        variantId: { in: variantIds },
+        warehouse: { tenantId },
+      },
+      select: { variantId: true, onHand: true, reserved: true },
+    })
+    const free = new Map<string, number>()
+    for (const l of levels) {
+      free.set(l.variantId, (free.get(l.variantId) ?? 0) + Math.max(0, l.onHand - l.reserved))
+    }
+    const out = new Map<string, number>()
+    for (const p of packs) {
+      let min = Number.POSITIVE_INFINITY
+      for (const c of p.components) {
+        const avail = free.get(c.variantId) ?? 0
+        const n = Math.floor(avail / c.qty)
+        if (n < min) min = n
+      }
+      out.set(p.id, Number.isFinite(min) ? min : 0)
+    }
+    return out
+  }
+}
