@@ -29,6 +29,10 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 
+function pickLineTitle(line: WmsPickTaskLine): string {
+  return line.variant?.displayTitle || line.variant?.title || line.variantId
+}
+
 /**
  * PWA préparation (picking) — écran tactile mobile.
  * Flux : liste tâches → lignes triées chemin → hint FIFO → scan / confirmer.
@@ -165,9 +169,11 @@ export function WmsPickPage() {
   return (
     <WmsStation
       title={
-        taskId && task?.orderId ? t('wms.st.order', { ref: task.orderId.slice(-6) }) : t('wms.pick.title')
+        taskId && task?.orderId
+          ? t('wms.st.order', { ref: task.order?.externalNumber || task.orderId.slice(-6) })
+          : t('wms.pick.title')
       }
-      help={t('wms.pick.subtitle')}
+      help={taskId && task?.order?.customerName ? task.order.customerName : t('wms.pick.subtitle')}
       back={taskId ? { to: '/app/wms/pick', label: t('wms.pick.title') } : undefined}
     >
 
@@ -223,7 +229,7 @@ export function WmsPickPage() {
             <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-sm">
               <p className="font-medium">{t('wms.st.pick.shortTitle')}</p>
               <p className="mt-1 text-sm text-muted-foreground">
-                {shortLine.variant?.title ?? shortLine.variantId} @ {shortLine.location?.code}
+                {pickLineTitle(shortLine)} @ {shortLine.location?.code}
               </p>
               <input
                 className="mt-3 h-10 w-full rounded-md border bg-background px-3 text-sm"
@@ -259,7 +265,7 @@ export function WmsPickPage() {
                 })}
               </p>
               <p className="mt-1 font-mono text-2xl font-semibold">{nextLine.location?.code ?? '—'}</p>
-              <p className="mt-3 text-sm font-medium">{nextLine.variant?.title ?? nextLine.variantId}</p>
+              <p className="mt-3 text-sm font-medium">{pickLineTitle(nextLine)}</p>
               <p className="text-xs text-muted-foreground">
                 {nextLine.variant?.sku ?? nextLine.variant?.barcode ?? ''}
               </p>
@@ -348,7 +354,7 @@ export function WmsPickPage() {
                       {i + 1}
                     </span>
                     <span className="font-mono text-xs">{l.location?.code}</span>
-                    <span className="min-w-0 flex-1 truncate px-2">{l.variant?.title ?? l.variantId}</span>
+                    <span className="min-w-0 flex-1 truncate px-2">{pickLineTitle(l)}</span>
                     <span className="tabular-nums">
                       {l.qtyPicked}/{l.qtyExpected}
                     </span>

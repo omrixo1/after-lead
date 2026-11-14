@@ -1111,7 +1111,14 @@ export type WmsPickTaskLine = {
   fifoHint: string | null
   showFifoHint: boolean
   shortReason: string | null
-  variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+  variant: {
+    id: string
+    title: string
+    /** Product name (+ variant unless « Default Title »). */
+    displayTitle?: string
+    sku: string | null
+    barcode: string | null
+  } | null
   location: { id: string; code: string; barcode: string | null } | null
 }
 
@@ -1121,6 +1128,7 @@ export type WmsPickTask = {
   waveId?: string | null
   orderId: string | null
   status: string
+  order?: { id: string; externalNumber: string | null; customerName: string } | null
   lines: WmsPickTaskLine[]
 }
 
@@ -1176,7 +1184,13 @@ export function fetchWmsWaveConsolidated(token: string, waveId: string) {
       qtyPicked: number
       fifoHint: string | null
       location: { id: string; code: string; barcode: string | null } | null
-      variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+      variant: {
+        id: string
+        title: string
+        displayTitle?: string
+        sku: string | null
+        barcode: string | null
+      } | null
       orderIds: string[]
     }>
   }>(`/inventory/wms/pick/waves/${waveId}/consolidated`, { token })
@@ -1185,7 +1199,7 @@ export function fetchWmsWaveConsolidated(token: string, waveId: string) {
 export function fetchWmsWaveSort(token: string, waveId: string, barcode: string) {
   const q = new URLSearchParams({ barcode })
   return apiFetch<{
-    variant: { id: string; title: string; sku: string | null; barcode: string | null }
+    variant: { id: string; title: string; displayTitle?: string; sku: string | null; barcode: string | null }
     targets: Array<{
       taskId: string
       orderId: string | null

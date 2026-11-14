@@ -102,7 +102,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
         </div>
           {sortResult ? (
             <div className="rounded-xl border bg-card p-4">
-              <p className="font-medium">{sortResult.variant.title}</p>
+              <p className="font-medium">{sortResult.variant.displayTitle || sortResult.variant.title}</p>
               <p className="text-xs text-muted-foreground">
                 {sortResult.variant.sku ?? sortResult.variant.barcode}
               </p>
@@ -148,7 +148,7 @@ export function WmsWavePage({ mode }: { mode?: 'sort' }) {
                   {l.qtyPicked}/{l.qtyExpected}
                 </span>
               </div>
-              <p className="mt-1">{l.variant?.title}</p>
+              <p className="mt-1">{l.variant?.displayTitle || l.variant?.title}</p>
               {l.fifoHint ? (
                 <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">{l.fifoHint}</p>
               ) : null}

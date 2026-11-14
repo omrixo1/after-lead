@@ -23,6 +23,7 @@ import { apiMessage } from '../common/api-text'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
 import { storedReason } from '../common/stored-reason'
+import { displayProductTitle } from '../confirmation/confirmation.types'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -445,11 +446,16 @@ export class WmsPickService implements OnModuleInit {
       }),
       this.prisma.variant.findMany({
         where: { id: { in: variantIds } },
-        select: { id: true, title: true, sku: true, barcode: true },
+        select: { id: true, title: true, sku: true, barcode: true, product: { select: { title: true } } },
       }),
     ])
     const lMap = new Map(locations.map((l) => [l.id, l]))
-    const vMap = new Map(variants.map((v) => [v.id, v]))
+    const vMap = new Map(
+      variants.map(({ product, ...v }) => [
+        v.id,
+        { ...v, displayTitle: displayProductTitle(product?.title, v.title) },
+      ]),
+    )
 
     const lines = [...map.values()]
       .map((a) => ({
@@ -478,14 +484,16 @@ export class WmsPickService implements OnModuleInit {
     const code = barcode.trim()
     if (!code) throw new BadRequestException(apiMessage('wms.codeRequired'))
 
-    const variant = await this.prisma.variant.findFirst({
+    const found = await this.prisma.variant.findFirst({
       where: {
         product: { tenantId },
         OR: [{ barcode: code }, { sku: code }],
       },
-      select: { id: true, title: true, sku: true, barcode: true },
+      select: { id: true, title: true, sku: true, barcode: true, product: { select: { title: true } } },
     })
-    if (!variant) throw new NotFoundException(apiMessage('wms.productNotFoundForCode'))
+    if (!found) throw new NotFoundException(apiMessage('wms.productNotFoundForCode'))
+    const { product, ...rest } = found
+    const variant = { ...rest, displayTitle: displayProductTitle(product?.title, rest.title) }
 
     const tasks = await this.prisma.pickTask.findMany({
       where: {
@@ -711,21 +719,33 @@ export class WmsPickService implements OnModuleInit {
     })
     if (!task) throw new NotFoundException(apiMessage('wms.pickTaskNotFound'))
 
-    const [variants, locations] = await Promise.all([
+    const [variants, locations, order] = await Promise.all([
       this.prisma.variant.findMany({
         where: { id: { in: [...new Set(task.lines.map((l) => l.variantId))] } },
-        select: { id: true, title: true, sku: true, barcode: true },
+        select: { id: true, title: true, sku: true, barcode: true, product: { select: { title: true } } },
       }),
       this.prisma.warehouseLocation.findMany({
         where: { id: { in: [...new Set(task.lines.map((l) => l.locationId))] } },
         select: { id: true, code: true, barcode: true },
       }),
+      task.orderId
+        ? this.prisma.order.findFirst({
+            where: { id: task.orderId, tenantId },
+            select: { id: true, externalNumber: true, customerName: true },
+          })
+        : Promise.resolve(null),
     ])
-    const vMap = new Map(variants.map((v) => [v.id, v]))
+    const vMap = new Map(
+      variants.map(({ product, ...v }) => [
+        v.id,
+        { ...v, displayTitle: displayProductTitle(product?.title, v.title) },
+      ]),
+    )
     const lMap = new Map(locations.map((l) => [l.id, l]))
 
     return {
       ...task,
+      order,
       lines: task.lines.map((l) => {
         const ages = task.lines.filter(
           (x) => x.locationId === l.locationId && x.variantId === l.variantId,
@@ -1010,7 +1030,7 @@ export class WmsPickService implements OnModuleInit {
       ? await Promise.all([
           this.prisma.variant.findMany({
             where: { id: { in: [...new Set(lines.map((l) => l.variantId))] } },
-            select: { id: true, title: true, sku: true },
+            select: { id: true, title: true, sku: true, product: { select: { title: true } } },
           }),
           this.prisma.warehouseLocation.findMany({
             where: { id: { in: [...new Set(lines.map((l) => l.locationId))] } },
@@ -1037,7 +1057,7 @@ export class WmsPickService implements OnModuleInit {
         orderId,
         task.lines.map((l) => ({
           variantId: l.variantId,
-          title: vMap.get(l.variantId)?.title ?? l.variantId,
+          title: displayProductTitle(vMap.get(l.variantId)?.product?.title, vMap.get(l.variantId)?.title),
           sku: vMap.get(l.variantId)?.sku ?? null,
           qty: l.qtyExpected,
           locationCode: lMap.get(l.locationId)?.code ?? null,
