@@ -189,8 +189,8 @@ export function SettingsChannelConnectionPage() {
     if (!token || !connection || syncing) return
     setSyncing(true)
     try {
-      await syncAppConnection(token, connection.id)
-      showSuccess(t('channelsUi.conn.syncStarted'))
+      const res = await syncAppConnection(token, connection.id)
+      showSuccess(t('channelsUi.conn.syncStarted', { count: res.synced }))
       await load()
     } catch (e) {
       showError(e instanceof Error ? e.message : t('channelsUi.conn.syncError'))

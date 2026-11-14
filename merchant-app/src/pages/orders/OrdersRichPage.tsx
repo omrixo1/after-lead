@@ -2289,6 +2289,10 @@ export function OrdersRichPage() {
       void shipCreateManifest()
       return
     }
+    if (action.id === 'receive_return') {
+      if (selectedOrders.length) openReturnDialog(selectedOrders.map((order) => ({ order })), 'bulk')
+      return
+    }
     if (action.id === 'mark_packed') {
       void shipMarkPacked()
       return
@@ -2880,9 +2884,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipCreateManifest() {
+  async function shipCreateManifest(only?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = only ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     try {

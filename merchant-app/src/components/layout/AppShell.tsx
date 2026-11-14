@@ -375,7 +375,11 @@ export function AppShell() {
       filterNavByFlags(items, { wmsEnabled: effectiveWms, lotsEnabled })
         .filter((item) => !item.managersOnly || canSupervise)
         .filter((item) => !item.module || moduleEnabled(item.module))
-        .filter((item) => canSee(item.viewPermission)),
+        .filter((item) =>
+          typeof item.viewPermission === 'string' || !item.viewPermission
+            ? canSee(item.viewPermission)
+            : item.viewPermission.some((key) => canSee(key)),
+        ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [access, effectiveWms, lotsEnabled, canSupervise, user?.membershipRole, sidebarModules],
   )

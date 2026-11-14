@@ -1,7 +1,7 @@
 import type { OrderStatus } from '@prisma/client'
 
 import { isReservedStatus, type ReservedOrderStatus, type StoredOrderLine } from '../inventory/inventory.types'
-import type { StockEffect } from './order-transition.types'
+import type { ReturnLineDecision, StockEffect } from './order-transition.types'
 
 /**
  * Table déclarative unique : (from, to) → effet stock After Lead.
@@ -69,6 +69,23 @@ export function holdStockEffect(keptReservation: boolean, resumeTo: OrderStatus)
   if (keptReservation && !resumeReserved) return 'RELEASE'
   if (!keptReservation && resumeReserved) return 'RESERVE'
   return 'NONE'
+}
+
+/** Lignes marquées « Endommagé » à la réception du retour (index, sinon variantId). */
+export function splitDamagedReturnLines(
+  lines: StoredOrderLine[],
+  decisions: ReturnLineDecision[] | undefined,
+): { goodLines: StoredOrderLine[]; damagedLines: StoredOrderLine[] } {
+  const goodLines: StoredOrderLine[] = []
+  const damagedLines: StoredOrderLine[] = []
+  lines.forEach((line, index) => {
+    const decision =
+      decisions?.find((d) => d.lineIndex === index) ||
+      decisions?.find((d) => d.variantId && d.variantId === line.variantId)
+    if (decision?.mode === 'DAMAGED') damagedLines.push(line)
+    else goodLines.push(line)
+  })
+  return { goodLines, damagedLines }
 }
 
 export function splitPartialLines(

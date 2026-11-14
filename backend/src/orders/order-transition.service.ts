@@ -21,7 +21,7 @@ import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './o
 import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderOutboxService } from './order-outbox.service'
 import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
-import { holdStockEffect, splitPartialLines } from './order-stock-effects'
+import { holdStockEffect, splitDamagedReturnLines, splitPartialLines } from './order-stock-effects'
 import { StockRuleService } from '../inventory/stock-rule.service'
 import { parseStockRules, resolveStockEffectForRules, rulesForVersion } from './stock-rules'
 import { resolveStockRule } from './stock-rule-defs'
@@ -351,6 +351,24 @@ export class OrderTransitionService implements OnModuleInit {
         const matched = resolveStockRule(versionedRules, targetStageId, toStatus)
         if (matched) {
           const actorUserId = ctx.actorUserId ?? undefined
+          // Lignes « Endommagé » d’abord : la règle ne traite ensuite que le dehors restant.
+          if (
+            toStatus === OrderStatus.RETURNED &&
+            (matched.action === 'RESTOCK' || matched.action === 'TO_QC')
+          ) {
+            const { damagedLines } = splitDamagedReturnLines(lines, ctx.returnDecisions)
+            if (damagedLines.length) {
+              await this.stock.sendOrderOutToBucket({
+                tenantId: ctx.tenantId,
+                orderId,
+                lines: damagedLines,
+                bucket: 'ENDOMMAGE',
+                actorUserId,
+                tx,
+                skipLocal: opts.channelMode,
+              })
+            }
+          }
           switch (matched.action) {
             case 'RESERVE': {
               const reserve = await this.stock.tryReserveOrder({

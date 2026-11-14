@@ -376,6 +376,32 @@ export class ShippingController {
     return this.shipments.scanVerify(tenantId, body.raw ?? '', body.context ?? 'pack')
   }
 
+  /** Station Retours : vérification du scan, ouverte à « Retours › Gérer ». */
+  @RequirePermission('delivery.manage', 'orders.manage', 'returns.manage')
+  @Post('scan/returns/verify')
+  @HttpCode(200)
+  async scanReturnsVerify(@Req() req: AuthedRequest, @Body() body: { raw: string }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.shipments.scanVerify(tenantId, body.raw ?? '', 'returns')
+  }
+
+  /** Station Retours : réception uniquement (aucune autre action batch). */
+  @RequirePermission('delivery.manage', 'orders.manage', 'returns.manage')
+  @Post('scan/returns/receive')
+  async scanReturnsReceive(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds: string[]; returnMode?: 'RETURN_IN' | 'DAMAGED' },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter(Boolean))] : []
+    return this.shipments.scanBatch(tenantId, {
+      action: 'receive_return',
+      orderIds: ids,
+      actorUserId: req.user.sub,
+      returnMode: body.returnMode === 'DAMAGED' ? 'DAMAGED' : 'RETURN_IN',
+    })
+  }
+
   /**
    * Actions batch sur lignes OK (idempotent, échecs partiels).
    * mark_ready | reprint | add_to_manifest | receive_return

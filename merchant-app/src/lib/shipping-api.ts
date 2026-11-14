@@ -775,6 +775,13 @@ export function verifyScan(
   token: string,
   body: { raw: string; context?: 'pack' | 'manifest' | 'returns' },
 ) {
+  if (body.context === 'returns') {
+    return apiFetch<ScanVerifyResult>('/shipping/scan/returns/verify', {
+      token,
+      method: 'POST',
+      body: JSON.stringify({ raw: body.raw }),
+    })
+  }
   return apiFetch<ScanVerifyResult>('/shipping/scan/verify', {
     token,
     method: 'POST',
@@ -792,6 +799,13 @@ export function scanBatch(
     returnMode?: 'RETURN_IN' | 'DAMAGED'
   },
 ) {
+  if (body.action === 'receive_return') {
+    return apiFetch<ScanBatchResult>('/shipping/scan/returns/receive', {
+      token,
+      method: 'POST',
+      body: JSON.stringify({ orderIds: body.orderIds, returnMode: body.returnMode }),
+    })
+  }
   return apiFetch<ScanBatchResult>('/shipping/scan/batch', {
     token,
     method: 'POST',

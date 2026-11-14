@@ -169,8 +169,8 @@ export function StockSyncPage() {
         if (res.row) replaceRow(res.row)
         showSuccess(t('products.stockSync.pushedMsg'))
       } else {
-        await syncAppConnection(token, row.connectionId)
-        showSuccess(t('products.stockSync.synced'))
+        const res = await syncAppConnection(token, row.connectionId)
+        showSuccess(t('products.stockSync.synced', { count: res.synced }))
         setRows(await fetchStockSync(token))
       }
     } catch (e) {
@@ -363,7 +363,9 @@ export function StockSyncPage() {
                       loading={busyId === row.connectionId}
                     >
                       <RefreshCw className="size-3.5" />
-                      {t('products.stockSync.syncNow')}
+                      {!row.isMaster && row.pushEnabled
+                        ? t('products.stockSync.pushNow')
+                        : t('products.stockSync.syncNow')}
                     </Button>
                   </td>
                 </tr>
