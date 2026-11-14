@@ -1,3 +1,5 @@
+import { toast } from '@afterlead/ui'
+
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 import {
   buildLabelsPrintHtml,
@@ -10,11 +12,13 @@ import {
 
 const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 
-const IFRAME_ID = 'erp-print-iframe'
+const IFRAME_ATTR = 'data-erp-print'
 const TOAST_ID = 'erp-print-toast'
 const PROGRESS_ID = 'erp-print-progress'
-const FONT_WAIT_MS = 2_500
-const IMG_WAIT_MS = 5_000
+/** Max wait for the srcdoc document to load before falling back to the preview tab. */
+export const PRINT_LOAD_WAIT_MS = 5_000
+/** Max wait for fonts, images, double rAF and afterprint, each. */
+export const PRINT_STEP_WAIT_MS = 1_500
 const CLEANUP_MS = 60_000
 /** Max labels (or lot sheets) per print document. */
 export const PRINT_BATCH_SIZE = 200
@@ -113,75 +117,91 @@ export function countPrintPages(
   }
 }
 
-/** Iframe hors écran — jamais display:none (Safari charge mal sinon). */
-export function getOrCreatePrintIframe(): HTMLIFrameElement {
-  let iframe = document.getElementById(IFRAME_ID) as HTMLIFrameElement | null
-  if (!iframe) {
-    iframe = document.createElement('iframe')
-    iframe.id = IFRAME_ID
-    iframe.setAttribute('aria-hidden', 'true')
-    iframe.setAttribute('title', tr('shippingUi.print.frameTitle'))
-    iframe.style.cssText =
-      'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;'
-    document.body.appendChild(iframe)
-  }
+/** One off-screen iframe per print job — never display:none (Safari loads it badly). */
+export function createPrintIframe(): HTMLIFrameElement {
+  const iframe = document.createElement('iframe')
+  iframe.setAttribute(IFRAME_ATTR, '')
+  iframe.setAttribute('aria-hidden', 'true')
+  iframe.setAttribute('title', tr('shippingUi.print.frameTitle'))
+  iframe.style.cssText =
+    'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;'
+  document.body.appendChild(iframe)
   return iframe
 }
 
-export function cleanupPrintIframe() {
-  const iframe = document.getElementById(IFRAME_ID) as HTMLIFrameElement | null
-  if (!iframe) return
-  try {
-    iframe.srcdoc = '<!DOCTYPE html><html><head></head><body></body></html>'
-  } catch {
-    /* ignore */
-  }
+function removePrintIframe(iframe: HTMLIFrameElement) {
   iframe.remove()
   debugLog('cleanup')
 }
 
-function loadSrcdoc(iframe: HTMLIFrameElement, html: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    let done = false
-    const finish = () => {
-      if (done) return
-      done = true
-      iframe.removeEventListener('load', onLoad)
+/** Removes every print iframe still attached (tests, page teardown). */
+export function cleanupPrintIframe() {
+  document.querySelectorAll<HTMLIFrameElement>(`iframe[${IFRAME_ATTR}]`).forEach(removePrintIframe)
+}
+
+/** Resolves when `p` settles or after `ms`, whichever comes first; never rejects. */
+function capped(p: Promise<unknown> | undefined, ms = PRINT_STEP_WAIT_MS): Promise<void> {
+  if (!p) return Promise.resolve()
+  return new Promise((resolve) => {
+    const timer = window.setTimeout(resolve, ms)
+    const done = () => {
+      window.clearTimeout(timer)
       resolve()
     }
-    const onLoad = () => finish()
-    iframe.addEventListener('load', onLoad)
-    try {
-      iframe.srcdoc = html
-    } catch (err) {
-      iframe.removeEventListener('load', onLoad)
-      reject(err)
-      return
-    }
-    // Certains moteurs déclenchent load de façon sync / déjà complete
-    window.setTimeout(() => {
-      try {
-        if (iframe.contentDocument?.readyState === 'complete') finish()
-      } catch {
-        finish()
-      }
-    }, 0)
+    p.then(done, done)
   })
 }
 
-async function waitFonts(doc: Document): Promise<void> {
-  const fontsReady = doc.fonts?.ready
-  if (!fontsReady) return
-  await Promise.race([
-    fontsReady.catch(() => undefined),
-    new Promise<void>((r) => window.setTimeout(r, FONT_WAIT_MS)),
-  ])
+/** The srcdoc document (not the initial about:blank one) is loaded and has content. */
+function srcdocLoaded(iframe: HTMLIFrameElement): boolean {
+  try {
+    const doc = iframe.contentDocument
+    return Boolean(
+      doc &&
+        doc.URL === 'about:srcdoc' &&
+        doc.readyState === 'complete' &&
+        doc.body &&
+        doc.body.innerHTML.trim().length > 0,
+    )
+  } catch {
+    return false
+  }
 }
 
-async function waitImages(doc: Document): Promise<void> {
+/** true once the srcdoc document is ready; false on error or after PRINT_LOAD_WAIT_MS. */
+function loadSrcdoc(iframe: HTMLIFrameElement, html: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (ok: boolean) => {
+      if (done) return
+      done = true
+      iframe.removeEventListener('load', check)
+      window.clearInterval(poll)
+      window.clearTimeout(timer)
+      resolve(ok)
+    }
+    const check = () => {
+      if (srcdocLoaded(iframe)) finish(true)
+    }
+    iframe.addEventListener('load', check)
+    const poll = window.setInterval(check, 50)
+    const timer = window.setTimeout(() => finish(srcdocLoaded(iframe)), PRINT_LOAD_WAIT_MS)
+    try {
+      iframe.srcdoc = html
+    } catch {
+      finish(false)
+    }
+  })
+}
+
+function waitFonts(doc: Document): Promise<void> {
+  return capped(doc.fonts?.ready)
+}
+
+function waitImages(doc: Document): Promise<void> {
   const imgs = Array.from(doc.images || [])
-  if (!imgs.length) return
-  await Promise.race([
+  if (!imgs.length) return Promise.resolve()
+  return capped(
     Promise.all(
       imgs.map((img) => {
         if (img.complete && img.naturalWidth > 0) return Promise.resolve()
@@ -194,21 +214,29 @@ async function waitImages(doc: Document): Promise<void> {
         })
       }),
     ),
-    new Promise<void>((r) => window.setTimeout(r, IMG_WAIT_MS)),
-  ])
+  )
 }
 
+/** A hidden iframe may never paint: rAF is capped like every other wait. */
 function doubleRaf(win: Window): Promise<void> {
-  return new Promise((resolve) => {
-    win.requestAnimationFrame(() => {
-      win.requestAnimationFrame(() => resolve())
-    })
-  })
+  if (typeof win.requestAnimationFrame !== 'function') return Promise.resolve()
+  return capped(
+    new Promise<void>((resolve) => {
+      win.requestAnimationFrame(() => {
+        win.requestAnimationFrame(() => resolve())
+      })
+    }),
+  )
 }
 
-function armIframeCleanup(iframe: HTMLIFrameElement, onAfterPrint?: () => void) {
+/** Removes this job's iframe on afterprint (or after CLEANUP_MS); resolves on afterprint. */
+function armIframeCleanup(iframe: HTMLIFrameElement, onAfterPrint?: () => void): Promise<void> {
   const win = iframe.contentWindow
   let settled = false
+  let notify: () => void = () => undefined
+  const afterPrint = new Promise<void>((resolve) => {
+    notify = resolve
+  })
   const finish = () => {
     if (settled) return
     settled = true
@@ -223,7 +251,8 @@ function armIframeCleanup(iframe: HTMLIFrameElement, onAfterPrint?: () => void) 
     } catch {
       /* ignore */
     }
-    cleanupPrintIframe()
+    removePrintIframe(iframe)
+    notify()
   }
   const onAfter = () => finish()
   try {
@@ -232,6 +261,28 @@ function armIframeCleanup(iframe: HTMLIFrameElement, onAfterPrint?: () => void) 
     /* ignore */
   }
   const timer = window.setTimeout(finish, CLEANUP_MS)
+  return afterPrint
+}
+
+let printQueue: Promise<unknown> = Promise.resolve()
+
+/** Print jobs run one after another, never in parallel. */
+function enqueuePrint<T>(job: () => Promise<T>): Promise<T> {
+  const run = printQueue.then(job, job)
+  printQueue = run.catch(() => undefined)
+  return run
+}
+
+/** Print could not run in this page: same HTML in a new tab (auto-print) + toast. */
+function fallbackToPreview(html: string, count: number, reason: string): PrintJobResult {
+  debugLog('fallback preview', reason)
+  const preview = openPrintPreview(html)
+  if (preview) {
+    toast.info(tr('shippingUi.print.fallbackPreview'))
+    return { printed: false, count, openedPreview: true, error: reason }
+  }
+  toast.error(tr('shippingUi.print.blocked'))
+  return { printed: false, count, error: reason }
 }
 
 /** Injecte un script auto-print pour l’onglet aperçu (Safari / bloqueurs iframe). */
@@ -289,13 +340,19 @@ export type PrintHtmlOptions = {
 
 /**
  * Impression via iframe HTML (srcdoc) uniquement — jamais window.print() sur l’app.
- * Séquence : load → fonts.ready → img.decode → 2× rAF → focus → print.
- * Cleanup : afterprint ou 60s.
+ * Un iframe neuf par job, jobs en file (jamais en parallèle).
+ * Séquence : load srcdoc → fonts.ready → img.decode → 2× rAF (chaque attente plafonnée)
+ * → focus → print. Échec → aperçu dans un nouvel onglet + toast ; ne rejette jamais.
  */
-export async function printHtmlDocument(
-  html: string,
-  opts: PrintHtmlOptions = {},
-): Promise<PrintJobResult> {
+export function printHtmlDocument(html: string, opts: PrintHtmlOptions = {}): Promise<PrintJobResult> {
+  return enqueuePrint(() =>
+    runPrintJob(html, opts).catch((err: unknown) =>
+      fallbackToPreview(html, opts.expectedPages ?? 1, err instanceof Error ? err.message : 'print_failed'),
+    ),
+  )
+}
+
+async function runPrintJob(html: string, opts: PrintHtmlOptions): Promise<PrintJobResult> {
   const pageCount =
     opts.expectedPages ??
     countPrintPages(html, opts.pageSelector ?? '.label, .sheet, article.label, section.sheet')
@@ -324,26 +381,23 @@ export async function printHtmlDocument(
     return { printed: false, count: 0, error: err }
   }
 
-  const iframe = getOrCreatePrintIframe()
-  await loadSrcdoc(iframe, html)
+  const count = pageCount || 1
+  const fail = (reason: string): PrintJobResult => {
+    removePrintIframe(iframe)
+    if (opts.allowPreviewFallback === false) {
+      toast.error(tr('shippingUi.print.blocked'))
+      return { printed: false, count, error: reason }
+    }
+    return fallbackToPreview(html, count, reason)
+  }
+
+  const iframe = createPrintIframe()
+  if (!(await loadSrcdoc(iframe, html))) return fail('print_load_timeout')
   debugLog('iframe loaded')
 
   const doc = iframe.contentDocument
   const win = iframe.contentWindow
-  if (!doc || !win || typeof win.print !== 'function') {
-    if (opts.allowPreviewFallback !== false) {
-      const preview = openPrintPreview(html)
-      if (preview) {
-        if (!opts.silent && opts.toastMessage !== null) {
-          showToast(opts.toastMessage || tr('shippingUi.print.previewOpened'))
-        }
-        return { printed: false, count: pageCount || 1, openedPreview: true }
-      }
-    }
-    showToast(tr('shippingUi.print.blocked'))
-    cleanupPrintIframe()
-    return { printed: false, count: pageCount || 1, error: 'print_unavailable' }
-  }
+  if (!doc || !win || typeof win.print !== 'function') return fail('print_unavailable')
 
   await waitFonts(doc)
   debugLog('fonts ready')
@@ -352,38 +406,27 @@ export async function printHtmlDocument(
   await doubleRaf(win)
   debugLog('raf ready')
 
-  let afterFired = false
-  armIframeCleanup(iframe, () => {
-    afterFired = true
-    opts.onAfterPrint?.()
-  })
+  const afterPrint = armIframeCleanup(iframe, opts.onAfterPrint)
 
   try {
     win.focus()
     debugLog('print() called')
     win.print()
-    // Sur Chromium, print() est bloquant jusqu’à fermeture du dialogue.
-    if (!opts.silent && opts.toastMessage !== null) {
-      const msg =
-        opts.toastMessage ||
-        (pageCount > 0
-          ? tr('shippingUi.print.startedPages', { count: pageCount })
-          : tr('shippingUi.print.started'))
-      showToast(msg)
-    }
-    return { printed: true, count: pageCount || 1 }
   } catch {
-    if (opts.allowPreviewFallback !== false) {
-      const preview = openPrintPreview(html)
-      if (preview) {
-        showToast(tr('shippingUi.print.previewOpened'))
-        return { printed: false, count: pageCount || 1, openedPreview: true }
-      }
-    }
-    showToast(tr('shippingUi.print.blocked'))
-    cleanupPrintIframe()
-    return { printed: false, count: pageCount || 1, error: 'print_failed', ...(afterFired ? {} : {}) }
+    return fail('print_failed')
   }
+  // Chromium blocks in print() until the dialog closes; elsewhere let afterprint land
+  // before the next queued job opens its own dialog.
+  await capped(afterPrint)
+  if (!opts.silent && opts.toastMessage !== null) {
+    const msg =
+      opts.toastMessage ||
+      (pageCount > 0
+        ? tr('shippingUi.print.startedPages', { count: pageCount })
+        : tr('shippingUi.print.started'))
+    showToast(msg)
+  }
+  return { printed: true, count }
 }
 
 function chunkArray<T>(items: T[], size: number): T[][] {
