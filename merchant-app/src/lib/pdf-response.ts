@@ -1,5 +1,6 @@
 import { isApiMessageCode, type ApiMessageParams } from '@afterlead/shared'
 
+import { ApiError } from '@/lib/api'
 import { apiMessageText } from '@/lib/api-text'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 
@@ -34,7 +35,10 @@ export async function pdfResponseError(res: Response): Promise<Error> {
       locale,
       t,
     )
-    if (translated) return new Error(translated)
+    if (translated) {
+      const code = typeof (body as { code?: unknown }).code === 'string' ? (body as { code: string }).code : undefined
+      return new ApiError(res.status, translated, body, { code })
+    }
   }
   const plain = text.trim()
   if (plain && !plain.startsWith('<') && !plain.startsWith('{') && plain.length < 300) return new Error(plain)

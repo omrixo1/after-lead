@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
-import { MembershipRole } from '@prisma/client'
+import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request } from 'express'
 
 import type { JwtPayloadUser } from '../../auth/strategies/jwt.strategy'
@@ -10,6 +10,7 @@ import { TenantRoles } from '../../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../../common/guards/tenant-role.guard'
 import { TenantContextService } from '../../common/tenant/tenant-context.service'
+import { parseExpectedStatusMap, partitionByExpectedStatus } from '../../orders/expected-status'
 import { PrismaService } from '../../prisma/prisma.service'
 import { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
 import { ShipperService } from './shipper.service'
@@ -131,12 +132,21 @@ export class ShipperController {
 
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('orders/send')
-  async send(@Req() req: Authed, @Body() body: { orderIds: string[] }) {
-    return this.shipper.sendOrders({
-      tenantId: await this.tenants.resolveTenantId(req.user),
-      orderIds: body.orderIds ?? [],
-      actorUserId: req.user.sub,
-    })
+  async send(
+    @Req() req: Authed,
+    @Body() body: { orderIds: string[]; expectedStatus?: Record<string, OrderStatus> },
+  ) {
+    const tenantId = await this.tenants.resolveTenantId(req.user)
+    const { eligible, skipped } = await partitionByExpectedStatus(
+      this.prisma,
+      tenantId,
+      body.orderIds ?? [],
+      parseExpectedStatusMap(body.expectedStatus),
+    )
+    const result = eligible.length
+      ? await this.shipper.sendOrders({ tenantId, orderIds: eligible, actorUserId: req.user.sub })
+      : { results: [] }
+    return { ...result, skipped }
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')

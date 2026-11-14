@@ -141,9 +141,12 @@ export function DataTable({
   renderSkeletonCell,
   columnsKey,
   hideEmptyColumns = true,
+  dimmed = false,
 }: {
   columns: DataColumn[]
   loading?: boolean
+  /** Rows are a placeholder (e.g. previous page) until fresh data arrives: shown faded, not clickable. */
+  dimmed?: boolean
   skeletonRows?: number
   isEmpty?: boolean
   empty?: ReactNode
@@ -262,7 +265,7 @@ export function DataTable({
           <table
             className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
             aria-label={label}
-            aria-busy={loading}
+            aria-busy={loading || dimmed}
           >
             <colgroup>
               {shownColumns.map((column) => (
@@ -293,7 +296,13 @@ export function DataTable({
                 ))}
               </tr>
             </thead>
-            <tbody>
+            <tbody
+              data-dimmed={dimmed && !loading ? '' : undefined}
+              className={cn(
+                'transition-opacity duration-150 motion-reduce:transition-none',
+                dimmed && !loading && 'pointer-events-none opacity-50',
+              )}
+            >
               {loading
                 ? Array.from({ length: skeletonRows }, (_, index) => (
                     <tr key={index} className={cn(sizes.row, 'border-b', dt.line)}>

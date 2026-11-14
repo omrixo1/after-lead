@@ -1,6 +1,13 @@
 import { apiFetch } from '@/lib/api'
 import { getApiFetchBase } from '@/lib/api-base'
+import type { OrderStatusApi } from '@/lib/orders-api'
 import { pdfResponseError } from '@/lib/pdf-response'
+import {
+  skippedFromHeader,
+  skippedIds,
+  type ExpectedStatusMap,
+  type SkippedOrder,
+} from '@/lib/skipped-orders'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 import { NO_SHIPMENT_LABEL_FRAGMENT, NO_SHIPMENT_LABEL_MESSAGE } from '@/lib/shipping-error-patterns'
 import {
@@ -85,6 +92,8 @@ export type SyncResult = {
   failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>
   total: number
   done: number
+  /** Sent with `expectedStatus`: orders whose status changed meanwhile (not processed). */
+  skipped?: SkippedOrder[]
 }
 
 export type PrepareResult = SyncResult & {
@@ -227,27 +236,28 @@ export function prepareShipments(
   token: string,
   orderIds: string[],
   carrierAccountId?: string,
+  expectedStatus?: ExpectedStatusMap,
 ) {
   return apiFetch<PrepareResult>('/shipping/prepare', {
     token,
     method: 'POST',
-    body: JSON.stringify({ orderIds, carrierAccountId }),
+    body: JSON.stringify({ orderIds, carrierAccountId, expectedStatus }),
   })
 }
 
-export function markOrdersPacked(token: string, orderIds: string[]) {
+export function markOrdersPacked(token: string, orderIds: string[], expectedStatus?: ExpectedStatusMap) {
   return apiFetch<SyncResult>('/shipping/mark-packed', {
     token,
     method: 'POST',
-    body: JSON.stringify({ orderIds }),
+    body: JSON.stringify({ orderIds, expectedStatus }),
   })
 }
 
-export function cancelShipment(token: string, orderId: string) {
+export function cancelShipment(token: string, orderId: string, expectedStatus?: OrderStatusApi) {
   return apiFetch<{ ok: true }>(`/shipping/cancel/${orderId}`, {
     token,
     method: 'POST',
-    body: '{}',
+    body: JSON.stringify(expectedStatus ? { expectedStatus } : {}),
   })
 }
 
@@ -279,7 +289,7 @@ export async function downloadPreparePdf(
   return { kind: 'pdf' as const, blob: await res.blob() }
 }
 
-export async function downloadLabelsPdf(token: string, orderIds: string[]) {
+export async function downloadLabelsPdf(token: string, orderIds: string[], expectedStatus?: ExpectedStatusMap) {
   const base = getApiFetchBase()
   const res = await fetch(`${base}/shipping/labels/print`, {
     method: 'POST',
@@ -287,26 +297,32 @@ export async function downloadLabelsPdf(token: string, orderIds: string[]) {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ orderIds }),
+    body: JSON.stringify({ orderIds, expectedStatus }),
   })
   if (!res.ok) throw await pdfResponseError(res)
   const ct = res.headers.get('content-type') || ''
   if (ct.includes('application/json')) {
-    return { kind: 'json' as const, data: (await res.json()) as { printedByCarrier?: boolean; message?: string } }
+    const data = (await res.json()) as { printedByCarrier?: boolean; message?: string; skipped?: SkippedOrder[] }
+    return { kind: 'json' as const, data, skipped: data.skipped ?? [] }
   }
-  return { kind: 'pdf' as const, blob: await res.blob() }
+  return { kind: 'pdf' as const, blob: await res.blob(), skipped: skippedFromHeader(res) }
 }
 
-export type LabelsPrintJobResult =
+export type LabelsPrintJobResult = (
   | { kind: 'labels'; data: PrintLabelsPayload; count: number }
   | { kind: 'carrier_pdf'; printedByCarrier: true; message?: string; orderIds?: string[] }
   | { kind: 'carrier_html'; html: string; count: number }
   | { kind: 'pdf'; blob: Blob }
+) & {
+  /** Orders not printed because their status changed (sent with `expectedStatus`). */
+  skipped: SkippedOrder[]
+}
 
 /** Données HTML bordereaux (auth) — ou PDF carrier / téléchargement. */
 export async function createLabelsPrintJob(
   token: string,
   orderIds: string[],
+  expectedStatus?: ExpectedStatusMap,
 ): Promise<LabelsPrintJobResult> {
   const base = getApiFetchBase()
   const res = await fetch(`${base}/shipping/print-jobs/labels`, {
@@ -315,7 +331,7 @@ export async function createLabelsPrintJob(
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ orderIds }),
+    body: JSON.stringify({ orderIds, expectedStatus }),
   })
   if (!res.ok) throw await pdfResponseError(res)
   const ct = res.headers.get('content-type') || ''
@@ -328,15 +344,17 @@ export async function createLabelsPrintJob(
       printedByCarrier?: boolean
       message?: string | string[]
       orderIds?: string[]
+      skipped?: SkippedOrder[]
     }
+    const skipped = data.skipped ?? []
     const msg = Array.isArray(data.message)
       ? data.message.join(' ')
       : data.message || tr('shippingUi.print.error')
     if (data.kind === 'labels' && data.data) {
-      return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length }
+      return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length, skipped }
     }
     if (data.kind === 'carrier_html' && data.html) {
-      return { kind: 'carrier_html', html: data.html, count: data.count ?? orderIds.length }
+      return { kind: 'carrier_html', html: data.html, count: data.count ?? orderIds.length - skipped.length, skipped }
     }
     if (data.printedByCarrier || data.kind === 'carrier_pdf') {
       return {
@@ -344,17 +362,18 @@ export async function createLabelsPrintJob(
         printedByCarrier: true,
         message: typeof data.message === 'string' ? data.message : msg,
         orderIds: data.orderIds,
+        skipped,
       }
     }
     throw new Error(msg || 'Réponse impression inattendue')
   }
-  return { kind: 'pdf', blob: await res.blob() }
+  return { kind: 'pdf', blob: await res.blob(), skipped: skippedFromHeader(res) }
 }
 
 export async function createPickingPrintJob(
   token: string,
-  body: { warehouseId?: string; orderIds?: string[]; statuses?: string[] },
-): Promise<PrintPickingPayload> {
+  body: { warehouseId?: string; orderIds?: string[]; statuses?: string[]; expectedStatus?: ExpectedStatusMap },
+): Promise<PrintPickingPayload & { skipped?: SkippedOrder[] }> {
   const base = getApiFetchBase()
   const res = await fetch(`${base}/shipping/print-jobs/picking`, {
     method: 'POST',
@@ -365,7 +384,7 @@ export async function createPickingPrintJob(
     body: JSON.stringify(body),
   })
   if (!res.ok) throw await pdfResponseError(res)
-  return (await res.json()) as PrintPickingPayload
+  return (await res.json()) as PrintPickingPayload & { skipped?: SkippedOrder[] }
 }
 
 export async function downloadPickingListPdf(
@@ -427,6 +446,29 @@ export async function downloadHtmlPdf(
 export async function printLabelsFromClick(
   token: string,
   orderIds: string[],
+  opts?: { printMode?: PrintMode; openPreview?: boolean; expectedStatus?: ExpectedStatusMap },
+): Promise<{
+  kind: 'labels' | 'carrier_pdf' | 'pdf'
+  count?: number
+  message?: string
+  printed?: boolean
+  skipped: SkippedOrder[]
+}> {
+  const result = await createLabelsPrintJob(token, orderIds, opts?.expectedStatus)
+  const gone = skippedIds(result.skipped)
+  const job = await printLabelsResult(
+    token,
+    result,
+    orderIds.filter((id) => !gone.has(id)),
+    opts,
+  )
+  return { ...job, skipped: result.skipped }
+}
+
+async function printLabelsResult(
+  token: string,
+  result: LabelsPrintJobResult,
+  orderIds: string[],
   opts?: { printMode?: PrintMode; openPreview?: boolean },
 ): Promise<{
   kind: 'labels' | 'carrier_pdf' | 'pdf'
@@ -434,7 +476,6 @@ export async function printLabelsFromClick(
   message?: string
   printed?: boolean
 }> {
-  const result = await createLabelsPrintJob(token, orderIds)
   if (result.kind === 'labels') {
     let mode = opts?.printMode
     if (!mode) {
@@ -504,10 +545,11 @@ export async function printLabelsFromClick(
 
 export async function printPickingFromClick(
   token: string,
-  body: { warehouseId?: string; orderIds?: string[]; statuses?: string[] },
-): Promise<void> {
-  const data = await createPickingPrintJob(token, body)
+  body: { warehouseId?: string; orderIds?: string[]; statuses?: string[]; expectedStatus?: ExpectedStatusMap },
+): Promise<{ skipped: SkippedOrder[] }> {
+  const { skipped, ...data } = await createPickingPrintJob(token, body)
   await printPickingPayload(data)
+  return { skipped: skipped ?? [] }
 }
 
 /** Téléchargement fichier uniquement (jamais window.open pour l’impression). */
@@ -543,9 +585,10 @@ export function createManifest(
     orderIds?: string[]
     note?: string
     courierLabel?: string
+    expectedStatus?: ExpectedStatusMap
   },
 ) {
-  return apiFetch<Record<string, unknown>>('/shipping/manifests', {
+  return apiFetch<Record<string, unknown> & { skipped?: SkippedOrder[] }>('/shipping/manifests', {
     token,
     method: 'POST',
     body: JSON.stringify(body),

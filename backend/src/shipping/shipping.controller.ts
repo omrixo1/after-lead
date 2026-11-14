@@ -35,8 +35,33 @@ import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShippingTariffService } from './shipping-tariff.service'
 import { ShipmentLotStatus } from '@prisma/client'
+import {
+  assertExpectedStatus,
+  parseExpectedStatus,
+  parseExpectedStatusMap,
+  partitionByExpectedStatus,
+  statusChangedConflict,
+  type SkippedOrder,
+} from '../orders/expected-status'
+import { PrismaService } from '../prisma/prisma.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
+
+/** Raw-PDF responses carry the skipped orders here (JSON, URI-encoded, first 50). */
+const SKIPPED_HEADER = 'X-Skipped-Orders'
+
+function setSkippedHeader(res: Response, skipped: SkippedOrder[]) {
+  if (!skipped.length) return
+  res.setHeader(
+    SKIPPED_HEADER,
+    encodeURIComponent(
+      JSON.stringify({
+        total: skipped.length,
+        items: skipped.slice(0, 50),
+      }),
+    ),
+  )
+}
 
 const ALL = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
 const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
@@ -57,7 +82,13 @@ export class ShippingController {
     private readonly costs: ShippingCostService,
     private readonly htmlPdf: HtmlPdfService,
     private readonly tenantContext: TenantContextService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** Orders still in the status the user saw; the others come back as `skipped`. */
+  private async guardIds(tenantId: string, ids: string[], expectedStatus: unknown) {
+    return partitionByExpectedStatus(this.prisma, tenantId, ids, parseExpectedStatusMap(expectedStatus))
+  }
 
   @RequirePermission('delivery.view')
   @Get('settings')
@@ -281,14 +312,19 @@ export class ShippingController {
   @Post('prepare')
   async prepare(
     @Req() req: AuthedRequest,
-    @Body() body: { orderIds: string[]; carrierAccountId?: string },
+    @Body() body: { orderIds: string[]; carrierAccountId?: string; expectedStatus?: Record<string, OrderStatus> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
-    return this.shipments.sendToPreparation(tenantId, ids, {
+    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
+    if (!eligible.length) {
+      return { ok: [], failed: [], total: ids.length, done: ids.length, targetStatus: 'PACKING' as const, skipped }
+    }
+    const result = await this.shipments.sendToPreparation(tenantId, eligible, {
       carrierAccountId: body.carrierAccountId,
       actorUserId: req.user.sub,
     })
+    return { ...result, total: ids.length, skipped }
   }
 
   /** PDF fusionné : liste de préparation puis bordereaux. */
@@ -404,17 +440,24 @@ export class ShippingController {
   @Post('mark-packed')
   async markPacked(
     @Req() req: AuthedRequest,
-    @Body() body: { orderIds: string[] },
+    @Body() body: { orderIds: string[]; expectedStatus?: Record<string, OrderStatus> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
-    return this.shipments.markPacked(tenantId, ids, req.user.sub)
+    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
+    const result = await this.shipments.markPacked(tenantId, eligible, req.user.sub)
+    return { ...result, skipped }
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('cancel/:orderId')
-  async cancel(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+  async cancel(
+    @Req() req: AuthedRequest,
+    @Param('orderId') orderId: string,
+    @Body() body?: { expectedStatus?: OrderStatus },
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await assertExpectedStatus(this.prisma, tenantId, orderId, parseExpectedStatus(body?.expectedStatus))
     return this.shipments.cancelShipment(tenantId, orderId, {
       actorUserId: req.user.sub,
       returnToConfirmed: true,
@@ -429,14 +472,16 @@ export class ShippingController {
   @Post('print-jobs/labels')
   async createLabelsPrintJob(
     @Req() req: AuthedRequest,
-    @Body() body: { orderIds: string[] },
+    @Body() body: { orderIds: string[]; expectedStatus?: Record<string, OrderStatus> },
     @Res() res: Response,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds : []
-    const result = await this.shipments.createLabelsPrintJob(tenantId, ids)
+    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
+    if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
+    const result = await this.shipments.createLabelsPrintJob(tenantId, eligible)
     if (result.kind === 'labels') {
-      return res.json({ kind: 'labels', count: result.count, data: result.data })
+      return res.json({ kind: 'labels', count: result.count, data: result.data, skipped })
     }
     if (result.kind === 'carrier_pdf') {
       return res.json({
@@ -444,11 +489,13 @@ export class ShippingController {
         printedByCarrier: true,
         ...apiMessage('shipping.labelsPrintedByCarrier'),
         orderIds: result.orderIds,
+        skipped,
       })
     }
     if (result.kind === 'carrier_html') {
-      return res.json({ kind: 'carrier_html', html: result.html, count: result.count })
+      return res.json({ kind: 'carrier_html', html: result.html, count: result.count, skipped })
     }
+    setSkippedHeader(res, skipped)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'attachment; filename="bordereaux.pdf"')
     return res.send(result.pdf)
@@ -463,14 +510,24 @@ export class ShippingController {
       warehouseId?: string
       orderIds?: string[]
       statuses?: OrderStatus[]
+      expectedStatus?: Record<string, OrderStatus>
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.shipments.createPickingPrintJob(tenantId, {
+    let orderIds = body.orderIds
+    let skipped: SkippedOrder[] = []
+    if (Array.isArray(orderIds) && orderIds.length) {
+      const guarded = await this.guardIds(tenantId, orderIds, body.expectedStatus)
+      if (guarded.skipped.length && !guarded.eligible.length) throw statusChangedConflict(guarded.skipped)
+      orderIds = guarded.eligible
+      skipped = guarded.skipped
+    }
+    const result = await this.shipments.createPickingPrintJob(tenantId, {
       warehouseId: body.warehouseId,
-      orderIds: body.orderIds,
+      orderIds,
       statuses: body.statuses,
     })
+    return { ...result, skipped }
   }
 
   /** Téléchargement PDF (pas d’impression iframe). */
@@ -478,19 +535,23 @@ export class ShippingController {
   @Post('labels/print')
   async printLabels(
     @Req() req: AuthedRequest,
-    @Body() body: { orderIds: string[] },
+    @Body() body: { orderIds: string[]; expectedStatus?: Record<string, OrderStatus> },
     @Res() res: Response,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds : []
-    const result = await this.shipments.getMergedLabelsPdf(tenantId, ids)
+    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
+    if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
+    const result = await this.shipments.getMergedLabelsPdf(tenantId, eligible)
     if (result.printedByCarrier) {
       return res.json({
         printedByCarrier: true,
         ...apiMessage('shipping.labelsPrintedByCarrier'),
         orderIds: result.orderIds,
+        skipped,
       })
     }
+    setSkippedHeader(res, skipped)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader(
       'Content-Disposition',
@@ -582,10 +643,18 @@ export class ShippingController {
       orderIds?: string[]
       note?: string
       courierLabel?: string
+      expectedStatus?: Record<string, OrderStatus>
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.manifests.create(tenantId, body)
+    const { expectedStatus, ...input } = body
+    if (!Array.isArray(input.orderIds) || !input.orderIds.length) {
+      return this.manifests.create(tenantId, input)
+    }
+    const { eligible, skipped } = await this.guardIds(tenantId, input.orderIds, expectedStatus)
+    if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
+    const manifest = await this.manifests.create(tenantId, { ...input, orderIds: eligible })
+    return { ...manifest, skipped }
   }
 
   @RequirePermission('manifests.manage')
@@ -721,20 +790,24 @@ export class ShippingController {
   async attachToLot(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { orderIds: string[]; markReady?: boolean; manual?: boolean },
+    @Body()
+    body: {
+      orderIds: string[]
+      markReady?: boolean
+      manual?: boolean
+      expectedStatus?: Record<string, OrderStatus>
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.attachOrders(
-      tenantId,
-      req.user.sub,
-      id,
-      Array.isArray(body.orderIds) ? body.orderIds : [],
-      {
-        markReady: body.markReady,
-        manual: body.manual === true,
-        actorRole: req.user.membershipRole ?? null,
-      },
-    )
+    const ids = Array.isArray(body.orderIds) ? body.orderIds : []
+    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
+    if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
+    const result = await this.lots.attachOrders(tenantId, req.user.sub, id, eligible, {
+      markReady: body.markReady,
+      manual: body.manual === true,
+      actorRole: req.user.membershipRole ?? null,
+    })
+    return { ...result, skipped }
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')

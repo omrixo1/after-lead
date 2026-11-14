@@ -425,4 +425,9 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Labels printed by the carrier',
     ar: 'الملصقات يطبعها الموزع',
   },
+  'orders.statusChanged': {
+    fr: 'Le statut de la commande a changé entre-temps : action ignorée',
+    en: 'The order status changed in the meantime: action skipped',
+    ar: 'تغيّرت حالة الطلب في الأثناء: تم تجاهل الإجراء',
+  },
 } as const

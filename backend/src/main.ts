@@ -82,7 +82,7 @@ async function bootstrap() {
         'Access-Control-Allow-Headers',
         'Content-Type, Authorization, Accept-Language, x-api-key, x-request-id, Idempotency-Key, X-Device-Id, X-Client-Id, X-App-Version',
       )
-      res.header('Access-Control-Expose-Headers', 'x-request-id')
+      res.header('Access-Control-Expose-Headers', 'x-request-id, x-skipped-orders')
     }
     if (req.method === 'OPTIONS') {
       res.status(204).end()

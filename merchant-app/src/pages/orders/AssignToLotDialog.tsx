@@ -15,6 +15,14 @@ import type { ShippingSettings } from '@/lib/shipping-api'
 import { WizardStep } from '@afterlead/ui'
 
 import { printLabelsFromClick } from '@/lib/shipping-api'
+import {
+  isStatusChangedError,
+  pickExpected,
+  skippedFromError,
+  skippedIds,
+  type ExpectedStatusMap,
+  type SkippedOrder,
+} from '@/lib/skipped-orders'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
@@ -43,7 +51,9 @@ type Props = {
   mode: Mode
   orders: LotAssignableOrder[]
   settings: ShippingSettings | null
-  onDone: () => void
+  /** Statuses shown when the dialog opened: orders that moved since are skipped by the API. */
+  expectedStatus?: ExpectedStatusMap
+  onDone: (skipped: SkippedOrder[]) => void
 }
 
 type Step = 'conflict' | 'configure'
@@ -54,6 +64,7 @@ export function AssignToLotDialog({
   mode,
   orders,
   settings,
+  expectedStatus,
   onDone,
 }: Props) {
   const { token } = useAuth()
@@ -156,6 +167,7 @@ export function AssignToLotDialog({
       printLotLabel: boolean
       printBordereaux: boolean
     },
+    skippedOut: SkippedOrder[],
   ): Promise<ShipmentLotRow> {
     if (!token) throw new Error(t('shippingUi.manifests.notAuthenticated'))
     let lotId = opts.lotId
@@ -170,11 +182,17 @@ export function AssignToLotDialog({
       lotId = created.id
     }
 
-    let lot = await attachOrdersToLot(token, lotId, {
+    const attached = await attachOrdersToLot(token, lotId, {
       orderIds: group.orderIds,
       markReady: mode === 'pack',
       manual: true,
+      expectedStatus: pickExpected(expectedStatus, group.orderIds),
     })
+    const { skipped = [], ...attachedLot } = attached
+    let lot: ShipmentLotRow = attachedLot
+    skippedOut.push(...skipped)
+    const gone = skippedIds(skipped)
+    const attachedIds = group.orderIds.filter((id) => !gone.has(id))
 
     if (opts.closeAfter) {
       const closed = await closeShipmentLot(token, lot.id, { boxCount: opts.boxCount })
@@ -196,9 +214,9 @@ export function AssignToLotDialog({
       }
     }
 
-    if (opts.printBordereaux && group.orderIds.length) {
+    if (opts.printBordereaux && attachedIds.length) {
       try {
-        await printLabelsFromClick(token, group.orderIds)
+        await printLabelsFromClick(token, attachedIds)
       } catch {
         /* print best-effort */
       }
@@ -211,19 +229,30 @@ export function AssignToLotDialog({
     if (!activeGroup || capacityBlock) return
     setBusy(true)
     setError(null)
+    const skipped: SkippedOrder[] = []
     try {
-      await packGroup(activeGroup, {
-        lotId: lotChoice,
-        boxCount: Math.max(1, boxCount),
-        capacity: capacityLimited ? (capacityPreview ?? defaultCapacity) : null,
-        closeAfter,
-        printLotLabel,
-        printBordereaux,
-      })
+      await packGroup(
+        activeGroup,
+        {
+          lotId: lotChoice,
+          boxCount: Math.max(1, boxCount),
+          capacity: capacityLimited ? (capacityPreview ?? defaultCapacity) : null,
+          closeAfter,
+          printLotLabel,
+          printBordereaux,
+        },
+        skipped,
+      )
       onOpenChange(false)
-      onDone()
+      onDone(skipped)
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('lots.assignError'))
+      skipped.push(...skippedFromError(e))
+      if (isStatusChangedError(e)) {
+        onOpenChange(false)
+        onDone(skipped)
+      } else {
+        setError(e instanceof Error ? e.message : t('lots.assignError'))
+      }
     } finally {
       setBusy(false)
     }
@@ -232,19 +261,29 @@ export function AssignToLotDialog({
   async function onConfirmSplit() {
     setBusy(true)
     setError(null)
+    const skipped: SkippedOrder[] = []
     try {
       for (const group of groups) {
-        await packGroup(group, {
-          lotId: 'new',
-          boxCount: 1,
-          capacity: capacityLimited ? defaultCapacity : null,
-          closeAfter,
-          printLotLabel,
-          printBordereaux,
-        })
+        try {
+          await packGroup(
+            group,
+            {
+              lotId: 'new',
+              boxCount: 1,
+              capacity: capacityLimited ? defaultCapacity : null,
+              closeAfter,
+              printLotLabel,
+              printBordereaux,
+            },
+            skipped,
+          )
+        } catch (e) {
+          if (!isStatusChangedError(e)) throw e
+          skipped.push(...skippedFromError(e))
+        }
       }
       onOpenChange(false)
-      onDone()
+      onDone(skipped)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('lots.assignError'))
     } finally {
