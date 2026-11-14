@@ -1,9 +1,10 @@
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
-import { PanelLeftClose } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { motion } from 'motion/react'
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { RailTooltip } from '@/components/layout/sidebar-rail'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { academyShell } from '@/lib/academy-ui'
 import { cachedAppearance } from '@/lib/appearance'
@@ -97,12 +98,41 @@ export function sidebarFadeClass(collapsed: boolean) {
   )
 }
 
-export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+export function SidebarBrand({
+  collapsed,
+  onToggle,
+  canExpand = true,
+}: {
+  collapsed: boolean
+  onToggle: () => void
+  /** False below lg, where the rail is forced and cannot expand. */
+  canExpand?: boolean
+}) {
   const { t, locale } = useI18n()
   return (
     <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[8px]')}>
-      {collapsed ? (
+      {collapsed && !canExpand ? (
         <AfterLeadLogo markOnly onDark className="h-[20px] w-auto" />
+      ) : collapsed ? (
+        <RailTooltip label={t('nav.expand')} hint={SIDEBAR_TOGGLE_SHORTCUT}>
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={t('nav.expand')}
+            aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
+            className="group relative mx-auto flex size-[40px] shrink-0 items-center justify-center rounded-[10px] text-neutral-100 outline-none transition-colors duration-150 hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:ring-2 focus-visible:ring-white/30 motion-reduce:transition-none"
+          >
+            <AfterLeadLogo
+              markOnly
+              onDark
+              className="h-[20px] w-auto transition-opacity duration-150 group-hover:opacity-0 group-focus-visible:opacity-0 motion-reduce:transition-none"
+            />
+            <PanelLeftOpen
+              aria-hidden
+              className="pointer-events-none absolute size-[20px] !opacity-0 transition-opacity duration-150 [stroke-width:1.75] group-hover:!opacity-100 group-focus-visible:!opacity-100 motion-reduce:transition-none rtl:-scale-x-100"
+            />
+          </button>
+        </RailTooltip>
       ) : (
         <>
           <div className="min-w-0 flex-1 overflow-hidden">

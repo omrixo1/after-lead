@@ -3,7 +3,6 @@ import {
   ChevronDown,
   Home,
   Package,
-  PanelLeftOpen,
   Settings,
   ShoppingCart,
   Store,
@@ -31,8 +30,6 @@ import {
 import {
   RailGroup,
   RailLink,
-  RailTooltip,
-  railItemClass,
   railStackClass,
   type RailFlyoutItem,
 } from '@/components/layout/sidebar-rail'
@@ -56,7 +53,7 @@ import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
-import { SIDEBAR_TOGGLE_ARIA, SIDEBAR_TOGGLE_CODE, SIDEBAR_TOGGLE_SHORTCUT } from '@/lib/keyboard-shortcuts'
+import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
 import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery } from '@/lib/orders-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -471,7 +468,7 @@ export function AppShell() {
         collapsed={collapsed}
         sidebar={
           <>
-            <SidebarBrand collapsed={collapsed} onToggle={toggle} />
+            <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
             <div className="sticky top-0 z-20 shrink-0 bg-surface-0 pb-1">
               <SidebarSearch collapsed={collapsed} />
             </div>
@@ -598,19 +595,6 @@ export function AppShell() {
                 <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
                 <UserMenu variant="sidebar" collapsed />
                 <BugReportNavButton />
-                {!belowLg ? (
-                  <RailTooltip label={t('nav.expand')} hint={SIDEBAR_TOGGLE_SHORTCUT}>
-                    <button
-                      type="button"
-                      onClick={toggle}
-                      aria-label={t('nav.expand')}
-                      aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
-                      className={railItemClass(false)}
-                    >
-                      <PanelLeftOpen className="rtl:-scale-x-100" />
-                    </button>
-                  </RailTooltip>
-                ) : null}
               </div>
             ) : (
               <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
