@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 import { useQueryClient } from '@tanstack/react-query'
+import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsPackStationSkeleton } from '@/components/skeletons/page-skeletons'
@@ -18,7 +19,9 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
+import { fetchWmsPackQueue } from '@/lib/inventory-api'
 import { fetchShippingSettings, verifyScan } from '@/lib/shipping-api'
+import { nextPackOrder, stationOrderRef } from '@/pages/wms/next-order'
 import {
   ensureLotForOrder,
   getCurrentLot,
@@ -104,10 +107,36 @@ export function WmsPackPage() {
     }
   }
 
+  const [goingNext, setGoingNext] = useState(false)
+  const onNextOrder = async () => {
+    if (!token) return
+    setGoingNext(true)
+    try {
+      const { items } = await fetchWmsPackQueue(token, { warehouseId })
+      const next = nextPackOrder(items, orderIdParam)
+      if (next) {
+        await startOrder(next)
+      } else {
+        toast.info(t('wms.st.noNextOrder'))
+        setParams({})
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t('wms.st.err.load'))
+    } finally {
+      setGoingNext(false)
+    }
+  }
+
+  const packOrder = orderIdParam && session.pack?.orderId === orderIdParam ? session.pack.order : null
+
   return (
     <WmsStation
-      title={t('wms.pack.title')}
-      help={t('wms.pack.subtitle')}
+      title={
+        packOrder
+          ? t('wms.st.order', { ref: stationOrderRef(packOrder) })
+          : t('wms.pack.title')
+      }
+      help={packOrder?.customerName || t('wms.pack.subtitle')}
       back={
         orderIdParam
           ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }
@@ -206,6 +235,17 @@ export function WmsPackPage() {
             ) : null
           }
         />
+      ) : null}
+
+      {orderIdParam && session.pack?.status === 'PASSED' ? (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Button loading={goingNext} onClick={() => void onNextOrder()}>
+            {t('wms.st.nextOrder')}
+          </Button>
+          <Button variant="secondary" onClick={() => setParams({})}>
+            {t('wms.st.backToList')}
+          </Button>
+        </div>
       ) : null}
     </WmsStation>
   )

@@ -432,17 +432,23 @@ export class WmsPackService {
       }>
     },
   ) {
-    const variants = await this.prisma.variant.findMany({
-      where: { id: { in: v.lines.map((l) => l.variantId) } },
-      select: {
-        id: true,
-        title: true,
-        sku: true,
-        barcode: true,
-        imageUrl: true,
-        product: { select: { title: true, imageUrl: true } },
-      },
-    })
+    const [variants, order] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { id: { in: v.lines.map((l) => l.variantId) } },
+        select: {
+          id: true,
+          title: true,
+          sku: true,
+          barcode: true,
+          imageUrl: true,
+          product: { select: { title: true, imageUrl: true } },
+        },
+      }),
+      this.prisma.order.findFirst({
+        where: { id: v.orderId, tenantId: v.tenantId },
+        select: { id: true, externalNumber: true, customerName: true },
+      }),
+    ])
     const map = new Map(
       variants.map(({ product, ...x }) => [
         x.id,
@@ -458,6 +464,7 @@ export class WmsPackService {
     )
     return {
       ...v,
+      order,
       allDone,
       lines: v.lines.map((l) => ({
         ...l,

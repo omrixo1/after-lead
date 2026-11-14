@@ -18,11 +18,13 @@ import {
   claimWmsPickTask,
   confirmWmsPickLine,
   createWmsPickTasks,
+  fetchWmsPickBoard,
   fetchWmsPickTask,
   shortWmsPickLine,
   type WmsPickTask,
   type WmsPickTaskLine,
 } from '@/lib/inventory-api'
+import { nextPickTask, stationOrderRef } from '@/pages/wms/next-order'
 import { useOrdersSse, useWmsPickBoardQuery } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -149,6 +151,27 @@ export function WmsPickPage() {
     }
   }
 
+  const [goingNext, setGoingNext] = useState(false)
+  const onNextOrder = async () => {
+    if (!token || !task) return
+    setGoingNext(true)
+    try {
+      const next = nextPickTask(await fetchWmsPickBoard(token, task.warehouseId), user?.id ?? null, task.id)
+      if (!next || (next.claim && !canClaim)) {
+        toast.info(t('wms.st.noNextOrder'))
+        navigate('/app/wms/pick')
+        return
+      }
+      if (next.claim) await claimWmsPickTask(token, next.id)
+      navigate(`/app/wms/pick/${next.id}`)
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t('wms.st.err.load'))
+    } finally {
+      setGoingNext(false)
+      refreshBoard()
+    }
+  }
+
   const onScan = async () => {
     if (!nextLine || !scan.trim()) return
     const q = scan.trim().toUpperCase()
@@ -170,7 +193,7 @@ export function WmsPickPage() {
     <WmsStation
       title={
         taskId && task?.orderId
-          ? t('wms.st.order', { ref: task.order?.externalNumber || task.orderId.slice(-6) })
+          ? t('wms.st.order', { ref: stationOrderRef(task.order ?? { id: task.orderId, externalNumber: null }) })
           : t('wms.pick.title')
       }
       help={taskId && task?.order?.customerName ? task.order.customerName : t('wms.pick.subtitle')}
@@ -321,9 +344,14 @@ export function WmsPickPage() {
             <div className="rounded-xl border border-dashed px-4 py-10 text-center">
               <Check className="mx-auto size-8 text-emerald-600" />
               <p className="mt-2 font-medium">{t('wms.st.pick.done')}</p>
-              <Button asChild className="mt-4" variant="secondary">
-                <Link to="/app/wms/pick">{t('wms.st.backToList')}</Link>
-              </Button>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Button loading={goingNext} onClick={() => void onNextOrder()}>
+                  {t('wms.st.nextOrder')}
+                </Button>
+                <Button asChild variant="secondary">
+                  <Link to="/app/wms/pick">{t('wms.st.backToList')}</Link>
+                </Button>
+              </div>
             </div>
           )}
 

@@ -1327,6 +1327,7 @@ export type WmsPackVerification = {
   orderId: string
   status: 'OPEN' | 'PASSED' | 'FAILED' | 'CANCELLED'
   allDone: boolean
+  order?: { id: string; externalNumber: string | null; customerName: string } | null
   lines: WmsPackLine[]
 }
 
