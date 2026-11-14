@@ -120,9 +120,12 @@ import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
   fetchUpsellOffers,
   fetchUpsellPreview,
+  fetchUpsellSuggestions,
   fetchUpsellSummary,
+  recordUpsellOfferEvent,
   type UpsellOffer,
   type UpsellPreview,
+  type UpsellSuggestion,
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
@@ -1523,8 +1526,12 @@ export function ConfirmationQueuePage() {
     setAddResults([])
   }
 
-  function addOfferLine(offer: UpsellOffer) {
+  function addOfferLine(offer: UpsellOffer & { replaceLine?: boolean; sourceVariantId?: string | null; kind?: string }) {
     if (!order || !offer.variant) return
+    const priceBefore =
+      offer.sourceVariantId != null
+        ? order.lines.find((l) => l.variantId === offer.sourceVariantId)?.unitPrice ?? null
+        : null
     const hit: VariantSearchHit = {
       id: offer.variant.id,
       title: offer.variant.variantTitle || SHOPIFY_DEFAULT_VARIANT_TITLE,
@@ -1533,12 +1540,48 @@ export function ConfirmationQueuePage() {
       price: offer.variant.unitPrice,
       available: 1,
       product: {
-        id: offer.variant.productId,
+        id: offer.variant.productId || offer.variant.id,
         title: offer.label || offer.variant.title,
         imageUrl: offer.variant.imageUrl,
       },
     }
-    addSearchedLine(hit)
+    if (offer.replaceLine && offer.sourceVariantId) {
+      const idx = order.lines.findIndex((l) => l.variantId === offer.sourceVariantId)
+      if (idx >= 0) {
+        const next = order.lines.map((l, i) => {
+          if (i !== idx) return l
+          const unitPrice = hit.price ?? l.unitPrice
+          return {
+            ...l,
+            title: hit.product.title,
+            variantTitle: hit.title,
+            unitPrice,
+            imageUrl: hit.imageUrl,
+            lineTotal: unitPrice * l.quantity,
+            variantId: hit.id,
+            productId: hit.product.id,
+            mappingStatus: 'MAPPED' as const,
+          }
+        })
+        patchLines(next)
+      } else {
+        addSearchedLine(hit)
+      }
+    } else {
+      addSearchedLine(hit)
+    }
+    if (token) {
+      void recordUpsellOfferEvent(token, {
+        orderId: order.id,
+        outcome: 'ACCEPTED',
+        kind: offer.kind,
+        offerId: offer.id.startsWith('auto-') || offer.id.startsWith('fbt:') ? null : offer.id,
+        sourceVariantId: offer.sourceVariantId ?? null,
+        resultVariantId: offer.variant.id,
+        priceBefore,
+        priceAfter: offer.variant.unitPrice,
+      }).catch(() => undefined)
+    }
     setOffersOpen(false)
   }
 
@@ -1613,7 +1656,54 @@ export function ConfirmationQueuePage() {
     ]
     try {
       void markUpsellOfferProposed(token, order.id).catch(() => undefined)
-      setOffers(productIds.length ? await fetchUpsellOffers(token, productIds) : [])
+      void recordUpsellOfferEvent(token, {
+        orderId: order.id,
+        outcome: 'PROPOSED',
+        kind: 'COMPLEMENT',
+      }).catch(() => undefined)
+      const [curated, suggested] = await Promise.all([
+        productIds.length ? fetchUpsellOffers(token, productIds) : Promise.resolve([] as UpsellOffer[]),
+        fetchUpsellSuggestions(token, order.id).catch(() => ({ items: [] as UpsellSuggestion[] })),
+      ])
+      const fromSuggestions: UpsellOffer[] = (suggested.items ?? []).map((s) => ({
+        id: s.id,
+        sourceProductId: '',
+        offerVariantId: s.offerVariantId,
+        label:
+          s.deltaPrice != null && s.deltaPrice > 0
+            ? `${s.label ?? ''} (+${s.deltaPrice.toFixed(3)} TND)`
+            : s.label,
+        kind: s.kind,
+        replaceLine: s.replaceLine,
+        sourceVariantId: s.sourceVariantId,
+        priority: s.priority,
+        variant: s.variant
+          ? {
+              id: s.variant.id,
+              title: s.variant.title,
+              variantTitle: s.variant.variantTitle ?? null,
+              productId: s.variant.productId ?? s.variant.id,
+              unitPrice: s.variant.unitPrice,
+              imageUrl: s.variant.imageUrl,
+            }
+          : {
+              id: s.offerVariantId,
+              title: s.label || s.offerVariantId,
+              variantTitle: null,
+              productId: s.offerVariantId,
+              unitPrice: s.unitPrice ?? 0,
+              imageUrl: null,
+            },
+      }))
+      const seen = new Set<string>()
+      const merged: UpsellOffer[] = []
+      for (const o of [...fromSuggestions, ...curated]) {
+        const key = o.offerVariantId || o.id
+        if (seen.has(key)) continue
+        seen.add(key)
+        merged.push(o)
+      }
+      setOffers(merged)
     } catch {
       setOffers([])
     } finally {
@@ -2285,7 +2375,21 @@ export function ConfirmationQueuePage() {
                         <div className="min-w-[150px] flex-1">
                           <p className={cn('truncate text-[15px] font-medium leading-snug', dt.primary)} dir="auto">
                             {displayLineTitle(line.title, line.variantTitle)}
+                            {line.isBundle ? (
+                              <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
+                                {t('packs.badge')}
+                              </span>
+                            ) : null}
                           </p>
+                          {line.isBundle && line.bundleComponents?.length ? (
+                            <ul className={cn('mt-1 space-y-0.5 text-[12px]', dt.secondary)}>
+                              {line.bundleComponents.map((c) => (
+                                <li key={`${c.variantId}-${c.qty}`}>
+                                  {c.qty}× {c.title || c.variantId.slice(-6)}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
                           <p className={cn('mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] leading-snug', dt.secondary, dt.nums)}>
                             <span>{money(line.unitPrice, order.currency)}</span>
                             {stock ? (

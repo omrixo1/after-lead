@@ -249,6 +249,8 @@ export function OrderDrawer({
       qty: line.quantity,
       price: moneyLabel(line.unitPrice, detail.currency),
       imageUrl: line.imageUrl,
+      isBundle: Boolean(line.isBundle),
+      bundleComponents: line.bundleComponents ?? [],
       stock: stockLines?.find((l) => l.index === i),
     })) ?? []
 
@@ -462,7 +464,14 @@ export function OrderDrawer({
                                   )}
                                 </span>
                                 <span className="min-w-0">
-                                  <span className="block truncate font-medium">{p.name}</span>
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="block truncate font-medium">{p.name}</span>
+                                    {p.isBundle ? (
+                                      <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                                        {t('packs.badge')}
+                                      </span>
+                                    ) : null}
+                                  </span>
                                   <span className="text-[12px] text-neutral-500">
                                     {p.variant ? `${p.variant} · ` : ''}×{p.qty}
                                     {showStock && p.stock?.available != null
@@ -471,6 +480,15 @@ export function OrderDrawer({
                                         ? ` · ${p.stock.label}`
                                         : ''}
                                   </span>
+                                  {p.isBundle && p.bundleComponents.length ? (
+                                    <ul className="mt-1 space-y-0.5 text-[11px] text-neutral-500">
+                                      {p.bundleComponents.map((c) => (
+                                        <li key={c.variantId}>
+                                          ×{c.qty * p.qty} {c.title || c.variantId.slice(0, 8)}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  ) : null}
                                 </span>
                               </span>
                               <span className={cn('font-medium', dt.nums)}>{p.price}</span>

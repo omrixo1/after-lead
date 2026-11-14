@@ -1148,10 +1148,21 @@ export function OrdersRichPage() {
     orders: Array<{
       internalId: string
       label: string
-      lines: Array<{ lineIndex: number; title: string; qty: number; variantId?: string }>
+      lines: Array<{
+        lineIndex: number
+        title: string
+        qty: number
+        variantId?: string
+        isBundle?: boolean
+        bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
+      }>
     }>
   }>(null)
   const [returnModes, setReturnModes] = useState<Record<string, 'RETURN_IN' | 'DAMAGED'>>({})
+  const [returnPackModes, setReturnPackModes] = useState<Record<string, 'whole' | 'partial'>>({})
+  const [returnPackSelected, setReturnPackSelected] = useState<
+    Record<string, Record<string, number>>
+  >({})
   const [returnSaving, setReturnSaving] = useState(false)
   const [createForm, setCreateForm] = useState({
     name: '',
@@ -1970,6 +1981,8 @@ export function OrdersRichPage() {
     title: string
     qty: number
     variantId?: string
+    isBundle?: boolean
+    bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
   }> {
     if (detail?.id === order.internalId && detail.lines?.length) {
       return detail.lines.map((line, i) => ({
@@ -1980,6 +1993,8 @@ export function OrdersRichPage() {
             : line.title,
         qty: line.quantity,
         variantId: line.variantId ?? undefined,
+        isBundle: line.isBundle,
+        bundleComponents: line.bundleComponents,
       }))
     }
     return order.products
@@ -2005,12 +2020,23 @@ export function OrdersRichPage() {
       lines: linesForReturn(order),
     }))
     const modes: Record<string, 'RETURN_IN' | 'DAMAGED'> = {}
+    const packModes: Record<string, 'whole' | 'partial'> = {}
+    const packSelected: Record<string, Record<string, number>> = {}
     for (const o of payload) {
       for (const line of o.lines) {
-        modes[`${o.internalId}:${line.lineIndex}`] = 'RETURN_IN'
+        const key = `${o.internalId}:${line.lineIndex}`
+        modes[key] = 'RETURN_IN'
+        if (line.isBundle && line.bundleComponents?.length) {
+          packModes[key] = 'whole'
+          packSelected[key] = Object.fromEntries(
+            line.bundleComponents.map((c) => [c.variantId, c.qty * line.qty]),
+          )
+        }
       }
     }
     setReturnModes(modes)
+    setReturnPackModes(packModes)
+    setReturnPackSelected(packSelected)
     setReturnDialog({ mode, orders: payload })
   }
 
@@ -3031,11 +3057,27 @@ export function OrdersRichPage() {
       const bulk = returnDialog.mode === 'bulk'
       const expected = bulk ? expectedStatusFor(returnDialog.orders.map((o) => o.internalId)) : undefined
       for (const order of returnDialog.orders) {
-        const returnDecisions = order.lines.map((line) => ({
-          lineIndex: line.lineIndex,
-          variantId: line.variantId,
-          mode: returnModes[`${order.internalId}:${line.lineIndex}`] ?? ('RETURN_IN' as const),
-        }))
+        const returnDecisions = order.lines.map((line) => {
+          const key = `${order.internalId}:${line.lineIndex}`
+          const packMode = returnPackModes[key]
+          const selected = returnPackSelected[key]
+          return {
+            lineIndex: line.lineIndex,
+            variantId: line.variantId,
+            mode: returnModes[key] ?? ('RETURN_IN' as const),
+            ...(line.isBundle && line.bundleComponents?.length
+              ? {
+                  packMode: packMode ?? 'whole',
+                  selectedComponents:
+                    packMode === 'partial' && selected
+                      ? Object.entries(selected)
+                          .filter(([, qty]) => qty > 0)
+                          .map(([variantId, qty]) => ({ variantId, qty }))
+                      : undefined,
+                }
+              : {}),
+          }
+        })
         try {
           await patchOrderStatus(token, order.internalId, 'RETURNED', undefined, {
             source: bulk ? 'bulk' : 'drawer',
@@ -5412,45 +5454,122 @@ export function OrdersRichPage() {
                   order.lines.map((line) => {
                     const key = `${order.internalId}:${line.lineIndex}`
                     const mode = returnModes[key] ?? 'RETURN_IN'
+                    const packMode = returnPackModes[key] ?? 'whole'
                     return (
                       <div
                         key={key}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-neutral-700"
+                        className="space-y-2 rounded-lg border border-neutral-200 px-3 py-2.5 dark:border-neutral-700"
                       >
-                        <div className="min-w-0">
-                          <p className="truncate text-[13px] font-medium">{line.title}</p>
-                          <p className="text-[12px] text-neutral-500">×{line.qty}</p>
-                  </div>
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            className={cn(
-                              'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold',
-                              mode === 'RETURN_IN'
-                                ? 'bg-emerald-600 text-white'
-                                : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
-                            )}
-                            onClick={() =>
-                              setReturnModes((m) => ({ ...m, [key]: 'RETURN_IN' }))
-                            }
-                          >
-                            {t('ordersUi.return.restock')}
-                          </button>
-                          <button
-                            type="button"
-                            className={cn(
-                              'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold',
-                              mode === 'DAMAGED'
-                                ? 'bg-red-600 text-white'
-                                : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
-                            )}
-                            onClick={() =>
-                              setReturnModes((m) => ({ ...m, [key]: 'DAMAGED' }))
-                            }
-                          >
-                            {t('ordersUi.return.damaged')}
-                          </button>
-              </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] font-medium">
+                              {line.title}
+                              {line.isBundle ? (
+                                <span className="ms-1.5 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                                  {t('packs.badge')}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-[12px] text-neutral-500">×{line.qty}</p>
+                          </div>
+                          <div className="flex gap-1.5">
+                            <button
+                              type="button"
+                              className={cn(
+                                'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold',
+                                mode === 'RETURN_IN'
+                                  ? 'bg-emerald-600 text-white'
+                                  : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
+                              )}
+                              onClick={() =>
+                                setReturnModes((m) => ({ ...m, [key]: 'RETURN_IN' }))
+                              }
+                            >
+                              {t('ordersUi.return.restock')}
+                            </button>
+                            <button
+                              type="button"
+                              className={cn(
+                                'rounded-lg px-2.5 py-1.5 text-[12px] font-semibold',
+                                mode === 'DAMAGED'
+                                  ? 'bg-red-600 text-white'
+                                  : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
+                              )}
+                              onClick={() =>
+                                setReturnModes((m) => ({ ...m, [key]: 'DAMAGED' }))
+                              }
+                            >
+                              {t('ordersUi.return.damaged')}
+                            </button>
+                          </div>
+                        </div>
+                        {line.isBundle && line.bundleComponents?.length ? (
+                          <div className="space-y-1.5 border-t border-neutral-100 pt-2 dark:border-neutral-800">
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                className={cn(
+                                  'rounded-md px-2 py-1 text-[11px] font-semibold',
+                                  packMode === 'whole'
+                                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                                    : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
+                                )}
+                                onClick={() =>
+                                  setReturnPackModes((m) => ({ ...m, [key]: 'whole' }))
+                                }
+                              >
+                                {t('ordersUi.return.wholePack')}
+                              </button>
+                              <button
+                                type="button"
+                                className={cn(
+                                  'rounded-md px-2 py-1 text-[11px] font-semibold',
+                                  packMode === 'partial'
+                                    ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                                    : 'border border-neutral-200 text-neutral-600 dark:border-neutral-600',
+                                )}
+                                onClick={() =>
+                                  setReturnPackModes((m) => ({ ...m, [key]: 'partial' }))
+                                }
+                              >
+                                {t('ordersUi.return.partialPack')}
+                              </button>
+                            </div>
+                            {packMode === 'partial'
+                              ? line.bundleComponents.map((c) => {
+                                  const max = c.qty * line.qty
+                                  const val = returnPackSelected[key]?.[c.variantId] ?? max
+                                  return (
+                                    <label
+                                      key={c.variantId}
+                                      className="flex items-center justify-between gap-2 text-[12px]"
+                                    >
+                                      <span className="truncate text-neutral-600 dark:text-neutral-300">
+                                        {c.title || c.variantId.slice(0, 8)}
+                                      </span>
+                                      <input
+                                        type="number"
+                                        min={0}
+                                        max={max}
+                                        value={val}
+                                        className="w-16 rounded-md border border-neutral-200 px-1.5 py-0.5 text-end tabular-nums dark:border-neutral-700 dark:bg-neutral-950"
+                                        onChange={(e) => {
+                                          const n = Math.min(
+                                            max,
+                                            Math.max(0, Number(e.target.value) || 0),
+                                          )
+                                          setReturnPackSelected((prev) => ({
+                                            ...prev,
+                                            [key]: { ...(prev[key] ?? {}), [c.variantId]: n },
+                                          }))
+                                        }}
+                                      />
+                                    </label>
+                                  )
+                                })
+                              : null}
+                          </div>
+                        ) : null}
                       </div>
                     )
                   })

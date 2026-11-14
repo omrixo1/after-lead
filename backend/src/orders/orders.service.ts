@@ -1423,6 +1423,12 @@ export class OrdersService {
         mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
         lineType: l.lineType ?? 'PRODUCT',
         productId: undefined as string | undefined,
+        ...(l.isBundle
+          ? {
+              isBundle: true as const,
+              bundleComponents: l.bundleComponents ?? [],
+            }
+          : {}),
         })),
       }
   }

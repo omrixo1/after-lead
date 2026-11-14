@@ -31,6 +31,9 @@ export type ReturnLineDecision = {
   lineIndex?: number
   variantId?: string
   mode: 'RETURN_IN' | 'DAMAGED'
+  /** Packs: restock whole BoM or only selected components. */
+  packMode?: 'whole' | 'partial'
+  selectedComponents?: Array<{ variantId: string; qty: number }>
 }
 
 export type TransitionContext = {

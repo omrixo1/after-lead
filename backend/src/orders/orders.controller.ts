@@ -286,6 +286,8 @@ export class OrdersController {
         lineIndex?: number
         variantId?: string
         mode: 'RETURN_IN' | 'DAMAGED'
+        packMode?: 'whole' | 'partial'
+        selectedComponents?: Array<{ variantId: string; qty: number }>
       }>
       /** Status the user saw: 409 STATUS_CHANGED if the order moved since. */
       expectedStatus?: OrderStatus

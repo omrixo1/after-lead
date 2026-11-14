@@ -210,11 +210,38 @@ export class WmsPickService implements OnModuleInit {
         variantId?: string | null
         quantity?: number
         title?: string
+        isBundle?: boolean
+        bundleComponents?: Array<{ variantId: string; qty: number }>
       }>
       const demand = new Map<string, number>()
+      const lineVariantIds = [
+        ...new Set(lines.map((l) => l.variantId).filter((id): id is string => Boolean(id))),
+      ]
+      const bundleRows =
+        lineVariantIds.length > 0
+          ? await this.prisma.variant.findMany({
+              where: { tenantId, id: { in: lineVariantIds }, isBundle: true },
+              select: {
+                id: true,
+                bundleComponents: { select: { componentVariantId: true, qty: true } },
+              },
+            })
+          : []
+      const bundleMap = new Map(bundleRows.map((b) => [b.id, b.bundleComponents]))
       for (const l of lines) {
         if (!l.variantId || !l.quantity) continue
-        demand.set(l.variantId, (demand.get(l.variantId) ?? 0) + l.quantity)
+        const comps =
+          l.bundleComponents?.length
+            ? l.bundleComponents.map((c) => ({ componentVariantId: c.variantId, qty: c.qty }))
+            : bundleMap.get(l.variantId)
+        if (comps?.length) {
+          for (const c of comps) {
+            const need = c.qty * l.quantity
+            demand.set(c.componentVariantId, (demand.get(c.componentVariantId) ?? 0) + need)
+          }
+        } else {
+          demand.set(l.variantId, (demand.get(l.variantId) ?? 0) + l.quantity)
+        }
       }
       if (!demand.size) return null
 

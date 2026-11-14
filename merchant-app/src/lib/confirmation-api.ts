@@ -323,6 +323,8 @@ export type ConfirmationOrderCard = {
     variantId?: string | null
     productId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'
+    isBundle?: boolean
+    bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
   }>
   subtotal: number
   shippingFee: number

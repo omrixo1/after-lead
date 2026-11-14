@@ -2102,6 +2102,12 @@ export class ConfirmationService {
             mappingStatus:
               l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
             lineType: l.lineType ?? 'PRODUCT',
+            ...(l.isBundle
+              ? {
+                  isBundle: true as const,
+                  bundleComponents: l.bundleComponents ?? [],
+                }
+              : {}),
           }
         }),
         subtotal,

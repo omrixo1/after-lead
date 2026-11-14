@@ -2109,11 +2109,21 @@ export class ShipmentService {
         '',
       )
       const variant = (row.variantTitle as string) ?? null
-      const title = displayProductTitle(cleaned, variant)
+      let title = displayProductTitle(cleaned, variant) || 'Article'
+      const comps = Array.isArray(row.bundleComponents)
+        ? (row.bundleComponents as Array<{ qty?: number; title?: string }>)
+        : []
+      if (row.isBundle && comps.length) {
+        const detail = comps
+          .map((c) => `${Number(c.qty) || 1}× ${String(c.title || '').trim() || '—'}`)
+          .filter(Boolean)
+          .join(', ')
+        if (detail) title = `${title} (${detail})`
+      }
       const qty = Number(row.quantity ?? row.qty ?? 1) || 1
       const unitPrice = Number(row.unitPrice ?? row.price ?? 0) || 0
       return {
-        title: title || 'Article',
+        title,
         qty,
         unitPrice,
         lineTotal: Math.round(unitPrice * qty * 1000) / 1000,

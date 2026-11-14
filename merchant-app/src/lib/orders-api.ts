@@ -175,6 +175,8 @@ export type OrderDetail = OrderListItem & {
     sku: string | null
     variantId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'
+    isBundle?: boolean
+    bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
   }>
   manifest?: {
     id: string
@@ -400,6 +402,8 @@ export function patchOrderStatus(
       lineIndex?: number
       variantId?: string
       mode: 'RETURN_IN' | 'DAMAGED'
+      packMode?: 'whole' | 'partial'
+      selectedComponents?: Array<{ variantId: string; qty: number }>
     }>
     /** Status the user saw: the API answers 409 STATUS_CHANGED if the order moved since. */
     expectedStatus?: OrderStatusApi

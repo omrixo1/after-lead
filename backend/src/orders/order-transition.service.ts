@@ -13,6 +13,7 @@ import { transitionAllowed } from '../apps/core/lifecycle'
 import { perfStep } from '../common/perf-trace'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
+import { expandPackReturn } from '../inventory/pack-returns'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -790,6 +791,45 @@ export class OrderTransitionService implements OnModuleInit {
         decisions.find((d) => d.lineIndex === i) ||
         decisions.find((d) => d.variantId && d.variantId === line.variantId)
       const mode = decision?.mode ?? 'RETURN_IN'
+      const comps = line.bundleComponents?.length
+        ? line.bundleComponents
+        : line.isBundle
+          ? (
+              await tx.bundleComponent.findMany({
+                where: { bundleVariantId: line.variantId },
+                select: {
+                  componentVariantId: true,
+                  qty: true,
+                  componentVariant: { select: { title: true, product: { select: { title: true } } } },
+                },
+              })
+            ).map((c) => ({
+              variantId: c.componentVariantId,
+              qty: c.qty,
+              title: c.componentVariant.title || c.componentVariant.product.title,
+            }))
+          : []
+      if (comps.length) {
+        const putaway = expandPackReturn({
+          orderLineQty: line.quantity,
+          components: comps,
+          mode: decision?.packMode === 'partial' ? 'partial' : 'whole',
+          selected: decision?.selectedComponents,
+        })
+        for (const c of putaway) {
+          await this.stock.returnLine({
+            tenantId: args.tenantId,
+            orderId: args.orderId,
+            variantId: c.variantId,
+            qty: c.qty,
+            mode,
+            actorUserId: args.actorUserId ?? undefined,
+            tx,
+            skipPromote: true,
+          })
+        }
+        continue
+      }
       await this.stock.returnLine({
         tenantId: args.tenantId,
         orderId: args.orderId,
