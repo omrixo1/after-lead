@@ -164,6 +164,29 @@ test('switching tabs quickly never shows another tab’s rows and clears the sel
   expect(violations).toEqual([])
 })
 
+test('scrolling the tab strip stays where the user left it', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 900 })
+  await page.goto('/app/orders?status=pending')
+  await expectTabRows(page, 'pending')
+  const strip = page.locator('[role="tablist"]').first()
+  const scrollPos = () => strip.evaluate((el) => Math.abs(el.scrollLeft))
+  const maxScroll = await strip.evaluate((el) => el.scrollWidth - el.clientWidth)
+  expect(maxScroll).toBeGreaterThan(50)
+
+  await strip.evaluate((el) => {
+    el.scrollTo({ left: (el.scrollWidth - el.clientWidth) * (document.dir === 'rtl' ? -1 : 1), behavior: 'instant' })
+  })
+  await page.waitForTimeout(600)
+  expect(await scrollPos()).toBeGreaterThan(maxScroll - 5)
+
+  // Opening a tab still brings it into view.
+  await tab(page, 'pending').evaluate((el) => el.scrollIntoView({ inline: 'center' }))
+  await strip.evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }))
+  await tab(page, 'ready').click()
+  await expect(tab(page, 'ready')).toHaveAttribute('aria-selected', 'true')
+  await expect(tab(page, 'ready')).toBeInViewport()
+})
+
 test('each switch after a selection starts empty, then shows only the new tab', async ({ page }) => {
   await page.goto('/app/orders?status=pending')
   await expectTabRows(page, 'pending')

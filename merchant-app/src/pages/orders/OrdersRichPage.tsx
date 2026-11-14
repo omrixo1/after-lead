@@ -3181,6 +3181,14 @@ export function OrdersRichPage() {
     if (workflowStages.length) return !searchParams.get('stageId') && stageParam === 'all'
     return stage === step.id
   }
+  const activeTabId = orderedTabs.find((step) => isTabActive(step))?.id ?? null
+  // Only when the active tab changes: re-scrolling on every render fights the user's own scroll.
+  useEffect(() => {
+    if (!activeTabId) return
+    tabScroll.current
+      ?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeTabId)}"]`)
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeTabId])
   function tabCount(step: TabStep): number | null {
     if (!countsReady) return null
     if (step.stageId) return byStage[step.stageId] ?? 0
@@ -3445,9 +3453,6 @@ export function OrdersRichPage() {
                         data-tab-id={step.id}
                         aria-selected={active}
                         draggable={movable}
-                        ref={(el) => {
-                          if (el && active) el.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-                        }}
                         onClick={() => {
                           cancelTabPrefetch()
                           openTab(step)
