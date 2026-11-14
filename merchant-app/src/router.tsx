@@ -781,7 +781,7 @@ const router = createBrowserRouter([
                 path: 'wms/preparation',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="station" />}>
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={4} body="station" />}>
                       <WmsPreparationPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -799,7 +799,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/pick',
-                element: <RedirectToTab to="/app/wms/preparation" tab="a-preparer" />,
+                element: <RedirectToTab to="/app/wms/preparation" tab="vagues" />,
               },
               {
                 path: 'wms/pick/wave/:waveId/sort',
@@ -884,7 +884,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/labels',
-                element: <RedirectToTab to="/app/wms/preparation" tab="a-preparer" />,
+                element: <RedirectToTab to="/app/wms/preparation" tab="vagues" />,
               },
               {
                 path: 'wms/counts',
