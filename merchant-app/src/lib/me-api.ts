@@ -26,6 +26,10 @@ export type SessionRow = {
   userAgent: string | null
   ip: string | null
   current: boolean
+  clientKind: 'web' | 'mobile' | string
+  deviceModel: string | null
+  appVersion: string | null
+  lastSeenAt: string | null
 }
 
 export function getPreferences(token: string) {
@@ -229,16 +233,21 @@ export function getLoginHistory(token: string) {
   return apiFetch<LoginHistoryRow[]>('/users/me/security/login-history', { token })
 }
 
+export type WorkspaceSecurity = {
+  requireTwoFactorForAdmins: boolean
+  singleSessionPerUser: boolean
+}
+
 export function getWorkspaceSecurity(token: string) {
-  return apiFetch<{ requireTwoFactorForAdmins: boolean }>('/users/me/security/workspace', {
+  return apiFetch<WorkspaceSecurity>('/users/me/security/workspace', {
     token,
   })
 }
 
-export function updateWorkspaceSecurity(token: string, requireTwoFactorForAdmins: boolean) {
-  return apiFetch<{ requireTwoFactorForAdmins: boolean }>('/users/me/security/workspace', {
+export function updateWorkspaceSecurity(token: string, patch: Partial<WorkspaceSecurity>) {
+  return apiFetch<WorkspaceSecurity>('/users/me/security/workspace', {
     method: 'PATCH',
-    body: JSON.stringify({ requireTwoFactorForAdmins }),
+    body: JSON.stringify(patch),
     token,
   })
 }
