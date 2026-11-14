@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { CircleHelp } from 'lucide-react'
 
 import { cn } from '../cn'
@@ -23,18 +22,12 @@ function HelpTooltip({
   className?: string
 }) {
   const strings = useUiStrings()
-  const [open, setOpen] = useState(false)
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
+    <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
           aria-label={label ?? strings.help}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={(event) => {
-            event.preventDefault()
-            setOpen((value) => !value)
-          }}
           className={cn(
             'inline-flex size-5 shrink-0 items-center justify-center rounded-full align-middle text-neutral-400 transition-colors hover:text-neutral-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:text-neutral-500 dark:hover:text-neutral-200',
             className,

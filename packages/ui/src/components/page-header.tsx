@@ -3,7 +3,6 @@ import { ChevronRight, MoreHorizontal } from 'lucide-react'
 
 import { cn } from '../cn'
 
-import { IconButton } from './button'
 import { HelpTooltip } from './help-tooltip'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from './menu'
 import { useUiStrings } from './ui-strings'
@@ -76,11 +75,13 @@ function PageHeader({
           {moreActions ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <IconButton
-                  variant="secondary"
-                  label={strings.moreActions}
-                  icon={<MoreHorizontal />}
-                />
+                <button
+                  type="button"
+                  aria-label={strings.moreActions}
+                  className="inline-flex size-9 items-center justify-center rounded-lg border border-neutral-200 bg-white text-neutral-600 transition-colors hover:bg-neutral-50 hover:text-neutral-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 dark:border-white/10 dark:bg-white/[0.03] dark:text-neutral-300 dark:hover:bg-white/[0.06] dark:hover:text-neutral-50"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">{moreActions}</DropdownMenuContent>
             </DropdownMenu>

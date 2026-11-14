@@ -293,10 +293,10 @@ export function ConfirmationQueueSkeleton() {
 }
 
 /** Stations WMS (pick / pack / putaway / move) : scan + cartes. */
-export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean }) {
+export function WmsStationSkeleton() {
   return (
     <div aria-busy="true" className="w-full space-y-4">
-      {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
+      <PageHeaderSkeleton actions={0} />
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
           <Skeleton className="h-3 w-24" />
