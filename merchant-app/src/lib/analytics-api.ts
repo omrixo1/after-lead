@@ -47,6 +47,23 @@ export function fetchAnalyticsIndex(token: string) {
   }>('/analytics/index', { token })
 }
 
+/** Headline numbers for the Analytique overview cards (last 30 days; `onlineNow` = live). */
+export type AnalyticsHub = {
+  period: { from: string; to: string }
+  restricted: boolean
+  orders: number | null
+  confirmationRate: number | null
+  calls: number | null
+  activeAgents: number | null
+  onlineNow: number
+  deliveryRate: number | null
+  revenue: number | null
+}
+
+export function fetchAnalyticsHub(token: string) {
+  return apiFetch<AnalyticsHub>('/analytics/hub', { token })
+}
+
 export function fetchAnalyticsReport(
   token: string,
   reportId: AnalyticsReportId,

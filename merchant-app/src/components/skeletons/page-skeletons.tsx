@@ -605,6 +605,33 @@ export function AnalyticsPageSkeleton() {
   )
 }
 
+/** Analytique (vue d’ensemble) : en-tête + groupes titrés de cartes rapport (icône, titre, ligne, chiffre clé). */
+export function AnalyticsHubSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-6">
+      <PageHeaderSkeleton actions={0} />
+      {[2, 4, 3].map((cards, g) => (
+        <div key={g} className="space-y-2">
+          <Skeleton variant="line" className="w-20" />
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {Array.from({ length: cards }).map((_, i) => (
+              <div key={i} className="rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+                <div className="flex items-center gap-3">
+                  <Skeleton className="size-9 rounded-xl" />
+                  <Skeleton variant="line" className="w-36" />
+                </div>
+                <Skeleton variant="line" className="mt-3 w-56 max-w-full" />
+                <Skeleton className="mt-4 h-7 w-24 rounded-md" />
+                <Skeleton variant="line" className="mt-1.5 w-28" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Shell Réglages : nav latérale + formulaire. */
 export function SettingsShellSkeleton() {
   return (

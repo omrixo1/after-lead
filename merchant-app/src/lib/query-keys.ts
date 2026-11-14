@@ -35,6 +35,11 @@ export const queryKeys = {
     boutiques: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'boutiques'] as const,
     aiStatus: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'aiStatus'] as const,
   },
+  /** Report headline numbers (Analytique overview) — memory only. */
+  reports: {
+    hub: (scope: QueryScope, part: 'analytics' | 'finance') =>
+      ['reports', ...scopePrefix(scope), 'hub', part] as const,
+  },
   /** Lists with PII — memory only, never disk. */
   orders: {
     all: (scope: QueryScope) => ['orders', ...scopePrefix(scope)] as const,

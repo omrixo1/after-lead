@@ -135,48 +135,24 @@ function buildCrumbs(wmsEnabled: boolean): Crumb[] {
     { prefix: '/app/wms/move', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.move', icon: Warehouse },
     { prefix: '/app/wms/counts', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.counts', icon: Warehouse },
     { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
-    {
-      prefix: '/app/analytics/commandes',
-      moduleKey: 'nav.orders',
-      pageKey: 'nav.stats.orders',
+    ...(
+      [
+        ['commandes', 'nav.stats.orders'],
+        ['confirmations', 'nav.stats.confirmations'],
+        ['agents', 'nav.stats.agents'],
+        ['equipes', 'nav.stats.teams'],
+        ['presence', 'nav.stats.presence'],
+        ['entrepot', 'nav.warehouse.team'],
+        ['livraison', 'nav.stats.delivery'],
+        ['produits', 'nav.stats.products'],
+        ['finance', 'nav.finance.reports'],
+      ] as const
+    ).map(([path, pageKey]) => ({
+      prefix: `/app/analytics/${path}`,
+      moduleKey: 'nav.analytics' as const,
+      pageKey,
       icon: BarChart3,
-    },
-    {
-      prefix: '/app/analytics/produits',
-      moduleKey: 'nav.products',
-      pageKey: 'nav.stats.products',
-      icon: BarChart3,
-    },
-    {
-      prefix: '/app/analytics/agents',
-      moduleKey: 'nav.orders',
-      pageKey: 'nav.stats.agents',
-      icon: BarChart3,
-    },
-    {
-      prefix: '/app/analytics/equipes',
-      moduleKey: 'nav.orders',
-      pageKey: 'nav.stats.teams',
-      icon: BarChart3,
-    },
-    {
-      prefix: '/app/analytics/confirmations',
-      moduleKey: 'nav.orders',
-      pageKey: 'nav.stats.confirmations',
-      icon: BarChart3,
-    },
-    {
-      prefix: '/app/analytics/presence',
-      moduleKey: 'nav.orders',
-      pageKey: 'nav.stats.presence',
-      icon: BarChart3,
-    },
-    {
-      prefix: '/app/analytics/livraison',
-      moduleKey: 'nav.shipping',
-      pageKey: 'nav.stats.delivery',
-      icon: BarChart3,
-    },
+    })),
     { prefix: '/app/analytics', moduleKey: 'nav.analytics', pageKey: 'nav.analytics', icon: BarChart3 },
     {
       prefix: '/app/finance/vue-ensemble',
@@ -212,12 +188,6 @@ function buildCrumbs(wmsEnabled: boolean): Crumb[] {
       prefix: '/app/finance/achats',
       moduleKey: 'nav.finance',
       pageKey: 'nav.finance.payables',
-      icon: Wallet,
-    },
-    {
-      prefix: '/app/finance/rapports',
-      moduleKey: 'nav.finance',
-      pageKey: 'nav.finance.reports',
       icon: Wallet,
     },
     { prefix: '/app/finance', moduleKey: 'nav.finance', pageKey: 'nav.finance.overview', icon: Wallet },

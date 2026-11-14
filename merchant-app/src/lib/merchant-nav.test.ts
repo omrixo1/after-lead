@@ -6,6 +6,7 @@ import {
   allMerchantNavRoutes,
   assertMerchantNavUnique,
   filterNavByFlags,
+  groupNavByHeading,
   MERCHANT_TOP_NAV,
 } from '@/lib/merchant-nav'
 import { WMS_HOME_PATH, WMS_VISUAL_DESIGNER } from '@/lib/wms-features'
@@ -58,8 +59,11 @@ const KNOWN_APP_ROUTES = [
   '/app/wms/counts',
   '/app/wms/move',
   '/app/analytics',
+  '/app/analytics/entrepot',
+  '/app/analytics/finance',
   '/app/analytics/:reportPath',
   '/app/finance',
+  '/app/finance/rapports',
   '/app/finance/:section',
   '/app/settings',
   '/app/settings/profil',
@@ -133,6 +137,9 @@ const DEEP_LINK_WHITELIST = new Set<string>([
   '/app/analytics/:reportPath',
   '/app/finance',
   '/app/finance/:section',
+  // Moved to Analytique: redirects keep old links working.
+  '/app/wms/team',
+  '/app/finance/rapports',
   '/app/settings',
   '/app/settings/profil',
   '/app/settings/entreprise',
@@ -228,7 +235,14 @@ describe('merchant-nav', () => {
   )
 
   it('sections follow the daily flow; rarely used pages sit under « Plus »', () => {
-    expect(ALL_MERCHANT_NAV_GROUPS.map((g) => g.id)).toEqual(['orders', 'warehouse', 'shipping', 'products', 'finance'])
+    expect(ALL_MERCHANT_NAV_GROUPS.map((g) => g.id)).toEqual([
+      'orders',
+      'warehouse',
+      'shipping',
+      'products',
+      'finance',
+      'analytics',
+    ])
     const split = (id: string) => {
       const items = filterNavByFlags(
         [...ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === id)!.items],
@@ -241,7 +255,6 @@ describe('merchant-nav', () => {
       'warehouse.pick',
       'warehouse.pack',
       'warehouse.putaway',
-      'warehouse.team',
       'procurement.receipts',
     ])
     expect(split('warehouse').more).toContain('warehouse.counts')
@@ -249,9 +262,40 @@ describe('merchant-nav', () => {
     expect(split('products').more).toEqual(
       expect.arrayContaining(['products.stockSync', 'products.catalogSync', 'procurement.purchaseOrders']),
     )
-    const stats = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.id.startsWith('analytics.'))
-    expect(stats.length).toBe(7)
-    expect(stats.every((i) => i.more && i.module === 'analytics' && i.viewPermission === 'analytics.view')).toBe(true)
+  })
+
+  it('every statistics page lives in Analytique, grouped under small headings, none under « Plus »', () => {
+    const analytics = ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'analytics')!.items
+    const visible = filterNavByFlags([...analytics], { wmsEnabled: true, lotsEnabled: false })
+    expect(visible.every((i) => !i.more)).toBe(true)
+    expect(groupNavByHeading(visible).map((g) => [g.heading ?? null, g.items.map((i) => i.id)])).toEqual([
+      [null, ['analytics.overview']],
+      ['nav.analytics.group.orders', ['analytics.orders', 'analytics.confirmations']],
+      [
+        'nav.analytics.group.team',
+        ['analytics.agents', 'analytics.teams', 'analytics.presence', 'analytics.warehouseTeam'],
+      ],
+      ['nav.analytics.group.shipping', ['analytics.delivery']],
+      ['nav.analytics.group.products', ['analytics.products']],
+      ['nav.analytics.group.finance', ['analytics.finance']],
+    ])
+    const byId = new Map(analytics.map((i) => [i.id, i]))
+    // Same permission per page as before the move.
+    for (const id of ['orders', 'confirmations', 'agents', 'teams', 'presence', 'delivery', 'products']) {
+      expect(byId.get(`analytics.${id}`)).toMatchObject({ module: 'analytics', viewPermission: 'analytics.view' })
+    }
+    expect(byId.get('analytics.warehouseTeam')).toMatchObject({
+      viewPermission: ['wms.team.view', 'wms.all_warehouses'],
+      requireWms: true,
+    })
+    expect(byId.get('analytics.finance')).toMatchObject({ module: 'finance', viewPermission: 'finance.view' })
+    const elsewhere = ALL_MERCHANT_NAV_GROUPS.filter((g) => g.id !== 'analytics').flatMap((g) => g.items.map((i) => i.to))
+    expect(elsewhere.filter((to) => to.startsWith('/app/analytics'))).toEqual([])
+    expect(elsewhere).not.toContain('/app/wms/team')
+    expect(elsewhere).not.toContain('/app/finance/rapports')
+    expect(filterNavByFlags([...analytics], { wmsEnabled: false, lotsEnabled: false }).map((i) => i.id)).not.toContain(
+      'analytics.warehouseTeam',
+    )
   })
 
   it('plain-language labels (FR / EN / AR)', () => {

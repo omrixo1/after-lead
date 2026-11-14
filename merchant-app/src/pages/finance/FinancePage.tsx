@@ -69,12 +69,13 @@ const FINANCE_SECTIONS = [
 
 type TFn = (k: MessageKey) => string
 
-export function FinancePage() {
+/** `section` pins a panel for routes outside /app/finance (e.g. reports under Analytique). */
+export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SECTIONS)[number]['path'] } = {}) {
   const { t } = useI18n()
   const { token, user } = useAuth()
   const { can } = useMyAccess(token)
   const { section } = useParams()
-  const path = section ?? 'vue-ensemble'
+  const path = pinned ?? section ?? 'vue-ensemble'
 
   const [overview, setOverview] = useState<FinanceOverview | null>(null)
   const [error, setError] = useState<string | null>(null)

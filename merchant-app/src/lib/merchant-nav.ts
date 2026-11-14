@@ -28,7 +28,9 @@ export type MerchantNavItem = {
   /** Rarely used: listed under the section's « Plus ». */
   more?: boolean
   /** Extra module switch (Réglages → Modules) for pages hosted in another section. */
-  module?: 'analytics' | 'procurement'
+  module?: 'analytics' | 'procurement' | 'finance'
+  /** Small sub-heading (i18n key) the item is grouped under; consecutive items share it. */
+  heading?: string
 }
 
 export type MerchantNavGroup = {
@@ -36,7 +38,7 @@ export type MerchantNavGroup = {
   items: readonly MerchantNavItem[]
 }
 
-/** Commandes — appels de confirmation, liste, suivi. Statistiques dans « Plus ». */
+/** Commandes — appels de confirmation, liste, suivi. Statistiques dans « Analytique ». */
 export const ORDERS_NAV: MerchantNavItem[] = [
   {
     id: 'orders.confirmation',
@@ -57,46 +59,6 @@ export const ORDERS_NAV: MerchantNavItem[] = [
     labelKey: 'nav.orders.supervision',
     managersOnly: true,
     viewPermission: 'supervision.view',
-  },
-  {
-    id: 'analytics.orders',
-    to: '/app/analytics/commandes',
-    labelKey: 'nav.stats.orders',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
-  },
-  {
-    id: 'analytics.confirmations',
-    to: '/app/analytics/confirmations',
-    labelKey: 'nav.stats.confirmations',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
-  },
-  {
-    id: 'analytics.agents',
-    to: '/app/analytics/agents',
-    labelKey: 'nav.stats.agents',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
-  },
-  {
-    id: 'analytics.teams',
-    to: '/app/analytics/equipes',
-    labelKey: 'nav.stats.teams',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
-  },
-  {
-    id: 'analytics.presence',
-    to: '/app/analytics/presence',
-    labelKey: 'nav.stats.presence',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
   },
 ]
 
@@ -121,13 +83,6 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     to: '/app/wms/putaway',
     labelKey: 'nav.wms.putaway',
     viewPermission: 'wms.putaway',
-    requireWms: true,
-  },
-  {
-    id: 'warehouse.team',
-    to: '/app/wms/team',
-    labelKey: 'nav.warehouse.team',
-    viewPermission: ['wms.team.view', 'wms.all_warehouses'],
     requireWms: true,
   },
   {
@@ -206,14 +161,6 @@ export const SHIPPING_NAV: MerchantNavItem[] = [
     labelKey: 'nav.orders.returns',
     viewPermission: 'returns.view',
   },
-  {
-    id: 'analytics.delivery',
-    to: '/app/analytics/livraison',
-    labelKey: 'nav.stats.delivery',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
-  },
 ]
 
 /** Produits — catalogue & stock ; réglages produit, achats et synchronisations dans « Plus ». */
@@ -283,17 +230,9 @@ export const PRODUCTS_NAV: MerchantNavItem[] = [
     module: 'procurement',
     viewPermission: 'procurement.view',
   },
-  {
-    id: 'analytics.products',
-    to: '/app/analytics/produits',
-    labelKey: 'nav.stats.products',
-    more: true,
-    module: 'analytics',
-    viewPermission: 'analytics.view',
-  },
 ]
 
-/** Finance — argent collecté et dépenses ; paie, fournisseurs à payer et rapports dans « Plus ». */
+/** Finance — argent collecté et dépenses ; paie et fournisseurs à payer dans « Plus » (rapports : Analytique). */
 export const FINANCE_NAV: MerchantNavItem[] = [
   { id: 'finance.overview', to: '/app/finance/vue-ensemble', labelKey: 'nav.finance.overview' },
   {
@@ -309,16 +248,89 @@ export const FINANCE_NAV: MerchantNavItem[] = [
     labelKey: 'nav.finance.payables',
     more: true,
   },
-  { id: 'finance.reports', to: '/app/finance/rapports', labelKey: 'nav.finance.reports', more: true },
 ]
 
-/** Sections in the order of the daily flow: confirm → prepare/pack → hand to the courier → stock → cash. */
+const ANALYTICS_VIEW = { module: 'analytics', viewPermission: 'analytics.view' } as const
+export const WMS_TEAM_VIEW = ['wms.team.view', 'wms.all_warehouses'] as const
+
+/** Analytique — every statistics page, grouped by subject; the overview lists them as cards. */
+export const ANALYTICS_NAV: MerchantNavItem[] = [
+  { id: 'analytics.overview', to: '/app/analytics', labelKey: 'nav.analytics.all', end: true },
+  {
+    id: 'analytics.orders',
+    to: '/app/analytics/commandes',
+    labelKey: 'nav.stats.orders',
+    heading: 'nav.analytics.group.orders',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.confirmations',
+    to: '/app/analytics/confirmations',
+    labelKey: 'nav.stats.confirmations',
+    heading: 'nav.analytics.group.orders',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.agents',
+    to: '/app/analytics/agents',
+    labelKey: 'nav.stats.agents',
+    heading: 'nav.analytics.group.team',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.teams',
+    to: '/app/analytics/equipes',
+    labelKey: 'nav.stats.teams',
+    heading: 'nav.analytics.group.team',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.presence',
+    to: '/app/analytics/presence',
+    labelKey: 'nav.stats.presence',
+    heading: 'nav.analytics.group.team',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.warehouseTeam',
+    to: '/app/analytics/entrepot',
+    labelKey: 'nav.warehouse.team',
+    heading: 'nav.analytics.group.team',
+    viewPermission: WMS_TEAM_VIEW,
+    requireWms: true,
+  },
+  {
+    id: 'analytics.delivery',
+    to: '/app/analytics/livraison',
+    labelKey: 'nav.stats.delivery',
+    heading: 'nav.analytics.group.shipping',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.products',
+    to: '/app/analytics/produits',
+    labelKey: 'nav.stats.products',
+    heading: 'nav.analytics.group.products',
+    ...ANALYTICS_VIEW,
+  },
+  {
+    id: 'analytics.finance',
+    to: '/app/analytics/finance',
+    labelKey: 'nav.finance.reports',
+    heading: 'nav.analytics.group.finance',
+    module: 'finance',
+    viewPermission: 'finance.view',
+  },
+]
+
+/** Sections in the order of the daily flow: confirm → prepare/pack → hand to the courier → stock → cash, then reports. */
 export const ALL_MERCHANT_NAV_GROUPS: readonly MerchantNavGroup[] = [
   { id: 'orders', items: ORDERS_NAV },
   { id: 'warehouse', items: WAREHOUSE_NAV },
   { id: 'shipping', items: SHIPPING_NAV },
   { id: 'products', items: PRODUCTS_NAV },
   { id: 'finance', items: FINANCE_NAV },
+  { id: 'analytics', items: ANALYTICS_NAV },
 ] as const
 
 /** Routes top-level hors groupes (Accueil, POS, Réglages). */
@@ -342,6 +354,19 @@ export function filterNavByFlags(
     if (item.requireLots === true && !flags.lotsEnabled) return false
     return true
   })
+}
+
+/** Consecutive items sharing a `heading`, in order (items without a heading form their own runs). */
+export function groupNavByHeading<T extends { heading?: string }>(
+  items: readonly T[],
+): Array<{ heading?: string; items: T[] }> {
+  const groups: Array<{ heading?: string; items: T[] }> = []
+  for (const item of items) {
+    const last = groups[groups.length - 1]
+    if (last && last.heading === item.heading) last.items.push(item)
+    else groups.push({ heading: item.heading, items: [item] })
+  }
+  return groups
 }
 
 /** @deprecated use filterNavByFlags */

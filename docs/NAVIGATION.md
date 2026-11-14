@@ -12,9 +12,8 @@ chaque page app est en nav ou whitelist deep-link.
 
 Ordre figé :
 
-**Accueil** → **Commandes** → **Expédition** → **Entrepôt** → **Produits** →
-**Approvisionnement** → **Analytique** → **Finance** → **Point de vente** →
-**Réglages**.
+**Accueil** → **Commandes** → **Entrepôt** → **Expédition** → **Produits** →
+**Finance** → **Analytique** → **Point de vente** → **Réglages**.
 
 ### Accueil
 | Page | Route |
@@ -94,8 +93,26 @@ partagent `WmsPackPanel` (bordereau → checklist articles → lot si `lotsEnabl
 
 Payables restent sous **Finance**.
 
-### Analytique · Finance · Point de vente
-Voir `ANALYTICS_NAV` / `FINANCE_NAV` dans `merchant-nav.ts` ; POS `/app/pos` (icône Store).
+### Finance · Point de vente
+Voir `FINANCE_NAV` dans `merchant-nav.ts` ; POS `/app/pos` (icône Store).
+
+### Analytique (`ANALYTICS_NAV`, icône graphique)
+Toutes les pages de statistiques, et elles seules ; aucune dans le « Plus » d’une autre
+section. Sous-titres dans la sidebar et le flyout replié (`heading`). Section masquée
+si l’utilisateur ne peut ouvrir aucun rapport.
+
+| Groupe | Page | Route | Permission / flag |
+|--------|------|-------|-------------------|
+| — | Tous les rapports (cartes + chiffre clé) | `/app/analytics` | une des pages ci-dessous |
+| Commandes | Statistiques commandes · confirmations | `/app/analytics/{commandes,confirmations}` | `analytics.view` (module `analytics`) |
+| Équipe | Statistiques agents · équipes · présence | `/app/analytics/{agents,equipes,presence}` | `analytics.view` (module `analytics`) |
+| Équipe | Équipe entrepôt (performance) | `/app/analytics/entrepot` | `wms.team.view` \| `wms.all_warehouses`, `wmsEnabled` |
+| Expédition | Statistiques livraison | `/app/analytics/livraison` | `analytics.view` (module `analytics`) |
+| Produits | Statistiques produits | `/app/analytics/produits` | `analytics.view` (module `analytics`) |
+| Finance | Rapports | `/app/analytics/finance` | `finance.view` (module `finance`) |
+
+Anciennes URL redirigées (query conservée) : `/app/wms/team` → `/app/analytics/entrepot`,
+`/app/finance/rapports` → `/app/analytics/finance`.
 
 ### Réglages (`/app/settings`)
 Sidebar filtrée par permissions (comme la nav principale). Badge « Lecture seule »

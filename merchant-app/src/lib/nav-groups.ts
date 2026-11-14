@@ -35,7 +35,13 @@ export type NavGroupId =
   | NavMoreId
 
 /** « Plus » list at the end of a sidebar section — closed unless opened. Device-local (the profile keeps only section ids). */
-export type NavMoreId = 'more.orders' | 'more.shipping' | 'more.warehouse' | 'more.products' | 'more.finance'
+export type NavMoreId =
+  | 'more.orders'
+  | 'more.shipping'
+  | 'more.warehouse'
+  | 'more.products'
+  | 'more.finance'
+  | 'more.analytics'
 
 export type NavGroupState = Partial<Record<NavGroupId, boolean>>
 

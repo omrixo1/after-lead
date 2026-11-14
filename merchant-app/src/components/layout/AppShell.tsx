@@ -1,5 +1,6 @@
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
+  BarChart3,
   ChevronDown,
   Home,
   Package,
@@ -44,6 +45,7 @@ import {
   navTreeChildDarkClass,
   navTreeChildrenClass,
   NavTreeButton,
+  NavTreeHeading,
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
@@ -58,8 +60,10 @@ import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery } from '@/lib/orders-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
+  ANALYTICS_NAV,
   filterNavByFlags,
   FINANCE_NAV,
+  groupNavByHeading,
   ORDERS_NAV,
   PRODUCTS_NAV,
   SHIPPING_NAV,
@@ -91,7 +95,7 @@ function useBelowLg() {
   return below
 }
 
-type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance'
+type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance' | 'analytics'
 
 function itemMatches(pathname: string, item: MerchantNavItem) {
   return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`)
@@ -159,6 +163,7 @@ function SidebarSection({
   badgeLabel?: string
 }) {
   const { pathname } = useLocation()
+  const { t } = useI18n()
   const anchorRef = useRef<HTMLDivElement | null>(null)
   const main = items.filter((item) => !item.more)
   const more = items.filter((item) => item.more)
@@ -211,7 +216,12 @@ function SidebarSection({
       </div>
       <NavTreeCollapse open={open}>
         <div className={navTreeChildrenClass}>
-          {renderItems(main)}
+          {groupNavByHeading(main).map((group, i) => (
+            <Fragment key={group.heading ?? `_${i}`}>
+              {group.heading ? <NavTreeHeading>{t(group.heading as MessageKey)}</NavTreeHeading> : null}
+              {renderItems(group.items)}
+            </Fragment>
+          ))}
           {more.length > 0 ? (
             <>
               <SidebarMoreRow
@@ -264,27 +274,15 @@ export function AppShell() {
 
   const path = location.pathname
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
-  const shippingActive = [
-    '/app/orders/lots',
-    '/app/orders/manifests',
-    '/app/orders/returns',
-    '/app/analytics/livraison',
-  ].some(under)
-  const ordersActive =
-    (under('/app/orders') && !shippingActive) ||
-    [
-      '/app/analytics/commandes',
-      '/app/analytics/confirmations',
-      '/app/analytics/agents',
-      '/app/analytics/equipes',
-      '/app/analytics/presence',
-    ].some(under)
+  const shippingActive = ['/app/orders/lots', '/app/orders/manifests', '/app/orders/returns'].some(under)
+  const ordersActive = under('/app/orders') && !shippingActive
   const warehouseActive =
     under('/app/wms') ||
     under('/app/products/approvisionnement/receptions') ||
     (wmsEnabled && under('/app/products/locations'))
-  const productsActive = (under('/app/products') && !warehouseActive) || under('/app/analytics/produits')
+  const productsActive = under('/app/products') && !warehouseActive
   const financeActive = under('/app/finance')
+  const analyticsActive = under('/app/analytics')
 
   const [unmappedCount, setUnmappedCount] = useState(0)
 
@@ -397,6 +395,15 @@ export function AppShell() {
     [filterMerchant, isPreparateur],
   )
   const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
+  const analyticsChildren = useMemo(() => {
+    // Preparers only see a report they were explicitly granted (their wms.* shortcut is for stations).
+    const granted = (item: MerchantNavItem) =>
+      !isPreparateur ||
+      Boolean(access?.isAdmin) ||
+      [item.viewPermission ?? []].flat().some((key) => access?.permissions.includes(key))
+    const items = filterMerchant(ANALYTICS_NAV).filter(granted)
+    return items.some((item) => item.id !== 'analytics.overview') ? items : []
+  }, [filterMerchant, isPreparateur, access])
   const financeChildren = useMemo(
     () => (isPreparateur || !canSee('finance.view') ? [] : filterMerchant(FINANCE_NAV)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -451,6 +458,7 @@ export function AppShell() {
       label: t(item.labelKey as MessageKey),
       badge: itemBadge(item),
       more: item.more,
+      heading: item.heading ? t(item.heading as MessageKey) : undefined,
     }))
 
   const navScrollRef = useRef<HTMLDivElement | null>(null)
@@ -583,6 +591,22 @@ export function AppShell() {
                       toggleLabel={t('nav.finance.toggle')}
                       icon={<Wallet />}
                       items={financeChildren}
+                      renderItems={renderItems}
+                      flyoutItems={flyout}
+                      itemBadge={itemBadge}
+                    />
+                  ) : null}
+
+                  {analyticsChildren.length > 0 ? (
+                    <SidebarSection
+                      id="analytics"
+                      token={token}
+                      collapsed={collapsed}
+                      active={analyticsActive}
+                      title={t('nav.analytics')}
+                      toggleLabel={t('nav.analytics.toggle')}
+                      icon={<BarChart3 />}
+                      items={analyticsChildren}
                       renderItems={renderItems}
                       flyoutItems={flyout}
                       itemBadge={itemBadge}

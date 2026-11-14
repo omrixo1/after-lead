@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useParams } from 'react-router-dom'
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useParams } from 'react-router-dom'
 
 import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -12,6 +12,7 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import {
   AiChatSkeleton,
+  AnalyticsHubSkeleton,
   AnalyticsPageSkeleton,
   CardsPageSkeleton,
   HomePageSkeleton,
@@ -208,6 +209,9 @@ const PosProductsPage = lazy(() =>
 )
 const AnalyticsReportPage = lazy(() =>
   import('@/pages/analytics/AnalyticsReportPage').then((m) => ({ default: m.AnalyticsReportPage })),
+)
+const AnalyticsHubPage = lazy(() =>
+  import('@/pages/analytics/AnalyticsHubPage').then((m) => ({ default: m.AnalyticsHubPage })),
 )
 const FinancePage = lazy(() =>
   import('@/pages/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
@@ -479,6 +483,7 @@ const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
 const wmsStructureFallback = withPagePad(<WmsStructureSkeleton />)
 const wmsLocationsFallback = withPagePad(<WmsLocationsSkeleton />)
 const analyticsFallback = withPagePad(<AnalyticsPageSkeleton />)
+const analyticsHubFallback = withPagePad(<AnalyticsHubSkeleton />)
 const financeFallback = withPagePad(<FinanceSkeleton />)
 const settingsShellFallback = withPagePad(<SettingsShellSkeleton />)
 const aiChatFallback = <AiChatSkeleton />
@@ -524,6 +529,12 @@ function UiGalleryGate() {
   const allowed = import.meta.env.DEV || user?.membershipRole === 'OWNER'
   if (!allowed) return <Navigate to="/app/orders" replace />
   return <UiGalleryPage />
+}
+
+/** Moved page: same query string (filters) at the new URL. */
+function RedirectKeepSearch({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  return <Navigate to={`${to}${search}${hash}`} replace />
 }
 
 /** Ancienne URL /app/apps/:provider → Réglages → Livraison / {provider}. */
@@ -983,15 +994,10 @@ const router = createBrowserRouter([
                   </PermissionGate>
                 ),
               },
+              // Équipe entrepôt (performance) moved to Analytique.
               {
                 path: 'wms/team',
-                element: (
-                  <PermissionGate anyOf={['wms.team.view', 'wms.all_warehouses']}>
-                    <LazyOutlet fallback={<WmsTeamSkeleton />}>
-                      <WmsTeamPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectKeepSearch to="/app/analytics/entrepot" />,
               },
               {
                 path: 'wms/locations',
@@ -1089,7 +1095,38 @@ const router = createBrowserRouter([
               },
               {
                 path: 'analytics',
-                element: <Navigate to="/app/analytics/commandes" replace />,
+                element: (
+                  <PermissionGate anyOf={['analytics.view', 'finance.view', 'wms.team.view', 'wms.all_warehouses']}>
+                    <LazyOutlet fallback={analyticsHubFallback}>
+                      <AnalyticsHubPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'analytics/entrepot',
+                element: (
+                  <PermissionGate anyOf={['wms.team.view', 'wms.all_warehouses']}>
+                    <LazyOutlet fallback={<WmsTeamSkeleton />}>
+                      <WmsTeamPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'analytics/finance',
+                element: (
+                  <PermissionGate anyOf={['finance.view']}>
+                    <LazyOutlet fallback={financeFallback}>
+                      <FinancePage section="rapports" />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              // Finance reports moved to Analytique.
+              {
+                path: 'finance/rapports',
+                element: <RedirectKeepSearch to="/app/analytics/finance" />,
               },
               {
                 path: 'analytics/:reportPath',

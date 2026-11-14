@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { matchPath, NavLink, useLocation, useMatch, useResolvedPath } from 'react-router-dom'
 
@@ -7,6 +7,7 @@ import { Button } from '@afterlead/ui'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
+import { groupNavByHeading } from '@/lib/merchant-nav'
 import { cn } from '@/lib/utils'
 
 /**
@@ -96,6 +97,8 @@ export type RailFlyoutItem = {
   badge?: string | null
   /** Listed under the flyout's « Plus » fold. */
   more?: boolean
+  /** Translated sub-heading; consecutive items sharing it are grouped under it. */
+  heading?: string
 }
 
 const HOVER_OPEN_MS = 80
@@ -227,7 +230,16 @@ export function RailGroup({
           ) : null}
         </p>
         <nav aria-label={label} className="flex flex-col gap-px">
-          {main.map(renderLink)}
+          {groupNavByHeading(main).map((group, i) => (
+            <Fragment key={group.heading ?? `_${i}`}>
+              {group.heading ? (
+                <p className="px-2 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  {group.heading}
+                </p>
+              ) : null}
+              {group.items.map(renderLink)}
+            </Fragment>
+          ))}
           {more.length > 0 ? (
             <>
               <Button
