@@ -84,11 +84,14 @@ describe('findPackingWithoutPickTask (backfill report)', () => {
         findMany: jest.fn(async () => [
           { id: 'o1', tenantId: 't1', externalNumber: '#1049', warehouseId: 'wh', updatedAt: new Date() },
           { id: 'o2', tenantId: 't1', externalNumber: '#1050', warehouseId: 'wh', updatedAt: new Date() },
+          { id: 'o3', tenantId: 't1', externalNumber: '#1051', warehouseId: 'wh', updatedAt: new Date() },
         ]),
       },
       pickTask: { findMany: jest.fn(async () => [{ orderId: 'o2' }]) },
+      wmsPrepackAllocation: { findMany: jest.fn(async () => [{ orderId: 'o3' }]) },
     }
     const rows = await findPackingWithoutPickTask(prisma as never, 't1')
+    // #1051 takes a ready parcel: it needs no pick task.
     expect(rows.map((r) => r.externalNumber)).toEqual(['#1049'])
     expect(prisma.tenantInventorySettings.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { wmsEnabled: true, tenantId: 't1' } }),

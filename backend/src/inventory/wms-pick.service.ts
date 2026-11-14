@@ -34,6 +34,7 @@ import { StockService } from './stock.service'
 import { findPackingWithoutPickTask } from './wms-pick-backfill'
 import { eligiblePickers, pickLineProgress, PICKER_ROLES } from './wms-pick-board'
 import { WmsLocationService } from './wms-location.service'
+import { WmsPrepackService } from './wms-prepack.service'
 import { WmsStructureService } from './wms-structure.service'
 
 const PICK_TASK_BATCH_MS = 300
@@ -55,6 +56,7 @@ export class WmsPickService implements OnModuleInit {
     @Optional() private readonly activity?: ActivityLogService,
     @Optional() private readonly structure?: WmsStructureService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
+    @Optional() private readonly prepack?: WmsPrepackService,
   ) {}
 
   private readonly logger = new Logger(WmsPickService.name)
@@ -191,11 +193,18 @@ export class WmsPickService implements OnModuleInit {
     ensured.catch(() => undefined)
     const openByOrder = new Map<string, (typeof openTasks)[number]>()
     for (const t of openTasks) if (t.orderId && !openByOrder.has(t.orderId)) openByOrder.set(t.orderId, t)
+    // Orders matching a template take a ready parcel first: no pick task for them.
+    const byParcel = this.prepack
+      ? await perfStep('wms.prepack', () =>
+          this.prepack!.reserveForOrders(tenantId, wh.id, orders.filter((o) => !openByOrder.has(o.id))),
+        )
+      : new Set<string>()
 
     // Allocation is read-only (no stock change), so orders are independent.
     const perOrder = await mapLimit(orders, REQUEST_DB_CONCURRENCY, async (order) => {
       const existing = openByOrder.get(order.id)
       if (existing) return existing
+      if (byParcel.has(order.id)) return null
 
       const lines = (Array.isArray(order.lines) ? order.lines : []) as Array<{
         variantId?: string | null

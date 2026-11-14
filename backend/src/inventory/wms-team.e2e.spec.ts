@@ -146,6 +146,10 @@ describe('WMS team performance', () => {
   })
 
   afterAll(async () => {
+    await prisma.wmsPrepackAllocation.deleteMany({ where: { tenantId } })
+    await prisma.wmsPrepackBatch.deleteMany({ where: { tenantId } })
+    await prisma.wmsHandout.deleteMany({ where: { tenantId } })
+    await prisma.wmsPackTemplate.deleteMany({ where: { tenantId } })
     await prisma.inventoryMovement.deleteMany({ where: { tenantId } })
     await prisma.packVerificationLine.deleteMany({ where: { verification: { tenantId } } })
     await prisma.packVerification.deleteMany({ where: { tenantId } })
@@ -252,13 +256,69 @@ describe('WMS team performance', () => {
     expect(packer.issues).toEqual([expect.objectContaining({ stage: 'pack', reason: 'DAMAGED', qty: 1, variant: 'B' })])
   })
 
-  it('builds the morning handout with taken vs packed vs returned', async () => {
-    const handout = await team.handout({ tenantId, warehouseIds: null }, day)
-    expect(handout.workers).toHaveLength(1)
-    expect(handout.workers[0]!.lines.map((l) => [l.variant, l.taken, l.packed, l.returned, l.declared, l.inProgress, l.difference])).toEqual([
-      ['A', 6, 2, 1, 0, 3, 0],
-      ['B', 1, 0, 0, 1, 0, 1],
+  it('lists handouts per worker and day, and adds pre-pack stats to the worker rows', async () => {
+    const loc = await prisma.warehouseLocation.findFirstOrThrow({ where: { tenantId } })
+    const variants = await prisma.variant.findMany({ where: { tenantId }, orderBy: { title: 'asc' } })
+    const tpl = await prisma.wmsPackTemplate.create({
+      data: { tenantId, code: `PK-${stamp.slice(-6)}`, name: '1 × A', signature: `${variants[0]!.id}:1`, lines: { create: [{ variantId: variants[0]!.id, qty: 1 }] } },
+    })
+    const h = await prisma.wmsHandout.create({
+      data: {
+        tenantId,
+        warehouseId,
+        workerUserId: pickerId,
+        locationId: loc.id,
+        shiftDate: new Date(`${DAY}T00:00:00Z`),
+        shift: 'morning',
+        status: 'CLOSED',
+        closeNote: 'perdu 1',
+        lines: {
+          create: [
+            { variantId: variants[0]!.id, qtyTaken: 10, qtyPrepacked: 6, qtyReturnedGood: 2, qtyReturnedDamaged: 1, qtyLost: 1 },
+          ],
+        },
+      },
+    })
+    await prisma.wmsPrepackBatch.create({
+      data: { tenantId, warehouseId, templateId: tpl.id, kind: 'PACK', parcels: 6, handoutId: h.id, workerUserId: pickerId, createdAt: at('09:00') },
+    })
+    const o1 = await prisma.order.findFirstOrThrow({ where: { tenantId, externalNumber: '#TM1' } })
+    await prisma.wmsPrepackAllocation.create({
+      data: { tenantId, orderId: o1.id, warehouseId, templateId: tpl.id, status: 'USED', usedAt: at('08:14'), usedByUserId: packerId },
+    })
+
+    const view = await team.handout({ tenantId, warehouseIds: null }, day)
+    expect(view.items).toEqual([
+      expect.objectContaining({
+        handoutId: h.id,
+        name: 'Pia Picker',
+        date: DAY,
+        status: 'CLOSED',
+        taken: 10,
+        prepacked: 6,
+        parcels: 6,
+        returnedGood: 2,
+        returnedDamaged: 1,
+        lost: 1,
+        held: 0,
+        overdue: false,
+      }),
     ])
+    expect(view.alerts).toEqual([])
+
+    const board = await team.board({ tenantId, warehouseIds: null }, day)
+    expect(board.workers.find((w) => w.userId === pickerId)).toMatchObject({
+      parcelsPrepacked: 6,
+      handoutReturned: 2,
+      handoutDamaged: 1,
+      handoutMissing: 1,
+    })
+    expect(board.workers.find((w) => w.userId === packerId)).toMatchObject({
+      ordersPacked: 1,
+      ordersFromParcels: 1,
+      ordersPackedNormal: 0,
+    })
+    expect(board.summary).toMatchObject({ parcelsPrepacked: 6, ordersFromParcels: 1, handoutMissing: 1 })
   })
 
   it('returns own counters for today', async () => {

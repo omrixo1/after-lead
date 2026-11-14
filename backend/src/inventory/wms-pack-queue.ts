@@ -24,7 +24,11 @@ export type PackQueueRow = {
   pickState: PackQueuePickState
   picker: { id: string; name: string } | null
   packStatus: PackVerificationStatus | null
+  /** Ready parcel reserved for the order, or a matching template with free parcels. */
+  prepack: PackQueuePrepack | null
 }
+
+export type PackQueuePrepack = { status: 'RESERVED' | 'USED' | 'AVAILABLE'; code: string; name: string }
 
 export function orderUnits(lines: unknown): number {
   if (!Array.isArray(lines)) return 0
@@ -52,6 +56,7 @@ export function buildPackQueue(
   tasks: Array<{ orderId: string | null; status: PickTaskStatus; assignedUserId: string | null }>,
   sessions: Array<{ orderId: string; status: PackVerificationStatus }>,
   users: Map<string, string>,
+  parcels: Map<string, PackQueuePrepack> = new Map(),
 ): PackQueueRow[] {
   const tasksByOrder = new Map<string, typeof tasks>()
   for (const t of tasks) {
@@ -78,8 +83,10 @@ export function buildPackQueue(
       pickState: pickStateOf(orderTasks.map((t) => t.status)),
       picker: assignee ? { id: assignee, name: users.get(assignee) ?? '' } : null,
       packStatus: packStatus === PackVerificationStatus.CANCELLED ? null : packStatus,
+      prepack: parcels.get(o.id) ?? null,
     }
   })
-  const rank = (r: PackQueueRow) => (r.packStatus === PackVerificationStatus.OPEN ? 0 : RANK[r.pickState])
+  const rank = (r: PackQueueRow) =>
+    r.packStatus === PackVerificationStatus.OPEN ? 0 : r.prepack ? RANK.PICKED : RANK[r.pickState]
   return rows.sort((a, b) => rank(a) - rank(b) || a.updatedAt.localeCompare(b.updatedAt))
 }

@@ -1,6 +1,6 @@
 import { OrderStatus, PickTaskStatus, type PrismaClient } from '@prisma/client'
 
-type Reader = Pick<PrismaClient, 'tenantInventorySettings' | 'order' | 'pickTask'>
+type Reader = Pick<PrismaClient, 'tenantInventorySettings' | 'order' | 'pickTask' | 'wmsPrepackAllocation'>
 
 export type PackingWithoutPickTask = {
   id: string
@@ -10,7 +10,7 @@ export type PackingWithoutPickTask = {
   updatedAt: Date
 }
 
-/** PACKING orders of WMS tenants with no pick task (cancelled tasks aside). Read-only. */
+/** PACKING orders of WMS tenants with no pick task (cancelled tasks aside) and no ready parcel. Read-only. */
 export async function findPackingWithoutPickTask(
   prisma: Reader,
   tenantId?: string | null,
@@ -35,6 +35,10 @@ export async function findPackingWithoutPickTask(
     select: { orderId: true },
     distinct: ['orderId'],
   })
-  const has = new Set(withTask.map((t) => t.orderId))
+  const withParcel = await prisma.wmsPrepackAllocation.findMany({
+    where: { orderId: { in: orders.map((o) => o.id) }, status: { in: ['RESERVED', 'USED'] } },
+    select: { orderId: true },
+  })
+  const has = new Set([...withTask.map((t) => t.orderId), ...withParcel.map((a) => a.orderId)])
   return orders.filter((o) => !has.has(o.id))
 }

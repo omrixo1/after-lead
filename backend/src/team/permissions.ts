@@ -71,6 +71,13 @@ export const PERMISSIONS: PermissionDef[] = [
     description: 'Voir les performances des préparateurs et emballeurs (Équipe entrepôt).',
   },
   {
+    key: 'wms.handouts.manage',
+    module: 'wms',
+    moduleLabel: 'WMS',
+    label: 'Dotations › Gérer',
+    description: 'Ouvrir et clôturer les dotations, gérer les modèles et le stock de colis prêts.',
+  },
+  {
     key: 'wms.layout',
     module: 'wms',
     moduleLabel: 'WMS',

@@ -64,6 +64,16 @@ export class WarehouseAccessService {
     return { all: false, warehouseIds: assigned.map((row) => row.warehouseId) }
   }
 
+  /** OWNER / TENANT_ADMIN, or a team of the member grants `key`. */
+  async hasPermission(args: { tenantId: string; userId: string; role?: MembershipRole | null }, key: string) {
+    if (args.role === MembershipRole.OWNER || args.role === MembershipRole.TENANT_ADMIN) return true
+    const teams = await this.prisma.workTeamMember.findMany({
+      where: { userId: args.userId, team: { tenantId: args.tenantId } },
+      select: { team: { select: { permissions: true } } },
+    })
+    return teams.some((row) => sanitizePermissionKeys(row.team.permissions).includes(key))
+  }
+
   allows(scope: WarehouseScope, warehouseId: string | null | undefined): boolean {
     if (scope.all || !warehouseId) return true
     return scope.warehouseIds.includes(warehouseId)

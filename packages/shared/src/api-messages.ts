@@ -94,6 +94,11 @@ export const API_MESSAGES = {
   'lookup.pending': { fr: 'En attente — non confirmée', en: 'Pending — not confirmed', ar: 'قيد الانتظار — غير مؤكّدة' },
   'lookup.status': { fr: '{orderStatus}', en: '{orderStatus}', ar: '{orderStatus}' },
   'pack.ok': { fr: 'Scan OK', en: 'Scan OK', ar: 'تم المسح' },
+  'pack.prepackUsed': {
+    fr: 'Colis prêt {code} utilisé — commande prête à expédier',
+    en: 'Pre-packed parcel {code} used — order ready to ship',
+    ar: 'استُخدم الطرد الجاهز {code} — الطلب جاهز للشحن',
+  },
   'pack.alreadyPassed': { fr: 'Vérification déjà validée', en: 'Check already passed', ar: 'تم اعتماد التحقق مسبقًا' },
   'pack.failed': { fr: 'Vérification en échec — réinitialisez', en: 'Check failed — reset it', ar: 'فشل التحقق — أعد التعيين' },
   'pack.unknownBarcode': { fr: 'Code-barres inconnu', en: 'Unknown barcode', ar: 'رمز شريطي غير معروف' },

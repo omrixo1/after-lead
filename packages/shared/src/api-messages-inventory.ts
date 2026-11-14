@@ -675,4 +675,99 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Product name missing for a new SKU',
     ar: 'اسم المنتج مفقود لـ SKU جديد',
   },
+  'handout.notFound': {
+    fr: 'Dotation introuvable',
+    en: 'Handout not found',
+    ar: 'العهدة غير موجودة',
+  },
+  'handout.closed': {
+    fr: 'Cette dotation est clôturée',
+    en: 'This handout is closed',
+    ar: 'هذه العهدة مغلقة',
+  },
+  'handout.notYours': {
+    fr: 'Vous ne pouvez déclarer que sur votre propre dotation',
+    en: 'You can only declare on your own handout',
+    ar: 'يمكنك التصريح على عهدتك فقط',
+  },
+  'handout.workerNotFound': {
+    fr: 'Préparateur introuvable dans cette équipe',
+    en: 'Worker not found in this team',
+    ar: 'المحضّر غير موجود في هذا الفريق',
+  },
+  'handout.otherWarehouse': {
+    fr: '{worker} a déjà une dotation ouverte sur un autre entrepôt',
+    en: '{worker} already has an open handout in another warehouse',
+    ar: 'لدى {worker} عهدة مفتوحة في مستودع آخر',
+  },
+  'handout.notHeld': {
+    fr: '{sku} : {worker} n’a que {held} en main (demandé {qty})',
+    en: '{sku}: {worker} only holds {held} ({qty} requested)',
+    ar: '{sku}: لدى {worker} {held} فقط (المطلوب {qty})',
+  },
+  'handout.physicalShort': {
+    fr: '{sku} : seulement {available} sur l’emplacement {location} (demandé {qty})',
+    en: '{sku}: only {available} at location {location} ({qty} requested)',
+    ar: '{sku}: {available} فقط في الموقع {location} (المطلوب {qty})',
+  },
+  'handout.noteRequired': {
+    fr: 'Écart de {missing} unité(s) : une note est obligatoire pour clôturer',
+    en: 'Gap of {missing} unit(s): a note is required to close',
+    ar: 'فرق {missing} وحدة: الملاحظة إلزامية للإغلاق',
+  },
+  'handout.badLocation': {
+    fr: 'Emplacement invalide pour cette opération',
+    en: 'Invalid location for this operation',
+    ar: 'موقع غير صالح لهذه العملية',
+  },
+  'handout.damageReasonRequired': {
+    fr: 'Motif de casse obligatoire',
+    en: 'Damage reason is required',
+    ar: 'سبب التلف إلزامي',
+  },
+  'handout.photoInvalid': {
+    fr: 'Photo invalide (JPEG, PNG ou WebP, 5 Mo max)',
+    en: 'Invalid photo (JPEG, PNG or WebP, 5 MB max)',
+    ar: 'صورة غير صالحة (JPEG أو PNG أو WebP، 5 ميغابايت كحد أقصى)',
+  },
+  'prepack.templateNotFound': {
+    fr: 'Modèle de colis introuvable',
+    en: 'Parcel template not found',
+    ar: 'نموذج الطرد غير موجود',
+  },
+  'prepack.templateExists': {
+    fr: 'Ce modèle existe déjà ({code})',
+    en: 'This template already exists ({code})',
+    ar: 'هذا النموذج موجود مسبقًا ({code})',
+  },
+  'prepack.templateInactive': {
+    fr: 'Modèle de colis désactivé',
+    en: 'Parcel template is disabled',
+    ar: 'نموذج الطرد معطّل',
+  },
+  'prepack.templateEmpty': {
+    fr: 'Ajoutez au moins un produit au modèle',
+    en: 'Add at least one product to the template',
+    ar: 'أضف منتجًا واحدًا على الأقل إلى النموذج',
+  },
+  'prepack.notEnoughParcels': {
+    fr: 'Seulement {free} colis prêts libres pour {code}',
+    en: 'Only {free} free pre-packed parcels for {code}',
+    ar: '{free} طرود جاهزة متاحة فقط لـ {code}',
+  },
+  'prepack.wrongParcel': {
+    fr: 'Ce colis ({scanned}) ne correspond pas à la commande (attendu {expected})',
+    en: 'This parcel ({scanned}) does not match the order (expected {expected})',
+    ar: 'هذا الطرد ({scanned}) لا يطابق الطلب (المتوقع {expected})',
+  },
+  'prepack.notMatching': {
+    fr: 'Cette commande ne correspond pas au modèle {code}',
+    en: 'This order does not match template {code}',
+    ar: 'هذا الطلب لا يطابق النموذج {code}',
+  },
+  'prepack.alreadyPicked': {
+    fr: 'La préparation de cette commande a déjà commencé : terminez-la normalement',
+    en: 'Picking for this order has already started: finish it normally',
+    ar: 'بدأ تحضير هذا الطلب: أكمله بالطريقة العادية',
+  },
 } as const

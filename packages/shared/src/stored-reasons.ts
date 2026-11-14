@@ -77,6 +77,27 @@ export const STORED_REASONS = {
   returnReceiptScan: { fr: 'Scan réception retour', en: 'Return receipt scan', ar: 'مسح استلام الإرجاع' },
   markPacked: { fr: 'Marquer emballée', en: 'Marked as packed', ar: 'تمييز كمغلّف' },
   packVerified: { fr: 'Colisage validé', en: 'Packing verified', ar: 'تم التحقق من التغليف' },
+
+  // --- dotations préparateurs + colis prêts ---
+  handoutOut: { fr: 'Dotation — {worker}', en: 'Handout — {worker}', ar: 'عهدة — {worker}' },
+  handoutReturn: { fr: 'Retour dotation — {worker}', en: 'Handout return — {worker}', ar: 'إرجاع العهدة — {worker}' },
+  handoutDamaged: {
+    fr: 'Retour dotation endommagé — {worker}',
+    en: 'Damaged handout return — {worker}',
+    ar: 'إرجاع عهدة تالفة — {worker}',
+  },
+  handoutLoss: { fr: 'Perte dotation — {worker}', en: 'Handout loss — {worker}', ar: 'فقدان العهدة — {worker}' },
+  prepackDeclare: {
+    fr: 'Colis prêts {code} × {parcels} — {worker}',
+    en: 'Pre-packed parcels {code} × {parcels} — {worker}',
+    ar: 'طرود جاهزة {code} × {parcels} — {worker}',
+  },
+  prepackUse: { fr: 'Colis prêt {code} utilisé', en: 'Pre-packed parcel {code} used', ar: 'استُخدم الطرد الجاهز {code}' },
+  prepackUnpack: {
+    fr: 'Colis prêts {code} défaits × {parcels}',
+    en: 'Pre-packed parcels {code} unpacked × {parcels}',
+    ar: 'فُكّت الطرود الجاهزة {code} × {parcels}',
+  },
   cancelShipment: { fr: 'Annuler l’envoi', en: 'Shipment cancelled', ar: 'إلغاء الإرسال' },
   manifest: { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
   manifestPickupValidated: {

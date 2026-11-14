@@ -40,7 +40,7 @@ import { WarehouseLayoutService } from './warehouse-layout.service'
 import { WmsLocationService } from './wms-location.service'
 
 /** Emplacements techniques créés automatiquement (jamais renommés / désactivés ici). */
-export const SYSTEM_LOCATION_CODES = new Set(['STOCK-GENERAL', 'RECV-IN', 'STAGING-OUT'])
+export const SYSTEM_LOCATION_CODES = new Set(['STOCK-GENERAL', 'RECV-IN', 'STAGING-OUT', 'COLIS-PRETS'])
 
 const RACK_TYPES = new Set<string>(Object.values(WarehouseRackType))
 const LOCATION_CODE_RE = /^[A-Z0-9._/-]{1,40}$/

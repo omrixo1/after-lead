@@ -328,6 +328,9 @@ export class StockService {
       fromLocationId: string
       toLocationId: string
       qty: number
+      /** 'physical' ignores reservations (dotation : units leave for orders that hold them). */
+      check?: 'available' | 'physical'
+      onShort?: (available: number) => Error
     },
   ): Promise<{ fromLevelId: string; toLevelId: string }> {
     const locationIds = [...new Set([args.fromLocationId, args.toLocationId])]
@@ -355,13 +358,16 @@ export class StockService {
     const fromLevel = levels.find((l) => l.locationId === args.fromLocationId)!
     const toLevel = levels.find((l) => l.locationId === args.toLocationId)!
     const available =
-      fromLevel.onHand -
-      fromLevel.reserved -
-      fromLevel.qualityControl -
-      fromLevel.damaged -
-      fromLevel.safetyStock
+      args.check === 'physical'
+        ? fromLevel.onHand - fromLevel.qualityControl - fromLevel.damaged
+        : fromLevel.onHand -
+          fromLevel.reserved -
+          fromLevel.qualityControl -
+          fromLevel.damaged -
+          fromLevel.safetyStock
     if (available < args.qty) {
-      throw new BadRequestException(apiMessage('inventory.stockShort', { available }))
+      throw args.onShort?.(Math.max(0, available)) ??
+        new BadRequestException(apiMessage('inventory.stockShort', { available }))
     }
     if (fromLevel.id !== toLevel.id) {
       await tx.$executeRaw`
@@ -372,6 +378,33 @@ export class StockService {
       `
     }
     return { fromLevelId: fromLevel.id, toLevelId: toLevel.id }
+  }
+
+  /** Units leave the stock for good at one location (dotation loss): onHand − qty, FIFO layers consumed. */
+  async writeOffAtLocation(
+    tx: Tx,
+    args: { tenantId: string; variantId: string; warehouseId: string; locationId: string; qty: number },
+  ) {
+    const level = await this.lockLevelAtLocation(tx, args.variantId, args.locationId, args.warehouseId)
+    if (level.onHand < args.qty) {
+      throw new BadRequestException(apiMessage('inventory.stockShort', { available: Math.max(0, level.onHand) }))
+    }
+    await tx.inventoryLevel.update({ where: { id: level.id }, data: { onHand: level.onHand - args.qty } })
+    await this.stockLayers.consumeAtLocation(tx, {
+      tenantId: args.tenantId,
+      variantId: args.variantId,
+      locationId: args.locationId,
+      qty: args.qty,
+    })
+  }
+
+  /** Physical units already at the location move into its « Endommagé » bucket. */
+  async markDamagedAtLocation(
+    tx: Tx,
+    args: { variantId: string; warehouseId: string; locationId: string; qty: number },
+  ) {
+    const level = await this.lockLevelAtLocation(tx, args.variantId, args.locationId, args.warehouseId)
+    await tx.inventoryLevel.update({ where: { id: level.id }, data: { damaged: level.damaged + args.qty } })
   }
 
   async writeMovement(
@@ -705,18 +738,20 @@ export class StockService {
     const run = async (tx: Tx) => {
       const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
-      // Préparation FIFO terminée → stock déjà en STAGING-OUT : on y débite.
-      const donePick =
-        settings.wmsEnabled
-          ? await tx.pickTask.findFirst({
-              where: {
-                tenantId: args.tenantId,
-                orderId: args.orderId,
-                status: 'DONE',
-              },
-            })
-          : null
-      const stagingLoc = donePick
+      // Préparation FIFO terminée ou colis prêt utilisé → stock déjà en STAGING-OUT : on y débite.
+      const [donePick, usedPrepack] = settings.wmsEnabled
+        ? await Promise.all([
+            tx.pickTask.findFirst({
+              where: { tenantId: args.tenantId, orderId: args.orderId, status: 'DONE' },
+              select: { id: true },
+            }),
+            tx.wmsPrepackAllocation.findFirst({
+              where: { tenantId: args.tenantId, orderId: args.orderId, status: 'USED' },
+              select: { id: true },
+            }),
+          ])
+        : [null, null]
+      const stagingLoc = donePick || usedPrepack
         ? await tx.warehouseLocation.findUnique({
             where: {
               warehouseId_code: { warehouseId: wh.id, code: 'STAGING-OUT' },

@@ -16,6 +16,7 @@ import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { buildPackQueue } from './wms-pack-queue'
+import { WmsPrepackService } from './wms-prepack.service'
 import { WmsService } from './wms.service'
 
 export const PACK_MISSING_REASONS = ['RUPTURE', 'DAMAGED', 'NOT_FOUND'] as const
@@ -35,6 +36,7 @@ export class WmsPackService {
     @Optional()
     @Inject(forwardRef(() => OrderTransitionService))
     private readonly transitions?: OrderTransitionService,
+    @Optional() private readonly prepack?: WmsPrepackService,
   ) {}
 
   /** Orders « En préparation » waiting at the pack station, with pick progress and picker. */
@@ -60,7 +62,7 @@ export class WmsPackService {
     })
     if (orders.length === 0) return { items: [] }
     const orderIds = orders.map((o) => o.id)
-    const [tasks, sessions] = await Promise.all([
+    const [tasks, sessions, parcels] = await Promise.all([
       this.prisma.pickTask.findMany({
         where: { tenantId, orderId: { in: orderIds } },
         orderBy: { createdAt: 'desc' },
@@ -70,6 +72,12 @@ export class WmsPackService {
         where: { tenantId, orderId: { in: orderIds } },
         select: { orderId: true, status: true },
       }),
+      this.prepack
+        ? this.prepack.availabilityForOrders(
+            tenantId,
+            orders.map((o) => ({ id: o.id, lines: o.lines, warehouseId: o.warehouse?.id ?? null })),
+          )
+        : Promise.resolve(new Map()),
     ])
     const userIds = [...new Set(tasks.map((t) => t.assignedUserId).filter((id): id is string => !!id))]
     const users = userIds.length
@@ -79,7 +87,7 @@ export class WmsPackService {
         })
       : []
     const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email || u.id.slice(0, 8)]))
-    return { items: buildPackQueue(orders, tasks, sessions, names) }
+    return { items: buildPackQueue(orders, tasks, sessions, names, parcels) }
   }
 
   async assertPackAllowed(tenantId: string, orderId: string) {
@@ -201,6 +209,12 @@ export class WmsPackService {
         ...apiMessage('pack.failed'),
         pack: v,
       }
+    }
+    const parcel = this.prepack ? await this.prepack.useForOrder(tenantId, orderId, raw, actorUserId) : null
+    if (parcel) {
+      if (!parcel.ok) return { ok: false as const, code: parcel.code, ...parcel.message, pack: v }
+      const pack = await this.passWithParcel(tenantId, orderId, v.id, parcel.code, actorUserId)
+      return { ok: true as const, code: 'PREPACK' as const, ...apiMessage('pack.prepackUsed', { code: parcel.code }), pack }
     }
     const variant = await this.wms.resolveBarcode(tenantId, raw)
     if (!variant) {
@@ -373,6 +387,41 @@ export class WmsPackService {
     if (status === PackVerificationStatus.PASSED) {
       await this.markReadyToShip(tenantId, orderId, actorUserId ?? v.actorUserId)
     }
+    return this.enrich(updated)
+  }
+
+  /** A ready parcel covers the whole order: every line counts as scanned, packing passes. */
+  private async passWithParcel(
+    tenantId: string,
+    orderId: string,
+    verificationId: string,
+    code: string,
+    actorUserId?: string,
+  ) {
+    await this.prisma.$executeRaw`
+      UPDATE "PackVerificationLine" SET "qtyScanned" = "qtyExpected", "missingReason" = NULL
+      WHERE "verificationId" = ${verificationId}
+    `
+    const updated = await this.prisma.packVerification.update({
+      where: { id: verificationId },
+      data: {
+        status: PackVerificationStatus.PASSED,
+        completedAt: new Date(),
+        ...(actorUserId ? { actorUserId } : {}),
+      },
+      include: { lines: true },
+    })
+    await this.activity?.append(this.prisma, {
+      tenantId,
+      actorUserId: actorUserId ?? undefined,
+      action: 'wms.pack.complete',
+      entityType: 'PackVerification',
+      entityId: verificationId,
+      description: `Pack PASSED (colis prêt ${code})`,
+      source: AuditSource.WEB,
+      metadata: { module: 'wms', orderId, prepack: code },
+    })
+    await this.markReadyToShip(tenantId, orderId, actorUserId ?? updated.actorUserId)
     return this.enrich(updated)
   }
 

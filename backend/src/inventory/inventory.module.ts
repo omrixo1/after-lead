@@ -27,6 +27,10 @@ import { WmsPickService } from './wms-pick.service'
 import { WmsPutawayService } from './wms-putaway.service'
 import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
+import { WmsHandoutController } from './wms-handout.controller'
+import { WmsHandoutService } from './wms-handout.service'
+import { WmsPhotoStorageService } from './wms-photo-storage.service'
+import { WmsPrepackService } from './wms-prepack.service'
 import { WmsTeamController } from './wms-team.controller'
 import { WmsTeamService } from './wms-team.service'
 import { WmsService } from './wms.service'
@@ -47,7 +51,7 @@ import { PdfModule } from '../shipping/pdf.module'
     ActivityModule,
     PdfModule,
   ],
-  controllers: [InventoryController, WmsStructureController, WmsTeamController],
+  controllers: [InventoryController, WmsStructureController, WmsTeamController, WmsHandoutController],
   providers: [
     WarehouseService,
     WarehouseSelectionService,
@@ -64,6 +68,9 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsPickService,
     WmsPackService,
     WmsTeamService,
+    WmsPrepackService,
+    WmsHandoutService,
+    WmsPhotoStorageService,
     WmsLayerInvariantCron,
     CatalogSyncService,
     CatalogCompareService,
@@ -103,6 +110,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsStructureService,
     WmsPickService,
     WmsPackService,
+    WmsPrepackService,
     ShopifyCatalogSyncService,
     ProductsService,
     InventoryConsistencyService,

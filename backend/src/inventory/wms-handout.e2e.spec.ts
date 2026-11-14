@@ -1,0 +1,416 @@
+import { INestApplication, ValidationPipe } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import { MembershipRole, OrderStatus, PrismaClient, StockLayerSourceType, UserStatus } from '@prisma/client'
+import * as bcrypt from 'bcrypt'
+
+import { AppModule } from '../app.module'
+import { TurnstileService } from '../auth/turnstile.service'
+import { StockService } from './stock.service'
+import { WmsLocationService } from './wms-location.service'
+import { WmsPickService } from './wms-pick.service'
+import { WmsPrepackService } from './wms-prepack.service'
+
+jest.setTimeout(120_000)
+
+const prisma = new PrismaClient()
+const stamp = `${Date.now()}`
+const password = 'Handout!2026Aa'
+const ownerEmail = `ho.owner.${stamp}@example.com`
+const workerEmail = `ho.worker.${stamp}@example.com`
+
+type Body = Record<string, unknown>
+
+describe('Dotations + colis prêts', () => {
+  let app: INestApplication
+  let base = ''
+  let tenantId = ''
+  let warehouseId = ''
+  let defaultLocId = ''
+  let ownerToken = ''
+  let workerToken = ''
+  let workerId = ''
+  let variantA = ''
+  let variantB = ''
+  let handoutId = ''
+  let tplA = { id: '', code: '' }
+  let tplAB = { id: '', code: '' }
+  let orderSeq = 0
+
+  async function call(token: string, method: string, path: string, body?: unknown) {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await response.text()
+    return { status: response.status, body: (text ? JSON.parse(text) : {}) as Body }
+  }
+  const owner = (method: string, path: string, body?: unknown) => call(ownerToken, method, path, body)
+  const worker = (method: string, path: string, body?: unknown) => call(workerToken, method, path, body)
+
+  async function login(email: string) {
+    const r = await call('', 'POST', '/auth/login', { email, password, cfTurnstileToken: 'test' })
+    expect(r.status).toBeLessThan(400)
+    return String(r.body.access_token)
+  }
+
+  async function onHand(variantId: string, code: string) {
+    const lvl = await prisma.inventoryLevel.findFirst({
+      where: { variantId, location: { warehouseId, code } },
+      select: { onHand: true, damaged: true, reserved: true },
+    })
+    return lvl ?? { onHand: 0, damaged: 0, reserved: 0 }
+  }
+
+  async function workerLevel(variantId: string) {
+    const lvl = await prisma.inventoryLevel.findFirst({
+      where: { variantId, location: { warehouseId, heldByUserId: workerId } },
+      select: { onHand: true },
+    })
+    return lvl?.onHand ?? 0
+  }
+
+  async function totalOnHand(variantId: string) {
+    const rows = await prisma.inventoryLevel.findMany({ where: { variantId, warehouseId }, select: { onHand: true } })
+    return rows.reduce((n, r) => n + r.onHand, 0)
+  }
+
+  async function parcelStock(templateId: string) {
+    return prisma.wmsPrepackStock.findUnique({ where: { warehouseId_templateId: { warehouseId, templateId } } })
+  }
+
+  async function order(lines: Array<[string, number]>, status: OrderStatus = OrderStatus.PACKING) {
+    orderSeq += 1
+    return prisma.order.create({
+      data: {
+        tenantId,
+        warehouseId,
+        source: 'manual',
+        externalId: `ho-${orderSeq}-${stamp}`,
+        externalNumber: `#HO${orderSeq}`,
+        status,
+        currency: 'TND',
+        total: 20,
+        shippingFee: 7,
+        isCod: true,
+        customerName: 'Client HO',
+        customerPhone: '+21690000002',
+        shippingCity: 'Tunis',
+        shippingAddress: '1 rue test',
+        shippingGov: 'Tunis',
+        lines: lines.map(([variantId, quantity]) => ({ title: 'Article', quantity, unitPrice: 10, variantId })),
+      },
+    })
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TurnstileService)
+      .useValue({ verifyTurnstileToken: async () => true })
+      .compile()
+    app = moduleRef.createNestApplication()
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    await app.init()
+    await app.listen(0)
+    const address = app.getHttpServer().address()
+    if (!address || typeof address === 'string') throw new Error('Port de test introuvable')
+    base = `http://127.0.0.1:${address.port}`
+
+    tenantId = (await prisma.tenant.create({ data: { name: `HO ${stamp}`, slug: `ho-${stamp}` } })).id
+    await prisma.tenantInventorySettings.create({ data: { tenantId, wmsEnabled: true, wmsPackVerify: true } })
+    const hash = await bcrypt.hash(password, 4)
+    const [ownerUser, workerUser] = await Promise.all(
+      [ownerEmail, workerEmail].map((email, i) =>
+        prisma.user.create({
+          data: { email, passwordHash: hash, status: UserStatus.ACTIVE, tenantId, fullName: i ? 'Ahmed Prep' : 'Owner' },
+        }),
+      ),
+    )
+    workerId = workerUser!.id
+    await prisma.membership.createMany({
+      data: [
+        { userId: ownerUser!.id, tenantId, role: MembershipRole.OWNER },
+        { userId: workerId, tenantId, role: MembershipRole.PREPARATEUR },
+      ],
+    })
+    await prisma.workTeam.create({
+      data: {
+        tenantId,
+        name: 'Préparateurs',
+        permissions: ['wms.view', 'wms.pack'],
+        members: { create: [{ userId: workerId }] },
+      },
+    })
+
+    warehouseId = (
+      await prisma.warehouse.create({ data: { tenantId, name: 'Entrepôt HO', code: `HO-${stamp}`, isDefault: true } })
+    ).id
+    await app.get(WmsLocationService).seedWarehouse(tenantId, warehouseId)
+    defaultLocId = (await app.get(WmsLocationService).defaultLocationId(tenantId, warehouseId))
+    const product = await prisma.product.create({ data: { tenantId, title: 'Crème HO' } })
+    ;[variantA, variantB] = (
+      await Promise.all(
+        ['A', 'B'].map((t) =>
+          prisma.variant.create({ data: { tenantId, productId: product.id, title: t, sku: `HO-${t}-${stamp}`, barcode: `HO${t}${stamp}` } }),
+        ),
+      )
+    ).map((v) => v.id)
+    for (const [variantId, qty, reserved] of [
+      [variantA, 100, 2],
+      [variantB, 50, 0],
+    ] as const) {
+      await prisma.inventoryLevel.create({
+        data: { variantId, warehouseId, locationId: defaultLocId, onHand: qty, reserved },
+      })
+      await prisma.stockLayer.create({
+        data: {
+          tenantId,
+          variantId,
+          warehouseId,
+          locationId: defaultLocId,
+          receivedAt: new Date('2026-10-01T08:00:00Z'),
+          sourceType: StockLayerSourceType.MIGRATION,
+          qtyReceived: qty,
+          qtyRemaining: qty,
+        },
+      })
+    }
+    ownerToken = await login(ownerEmail)
+    workerToken = await login(workerEmail)
+  })
+
+  afterAll(async () => {
+    await prisma.wmsPrepackAllocation.deleteMany({ where: { tenantId } })
+    await prisma.wmsPrepackBatch.deleteMany({ where: { tenantId } })
+    await prisma.wmsPrepackStock.deleteMany({ where: { tenantId } })
+    await prisma.wmsDamageReport.deleteMany({ where: { tenantId } })
+    await prisma.inventoryMovement.deleteMany({ where: { tenantId } })
+    await prisma.wmsHandout.deleteMany({ where: { tenantId } })
+    await prisma.wmsPackTemplate.deleteMany({ where: { tenantId } })
+    await prisma.packVerificationLine.deleteMany({ where: { verification: { tenantId } } })
+    await prisma.packVerification.deleteMany({ where: { tenantId } })
+    await prisma.pickTask.deleteMany({ where: { tenantId } })
+    await prisma.pickWave.deleteMany({ where: { tenantId } })
+    await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId } } })
+    await prisma.order.deleteMany({ where: { tenantId } })
+    await prisma.stockLayer.deleteMany({ where: { tenantId } })
+    await prisma.inventoryLevel.deleteMany({ where: { warehouseId } })
+    await prisma.warehouseLocation.deleteMany({ where: { tenantId } })
+    await prisma.warehouseZone.deleteMany({ where: { tenantId } })
+    await prisma.warehouse.deleteMany({ where: { tenantId } })
+    await prisma.variant.deleteMany({ where: { tenantId } })
+    await prisma.product.deleteMany({ where: { tenantId } })
+    await prisma.workTeam.deleteMany({ where: { tenantId } })
+    await prisma.membership.deleteMany({ where: { tenantId } })
+    await prisma.user.deleteMany({ where: { email: { in: [ownerEmail, workerEmail] } } })
+    await prisma.tenant.deleteMany({ where: { id: tenantId } })
+    await app.close()
+    await prisma.$disconnect()
+  })
+
+  it('creates templates with a sequential code; the same contents twice is refused', async () => {
+    const a = await owner('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantA, qty: 1 }] })
+    expect(a.status).toBe(201)
+    expect(a.body.code).toBe('PK-000001')
+    expect(a.body.name).toBe('1 × Crème HO — A')
+    tplA = { id: String(a.body.id), code: String(a.body.code) }
+    const ab = await owner('POST', '/inventory/wms/handouts/templates', {
+      name: 'Duo',
+      lines: [
+        { variantId: variantB, qty: 1 },
+        { variantId: variantA, qty: 1 },
+      ],
+    })
+    expect(ab.body.code).toBe('PK-000002')
+    tplAB = { id: String(ab.body.id), code: String(ab.body.code) }
+    const dup = await owner('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantA, qty: 1 }] })
+    expect(dup.status).toBe(409)
+    expect(await worker('POST', '/inventory/wms/handouts/templates', { lines: [{ variantId: variantB, qty: 2 }] })).toMatchObject({
+      status: 403,
+    })
+  })
+
+  it('opens a handout to « Chez Ahmed » (reserved units included) and tops it up', async () => {
+    const opened = await owner('POST', '/inventory/wms/handouts', {
+      warehouseId,
+      workerUserId: workerId,
+      lines: [
+        { variantId: variantA, qty: 20 },
+        { variantId: variantB, qty: 5 },
+      ],
+    })
+    expect(opened.status).toBe(201)
+    handoutId = String(opened.body.id)
+    expect(opened.body.status).toBe('OPEN')
+    expect(String((opened.body.location as Body).code)).toMatch(/^CHEZ-AHMED-PREP-/)
+    expect(await workerLevel(variantA)).toBe(20)
+    expect((await onHand(variantA, 'STOCK-GENERAL')).onHand).toBe(80)
+
+    const again = await owner('POST', '/inventory/wms/handouts', {
+      warehouseId,
+      workerUserId: workerId,
+      lines: [{ variantId: variantA, qty: 5 }],
+    })
+    expect(again.body.id).toBe(handoutId)
+    const lineA = (again.body.lines as Body[]).find((l) => l.variantId === variantA)
+    expect(lineA).toMatchObject({ taken: 25, held: 25 })
+
+    const tooMuch = await owner('POST', `/inventory/wms/handouts/${handoutId}/lines`, {
+      lines: [{ variantId: variantB, qty: 500 }],
+    })
+    expect(tooMuch.status).toBe(400)
+    expect(await workerLevel(variantB)).toBe(5)
+  })
+
+  it('the worker sees his own handout and declares pre-packed parcels', async () => {
+    const mine = await worker('GET', '/inventory/wms/handouts/mine')
+    expect(mine.status).toBe(200)
+    expect((mine.body.handout as Body).id).toBe(handoutId)
+    const usable = (mine.body.templates as Body[]).map((t) => [t.code, t.maxParcels])
+    expect(usable).toEqual([
+      ['PK-000001', 25],
+      ['PK-000002', 5],
+    ])
+
+    const tooMany = await worker('POST', `/inventory/wms/handouts/${handoutId}/prepack`, { templateId: tplA.id, parcels: 30 })
+    expect(tooMany.status).toBe(400)
+
+    const declared = await worker('POST', `/inventory/wms/handouts/${handoutId}/prepack`, { templateId: tplA.id, parcels: 10 })
+    expect(declared.status).toBe(201)
+    expect(declared.body.label).toMatchObject({ code: 'PK-000001', parcels: 10 })
+    const lineA = ((declared.body.handout as Body).lines as Body[]).find((l) => l.variantId === variantA)
+    expect(lineA).toMatchObject({ taken: 25, prepacked: 10, held: 15 })
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 10, qtyReserved: 0 })
+    expect((await onHand(variantA, 'COLIS-PRETS')).onHand).toBe(10)
+    expect(await workerLevel(variantA)).toBe(15)
+
+    const list = await owner('GET', '/inventory/wms/handouts')
+    expect((list.body.items as Body[])[0]).toMatchObject({ id: handoutId, parcels: 10 })
+    expect(await worker('GET', '/inventory/wms/handouts')).toMatchObject({ status: 403 })
+  })
+
+  it('« Envoyer en préparation » reserves a parcel for exact matches and skips their pick task', async () => {
+    const exact = await order([[variantA, 1]])
+    const other = await order([[variantA, 2]])
+    await app.get(WmsPickService).createPickTasksForOrders(tenantId, [exact.id, other.id])
+    expect(await prisma.pickTask.count({ where: { orderId: exact.id } })).toBe(0)
+    expect(await prisma.pickTask.count({ where: { orderId: other.id } })).toBe(1)
+    expect(await prisma.wmsPrepackAllocation.findFirst({ where: { orderId: exact.id } })).toMatchObject({ status: 'RESERVED' })
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 10, qtyReserved: 1 })
+
+    const queue = await owner('GET', '/inventory/wms/pack/queue')
+    const row = (queue.body.items as Body[]).find((o) => o.id === exact.id)
+    expect(row?.prepack).toMatchObject({ status: 'RESERVED', code: 'PK-000001' })
+    const badge = await owner('GET', `/inventory/wms/handouts/prepack/orders?ids=${exact.id},${other.id}`)
+    expect(Object.keys(badge.body.items as Body)).toEqual([exact.id])
+
+    // Scanning the parcel label: one step to Prêt à expédier, stock moves to STAGING-OUT, then ships from it.
+    expect((await owner('POST', `/inventory/wms/pack/${exact.id}/start`)).status).toBeLessThan(300)
+    const scan = await owner('POST', `/inventory/wms/pack/${exact.id}/scan`, { code: 'pk-000001' })
+    expect(scan.body.code).toBe('PREPACK')
+    expect((scan.body.pack as Body).status).toBe('PASSED')
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: exact.id } })).status).toBe(OrderStatus.READY_TO_SHIP)
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 9, qtyReserved: 0 })
+    expect((await onHand(variantA, 'STAGING-OUT')).onHand).toBe(1)
+
+    await app.get(StockService).shipOrder({ tenantId, orderId: exact.id, lines: exact.lines as never })
+    expect((await onHand(variantA, 'STAGING-OUT')).onHand).toBe(0)
+    expect((await onHand(variantA, 'STOCK-GENERAL')).reserved).toBe(1)
+  })
+
+  it('takes a free parcel at the pack station when the order was not reserved; refuses a wrong one', async () => {
+    const late = await order([[variantA, 1]])
+    expect((await owner('POST', `/inventory/wms/pack/${late.id}/start`)).status).toBeLessThan(300)
+    const used = await owner('POST', `/inventory/wms/pack/${late.id}/scan`, { code: tplA.code })
+    expect(used.body.code).toBe('PREPACK')
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 8, qtyReserved: 0 })
+
+    const duo = await order([
+      [variantA, 1],
+      [variantB, 1],
+    ])
+    expect((await owner('POST', `/inventory/wms/pack/${duo.id}/start`)).status).toBeLessThan(300)
+    const wrong = await owner('POST', `/inventory/wms/pack/${duo.id}/scan`, { code: tplA.code })
+    expect(wrong.body.code).toBe('NOT_MATCHING')
+    const none = await owner('POST', `/inventory/wms/pack/${duo.id}/scan`, { code: tplAB.code })
+    expect(none.body.code).toBe('NO_PARCEL')
+  })
+
+  it('releases the reservation when the order leaves packing', async () => {
+    const o = await order([[variantA, 1]])
+    await app.get(WmsPickService).createPickTasksForOrders(tenantId, [o.id])
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyReserved: 1 })
+    await app.get(WmsPrepackService).releaseForOrder(tenantId, o.id)
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 8, qtyReserved: 0 })
+    expect(await prisma.wmsPrepackAllocation.findFirst({ where: { orderId: o.id } })).toMatchObject({ status: 'RELEASED' })
+  })
+
+  it('unpacks free parcels back to a location or to Endommagé', async () => {
+    const back = await owner('POST', '/inventory/wms/handouts/prepack/unpack', {
+      warehouseId,
+      templateId: tplA.id,
+      parcels: 2,
+    })
+    expect(back.status).toBe(201)
+    const broken = await owner('POST', '/inventory/wms/handouts/prepack/unpack', {
+      warehouseId,
+      templateId: tplA.id,
+      parcels: 1,
+      damaged: true,
+      reasonCode: 'BROKEN',
+    })
+    expect(broken.status).toBe(201)
+    expect(await parcelStock(tplA.id)).toMatchObject({ qtyParcels: 5 })
+    expect(await onHand(variantA, 'STOCK-GENERAL')).toMatchObject({ onHand: 78, damaged: 1 })
+    const tooMany = await owner('POST', '/inventory/wms/handouts/prepack/unpack', { warehouseId, templateId: tplA.id, parcels: 9 })
+    expect(tooMany.status).toBe(400)
+
+    const view = await owner('GET', `/inventory/wms/handouts/prepack/stock?warehouseId=${warehouseId}`)
+    expect(view.body.unitsByVariant).toEqual([{ variantId: variantA, qty: 5 }])
+  })
+
+  it('evening return (good + damaged with reason) then closing books the gap as « perte dotation »', async () => {
+    const noReason = await owner('POST', `/inventory/wms/handouts/${handoutId}/return`, {
+      lines: [{ variantId: variantA, damaged: 1 }],
+    })
+    expect(noReason.status).toBe(400)
+    const ret = await owner('POST', `/inventory/wms/handouts/${handoutId}/return`, {
+      lines: [
+        { variantId: variantA, good: 8, damaged: 2, damageReason: 'BROKEN', note: 'tombé' },
+        { variantId: variantB, damaged: 1, damageReason: 'WET' },
+      ],
+    })
+    expect(ret.status).toBe(201)
+    expect(ret.body.totals).toMatchObject({ taken: 30, prepacked: 10, returnedGood: 8, returnedDamaged: 3, held: 9 })
+    expect((ret.body.damages as Body[]).map((d) => [d.reasonCode, d.qty])).toEqual([
+      ['BROKEN', 2],
+      ['WET', 1],
+    ])
+
+    expect(await worker('POST', `/inventory/wms/handouts/${handoutId}/close`, { note: 'x' })).toMatchObject({ status: 403 })
+    const noNote = await owner('POST', `/inventory/wms/handouts/${handoutId}/close`, {})
+    expect(noNote.status).toBe(400)
+    const closed = await owner('POST', `/inventory/wms/handouts/${handoutId}/close`, { note: '5 A et 4 B introuvables' })
+    expect(closed.status).toBe(201)
+    expect(closed.body).toMatchObject({ status: 'CLOSED', closeNote: '5 A et 4 B introuvables' })
+    expect(closed.body.totals).toMatchObject({ lost: 9, held: 0 })
+    expect(await workerLevel(variantA)).toBe(0)
+    expect(await workerLevel(variantB)).toBe(0)
+
+    const losses = await prisma.inventoryMovement.findMany({
+      where: { handoutId, reasonCode: 'handoutLoss' },
+      select: { variantId: true, qty: true },
+    })
+    expect(losses.map((m) => [m.variantId, m.qty]).sort()).toEqual(
+      [
+        [variantA, -5],
+        [variantB, -4],
+      ].sort(),
+    )
+    // 100 received − 1 shipped − 5 lost (damaged units stay physical in Endommagé).
+    expect(await totalOnHand(variantA)).toBe(94)
+    expect(await totalOnHand(variantB)).toBe(46)
+    const again = await owner('POST', `/inventory/wms/handouts/${handoutId}/close`, { note: 'x' })
+    expect(again.status).toBe(400)
+  })
+})

@@ -1,0 +1,682 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  Optional,
+} from '@nestjs/common'
+import {
+  AuditSource,
+  InventoryMovementType,
+  Prisma,
+  WmsDamageSource,
+  WmsHandoutStatus,
+  type WmsHandout,
+  type WmsHandoutLine,
+} from '@prisma/client'
+
+import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
+import { PrismaService } from '../prisma/prisma.service'
+import { InventorySettingsService } from './inventory-settings.service'
+import { StockService } from './stock.service'
+import { WmsPhotoStorageService } from './wms-photo-storage.service'
+import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
+import { WMS_TEAM_DEFAULTS, WmsTeamService } from './wms-team.service'
+
+export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
+
+type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null }
+type ReturnLineInput = {
+  variantId: string
+  good?: number
+  damaged?: number
+  toLocationId?: string | null
+  damageReason?: string | null
+  note?: string | null
+  photoKey?: string | null
+  photoMimeType?: string | null
+}
+
+export function heldOf(l: Pick<WmsHandoutLine, 'qtyTaken' | 'qtyPrepacked' | 'qtyReturnedGood' | 'qtyReturnedDamaged' | 'qtyLost'>) {
+  return l.qtyTaken - l.qtyPrepacked - l.qtyReturnedGood - l.qtyReturnedDamaged - l.qtyLost
+}
+
+function positiveInt(v: unknown): number {
+  const n = Math.trunc(Number(v ?? 0))
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/**
+ * Dotations : le responsable sort du stock vers « Chez <préparateur> » ; le préparateur en fait
+ * des colis prêts ; le soir il rend le reste (bon / endommagé) ; l’écart est clôturé en perte.
+ */
+@Injectable()
+export class WmsHandoutService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly stock: StockService,
+    private readonly prepack: WmsPrepackService,
+    private readonly inventorySettings: InventorySettingsService,
+    private readonly team: WmsTeamService,
+    private readonly photos: WmsPhotoStorageService,
+    @Optional() private readonly activity?: ActivityLogService,
+  ) {}
+
+  // ——— Helpers ———
+
+  private async workerName(tenantId: string, userId: string): Promise<string> {
+    const m = await this.prisma.membership.findFirst({
+      where: { tenantId, userId, disabledAt: null },
+      select: { user: { select: { fullName: true, email: true } } },
+    })
+    if (!m) throw new BadRequestException(apiMessage('handout.workerNotFound'))
+    return m.user.fullName?.trim() || m.user.email
+  }
+
+  private async shiftNow(tenantId: string) {
+    const tz = await this.team.timezone(tenantId)
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date())
+    const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '00'
+    const day = `${get('year')}-${get('month')}-${get('day')}`
+    const hm = `${get('hour')}:${get('minute')}`
+    const shift = hm >= WMS_TEAM_DEFAULTS.shifts.afternoon.start ? 'afternoon' : 'morning'
+    return { shiftDate: new Date(`${day}T00:00:00Z`), shift, day, tz }
+  }
+
+  private async assertWarehouse(tenantId: string, warehouseId: string) {
+    const wh = await this.prisma.warehouse.findFirst({
+      where: { id: warehouseId, tenantId, archivedAt: null, kind: 'INTERNAL' },
+    })
+    if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
+    if (wh.stockLocked) throw new BadRequestException(apiMessage('inventory.shipperManagedStock'))
+    return wh
+  }
+
+  private async load(tenantId: string, id: string) {
+    const h = await this.prisma.wmsHandout.findFirst({ where: { id, tenantId }, include: { lines: true } })
+    if (!h) throw new NotFoundException(apiMessage('handout.notFound'))
+    return h
+  }
+
+  private assertOpen(h: WmsHandout) {
+    if (h.status !== WmsHandoutStatus.OPEN) throw new BadRequestException(apiMessage('handout.closed'))
+  }
+
+  // ——— Views ———
+
+  async detail(tenantId: string, id: string) {
+    const h = await this.prisma.wmsHandout.findFirst({
+      where: { id, tenantId },
+      include: {
+        lines: { orderBy: { createdAt: 'asc' } },
+        location: { select: { id: true, code: true, barcode: true } },
+        warehouse: { select: { id: true, name: true } },
+        prepackBatches: {
+          orderBy: { createdAt: 'asc' },
+          include: { template: { select: { id: true, code: true, name: true } } },
+        },
+        damageReports: { orderBy: { createdAt: 'asc' } },
+      },
+    })
+    if (!h) throw new NotFoundException(apiMessage('handout.notFound'))
+    const userIds = [h.workerUserId, h.openedByUserId, h.closedByUserId].filter((x): x is string => !!x)
+    const [users, labels] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, email: true } }),
+      this.prepack.variantLabels([...h.lines.map((l) => l.variantId), ...h.damageReports.map((d) => d.variantId)]),
+    ])
+    const name = (uid: string | null) => {
+      if (!uid) return null
+      const u = users.find((x) => x.id === uid)
+      return u ? u.fullName?.trim() || u.email : null
+    }
+    const lines = h.lines.map((l) => ({
+      id: l.id,
+      variantId: l.variantId,
+      variant: labels.get(l.variantId) ?? null,
+      taken: l.qtyTaken,
+      prepacked: l.qtyPrepacked,
+      returnedGood: l.qtyReturnedGood,
+      returnedDamaged: l.qtyReturnedDamaged,
+      lost: l.qtyLost,
+      held: heldOf(l),
+    }))
+    const sum = (k: 'taken' | 'prepacked' | 'returnedGood' | 'returnedDamaged' | 'lost' | 'held') =>
+      lines.reduce((s, l) => s + l[k], 0)
+    return {
+      id: h.id,
+      status: h.status,
+      warehouse: h.warehouse,
+      worker: { userId: h.workerUserId, name: name(h.workerUserId) ?? h.workerUserId },
+      location: h.location,
+      shiftDate: h.shiftDate.toISOString().slice(0, 10),
+      shift: h.shift,
+      openedAt: h.openedAt,
+      openedBy: name(h.openedByUserId),
+      closedAt: h.closedAt,
+      closedBy: name(h.closedByUserId),
+      closeNote: h.closeNote,
+      lines,
+      totals: {
+        taken: sum('taken'),
+        prepacked: sum('prepacked'),
+        returnedGood: sum('returnedGood'),
+        returnedDamaged: sum('returnedDamaged'),
+        lost: sum('lost'),
+        held: sum('held'),
+      },
+      batches: h.prepackBatches.map((b) => ({
+        id: b.id,
+        kind: b.kind,
+        parcels: b.parcels,
+        template: b.template,
+        createdAt: b.createdAt,
+      })),
+      damages: h.damageReports.map((d) => ({
+        id: d.id,
+        variantId: d.variantId,
+        variant: labels.get(d.variantId) ?? null,
+        qty: d.qty,
+        reasonCode: d.reasonCode,
+        note: d.note,
+        photoUrl: d.photoStorageKey ? this.photos.signedUrl(d.photoStorageKey) : null,
+        createdAt: d.createdAt,
+      })),
+    }
+  }
+
+  /** Handouts of a day (default today) + every handout still open, for the scoped warehouses. */
+  async list(tenantId: string, warehouseIds: string[] | null, q: { date?: string }) {
+    const { day } = await this.shiftNow(tenantId)
+    const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : day
+    const rows = await this.prisma.wmsHandout.findMany({
+      where: {
+        tenantId,
+        ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+        OR: [{ shiftDate: new Date(`${date}T00:00:00Z`) }, { status: WmsHandoutStatus.OPEN }],
+      },
+      orderBy: [{ status: 'asc' }, { openedAt: 'desc' }],
+      include: {
+        lines: true,
+        warehouse: { select: { id: true, name: true } },
+        location: { select: { code: true } },
+        _count: { select: { prepackBatches: true } },
+      },
+    })
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(rows.map((r) => r.workerUserId))] } },
+      select: { id: true, fullName: true, email: true },
+    })
+    const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email]))
+    const parcels = await this.prisma.wmsPrepackBatch.groupBy({
+      by: ['handoutId'],
+      where: { handoutId: { in: rows.map((r) => r.id) }, kind: 'PACK' },
+      _sum: { parcels: true },
+    })
+    const parcelsBy = new Map(parcels.map((p) => [p.handoutId, p._sum.parcels ?? 0]))
+    return {
+      date,
+      items: rows.map((h) => {
+        const t = h.lines.reduce(
+          (acc, l) => ({
+            taken: acc.taken + l.qtyTaken,
+            prepacked: acc.prepacked + l.qtyPrepacked,
+            returnedGood: acc.returnedGood + l.qtyReturnedGood,
+            returnedDamaged: acc.returnedDamaged + l.qtyReturnedDamaged,
+            lost: acc.lost + l.qtyLost,
+            held: acc.held + heldOf(l),
+          }),
+          { taken: 0, prepacked: 0, returnedGood: 0, returnedDamaged: 0, lost: 0, held: 0 },
+        )
+        return {
+          id: h.id,
+          status: h.status,
+          warehouse: h.warehouse,
+          worker: { userId: h.workerUserId, name: names.get(h.workerUserId) ?? h.workerUserId },
+          location: h.location.code,
+          shiftDate: h.shiftDate.toISOString().slice(0, 10),
+          shift: h.shift,
+          openedAt: h.openedAt,
+          closedAt: h.closedAt,
+          products: h.lines.length,
+          parcels: parcelsBy.get(h.id) ?? 0,
+          totals: t,
+        }
+      }),
+    }
+  }
+
+  /** The worker's own open handout (« Chez toi ») + templates he can pack from it. */
+  async mine(tenantId: string, userId: string) {
+    const h = await this.prisma.wmsHandout.findFirst({
+      where: { tenantId, workerUserId: userId, status: WmsHandoutStatus.OPEN },
+      select: { id: true },
+    })
+    if (!h) return { handout: null, templates: [] }
+    const [detail, templates] = await Promise.all([this.detail(tenantId, h.id), this.prepack.listTemplates(tenantId)])
+    const held = new Map(detail.lines.map((l) => [l.variantId, l.held]))
+    return {
+      handout: detail,
+      templates: templates
+        .map((t) => ({
+          ...t,
+          maxParcels: Math.min(
+            ...t.lines.map((l) => Math.floor((held.get(l.variantId) ?? 0) / l.qty)),
+          ),
+        }))
+        .filter((t) => t.maxParcels > 0),
+    }
+  }
+
+  // ——— Open / top-up ———
+
+  async open(
+    tenantId: string,
+    actorUserId: string,
+    body: { warehouseId: string; workerUserId: string; lines: HandoutLineInput[] },
+  ) {
+    const wh = await this.assertWarehouse(tenantId, body.warehouseId)
+    const worker = await this.workerName(tenantId, body.workerUserId)
+    const existing = await this.prisma.wmsHandout.findFirst({
+      where: { tenantId, workerUserId: body.workerUserId, status: WmsHandoutStatus.OPEN },
+    })
+    if (existing && existing.warehouseId !== wh.id) {
+      throw new BadRequestException(apiMessage('handout.otherWarehouse', { worker }))
+    }
+    let handoutId = existing?.id
+    if (!handoutId) {
+      const loc = await this.prepack.workerLocation(tenantId, wh.id, body.workerUserId, worker)
+      const { shiftDate, shift } = await this.shiftNow(tenantId)
+      try {
+        handoutId = (
+          await this.prisma.wmsHandout.create({
+            data: {
+              tenantId,
+              warehouseId: wh.id,
+              workerUserId: body.workerUserId,
+              locationId: loc.id,
+              shiftDate,
+              shift,
+              openedByUserId: actorUserId,
+            },
+          })
+        ).id
+      } catch (err) {
+        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err
+        const winner = await this.prisma.wmsHandout.findFirst({
+          where: { tenantId, workerUserId: body.workerUserId, status: WmsHandoutStatus.OPEN },
+        })
+        if (!winner) throw err
+        handoutId = winner.id
+      }
+    }
+    if (body.lines?.length) await this.addLines(tenantId, actorUserId, handoutId, body.lines)
+    return this.detail(tenantId, handoutId)
+  }
+
+  async addLines(tenantId: string, actorUserId: string, handoutId: string, input: HandoutLineInput[]) {
+    await this.inventorySettings.assertStockMutationsAllowed(tenantId)
+    const h = await this.load(tenantId, handoutId)
+    this.assertOpen(h)
+    const lines = (Array.isArray(input) ? input : [])
+      .map((l) => ({ variantId: String(l.variantId ?? ''), qty: positiveInt(l.qty), fromLocationId: l.fromLocationId ?? null }))
+      .filter((l) => l.variantId && l.qty > 0)
+    if (!lines.length) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
+    const variants = await this.prisma.variant.findMany({
+      where: { tenantId, id: { in: [...new Set(lines.map((l) => l.variantId))] } },
+      select: { id: true, sku: true },
+    })
+    const sku = new Map(variants.map((v) => [v.id, v.sku || v.id.slice(-6)]))
+    if (sku.size !== new Set(lines.map((l) => l.variantId)).size) {
+      throw new BadRequestException(apiMessage('inventory.variantNotFound'))
+    }
+    const sources = new Map<string, { id: string; code: string }>()
+    for (const l of lines) {
+      const key = l.fromLocationId ?? ''
+      if (!sources.has(key)) {
+        const loc = await this.prepack.assertReturnLocation(tenantId, h.warehouseId, l.fromLocationId)
+        sources.set(key, { id: loc.id, code: loc.code })
+      }
+    }
+    const worker = await this.workerName(tenantId, h.workerUserId)
+    const reason = storedReason('handoutOut', { worker })
+    await this.prisma.$transaction(async (tx) => {
+      for (const l of lines) {
+        const from = sources.get(l.fromLocationId ?? '')!
+        await this.prepack.moveUnits(tx, {
+          tenantId,
+          warehouseId: h.warehouseId,
+          variantId: l.variantId,
+          fromLocationId: from.id,
+          toLocationId: h.locationId,
+          qty: l.qty,
+          reason,
+          actorUserId,
+          handoutId: h.id,
+          check: 'physical',
+          onShort: (available) =>
+            new BadRequestException(
+              apiMessage('handout.physicalShort', { sku: sku.get(l.variantId)!, available, location: from.code, qty: l.qty }),
+            ),
+        })
+        await tx.$executeRaw`
+          INSERT INTO "WmsHandoutLine" (id, "handoutId", "variantId", "qtyTaken", "updatedAt")
+          VALUES (${`hl_${h.id.slice(-8)}_${l.variantId}`}, ${h.id}, ${l.variantId}, ${l.qty}::int, CURRENT_TIMESTAMP)
+          ON CONFLICT ("handoutId", "variantId")
+          DO UPDATE SET "qtyTaken" = "WmsHandoutLine"."qtyTaken" + EXCLUDED."qtyTaken", "updatedAt" = CURRENT_TIMESTAMP
+        `
+      }
+    })
+    this.prepack.notify(tenantId, h.warehouseId)
+    return this.detail(tenantId, h.id)
+  }
+
+  // ——— Pre-packed parcels ———
+
+  async declare(
+    tenantId: string,
+    actorUserId: string,
+    canManage: boolean,
+    handoutId: string,
+    body: { templateId: string; parcels: number },
+  ) {
+    const parcels = positiveInt(body?.parcels)
+    if (!parcels) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
+    await this.inventorySettings.assertStockMutationsAllowed(tenantId)
+    const h = await this.load(tenantId, handoutId)
+    this.assertOpen(h)
+    if (!canManage && h.workerUserId !== actorUserId) throw new ForbiddenException(apiMessage('handout.notYours'))
+    const tpl = await this.prisma.wmsPackTemplate.findFirst({
+      where: { id: body.templateId, tenantId },
+      include: { lines: true },
+    })
+    if (!tpl) throw new NotFoundException(apiMessage('prepack.templateNotFound'))
+    if (!tpl.active) throw new BadRequestException(apiMessage('prepack.templateInactive'))
+    const [to, worker, labels] = await Promise.all([
+      this.prepack.prepackLocation(tenantId, h.warehouseId),
+      this.workerName(tenantId, h.workerUserId),
+      this.prepack.variantLabels(tpl.lines.map((l) => l.variantId)),
+    ])
+    const reason = storedReason('prepackDeclare', { code: tpl.code, parcels, worker })
+    await this.prisma.$transaction(async (tx) => {
+      for (const l of tpl.lines) {
+        const need = l.qty * parcels
+        const n = await tx.$executeRaw`
+          UPDATE "WmsHandoutLine"
+          SET "qtyPrepacked" = "qtyPrepacked" + ${need}::int, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "handoutId" = ${h.id} AND "variantId" = ${l.variantId}
+            AND "qtyTaken" - "qtyPrepacked" - "qtyReturnedGood" - "qtyReturnedDamaged" - "qtyLost" >= ${need}::int
+        `
+        if (!n) {
+          const line = await tx.wmsHandoutLine.findUnique({
+            where: { handoutId_variantId: { handoutId: h.id, variantId: l.variantId } },
+          })
+          const label = labels.get(l.variantId)
+          throw new BadRequestException(
+            apiMessage('handout.notHeld', {
+              sku: label?.sku || label?.title || l.variantId,
+              worker,
+              held: line ? heldOf(line) : 0,
+              qty: need,
+            }),
+          )
+        }
+        await this.prepack.moveUnits(tx, {
+          tenantId,
+          warehouseId: h.warehouseId,
+          variantId: l.variantId,
+          fromLocationId: h.locationId,
+          toLocationId: to.id,
+          qty: need,
+          reason,
+          actorUserId,
+          handoutId: h.id,
+        })
+      }
+      await tx.$executeRaw`
+        INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
+        VALUES (${`ps_${h.warehouseId.slice(-8)}_${tpl.id}`}, ${tenantId}, ${h.warehouseId}, ${tpl.id}, ${parcels}::int, CURRENT_TIMESTAMP)
+        ON CONFLICT ("warehouseId", "templateId")
+        DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels", "updatedAt" = CURRENT_TIMESTAMP
+      `
+      await tx.wmsPrepackBatch.create({
+        data: {
+          tenantId,
+          warehouseId: h.warehouseId,
+          templateId: tpl.id,
+          kind: 'PACK',
+          parcels,
+          handoutId: h.id,
+          workerUserId: h.workerUserId,
+          actorUserId,
+        },
+      })
+    })
+    this.prepack.notify(tenantId, h.warehouseId)
+    return {
+      handout: await this.detail(tenantId, h.id),
+      label: {
+        code: tpl.code,
+        name: tpl.name,
+        parcels,
+        lines: tpl.lines.map((l) => ({ qty: l.qty, title: labels.get(l.variantId)?.title ?? '', sku: labels.get(l.variantId)?.sku ?? null })),
+      },
+    }
+  }
+
+  // ——— Evening return ———
+
+  async returnLines(tenantId: string, actorUserId: string, handoutId: string, body: { lines: ReturnLineInput[] }) {
+    await this.inventorySettings.assertStockMutationsAllowed(tenantId)
+    const h = await this.load(tenantId, handoutId)
+    this.assertOpen(h)
+    const lines = (Array.isArray(body?.lines) ? body.lines : [])
+      .map((l) => ({ ...l, good: positiveInt(l.good), damaged: positiveInt(l.damaged) }))
+      .filter((l) => l.variantId && (l.good > 0 || l.damaged > 0))
+    if (!lines.length) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
+    for (const l of lines) {
+      if (l.damaged > 0 && !(HANDOUT_DAMAGE_REASONS as readonly string[]).includes(String(l.damageReason))) {
+        throw new BadRequestException(apiMessage('handout.damageReasonRequired'))
+      }
+      if (l.photoKey && !l.photoKey.startsWith(`${tenantId}/`)) {
+        throw new BadRequestException(apiMessage('handout.photoInvalid'))
+      }
+    }
+    const targets = new Map<string, string>()
+    for (const l of lines) {
+      const key = l.toLocationId ?? ''
+      if (l.good > 0 && !targets.has(key)) {
+        targets.set(key, (await this.prepack.assertReturnLocation(tenantId, h.warehouseId, l.toLocationId)).id)
+      }
+    }
+    const [damagedLoc, worker, labels] = await Promise.all([
+      this.prepack.assertReturnLocation(tenantId, h.warehouseId, null),
+      this.workerName(tenantId, h.workerUserId),
+      this.prepack.variantLabels(lines.map((l) => l.variantId)),
+    ])
+    await this.prisma.$transaction(async (tx) => {
+      for (const l of lines) {
+        const total = l.good + l.damaged
+        const n = await tx.$executeRaw`
+          UPDATE "WmsHandoutLine"
+          SET "qtyReturnedGood" = "qtyReturnedGood" + ${l.good}::int,
+              "qtyReturnedDamaged" = "qtyReturnedDamaged" + ${l.damaged}::int,
+              "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "handoutId" = ${h.id} AND "variantId" = ${l.variantId}
+            AND "qtyTaken" - "qtyPrepacked" - "qtyReturnedGood" - "qtyReturnedDamaged" - "qtyLost" >= ${total}::int
+        `
+        if (!n) {
+          const line = await tx.wmsHandoutLine.findUnique({
+            where: { handoutId_variantId: { handoutId: h.id, variantId: l.variantId } },
+          })
+          const label = labels.get(l.variantId)
+          throw new BadRequestException(
+            apiMessage('handout.notHeld', {
+              sku: label?.sku || label?.title || l.variantId,
+              worker,
+              held: line ? heldOf(line) : 0,
+              qty: total,
+            }),
+          )
+        }
+        if (l.good > 0) {
+          await this.prepack.moveUnits(tx, {
+            tenantId,
+            warehouseId: h.warehouseId,
+            variantId: l.variantId,
+            fromLocationId: h.locationId,
+            toLocationId: targets.get(l.toLocationId ?? '')!,
+            qty: l.good,
+            reason: storedReason('handoutReturn', { worker }),
+            actorUserId,
+            handoutId: h.id,
+          })
+        }
+        if (l.damaged > 0) {
+          await this.prepack.moveUnits(tx, {
+            tenantId,
+            warehouseId: h.warehouseId,
+            variantId: l.variantId,
+            fromLocationId: h.locationId,
+            toLocationId: damagedLoc.id,
+            qty: l.damaged,
+            reason: storedReason('handoutDamaged', { worker }),
+            actorUserId,
+            handoutId: h.id,
+            toBucket: 'ENDOMMAGE',
+          })
+          await this.stock.markDamagedAtLocation(tx, {
+            variantId: l.variantId,
+            warehouseId: h.warehouseId,
+            locationId: damagedLoc.id,
+            qty: l.damaged,
+          })
+          await tx.wmsDamageReport.create({
+            data: {
+              tenantId,
+              warehouseId: h.warehouseId,
+              variantId: l.variantId,
+              locationId: damagedLoc.id,
+              qty: l.damaged,
+              source: WmsDamageSource.HANDOUT_RETURN,
+              reasonCode: String(l.damageReason),
+              note: l.note?.trim().slice(0, 500) || null,
+              photoStorageKey: l.photoKey || null,
+              photoMimeType: l.photoKey ? l.photoMimeType || null : null,
+              handoutId: h.id,
+              reportedByUserId: actorUserId,
+            },
+          })
+        }
+      }
+    })
+    this.prepack.notify(tenantId, h.warehouseId)
+    return this.detail(tenantId, h.id)
+  }
+
+  // ——— Close ———
+
+  async close(tenantId: string, actorUserId: string, handoutId: string, body: { note?: string | null }) {
+    const h = await this.load(tenantId, handoutId)
+    this.assertOpen(h)
+    const missing = h.lines.reduce((s, l) => s + heldOf(l), 0)
+    const note = body?.note?.trim().slice(0, 1000) || null
+    if (missing > 0 && !note) {
+      throw new BadRequestException(apiMessage('handout.noteRequired', { missing }))
+    }
+    if (missing > 0) await this.inventorySettings.assertStockMutationsAllowed(tenantId)
+    const worker = await this.workerName(tenantId, h.workerUserId).catch(() => h.workerUserId)
+    await this.prisma.$transaction(async (tx) => {
+      const closed = await tx.wmsHandout.updateMany({
+        where: { id: h.id, status: WmsHandoutStatus.OPEN },
+        data: { status: WmsHandoutStatus.CLOSED, closedAt: new Date(), closedByUserId: actorUserId, closeNote: note },
+      })
+      if (!closed.count) throw new BadRequestException(apiMessage('handout.closed'))
+      for (const l of h.lines) {
+        const gap = heldOf(l)
+        if (gap <= 0) continue
+        await tx.wmsHandoutLine.update({ where: { id: l.id }, data: { qtyLost: { increment: gap } } })
+        await this.stock.writeOffAtLocation(tx, {
+          tenantId,
+          variantId: l.variantId,
+          warehouseId: h.warehouseId,
+          locationId: h.locationId,
+          qty: gap,
+        })
+        await tx.inventoryMovement.create({
+          data: {
+            tenantId,
+            variantId: l.variantId,
+            warehouseId: h.warehouseId,
+            locationFromId: h.locationId,
+            type: InventoryMovementType.ADJUST,
+            qty: -gap,
+            fromBucket: 'DISPONIBLE',
+            toBucket: 'RETIRE',
+            handoutId: h.id,
+            ...storedReason('handoutLoss', { worker }),
+            actorUserId,
+          },
+        })
+      }
+    })
+    if (this.activity) {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId,
+        action: 'wms.handout.close',
+        entityType: 'WmsHandout',
+        entityId: h.id,
+        summaryParams: { worker, missing },
+        description: `Dotation ${worker} clôturée (écart ${missing})`,
+        source: AuditSource.WEB,
+        metadata: { module: 'wms', warehouseId: h.warehouseId, missing },
+      })
+    }
+    if (missing > 0) this.prepack.notify(tenantId, h.warehouseId)
+    return this.detail(tenantId, h.id)
+  }
+
+  /** Stock locations a handout can be taken from / returned to (with the product quantities). */
+  async sourceLocations(tenantId: string, warehouseId: string, variantId: string) {
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: {
+        warehouseId,
+        variantId,
+        onHand: { gt: 0 },
+        location: {
+          tenantId,
+          active: true,
+          heldByUserId: null,
+          code: { notIn: [PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE] },
+        },
+      },
+      select: {
+        onHand: true,
+        reserved: true,
+        damaged: true,
+        qualityControl: true,
+        location: { select: { id: true, code: true, isDefault: true, sortOrder: true } },
+      },
+    })
+    return levels
+      .map((l) => ({
+        locationId: l.location.id,
+        code: l.location.code,
+        isDefault: l.location.isDefault,
+        physical: l.onHand - l.damaged - l.qualityControl,
+        reserved: l.reserved,
+      }))
+      .filter((l) => l.physical > 0)
+      .sort((a, b) => b.physical - a.physical)
+  }
+}
