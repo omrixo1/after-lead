@@ -4,7 +4,10 @@ import { useNavigate } from 'react-router-dom'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { RAIL_FLYOUT_OFFSET, RailTooltip, railItemClass, useRailSide } from '@/components/layout/sidebar-rail'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { SEARCH_ARIA } from '@/lib/keyboard-shortcuts'
 import {
   ALL_MERCHANT_NAV_GROUPS,
   MERCHANT_TOP_NAV,
@@ -21,6 +24,8 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const railSide = useRailSide()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
@@ -70,7 +75,8 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   useEffect(() => {
     if (!open) return
     function onPointer(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (!rootRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false)
     }
     document.addEventListener('mousedown', onPointer)
     return () => document.removeEventListener('mousedown', onPointer)
@@ -110,12 +116,11 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const results =
     open ? (
       <div
+        ref={panelRef}
         role="listbox"
         className={cn(
           'z-50 max-h-[min(280px,40vh)] overflow-y-auto rounded-[10px] border border-white/10 bg-[#1c1c1c] p-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]',
-          collapsed
-            ? 'absolute start-full top-0 ms-2 w-[220px]'
-            : 'absolute inset-x-[4px] top-full mt-1',
+          collapsed ? 'w-[240px]' : 'absolute inset-x-[4px] top-full mt-1',
         )}
       >
         {collapsed ? (
@@ -163,20 +168,39 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
     ) : null
 
   return (
-    <div ref={rootRef} className="relative mb-1 px-1">
+    <div ref={rootRef} className={cn('relative mb-1', !collapsed && 'px-1')}>
       {collapsed ? (
-        <button
-          type="button"
-          title={t('nav.search')}
-          className="flex h-9 w-full items-center justify-center rounded-[8px] text-neutral-300 hover:bg-neutral-800"
-          onClick={() => {
-            setOpen(true)
-            window.setTimeout(() => inputRef.current?.focus(), 0)
-          }}
-        >
-          <Search className="size-[18px]" strokeWidth={1.75} />
-          <span className="sr-only">{t('nav.search')}</span>
-        </button>
+        <Popover open={open}>
+          <RailTooltip label={t('nav.search')} hint="⌘K">
+            <PopoverTrigger asChild>
+              <button
+                type="button"
+                aria-label={t('nav.search')}
+                aria-keyshortcuts={SEARCH_ARIA}
+                className={railItemClass(open)}
+                onClick={() => {
+                  setOpen(true)
+                  window.setTimeout(() => inputRef.current?.focus(), 0)
+                }}
+              >
+                <Search />
+              </button>
+            </PopoverTrigger>
+          </RailTooltip>
+          <PopoverContent
+            side={railSide}
+            align="start"
+            sideOffset={RAIL_FLYOUT_OFFSET}
+            className="w-auto border-0 bg-transparent p-0 shadow-none"
+            onOpenAutoFocus={(e) => {
+              e.preventDefault()
+              inputRef.current?.focus()
+            }}
+            onEscapeKeyDown={() => setOpen(false)}
+          >
+            {results}
+          </PopoverContent>
+        </Popover>
       ) : (
         <div className="relative">
           <Search
@@ -198,7 +222,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
           />
         </div>
       )}
-      {results}
+      {collapsed ? null : results}
     </div>
   )
 }

@@ -1,42 +1,77 @@
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
-import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { PanelLeftClose } from 'lucide-react'
 import { motion } from 'motion/react'
-import { useCallback, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
 
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { academyShell } from '@/lib/academy-ui'
 import { cachedAppearance } from '@/lib/appearance'
+import { SIDEBAR_TOGGLE_ARIA, SIDEBAR_TOGGLE_SHORTCUT } from '@/lib/keyboard-shortcuts'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 const SIDEBAR_COLLAPSED_KEY = 'erp-sidebar-collapsed'
 
-export function useSidebarCollapsed() {
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      const stored = localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
-      if (stored != null) return stored === '1'
-      // « Repliée par défaut » (Réglages → Apparence) tant que l’utilisateur
-      // n’a pas basculé manuellement la barre latérale.
-      return cachedAppearance().sidebarCollapsedDefault
-    } catch {
-      return false
-    }
-  })
+/** Width of the collapsed icon rail (px). */
+export const SIDEBAR_RAIL_WIDTH = 64
+const SIDEBAR_WIDTH = 240
+
+function storageKey(userId: string | null | undefined) {
+  return userId ? `${SIDEBAR_COLLAPSED_KEY}:${userId}` : SIDEBAR_COLLAPSED_KEY
+}
+
+function readCollapsed(userId: string | null | undefined): boolean {
+  try {
+    const stored = localStorage.getItem(storageKey(userId)) ?? localStorage.getItem(SIDEBAR_COLLAPSED_KEY)
+    if (stored != null) return stored === '1'
+    // « Repliée par défaut » (Réglages → Apparence) tant que l’utilisateur
+    // n’a pas basculé manuellement la barre latérale.
+    return cachedAppearance().sidebarCollapsedDefault
+  } catch {
+    return false
+  }
+}
+
+export function readDeviceSidebarCollapsed(): boolean {
+  return readCollapsed(null)
+}
+
+/** Collapsed state remembered per user on this device. */
+export function useSidebarCollapsedState(userId: string | null | undefined) {
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(userId))
+  const [forUser, setForUser] = useState(userId)
+  if (forUser !== userId) {
+    setForUser(userId)
+    setCollapsed(readCollapsed(userId))
+  }
 
   const toggle = useCallback(() => {
     setCollapsed((current) => {
       const next = !current
       try {
+        localStorage.setItem(storageKey(userId), next ? '1' : '0')
+        // Last state on this device: drives the boot skeleton before the user is known.
         localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0')
       } catch {
         /* ignore private mode */
       }
       return next
     })
-  }, [])
+  }, [userId])
 
   return { collapsed, toggle }
+}
+
+type SidebarState = { collapsed: boolean; toggle: () => void }
+
+const SidebarStateContext = createContext<SidebarState>({ collapsed: false, toggle: () => undefined })
+
+export const SidebarStateProvider = SidebarStateContext.Provider
+
+/** Effective sidebar state (rail when collapsed or below lg). */
+export function useSidebarCollapsed(): SidebarState {
+  return useContext(SidebarStateContext)
 }
 
 const sidebarEase = 'duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none'
@@ -63,50 +98,36 @@ export function sidebarFadeClass(collapsed: boolean) {
 }
 
 export function SidebarBrand({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   return (
     <div className={cn('mb-[8px] flex h-12 shrink-0 items-center', collapsed ? 'justify-center' : 'gap-[8px] px-[8px]')}>
       {collapsed ? (
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-label={t('nav.expand')}
-          className={cn(
-            'group relative flex size-[28px] items-center justify-center rounded-[8px] text-[#e3e3e3] transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
-            sidebarEase,
-          )}
-        >
-          <AfterLeadLogo
-            markOnly
-            onDark
-            className={cn(
-              'h-[18px] w-auto transition-opacity group-hover:opacity-0 motion-reduce:transition-none',
-              sidebarEase,
-            )}
-          />
-          <PanelLeftOpen
-            className={cn(
-              'pointer-events-none absolute size-4 !opacity-0 transition-opacity group-hover:!opacity-100 motion-reduce:transition-none',
-              sidebarEase,
-            )}
-          />
-        </button>
+        <AfterLeadLogo markOnly onDark className="h-[20px] w-auto" />
       ) : (
         <>
           <div className="min-w-0 flex-1 overflow-hidden">
             <AfterLeadLogo onDark className="h-[18px] w-[151px] max-w-none" />
           </div>
-          <button
-            type="button"
-            onClick={onToggle}
-            aria-label={t('nav.collapse')}
-            className={cn(
-              'flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
-              sidebarEase,
-            )}
-          >
-            <PanelLeftClose className="size-4" />
-          </button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <button
+                type="button"
+                onClick={onToggle}
+                aria-label={t('nav.collapse')}
+                aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
+                className={cn(
+                  'flex size-[28px] shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] transition-colors hover:bg-white/10 hover:text-white motion-reduce:transition-none',
+                  sidebarEase,
+                )}
+              >
+                <PanelLeftClose className="size-4 rtl:-scale-x-100" />
+              </button>
+            </TooltipTrigger>
+            <TooltipContent side={locale === 'ar' ? 'left' : 'right'} sideOffset={8}>
+              {t('nav.collapse')}
+              <span className="opacity-60">{SIDEBAR_TOGGLE_SHORTCUT}</span>
+            </TooltipContent>
+          </Tooltip>
         </>
       )}
     </div>
@@ -128,7 +149,7 @@ export function ShellFrame({
     <div className={cn(academyShell, 'flex h-svh bg-surface-0')}>
       <motion.aside
         initial={false}
-        animate={{ width: collapsed ? 52 : 240 }}
+        animate={{ width: collapsed ? SIDEBAR_RAIL_WIDTH : SIDEBAR_WIDTH }}
         transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
         className="flex h-full min-h-0 shrink-0 flex-col overflow-hidden bg-surface-0 px-[8px] pb-[8px] text-[13px] leading-[20px] font-[450] tracking-normal text-white antialiased"
         style={shopifyFont}

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { shopifyFont } from '@/components/layout/shell-frame'
+import { RailTooltip } from '@/components/layout/sidebar-rail'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
@@ -50,20 +51,18 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
     navigate('/login', { replace: true })
   }
 
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+  const trigger = (
         <Button
           variant="ghost"
           size={isTopbar ? 'icon' : undefined}
+          aria-label={collapsed ? displayName : undefined}
           className={cn(
             'rounded-full',
             isTopbar
               ? 'size-8 shrink-0 p-0'
-              : cn(
-                  'h-[32px] w-full overflow-hidden rounded-[8px] text-[13px] leading-[20px] font-[550] text-[#e3e3e3] hover:bg-[#303030] hover:text-white aria-expanded:bg-[#303030] aria-expanded:text-white',
-                  collapsed ? 'justify-center px-0' : 'justify-start gap-[8px] px-[8px] text-left',
-                ),
+              : collapsed
+                ? 'mx-auto size-[40px] shrink-0 justify-center rounded-[10px] p-0 text-[#e3e3e3] hover:bg-white/[0.07] hover:text-white aria-expanded:bg-white/[0.11] aria-expanded:text-white'
+                : 'h-[32px] w-full justify-start gap-[8px] overflow-hidden rounded-[8px] px-[8px] text-left text-[13px] leading-[20px] font-[550] text-[#e3e3e3] hover:bg-[#303030] hover:text-white aria-expanded:bg-[#303030] aria-expanded:text-white',
           )}
         >
           <Avatar
@@ -71,6 +70,8 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
               'shrink-0',
               isTopbar
                 ? 'size-8 rounded-full border border-slate-200/90 dark:border-border'
+                : collapsed
+                ? 'size-6 rounded-[6px] after:rounded-[6px] after:border-0'
                 : 'size-5 rounded-[4px] after:rounded-[4px] after:border-0',
             )}
           >
@@ -90,7 +91,17 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
             </span>
           ) : null}
         </Button>
-      </DropdownMenuTrigger>
+  )
+
+  return (
+    <DropdownMenu>
+      {variant === 'sidebar' && collapsed ? (
+        <RailTooltip label={displayName}>
+          <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+        </RailTooltip>
+      ) : (
+        <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      )}
       <DropdownMenuContent
         className="w-[240px] rounded-[10px] border border-surface-border bg-surface-3 p-1.5 text-[#303030] shadow-pop dark:text-[#e3e3e3]"
         style={shopifyFont}

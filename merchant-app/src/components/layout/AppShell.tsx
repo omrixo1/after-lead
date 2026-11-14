@@ -4,6 +4,7 @@ import {
   ClipboardList,
   Home,
   Package,
+  PanelLeftOpen,
   Settings,
   ShoppingCart,
   Store,
@@ -14,7 +15,6 @@ import {
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
 import { MotionPage, useScrollRestoration } from '@afterlead/ui'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@afterlead/ui/primitives/hover-card'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -24,10 +24,19 @@ import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import {
   ShellFrame,
   SidebarBrand,
+  SidebarStateProvider,
   shellNavClass,
   sidebarFadeClass,
-  useSidebarCollapsed,
+  useSidebarCollapsedState,
 } from '@/components/layout/shell-frame'
+import {
+  RailGroup,
+  RailLink,
+  RailTooltip,
+  railItemClass,
+  railStackClass,
+  type RailFlyoutItem,
+} from '@/components/layout/sidebar-rail'
 import { SidebarSearch } from '@/components/layout/sidebar-search'
 import { WmsDisabledPage } from '@/pages/wms/WmsDisabledPage'
 import {
@@ -43,11 +52,13 @@ import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
-import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
+import { SIDEBAR_TOGGLE_ARIA, SIDEBAR_TOGGLE_CODE, SIDEBAR_TOGGLE_SHORTCUT } from '@/lib/keyboard-shortcuts'
+import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
+import { useOrderCountsQuery } from '@/lib/orders-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
   ANALYTICS_NAV,
@@ -71,9 +82,6 @@ import { useMyAccess } from '@/lib/use-my-access'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-const ANALYTICS_HOME = '/app/analytics/commandes'
-const FINANCE_HOME = '/app/finance/vue-ensemble'
-
 function useBelowLg() {
   const [below, setBelow] = useState(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches,
@@ -88,40 +96,6 @@ function useBelowLg() {
   return below
 }
 
-type FlyoutItem = { id: string; to: string; end?: boolean; label: string }
-
-function SidebarFlyout({ title, items, children }: { title: string; items: FlyoutItem[]; children: ReactNode }) {
-  const { locale } = useI18n()
-  return (
-    <HoverCard openDelay={60}>
-      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
-      <HoverCardContent side={locale === 'ar' ? 'left' : 'right'} sideOffset={12} className="min-w-[200px]">
-      <p className="px-2 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.04em] text-neutral-500 uppercase dark:text-neutral-400">
-        {title}
-      </p>
-      <nav aria-label={title} className="flex flex-col">
-        {items.map((item) => (
-          <NavLink
-            key={item.id}
-            to={item.to}
-            end={item.end}
-            data-al-item=""
-            className={({ isActive }) =>
-              cn(
-                'flex h-8 items-center rounded-[7px] px-2 text-neutral-700 transition-colors duration-100 hover:bg-black/[0.05] hover:text-neutral-900 dark:text-neutral-200 dark:hover:bg-white/[0.08] dark:hover:text-white',
-                isActive && 'bg-black/[0.05] font-medium text-neutral-900 dark:bg-white/[0.08] dark:text-white',
-              )
-            }
-          >
-            {item.label}
-          </NavLink>
-        ))}
-      </nav>
-      </HoverCardContent>
-    </HoverCard>
-  )
-}
-
 function SidebarNavGroup({
   collapsed,
   open,
@@ -131,8 +105,9 @@ function SidebarNavGroup({
   title,
   toggleLabel,
   icon,
-  homeTo,
   flyoutItems,
+  badge,
+  badgeLabel,
   children,
 }: {
   collapsed: boolean
@@ -143,50 +118,56 @@ function SidebarNavGroup({
   title: string
   toggleLabel: string
   icon: ReactNode
-  homeTo: string
-  flyoutItems: FlyoutItem[]
+  flyoutItems: RailFlyoutItem[]
+  badge?: string | null
+  badgeLabel?: string
   children: ReactNode
 }) {
+  if (collapsed) {
+    return (
+      <RailGroup
+        icon={icon}
+        label={title}
+        active={active}
+        items={flyoutItems}
+        badge={badge}
+        badgeLabel={badgeLabel}
+      />
+    )
+  }
   return (
     <NavTreeGroup
       tone="dark"
-      open={!collapsed && open}
+      open={open}
       anchorRef={anchorRef}
       svgClassName="text-neutral-600"
       className="flex flex-col gap-[2px]"
     >
       <div ref={anchorRef} className="flex items-center gap-[2px]">
-        {collapsed ? (
-          <SidebarFlyout title={title} items={flyoutItems}>
-            <NavLink
-              to={homeTo}
-              className={({ isActive }) =>
-                cn(shellNavClass({ isActive: isActive || active, collapsed }), 'min-w-0 flex-1')
-              }
-            >
-              {icon}
-              <span className="sr-only">{title}</span>
-            </NavLink>
-          </SidebarFlyout>
-        ) : (
-          <NavTreeGroupHeader
-            tone="dark"
-            active={active}
-            title={title}
-            ariaLabel={toggleLabel}
-            open={open}
-            onToggle={onToggle}
-            icon={icon}
-            label={title}
-            className="min-w-0 flex-1"
-          />
-        )}
+        <NavTreeGroupHeader
+          tone="dark"
+          active={active}
+          title={badgeLabel ? `${title} — ${badgeLabel}` : title}
+          ariaLabel={toggleLabel}
+          open={open}
+          onToggle={onToggle}
+          icon={icon}
+          label={
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="truncate">{title}</span>
+              {badge ? (
+                <span className="shrink-0 rounded-full bg-primary px-1.5 text-[11px] font-semibold leading-[18px] tabular-nums text-primary-foreground">
+                  {badge}
+                </span>
+              ) : null}
+            </span>
+          }
+          className="min-w-0 flex-1"
+        />
       </div>
-      {!collapsed ? (
-        <NavTreeCollapse open={open}>
-          <div className={navTreeChildrenClass}>{children}</div>
-        </NavTreeCollapse>
-      ) : null}
+      <NavTreeCollapse open={open}>
+        <div className={navTreeChildrenClass}>{children}</div>
+      </NavTreeCollapse>
     </NavTreeGroup>
   )
 }
@@ -194,9 +175,22 @@ function SidebarNavGroup({
 export function AppShell() {
   const { t } = useI18n()
   const { user, token } = useAuth()
-  const { collapsed: collapsedPref, toggle } = useSidebarCollapsed()
+  const { collapsed: collapsedPref, toggle } = useSidebarCollapsedState(user?.id)
   const belowLg = useBelowLg()
   const collapsed = collapsedPref || belowLg
+  const sidebarState = useMemo(() => ({ collapsed, toggle }), [collapsed, toggle])
+
+  useEffect(() => {
+    if (belowLg) return
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.code === SIDEBAR_TOGGLE_CODE) {
+        event.preventDefault()
+        toggle()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [belowLg, toggle])
   const location = useLocation()
   const mainRef = useRef<HTMLElement>(null)
   useScrollRestoration(mainRef, location.pathname, useNavigationType())
@@ -389,24 +383,52 @@ export function AppShell() {
     [filterMerchant, isPreparateur, access],
   )
 
-  const renderItems = (items: MerchantNavItem[]) =>
-    items.map((item) => (
-      <NavTreeLink
-        key={item.id}
-        to={item.to}
-        end={item.end}
-        className={cn(childLinkClass, item.badge === 'unmapped' && 'justify-between')}
-        activeClassName={childPillClass}
-      >
-        <span className={sidebarFadeClass(false)}>{t(item.labelKey as MessageKey)}</span>
-        {item.badge === 'unmapped' && unmappedCount > 0 ? (
-          <span className={cn(academyNavBadge, 'ms-auto')}>{unmappedCount}</span>
-        ) : null}
-      </NavTreeLink>
-    ))
+  const countsQ = useOrderCountsQuery(token, queryScope, {}, canSee('orders.view'))
+  const flowBadges = useMemo(() => {
+    const step = (s: OrderFlowStep, key: MessageKey) => {
+      const n = flowStepCount(countsQ.data, s)
+      return { value: badgeCount(n), label: n > 0 ? t(key, { n }) : undefined }
+    }
+    return {
+      toConfirm: step('toConfirm', 'nav.badge.toConfirm'),
+      toPack: step('toPack', 'nav.badge.toPack'),
+      readyForCourier: step('readyForCourier', 'nav.badge.readyForCourier'),
+    }
+  }, [countsQ.data, t])
+  const itemBadge = (id: string): string | null =>
+    id === 'orders.confirmation'
+      ? flowBadges.toConfirm.value
+      : id === 'warehouse.pack'
+        ? flowBadges.toPack.value
+        : id === 'shipping.manifests'
+          ? flowBadges.readyForCourier.value
+          : null
 
-  const flyout = (items: MerchantNavItem[]): FlyoutItem[] =>
-    items.map((item) => ({ id: item.id, to: item.to, end: item.end, label: t(item.labelKey as MessageKey) }))
+  const renderItems = (items: MerchantNavItem[]) =>
+    items.map((item) => {
+      const badge = item.badge === 'unmapped' ? (unmappedCount > 0 ? String(unmappedCount) : null) : itemBadge(item.id)
+      return (
+        <NavTreeLink
+          key={item.id}
+          to={item.to}
+          end={item.end}
+          className={cn(childLinkClass, badge && 'justify-between')}
+          activeClassName={childPillClass}
+        >
+          <span className={sidebarFadeClass(false)}>{t(item.labelKey as MessageKey)}</span>
+          {badge ? <span className={cn(academyNavBadge, 'ms-auto')}>{badge}</span> : null}
+        </NavTreeLink>
+      )
+    })
+
+  const flyout = (items: MerchantNavItem[]): RailFlyoutItem[] =>
+    items.map((item) => ({
+      id: item.id,
+      to: item.to,
+      end: item.end,
+      label: t(item.labelKey as MessageKey),
+      badge: item.badge === 'unmapped' ? badgeCount(unmappedCount) : itemBadge(item.id),
+    }))
 
   const navScrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -421,6 +443,7 @@ export function AppShell() {
   }, [location.pathname, ordersOpen, shippingOpen, productsOpen, warehouseOpen])
 
   return (
+    <SidebarStateProvider value={sidebarState}>
     <BugReportProvider>
       <ShellFrame
         collapsed={collapsed}
@@ -435,26 +458,27 @@ export function AppShell() {
                 ref={navScrollRef}
                 className="sidebar-nav-scroll absolute inset-0 overflow-x-hidden overflow-y-auto"
               >
-                <nav className="flex flex-col gap-[2px] pb-1 pt-1" aria-label={t('nav.app')}>
-                  <NavLink
-                    to="/app"
-                    end
-                    title={t('nav.home')}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex h-[36px] items-center rounded-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-300 hover:bg-white/[0.04] hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
-                        collapsed ? 'justify-center px-0' : 'gap-2 px-[8px]',
-                        isActive && 'sidebar-row-active',
-                      )
-                    }
-                  >
-                    <Home />
-                    {collapsed ? (
-                      <span className="sr-only">{t('nav.home')}</span>
-                    ) : (
+                <nav
+                  className={cn('flex flex-col pb-1 pt-1', collapsed ? railStackClass : 'gap-[2px]')}
+                  aria-label={t('nav.app')}
+                >
+                  {collapsed ? (
+                    <RailLink to="/app" end icon={<Home />} label={t('nav.home')} />
+                  ) : (
+                    <NavLink
+                      to="/app"
+                      end
+                      className={({ isActive }) =>
+                        cn(
+                          'flex h-[36px] items-center gap-2 rounded-[8px] px-[8px] text-[14px] font-semibold leading-[20px] tracking-[-0.01em] text-neutral-300 hover:bg-white/[0.04] hover:text-neutral-100 [&_svg]:size-[18px] [&_svg]:shrink-0 [&_svg]:[stroke-width:1.75]',
+                          isActive && 'sidebar-row-active',
+                        )
+                      }
+                    >
+                      <Home />
                       <span className={sidebarFadeClass(false)}>{t('nav.home')}</span>
-                    )}
-                  </NavLink>
+                    </NavLink>
+                  )}
 
                   {moduleEnabled('orders') && !isPreparateur && ordersChildren.length > 0 ? (
                     <SidebarNavGroup
@@ -466,8 +490,9 @@ export function AppShell() {
                       title={t('nav.orders')}
                       toggleLabel={t('nav.orders.toggle')}
                       icon={<ShoppingCart />}
-                      homeTo="/app/orders"
                       flyoutItems={flyout(ordersChildren)}
+                      badge={flowBadges.toConfirm.value}
+                      badgeLabel={flowBadges.toConfirm.label}
                     >
                       {renderItems(ordersChildren)}
                     </SidebarNavGroup>
@@ -483,8 +508,9 @@ export function AppShell() {
                       title={t('nav.shipping')}
                       toggleLabel={t('nav.shipping.toggle')}
                       icon={<Truck />}
-                      homeTo={shippingChildren[0]?.to ?? '/app/orders/manifests'}
                       flyoutItems={flyout(shippingChildren)}
+                      badge={flowBadges.readyForCourier.value}
+                      badgeLabel={flowBadges.readyForCourier.label}
                     >
                       {renderItems(shippingChildren)}
                     </SidebarNavGroup>
@@ -500,8 +526,9 @@ export function AppShell() {
                       title={t('nav.warehouse')}
                       toggleLabel={t('nav.warehouse.toggle')}
                       icon={<Warehouse />}
-                      homeTo={WMS_HOME_PATH}
                       flyoutItems={flyout(warehouseChildren)}
+                      badge={flowBadges.toPack.value}
+                      badgeLabel={flowBadges.toPack.label}
                     >
                       {renderItems(warehouseChildren)}
                     </SidebarNavGroup>
@@ -517,7 +544,6 @@ export function AppShell() {
                       title={t('nav.products')}
                       toggleLabel={t('nav.products.toggle')}
                       icon={<Package />}
-                      homeTo="/app/products"
                       flyoutItems={flyout(productsChildren)}
                     >
                       {renderItems(productsChildren)}
@@ -536,7 +562,6 @@ export function AppShell() {
                       title={t('nav.procurement')}
                       toggleLabel={t('nav.procurement.toggle')}
                       icon={<ClipboardList />}
-                      homeTo="/app/products/approvisionnement/fournisseurs"
                       flyoutItems={flyout(procurementChildren)}
                     >
                       {renderItems(procurementChildren)}
@@ -553,7 +578,6 @@ export function AppShell() {
                       title={t('nav.analytics')}
                       toggleLabel={t('nav.analytics.toggle')}
                       icon={<BarChart3 />}
-                      homeTo={ANALYTICS_HOME}
                       flyoutItems={flyout(analyticsChildren)}
                     >
                       {renderItems(analyticsChildren)}
@@ -570,7 +594,6 @@ export function AppShell() {
                       title={t('nav.finance')}
                       toggleLabel={t('nav.finance.toggle')}
                       icon={<Wallet />}
-                      homeTo={FINANCE_HOME}
                       flyoutItems={flyout(financeChildren)}
                     >
                       {renderItems(financeChildren)}
@@ -579,45 +602,48 @@ export function AppShell() {
                 </nav>
               </div>
             </div>
-            <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
-              {moduleEnabled('pos') && !isPreparateur ? (
-                <NavLink
-                  to="/app/pos"
-                  title={t('nav.pos')}
-                  className={({ isActive }) => shellNavClass({ isActive, collapsed })}
-                >
-                  <Store />
-                  {collapsed ? (
-                    <span className="sr-only">{t('nav.pos')}</span>
-                  ) : (
-                    <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>
-                  )}
-                </NavLink>
-              ) : null}
-              <NavLink
-                to="/app/settings"
-                title={t('nav.settings')}
-                className={({ isActive }) => shellNavClass({ isActive, collapsed })}
-              >
-                <Settings />
-                {collapsed ? (
-                  <span className="sr-only">{t('nav.settings')}</span>
-                ) : (
-                  <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
-                )}
-              </NavLink>
-              <div
-                className={cn(
-                  'flex shrink-0',
-                  collapsed ? 'flex-col gap-[2px]' : 'items-center gap-[2px]',
-                )}
-              >
-                <div className="min-w-0 flex-1">
-                  <UserMenu variant="sidebar" collapsed={collapsed} />
-                </div>
+            {collapsed ? (
+              <div className={cn('mt-[8px] shrink-0 border-t border-white/[0.06] pt-2', railStackClass)}>
+                {moduleEnabled('pos') && !isPreparateur ? (
+                  <RailLink to="/app/pos" icon={<Store />} label={t('nav.pos')} />
+                ) : null}
+                <RailLink to="/app/settings" icon={<Settings />} label={t('nav.settings')} />
+                <UserMenu variant="sidebar" collapsed />
                 <BugReportNavButton />
+                {!belowLg ? (
+                  <RailTooltip label={t('nav.expand')} hint={SIDEBAR_TOGGLE_SHORTCUT}>
+                    <button
+                      type="button"
+                      onClick={toggle}
+                      aria-label={t('nav.expand')}
+                      aria-keyshortcuts={SIDEBAR_TOGGLE_ARIA}
+                      className={railItemClass(false)}
+                    >
+                      <PanelLeftOpen className="rtl:-scale-x-100" />
+                    </button>
+                  </RailTooltip>
+                ) : null}
               </div>
-            </div>
+            ) : (
+              <div className="mt-[8px] flex shrink-0 flex-col gap-[2px]">
+                {moduleEnabled('pos') && !isPreparateur ? (
+                  <NavLink to="/app/pos" className={({ isActive }) => shellNavClass({ isActive })}>
+                    <Store />
+                    <span className={sidebarFadeClass(false)}>{t('nav.pos')}</span>
+                  </NavLink>
+                ) : null}
+                <NavLink to="/app/settings" className={({ isActive }) => shellNavClass({ isActive })}>
+                  <Settings />
+                  <span className={sidebarFadeClass(false)}>{t('nav.settings')}</span>
+                </NavLink>
+                <div className="flex shrink-0 items-center gap-[2px]">
+                  <div className="min-w-0 flex-1">
+                    <UserMenu variant="sidebar" />
+                  </div>
+                  <BugReportNavButton />
+                </div>
+              </div>
+            )}
           </>
         }
       >
@@ -641,5 +667,6 @@ export function AppShell() {
         </div>
       </ShellFrame>
     </BugReportProvider>
+    </SidebarStateProvider>
   )
 }

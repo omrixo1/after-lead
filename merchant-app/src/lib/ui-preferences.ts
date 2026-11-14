@@ -40,7 +40,7 @@ export function applyUiPreferences(input: Partial<UiPreferencesInput> | null | u
   const sx = GLOBAL_UI_SCALE
   const sidebarExpanded =
     p.sidebarSize === 'small' ? '200px' : p.sidebarSize === 'wide' ? '280px' : '240px'
-  const sidebarCollapsed = '48px'
+  const sidebarCollapsed = '64px'
   /** Wider defaults — main column uses full width up to these caps (Settings → largeur du contenu). */
   const contentMax =
     p.contentWidth === 'compact'
