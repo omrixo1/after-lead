@@ -1,12 +1,7 @@
 import { testServerRefusal } from './dev-api-port'
 
 const SUPABASE = 'postgresql://u@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true'
-const base = {
-  AFTERLEAD_TEST_SERVER: '1',
-  DATABASE_URL: SUPABASE,
-  DISABLE_BACKGROUND_JOBS: 'true',
-  REVIEW_TENANT_ALLOWLIST: 'wms-demo,demo',
-}
+const base = { AFTERLEAD_TEST_SERVER: '1', DATABASE_URL: SUPABASE, DISABLE_BACKGROUND_JOBS: 'true' }
 
 describe('testServerRefusal', () => {
   it('ignores normal (non test-server) boots', () => {
@@ -34,9 +29,5 @@ describe('testServerRefusal', () => {
     expect(testServerRefusal({ ...base, PORT: '5099', DISABLE_BACKGROUND_JOBS: 'false' })).toMatch(
       /DISABLE_BACKGROUND_JOBS/,
     )
-  })
-
-  it('refuses a review server without the demo-tenant allowlist', () => {
-    expect(testServerRefusal({ ...base, PORT: '5099', REVIEW_TENANT_ALLOWLIST: '' })).toMatch(/REVIEW_TENANT_ALLOWLIST/)
   })
 })

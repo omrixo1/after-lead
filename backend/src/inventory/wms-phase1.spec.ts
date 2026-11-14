@@ -1,3 +1,5 @@
+import { randomBytes } from 'crypto'
+
 import {
   InventoryMovementType,
   PrismaClient,
@@ -7,14 +9,33 @@ import {
 import { WmsLocationService } from './wms-location.service'
 
 /**
- * Smoke Phase 1 : backfill locationId + invariant couches vs onHand.
- * Tourne contre la DB locale (migration déjà appliquée).
+ * Smoke Phase 1: default location per warehouse.
+ * Runs against the local test DB next to other suites, so it only touches its own tenant.
+ * The FIFO layer vs onHand invariant is checked in stock-rule-engine.e2e.spec on real movements.
  */
 describe('WMS Phase 1 foundation', () => {
   const prisma = new PrismaClient()
   const wmsLocations = new WmsLocationService(prisma as never)
+  let tenantId = ''
+  let warehouseId = ''
+
+  beforeAll(async () => {
+    const suffix = randomBytes(4).toString('hex')
+    const tenant = await prisma.tenant.create({
+      data: { name: `WMS phase1 spec ${suffix}`, slug: `wms-phase1-spec-${suffix}` },
+    })
+    tenantId = tenant.id
+    const wh = await prisma.warehouse.create({ data: { tenantId, name: 'Spec WH' } })
+    warehouseId = wh.id
+  })
 
   afterAll(async () => {
+    if (tenantId) {
+      await prisma.warehouseLocation.deleteMany({ where: { tenantId } })
+      await prisma.warehouseZone.deleteMany({ where: { tenantId } })
+      await prisma.warehouse.deleteMany({ where: { tenantId } })
+      await prisma.tenant.delete({ where: { id: tenantId } })
+    }
     await prisma.$disconnect()
   })
 
@@ -24,32 +45,15 @@ describe('WMS Phase 1 foundation', () => {
     `
     expect(Number(nullLoc[0]?.c ?? 0)).toBe(0)
 
-    const warehouses = await prisma.warehouse.findMany({
-      where: { archivedAt: null },
-      select: { id: true, tenantId: true },
-    })
-    for (const wh of warehouses) {
-      const gen = await wmsLocations.ensureDefaultLocation(wh.tenantId, wh.id)
-      expect(gen.code).toBe('STOCK-GENERAL')
-      expect(gen.isDefault).toBe(true)
-    }
-  })
+    const gen = await wmsLocations.ensureDefaultLocation(tenantId, warehouseId)
+    expect(gen.code).toBe('STOCK-GENERAL')
+    expect(gen.isDefault).toBe(true)
 
-  it('layer qtyRemaining sums match onHand per location (invariant)', async () => {
-    const drifts = await prisma.$queryRaw<
-      Array<{ variantId: string; locationId: string; onHand: number; layerSum: number }>
-    >`
-      SELECT il."variantId", il."locationId", il."onHand",
-             COALESCE(SUM(sl."qtyRemaining"), 0)::int AS "layerSum"
-      FROM "InventoryLevel" il
-      LEFT JOIN "StockLayer" sl
-        ON sl."variantId" = il."variantId" AND sl."locationId" = il."locationId"
-      GROUP BY il."variantId", il."locationId", il."onHand"
-      HAVING il."onHand" <> COALESCE(SUM(sl."qtyRemaining"), 0)
-         AND il."onHand" > 0
-      LIMIT 10
-    `
-    expect(drifts).toEqual([])
+    const again = await wmsLocations.ensureDefaultLocation(tenantId, warehouseId)
+    expect(again.id).toBe(gen.id)
+    const defaults = await prisma.warehouseLocation.count({ where: { warehouseId, isDefault: true } })
+    expect(defaults).toBe(1)
+    expect(await prisma.warehouseZone.count({ where: { warehouseId } })).toBe(10)
   })
 
   it('MOVE enum and StockLayerSourceType.MIGRATION exist', () => {

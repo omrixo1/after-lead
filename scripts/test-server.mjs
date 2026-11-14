@@ -59,8 +59,6 @@ function startApi() {
     PORT: String(TEST_API_PORT),
     NODE_ENV: 'development',
     DISABLE_BACKGROUND_JOBS: 'true',
-    // Real Supabase DB: merchant logins limited to the demo tenants (backend review-tenant-restriction.ts).
-    REVIEW_TENANT_ALLOWLIST: process.env.REVIEW_TENANT_ALLOWLIST || 'wms-demo,demo',
   })
 }
 

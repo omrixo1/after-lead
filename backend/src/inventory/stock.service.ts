@@ -1356,6 +1356,25 @@ export class StockService {
     })
     if (!wrote) return 0
     await tx.inventoryLevel.update({ where: { id: level.id }, data })
+    const onHandDelta = data.onHand === undefined ? 0 : data.onHand - level.onHand
+    if (onHandDelta < 0) {
+      await this.stockLayers.consumeAtLocation(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        locationId: level.locationId,
+        qty: -onHandDelta,
+      })
+    } else if (onHandDelta > 0) {
+      await this.stockLayers.createInbound(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        warehouseId: args.warehouseId,
+        locationId: level.locationId,
+        qty: onHandDelta,
+        sourceType: args.from === 'ENTRANT' ? 'RECEPTION' : args.from === 'RETIRE' ? 'RETURN_IN' : 'ADJUST',
+        sourceRef: args.orderId ?? null,
+      })
+    }
     return qty
   }
 
