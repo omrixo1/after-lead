@@ -25,6 +25,8 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { publicLifecycle } from '../apps/core/lifecycle'
+import { PrismaService } from '../prisma/prisma.service'
+import { assertExpectedStatus, parseExpectedStatus } from './expected-status'
 import { OrderLookupService } from './order-lookup.service'
 import { OrdersEventsService } from './orders-events.service'
 import { OrdersService } from './orders.service'
@@ -55,6 +57,7 @@ export class OrdersController {
     private readonly ordersEvents: OrdersEventsService,
     private readonly lookupService: OrderLookupService,
     private readonly tenantContext: TenantContextService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -284,10 +287,13 @@ export class OrdersController {
         variantId?: string
         mode: 'RETURN_IN' | 'DAMAGED'
       }>
+      /** Status the user saw: 409 STATUS_CHANGED if the order moved since. */
+      expectedStatus?: OrderStatus
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.status) throw new BadRequestException('status requis')
+    await assertExpectedStatus(this.prisma, tenantId, id, parseExpectedStatus(body.expectedStatus))
     return this.orders.updateStatus({
       tenantId,
       id,
@@ -367,8 +373,13 @@ export class OrdersController {
 
 @RequirePermission('orders.delete')
   @Delete(':id')
-  async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
+  async remove(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('expectedStatus') expectedStatus?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await assertExpectedStatus(this.prisma, tenantId, id, parseExpectedStatus(expectedStatus))
     return this.orders.delete(tenantId, id, req.user.membershipRole as MembershipRole | undefined)
   }
 }
