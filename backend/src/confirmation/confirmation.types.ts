@@ -4,6 +4,8 @@ export type ConfirmationPrefs = {
   /** @deprecated tenant setting prioritizeEnabled */
   prioritize?: boolean
   q?: string
+  /** Filtre marque (global switcher or agent filter). */
+  boutiqueId?: string
   connectionId?: string
   source?: string
   /** @deprecated cherry-pick retiré (sauf boutique si allowAgentFilters) */

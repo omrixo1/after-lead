@@ -150,6 +150,7 @@ export class ManifestShippingService {
                 lotId: true,
                 lot: { select: { id: true, ref: true } },
                 warehouse: { select: { name: true } },
+                boutique: { select: { id: true, name: true, logo: true } },
               },
             },
           },
@@ -430,6 +431,7 @@ export class ManifestShippingService {
       qrUrl?: string | null
       lotRef?: string | null
       kind: 'lot' | 'loose'
+      brand: string
     }> = []
     const lotsMap = new Map<
       string,
@@ -453,6 +455,7 @@ export class ManifestShippingService {
         qrUrl: issued.url,
         lotRef,
         kind: (lotRef ? 'lot' : 'loose') as 'lot' | 'loose',
+        brand: it.order.boutique?.name ?? '—',
       }
       rows.push(row)
       if (it.order.lotId && it.order.lot) {

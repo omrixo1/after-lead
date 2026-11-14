@@ -985,6 +985,7 @@ export class InventoryController {
     @Query('outOfStock') outOfStock?: string,
     @Query('unmapped') unmapped?: string,
     @Query('connectionId') connectionId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
     @Query('categoryId') categoryId?: string,
     @Query('status') status?: string,
     @Query('page') page?: string,
@@ -998,6 +999,7 @@ export class InventoryController {
       outOfStock: outOfStock === '1' || outOfStock === 'true',
       unmapped: unmapped === '1' || unmapped === 'true',
       connectionId,
+      boutiqueId: boutiqueId || undefined,
       categoryId: categoryId || undefined,
       status:
         status === 'ARCHIVED'
@@ -1837,6 +1839,7 @@ export class InventoryController {
     @Query('q') q?: string,
     @Query('stock') stock?: string,
     @Query('connectionId') connectionId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
     @Query('warehouseId') warehouseId?: string,
     @Query('sort') sort?: string,
     @Query('page') page?: string,
@@ -1853,6 +1856,7 @@ export class InventoryController {
       q,
       stock: stockFilter,
       connectionId,
+      boutiqueId: boutiqueId || undefined,
       warehouseId: warehouseId || undefined,
       sort: sortKey,
       page: page ? Number(page) : undefined,

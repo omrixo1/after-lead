@@ -163,6 +163,7 @@ export class SalesChannelsService {
         labelName: company?.tradeName?.trim() || company?.legalName?.trim() || null,
         phone: company?.phone ?? null,
         address: company?.address ?? null,
+        mf: company?.taxId ?? null,
       },
       items: rows.map((b) => ({
         id: b.id,
@@ -171,6 +172,7 @@ export class SalesChannelsService {
         labelName: b.labelName,
         senderPhone: b.senderPhone,
         senderAddress: b.senderAddress,
+        senderMf: b.senderMf,
         isDefault: b.isDefault,
         channelsCount: b._count.channels,
         ordersCount: b._count.orders,
@@ -181,10 +183,17 @@ export class SalesChannelsService {
 
   async createBoutique(
     tenantId: string,
-    body: { name?: string; logo?: string | null; labelName?: string | null; senderPhone?: string | null; senderAddress?: string | null },
+    body: {
+      name?: string
+      logo?: string | null
+      labelName?: string | null
+      senderPhone?: string | null
+      senderAddress?: string | null
+      senderMf?: string | null
+    },
   ) {
     const name = clean(body.name)
-    if (!name) throw new BadRequestException('Le nom de la boutique est requis')
+    if (!name) throw new BadRequestException('Le nom de la marque est requis')
     await this.ensureDefaults(this.prisma, tenantId)
     const created = await this.prisma.boutique.create({
       data: {
@@ -194,6 +203,7 @@ export class SalesChannelsService {
         labelName: clean(body.labelName),
         senderPhone: clean(body.senderPhone),
         senderAddress: clean(body.senderAddress),
+        senderMf: clean(body.senderMf),
       },
     })
     return { id: created.id }
@@ -202,20 +212,28 @@ export class SalesChannelsService {
   async updateBoutique(
     tenantId: string,
     id: string,
-    body: { name?: string; logo?: string | null; labelName?: string | null; senderPhone?: string | null; senderAddress?: string | null },
+    body: {
+      name?: string
+      logo?: string | null
+      labelName?: string | null
+      senderPhone?: string | null
+      senderAddress?: string | null
+      senderMf?: string | null
+    },
   ) {
     const boutique = await this.prisma.boutique.findFirst({ where: { id, tenantId } })
-    if (!boutique) throw new NotFoundException('Boutique introuvable')
+    if (!boutique) throw new NotFoundException('Marque introuvable')
     const data: Prisma.BoutiqueUpdateInput = {}
     if (body.name !== undefined) {
       const name = clean(body.name)
-      if (!name) throw new BadRequestException('Le nom de la boutique est requis')
+      if (!name) throw new BadRequestException('Le nom de la marque est requis')
       data.name = name
     }
     if (body.logo !== undefined) data.logo = clean(body.logo)
     if (body.labelName !== undefined) data.labelName = clean(body.labelName)
     if (body.senderPhone !== undefined) data.senderPhone = clean(body.senderPhone)
     if (body.senderAddress !== undefined) data.senderAddress = clean(body.senderAddress)
+    if (body.senderMf !== undefined) data.senderMf = clean(body.senderMf)
     await this.prisma.boutique.update({ where: { id }, data })
     return { ok: true }
   }

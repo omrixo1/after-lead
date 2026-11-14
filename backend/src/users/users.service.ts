@@ -55,6 +55,7 @@ export class UsersService {
       contentWidth: pref?.contentWidth ?? 'wide',
       appearance: sanitizeAppearance(pref?.appearance),
       navState: sanitizeNavState(pref?.navState),
+      selectedBoutiqueId: pref?.selectedBoutiqueId ?? null,
     }
   }
 
@@ -137,6 +138,9 @@ export class UsersService {
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
+        ...(dto.selectedBoutiqueId !== undefined && {
+          selectedBoutiqueId: dto.selectedBoutiqueId?.trim() || null,
+        }),
       },
       update: {
         ...(dto.weeklyDigest !== undefined && { weeklyDigest: dto.weeklyDigest }),
@@ -153,6 +157,9 @@ export class UsersService {
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
+        ...(dto.selectedBoutiqueId !== undefined && {
+          selectedBoutiqueId: dto.selectedBoutiqueId?.trim() || null,
+        }),
       },
     })
     return {
@@ -166,6 +173,7 @@ export class UsersService {
       contentWidth: row.contentWidth,
       appearance: sanitizeAppearance(row.appearance),
       navState: sanitizeNavState(row.navState),
+      selectedBoutiqueId: row.selectedBoutiqueId ?? null,
     }
   }
 

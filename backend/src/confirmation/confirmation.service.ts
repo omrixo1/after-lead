@@ -1777,6 +1777,7 @@ export class ConfirmationService {
       where: { id: orderId, tenantId },
       include: {
         connection: { select: { id: true, name: true, provider: true, externalAccountId: true } },
+        boutique: { select: { id: true, name: true, logo: true } },
       },
     })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
@@ -2044,6 +2045,7 @@ export class ConfirmationService {
         status: order.status,
         source: order.source,
         connection: order.connection,
+        boutique: order.boutique,
         createdAt: order.createdAt.toISOString(),
         attemptCount: order.attemptCount,
         recallCount: order.recallCount ?? 0,
@@ -2289,6 +2291,8 @@ export class ConfirmationService {
         callbackAt: null,
       })
     }
+
+    if (prefs.boutiqueId) and.push({ boutiqueId: prefs.boutiqueId })
 
     if (settings?.allowAgentFilters) {
       if (prefs.connectionId) and.push({ connectionId: prefs.connectionId })

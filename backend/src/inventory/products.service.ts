@@ -85,6 +85,7 @@ export class ProductsService {
     outOfStock?: boolean
     unmapped?: boolean
     connectionId?: string
+    boutiqueId?: string
     categoryId?: string
     status?: ProductStatus
     page?: number
@@ -116,6 +117,13 @@ export class ProductsService {
         ? {
             variants: {
               some: { mappings: { some: { connectionId: args.connectionId, active: true } } },
+            },
+          }
+        : {}),
+      ...(args.boutiqueId
+        ? {
+            variants: {
+              some: { brandListings: { some: { boutiqueId: args.boutiqueId } } },
             },
           }
         : {}),
@@ -156,6 +164,15 @@ export class ProductsService {
                   connection: { select: { id: true, name: true, provider: true } },
                 },
               },
+              brandListings: {
+                select: {
+                  boutiqueId: true,
+                  title: true,
+                  price: true,
+                  imageUrl: true,
+                  boutique: { select: { id: true, name: true, logo: true } },
+                },
+              },
             },
           },
         },
@@ -163,7 +180,7 @@ export class ProductsService {
     ])
 
     let items = rows.map((p) =>
-      this.mapListItem(p, { channelMode, masterConnectionId }),
+      this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId }),
     )
 
     if (args.lowStock) items = items.filter((i) => i.lowStock && (i.available ?? 0) > 0)
@@ -210,10 +227,18 @@ export class ProductsService {
         connectionId?: string
         connection: { id: string; name: string; provider: string } | null
       }>
+      brandListings?: Array<{
+        boutiqueId: string
+        title: string
+        price: { toString(): string } | number
+        imageUrl: string | null
+        boutique: { id: string; name: string; logo: string | null }
+      }>
     }>
-  }, opts?: { channelMode?: boolean; masterConnectionId?: string | null }) {
+  }, opts?: { channelMode?: boolean; masterConnectionId?: string | null; boutiqueId?: string }) {
     const channelMode = Boolean(opts?.channelMode)
     const masterId = opts?.masterConnectionId ?? null
+    const boutiqueId = opts?.boutiqueId
     let onHand = 0
     let reserved = 0
     let stockValue = 0
@@ -262,22 +287,32 @@ export class ProductsService {
         if (vAvailable != null && vAvailable <= 0) outVariants += 1
         else if (vAvailable != null && vAvailable <= reorderPoint) lowVariants += 1
       }
-      if (priceMin == null || price < priceMin) priceMin = price
-      if (priceMax == null || price > priceMax) priceMax = price
       for (const m of v.mappings) {
         if (m.connection && !seenConn.has(m.connection.id)) {
           seenConn.add(m.connection.id)
           channels.push(m.connection)
         }
       }
+      const listings = v.brandListings ?? []
+      const listing = boutiqueId
+        ? listings.find((l) => l.boutiqueId === boutiqueId)
+        : undefined
+      const brands = listings.map((l) => ({
+        id: l.boutique.id,
+        name: l.boutique.name,
+        logo: l.boutique.logo,
+      }))
+      const displayPrice = listing ? Number(listing.price) : price
+      if (priceMin == null || displayPrice < priceMin) priceMin = displayPrice
+      if (priceMax == null || displayPrice > priceMax) priceMax = displayPrice
       return {
         id: v.id,
-        title: v.title,
+        title: listing?.title ?? v.title,
         sku: v.sku,
         barcode: v.barcode,
-        price,
+        price: displayPrice,
         costPrice: cost,
-        imageUrl: v.imageUrl,
+        imageUrl: listing?.imageUrl ?? v.imageUrl,
         inventoryTracked,
         onHand: inventoryTracked ? vOnHand : null,
         reserved: inventoryTracked && !channelMode ? vReserved : inventoryTracked ? 0 : null,
@@ -286,6 +321,7 @@ export class ProductsService {
         byWarehouse: inventoryTracked ? summed.byWarehouse : [],
         lowStock: vAvailable != null && vAvailable > 0 && vAvailable <= reorderPoint,
         outOfStock: inventoryTracked && (vAvailable ?? 0) <= 0,
+        brands,
       }
     })
 
@@ -322,6 +358,11 @@ export class ProductsService {
       outOfStock: available != null && available <= 0,
       untrackedCount: untracked,
       channels,
+      brands: [
+        ...new Map(
+          variants.flatMap((v) => ('brands' in v ? (v as { brands: Array<{ id: string }> }).brands : []).map((b) => [b.id, b])),
+        ).values(),
+      ],
       variants,
       updatedAt: p.updatedAt.toISOString(),
     }
@@ -804,6 +845,7 @@ export class ProductsService {
     q?: string
     stock?: 'all' | 'in' | 'low' | 'out'
     connectionId?: string
+    boutiqueId?: string
     warehouseId?: string
     sort?: 'available' | 'name' | 'lastMovement'
     page?: number
@@ -827,6 +869,9 @@ export class ProductsService {
         ...(args.includeNonPhysical ? {} : physicalVariantWhere()),
         ...(args.connectionId
           ? { mappings: { some: { active: true, connectionId: args.connectionId } } }
+          : {}),
+        ...(args.boutiqueId
+          ? { brandListings: { some: { boutiqueId: args.boutiqueId } } }
           : {}),
         ...(q
           ? {
@@ -858,6 +903,15 @@ export class ProductsService {
         mappings: {
           where: { active: true },
           select: { connectionId: true },
+        },
+        brandListings: {
+          select: {
+            boutiqueId: true,
+            title: true,
+            price: true,
+            imageUrl: true,
+            boutique: { select: { id: true, name: true, logo: true } },
+          },
         },
       },
       take: 5000,
@@ -915,6 +969,7 @@ export class ProductsService {
       lastMovementAt: string | null
       inventoryTracked: boolean
       sellWithoutStock: boolean
+      brands: Array<{ id: string; name: string; logo: string | null }>
       byWarehouse: Array<{
         warehouseId: string
         warehouseName: string
@@ -944,12 +999,21 @@ export class ProductsService {
       const available = inventoryTracked ? summed.available : null
       const cost =
         v.costPrice != null && Number.isFinite(Number(v.costPrice)) ? Number(v.costPrice) : null
+      const listings = v.brandListings ?? []
+      const listing = args.boutiqueId
+        ? listings.find((l) => l.boutiqueId === args.boutiqueId)
+        : undefined
+      const brands = listings.map((l) => ({
+        id: l.boutique.id,
+        name: l.boutique.name,
+        logo: l.boutique.logo,
+      }))
       return {
         variantId: v.id,
         productId: v.product.id,
-        productTitle: v.product.title,
-        variantTitle: v.title,
-        imageUrl: v.imageUrl ?? v.product.imageUrl,
+        productTitle: listing?.title ?? v.product.title,
+        variantTitle: listing ? '' : v.title,
+        imageUrl: listing?.imageUrl ?? v.imageUrl ?? v.product.imageUrl,
         sku: v.sku,
         barcode: v.barcode,
         costPrice: cost,
@@ -963,6 +1027,7 @@ export class ProductsService {
         lastMovementAt: lastMoveMap.get(v.id)?.toISOString() ?? null,
         inventoryTracked,
         sellWithoutStock: v.product.sellWithoutStock,
+        brands,
         byWarehouse: summed.byWarehouse,
       }
     })

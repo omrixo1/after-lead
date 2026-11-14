@@ -937,7 +937,14 @@ export class ConfirmationClaimService {
       parts.push(`AND o.status = 'PENDING' AND COALESCE(o."attemptCount", 0) = 0 AND o."callbackAt" IS NULL`)
     }
 
-    // Filtres agents (boutique / gov / montants / tentatives) si le manager les autorise.
+    // Marque (global switcher / filtre file) — toujours appliqué quand présent.
+    if (prefs.boutiqueId) {
+      parts.push(`AND o."boutiqueId" = $${i}`)
+      params.push(prefs.boutiqueId)
+      i += 1
+    }
+
+    // Filtres agents (canal / gov / montants / tentatives) si le manager les autorise.
     if (settings.allowAgentFilters) {
       if (prefs.connectionId) {
         parts.push(`AND o."connectionId" = $${i}`)

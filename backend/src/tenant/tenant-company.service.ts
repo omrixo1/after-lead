@@ -152,16 +152,15 @@ export class TenantCompanyService {
     let address = company.address?.trim() || ''
     let city = company.city?.trim() || ''
     let gov = company.governorate?.trim() || ''
-    const mf = company.taxId?.trim() || ''
+    let mf = company.taxId?.trim() || ''
     const postal = company.postalCode?.trim() || ''
 
-    // Boutique de la commande : son nom de bordereau et ses coordonnées
-    // expéditeur surchargent ceux de l’Entreprise.
+    // Marque de la commande : nom / tél / adresse / logo / MF surchargent l’Entreprise.
     let logo = company.logo
     if (boutiqueId) {
       const boutique = await this.prisma.boutique.findFirst({
         where: { id: boutiqueId, tenantId },
-        select: { labelName: true, senderPhone: true, senderAddress: true, logo: true },
+        select: { labelName: true, senderPhone: true, senderAddress: true, senderMf: true, logo: true },
       })
       if (boutique) {
         if (boutique.labelName?.trim()) name = boutique.labelName.trim()
@@ -171,6 +170,7 @@ export class TenantCompanyService {
           city = ''
           gov = ''
         }
+        if (boutique.senderMf?.trim()) mf = boutique.senderMf.trim()
         if (boutique.logo) logo = boutique.logo
       }
     }

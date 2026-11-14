@@ -114,6 +114,8 @@ export type PrintManifestPayload = {
     governorate: string
     city?: string
     address?: string
+    /** Marque (Boutique.name) */
+    brand?: string
     cod: string
     qrUrl?: string | null
     /** Inline parcel QR (server-side PDF); adds a QR column when present. */

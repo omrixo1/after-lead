@@ -12,6 +12,7 @@ import type { CatalogVariantInput } from './inventory.types'
 import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
+import { brandListingTitle } from './brand-listing.util'
 
 type Db = Prisma.TransactionClient | PrismaService
 
@@ -173,6 +174,34 @@ export class CatalogSyncService {
         variantId: variant.id,
         tracked,
         channelOnHand: input.channelOnHand,
+      })
+    }
+
+    // Commercial presentation for the connection's marque (shared physical stock).
+    const channel = await db.salesChannel.findFirst({
+      where: { connectionId },
+      select: { boutiqueId: true },
+    })
+    if (channel?.boutiqueId) {
+      const listingTitle = brandListingTitle(input.productTitle, input.variantTitle)
+      const listingImage = input.imageUrl ?? input.productImageUrl ?? null
+      await db.brandListing.upsert({
+        where: {
+          boutiqueId_variantId: { boutiqueId: channel.boutiqueId, variantId: variant.id },
+        },
+        create: {
+          tenantId,
+          boutiqueId: channel.boutiqueId,
+          variantId: variant.id,
+          title: listingTitle,
+          price: input.price,
+          imageUrl: listingImage,
+        },
+        update: {
+          title: listingTitle,
+          price: input.price,
+          ...(listingImage ? { imageUrl: listingImage } : {}),
+        },
       })
     }
 

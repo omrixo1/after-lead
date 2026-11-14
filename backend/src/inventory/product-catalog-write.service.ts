@@ -4,6 +4,7 @@ import { apiMessage, apiReason, apiReasonFromError, type ApiReasonFields } from 
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
+import { brandListingTitle } from './brand-listing.util'
 
 export type ImportProductRow = {
   line: number
@@ -138,8 +139,27 @@ export class ProductCatalogWriteService {
           })),
         },
       },
-      include: { variants: { select: { id: true } } },
+      include: { variants: { select: { id: true, title: true, price: true } } },
     })
+
+    const defaultBoutique = await this.prisma.boutique.findFirst({
+      where: { tenantId, isDefault: true },
+      select: { id: true },
+    })
+    if (defaultBoutique) {
+      const imageUrl = input.imageUrl?.trim() ? input.imageUrl.trim() : null
+      await this.prisma.brandListing.createMany({
+        data: product.variants.map((variant, i) => ({
+          tenantId,
+          boutiqueId: defaultBoutique.id,
+          variantId: variant.id,
+          title: brandListingTitle(title, variants[i]?.title?.trim() || variant.title),
+          price: Number(variant.price) || 0,
+          imageUrl,
+        })),
+        skipDuplicates: true,
+      })
+    }
 
     // Stock initial : une réception par emplacement (mouvements tracés).
     const lines = (input.stock ?? []).filter(

@@ -471,6 +471,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
     escapeHtml(docText(loc, key, vars))
   const pickup = data.pickupDate ? docDate(loc, data.pickupDate, opts?.timeZone) : '—'
   const withQr = data.rows.some((r) => r.qrSvg)
+  const withBrand = data.rows.some((r) => r.brand && r.brand !== '—')
   const headQr = data.manifestQrSvg
     ? `<div class="head-qr">${data.manifestQrSvg}<div>${tx('printDoc.manifest.qr')}</div></div>`
     : ''
@@ -481,6 +482,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.ref)}</td>
       <td>${escapeHtml(r.tracking)}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.client)}</td>
+      ${withBrand ? `<td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.brand ?? '—')}</td>` : ''}
       <td>${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(
         [r.governorate && r.governorate !== '—' ? docGovernorate(loc, r.governorate) : '', r.city]
@@ -517,7 +519,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
     <thead>
       <tr>
         <th>#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
-        <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.col.governorate')}</th><th>${tx('printDoc.col.cod')}</th>
+        ${withBrand ? `<th>${tx('printDoc.col.brand')}</th>` : ''}<th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.col.governorate')}</th><th>${tx('printDoc.col.cod')}</th>
         ${withQr ? `<th>${tx('printDoc.col.qr')}</th>` : ''}
       </tr>
     </thead>

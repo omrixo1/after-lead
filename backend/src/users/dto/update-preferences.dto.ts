@@ -48,4 +48,10 @@ export class UpdatePreferencesDto {
   @IsOptional()
   @IsObject()
   navState?: Record<string, unknown>
+
+  /** Filtre marque global (null = toutes les marques). Empty string clears. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  selectedBoutiqueId?: string | null
 }
