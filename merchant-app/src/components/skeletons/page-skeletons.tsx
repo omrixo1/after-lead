@@ -246,7 +246,7 @@ export function WmsTeamSkeleton() {
       </div>
       <Skeleton className="h-8 w-52 rounded-lg" />
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
-        {Array.from({ length: 10 }).map((_, i) => (
+        {Array.from({ length: 13 }).map((_, i) => (
           <SkeletonKpi key={i} />
         ))}
       </div>
@@ -254,6 +254,26 @@ export function WmsTeamSkeleton() {
         rows={6}
         columns={8}
         columnWidths={['1.6fr', '72px', '72px', '1fr', '1fr', '1fr', '1fr', '1fr']}
+        cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
+      />
+    </div>
+  )
+}
+
+/** Entrepôt › Dotations: header, tabs, date filter + handout list (worker, status, quantities, gap). */
+export function WmsHandoutsSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-3 p-3 sm:p-4">
+      <PageHeaderSkeleton actions={1} />
+      <Skeleton className="h-8 w-72 rounded-lg" />
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-9 w-40 rounded-lg" />
+        <Skeleton className="h-9 w-36 rounded-lg" />
+      </div>
+      <SkeletonTable
+        rows={6}
+        columns={8}
+        columnWidths={['1.6fr', '96px', '1fr', '72px', '72px', '72px', '72px', '88px']}
         cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
       />
     </div>

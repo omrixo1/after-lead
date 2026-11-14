@@ -7,6 +7,7 @@ import { WMS_SHELVES_I18N } from '@/lib/wms-shelves-messages'
 import { WMS_STRUCTURE_I18N } from '@/lib/wms-structure-messages'
 import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
+import { HANDOUT_I18N } from '@/lib/handout-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
 import { GEO_I18N, PRINT_DOC_I18N } from '@afterlead/shared'
@@ -772,6 +773,7 @@ const messages = {
     ...WMS_SHELVES_I18N.fr,
     ...WMS_STATION_I18N.fr,
     ...WMS_TEAM_I18N.fr,
+    ...HANDOUT_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
     ...AUTH_I18N.fr,
@@ -3942,6 +3944,7 @@ const messages = {
     ...WMS_SHELVES_I18N.en,
     ...WMS_STATION_I18N.en,
     ...WMS_TEAM_I18N.en,
+    ...HANDOUT_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
     ...AUTH_I18N.en,
@@ -7109,6 +7112,7 @@ const messages = {
     ...WMS_SHELVES_I18N.ar,
     ...WMS_STATION_I18N.ar,
     ...WMS_TEAM_I18N.ar,
+    ...HANDOUT_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
     ...AUTH_I18N.ar,

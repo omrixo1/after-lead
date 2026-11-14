@@ -131,6 +131,7 @@ function buildCrumbs(wmsEnabled: boolean): Crumb[] {
     { prefix: '/app/wms/putaway', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.putaway', icon: Warehouse },
     { prefix: '/app/wms/pick', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pick', icon: Warehouse },
     { prefix: '/app/wms/pack', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.pack', icon: Warehouse },
+    { prefix: '/app/wms/dotations', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.handouts', icon: Warehouse },
     { prefix: '/app/wms/labels', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.labels', icon: MapPin },
     { prefix: '/app/wms/move', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.move', icon: Warehouse },
     { prefix: '/app/wms/counts', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.counts', icon: Warehouse },

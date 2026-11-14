@@ -1,0 +1,279 @@
+import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { X } from 'lucide-react'
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  ImageThumb,
+  toast,
+} from '@afterlead/ui'
+
+import { useAuth } from '@/auth/auth-context'
+import { useI18n } from '@/lib/i18n'
+import type { VariantSearchHit } from '@/lib/inventory-api'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
+import {
+  addHandoutLines,
+  fetchHandoutSources,
+  fetchHandoutWorkers,
+  openHandout,
+  type HandoutDetail,
+  type HandoutListItem,
+  type HandoutSource,
+} from '@/lib/wms-handout-api'
+import { cn } from '@/lib/utils'
+
+import { ErrorNote, Field, QtyInput } from './handout-ui'
+import { control, errText, hitTitle } from './handout-utils'
+import { VariantPicker } from './VariantPicker'
+
+type Draft = {
+  variantId: string
+  title: string
+  sku: string | null
+  imageUrl: string | null
+  qty: number
+  sources: HandoutSource[] | null
+  fromLocationId: string | null
+}
+
+/** Morning handout (or top-up): scan / search products, pick the source location, hand them to a worker. */
+type Props = {
+  open: boolean
+  onClose: () => void
+  warehouses: Array<{ id: string; name: string }>
+  defaultWarehouseId: string | null
+  /** Set when completing an existing handout: worker and warehouse are fixed. */
+  topUp?: { id: string; worker: { userId: string; name: string }; warehouseId: string } | null
+  openHandouts: HandoutListItem[]
+  onDone: (h: HandoutDetail) => void
+}
+
+export function HandoutOpenDialog(props: Props) {
+  const [busy, setBusy] = useState(false)
+  return (
+    <Dialog open={props.open} onOpenChange={(v) => !v && !busy && props.onClose()}>
+      <DialogContent className="max-w-2xl bg-surface-2">
+        {props.open ? <OpenBody key={props.topUp?.id ?? 'new'} {...props} busy={busy} setBusy={setBusy} /> : null}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function OpenBody({
+  onClose,
+  warehouses,
+  defaultWarehouseId,
+  topUp,
+  openHandouts,
+  onDone,
+  busy,
+  setBusy,
+}: Props & { busy: boolean; setBusy: (b: boolean) => void }) {
+  const { token } = useAuth()
+  const scope = useQueryScope()
+  const { t } = useI18n()
+  const [warehouseId, setWarehouseId] = useState<string>(topUp?.warehouseId ?? defaultWarehouseId ?? warehouses[0]?.id ?? '')
+  const [workerId, setWorkerId] = useState(topUp?.worker.userId ?? '')
+  const [lines, setLines] = useState<Draft[]>([])
+  const [error, setError] = useState<string | null>(null)
+
+  const workersQ = useQuery({
+    queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'list', 'workers') : ['orders', 'handouts', 'workers', 'off'],
+    queryFn: () => fetchHandoutWorkers(token!),
+    enabled: Boolean(token && scope && !topUp),
+    staleTime: 5 * 60_000,
+  })
+  const workers = workersQ.data ?? []
+  const existing = !topUp && workerId ? openHandouts.find((h) => h.worker.userId === workerId && h.status === 'OPEN') : null
+
+  async function addHit(hit: VariantSearchHit) {
+    if (!token || !warehouseId) return
+    if (lines.some((l) => l.variantId === hit.id)) {
+      setLines((prev) => prev.map((l) => (l.variantId === hit.id ? { ...l, qty: l.qty + 1 } : l)))
+      return
+    }
+    const draft: Draft = {
+      variantId: hit.id,
+      title: hitTitle(hit),
+      sku: hit.sku,
+      imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
+      qty: 1,
+      sources: null,
+      fromLocationId: null,
+    }
+    setLines((prev) => [...prev, draft])
+    const sources = await fetchHandoutSources(token, warehouseId, hit.id).catch(() => [] as HandoutSource[])
+    setLines((prev) =>
+      prev.map((l) => (l.variantId === hit.id ? { ...l, sources, fromLocationId: sources[0]?.locationId ?? null } : l)),
+    )
+  }
+
+  const physicalOf = (l: Draft) => l.sources?.find((s) => s.locationId === l.fromLocationId)?.physical ?? 0
+  const units = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines])
+  const invalid = lines.some((l) => l.qty <= 0 || !l.fromLocationId || l.qty > physicalOf(l))
+
+  async function submit() {
+    if (!token) return
+    if (!lines.length) {
+      setError(t('wmsHandout.open.empty'))
+      return
+    }
+    setBusy(true)
+    setError(null)
+    const payload = lines.map((l) => ({ variantId: l.variantId, qty: l.qty, fromLocationId: l.fromLocationId }))
+    try {
+      const h = topUp
+        ? await addHandoutLines(token, topUp.id, payload)
+        : await openHandout(token, { warehouseId, workerUserId: workerId, lines: payload })
+      toast.success(t('wmsHandout.open.done', { n: units, name: h.worker.name }))
+      onDone(h)
+      onClose()
+    } catch (e) {
+      setError(errText(e, t('common.error')))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+    <DialogHeader className="px-4 pt-4">
+      <DialogTitle>
+        {topUp ? t('wmsHandout.open.topUpTitle', { name: topUp.worker.name }) : t('wmsHandout.open.title')}
+      </DialogTitle>
+      <DialogDescription>{t('wmsHandout.subtitle')}</DialogDescription>
+    </DialogHeader>
+    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
+      {!topUp ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={t('wmsHandout.open.worker')}>
+            <select className={control} value={workerId} onChange={(e) => setWorkerId(e.target.value)}>
+              <option value="">{t('wmsHandout.open.pickWorker')}</option>
+              {workers.some((w) => w.worker) ? (
+                <optgroup label={t('wmsHandout.open.worker')}>
+                  {workers.filter((w) => w.worker).map((w) => (
+                    <option key={w.userId} value={w.userId}>
+                      {w.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+              {workers.some((w) => !w.worker) ? (
+                <optgroup label={t('wmsHandout.open.otherMembers')}>
+                  {workers.filter((w) => !w.worker).map((w) => (
+                    <option key={w.userId} value={w.userId}>
+                      {w.name}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </select>
+          </Field>
+          {warehouses.length > 1 ? (
+            <Field label={t('wmsHandout.open.warehouse')}>
+              <select
+                className={control}
+                value={warehouseId}
+                disabled={lines.length > 0}
+                onChange={(e) => setWarehouseId(e.target.value)}
+              >
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+        </div>
+      ) : null}
+      {existing ? (
+        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-200">
+          {t('wmsHandout.open.existing', { name: existing.worker.name })}
+        </p>
+      ) : null}
+
+      <VariantPicker warehouseId={warehouseId} onPick={(h) => void addHit(h)} autoFocus={Boolean(topUp)} />
+
+      {lines.length > 0 ? (
+        <ul className="divide-y divide-surface-border rounded-lg border border-surface-border">
+          {lines.map((l) => {
+            const physical = physicalOf(l)
+            const over = l.fromLocationId != null && l.qty > physical
+            return (
+              <li key={l.variantId} className="flex flex-wrap items-center gap-2 px-3 py-2">
+                <ImageThumb src={l.imageUrl ?? undefined} name={l.title} size={32} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{l.title}</p>
+                  {l.sku ? <p className="truncate text-xs text-muted-foreground">{l.sku}</p> : null}
+                </div>
+                <select
+                  className={cn(control, 'w-auto min-w-[10rem]')}
+                  aria-label={t('wmsHandout.open.from')}
+                  value={l.fromLocationId ?? ''}
+                  disabled={!l.sources?.length}
+                  onChange={(e) =>
+                    setLines((prev) =>
+                      prev.map((x) => (x.variantId === l.variantId ? { ...x, fromLocationId: e.target.value } : x)),
+                    )
+                  }
+                >
+                  {l.sources && !l.sources.length ? <option value="">{t('wmsHandout.open.noSource')}</option> : null}
+                  {(l.sources ?? []).map((s) => (
+                    <option key={s.locationId} value={s.locationId}>
+                      {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
+                    </option>
+                  ))}
+                </select>
+                <QtyInput
+                  label={t('wmsHandout.open.qty')}
+                  value={l.qty}
+                  min={1}
+                  max={physical || undefined}
+                  invalid={over}
+                  onChange={(n) =>
+                    setLines((prev) => prev.map((x) => (x.variantId === l.variantId ? { ...x, qty: n } : x)))
+                  }
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('wmsHandout.open.remove')}
+                  onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
+                >
+                  <X className="size-4" />
+                </Button>
+                {over ? (
+                  <p className="w-full text-xs text-red-600 dark:text-red-400">
+                    {t('wmsHandout.open.over', { n: physical })}
+                  </p>
+                ) : null}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
+      {error ? <ErrorNote>{error}</ErrorNote> : null}
+    </div>
+    <DialogFooter>
+      <Button variant="secondary" onClick={onClose} disabled={busy}>
+        {t('common.cancel')}
+      </Button>
+      <Button
+        loading={busy}
+        disabled={busy || !lines.length || invalid || (!topUp && (!workerId || !warehouseId))}
+        onClick={() => void submit()}
+      >
+        {t('wmsHandout.open.submit', { n: units })}
+      </Button>
+    </DialogFooter>
+    </>
+  )
+}

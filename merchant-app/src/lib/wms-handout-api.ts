@@ -1,0 +1,269 @@
+import { apiFetch } from '@/lib/api'
+
+export type HandoutVariant = {
+  id: string
+  sku: string | null
+  barcode: string | null
+  title: string
+  imageUrl: string | null
+}
+
+export type HandoutTotals = {
+  taken: number
+  prepacked: number
+  returnedGood: number
+  returnedDamaged: number
+  lost: number
+  held: number
+}
+
+export type HandoutLine = {
+  id: string
+  variantId: string
+  variant: HandoutVariant | null
+  taken: number
+  prepacked: number
+  returnedGood: number
+  returnedDamaged: number
+  lost: number
+  held: number
+}
+
+export type HandoutDetail = {
+  id: string
+  status: 'OPEN' | 'CLOSED'
+  warehouse: { id: string; name: string }
+  worker: { userId: string; name: string }
+  location: { id: string; code: string; barcode: string | null }
+  shiftDate: string
+  shift: 'morning' | 'afternoon'
+  openedAt: string
+  openedBy: string | null
+  closedAt: string | null
+  closedBy: string | null
+  closeNote: string | null
+  lines: HandoutLine[]
+  totals: HandoutTotals
+  batches: Array<{
+    id: string
+    kind: 'PACK' | 'UNPACK' | 'DAMAGED'
+    parcels: number
+    template: { id: string; code: string; name: string }
+    createdAt: string
+  }>
+  damages: Array<{
+    id: string
+    variantId: string
+    variant: HandoutVariant | null
+    qty: number
+    reasonCode: string | null
+    note: string | null
+    photoUrl: string | null
+    createdAt: string
+  }>
+}
+
+export type HandoutListItem = {
+  id: string
+  status: 'OPEN' | 'CLOSED'
+  warehouse: { id: string; name: string }
+  worker: { userId: string; name: string }
+  location: string
+  shiftDate: string
+  shift: 'morning' | 'afternoon'
+  openedAt: string
+  closedAt: string | null
+  products: number
+  parcels: number
+  totals: HandoutTotals
+}
+
+export type PackTemplate = {
+  id: string
+  code: string
+  name: string
+  active: boolean
+  createdAt: string
+  units: number
+  lines: Array<{ variantId: string; qty: number; variant: HandoutVariant | null }>
+  stock: {
+    parcels: number
+    reserved: number
+    free: number
+    byWarehouse: Array<{ warehouseId: string; qtyParcels: number; qtyReserved: number; free: number }>
+  }
+}
+
+export type MineTemplate = PackTemplate & { maxParcels: number }
+
+export type TemplateSuggestion = {
+  orders: number
+  name: string
+  lines: Array<{ variantId: string; qty: number; variant: HandoutVariant | null }>
+}
+
+export type PrepackStockItem = {
+  warehouse: { id: string; name: string }
+  parcels: number
+  reserved: number
+  free: number
+  template: PackTemplate
+}
+
+export type PrepackStock = {
+  items: PrepackStockItem[]
+  unitsByVariant: Array<{ variantId: string; qty: number }>
+}
+
+export type OrderPrepack = { status: 'RESERVED' | 'USED' | 'AVAILABLE'; code: string; name: string }
+
+export type HandoutSource = {
+  locationId: string
+  code: string
+  isDefault: boolean
+  physical: number
+  reserved: number
+}
+
+export type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null }
+
+export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
+export type HandoutDamageReason = (typeof HANDOUT_DAMAGE_REASONS)[number]
+
+export type HandoutReturnLine = {
+  variantId: string
+  good?: number
+  damaged?: number
+  toLocationId?: string | null
+  damageReason?: HandoutDamageReason | null
+  note?: string | null
+  photoKey?: string | null
+  photoMimeType?: string | null
+}
+
+const BASE = '/inventory/wms/handouts'
+
+function post<T>(token: string, path: string, body: unknown) {
+  return apiFetch<T>(`${BASE}${path}`, { method: 'POST', token, body: JSON.stringify(body) })
+}
+
+export function fetchHandouts(token: string, opts: { warehouseId?: string | null; date?: string }) {
+  const p = new URLSearchParams()
+  if (opts.warehouseId) p.set('warehouseId', opts.warehouseId)
+  if (opts.date) p.set('date', opts.date)
+  return apiFetch<{ date: string; items: HandoutListItem[] }>(`${BASE}?${p}`, { token })
+}
+
+export function fetchHandout(token: string, id: string) {
+  return apiFetch<HandoutDetail>(`${BASE}/${encodeURIComponent(id)}`, { token })
+}
+
+export function fetchMyHandout(token: string) {
+  return apiFetch<{ handout: HandoutDetail | null; templates: MineTemplate[] }>(`${BASE}/mine`, { token })
+}
+
+export function openHandout(token: string, body: { warehouseId: string; workerUserId: string; lines: HandoutLineInput[] }) {
+  return post<HandoutDetail>(token, '', body)
+}
+
+export function addHandoutLines(token: string, id: string, lines: HandoutLineInput[]) {
+  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/lines`, { lines })
+}
+
+export function declareParcels(token: string, id: string, body: { templateId: string; parcels: number }) {
+  return post<{
+    handout: HandoutDetail
+    label: { code: string; name: string; parcels: number; lines: Array<{ qty: number; title: string; sku: string | null }> }
+  }>(token, `/${encodeURIComponent(id)}/prepack`, body)
+}
+
+export function returnHandoutLines(token: string, id: string, lines: HandoutReturnLine[]) {
+  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/return`, { lines })
+}
+
+export function closeHandout(token: string, id: string, note: string | null) {
+  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/close`, { note })
+}
+
+export function fetchHandoutWorkers(token: string) {
+  return apiFetch<Array<{ userId: string; name: string; worker: boolean }>>(`${BASE}/workers`, { token })
+}
+
+export function fetchHandoutSources(token: string, warehouseId: string, variantId: string) {
+  const p = new URLSearchParams({ warehouseId, variantId })
+  return apiFetch<HandoutSource[]>(`${BASE}/sources?${p}`, { token })
+}
+
+export function uploadHandoutPhoto(token: string, body: { mimeType: string; contentBase64: string }) {
+  return post<{ key: string; mimeType: string }>(token, '/photos', body)
+}
+
+export function fetchPackTemplates(token: string, includeInactive = false) {
+  return apiFetch<PackTemplate[]>(`${BASE}/templates${includeInactive ? '?all=1' : ''}`, { token })
+}
+
+export function fetchTemplateSuggestions(token: string) {
+  return apiFetch<{ days: number; items: TemplateSuggestion[] }>(`${BASE}/templates/suggestions`, { token })
+}
+
+export function createPackTemplate(token: string, body: { name?: string | null; lines: Array<{ variantId: string; qty: number }> }) {
+  return post<PackTemplate>(token, '/templates', body)
+}
+
+export function updatePackTemplate(token: string, id: string, body: { name?: string | null; active?: boolean }) {
+  return apiFetch<PackTemplate>(`${BASE}/templates/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function fetchPrepackStock(token: string, warehouseId?: string | null) {
+  const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
+  return apiFetch<PrepackStock>(`${BASE}/prepack/stock${q}`, { token })
+}
+
+export function unpackParcels(
+  token: string,
+  body: {
+    warehouseId: string
+    templateId: string
+    parcels: number
+    toLocationId?: string | null
+    damaged?: boolean
+    reasonCode?: string | null
+    note?: string | null
+  },
+) {
+  return post<{ ok: true }>(token, '/prepack/unpack', body)
+}
+
+export function fetchOrdersPrepack(token: string, orderIds: string[]) {
+  const ids = orderIds.slice(0, 200).join(',')
+  return apiFetch<{ items: Record<string, OrderPrepack> }>(`${BASE}/prepack/orders?ids=${encodeURIComponent(ids)}`, {
+    token,
+  })
+}
+
+export async function templateLabelsPdf(token: string, templateId: string, count: number): Promise<Blob> {
+  const { getApiFetchBase } = await import('@/lib/api-base')
+  const res = await fetch(`${getApiFetchBase()}${BASE}/templates/${encodeURIComponent(templateId)}/labels`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ count }),
+  })
+  if (!res.ok) {
+    const { pdfResponseError } = await import('@/lib/pdf-response')
+    throw await pdfResponseError(res)
+  }
+  return res.blob()
+}
+
+export function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ''))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(file)
+  })
+}

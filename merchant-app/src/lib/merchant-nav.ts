@@ -79,6 +79,13 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     requireWms: true,
   },
   {
+    id: 'warehouse.handouts',
+    to: '/app/wms/dotations',
+    labelKey: 'nav.wms.handouts',
+    viewPermission: 'wms.handouts.manage',
+    requireWms: true,
+  },
+  {
     id: 'warehouse.putaway',
     to: '/app/wms/putaway',
     labelKey: 'nav.wms.putaway',

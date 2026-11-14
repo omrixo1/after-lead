@@ -60,6 +60,20 @@ export const queryKeys = {
       ['orders', ...scopePrefix(scope), 'wmsTeam', view, filters] as const,
     wmsTeamWorker: (scope: QueryScope, userId: string, filters: Record<string, unknown>) =>
       ['orders', ...scopePrefix(scope), 'wmsTeam', 'worker', userId, filters] as const,
+    /** Dotations + colis prêts: under `wmsTeam` so order events refresh them too. */
+    wmsHandouts: (
+      scope: QueryScope,
+      view?: 'list' | 'detail' | 'mine' | 'templates' | 'suggestions' | 'stock' | 'orders',
+      params?: Record<string, unknown> | string,
+    ) =>
+      [
+        'orders',
+        ...scopePrefix(scope),
+        'wmsTeam',
+        'handouts',
+        ...(view ? [view] : []),
+        ...(params !== undefined ? [params] : []),
+      ] as const,
   },
   confirmation: {
     all: (scope: QueryScope) => ['confirmation', ...scopePrefix(scope)] as const,
