@@ -128,7 +128,9 @@ Sur le VPS / CI de prod, les secrets injectent `DATABASE_URL` / `DIRECT_URL` (so
 |---|---|---|
 | **Session pooler** | `…pooler.supabase.com:5432` sans `pgbouncer=true` | `DIRECT_URL` / migrations |
 | **Direct** | `db.…supabase.com:5432` | IPv6 / IP allow-list |
-| **Transaction pooler** | `:6543` + `pgbouncer=true&connection_limit=8&pool_timeout=20` | Local Nest runtime (`db:use-supabase`) |
+| **Transaction pooler** | `:6543` + `pgbouncer=true&connection_limit=8&pool_timeout=20` | Production runtime |
+
+`npm run dev:api` (`backend/scripts/dev-api.cjs`) : with a remote DB, the local API runs on the session pooler (`DIRECT_URL` :5432, `connection_limit=3`) with `PRISMA_TX_TIMEOUT_MS=30000`, for this process only. Production keeps :6543 and 5 s.
 
 Au démarrage : `DB host=… port=… database=… mode=…` (+ project ref when Supabase).
 

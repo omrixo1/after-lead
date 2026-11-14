@@ -10,7 +10,7 @@
   "scripts": {
     "dev:app": "npm run dev -w merchant-app",
     "dev:admin": "npm run dev -w admin-dashboard",
-    "dev:api": "env -u PUBLIC_API_URL npm run start:dev -w erp-backend",
+    "dev:api": "node backend/scripts/dev-api.cjs",
     "test-server:api": "env -u PUBLIC_API_URL node scripts/test-server.mjs api",
     "test-server:app": "node scripts/test-server.mjs app",
     "test-server:admin": "node scripts/test-server.mjs admin",
