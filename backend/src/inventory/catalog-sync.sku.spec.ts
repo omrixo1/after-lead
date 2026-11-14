@@ -39,6 +39,8 @@ describe('CatalogSyncService SKU matching', () => {
       inventoryLevel: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
       inventoryMovement: { create: jest.fn() },
       warehouse: { findFirst: jest.fn(), create: jest.fn() },
+      salesChannel: { findFirst: jest.fn().mockResolvedValue({ boutiqueId: 'b1' }) },
+      brandListing: { upsert: jest.fn().mockResolvedValue({}) },
     }
     const warehouses = {
       ensureDefaultWarehouse: jest.fn().mockResolvedValue({ id: 'wh1' }),

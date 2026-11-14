@@ -139,6 +139,8 @@ describe('CatalogSyncService product grouping', () => {
         update: jest.fn(),
       },
       inventoryMovement: { create: jest.fn() },
+      salesChannel: { findFirst: jest.fn().mockResolvedValue({ boutiqueId: 'b1' }) },
+      brandListing: { upsert: jest.fn().mockResolvedValue({}) },
       _products: products,
       _variants: variants,
       _channelProducts: channelProducts,
