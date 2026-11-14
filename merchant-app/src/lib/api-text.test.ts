@@ -31,6 +31,13 @@ describe('API message codes', () => {
     expect(apiMessageText({ message: 'Legacy text', messageCode: 'unknown.code' }, 'en', tFor('en'))).toBe('Legacy text')
   })
 
+  it('login « invalid credentials » follows the UI language, whatever the server sent', () => {
+    const res = { message: 'E-mail ou mot de passe incorrect', messageCode: 'auth.invalidCredentials' }
+    expect(apiMessageText(res, 'fr', tFor('fr'))).toBe('E-mail ou mot de passe incorrect')
+    expect(apiMessageText(res, 'en', tFor('en'))).toBe('Incorrect email or password')
+    expect(apiMessageText(res, 'ar', tFor('ar'))).toBe('البريد الإلكتروني أو كلمة المرور غير صحيحة')
+  })
+
   it('builds guidance from parts with translated status params', () => {
     const g = guidanceText(
       {

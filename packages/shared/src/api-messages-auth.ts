@@ -111,14 +111,14 @@ export const AUTH_API_MESSAGES = {
     ar: 'خدمة التحقق غير متاحة. أعد المحاولة بعد لحظات.',
   },
   'auth.emailAlreadyRegistered': {
-    fr: 'Email already registered',
+    fr: 'Cet e-mail est déjà enregistré',
     en: 'Email already registered',
     ar: 'البريد مسجّل بالفعل',
   },
   'auth.invalidCredentials': {
-    fr: 'Invalid credentials',
-    en: 'Invalid credentials',
-    ar: 'بيانات الدخول غير صالحة',
+    fr: 'E-mail ou mot de passe incorrect',
+    en: 'Incorrect email or password',
+    ar: 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
   },
   'auth.useMerchantHost': {
     fr: 'Compte marchand — utilisez afterlead.io / app.afterlead.io.',

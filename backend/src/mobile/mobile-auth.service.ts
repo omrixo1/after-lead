@@ -9,6 +9,7 @@ import * as bcrypt from 'bcrypt'
 import * as crypto from 'crypto'
 
 import { AuthService } from '../auth/auth.service'
+import { apiMessage } from '../common/api-text'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
 import { PrismaService } from '../prisma/prisma.service'
@@ -54,7 +55,7 @@ export class MobileAuthService {
       where: { id: userId },
       select: { id: true, mobilePinHash: true, tokenVersion: true, email: true },
     })
-    if (!user) throw new UnauthorizedException('Invalid credentials')
+    if (!user) throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
 
     if (user.mobilePinHash) {
       if (!args.pin) {
