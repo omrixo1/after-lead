@@ -48,6 +48,18 @@ export class AnalyticsController {
   }
 
   @RequirePermission('analytics.view')
+  @Get('hub')
+  @TenantRoles(...ALL)
+  async hub(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.analytics.hub({
+      tenantId,
+      actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole ?? null,
+    })
+  }
+
+  @RequirePermission('analytics.view')
   @Get('reports/:reportId')
   @TenantRoles(...ALL)
   async report(

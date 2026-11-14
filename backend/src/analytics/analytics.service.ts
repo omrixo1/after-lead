@@ -96,6 +96,59 @@ export class AnalyticsService {
     }
   }
 
+  /** One headline number per report for the Analytique overview (last 30 days; presence = now). */
+  async hub(args: { tenantId: string; actorUserId: string; actorRole: string | null }) {
+    const period = resolvePeriod('30d')
+    const { filters, restricted } = this.resolveActorFilters(
+      {
+        preset: '30d',
+        from: period.from,
+        to: period.to,
+        dateBase: 'created',
+        memberIds: [],
+        connectionId: null,
+        provider: null,
+      },
+      args.actorUserId,
+      args.actorRole,
+    )
+    const key = JSON.stringify(['hub', args.tenantId, restricted ? args.actorUserId : 'all'])
+    return this.cached(key, async () => {
+      const [overview, onlineNow] = await Promise.all([
+        this.overviewBase(
+          args.tenantId,
+          filters,
+          restricted ? args.actorUserId : 'system',
+          restricted ? 'AGENT' : 'OWNER',
+        ),
+        this.prisma.agentPresence.count({
+          where: {
+            tenantId: args.tenantId,
+            status: { not: 'OFFLINE' },
+            ...(restricted ? { userId: args.actorUserId } : {}),
+          },
+        }),
+      ])
+      const kpis = (overview.kpis ?? {}) as {
+        orders?: { value: number }
+        revenue?: { value: number }
+        confirmationRate?: number | null
+        deliveryRate?: number | null
+      }
+      return {
+        period: { from: filters.from.toISOString(), to: filters.to.toISOString() },
+        restricted,
+        orders: kpis.orders?.value ?? null,
+        confirmationRate: kpis.confirmationRate ?? null,
+        calls: (overview.calls as { total?: number } | undefined)?.total ?? null,
+        activeAgents: Array.isArray(overview.agents) ? overview.agents.length : null,
+        onlineNow,
+        deliveryRate: kpis.deliveryRate ?? null,
+        revenue: kpis.revenue?.value ?? null,
+      }
+    })
+  }
+
   async report(
     reportId: AnalyticsReportId,
     args: {
