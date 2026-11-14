@@ -8,6 +8,7 @@ import {
 import {
   AuditSource,
   InventoryMovementType,
+  MembershipRole,
   Prisma,
   WmsDamageSource,
   WmsHandoutStatus,
@@ -644,6 +645,21 @@ export class WmsHandoutService {
     }
     if (missing > 0) this.prepack.notify(tenantId, h.warehouseId)
     return this.detail(tenantId, h.id)
+  }
+
+  /** People a manager can hand stock to: warehouse workers first, then the other active members. */
+  async workers(tenantId: string) {
+    const rows = await this.prisma.membership.findMany({
+      where: {
+        tenantId,
+        disabledAt: null,
+        role: { in: [MembershipRole.PREPARATEUR, MembershipRole.AGENT, MembershipRole.TENANT_ADMIN, MembershipRole.OWNER] },
+      },
+      select: { userId: true, role: true, user: { select: { fullName: true, email: true } } },
+    })
+    return rows
+      .map((m) => ({ userId: m.userId, name: m.user.fullName?.trim() || m.user.email, worker: m.role === MembershipRole.PREPARATEUR }))
+      .sort((a, b) => Number(b.worker) - Number(a.worker) || a.name.localeCompare(b.name))
   }
 
   /** Stock locations a handout can be taken from / returned to (with the product quantities). */

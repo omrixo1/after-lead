@@ -26,6 +26,7 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
 import { WmsHandoutService } from './wms-handout.service'
+import { WmsLabelService } from './wms-label.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -47,6 +48,7 @@ export class WmsHandoutController {
     private readonly handouts: WmsHandoutService,
     private readonly prepack: WmsPrepackService,
     private readonly photos: WmsPhotoStorageService,
+    private readonly labels: WmsLabelService,
     private readonly warehouseAccess: WarehouseAccessService,
     private readonly tenantContext: TenantContextService,
   ) {}
@@ -155,6 +157,25 @@ export class WmsHandoutController {
     return this.prepack.updateTemplate(tenantId, id, body)
   }
 
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE, 'wms.pack', 'wms.pick', 'wms.labels')
+  @TenantRoles(...WMS_OPS)
+  @Post('templates/:id/labels')
+  async templateLabels(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { count?: number },
+    @Res() res: Response,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    const pdf = await this.labels.templateLabelsPdf(tenantId, id, Number(body?.count ?? 1))
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'inline; filename="etiquettes-colis-prets.pdf"')
+    return res.send(pdf)
+  }
+
   // ——— Parcel stock ———
 
   @SkipTenantCheck()
@@ -223,6 +244,17 @@ export class WmsHandoutController {
     const { tenantId, who } = await this.ctx(req)
     await this.warehouseAccess.assertFor(who, warehouseId)
     return this.handouts.sourceLocations(tenantId, warehouseId, variantId)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE)
+  @TenantRoles(...WMS_OPS)
+  @Get('workers')
+  async workers(@Req() req: AuthedRequest) {
+    const { tenantId } = await this.ctx(req)
+    return this.handouts.workers(tenantId)
   }
 
   @SkipTenantCheck()

@@ -88,4 +88,28 @@ export class WmsLabelService {
       { marginMm: 0 },
     )
   }
+
+  /** Pre-packed parcel labels: template contents + Code128 of its code, one per parcel. */
+  async templateLabelsPdf(tenantId: string, templateId: string, count: number): Promise<Buffer> {
+    const tpl = await this.prisma.wmsPackTemplate.findFirst({
+      where: { id: templateId, tenantId },
+      select: { code: true, name: true },
+    })
+    if (!tpl) throw new NotFoundException(apiMessage('prepack.templateNotFound'))
+    const n = Math.min(Math.max(1, Math.trunc(count) || 1), 500)
+    if (pdfRendererMode() === 'legacy') {
+      return this.legacy.renderProductLabelsPdf(
+        Array.from({ length: n }, () => ({ title: tpl.name, code: tpl.code })),
+        '50x30',
+      )
+    }
+    const svg = await barcodeSvg('code128', tpl.code, { scale: 2, height: 8 })
+    const labels = Array.from({ length: n }, () => ({ title: tpl.name, code: tpl.code, barcodeSvg: svg }))
+    return this.htmlPdf.htmlToPdfChunked(
+      labels,
+      THERMAL_LABELS_PER_RENDER,
+      (chunk) => buildProductLabelsHtml({ format: '50x30', labels: chunk }),
+      { marginMm: 0 },
+    )
+  }
 }
