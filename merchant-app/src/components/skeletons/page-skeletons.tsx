@@ -136,13 +136,13 @@ export function ManifestsPageSkeleton({ withHeader = true }: { withHeader?: bool
       </div>
       <SkeletonTable
         rows={3}
-        columnWidths={['110px', '1.2fr', '1fr', '1fr', '120px', '130px']}
-        cellKinds={['medium', 'long', 'medium', 'medium', 'medium', 'badge']}
+        columnWidths={['110px', '1.2fr', '1fr', '1fr', '1fr', '120px', '130px']}
+        cellKinds={['medium', 'long', 'medium', 'medium', 'medium', 'medium', 'badge']}
       />
       <SkeletonTable
         rows={5}
-        columnWidths={['1.2fr', '1fr', '1fr', '100px', '120px', '1.4fr']}
-        cellKinds={['long', 'badge', 'medium', 'badge', 'medium', 'medium']}
+        columnWidths={['1.2fr', '1fr', '1fr', '1fr', '100px', '120px', '1.4fr']}
+        cellKinds={['long', 'badge', 'medium', 'medium', 'badge', 'medium', 'medium']}
       />
     </div>
   )

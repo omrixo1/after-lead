@@ -98,6 +98,8 @@ export type PrintPickingPayload = {
 export type PrintManifestPayload = {
   type: 'manifest'
   code: string
+  /** false = no carrier nor courier (carrierName is then a French fallback). */
+  hasCarrier?: boolean
   carrierName: string
   warehouseName: string | null
   pickupDate: string | null

@@ -84,5 +84,37 @@ describe('labels and manifest print the COD total', () => {
     const data = await svc.printData('t1', 'm1')
     expect(data.rows[0].cod).toBe('756.950 TND')
     expect(data.totalCod).toBe('756.950 TND')
+    expect(data).toMatchObject({ hasCarrier: false, carrierName: 'Sans transporteur', warehouseName: 'Entrepôt' })
+  })
+
+  it('manifest without its own warehouse prints the orders’ warehouse', async () => {
+    const prisma = {
+      shippingManifest: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'm2',
+          code: 'M-2',
+          warehouse: null,
+          carrierAccount: { id: 'c1', name: 'Intigo', carrierKey: 'intigo' },
+          courierLabel: null,
+          pickupDate: null,
+          items: [
+            {
+              orderId: 'o1026',
+              order: { ...order1026, customerName: 'C', customerPhone: '1', lotId: null, lot: null, warehouse: { name: 'Entrepôt principal' } },
+            },
+          ],
+        }),
+        update: jest.fn(),
+      },
+      tenantCompany: { findUnique: jest.fn().mockResolvedValue(null) },
+    }
+    const tokens = {
+      ensureForPrint: jest.fn().mockResolvedValue({ url: 'https://s/x' }),
+      hashToken: jest.fn().mockReturnValue('h'),
+      shortUrl: jest.fn().mockReturnValue('https://s/m'),
+    }
+    const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never, {} as never, {} as never)
+    const data = await svc.printData('t1', 'm2')
+    expect(data).toMatchObject({ hasCarrier: true, carrierName: 'Intigo', warehouseName: 'Entrepôt principal' })
   })
 })

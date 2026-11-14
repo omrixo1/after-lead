@@ -149,6 +149,7 @@ export class ManifestShippingService {
                 shipmentSyncedAt: true,
                 lotId: true,
                 lot: { select: { id: true, ref: true } },
+                warehouse: { select: { name: true } },
               },
             },
           },
@@ -470,11 +471,16 @@ export class ManifestShippingService {
         loose.push(row)
       }
     }
+    const carrierName = m.carrierAccount?.name ?? (m.courierLabel?.trim() || null)
+    const orderWarehouses = [
+      ...new Set(m.items.map((it) => it.order.warehouse?.name).filter((n): n is string => Boolean(n))),
+    ]
     return {
       type: 'manifest' as const,
       code: m.code,
-      carrierName: m.carrierAccount?.name ?? m.courierLabel ?? '—',
-      warehouseName: m.warehouse?.name ?? null,
+      hasCarrier: carrierName != null,
+      carrierName: carrierName ?? 'Sans transporteur',
+      warehouseName: m.warehouse?.name ?? (orderWarehouses.length ? orderWarehouses.join(', ') : null),
       pickupDate: m.pickupDate?.toISOString() ?? null,
       manifestQrUrl: manifestQr.url,
       rows,

@@ -96,6 +96,8 @@ export function ManifestsPage() {
   )
   const carrierName = (account: { name: string } | null | undefined) =>
     account?.name ?? t('shippingUi.manifests.noCarrier')
+  const warehouseName = (warehouse: { name: string } | null | undefined) =>
+    warehouse?.name ?? t('shippingUi.manifests.noWarehouse')
 
   /** Each order joins an open manifest of its carrier, else a new one (one per carrier + warehouse). */
   async function onAddToManifest(orders: UnmanifestedOrder[]) {
@@ -293,6 +295,7 @@ export function ManifestsPage() {
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.customer')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.city')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.carrier')}</th>
+                    <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.warehouse')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.tracking')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.actions')}</th>
                   </tr>
@@ -304,6 +307,7 @@ export function ManifestsPage() {
                       <td className="px-3 py-2">{o.customerName}</td>
                       <td className="px-3 py-2">{o.shippingCity || o.shippingGov || '—'}</td>
                       <td className="px-3 py-2">{carrierName(o.carrierAccount)}</td>
+                      <td className="px-3 py-2">{warehouseName(o.warehouse)}</td>
                       <td className="px-3 py-2 font-mono text-[12px]">{o.trackingNumber || '—'}</td>
                       <td className="px-3 py-2">
                         <button
@@ -335,6 +339,7 @@ export function ManifestsPage() {
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.code')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.status')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.carrier')}</th>
+                <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.warehouse')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.parcels')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.courier')}</th>
                 <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.actions')}</th>
@@ -357,6 +362,7 @@ export function ManifestsPage() {
                     ) : null}
                   </td>
                   <td className="px-3 py-2">{carrierName(m.carrierAccount)}</td>
+                  <td className="px-3 py-2">{warehouseName(m.warehouse)}</td>
                   <td className="px-3 py-2 tabular-nums">{m._count.items}</td>
                   <td className="px-3 py-2">{m.courierLabel || '—'}</td>
                   <td className="px-3 py-2">

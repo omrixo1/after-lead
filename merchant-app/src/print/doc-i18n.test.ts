@@ -118,6 +118,17 @@ describe('printed documents follow the workspace document language', () => {
     expect(ar).toContain('باجة')
   })
 
+  it('manifest without carrier or warehouse says so in the document language (never « — »)', () => {
+    const bare = { ...manifest(), hasCarrier: false, carrierName: 'Sans transporteur', warehouseName: null }
+    const fr = buildManifestPrintHtml(bare)
+    expect(fr).toContain('Transporteur / livreur : Sans transporteur')
+    expect(fr).toContain('Entrepôt : Sans entrepôt')
+    const en = buildManifestPrintHtml({ ...bare, documentLocale: 'en' })
+    expect(en).toContain('Carrier / courier: No carrier')
+    expect(en).toContain('Warehouse: No warehouse')
+    expect(buildManifestPrintHtml({ ...bare, documentLocale: 'ar' })).toContain('بدون شركة شحن')
+  })
+
   it('times use a 24-hour clock (fr-TN would print AM/PM)', () => {
     const html = buildManifestPrintHtml({ ...manifest(), generatedAt: '2026-11-11T13:34:06.000Z' }, { timeZone: 'Africa/Tunis' })
     expect(html).toContain('14:34:06')

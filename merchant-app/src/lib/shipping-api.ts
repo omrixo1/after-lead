@@ -645,6 +645,7 @@ export async function downloadManifestPdf(token: string, id: string) {
 export type ManifestPrintData = {
   type: 'manifest'
   code: string
+  hasCarrier?: boolean
   carrierName: string
   warehouseName: string | null
   pickupDate: string | null
