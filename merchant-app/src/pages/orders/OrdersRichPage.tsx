@@ -2101,17 +2101,14 @@ export function OrdersRichPage() {
         setWhDialogOrderId(orderId)
         return
       case 'reprint':
-        setSelected(new Set([orderId]))
-        void shipPrintSelected()
+        void shipPrintSelected([orderId])
         return
       case 'cancel_shipment':
         if (!window.confirm(t('ordersUi.cancelShipmentConfirm'))) return
-        setSelected(new Set([orderId]))
-        void shipCancelSelected()
+        void shipCancelSelected([orderId])
         return
       case 'add_manifest':
-        setSelected(new Set([orderId]))
-        void shipCreateManifest()
+        void shipCreateManifest([orderId])
         return
       case 'receive_return':
         openReturnDialog([{ order }], 'single')
@@ -2170,6 +2167,10 @@ export function OrdersRichPage() {
     }
     if (action.id === 'add_manifest') {
       void shipCreateManifest()
+      return
+    }
+    if (action.id === 'receive_return') {
+      if (selectedOrders.length) openReturnDialog(selectedOrders.map((order) => ({ order })), 'bulk')
       return
     }
     for (const id of ids) {
@@ -2627,9 +2628,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipPrintSelected() {
+  async function shipPrintSelected(only?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = only ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     /** Filet de sécurité UI — ne jamais laisser les boutons grisés indéfiniment. */
@@ -2712,9 +2713,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipCancelSelected() {
+  async function shipCancelSelected(only?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = only ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     const expected = expectedStatusFor(ids)
@@ -2749,9 +2750,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipCreateManifest() {
+  async function shipCreateManifest(only?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = only ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     try {
