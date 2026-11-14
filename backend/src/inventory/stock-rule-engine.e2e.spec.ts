@@ -394,6 +394,88 @@ describe('Stock rule engine', () => {
     expect(level.qualityControl).toBe(0)
   })
 
+  it('retour reçu avec décision « Endommagé » : la règle ne remet pas en vente', async () => {
+    const variantId = await makeVariant(10)
+    const orderId = await makeOrder(variantId, 2)
+    await shipOut(orderId)
+    await move(orderId, OrderStatus.DELIVERY_FAILED)
+    await move(orderId, OrderStatus.RETURN_IN_TRANSIT)
+    await transitions.transition(orderId, OrderStatus.RETURNED, {
+      tenantId,
+      actorUserId: userId,
+      source: 'shipping',
+      returnDecisions: [{ lineIndex: 0, mode: 'DAMAGED' }],
+    })
+    const level = await levelOf(variantId)
+    expect(level.onHand).toBe(10)
+    expect(level.damaged).toBe(2)
+    expect(level.onHand - level.reserved - level.qualityControl - level.damaged).toBe(8)
+    expect(
+      await prisma.inventoryMovement.count({ where: { orderId, type: InventoryMovementType.RETURN_IN } }),
+    ).toBe(0)
+  })
+
+  it('retour reçu mixte : une ligne remise en stock, l’autre endommagée', async () => {
+    const goodId = await makeVariant(5)
+    const badId = await makeVariant(5)
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        source: 'manual',
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 50,
+        isCod: true,
+        customerName: 'Cliente Mixte',
+        customerPhone: '+21622100189',
+        shippingCity: 'Tunis',
+        shippingAddress: 'Centre',
+        lines: [
+          { title: 'Bon', quantity: 1, unitPrice: 25, variantId: goodId, mappingStatus: 'MAPPED', lineType: 'PRODUCT' },
+          { title: 'Abîmé', quantity: 1, unitPrice: 25, variantId: badId, mappingStatus: 'MAPPED', lineType: 'PRODUCT' },
+        ],
+      },
+    })
+    await shipOut(order.id)
+    await move(order.id, OrderStatus.DELIVERY_FAILED)
+    await move(order.id, OrderStatus.RETURN_IN_TRANSIT)
+    await transitions.transition(order.id, OrderStatus.RETURNED, {
+      tenantId,
+      actorUserId: userId,
+      source: 'shipping',
+      returnDecisions: [
+        { lineIndex: 0, variantId: goodId, mode: 'RETURN_IN' },
+        { lineIndex: 1, variantId: badId, mode: 'DAMAGED' },
+      ],
+    })
+    const good = await levelOf(goodId)
+    expect(good.onHand).toBe(5)
+    expect(good.damaged).toBe(0)
+    const bad = await levelOf(badId)
+    expect(bad.onHand).toBe(5)
+    expect(bad.damaged).toBe(1)
+  })
+
+  it('scan « Endommagé » à la réception des retours : stock en endommagé', async () => {
+    const variantId = await makeVariant(4)
+    const orderId = await makeOrder(variantId, 1)
+    await shipOut(orderId)
+    await move(orderId, OrderStatus.DELIVERY_FAILED)
+    await move(orderId, OrderStatus.RETURN_IN_TRANSIT)
+    const res = await call('POST', '/shipping/scan/batch', {
+      action: 'receive_return',
+      orderIds: [orderId],
+      returnMode: 'DAMAGED',
+    })
+    expect(res.status).toBe(201)
+    expect((res.body.ok as unknown[]).length).toBe(1)
+    const level = await levelOf(variantId)
+    expect(level.onHand).toBe(4)
+    expect(level.damaged).toBe(1)
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, select: { status: true } })
+    expect(order.status).toBe(OrderStatus.RETURNED)
+  })
+
   it('validation : supprimer la remise en stock d’annulation est refusé', async () => {
     const res = await call('GET', '/inventory/stock-rules')
     const items = res.body.items as Array<{ id: string; triggerStatus: string; action: string }>

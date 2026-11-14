@@ -986,16 +986,23 @@ export class ShipmentService {
         try {
           const order = await this.prisma.order.findFirst({
             where: { id: orderId, tenantId },
-            select: { id: true, status: true, externalNumber: true, cancelled: true },
+            select: { id: true, status: true, externalNumber: true, cancelled: true, lines: true },
           })
           if (!order) throw new Error('Introuvable')
           if (order.cancelled) throw new Error('Annulée')
+          const lineCount = Array.isArray(order.lines) ? order.lines.length : 0
           await this.transitions.transition(orderId, OrderStatus.RETURNED, {
             tenantId,
             actorUserId: args.actorUserId,
             reason: storedReason('returnReceiptScan').reason,
             source: 'scan',
-            returnDecisions: undefined,
+            returnDecisions:
+              args.returnMode === 'DAMAGED'
+                ? Array.from({ length: lineCount }, (_, lineIndex) => ({
+                    lineIndex,
+                    mode: 'DAMAGED' as const,
+                  }))
+                : undefined,
           })
           ok.push({ orderId, externalNumber: order.externalNumber })
         } catch (err) {
