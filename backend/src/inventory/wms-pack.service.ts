@@ -1,14 +1,18 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
   Optional,
+  forwardRef,
 } from '@nestjs/common'
 import { AuditSource, OrderStatus, PackVerificationStatus, Prisma } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
 import { displayProductTitle } from '../confirmation/confirmation.types'
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { buildPackQueue } from './wms-pack-queue'
@@ -28,6 +32,9 @@ export class WmsPackService {
     private readonly inventorySettings: InventorySettingsService,
     private readonly wms: WmsService,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional()
+    @Inject(forwardRef(() => OrderTransitionService))
+    private readonly transitions?: OrderTransitionService,
   ) {}
 
   /** Orders « En préparation » waiting at the pack station, with pick progress and picker. */
@@ -323,7 +330,10 @@ export class WmsPackService {
       include: { lines: true },
     })
     if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
-    if (v.status === PackVerificationStatus.PASSED) return this.enrich(v)
+    if (v.status === PackVerificationStatus.PASSED) {
+      await this.markReadyToShip(tenantId, orderId, actorUserId ?? v.actorUserId)
+      return this.enrich(v)
+    }
 
     const unresolved = v.lines.filter(
       (l) => l.qtyScanned < l.qtyExpected && !l.missingReason,
@@ -360,7 +370,26 @@ export class WmsPackService {
         metadata: { module: 'wms', orderId },
       })
     }
+    if (status === PackVerificationStatus.PASSED) {
+      await this.markReadyToShip(tenantId, orderId, actorUserId ?? v.actorUserId)
+    }
     return this.enrich(updated)
+  }
+
+  /** Validated packing hands the order to shipping: En préparation → Prêt à expédier. */
+  private async markReadyToShip(tenantId: string, orderId: string, actorUserId?: string | null) {
+    if (!this.transitions) return
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { status: true },
+    })
+    if (order?.status !== OrderStatus.PACKING) return
+    await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
+      tenantId,
+      actorUserId: actorUserId ?? null,
+      reason: storedReason('packVerified').reason,
+      source: 'scan',
+    })
   }
 
   async reset(tenantId: string, orderId: string) {

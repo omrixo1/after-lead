@@ -76,6 +76,7 @@ export const STORED_REASONS = {
   },
   returnReceiptScan: { fr: 'Scan réception retour', en: 'Return receipt scan', ar: 'مسح استلام الإرجاع' },
   markPacked: { fr: 'Marquer emballée', en: 'Marked as packed', ar: 'تمييز كمغلّف' },
+  packVerified: { fr: 'Colisage validé', en: 'Packing verified', ar: 'تم التحقق من التغليف' },
   cancelShipment: { fr: 'Annuler l’envoi', en: 'Shipment cancelled', ar: 'إلغاء الإرسال' },
   manifest: { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
   manifestPickupValidated: {
