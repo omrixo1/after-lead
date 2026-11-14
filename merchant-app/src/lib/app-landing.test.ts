@@ -27,7 +27,7 @@ describe('appLandingPath', () => {
   })
 
   it('sends finance-only members to Finance', () => {
-    expect(appLandingPath({ platformRole: null, membershipRole: null }, financeOnly)).toBe(
+    expect(appLandingPath({ platformRole: null, membershipRole: 'COURIER' }, financeOnly)).toBe(
       '/app/finance',
     )
   })

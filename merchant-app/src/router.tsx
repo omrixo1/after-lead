@@ -12,9 +12,6 @@ import { PermissionGate } from '@/components/PermissionGate'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import {
   AiChatSkeleton,
-  AnalyticsHubSkeleton,
-  AnalyticsPageSkeleton,
-  CardsPageSkeleton,
   HomePageSkeleton,
   KpiBoardSkeleton,
   ManifestsPageSkeleton,
@@ -24,13 +21,9 @@ import {
   SettingsShellSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
-  TwoPanelFormSkeleton,
   WarehouseLayoutSkeleton,
   WmsLocationsSkeleton,
-  WmsPackStationSkeleton,
-  WmsPickBoardSkeleton,
   WmsStationSkeleton,
-  WmsStructureSkeleton,
   WmsHandoutsSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
@@ -96,9 +89,6 @@ const PurchasingWorkspacePage = lazy(() =>
 const InventoryPage = lazy(() =>
   import('@/pages/products/InventoryPage').then((m) => ({ default: m.InventoryPage })),
 )
-const StockSyncPage = lazy(() =>
-  import('@/pages/products/StockSyncPage').then((m) => ({ default: m.StockSyncPage })),
-)
 const WmsPickPage = lazy(() =>
   import('@/pages/wms/WmsPickPage').then((m) => ({ default: m.WmsPickPage })),
 )
@@ -120,9 +110,6 @@ const WmsHandoutsPage = lazy(() =>
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
 )
-const LocationsRoute = lazy(() =>
-  import('@/pages/products/LocationsRoute').then((m) => ({ default: m.LocationsRoute })),
-)
 const WmsWarehouseRedirect = lazy(() =>
   import('@/pages/wms/WmsWarehouseRedirect').then((m) => ({ default: m.WmsWarehouseRedirect })),
 )
@@ -133,16 +120,10 @@ const WarehouseLayoutPage = VISUAL_DESIGNER
       })),
     )
   : null
-const WmsStructurePage = lazy(() =>
-  import('@/pages/wms/structure/WmsStructurePage').then((m) => ({ default: m.WmsStructurePage })),
-)
 const WmsStructureLocationsPage = lazy(() =>
   import('@/pages/wms/structure/WmsStructureLocationsPage').then((m) => ({
     default: m.WmsStructureLocationsPage,
   })),
-)
-const WmsLabelsPage = lazy(() =>
-  import('@/pages/wms/WmsLabelsPage').then((m) => ({ default: m.WmsLabelsPage })),
 )
 const WmsMovePage = lazy(() =>
   import('@/pages/wms/WmsMovePage').then((m) => ({ default: m.WmsMovePage })),
@@ -171,29 +152,6 @@ const SettingsBrandsWorkspace = lazy(() =>
 const SettingsTeamWorkspace = lazy(() =>
   import('@/pages/settings/SettingsTeamWorkspace').then((m) => ({
     default: m.SettingsTeamWorkspace,
-  })),
-)
-const SettingsProfilePage = lazy(() =>
-  import('@/pages/settings/SettingsProfilePage').then((m) => ({ default: m.SettingsProfilePage })),
-)
-const SettingsAppearancePage = lazy(() =>
-  import('@/pages/settings/SettingsAppearancePage').then((m) => ({
-    default: m.SettingsAppearancePage,
-  })),
-)
-const SettingsModulesPage = lazy(() =>
-  import('@/pages/settings/SettingsModulesPage').then((m) => ({
-    default: m.SettingsModulesPage,
-  })),
-)
-const SettingsSecurityPage = lazy(() =>
-  import('@/pages/settings/SettingsSecurityPage').then((m) => ({
-    default: m.SettingsSecurityPage,
-  })),
-)
-const SettingsNotificationsPage = lazy(() =>
-  import('@/pages/settings/SettingsNotificationsPage').then((m) => ({
-    default: m.SettingsNotificationsPage,
   })),
 )
 const PosLayout = lazy(() =>
@@ -230,20 +188,6 @@ const AnalyticsWorkspacePage = lazy(() =>
 const FinancePage = lazy(() =>
   import('@/pages/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
 )
-const SettingsCompanyPage = lazy(() =>
-  import('@/pages/settings/SettingsCompanyPage').then((m) => ({
-    default: m.SettingsCompanyPage,
-  })),
-)
-const SettingsUsersPage = lazy(() =>
-  import('@/pages/settings/SettingsUsersPage').then((m) => ({ default: m.SettingsUsersPage })),
-)
-const SettingsTeamsPage = lazy(() =>
-  import('@/pages/settings/SettingsTeamsPage').then((m) => ({ default: m.SettingsTeamsPage })),
-)
-const SettingsPresencePage = lazy(() =>
-  import('@/pages/settings/SettingsPresencePage').then((m) => ({ default: m.SettingsPresencePage })),
-)
 const SettingsAiAccessPage = lazy(() =>
   import('@/pages/settings/SettingsAiAccessPage').then((m) => ({
     default: m.SettingsAiAccessPage,
@@ -273,29 +217,9 @@ const SettingsOrderCreationPage = lazy(() =>
 const ChannelsGroupLayout = lazy(() =>
   import('@/pages/settings/ChannelsGroupLayout').then((m) => ({ default: m.ChannelsGroupLayout })),
 )
-const SettingsBoutiquesPage = lazy(() =>
-  import('@/pages/settings/SettingsBoutiquesPage').then((m) => ({
-    default: m.SettingsBoutiquesPage,
-  })),
-)
-const SettingsSalesChannelsPage = lazy(() =>
-  import('@/pages/settings/SettingsSalesChannelsPage').then((m) => ({
-    default: m.SettingsSalesChannelsPage,
-  })),
-)
 const SettingsChannelConnectionPage = lazy(() =>
   import('@/pages/settings/SettingsChannelConnectionPage').then((m) => ({
     default: m.SettingsChannelConnectionPage,
-  })),
-)
-const SettingsIntegrationsCatalogPage = lazy(() =>
-  import('@/pages/settings/SettingsIntegrationsCatalogPage').then((m) => ({
-    default: m.SettingsIntegrationsCatalogPage,
-  })),
-)
-const SettingsIntegrationsConnectionsPage = lazy(() =>
-  import('@/pages/settings/SettingsIntegrationsConnectionsPage').then((m) => ({
-    default: m.SettingsIntegrationsConnectionsPage,
   })),
 )
 const SettingsIntegrationDetailPage = lazy(() =>
@@ -415,14 +339,6 @@ const mesPointsFallback = withPagePad(
     cellKinds={['medium', 'medium', 'badge', 'money', 'medium']}
   />,
 )
-const supervisionFallback = withPagePad(
-  <KpiBoardSkeleton
-    kpis={8}
-    columns={4}
-    columnWidths={['1.2fr', '1fr', '100px', '100px']}
-    cellKinds={['long', 'medium', 'badge', 'money']}
-  />,
-)
 const returnsFallback = withPagePad(
   <TablePageSkeleton
     columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px', '120px', '100px']}
@@ -431,21 +347,6 @@ const returnsFallback = withPagePad(
   />,
 )
 const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
-const lotsFallback = withPagePad(
-  <KpiBoardSkeleton
-    kpis={4}
-    columns={9}
-    columnWidths={['1fr', '1fr', '1fr', '80px', '80px', '80px', '100px', '100px', '100px']}
-    cellKinds={['long', 'medium', 'medium', 'badge', 'badge', 'badge', 'medium', 'medium', 'badge']}
-  />,
-)
-const productsFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['48px', '2fr', '1fr', '100px', '100px', '120px']}
-    cellKinds={['icon', 'long', 'medium', 'badge', 'badge', 'money']}
-    doubleLineColumns={[1]}
-  />,
-)
 const inventoryFallback = withPagePad(
   <TablePageSkeleton
     columnWidths={['48px', '1.5fr', '1fr', '80px', '80px', '80px', '80px', '80px', '100px', '100px']}
@@ -453,13 +354,6 @@ const inventoryFallback = withPagePad(
     doubleLineColumns={[1]}
   />,
 )
-const movementsFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['120px', '1fr', '1fr', '1fr', '80px', '100px', '100px', '100px', '120px']}
-    cellKinds={['medium', 'long', 'medium', 'medium', 'badge', 'medium', 'medium', 'medium', 'medium']}
-  />,
-)
-const categoriesFallback = withPagePad(<CardsPageSkeleton cards={6} />)
 const locationsFallback = withPagePad(
   <TablePageSkeleton
     columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px']}
@@ -467,28 +361,9 @@ const locationsFallback = withPagePad(
   />,
 )
 const procurementFallback = withPagePad(<ProcurementPageSkeleton />)
-const catalogSyncFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['1.5fr', '1.2fr', '1fr', '100px', '120px']}
-    cellKinds={['long', 'long', 'medium', 'badge', 'badge']}
-    doubleLineColumns={[0]}
-  />,
-)
-const stockSyncFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['1.5fr', '1fr', '100px', '120px']}
-    cellKinds={['long', 'medium', 'badge', 'medium']}
-  />,
-)
 const wmsStationFallback = withPagePad(<WmsStationSkeleton />)
-const wmsPackFallback = withPagePad(<WmsPackStationSkeleton />)
-const wmsPickBoardFallback = withPagePad(<WmsPickBoardSkeleton />)
-const wmsLabelsFallback = withPagePad(<TwoPanelFormSkeleton />)
 const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
-const wmsStructureFallback = withPagePad(<WmsStructureSkeleton />)
 const wmsLocationsFallback = withPagePad(<WmsLocationsSkeleton />)
-const analyticsFallback = withPagePad(<AnalyticsPageSkeleton />)
-const analyticsHubFallback = withPagePad(<AnalyticsHubSkeleton />)
 const financeFallback = withPagePad(<FinanceSkeleton />)
 const settingsShellFallback = withPagePad(<SettingsShellSkeleton />)
 const aiChatFallback = <AiChatSkeleton />
@@ -534,12 +409,6 @@ function UiGalleryGate() {
   const allowed = import.meta.env.DEV || user?.membershipRole === 'OWNER'
   if (!allowed) return <Navigate to="/app/orders" replace />
   return <UiGalleryPage />
-}
-
-/** Moved page: same query string (filters) at the new URL. */
-function RedirectKeepSearch({ to }: { to: string }) {
-  const { search, hash } = useLocation()
-  return <Navigate to={`${to}${search}${hash}`} replace />
 }
 
 /** Old path → new path with a default `?tab=` (keeps other query keys). */

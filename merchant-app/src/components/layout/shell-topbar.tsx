@@ -37,7 +37,7 @@ type Props = {
 }
 
 /** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
-function buildCrumbs(wmsEnabled: boolean): Crumb[] {
+function buildCrumbs(_wmsEnabled: boolean): Crumb[] {
   return [
     {
       prefix: '/app/orders/confirmation',
