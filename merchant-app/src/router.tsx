@@ -153,6 +153,26 @@ const TenantAppDetailPage = lazy(() =>
 const SettingsLayout = lazy(() =>
   import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsLayout })),
 )
+const SettingsAccountWorkspace = lazy(() =>
+  import('@/pages/settings/SettingsAccountWorkspace').then((m) => ({
+    default: m.SettingsAccountWorkspace,
+  })),
+)
+const SettingsCompanyWorkspace = lazy(() =>
+  import('@/pages/settings/SettingsCompanyWorkspace').then((m) => ({
+    default: m.SettingsCompanyWorkspace,
+  })),
+)
+const SettingsBrandsWorkspace = lazy(() =>
+  import('@/pages/settings/SettingsBrandsWorkspace').then((m) => ({
+    default: m.SettingsBrandsWorkspace,
+  })),
+)
+const SettingsTeamWorkspace = lazy(() =>
+  import('@/pages/settings/SettingsTeamWorkspace').then((m) => ({
+    default: m.SettingsTeamWorkspace,
+  })),
+)
 const SettingsProfilePage = lazy(() =>
   import('@/pages/settings/SettingsProfilePage').then((m) => ({ default: m.SettingsProfilePage })),
 )
@@ -850,13 +870,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'products/stock-sync',
-                element: (
-                  <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={stockSyncFallback}>
-                      <StockSyncPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/settings/marques" tab="sync-stock" />,
               },
               {
                 path: 'products/categories',
@@ -868,13 +882,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/structure',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                    <LazyOutlet fallback={wmsStructureFallback}>
-                      <WmsStructurePage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <Navigate to="/app/settings/inventaire/entrepot" replace />,
               },
               {
                 path: 'wms/map',
@@ -1106,11 +1114,11 @@ const router = createBrowserRouter([
               },
               {
                 path: 'apps/shopify',
-                element: <Navigate to="/app/settings/canaux" replace />,
+                element: <Navigate to="/app/settings/marques" replace />,
               },
               {
                 path: 'apps/woocommerce',
-                element: <Navigate to="/app/settings/canaux" replace />,
+                element: <Navigate to="/app/settings/marques" replace />,
               },
               {
                 path: 'apps/:provider',
@@ -1125,19 +1133,57 @@ const router = createBrowserRouter([
                 ),
                 children: [
                   {
-                    path: 'profil',
+                    path: 'compte',
                     element: (
                       <LazySettings>
-                        <SettingsProfilePage />
+                        <SettingsAccountWorkspace />
                       </LazySettings>
                     ),
+                  },
+                  {
+                    path: 'profil',
+                    element: <RedirectToTab to="/app/settings/compte" tab="profil" />,
+                  },
+                  {
+                    path: 'apparence',
+                    element: <RedirectToTab to="/app/settings/compte" tab="apparence" />,
+                  },
+                  {
+                    path: 'notifications',
+                    element: <RedirectToTab to="/app/settings/compte" tab="notifications" />,
+                  },
+                  {
+                    path: 'securite',
+                    element: <RedirectToTab to="/app/settings/compte" tab="securite" />,
                   },
                   {
                     path: 'entreprise',
                     element: (
                       <LazySettings>
-                        <SettingsCompanyPage />
+                        <SettingsCompanyWorkspace />
                       </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'modules',
+                    element: <RedirectToTab to="/app/settings/entreprise" tab="modules" />,
+                  },
+                  {
+                    path: 'marques',
+                    element: (
+                      <LazySettings>
+                        <SettingsBrandsWorkspace />
+                      </LazySettings>
+                    ),
+                  },
+                  {
+                    path: 'equipe',
+                    element: (
+                      <PermissionGate anyOf={['users.manage']}>
+                        <LazySettings variant="team">
+                          <SettingsTeamWorkspace />
+                        </LazySettings>
+                      </PermissionGate>
                     ),
                   },
                   {
@@ -1150,19 +1196,11 @@ const router = createBrowserRouter([
                     children: [
                       {
                         index: true,
-                        element: (
-                          <LazySettings>
-                            <SettingsBoutiquesPage />
-                          </LazySettings>
-                        ),
+                        element: <RedirectToTab to="/app/settings/marques" tab="marques" />,
                       },
                       {
                         path: 'canaux-vente',
-                        element: (
-                          <LazySettings>
-                            <SettingsSalesChannelsPage />
-                          </LazySettings>
-                        ),
+                        element: <RedirectToTab to="/app/settings/marques" tab="canaux" />,
                       },
                       {
                         path: 'canaux-vente/:channelId',
@@ -1176,19 +1214,11 @@ const router = createBrowserRouter([
                   },
                   {
                     path: 'integrations',
-                    element: (
-                      <LazySettings>
-                        <SettingsIntegrationsCatalogPage />
-                      </LazySettings>
-                    ),
+                    element: <RedirectToTab to="/app/settings/marques" tab="connexions" />,
                   },
                   {
                     path: 'integrations/connexions',
-                    element: (
-                      <LazySettings>
-                        <SettingsIntegrationsConnectionsPage />
-                      </LazySettings>
-                    ),
+                    element: <RedirectToTab to="/app/settings/marques" tab="connexions" />,
                   },
                   {
                     path: 'integrations/p/:provider',
@@ -1200,33 +1230,15 @@ const router = createBrowserRouter([
                   },
                   {
                     path: 'users',
-                    element: (
-                      <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings variant="team">
-                          <SettingsUsersPage />
-                        </LazySettings>
-                      </PermissionGate>
-                    ),
+                    element: <RedirectToTab to="/app/settings/equipe" tab="users" />,
                   },
                   {
                     path: 'teams',
-                    element: (
-                      <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings variant="team">
-                          <SettingsTeamsPage />
-                        </LazySettings>
-                      </PermissionGate>
-                    ),
+                    element: <RedirectToTab to="/app/settings/equipe" tab="teams" />,
                   },
                   {
                     path: 'presence',
-                    element: (
-                      <PermissionGate anyOf={['users.manage']}>
-                        <LazySettings>
-                          <SettingsPresencePage />
-                        </LazySettings>
-                      </PermissionGate>
-                    ),
+                    element: <RedirectToTab to="/app/settings/equipe" tab="presence" />,
                   },
                   {
                     path: 'assistant-ia',
@@ -1238,10 +1250,7 @@ const router = createBrowserRouter([
                       </PermissionGate>
                     ),
                   },
-                  {
-                    path: 'equipe',
-                    element: <Navigate to="/app/settings/users" replace />,
-                  },
+
                   {
                     path: 'workflow',
                     element: (
@@ -1396,38 +1405,10 @@ const router = createBrowserRouter([
                       },
                     ],
                   },
-                  {
-                    path: 'apparence',
-                    element: (
-                      <LazySettings>
-                        <SettingsAppearancePage />
-                      </LazySettings>
-                    ),
-                  },
-                  {
-                    path: 'modules',
-                    element: (
-                      <LazySettings>
-                        <SettingsModulesPage />
-                      </LazySettings>
-                    ),
-                  },
-                  {
-                    path: 'notifications',
-                    element: (
-                      <LazySettings>
-                        <SettingsNotificationsPage />
-                      </LazySettings>
-                    ),
-                  },
-                  {
-                    path: 'securite',
-                    element: (
-                      <LazySettings>
-                        <SettingsSecurityPage />
-                      </LazySettings>
-                    ),
-                  },
+
+
+
+
                   {
                     path: 'livraison',
                     element: (

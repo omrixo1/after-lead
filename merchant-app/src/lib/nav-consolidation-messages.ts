@@ -38,6 +38,9 @@ export const NAV_CONSOLIDATION_I18N = {
     'home.stations.receptionDesc': 'Réceptionner et ranger le stock',
     'home.stations.handoutsDesc': 'Dotations du matin et retours',
     'home.stations.countsDesc': 'Comptages et ajustements',
+    'settings.nav.brands': 'Marques & boutiques',
+    'settings.nav.accountHub': 'Mon compte',
+    'settings.nav.stockHub': 'Stock & entrepôts',
   },
   en: {
     'nav.wms.preparation': 'Preparation',
@@ -77,6 +80,9 @@ export const NAV_CONSOLIDATION_I18N = {
     'home.stations.receptionDesc': 'Receive and put stock away',
     'home.stations.handoutsDesc': 'Morning handouts and returns',
     'home.stations.countsDesc': 'Counts and adjustments',
+    'settings.nav.brands': 'Brands & shops',
+    'settings.nav.accountHub': 'My account',
+    'settings.nav.stockHub': 'Stock & warehouses',
   },
   ar: {
     'nav.wms.preparation': 'التحضير',
@@ -116,5 +122,8 @@ export const NAV_CONSOLIDATION_I18N = {
     'home.stations.receptionDesc': 'الاستلام وترتيب المخزون',
     'home.stations.handoutsDesc': 'العُهد الصباحية والمرتجعات',
     'home.stations.countsDesc': 'الجرد والتعديلات',
+    'settings.nav.brands': 'العلامات والمتاجر',
+    'settings.nav.accountHub': 'حسابي',
+    'settings.nav.stockHub': 'المخزون والمستودعات',
   },
 } as const
