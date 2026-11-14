@@ -102,7 +102,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (payload.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
-    this.assertSession(session, aud)
+    this.assertSession(session, payload.sid, aud)
 
     const platformRole =
       user.platformRole ?? (user.isSuperAdmin ? PlatformRole.SUPER_ADMIN : null)
@@ -159,7 +159,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     if (payload.tokenVersion !== user.tokenVersion) {
       throw new UnauthorizedException(apiMessage('auth.sessionRevoked'))
     }
-    this.assertSession(session, aud)
+    this.assertSession(session, payload.sid, aud)
 
     if (user.platformRole || user.isSuperAdmin) {
       throw new UnauthorizedException(apiMessage('auth.useAdminHost'))
@@ -194,7 +194,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     })
   }
 
-  private assertSession(session: { audience: string } | null, aud: TokenAudience) {
+  private assertSession(
+    session: { audience: string; lastSeenAt: Date | null } | null,
+    sid: string,
+    aud: TokenAudience,
+  ) {
     if (!session) {
       throw new UnauthorizedException(apiMessage('auth.tokenInvalidOrStale'))
     }
