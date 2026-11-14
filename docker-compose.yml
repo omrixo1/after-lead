@@ -1,7 +1,7 @@
 # Dev local (seule DB de développement) :
 #   docker compose --profile dev up -d postgres
 #   cd backend && cp .env.local.example .env && npm run db:local
-# Tests : npm run db:test-setup && npm test  → afterlead_test
+# Tests : Supabase schema "test" (backend/.env.test.local) — see docs/DATABASE.md
 # Supabase : backend/.env.supabase seulement (copie manuelle, jamais auto)
 
 services:

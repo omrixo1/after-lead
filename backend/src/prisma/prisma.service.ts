@@ -17,7 +17,7 @@ type InteractiveTxFn<T> = (tx: TxClient) => Promise<T>
 
 /**
  * Nest = process long-lived.
- * Dev default: Postgres.app local — assertDevDatabaseAllowed.
+ * Dev: assertDevDatabaseAllowed (remote needs ALLOW_REMOTE_DB=1). Jest: schema "test" only.
  * Local Supabase switch: DATABASE_URL transaction pooler (PRISMA_USE_DIRECT_URL=0).
  * Prod deploy: DATABASE_URL / DIRECT_URL from server env.
  *
@@ -31,10 +31,11 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor() {
     const url = resolveRuntimeDatabaseUrl()
-    assertDevDatabaseAllowed(url)
-    // Sous Jest : même si .env pointe vers Supabase, refus si pas *_test local.
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
       assertTestDatabaseName(url)
+      assertTestDatabaseName(process.env.DIRECT_URL)
+    } else {
+      assertDevDatabaseAllowed(url)
     }
     const meterOn = dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled()
     super({

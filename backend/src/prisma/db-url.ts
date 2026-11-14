@@ -128,18 +128,28 @@ export function assertDevDatabaseAllowed(url: string | undefined): void {
   }
 }
 
-/** Jest / écritures test : host local ET nom de base se terminant par `_test`. */
-export function assertTestDatabaseName(url: string | undefined): void {
-  const info = describeDatabaseMode(url)
-  if (!isLocalDbHost(info.host)) {
-    throw new Error(
-      `Tests refusés : host DB "${info.host}" non local. Utilisez une base *_test sur 127.0.0.1.`,
-    )
+/** Postgres schema from `?schema=` (Prisma default: public). */
+export function databaseSchema(url: string | undefined): string {
+  if (!url) return 'public'
+  try {
+    return new URL(url).searchParams.get('schema') || 'public'
+  } catch {
+    return 'public'
   }
-  if (!info.database.endsWith('_test')) {
-    throw new Error(
-      `Tests refusés : database="${info.database}" (attendu nom se terminant par _test). ` +
-        `Ne jamais lancer Jest contre afterlead / postgres prod.`,
-    )
+}
+
+/**
+ * Jest / test writes: schema "test" only ("public" is real app data); on a remote host
+ * the dedicated afterlead_test role is required too.
+ */
+export function assertTestDatabaseName(url: string | undefined): void {
+  const schema = databaseSchema(url)
+  if (schema !== 'test') {
+    throw new Error(`Tests refused: schema="${schema}" (expected ?schema=test). "public" is real app data.`)
+  }
+  const info = describeDatabaseMode(url)
+  const user = parseDatabaseUrl(url).username
+  if (!isLocalDbHost(info.host) && user !== 'afterlead_test' && !user.startsWith('afterlead_test.')) {
+    throw new Error(`Tests refused: remote host "${info.host}" requires the afterlead_test role.`)
   }
 }

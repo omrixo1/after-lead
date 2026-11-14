@@ -59,18 +59,34 @@ describe('db-url guards', () => {
     ).not.toThrow()
   })
 
-  it('assertTestDatabaseName exige un nom se terminant par _test', () => {
-    expect(() =>
-      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'),
-    ).toThrow(/_test/)
+  it('assertTestDatabaseName requires the "test" schema, never "public"', () => {
     expect(() =>
       assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'),
+    ).toThrow(/schema="public"/)
+    expect(() =>
+      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test?schema=public'),
+    ).toThrow(/schema="public"/)
+    expect(() =>
+      assertTestDatabaseName('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test?schema=test'),
     ).not.toThrow()
+  })
+
+  it('assertTestDatabaseName requires the afterlead_test role on a remote host', () => {
+    expect(() =>
+      assertTestDatabaseName(
+        'postgresql://postgres.abc:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&schema=test',
+      ),
+    ).toThrow(/afterlead_test role/)
     expect(() =>
       assertTestDatabaseName(
         'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
       ),
-    ).toThrow(/non local/)
+    ).toThrow(/schema="public"/)
+    expect(() =>
+      assertTestDatabaseName(
+        'postgresql://afterlead_test.abc:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true&schema=test',
+      ),
+    ).not.toThrow()
   })
 
   it('isLocalDbHost', () => {

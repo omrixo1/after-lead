@@ -28,8 +28,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
-      DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test
+      DATABASE_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test?schema=test
+      DIRECT_URL: postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test?schema=test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

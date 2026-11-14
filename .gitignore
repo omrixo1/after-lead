@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 .env.local
+.env.test.local
 .env.supabase
 **/.env.supabase
 *.log

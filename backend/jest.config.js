@@ -11,6 +11,7 @@ module.exports = {
   testEnvironment: 'node',
   /** Avant tout import PrismaClient / Nest */
   setupFiles: ['<rootDir>/../jest.setup-env.js'],
-  /** Les suites e2e partagent afterlead_test : au-delà, elles se marchent dessus. */
-  maxWorkers: 2,
+  globalSetup: '<rootDir>/../jest.global-setup.js',
+  /** Suites run serially: the "test" schema shares the Supabase pooler with prod (afterlead_test role is capped at 5 connections). */
+  maxWorkers: 1,
 }

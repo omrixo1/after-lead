@@ -1,20 +1,14 @@
 /**
- * Force Jest sur afterlead_test (jamais afterlead / jamais Supabase).
- * Chargé avant les specs via setupFiles — JS pur (pas d’import TS).
- *
- * ConfigModule ignore le fichier .env en test : les secrets requis au boot Nest
- * sont posés ici. DATABASE_URL est TOUJOURS écrasé — backend/.env est ignoré.
+ * Runs before every spec (setupFiles) — plain JS (no TS import).
+ * DATABASE_URL / DIRECT_URL come from load-env-test.cjs (.env.test + .env.test.local)
+ * and must target the "test" schema; backend/.env is never loaded.
+ * ConfigModule ignores .env under Jest: secrets needed at Nest boot are set here.
  */
 'use strict'
 
 const { assertTestDatabase } = require('./scripts/lib/assert-test-db.cjs')
 
-const LOCAL_TEST = 'postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'
-
 process.env.NODE_ENV = 'test'
-process.env.DATABASE_URL = LOCAL_TEST
-process.env.DIRECT_URL = LOCAL_TEST
-process.env.PRISMA_USE_DIRECT_URL = '1'
 delete process.env.ALLOW_REMOTE_DB
 
 process.env.JWT_SECRET =
