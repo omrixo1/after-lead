@@ -2,6 +2,7 @@ import { Bug } from 'lucide-react'
 
 import { useBugReport } from '@/components/bug-report/BugReportProvider'
 import { useSidebarCollapsed } from '@/components/layout/shell-frame'
+import { RailTooltip, railItemClass } from '@/components/layout/sidebar-rail'
 import {
   Tooltip,
   TooltipContent,
@@ -16,25 +17,37 @@ export function BugReportNavButton() {
   const { openBugReport } = useBugReport()
   const { collapsed } = useSidebarCollapsed()
 
-  const btn = (
-    <button
-      type="button"
-      onClick={() => openBugReport()}
-      aria-label={t('bugReport.tooltip')}
-      className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] hover:bg-white/10 hover:text-white',
-        '[&_svg]:size-4 [&_svg]:shrink-0',
-        collapsed && 'w-full',
-      )}
-    >
-      <Bug />
-    </button>
-  )
+  if (collapsed) {
+    return (
+      <RailTooltip label={t('bugReport.tooltip')} hint="⌘⇧B">
+        <button
+          type="button"
+          onClick={() => openBugReport()}
+          aria-label={t('bugReport.tooltip')}
+          className={railItemClass(false)}
+        >
+          <Bug />
+        </button>
+      </RailTooltip>
+    )
+  }
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild>{btn}</TooltipTrigger>
-      <TooltipContent side={collapsed ? 'right' : 'top'}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={() => openBugReport()}
+          aria-label={t('bugReport.tooltip')}
+          className={cn(
+            'inline-flex size-8 shrink-0 items-center justify-center rounded-[8px] text-[#e3e3e3] hover:bg-white/10 hover:text-white',
+            '[&_svg]:size-4 [&_svg]:shrink-0',
+          )}
+        >
+          <Bug />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top">
         {t('bugReport.tooltip')}
         <span className="ml-2 opacity-60">⌘⇧B</span>
       </TooltipContent>

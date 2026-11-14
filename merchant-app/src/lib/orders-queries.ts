@@ -59,13 +59,14 @@ export function useOrderCountsQuery(
   token: string | null,
   scope: QueryScope | null,
   filters: Omit<OrdersQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir' | 'stockKind'>,
+  enabled = true,
 ) {
   return useQuery({
     queryKey: scope
       ? queryKeys.orders.counts(scope, filters as Record<string, unknown>)
       : ['orders', 'counts', 'disabled'],
     queryFn: () => fetchOrderCounts(token!, filters),
-    enabled: Boolean(token && scope),
+    enabled: Boolean(token && scope && enabled),
     staleTime: ORDERS_COUNTS_STALE_MS,
     gcTime: 30 * 60_000,
     refetchOnMount: true,

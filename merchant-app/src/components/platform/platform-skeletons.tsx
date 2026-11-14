@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/Skeleton'
 import { TableCell, TableRow } from '@/components/ui/table'
-import { ShellFrame } from '@/components/layout/shell-frame'
+import { ShellFrame, readDeviceSidebarCollapsed } from '@/components/layout/shell-frame'
 
 function SessionRowSkeleton({ withBadge, withAction }: { withBadge?: boolean; withAction?: boolean }) {
   return (
@@ -144,17 +144,32 @@ export function OutletSkeleton() {
 }
 
 export function ShellSkeleton() {
+  const collapsed = readDeviceSidebarCollapsed()
   return (
     <ShellFrame
+      collapsed={collapsed}
       sidebar={
+        collapsed ? (
+          <div className="flex h-full flex-col items-center gap-[8px]" aria-hidden>
+            <Skeleton className="mb-[8px] mt-[4px] size-6 rounded-[6px] bg-white/15" />
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="size-[40px] rounded-[10px] bg-white/10" />
+            ))}
+            <div className="mt-auto flex flex-col items-center gap-[8px]">
+              <Skeleton className="size-[40px] rounded-[10px] bg-white/10" />
+              <Skeleton className="size-[40px] rounded-[10px] bg-white/15" />
+            </div>
+          </div>
+        ) : (
         <div className="flex h-full flex-col" aria-hidden>
           <div className="mb-[8px] flex h-[28px] items-center px-[4px]">
             <Skeleton className="h-[18px] w-28 rounded-[4px] bg-white/15" />
           </div>
           <div className="mb-[8px] h-[32px] rounded-[8px] bg-white/10" />
           <div className="flex flex-col gap-[2px]">
-            <Skeleton className="h-[32px] w-full rounded-[8px] bg-white/10" />
-            <Skeleton className="h-[32px] w-full rounded-[8px] bg-white/10" />
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-[32px] w-full rounded-[8px] bg-white/10" />
+            ))}
           </div>
           <div className="mt-auto flex flex-col gap-[2px]">
             <Skeleton className="h-[32px] w-full rounded-[8px] bg-white/10" />
@@ -164,6 +179,7 @@ export function ShellSkeleton() {
             </div>
           </div>
         </div>
+        )
       }
     >
       <div className="flex h-12 items-center justify-between gap-3 border-b border-[#e3e3e3] ps-4 pe-8 dark:border-white/10" aria-hidden>

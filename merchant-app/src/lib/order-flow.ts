@@ -1,0 +1,26 @@
+import type { OrderStatusApi, OrdersCountsResponse } from '@/lib/orders-api'
+
+/**
+ * Daily COD flow: call to confirm → prepare (pick) → pack → hand to the courier → in delivery.
+ * Each step groups the order statuses it is waiting on.
+ */
+export const ORDER_FLOW_STEPS = {
+  toConfirm: ['PENDING', 'POSTPONED', 'UNREACHABLE'],
+  toPrepare: ['CONFIRMED', 'AWAITING_STOCK'],
+  toPack: ['PACKING'],
+  readyForCourier: ['READY_TO_SHIP'],
+  inDelivery: ['SHIPPED', 'OUT_FOR_DELIVERY'],
+} as const satisfies Record<string, readonly OrderStatusApi[]>
+
+export type OrderFlowStep = keyof typeof ORDER_FLOW_STEPS
+
+export function flowStepCount(counts: OrdersCountsResponse | null | undefined, step: OrderFlowStep): number {
+  if (!counts) return 0
+  return ORDER_FLOW_STEPS[step].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0)
+}
+
+/** Badge text: hidden at 0, capped at « 99+ ». */
+export function badgeCount(n: number): string | null {
+  if (n <= 0) return null
+  return n > 99 ? '99+' : String(n)
+}

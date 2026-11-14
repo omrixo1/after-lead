@@ -4,7 +4,7 @@
  */
 export const WMS_STRUCTURE_I18N = {
   fr: {
-    'nav.warehouse.structure': 'Structure',
+    'nav.warehouse.structure': 'Zones et rayons',
     'wms.structure.title': 'Structure',
     'wms.structure.saved': 'Enregistré',
     'wms.structure.retry': 'Réessayer',
@@ -185,7 +185,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.err.WAREHOUSE_NOT_WMS': 'Cet entrepôt n’est pas géré en WMS.',
   },
   en: {
-    'nav.warehouse.structure': 'Structure',
+    'nav.warehouse.structure': 'Zones & aisles',
     'wms.structure.title': 'Structure',
     'wms.structure.saved': 'Saved',
     'wms.structure.retry': 'Retry',
@@ -362,7 +362,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.err.WAREHOUSE_NOT_WMS': 'This warehouse isn’t managed with WMS.',
   },
   ar: {
-    'nav.warehouse.structure': 'الهيكل',
+    'nav.warehouse.structure': 'المناطق والممرات',
     'wms.structure.title': 'الهيكل',
     'wms.structure.saved': 'تم الحفظ',
     'wms.structure.retry': 'إعادة المحاولة',

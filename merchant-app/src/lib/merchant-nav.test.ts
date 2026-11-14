@@ -226,6 +226,40 @@ describe('merchant-nav', () => {
     },
   )
 
+  it('sections follow the daily flow; rarely used pages sit under « Plus »', () => {
+    expect(ALL_MERCHANT_NAV_GROUPS.map((g) => g.id)).toEqual(['orders', 'warehouse', 'shipping', 'products', 'finance'])
+    const split = (id: string) => {
+      const items = filterNavByFlags(
+        [...ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === id)!.items],
+        { wmsEnabled: true, lotsEnabled: false },
+      )
+      return { main: items.filter((i) => !i.more).map((i) => i.id), more: items.filter((i) => i.more).map((i) => i.id) }
+    }
+    expect(split('orders').main).toEqual(['orders.confirmation', 'orders.list', 'orders.supervision'])
+    expect(split('warehouse').main).toEqual([
+      'warehouse.pick',
+      'warehouse.pack',
+      'warehouse.putaway',
+      'procurement.receipts',
+    ])
+    expect(split('warehouse').more).toContain('warehouse.counts')
+    expect(split('shipping').main).toEqual(['shipping.manifests', 'shipping.returns'])
+    expect(split('products').more).toEqual(
+      expect.arrayContaining(['products.stockSync', 'products.catalogSync', 'procurement.purchaseOrders']),
+    )
+    const stats = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.id.startsWith('analytics.'))
+    expect(stats.length).toBe(7)
+    expect(stats.every((i) => i.more && i.module === 'analytics' && i.viewPermission === 'analytics.view')).toBe(true)
+  })
+
+  it('plain-language labels (FR / EN / AR)', () => {
+    const label = (key: MessageKey) => (['fr', 'en', 'ar'] as const).map((l) => translate(l, key))
+    expect(label('nav.wms.pack')).toEqual(['Emballage', 'Packing', 'التغليف'])
+    expect(label('nav.orders.manifests')).toEqual(['Remise au livreur', 'Courier handover', 'التسليم للمندوب'])
+    expect(label('nav.wms.putaway')).toEqual(['Ranger le stock', 'Put stock away', 'ترتيب المخزون'])
+    expect(label('nav.warehouse.counts')).toEqual(['Inventaire (comptage)', 'Stock count', 'جرد المخزون'])
+  })
+
   it('designer off (default): Structure replaces map / layout in the warehouse nav', () => {
     const routes = filterNavByFlags(
       ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items,

@@ -245,8 +245,8 @@ export function applyAppearance(prefs: Appearance) {
     prefs.sidebarWidth === 'narrow' ? 200 : prefs.sidebarWidth === 'wide' ? 280 : 240
   root.style.setProperty('--erp-sidebar-expanded-width', `${sidebarPx}px`)
   root.style.setProperty('--sidebar-width', `${sidebarPx}px`)
-  root.style.setProperty('--erp-sidebar-collapsed-width', '48px')
-  root.style.setProperty('--sidebar-width-collapsed', '48px')
+  root.style.setProperty('--erp-sidebar-collapsed-width', '64px')
+  root.style.setProperty('--sidebar-width-collapsed', '64px')
 
   // Accent : variable --primary (boutons, liens actifs), AA garanti.
   if (prefs.accentColor) {
