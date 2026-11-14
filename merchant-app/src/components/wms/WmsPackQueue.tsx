@@ -1,5 +1,5 @@
 import { PackageCheck } from 'lucide-react'
-import { DataTable, DataTableCell, DataTableRow, EmptyState, dt } from '@afterlead/ui'
+import { DataTable, DataTableCell, DataTableRow, EmptyState, StatusBadge, dt } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -57,8 +57,13 @@ export function WmsPackQueue({
         return (
           <DataTableRow key={row.id} onOpen={() => onStart(row.id)}>
             <DataTableCell>
-              <span className={cn('block font-medium', dt.primary)}>
+              <span className={cn('flex items-center gap-1.5 font-medium', dt.primary)}>
                 {row.externalNumber ? `#${row.externalNumber.replace(/^#/, '')}` : row.id.slice(-6)}
+                {row.prepack ? (
+                  <span title={`${row.prepack.code} — ${row.prepack.name}`}>
+                    <StatusBadge tone="violet">{t('wmsHandout.prepack.badge')}</StatusBadge>
+                  </span>
+                ) : null}
               </span>
               <span className={cn('block truncate text-xs', dt.secondary)}>{row.customerName}</span>
             </DataTableCell>

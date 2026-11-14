@@ -47,6 +47,7 @@ import { useInventorySettingsQuery, useWorkflowQuery } from '@/lib/config-querie
 import { UI_TO_API_STATUS } from '@/lib/orders-api'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
+import { OrderPrepackChip } from '@/pages/wms/handouts/OrderPrepackChip'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
@@ -99,6 +100,8 @@ type StockLine = {
 }
 
 type TabId = 'summary' | 'logistics' | 'history'
+
+const PREPACK_STATUSES = new Set(['confirmed', 'stock', 'packing', 'ready'])
 
 type Props = {
   open: boolean
@@ -309,6 +312,9 @@ export function OrderDrawer({
                   <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
                     {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
                   </span>
+                ) : null}
+                {wmsEnabled && PREPACK_STATUSES.has(order.status) ? (
+                  <OrderPrepackChip orderId={order.id} canBeAvailable={order.status !== 'ready'} />
                 ) : null}
               </SheetDescription>
             </SheetHeader>

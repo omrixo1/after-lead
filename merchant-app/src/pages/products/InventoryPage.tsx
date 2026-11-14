@@ -61,6 +61,7 @@ import { cn } from '@/lib/utils'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
 import { StockActionsDialogs } from '@/pages/products/StockActionsDialogs'
 import { WarehouseStockChevron } from '@/pages/products/WarehouseStockChevron'
+import { PrepackStockPill } from '@/pages/wms/handouts/PrepackStockPill'
 import {
   btnGhostIcon,
   btnPrimary,
@@ -505,6 +506,12 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             <span className="rounded-md bg-neutral-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
               {sourceLabel}
             </span>
+            {mode === 'inventory' ? (
+              <>
+                {' '}
+                <PrepackStockPill warehouseId={warehouseId || null} linkable={canManage} />
+              </>
+            ) : null}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

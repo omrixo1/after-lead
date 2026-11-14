@@ -27,6 +27,7 @@ const row = (id: string, packStatus: WmsPackQueueRow['packStatus'] = null): WmsP
   pickState: 'PICKED',
   picker: null,
   packStatus,
+  prepack: null,
 })
 
 describe('next order after pick', () => {

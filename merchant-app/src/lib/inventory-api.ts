@@ -1355,6 +1355,8 @@ export type WmsPackQueueRow = {
   pickState: WmsPackQueuePickState
   picker: { id: string; name: string } | null
   packStatus: WmsPackVerification['status'] | null
+  /** Matching pre-packed parcel (reserved for the order, or free in stock). */
+  prepack: { status: 'RESERVED' | 'USED' | 'AVAILABLE'; code: string; name: string } | null
 }
 
 export function fetchWmsPackQueue(token: string, opts?: { warehouseId?: string | null }) {

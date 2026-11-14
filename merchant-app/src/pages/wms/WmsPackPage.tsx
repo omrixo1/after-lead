@@ -22,6 +22,8 @@ import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 import { fetchWmsPackQueue } from '@/lib/inventory-api'
 import { fetchShippingSettings, verifyScan } from '@/lib/shipping-api'
+import { MyHandoutStrip } from '@/pages/wms/handouts/MyHandoutStrip'
+import { OrderPrepackBanner } from '@/pages/wms/handouts/OrderPrepackBanner'
 import { nextPackOrder, stationOrderRef } from '@/pages/wms/next-order'
 import {
   ensureLotForOrder,
@@ -146,6 +148,8 @@ export function WmsPackPage() {
       }
     >
 
+      {!orderIdParam ? <MyHandoutStrip /> : null}
+
       {!orderIdParam ? (
         <div className="mb-4 flex w-full max-w-2xl gap-2">
           <input
@@ -199,6 +203,10 @@ export function WmsPackPage() {
             }}
           />
         )
+      ) : null}
+
+      {orderIdParam && session.pack?.orderId === orderIdParam ? (
+        <OrderPrepackBanner orderId={orderIdParam} passed={session.pack.status === 'PASSED'} />
       ) : null}
 
       {session.pack ? (

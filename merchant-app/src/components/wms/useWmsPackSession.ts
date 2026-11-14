@@ -116,6 +116,12 @@ export function useWmsPackSession({
       try {
         const res = await scanWmsPack(token, orderId, code.trim())
         setPack(res.pack)
+        if (res.ok && res.code === 'PREPACK') {
+          scanBeep('ok')
+          setOkMsg(apiMessageText(res, locale, t))
+          if (res.pack.status === 'PASSED') onPassed?.(res.pack)
+          return res
+        }
         if (res.ok) {
           scanBeep('ok')
           setOkMsg(t('wms.st.pack.scanOk'))
@@ -142,7 +148,7 @@ export function useWmsPackSession({
         setBusy(false)
       }
     },
-    [token, orderId, autoCompleteOnAllDone, onPassed, t],
+    [token, orderId, autoCompleteOnAllDone, onPassed, t, locale],
   )
 
   const markMissing = useCallback(
