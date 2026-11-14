@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common'
 import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
-import { OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
+import { InventoryMovementType, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
@@ -413,6 +413,64 @@ export class ShipmentService {
   }
 
   /**
+   * « Entrepôt assigné » with no warehouse on the order: stock already reserved for it
+   * pins the order to that warehouse; otherwise it moves to the default warehouse (where
+   * its pick task goes) with its reservation. Fulfillment-partner orders are left alone.
+   */
+  private async assignMissingWarehouse(
+    tenantId: string,
+    orderIds: string[],
+    defaultWarehouseId: string,
+    actorUserId: string,
+  ): Promise<SyncFailure[]> {
+    const rows = await this.prisma.order.findMany({
+      where: {
+        id: { in: orderIds },
+        tenantId,
+        warehouseId: null,
+        fulfillmentAccountId: null,
+        status: { in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK] },
+      },
+      select: { id: true },
+    })
+    if (!rows.length) return []
+    const movements = await this.prisma.inventoryMovement.findMany({
+      where: {
+        tenantId,
+        orderId: { in: rows.map((r) => r.id) },
+        type: { in: [InventoryMovementType.RESERVE, InventoryMovementType.RELEASE] },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { orderId: true, type: true, warehouseId: true },
+    })
+    const held = new Map<string, { open: number; warehouseId: string }>()
+    for (const m of movements) {
+      if (!m.orderId) continue
+      const h = held.get(m.orderId) ?? { open: 0, warehouseId: m.warehouseId }
+      if (m.type === InventoryMovementType.RESERVE) {
+        h.open += 1
+        h.warehouseId = m.warehouseId
+      } else {
+        h.open -= 1
+      }
+      held.set(m.orderId, h)
+    }
+    const toMove: string[] = []
+    for (const row of rows) {
+      const h = held.get(row.id)
+      if (h && h.open > 0) {
+        await this.prisma.order.updateMany({
+          where: { id: row.id, tenantId, warehouseId: null },
+          data: { warehouseId: h.warehouseId },
+        })
+      } else {
+        toMove.push(row.id)
+      }
+    }
+    return toMove.length ? this.moveToWarehouse(tenantId, toMove, defaultWarehouseId, actorUserId) : []
+  }
+
+  /**
    * Confirmées / Attente stock → sync carrier + impression → PACKING.
    * Flux unique Entrepôt. Échecs carrier : reste au statut source + shipmentLastError.
    * Accepte aussi PACKING / READY_TO_SHIP sans bordereau (réparation orphelin).
@@ -423,13 +481,14 @@ export class ShipmentService {
     requestedIds: string[],
     opts: { carrierAccountId?: string; actorUserId: string; warehouseId?: string | null },
   ): Promise<PrepareResult> {
-    const [pre, settings] = await Promise.all([
+    const [pre, settings, stockSettings] = await Promise.all([
       perfStep('prepare.prerequisites', () =>
         this.checkPreparePrerequisites(tenantId, {
           carrierAccountId: opts.carrierAccountId,
         }),
       ),
       perfStep('prepare.settings', () => this.settings.getSettings(tenantId)),
+      perfStep('prepare.stockSettings', () => this.stock.getSettings(tenantId)),
     ])
     if (!pre.ok) {
       throw new BadRequestException(pre.blockers[0]?.message ?? 'Prérequis manquants')
@@ -441,11 +500,17 @@ export class ShipmentService {
 
     // Entrepôt choisi dans le dialogue : même service que POST /inventory/orders/:id/warehouse,
     // avant toute sync (expéditeur / compte transporteur dépendent de l’entrepôt).
+    // An order never enters preparation without a warehouse.
+    const defaultWarehouseId = stockSettings.defaultWarehouse?.id
     const moveFailed = opts.warehouseId
       ? await perfStep('prepare.moveWarehouse', () =>
           this.moveToWarehouse(tenantId, requestedIds, opts.warehouseId!, opts.actorUserId),
         )
-      : []
+      : defaultWarehouseId
+        ? await perfStep('prepare.assignWarehouse', () =>
+            this.assignMissingWarehouse(tenantId, requestedIds, defaultWarehouseId, opts.actorUserId),
+          )
+        : []
     failed.push(...moveFailed)
     const skipped = new Set(moveFailed.map((f) => f.orderId))
     const orderIds = skipped.size ? requestedIds.filter((id) => !skipped.has(id)) : requestedIds
@@ -457,15 +522,12 @@ export class ShipmentService {
       this.preCreateIntigoBatch(tenantId, orderIds, opts.carrierAccountId),
     )
 
-    const [loaded, stockSettings] = await Promise.all([
-      perfStep('prepare.loadOrders', () =>
-        this.prisma.order.findMany({
-          where: { id: { in: orderIds }, tenantId },
-          include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
-        }),
-      ),
-      perfStep('prepare.stockSettings', () => this.stock.getSettings(tenantId)),
-    ])
+    const loaded = await perfStep('prepare.loadOrders', () =>
+      this.prisma.order.findMany({
+        where: { id: { in: orderIds }, tenantId },
+        include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
+      }),
+    )
     const byId = new Map(loaded.map((o) => [o.id, o]))
     const shared: SyncShared = { senders: new Map(), accounts: new Map(), deferredCosts: [] }
     const syncCtx = {
