@@ -23,6 +23,7 @@ export type CatalogConnectionBadge = {
   state: string
   count: number
   label: string | null
+  lastSyncAt: string | null
 }
 
 export type AppConnectionRow = {

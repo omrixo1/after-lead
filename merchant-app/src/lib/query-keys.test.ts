@@ -20,4 +20,10 @@ describe('queryKeys', () => {
     expect(key[0]).toBe('config')
     expect(isPersistableQueryKey(key)).toBe(true)
   })
+
+  it('keeps integration connection-states out of disk persist', () => {
+    const key = queryKeys.integrations.connectionStates(scope)
+    expect(key[0]).toBe('integrations')
+    expect(isPersistableQueryKey(key)).toBe(false)
+  })
 })

@@ -19,6 +19,7 @@ import {
   issueInstallTokenPlain,
 } from './install-link-token'
 import { NotificationsService } from './notifications.service'
+import { buildConnectionStates } from './connection-states'
 import { buildMerchantConnectionCard } from './merchant-connection.view'
 import { ShopifyAdapter } from '../providers/shopify/shopify.adapter'
 import { resolveShopifyScopesCsv } from '../providers/shopify/shopify-scopes'
@@ -742,14 +743,23 @@ export class ConnectionRequestsService {
     })
   }
 
-  /** Badges catalogue marchand — 2 requêtes batch, sans stats. */
+  /**
+   * Badges connexion pour tous les providers du registre :
+   * boutiques (AppConnection), transporteurs (CarrierAccount), fulfillment (Shipper).
+   */
   async catalogStates(tenantId: string) {
     const providers = this.registry.catalog().map((c) => c.key)
-    const [connections, requests] = await Promise.all([
+    const [apps, requests, carriers, fulfillments] = await Promise.all([
       this.prisma.appConnection.findMany({
         where: { tenantId, provider: { in: providers } },
         orderBy: { updatedAt: 'desc' },
-        select: { provider: true, status: true, name: true },
+        select: {
+          provider: true,
+          status: true,
+          name: true,
+          lastSyncAt: true,
+          authFailureCount: true,
+        },
       }),
       this.prisma.connectionRequest.findMany({
         where: {
@@ -760,50 +770,25 @@ export class ConnectionRequestsService {
         orderBy: { createdAt: 'desc' },
         select: { provider: true, status: true },
       }),
+      this.prisma.carrierAccount.findMany({
+        where: { tenantId, carrierKey: { in: providers } },
+        orderBy: { updatedAt: 'desc' },
+        select: { carrierKey: true, name: true, active: true, updatedAt: true },
+      }),
+      this.prisma.fulfillmentAccount.findMany({
+        where: { tenantId, provider: { in: providers } },
+        select: {
+          provider: true,
+          status: true,
+          name: true,
+          lastProductSyncAt: true,
+          lastStockSyncAt: true,
+          lastReconcileAt: true,
+        },
+      }),
     ])
 
-    const connectionByProvider = new Map<string, (typeof connections)[number]>()
-    for (const row of connections) {
-      if (!connectionByProvider.has(row.provider)) connectionByProvider.set(row.provider, row)
-    }
-    const requestByProvider = new Map<string, (typeof requests)[number]>()
-    for (const row of requests) {
-      if (!requestByProvider.has(row.provider)) requestByProvider.set(row.provider, row)
-    }
-
-    const counts = new Map<string, number>()
-    const labels = new Map<string, string>()
-    for (const row of connections) {
-      if (row.status !== 'CONNECTED') continue
-      counts.set(row.provider, (counts.get(row.provider) ?? 0) + 1)
-      if (!labels.has(row.provider) && row.name?.trim()) labels.set(row.provider, row.name.trim())
-    }
-
-    const result: Record<string, { state: string; count: number; label: string | null }> = {}
-    for (const provider of providers) {
-      const connection = connectionByProvider.get(provider)
-      const request = requestByProvider.get(provider)
-      let state = 'NOT_REQUESTED'
-      if (connection?.status === 'CONNECTED') state = 'CONNECTED'
-      else if (connection?.status === 'ERROR') state = 'ERROR'
-      else if (connection?.status === 'DISCONNECTED') state = 'DISCONNECTED'
-      else if (
-        request?.status === ConnectionRequestStatus.READY_TO_INSTALL ||
-        connection?.status === 'PENDING'
-      ) {
-        state = 'READY_TO_INSTALL'
-      } else if (request?.status === ConnectionRequestStatus.IN_PROGRESS) {
-        state = 'IN_PROGRESS'
-      } else if (request) state = 'REQUESTED'
-      const count = counts.get(provider) ?? 0
-      if (count > 0) state = 'CONNECTED'
-      result[provider] = {
-        state,
-        count,
-        label: count === 1 ? labels.get(provider) ?? null : null,
-      }
-    }
-    return result
+    return buildConnectionStates({ providers, apps, requests, carriers, fulfillments })
   }
 
   shopifySetupMeta() {

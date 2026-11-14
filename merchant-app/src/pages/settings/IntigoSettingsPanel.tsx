@@ -22,7 +22,9 @@ import {
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n } from '@/lib/i18n'
+import { useInvalidateConnectionStates } from '@/lib/integrations-queries'
 import { formatMoney } from '@/lib/money'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import {
@@ -43,6 +45,8 @@ type Connected = Extract<IntigoAccountState, { connected: true }>
 export function IntigoSettingsPanel() {
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const scope = useQueryScope()
+  const invalidateConnectionStates = useInvalidateConnectionStates()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
   const isOwner = user?.membershipRole === 'OWNER'
 
@@ -126,6 +130,7 @@ export function IntigoSettingsPanel() {
       await connectIntigo(token, apiKey.trim())
       setApiKey('')
       showSuccess(t('settings.integrations.status.connected'))
+      void invalidateConnectionStates(scope)
       loadAll()
     })
   }

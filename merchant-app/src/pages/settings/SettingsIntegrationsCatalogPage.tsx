@@ -22,10 +22,11 @@ import {
   visibleCatalogEntries,
 } from '@/lib/integrations'
 import {
-  fetchIntegrationsCatalog,
-  type IntegrationCatalogEntry,
-  type IntegrationUiCategory,
-} from '@/lib/integrations-api'
+  useConnectionStatesQuery,
+  useIntegrationsCatalogQuery,
+} from '@/lib/integrations-queries'
+import type { IntegrationCatalogEntry, IntegrationUiCategory } from '@/lib/integrations-api'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import {
@@ -58,12 +59,13 @@ function readNotified(): Record<string, boolean> {
 export function SettingsIntegrationsCatalogPage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const scope = useQueryScope()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const manage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
-  const [entries, setEntries] = useState<IntegrationCatalogEntry[]>([])
-  const [loading, setLoading] = useState(true)
+  const catalogQ = useIntegrationsCatalogQuery(token, scope)
+  const statesQ = useConnectionStatesQuery(token, scope)
   const [query, setQuery] = useState('')
   const [guide, setGuide] = useState<IntegrationCatalogEntry | null>(null)
   const [notified, setNotified] = useState<Record<string, boolean>>(readNotified)
@@ -76,24 +78,23 @@ export function SettingsIntegrationsCatalogPage() {
     : 'all'
 
   useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    fetchIntegrationsCatalog(token)
-      .then((rows) => {
-        if (cancelled) return
-        setEntries(rows)
-        setLoading(false)
-      })
-      .catch((err: Error) => {
-        if (cancelled) return
-        showError(err.message)
-        setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
+    if (catalogQ.error instanceof Error) showError(catalogQ.error.message)
+    else if (statesQ.error instanceof Error) showError(statesQ.error.message)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+  }, [catalogQ.error, statesQ.error])
+
+  /** connectedCount from shared connection-states — never from a warm empty catalog alone. */
+  const entries = useMemo(() => {
+    const rows = catalogQ.data ?? []
+    const states = statesQ.data
+    if (!states) return rows
+    return rows.map((entry) => ({
+      ...entry,
+      connectedCount: states[entry.key]?.count ?? 0,
+    }))
+  }, [catalogQ.data, statesQ.data])
+
+  const loading = catalogQ.isLoading || statesQ.isLoading
 
   const visible = useMemo(() => visibleCatalogEntries(entries), [entries])
   const filtered = useMemo(

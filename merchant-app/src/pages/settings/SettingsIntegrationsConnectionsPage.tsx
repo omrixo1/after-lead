@@ -24,14 +24,19 @@ import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
+  useConnectionStatesQuery,
+  useInvalidateConnectionStates,
+  useUnifiedConnectionsQuery,
+} from '@/lib/integrations-queries'
+import {
   fetchConnectionUsage,
-  fetchUnifiedConnections,
   testAppConnection,
   type ConnectionUsageResult,
   type UnifiedConnectionRow,
 } from '@/lib/integrations-api'
 import { disconnectShipper, syncShipper } from '@/lib/shipper-api'
 import { patchCarrierAccount } from '@/lib/shipping-api'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import {
@@ -59,43 +64,28 @@ type DeleteState = {
 export function SettingsIntegrationsConnectionsPage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const scope = useQueryScope()
   const navigate = useNavigate()
   const manage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
-  const [rows, setRows] = useState<UnifiedConnectionRow[]>([])
-  const [loading, setLoading] = useState(true)
+  const connectionsQ = useUnifiedConnectionsQuery(token, scope)
+  // Same shared key as Transporteurs / catalog cards — warm on Connexions load.
+  useConnectionStatesQuery(token, scope)
+  const invalidateConnections = useInvalidateConnectionStates()
   const [busyId, setBusyId] = useState<string | null>(null)
   const [deleteState, setDeleteState] = useState<DeleteState | null>(null)
 
-  async function load() {
-    if (!token) return
-    try {
-      setRows(await fetchUnifiedConnections(token))
-    } catch (e) {
-      showError(e instanceof Error ? e.message : t('common.error'))
-    } finally {
-      setLoading(false)
-    }
-  }
+  const rows = connectionsQ.data ?? []
+  const loading = connectionsQ.isLoading
 
   useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    fetchUnifiedConnections(token)
-      .then((data) => {
-        if (!cancelled) setRows(data)
-      })
-      .catch((e: Error) => {
-        if (!cancelled) showError(e.message)
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
+    if (connectionsQ.error instanceof Error) showError(connectionsQ.error.message)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+  }, [connectionsQ.error])
+
+  async function refresh() {
+    await invalidateConnections(scope)
+  }
 
   function detailPath(row: UnifiedConnectionRow) {
     return row.kind === 'carrier'
@@ -115,7 +105,7 @@ export function SettingsIntegrationsConnectionsPage() {
         if (res.ok) showSuccess(res.message || t('settings.integrations.testOk'))
         else showError(res.message)
       }
-      await load()
+      await refresh()
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
     } finally {
@@ -129,7 +119,7 @@ export function SettingsIntegrationsConnectionsPage() {
     try {
       await patchCarrierAccount(token, row.id, { active: false })
       showSuccess(t('settings.integrations.deactivated'))
-      await load()
+      await refresh()
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
     } finally {
@@ -164,12 +154,11 @@ export function SettingsIntegrationsConnectionsPage() {
       if (row.kind === 'shipper') {
         await disconnectShipper(token)
       } else {
-        // La confirmation explicite est donnée dans ce dialogue (garde lue).
         await disconnectAppConnection(token, row.id, undefined, { force: true })
       }
       showSuccess(t('settings.integrations.deleted'))
       setDeleteState(null)
-      await load()
+      await refresh()
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
       setDeleteState((prev) => (prev ? { ...prev, busy: false } : prev))

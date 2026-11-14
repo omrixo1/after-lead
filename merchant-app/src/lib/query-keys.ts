@@ -35,6 +35,19 @@ export const queryKeys = {
     boutiques: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'boutiques'] as const,
     aiStatus: (scope: QueryScope) => ['config', ...scopePrefix(scope), 'aiStatus'] as const,
   },
+  /**
+   * Integration connection badges — memory only (never disk).
+   * Status must not come from localStorage or another page’s warm catalog cache.
+   */
+  integrations: {
+    all: (scope: QueryScope) => ['integrations', ...scopePrefix(scope)] as const,
+    connectionStates: (scope: QueryScope) =>
+      ['integrations', ...scopePrefix(scope), 'connectionStates'] as const,
+    connections: (scope: QueryScope) =>
+      ['integrations', ...scopePrefix(scope), 'connections'] as const,
+    catalog: (scope: QueryScope) =>
+      ['integrations', ...scopePrefix(scope), 'catalog'] as const,
+  },
   /** Report headline numbers (Analytique overview) — memory only. */
   reports: {
     hub: (scope: QueryScope, part: 'analytics' | 'finance') =>

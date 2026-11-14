@@ -31,6 +31,8 @@ import {
   type IntegrationCatalogEntry,
   type UnifiedConnectionRow,
 } from '@/lib/integrations-api'
+import { useInvalidateConnectionStates } from '@/lib/integrations-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import {
   connectShipper,
   disconnectShipper,
@@ -68,6 +70,8 @@ export function SettingsIntegrationDetailPage() {
   const { provider = '' } = useParams()
   const { t } = useI18n()
   const { token, user } = useAuth()
+  const scope = useQueryScope()
+  const invalidateConnectionStates = useInvalidateConnectionStates()
   const navigate = useNavigate()
   const manage = canManageApps(user)
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
@@ -119,6 +123,7 @@ export function SettingsIntegrationDetailPage() {
   }
 
   function reloadAll() {
+    void invalidateConnectionStates(scope)
     loadAccounts()
     if (isShipper) loadShipper()
     if (isWoo && token) {
@@ -223,6 +228,7 @@ export function SettingsIntegrationDetailPage() {
       await connectShipper(token, shipperKey.trim())
       showSuccess(t('settings.integrations.status.connected'))
       setShipperKey('')
+      void invalidateConnectionStates(scope)
       loadShipper()
       loadAccounts()
     } catch (e) {
@@ -244,6 +250,7 @@ export function SettingsIntegrationDetailPage() {
         if (res.ok) showSuccess(res.message || t('settings.integrations.testOk'))
         else showError(res.message)
       }
+      void invalidateConnectionStates(scope)
       loadAccounts()
     } catch (e) {
       showError(e instanceof Error ? e.message : t('common.error'))
@@ -425,7 +432,10 @@ export function SettingsIntegrationDetailPage() {
                           if (!token) return
                           setBusy(true)
                           syncShipper(token)
-                            .then(() => showSuccess(t('settings.integrations.detail.synced')))
+                            .then(() => {
+                              showSuccess(t('settings.integrations.detail.synced'))
+                              void invalidateConnectionStates(scope)
+                            })
                             .catch((e: Error) => showError(e.message))
                             .finally(() => setBusy(false))
                         }}

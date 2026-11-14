@@ -6,18 +6,19 @@ import { useAuth } from '@/auth/auth-context'
 import { Button, IconButton } from '@/components/ui/button'
 import {
   getAppsCatalog,
-  peekAppsCatalog,
   type AppCatalogItem,
+  type CatalogConnectionBadge,
 } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
-import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useConnectionStatesQuery } from '@/lib/integrations-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 type StatusFilter = 'all' | 'connected' | 'idle' | 'soon'
 type SortId = 'nameAsc' | 'nameDesc'
-type CardTone = 'connected' | 'idle' | 'soon'
+type CardTone = 'connected' | 'idle' | 'soon' | 'error' | 'expired'
 
 const NOTIFY_KEY = 'apps.notify'
 const DETAIL_BASE = '/app/settings/livraison'
@@ -31,23 +32,27 @@ const HIDDEN_KEYS = new Set([
   'fulfillment_center',
 ])
 
-function toneOf(app: AppCatalogItem, accounts = 0): CardTone {
+function toneOf(app: AppCatalogItem, badge: CatalogConnectionBadge | undefined): CardTone {
   if (app.comingSoon) return 'soon'
-  if (accounts > 0) return 'connected'
-  return 'idle'
+  if (!badge || badge.count === 0) return 'idle'
+  if (badge.state === 'ERROR') return 'error'
+  if (badge.state === 'EXPIRED') return 'expired'
+  if (badge.state === 'CONNECTED') return 'connected'
+  // Compte présent mais état pipeline / autre → traité comme connecté pour le CTA.
+  return badge.count > 0 ? 'connected' : 'idle'
 }
 
 /**
  * Onglet « Transporteurs & fulfillment » de Réglages → Livraison :
- * les cartes autrefois dans Applications (centres de fulfillment,
- * transporteurs, livraison interne « Bientôt »), même design.
+ * statut depuis GET /apps/connection-states (même clé TanStack que Connexions).
  */
 export function ShippingCarriersTab() {
   const { t } = useI18n()
   const { token } = useAuth()
-  const [items, setItems] = useState<AppCatalogItem[]>(() => peekAppsCatalog() ?? [])
-  const [accounts, setAccounts] = useState<CarrierAccount[]>([])
-  const [loading, setLoading] = useState(!peekAppsCatalog())
+  const scope = useQueryScope()
+  const statesQ = useConnectionStatesQuery(token, scope)
+  const [items, setItems] = useState<AppCatalogItem[]>([])
+  const [catalogLoading, setCatalogLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -57,7 +62,7 @@ export function ShippingCarriersTab() {
       const raw = localStorage.getItem(NOTIFY_KEY)
       if (raw) return JSON.parse(raw) as Record<string, boolean>
     } catch {
-      /* ignore */
+      /* notify-only */
     }
     return {}
   })
@@ -65,44 +70,40 @@ export function ShippingCarriersTab() {
   useEffect(() => {
     if (!token) return
     let cancelled = false
+    setCatalogLoading(true)
     getAppsCatalog(token)
       .then((rows) => {
         if (cancelled) return
         setItems(rows)
-        setLoading(false)
+        setCatalogLoading(false)
       })
       .catch((err: Error) => {
         if (cancelled) return
         setError(err.message)
-        setLoading(false)
+        setCatalogLoading(false)
       })
-    fetchCarrierAccounts(token)
-      .then((rows) => {
-        if (!cancelled) setAccounts(rows.items)
-      })
-      .catch(() => undefined)
     return () => {
       cancelled = true
     }
   }, [token])
 
-  const accountsByKey = useMemo(() => {
-    const map = new Map<string, CarrierAccount[]>()
-    for (const account of accounts) {
-      const list = map.get(account.carrierKey) ?? []
-      list.push(account)
-      map.set(account.carrierKey, list)
-    }
-    return map
-  }, [accounts])
+  const states = statesQ.data
+  const loading = catalogLoading || statesQ.isLoading
+  const loadError = error || (statesQ.error instanceof Error ? statesQ.error.message : null)
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
     const rows = items.filter((app) => {
       if (HIDDEN_KEYS.has(app.key)) return false
-      if (app.section !== 'fulfillment' && app.category !== 'carrier' && app.category !== 'fulfillment') return false
-      const card = toneOf(app, accountsByKey.get(app.key)?.length ?? 0)
-      if (status !== 'all' && card !== status) return false
+      if (app.section !== 'fulfillment' && app.category !== 'carrier' && app.category !== 'fulfillment') {
+        return false
+      }
+      const card = toneOf(app, states?.[app.key])
+      if (status === 'connected' && card !== 'connected' && card !== 'error' && card !== 'expired') {
+        return false
+      }
+      if (status === 'idle' && card !== 'idle') return false
+      if (status === 'soon' && card !== 'soon') return false
       if (!needle) return true
       return (
         app.displayName.toLowerCase().includes(needle) ||
@@ -113,7 +114,7 @@ export function ShippingCarriersTab() {
       const cmp = a.displayName.localeCompare(b.displayName, 'fr', { sensitivity: 'base' })
       return sort === 'nameDesc' ? -cmp : cmp
     })
-  }, [items, query, status, sort, accountsByKey])
+  }, [items, query, status, sort, states])
 
   const carriers = filtered.filter((app) => (app.group ?? 'carrier') === 'carrier')
   const internal = filtered.filter((app) => app.group === 'internal')
@@ -134,17 +135,17 @@ export function ShippingCarriersTab() {
   }
 
   function renderCard(app: AppCatalogItem) {
-    const carrierAccounts = accountsByKey.get(app.key) ?? []
-    const cardTone = toneOf(app, carrierAccounts.length)
+    const badge = states?.[app.key]
+    const cardTone = toneOf(app, badge)
     const soon = cardTone === 'soon'
     const logo = appLogoSrc(app.key, app.logo)
     const logoBg = appLogoBg(app.key)
-    const connected = cardTone === 'connected'
+    const connected = cardTone === 'connected' || cardTone === 'error' || cardTone === 'expired'
     const subtitle =
-      carrierAccounts.length > 1
-        ? t('apps.manyAccounts', { count: carrierAccounts.length })
-        : carrierAccounts.length === 1
-          ? carrierAccounts[0]?.name || t('apps.oneAccount')
+      badge && badge.count > 1
+        ? t('apps.manyAccounts', { count: badge.count })
+        : badge && badge.count === 1
+          ? badge.label || t('apps.oneAccount')
           : null
     const cta = soon
       ? notified[app.key]
@@ -213,8 +214,6 @@ export function ShippingCarriersTab() {
       </div>
     )
     if (soon) return <div key={app.key}>{body}</div>
-    // Non connecté : la connexion vit dans Réglages → Intégrations.
-    // Connecté : on reste sur la page Livraison (réglage métier).
     return (
       <Link
         key={app.key}
@@ -290,9 +289,9 @@ export function ShippingCarriersTab() {
             <div key={i} className="h-[180px] animate-pulse rounded-2xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-800" />
           ))}
         </div>
-      ) : error ? (
+      ) : loadError ? (
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          {error}
+          {loadError}
         </div>
       ) : filtered.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-neutral-200 px-4 py-16 text-center text-[13px] text-neutral-500 dark:border-neutral-800">
@@ -332,18 +331,30 @@ function CatalogGroup({ title, count, children }: { title: string; count: number
   )
 }
 
-function StatusPill({ tone, t }: { tone: CardTone; t: (key: MessageKey, vars?: Record<string, string | number>) => string }) {
+function StatusPill({
+  tone,
+  t,
+}: {
+  tone: CardTone
+  t: (key: MessageKey, vars?: Record<string, string | number>) => string
+}) {
   const label =
     tone === 'soon'
       ? t('apps.badge.soon')
       : tone === 'connected'
         ? t('apps.badge.CONNECTED')
-        : t('apps.badge.NOT_REQUESTED')
+        : tone === 'error'
+          ? t('apps.badge.ERROR')
+          : tone === 'expired'
+            ? t('apps.badge.EXPIRED')
+            : t('apps.badge.NOT_REQUESTED')
   return (
     <span
       className={cn(
         'rounded-full px-2 py-0.5 text-[11px] font-medium',
         tone === 'connected' && 'bg-green-50 text-green-700',
+        tone === 'error' && 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
+        tone === 'expired' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
         tone === 'soon' && 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400',
         tone === 'idle' && 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
       )}
@@ -352,4 +363,3 @@ function StatusPill({ tone, t }: { tone: CardTone; t: (key: MessageKey, vars?: R
     </span>
   )
 }
-
