@@ -8,6 +8,7 @@ import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
+import { orderCod } from './cod-amount'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
@@ -138,6 +139,7 @@ export class ManifestShippingService {
                 customerName: true,
                 customerPhone: true,
                 total: true,
+                shippingFee: true,
                 currency: true,
                 isCod: true,
                 shippingAddress: true,
@@ -434,7 +436,7 @@ export class ManifestShippingService {
     >()
     const loose: typeof rows = []
     for (const it of m.items) {
-      const cod = Number(it.order.total)
+      const cod = orderCod(it.order).total
       totalCod += cod
       const issued = await this.tokens.ensureForPrint(tenantId, it.orderId)
       const lotRef = it.order.lot?.ref ?? null
@@ -446,7 +448,7 @@ export class ManifestShippingService {
         governorate: it.order.shippingGov ?? '—',
         city: it.order.shippingCity ?? '—',
         address: it.order.shippingAddress ?? '',
-        cod: `${Number(it.order.total).toFixed(3)} ${it.order.currency}`,
+        cod: `${cod.toFixed(3)} ${it.order.currency}`,
         qrUrl: issued.url,
         lotRef,
         kind: (lotRef ? 'lot' : 'loose') as 'lot' | 'loose',

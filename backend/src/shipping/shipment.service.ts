@@ -29,6 +29,7 @@ import { TenantCompanyService } from '../tenant/tenant-company.service'
 import type { CarrierOrderInput } from './carrier/carrier.types'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { orderCod } from './cod-amount'
 import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoService } from './intigo/intigo.service'
 import { NO_SHIPMENT_LABEL_MESSAGE } from './label-errors'
@@ -987,6 +988,7 @@ export class ShipmentService {
         customerPhone: true,
         shippingGov: true,
         total: true,
+        shippingFee: true,
         currency: true,
         lines: true,
       },
@@ -1018,7 +1020,7 @@ export class ShipmentService {
       phone: formatTnPhoneDisplay(order.customerPhone),
       governorate: order.shippingGov,
       productsSummary: productsSummary + (extra ? ` +${extra}` : ''),
-      total: Number(order.total),
+      total: orderCod(order).total,
       currency: order.currency,
       status: order.status,
       statusLabel: STATUS_LABEL_FR[order.status] ?? order.status,
@@ -1440,8 +1442,7 @@ export class ShipmentService {
       const tracking = await perfStep('labels.tracking', () => this.ensureCode128Tracking(tenantId, o))
       const issued = tokens.get(o.id) ?? (await this.scanTokens.ensureForPrint(tenantId, o.id))
       const parsed = this.parsePrintLines(o.lines)
-      const shippingFee = Number(o.shippingFee) || 0
-      const totalTtc = Number(o.total) || 0
+      const { fee: shippingFee, total: totalTtc } = orderCod(o)
       const linesSum = parsed.reduce((s, l) => s + l.lineTotal, 0)
       const discount = Math.max(0, Math.round((linesSum + shippingFee - totalTtc) * 1000) / 1000)
       const totalHt = vatRate > 0 ? totalTtc / (1 + vatRate / 100) : totalTtc
