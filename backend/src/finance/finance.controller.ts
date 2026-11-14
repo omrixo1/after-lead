@@ -471,7 +471,7 @@ export class FinanceController {
     return this.procurement.listReceipts(tenantId)
   }
 
-  @RequirePermission('procurement.view')
+  @RequirePermission('procurement.view', 'finance.view')
   @Get('payables')
   async payables(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)

@@ -123,7 +123,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 1–2 ———
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('wms.view', 'inventory.view', 'wms.labels')
   @Get('wms/warehouses/:warehouseId/tree')
   @TenantRoles(...WMS_OPS)
   async wmsTree(@Req() req: AuthedRequest, @Param('warehouseId') warehouseId: string) {
@@ -730,7 +730,7 @@ export class InventoryController {
     }
   }
 
-  @RequirePermission('wms.view', 'inventory.view')
+  @RequirePermission('wms.view', 'inventory.view', 'wms.labels')
   @Get('wms/my-warehouses')
   @TenantRoles(...WMS_OPS)
   async wmsMyWarehouses(@Req() req: AuthedRequest) {

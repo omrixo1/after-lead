@@ -1010,7 +1010,7 @@ const router = createBrowserRouter([
               {
                 path: 'wms/labels',
                 element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                  <PermissionGate anyOf={['wms.labels', 'inventory.view']}>
                     <LazyOutlet fallback={wmsLabelsFallback}>
                       <WmsLabelsPage />
                     </LazyOutlet>

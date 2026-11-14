@@ -13,7 +13,8 @@ export type MerchantNavItem = {
   labelKey: string
   end?: boolean
   badge?: 'unmapped'
-  viewPermission?: string
+  /** Une seule des permissions suffit. */
+  viewPermission?: string | readonly string[]
   /** OWNER / TENANT_ADMIN only (ex. Supervision). */
   managersOnly?: boolean
   /**
@@ -209,7 +210,7 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     id: 'warehouse.labels',
     to: '/app/wms/labels',
     labelKey: 'nav.wms.labels',
-    viewPermission: 'wms.view',
+    viewPermission: ['wms.labels', 'inventory.view'],
     requireWms: true,
   },
 ]
