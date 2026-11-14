@@ -1792,7 +1792,8 @@ export class ConfirmationService {
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
     let shippingFee = Number(order.shippingFee)
     // Canal sans frais (ex. GraphQL shopMoney mal lu) → défaut Création de commande.
-    if (!Number.isFinite(shippingFee) || shippingFee <= 0) {
+    // Sans gouvernorat, pas de frais par défaut : l’adresse doit d’abord être complétée.
+    if ((!Number.isFinite(shippingFee) || shippingFee <= 0) && order.shippingGov?.trim()) {
       const inv = await this.prisma.tenantInventorySettings.findUnique({
         where: { tenantId },
         select: { manualOrderShippingFee: true },

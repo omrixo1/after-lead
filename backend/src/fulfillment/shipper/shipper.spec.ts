@@ -202,6 +202,11 @@ describe('Shipper service', () => {
         create: jest.fn(async () => ({ id: 'wh' })),
         update: jest.fn(async () => ({ id: 'wh', active: false })),
       },
+      warehouseZone: {
+        createMany: jest.fn(async () => ({ count: 1 })),
+        findMany: jest.fn(async () => [{ id: 'z-storage', type: 'STORAGE' }]),
+      },
+      warehouseLocation: { createMany: jest.fn(async () => ({ count: 1 })) },
       variant: {
         findMany: jest.fn(async () => [{ id: 'v1', sku: 'SKU-1' }]),
         findFirst: jest.fn(async () => ({ requiresShipping: true })),
@@ -263,6 +268,12 @@ describe('Shipper service', () => {
     const connected = await svc.connect({ tenantId: 't1', apiKey: 'secret-key', fetchImpl })
     expect(connected.warehouseId).toBe('wh')
     expect(prisma.warehouse.create).toHaveBeenCalled()
+    expect(prisma.warehouseZone.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: [expect.objectContaining({ warehouseId: 'wh', type: 'STORAGE' })] }),
+    )
+    expect(prisma.warehouseLocation.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: [expect.objectContaining({ code: 'STOCK-GENERAL', zoneId: 'z-storage' })] }),
+    )
     expect(prisma.fulfillmentProductMapping.upsert).toHaveBeenCalled()
     expect(seen.some((row) => row.method === 'POST' && row.url.endsWith('/webhooks'))).toBe(true)
   })

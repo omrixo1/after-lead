@@ -15,6 +15,7 @@ import { TurnstileService } from '../auth/turnstile.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { seedTenantDefaults } from '../tenant/tenant-seed'
 import { StockService } from './stock.service'
+import { WmsLocationService } from './wms-location.service'
 
 jest.setTimeout(120_000)
 
@@ -570,6 +571,7 @@ describe('Stock rule engine', () => {
     const created = await call('POST', '/orders', {
       customerName: 'Nouvelle Cliente',
       customerPhone: '+21622100188',
+      shippingGov: 'Tunis',
       total: 40,
       lines: [{ title: 'Article libre', quantity: 1, unitPrice: 40 }],
     })
@@ -581,6 +583,20 @@ describe('Stock rule engine', () => {
     })
     expect(row.stageId).toBe(stageId)
     expect(Number(row.shippingFee)).toBe(7)
+
+    // Sans gouvernorat : pas de frais par défaut tant que l’adresse n’est pas complétée.
+    const noGov = await call('POST', '/orders', {
+      customerName: 'Sans Gouvernorat',
+      customerPhone: '+21622100189',
+      total: 40,
+      lines: [{ title: 'Article libre', quantity: 1, unitPrice: 40 }],
+    })
+    expect(noGov.status).toBe(201)
+    const noGovRow = await prisma.order.findUniqueOrThrow({
+      where: { id: (noGov.body as { id: string }).id },
+      select: { shippingFee: true },
+    })
+    expect(Number(noGovRow.shippingFee)).toBe(0)
 
     await call('PATCH', '/inventory/settings', {
       manualOrderStageId: null,
@@ -661,6 +677,63 @@ describe('Stock rule engine', () => {
     expect(level.qualityControl).toBe(2)
     expect(level.damaged).toBe(0)
     expect(level.onHand - level.reserved - level.qualityControl - level.damaged).toBe(4)
+  })
+
+  it('changement d’entrepôt : la réserve suit la commande, statut non éligible refusé', async () => {
+    const variantId = await makeVariant(5)
+    const wh2 = await prisma.warehouse.create({
+      data: { tenantId, name: `Secondaire ${stamp}`, priority: 9 },
+    })
+    await app.get(WmsLocationService).seedWarehouse(tenantId, wh2.id, prisma as never)
+    const loc2 = await prisma.warehouseLocation.findUniqueOrThrow({
+      where: { warehouseId_code: { warehouseId: wh2.id, code: 'STOCK-GENERAL' } },
+    })
+    await prisma.inventoryLevel.create({
+      data: { variantId, warehouseId: wh2.id, locationId: loc2.id, onHand: 4 },
+    })
+    await prisma.stockLayer.create({
+      data: {
+        tenantId,
+        variantId,
+        warehouseId: wh2.id,
+        locationId: loc2.id,
+        receivedAt: new Date(),
+        sourceType: 'MIGRATION',
+        qtyReceived: 4,
+        qtyRemaining: 4,
+      },
+    })
+
+    const pendingId = await makeOrder(variantId, 1)
+    await expect(
+      stock.changeOrderWarehouse({ tenantId, orderId: pendingId, warehouseId: wh2.id }),
+    ).rejects.toThrow()
+
+    const orderId = await makeOrder(variantId, 2)
+    await move(orderId, OrderStatus.CONFIRMED)
+    const confirmed = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
+    expect(confirmed.warehouseId).toBe(warehouseId)
+
+    const res = await stock.changeOrderWarehouse({
+      tenantId,
+      orderId,
+      warehouseId: wh2.id,
+      actorUserId: userId,
+    })
+    expect(res).toEqual({ ok: true, warehouseId: wh2.id })
+    const [lvl1, lvl2, after] = await Promise.all([
+      prisma.inventoryLevel.findFirstOrThrow({ where: { variantId, warehouseId } }),
+      prisma.inventoryLevel.findFirstOrThrow({ where: { variantId, warehouseId: wh2.id } }),
+      prisma.order.findUniqueOrThrow({ where: { id: orderId } }),
+    ])
+    expect(lvl1.reserved).toBe(0)
+    expect(lvl2.reserved).toBe(2)
+    expect(after.warehouseId).toBe(wh2.id)
+
+    // Same target again is a no-op.
+    await expect(
+      stock.changeOrderWarehouse({ tenantId, orderId, warehouseId: wh2.id }),
+    ).resolves.toEqual({ ok: true, warehouseId: wh2.id })
   })
 
   it('après tous les mouvements : couches FIFO = onHand par emplacement', async () => {

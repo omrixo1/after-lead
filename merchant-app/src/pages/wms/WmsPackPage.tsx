@@ -1,15 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { useQueryClient } from '@tanstack/react-query'
+import { toast } from '@afterlead/ui'
+
 import { useAuth } from '@/auth/auth-context'
+import { WmsPackStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
+import { WmsPackQueue } from '@/components/wms/WmsPackQueue'
 import { WmsStation } from '@/components/wms/WmsStation'
 import { useWmsPackSession } from '@/components/wms/useWmsPackSession'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
+import { useMyAccess } from '@/lib/use-my-access'
+import { useOrdersSse, useWmsPackQueueQuery } from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
+import { fetchWmsPackQueue } from '@/lib/inventory-api'
 import { fetchShippingSettings, verifyScan } from '@/lib/shipping-api'
+import { nextPackOrder, stationOrderRef } from '@/pages/wms/next-order'
 import {
   ensureLotForOrder,
   getCurrentLot,
@@ -29,11 +41,22 @@ export function WmsPackPage() {
   const [scan, setScan] = useState('')
   const [lotsEnabled, setLotsEnabled] = useState(false)
   const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
+  const { access, can } = useMyAccess(token)
+  const canManualConfirm = Boolean(access?.isAdmin || can('wms.pack.manual_confirm'))
+  const queryScope = useQueryScope()
+  const queryClient = useQueryClient()
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
+  const queueQ = useWmsPackQueueQuery(token, queryScope, warehouseId, !orderIdParam && !whLoading)
+  useOrdersSse(token, queryScope)
+  const [openingId, setOpeningId] = useState<string | null>(null)
 
   const session = useWmsPackSession({
     token,
     autoCompleteOnAllDone: false,
     onPassed: () => {
+      if (queryScope) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.orders.packQueue(queryScope, warehouseId) })
+      }
       if (!token || !lotsEnabled || !orderIdParam) return
       void ensureLotForOrder(token, {
         orderId: orderIdParam,
@@ -60,11 +83,12 @@ export function WmsPackPage() {
 
   const startOrder = useCallback(
     async (id: string) => {
-      setParams({ orderId: id })
-      await session.start(id)
+      // The orderId effect below starts the session; same order → start it here.
+      if (id === orderIdParam) await session.start(id)
+      else setParams({ orderId: id })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [session.start, setParams],
+    [session.start, setParams, orderIdParam],
   )
 
   useEffect(() => {
@@ -83,11 +107,41 @@ export function WmsPackPage() {
     }
   }
 
+  const [goingNext, setGoingNext] = useState(false)
+  const onNextOrder = async () => {
+    if (!token) return
+    setGoingNext(true)
+    try {
+      const { items } = await fetchWmsPackQueue(token, { warehouseId })
+      const next = nextPackOrder(items, orderIdParam)
+      if (next) {
+        await startOrder(next)
+      } else {
+        toast.info(t('wms.st.noNextOrder'))
+        setParams({})
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t('wms.st.err.load'))
+    } finally {
+      setGoingNext(false)
+    }
+  }
+
+  const packOrder = orderIdParam && session.pack?.orderId === orderIdParam ? session.pack.order : null
+
   return (
     <WmsStation
-      title={t('wms.pack.title')}
-      help={t('wms.pack.subtitle')}
-      back={{ to: '/app/orders?stage=packing', label: t('orders.packing') }}
+      title={
+        packOrder
+          ? t('wms.st.order', { ref: stationOrderRef(packOrder) })
+          : t('wms.pack.title')
+      }
+      help={packOrder?.customerName || t('wms.pack.subtitle')}
+      back={
+        orderIdParam
+          ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }
+          : { to: '/app/orders?stage=packing', label: t('orders.packing') }
+      }
     >
 
       {!orderIdParam ? (
@@ -130,6 +184,21 @@ export function WmsPackPage() {
         </p>
       ) : null}
 
+      {!orderIdParam ? (
+        queueQ.isLoading || whLoading ? (
+          <WmsPackStationSkeleton withHeader={false} withScan={false} />
+        ) : (
+          <WmsPackQueue
+            rows={queueQ.data ?? []}
+            busyId={openingId}
+            onStart={(id) => {
+              setOpeningId(id)
+              void startOrder(id).finally(() => setOpeningId(null))
+            }}
+          />
+        )
+      ) : null}
+
       {session.pack ? (
         <WmsPackPanel
           variant="station"
@@ -143,6 +212,13 @@ export function WmsPackPage() {
           onMarkMissing={(lineId, reason) => {
             void session.markMissing(lineId, reason)
           }}
+          onManualConfirm={
+            canManualConfirm
+              ? (lineId) => {
+                  void session.confirmLine(lineId)
+                }
+              : undefined
+          }
           onComplete={() => {
             void session.complete()
           }}
@@ -159,6 +235,17 @@ export function WmsPackPage() {
             ) : null
           }
         />
+      ) : null}
+
+      {orderIdParam && session.pack?.status === 'PASSED' ? (
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Button loading={goingNext} onClick={() => void onNextOrder()}>
+            {t('wms.st.nextOrder')}
+          </Button>
+          <Button variant="secondary" onClick={() => setParams({})}>
+            {t('wms.st.backToList')}
+          </Button>
+        </div>
       ) : null}
     </WmsStation>
   )

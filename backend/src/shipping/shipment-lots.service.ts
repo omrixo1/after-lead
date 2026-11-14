@@ -19,6 +19,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { readDocumentLocale } from '../tenant/document-locale'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { orderCod, sumCod } from './cod-amount'
 import { LabelPdfService } from './label-pdf.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 
@@ -196,6 +197,7 @@ export class ShipmentLotsService {
         customerName: string
         shippingGov: string | null
         total: Prisma.Decimal | number
+        shippingFee?: Prisma.Decimal | number
         currency: string
         status: OrderStatus
         lotBoxIndex: number | null
@@ -219,7 +221,7 @@ export class ShipmentLotsService {
     const totalCod =
       extras?.totalCod ??
       (lot.orders
-        ? lot.orders.reduce((s, o) => s + Number(o.total), 0)
+        ? sumCod(lot.orders)
         : undefined)
     const flaggedCount =
       extras?.flaggedCount ??
@@ -258,7 +260,7 @@ export class ShipmentLotsService {
         ref: o.externalNumber,
         customerName: o.customerName,
         shippingGov: o.shippingGov,
-        total: Number(o.total),
+        total: orderCod(o).total,
         currency: o.currency,
         status: o.status,
         lotBoxIndex: o.lotBoxIndex,
@@ -290,17 +292,17 @@ export class ShipmentLotsService {
     })
     const withCod = await Promise.all(
       rows.map(async (lot) => {
-        const [agg, flaggedCount] = await Promise.all([
-          this.prisma.order.aggregate({
+        const [codRows, flaggedCount] = await Promise.all([
+          this.prisma.order.findMany({
             where: { lotId: lot.id },
-            _sum: { total: true },
+            select: { total: true, shippingFee: true },
           }),
           this.prisma.order.count({
             where: { lotId: lot.id, lotRemovalRequiredAt: { not: null } },
           }),
         ])
         return this.toView(lot, {
-          totalCod: Number(agg._sum.total ?? 0),
+          totalCod: sumCod(codRows),
           flaggedCount,
         })
       }),
@@ -323,6 +325,7 @@ export class ShipmentLotsService {
             customerName: true,
             shippingGov: true,
             total: true,
+            shippingFee: true,
             currency: true,
             status: true,
             lotBoxIndex: true,
@@ -539,11 +542,11 @@ export class ShipmentLotsService {
       orderBy: { createdAt: 'desc' },
     })
     if (!lot) return null
-    const agg = await this.prisma.order.aggregate({
+    const codRows = await this.prisma.order.findMany({
       where: { lotId: lot.id },
-      _sum: { total: true },
+      select: { total: true, shippingFee: true },
     })
-    return this.toView(lot, { totalCod: Number(agg._sum.total ?? 0) })
+    return this.toView(lot, { totalCod: sumCod(codRows) })
   }
 
   async create(
@@ -1090,6 +1093,7 @@ export class ShipmentLotsService {
             customerName: true,
             shippingGov: true,
             total: true,
+            shippingFee: true,
             currency: true,
             lotBoxIndex: true,
           },
@@ -1109,14 +1113,14 @@ export class ShipmentLotsService {
         data: { labelNeedsReprintAt: null },
       })
     }
-    const totalCod = lot.orders.reduce((s, o) => s + Number(o.total), 0)
+    const totalCod = sumCod(lot.orders)
     const currency = lot.orders[0]?.currency ?? 'TND'
     const boxCount = Math.max(1, lot.boxCount)
     const orderRows = lot.orders.map((o) => ({
       ref: o.externalNumber || o.id.slice(0, 8),
       customerName: o.customerName,
       shippingGov: o.shippingGov,
-      total: Number(o.total),
+      total: orderCod(o).total,
     }))
     // Continuation labels if > 20 orders; multi-box → Carton k/N
     const PAGE_SIZE = 20

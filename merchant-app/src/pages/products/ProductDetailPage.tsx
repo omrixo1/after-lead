@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ExternalLink, Package } from 'lucide-react'
+import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
 import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
@@ -10,6 +10,7 @@ import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
+import { countUnscannableVariants } from '@/pages/products/products-shared'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { dt, dtFont } from '@/components/data-table'
@@ -676,6 +677,12 @@ export function ProductDetailSheet({
                         {t('productsUi.detail.adjustInInventory')}
                       </Link>
                     </div>
+                  {countUnscannableVariants(variants) > 0 ? (
+                    <p className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                      {t('productsUi.noScanCodeHint', { count: countUnscannableVariants(variants) })}
+                    </p>
+                  ) : null}
                   <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
                     <table className="w-full min-w-[560px] text-left text-[13px]">
                       <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">

@@ -6,6 +6,7 @@ import {
   type Warehouse,
 } from '@prisma/client'
 
+import { seedWarehouseLocations } from '../inventory/wms-location.service'
 import { seedOrderStages } from '../orders/order-stages'
 import { DEFAULT_STOCK_RULE_DEFS } from '../orders/stock-rule-defs'
 
@@ -195,7 +196,7 @@ export async function ensureDefaultWarehouseRow(db: Db, tenantId: string): Promi
     })
   }
   try {
-    return await db.warehouse.create({
+    const created = await db.warehouse.create({
       data: {
         tenantId,
         name: 'Entrepôt principal',
@@ -205,6 +206,8 @@ export async function ensureDefaultWarehouseRow(db: Db, tenantId: string): Promi
         priority: 0,
       },
     })
+    await seedWarehouseLocations(db, tenantId, created.id)
+    return created
   } catch (e) {
     if (!isUniqueViolation(e)) throw e
     // Course perdue sur le code MAIN ou le défaut : relire le gagnant.

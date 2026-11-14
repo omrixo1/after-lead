@@ -117,6 +117,37 @@ export function TablePageSkeleton({
   )
 }
 
+/** Manifestes : en-tête + filtre transporteur, « prêt à expédier hors manifeste », puis manifestes. */
+export function ManifestsPageSkeleton({ withHeader = true }: { withHeader?: boolean }) {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3">
+      {withHeader ? (
+        <div aria-hidden className="flex flex-wrap items-center gap-2">
+          <Skeleton className="h-7 w-40 rounded-md" />
+          <Skeleton className="h-8 w-8 rounded-lg" />
+          <Skeleton className="h-8 w-32 rounded-lg" />
+          <Skeleton className="h-8 w-28 rounded-lg" />
+          <Skeleton className="ms-auto h-8 w-44 rounded-lg" />
+        </div>
+      ) : null}
+      <div aria-hidden className="flex items-center justify-between gap-2">
+        <Skeleton className="h-4 w-56 rounded" />
+        <Skeleton className="h-7 w-28 rounded-md" />
+      </div>
+      <SkeletonTable
+        rows={3}
+        columnWidths={['110px', '1.2fr', '1fr', '1fr', '1fr', '120px', '130px']}
+        cellKinds={['medium', 'long', 'medium', 'medium', 'medium', 'medium', 'badge']}
+      />
+      <SkeletonTable
+        rows={5}
+        columnWidths={['1.2fr', '1fr', '1fr', '1fr', '100px', '120px', '1.4fr']}
+        cellKinds={['long', 'badge', 'medium', 'medium', 'badge', 'medium', 'medium']}
+      />
+    </div>
+  )
+}
+
 /**
  * Commandes : bandeau d’actions, puis carte avec onglets défilants, barre d’outils
  * et lignes 52 px (client · produits · lieu · total · statut · alertes · date).
@@ -310,6 +341,68 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
           ))}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** Colisage : champ bordereau + bouton, puis la file des commandes à emballer. */
+export function WmsPackStationSkeleton({
+  withHeader = true,
+  withScan = true,
+}: {
+  withHeader?: boolean
+  withScan?: boolean
+}) {
+  return (
+    <div aria-busy="true" className="w-full space-y-4">
+      {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
+      {withScan ? (
+        <div className="flex w-full max-w-2xl gap-2">
+          <Skeleton className="h-11 flex-1 rounded-md" />
+          <Skeleton className="h-11 w-24 rounded-md" />
+        </div>
+      ) : null}
+      <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div key={i} className="flex items-center gap-4">
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="h-3 w-36" />
+            </div>
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-3.5 w-16" />
+            <Skeleton className="h-7 w-20 rounded-md" />
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Préparation & vagues : sections titrées (mes tâches, toutes les tâches), lignes de tableau. */
+export function WmsPickBoardSkeleton({ withHeader = true }: { withHeader?: boolean }) {
+  return (
+    <div aria-busy="true" className="w-full space-y-5">
+      {withHeader ? <PageHeaderSkeleton actions={0} /> : null}
+      {[2, 5].map((rows, s) => (
+        <div key={s} className="space-y-2">
+          <Skeleton className="h-3 w-32" />
+          <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+            {Array.from({ length: rows }).map((_, i) => (
+              <div key={i} className="flex items-center gap-4">
+                <div className="flex-1 space-y-1.5">
+                  <Skeleton className="h-3.5 w-20" />
+                  <Skeleton className="h-3 w-32" />
+                </div>
+                <Skeleton className="h-3.5 w-16" />
+                <Skeleton className="h-7 w-36 rounded-lg" />
+                <Skeleton className="h-3.5 w-10" />
+                <Skeleton className="h-7 w-16 rounded-md" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

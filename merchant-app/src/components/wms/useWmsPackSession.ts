@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 
 import {
   completeWmsPack,
+  confirmWmsPackLine,
   markWmsPackMissing,
   resetWmsPack,
   scanWmsPack,
@@ -46,25 +47,38 @@ export function useWmsPackSession({
     setWrongFlash(false)
   }
 
+  const startInFlight = useRef<{ id: string; promise: Promise<WmsPackVerification | null> } | null>(null)
+
   const start = useCallback(
-    async (id: string) => {
-      if (!token || !id) return null
+    (id: string): Promise<WmsPackVerification | null> => {
+      if (!token || !id) return Promise.resolve(null)
+      // One request per order (StrictMode / effect + click double fire).
+      if (startInFlight.current?.id === id) return startInFlight.current.promise
       setBusy(true)
       clearMessages()
-      try {
-        const v = await startWmsPack(token, id)
-        setPack(v)
-        setOrderId(id)
-        if (v.status === 'PASSED') onPassed?.(v)
-        return v
-      } catch (e) {
-        setError(e instanceof Error ? e.message : t('wms.st.err.load'))
-        setPack(null)
-        setOrderId('')
-        return null
-      } finally {
-        setBusy(false)
+      const entry: { id: string; promise: Promise<WmsPackVerification | null> } = {
+        id,
+        promise: Promise.resolve(null),
       }
+      entry.promise = (async () => {
+        try {
+          const v = await startWmsPack(token, id)
+          setPack(v)
+          setOrderId(id)
+          if (v.status === 'PASSED') onPassed?.(v)
+          return v
+        } catch (e) {
+          setError(e instanceof Error ? e.message : t('wms.st.err.load'))
+          setPack(null)
+          setOrderId('')
+          return null
+        } finally {
+          setBusy(false)
+          if (startInFlight.current === entry) startInFlight.current = null
+        }
+      })()
+      startInFlight.current = entry
+      return entry.promise
     },
     [token, onPassed, t],
   )
@@ -150,6 +164,29 @@ export function useWmsPackSession({
     [token, orderId, t],
   )
 
+  const confirmLine = useCallback(
+    async (lineId: string) => {
+      if (!token || !orderId) return null
+      setBusy(true)
+      clearMessages()
+      try {
+        const v = await confirmWmsPackLine(token, orderId, lineId)
+        setPack(v)
+        const line = v.lines.find((l) => l.id === lineId)
+        scanBeep('ok')
+        setOkMsg(t('wms.st.pack.manualConfirmed', { item: line?.variant?.productTitle || line?.variant?.sku || '' }))
+        return v
+      } catch (e) {
+        scanBeep('warn')
+        setError(e instanceof Error ? e.message : t('wms.st.err.confirm'))
+        return null
+      } finally {
+        setBusy(false)
+      }
+    },
+    [token, orderId, t],
+  )
+
   const reset = useCallback(async () => {
     if (!token || !orderId) return null
     setBusy(true)
@@ -182,6 +219,7 @@ export function useWmsPackSession({
     start,
     scanLine,
     markMissing,
+    confirmLine,
     complete,
     reset,
     clear,

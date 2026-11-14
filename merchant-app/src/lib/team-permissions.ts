@@ -91,6 +91,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { key: 'wms.putaway' },
       { key: 'wms.pick' },
       { key: 'wms.pack' },
+      { key: 'wms.pack.manual_confirm' },
       { key: 'wms.labels' },
       { key: 'wms.move' },
       { key: 'wms.counts' },
@@ -145,3 +146,12 @@ export const PERMISSION_MODULES: PermissionModule[] = [
 export const ALL_PERMISSION_KEYS: string[] = PERMISSION_MODULES.flatMap((module) =>
   module.permissions.map((permission) => permission.key),
 )
+
+/** Ticking a key also ticks these by default; each stays removable on its own. */
+export const PERMISSION_DEFAULTS_WITH: Record<string, string[]> = {
+  'wms.all_warehouses': ['wms.pack.manual_confirm'],
+}
+
+export function grantPermission(current: string[], key: string): string[] {
+  return [...new Set([...current, key, ...(PERMISSION_DEFAULTS_WITH[key] ?? [])])]
+}

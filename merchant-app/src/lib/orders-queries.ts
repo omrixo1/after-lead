@@ -12,6 +12,7 @@ import {
   type OrdersListResponse,
   type OrdersQuery,
 } from '@/lib/orders-api'
+import { fetchWmsPackQueue, fetchWmsPickBoard } from '@/lib/inventory-api'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 
 export const ORDERS_LIST_STALE_MS = 30_000
@@ -176,6 +177,40 @@ export async function patchOrderInListCaches(
 /**
  * Live SSE for orders: patch rows in place; poll only while disconnected.
  */
+/** Pack station queue; refreshed by the orders SSE stream (same `orders` key root). */
+export function useWmsPackQueueQuery(
+  token: string | null,
+  scope: QueryScope | null,
+  warehouseId: string | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: scope
+      ? queryKeys.orders.packQueue(scope, warehouseId)
+      : ['orders', 'packQueue', 'disabled'],
+    queryFn: async () => (await fetchWmsPackQueue(token!, { warehouseId })).items,
+    enabled: Boolean(token && scope && enabled),
+    staleTime: ORDERS_LIST_STALE_MS,
+  })
+}
+
+/** Pick board of one warehouse; refreshed by the orders SSE stream (same `orders` key root). */
+export function useWmsPickBoardQuery(
+  token: string | null,
+  scope: QueryScope | null,
+  warehouseId: string | null,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: scope
+      ? queryKeys.orders.pickBoard(scope, warehouseId)
+      : ['orders', 'pickBoard', 'disabled'],
+    queryFn: () => fetchWmsPickBoard(token!, warehouseId!),
+    enabled: Boolean(token && scope && warehouseId && enabled),
+    staleTime: ORDERS_LIST_STALE_MS,
+  })
+}
+
 export function useOrdersSse(
   token: string | null,
   scope: QueryScope | null,

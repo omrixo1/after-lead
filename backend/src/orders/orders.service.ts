@@ -1,3 +1,6 @@
+import { apiMessage, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
+import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
+import { perfStep } from '../common/perf-trace'
 import {
   BadRequestException,
   ForbiddenException,
@@ -32,6 +35,21 @@ import type { ReturnLineDecision, TransitionSource } from './order-transition.ty
 import { TN_GOVERNORATES } from './tn-governorates'
 
 const PAGE_SIZES = new Set([25, 50, 100])
+
+const BULK_STATUS_MAX = 200
+
+export type BulkStatusResult =
+  | { id: string; ok: true; fromStatus: OrderStatus; appliedStatus: OrderStatus; shortages: number }
+  | ({ id: string; ok: false; transient?: boolean } & ApiReasonFields)
+
+/** Lock wait / deadlock / pool exhaustion: worth one sequential retry. */
+function isTransientTxError(err: unknown): boolean {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    return err.code === 'P2034' || err.code === 'P2028' || err.code === 'P2024'
+  }
+  const msg = err instanceof Error ? err.message : ''
+  return /deadlock detected|could not serialize|Unable to start a transaction|Timed out fetching a new connection/i.test(msg)
+}
 /** Lignes renvoyées dans linesSummary.items (survol « +N »). */
 const LIST_LINE_ITEMS_MAX = 12
 
@@ -381,38 +399,45 @@ export class OrdersService {
   }
 
   async getById(tenantId: string, id: string) {
-    const row = await this.prisma.order.findFirst({
-      where: { id, tenantId },
-      select: {
-        ...LIST_SELECT,
-        deliveryFeeSource: true,
-        returnFeeSource: true,
-        relanceFeesSource: true,
-        otherFeesSource: true,
-        tariffVersionId: true,
-        apiFetchedAt: true,
-        costDiscrepancy: true,
-        costDiscrepancyAmount: true,
-        carrierDistrictFallback: true,
-        attemptCount: true,
-        callbackAt: true,
-        unreachableAt: true,
-        statusHistory: {
-        orderBy: { createdAt: 'desc' },
+    // Everything keyed by order id loads in one parallel batch; nothing is returned
+    // unless the tenant-scoped order read below succeeds.
+    const [row, statusHistory, confirmationAttempts, manifestItem, movements, latestCarrierEvent, carrierEvents] =
+      await Promise.all([
+        this.prisma.order.findFirst({
+          where: { id, tenantId },
+          select: {
+            ...LIST_SELECT,
+            deliveryFeeSource: true,
+            returnFeeSource: true,
+            relanceFeesSource: true,
+            otherFeesSource: true,
+            tariffVersionId: true,
+            apiFetchedAt: true,
+            costDiscrepancy: true,
+            costDiscrepancyAmount: true,
+            carrierDistrictFallback: true,
+            attemptCount: true,
+            callbackAt: true,
+            unreachableAt: true,
+          },
+        }),
+        this.prisma.orderStatusHistory.findMany({
+          where: { orderId: id },
+          orderBy: { createdAt: 'desc' },
           take: 50,
-        select: {
-          id: true,
+          select: {
+            id: true,
             fromStatus: true,
             toStatus: true,
             actorUserId: true,
             reason: true,
             reasonCode: true,
             reasonParams: true,
-          createdAt: true,
+            createdAt: true,
           },
-        },
-        confirmationAttempts: {
-          where: { undoneAt: null },
+        }),
+        this.prisma.confirmationAttempt.findMany({
+          where: { orderId: id, undoneAt: null },
           orderBy: { createdAt: 'desc' },
           take: 50,
           select: {
@@ -424,53 +449,75 @@ export class OrdersService {
             agentUserId: true,
             createdAt: true,
           },
-        },
-      },
-    })
-    if (!row) throw new NotFoundException('Commande introuvable')
-    const { statusHistory, confirmationAttempts, attemptCount, callbackAt, unreachableAt, ...rest } =
-      row
-
-    const [manifestItem, movements, duplicatePeer] = await Promise.all([
-      this.prisma.shippingManifestItem.findFirst({
-        where: { orderId: id, manifest: { tenantId } },
-        orderBy: { scannedAt: 'desc' },
-        select: {
-          scannedAt: true,
-          manifest: {
-      select: {
-        id: true,
-              code: true,
-              status: true,
-        createdAt: true,
-              closedAt: true,
-              validatedAt: true,
-              courierLabel: true,
-              courierUserId: true,
-      },
+        }),
+        this.prisma.shippingManifestItem.findFirst({
+          where: { orderId: id, manifest: { tenantId } },
+          orderBy: { scannedAt: 'desc' },
+          select: {
+            scannedAt: true,
+            manifest: {
+              select: {
+                id: true,
+                code: true,
+                status: true,
+                createdAt: true,
+                closedAt: true,
+                validatedAt: true,
+                courierLabel: true,
+                courierUserId: true,
+              },
+            },
           },
-        },
-      }),
-      this.prisma.inventoryMovement.findMany({
-        where: { tenantId, orderId: id },
-      orderBy: { createdAt: 'desc' },
-        take: 50,
-      select: {
-        id: true,
-          type: true,
-          qty: true,
-          reason: true,
-          reasonCode: true,
-          reasonParams: true,
-          actorUserId: true,
-          createdAt: true,
-          warehouse: { select: { id: true, name: true, code: true } },
-          variant: { select: { id: true, sku: true, title: true } },
-        },
-      }),
+        }),
+        this.prisma.inventoryMovement.findMany({
+          where: { tenantId, orderId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+          select: {
+            id: true,
+            type: true,
+            qty: true,
+            reason: true,
+            reasonCode: true,
+            reasonParams: true,
+            actorUserId: true,
+            createdAt: true,
+            warehouse: { select: { id: true, name: true, code: true } },
+            variant: { select: { id: true, sku: true, title: true } },
+          },
+        }),
+        this.prisma.shipmentEvent.findFirst({
+          where: { orderId: id, source: { in: ['shipper', 'intigo'] } },
+          orderBy: { createdAt: 'desc' },
+          select: { rawStatus: true, status: true },
+        }),
+        this.prisma.shipmentEvent.findMany({
+          where: { orderId: id },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+          select: { createdAt: true, message: true, rawStatus: true },
+        }),
+      ])
+    if (!row) throw new NotFoundException('Commande introuvable')
+    const { attemptCount, callbackAt, unreachableAt, ...rest } = row
+
+    const actorIds = [
+      ...confirmationAttempts.map((a) => a.agentUserId),
+      ...statusHistory.map((h) => h.actorUserId),
+      ...movements.map((m) => m.actorUserId),
+      manifestItem?.manifest.courierUserId ?? null,
+    ]
+    const uniqueActorIds = [...new Set(actorIds.filter((x): x is string => Boolean(x)))]
+    const [actors, duplicatePeer] = await Promise.all([
+      uniqueActorIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: uniqueActorIds } },
+            select: { id: true, fullName: true, email: true },
+          })
+        : Promise.resolve([]),
       rest.customerPhone
         ? this.prisma.order.findFirst({
-      where: {
+            where: {
               tenantId,
               id: { not: id },
               customerPhone: rest.customerPhone,
@@ -480,20 +527,6 @@ export class OrdersService {
           })
         : Promise.resolve(null),
     ])
-
-    const actorIds = [
-      ...confirmationAttempts.map((a) => a.agentUserId),
-      ...statusHistory.map((h) => h.actorUserId),
-      ...movements.map((m) => m.actorUserId),
-      manifestItem?.manifest.courierUserId ?? null,
-    ]
-    const uniqueActorIds = [...new Set(actorIds.filter((x): x is string => Boolean(x)))]
-    const actors = uniqueActorIds.length
-      ? await this.prisma.user.findMany({
-          where: { id: { in: uniqueActorIds } },
-          select: { id: true, fullName: true, email: true },
-        })
-      : []
     const actorName = new Map(
       actors.map((a) => [a.id, a.fullName?.trim() || a.email || a.id.slice(0, 8)]),
     )
@@ -530,17 +563,7 @@ export class OrdersService {
       toStatusLabel: ORDER_STATUS_LABEL_FR[h.toStatus] ?? h.toStatus,
     }))
 
-    const latestCarrierEvent = await this.prisma.shipmentEvent.findFirst({
-      where: { orderId: id, source: { in: ['shipper', 'intigo'] } },
-      orderBy: { createdAt: 'desc' },
-      select: { rawStatus: true, status: true },
-    })
-    const currentStage = row.stageId
-      ? await this.prisma.orderStage.findUnique({
-          where: { id: row.stageId },
-          select: { id: true, name: true, nameI18n: true, globalStatus: true },
-        })
-      : null
+    const currentStage = row.stageId ? row.stage : null
 
     return {
       ...detailBase,
@@ -590,13 +613,7 @@ export class OrdersService {
           { ...detailBase, statusHistory: statusHistoryOut },
           manifest,
         ),
-        ...(
-          await this.prisma.shipmentEvent.findMany({
-            where: { orderId: id },
-            orderBy: { createdAt: 'desc' },
-            take: 30,
-          })
-        ).map(
+        ...carrierEvents.map(
           (ev): ShipmentTimelineEvent => ({
             at: ev.createdAt.toISOString(),
             kind: 'carrier_event',
@@ -620,7 +637,7 @@ export class OrdersService {
     source?: TransitionSource
     returnDecisions?: ReturnLineDecision[]
   }) {
-    const result = await this.transitions.transition(args.id, args.toStatus, {
+    const result = await perfStep('status.transition', () => this.transitions.transition(args.id, args.toStatus, {
       tenantId: args.tenantId,
       actorUserId: args.actorUserId,
       actorRole: args.actorRole ?? null,
@@ -631,16 +648,70 @@ export class OrdersService {
       reason: args.reason,
       source: args.source ?? 'table',
       returnDecisions: args.returnDecisions,
-    })
-    const updated = await this.prisma.order.findFirstOrThrow({
+    }))
+    const updated = await perfStep('status.reload', () => this.prisma.order.findFirstOrThrow({
       where: { id: result.orderId, tenantId: args.tenantId },
       select: LIST_SELECT,
-    })
+    }))
     return {
       ...this.toListRow(updated),
       allowedNextStatuses: allowedNextStatusesForOrder(updated.status, updated.holdResumeStatus),
       shortages: result.shortages ?? null,
       appliedStatus: result.appliedStatus,
+    }
+  }
+
+  /**
+   * Same transition as `updateStatus` for many orders, without the per-order list reload.
+   * Bounded concurrency keeps one request from draining the pool; lock/pool conflicts
+   * are retried one at a time.
+   */
+  async bulkUpdateStatus(args: {
+    tenantId: string
+    ids: string[]
+    toStatus: OrderStatus
+    actorUserId: string
+    actorRole?: MembershipRole | null
+    reason?: string
+  }): Promise<{ results: BulkStatusResult[]; ok: number; failed: number }> {
+    const ids = [...new Set(args.ids.filter((id) => typeof id === 'string' && id))]
+    if (!ids.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
+    if (ids.length > BULK_STATUS_MAX) {
+      throw new BadRequestException(apiMessage('common.tooManyItems', { max: BULK_STATUS_MAX }))
+    }
+    const stockSettings = await this.stock.getSettings(args.tenantId)
+    const runOne = async (id: string): Promise<BulkStatusResult> => {
+      try {
+        const res = await this.transitions.transition(id, args.toStatus, {
+          tenantId: args.tenantId,
+          actorUserId: args.actorUserId,
+          actorRole: args.actorRole ?? null,
+          reason: args.reason,
+          source: 'bulk',
+          stockSettings,
+        })
+        return {
+          id,
+          ok: true,
+          fromStatus: res.fromStatus,
+          appliedStatus: res.appliedStatus,
+          shortages: res.shortages?.length ? res.shortages.length : 0,
+        }
+      } catch (err) {
+        return { id, ok: false, transient: isTransientTxError(err), ...apiReasonFromError(err) }
+      }
+    }
+    const results = await perfStep('bulkStatus.transitions', () =>
+      mapLimit(ids, REQUEST_DB_CONCURRENCY, runOne),
+    )
+    for (const [i, r] of results.entries()) {
+      if (!r.ok && r.transient) results[i] = await perfStep('bulkStatus.retry', () => runOne(r.id))
+    }
+    const okCount = results.filter((r) => r.ok).length
+    return {
+      results: results.map((r) => (r.ok ? r : { ...r, transient: undefined })),
+      ok: okCount,
+      failed: results.length - okCount,
     }
   }
 
@@ -767,7 +838,8 @@ export class OrdersService {
           currency: body.currency?.trim() || 'TND',
           total: new Prisma.Decimal(total),
           shippingFee: new Prisma.Decimal(
-            body.shippingFee ?? Number(creationSettings?.manualOrderShippingFee ?? 0),
+            body.shippingFee ??
+              (body.shippingGov?.trim() ? Number(creationSettings?.manualOrderShippingFee ?? 0) : 0),
           ),
           isCod: true,
           paymentMethod: body.paymentMethod ?? 'COD',

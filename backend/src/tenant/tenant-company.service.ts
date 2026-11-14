@@ -60,11 +60,13 @@ export class TenantCompanyService {
   constructor(private readonly prisma: PrismaService) {}
 
   async get(tenantId: string): Promise<TenantCompanyView> {
-    const row = await this.prisma.tenantCompany.upsert({
-      where: { tenantId },
-      create: { tenantId, updatedAt: new Date() },
-      update: {},
-    })
+    const row =
+      (await this.prisma.tenantCompany.findUnique({ where: { tenantId } })) ??
+      (await this.prisma.tenantCompany.upsert({
+        where: { tenantId },
+        create: { tenantId, updatedAt: new Date() },
+        update: {},
+      }))
     return this.toView(row)
   }
 

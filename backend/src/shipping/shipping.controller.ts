@@ -312,7 +312,13 @@ export class ShippingController {
   @Post('prepare')
   async prepare(
     @Req() req: AuthedRequest,
-    @Body() body: { orderIds: string[]; carrierAccountId?: string; expectedStatus?: Record<string, OrderStatus> },
+    @Body()
+    body: {
+      orderIds: string[]
+      carrierAccountId?: string
+      warehouseId?: string | null
+      expectedStatus?: Record<string, OrderStatus>
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
@@ -323,6 +329,7 @@ export class ShippingController {
     const result = await this.shipments.sendToPreparation(tenantId, eligible, {
       carrierAccountId: body.carrierAccountId,
       actorUserId: req.user.sub,
+      warehouseId: typeof body.warehouseId === 'string' && body.warehouseId ? body.warehouseId : null,
     })
     return { ...result, total: ids.length, skipped }
   }
@@ -630,6 +637,13 @@ export class ShippingController {
   async listManifests(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return { items: await this.manifests.list(tenantId) }
+  }
+
+  @RequirePermission('manifests.view')
+  @Get('manifests/unassigned-orders')
+  async unmanifestedOrders(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.manifests.listUnmanifested(tenantId) }
   }
 
   @RequirePermission('manifests.create')

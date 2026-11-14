@@ -76,6 +76,7 @@ export const STORED_REASONS = {
   },
   returnReceiptScan: { fr: 'Scan réception retour', en: 'Return receipt scan', ar: 'مسح استلام الإرجاع' },
   markPacked: { fr: 'Marquer emballée', en: 'Marked as packed', ar: 'تمييز كمغلّف' },
+  packVerified: { fr: 'Colisage validé', en: 'Packing verified', ar: 'تم التحقق من التغليف' },
   cancelShipment: { fr: 'Annuler l’envoi', en: 'Shipment cancelled', ar: 'إلغاء الإرسال' },
   manifest: { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
   manifestPickupValidated: {
@@ -103,6 +104,13 @@ export const STORED_REASONS = {
   intigoStatus: { fr: 'Intigo {code}', en: 'Intigo {code}', ar: 'Intigo {code}' },
   intigoStatusLabel: { fr: 'Intigo {code} — {label}', en: 'Intigo {code} — {label}', ar: 'Intigo {code} — {label}' },
   callOutcome: { fr: 'Appel: {outcome}', en: 'Call: {outcome}', ar: 'مكالمة: {outcome}' },
+
+  // --- order sync errors (Order.shipmentLastError) ---
+  credentialsReconnect: {
+    fr: 'Connexion boutique à reconnecter : identifiants illisibles',
+    en: 'Shop connection must be reconnected: credentials unreadable',
+    ar: 'يجب إعادة ربط المتجر: بيانات الاعتماد غير مقروءة',
+  },
 } as const satisfies Record<string, Record<AppLocale, string>>
 
 export type StoredReasonCode = keyof typeof STORED_REASONS
@@ -114,6 +122,8 @@ const STORED_REASON_ALIASES: ReadonlyArray<{ re: RegExp; code: StoredReasonCode;
   { re: /^import_csv$/i, code: 'csvImport' },
   { re: /^transfer→(.+)$/u, code: 'transferTo', vars: ['location'] },
   { re: /^transfer←(.+)$/u, code: 'transferFrom', vars: ['location'] },
+  // Raw Node AES-GCM failure stored before the error was mapped.
+  { re: /^Unsupported state or unable to authenticate data$/i, code: 'credentialsReconnect' },
 ]
 
 export function isStoredReasonCode(code: unknown): code is StoredReasonCode {

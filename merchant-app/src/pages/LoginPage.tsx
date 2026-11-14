@@ -14,8 +14,9 @@ import { LoginLegalModal, type LoginLegalDoc } from '@/components/auth/login-leg
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { ApiError } from '@/lib/api'
 import { getApiBase } from '@/lib/api-base'
+import { apiMessageText, type ApiMessageSource } from '@/lib/api-text'
 import { googleLoginErrorView } from '@/lib/google-login-errors'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { getAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
 import { renderTemplate } from '@/lib/rich-text'
 import { Button, IconButton } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -60,7 +61,10 @@ function authSubmitError(err: unknown, fallback: string, t: TFn): {
   }
   return {
     turnstileError: null,
-    error: err instanceof ApiError ? err.message : fallback,
+    error:
+      err instanceof ApiError
+        ? apiMessageText(err.body as ApiMessageSource | null, getAppLocale(), t, err.message)
+        : fallback,
   }
 }
 

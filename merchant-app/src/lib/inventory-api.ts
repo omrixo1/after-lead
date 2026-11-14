@@ -333,6 +333,8 @@ export type PreparePreviewOrderRow = {
   /** Sent to / prepared by a fulfillment provider, not by us. */
   shipperRouted: boolean
   fulfillmentProvider?: string | null
+  /** No governorate on the order: no delivery fee, carriers may refuse it. */
+  missingGovernorate?: boolean
 }
 
 /** Pré-contrôle « Envoyer en préparation » : stock par entrepôt effectif. */
@@ -1109,7 +1111,14 @@ export type WmsPickTaskLine = {
   fifoHint: string | null
   showFifoHint: boolean
   shortReason: string | null
-  variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+  variant: {
+    id: string
+    title: string
+    /** Product name (+ variant unless « Default Title »). */
+    displayTitle?: string
+    sku: string | null
+    barcode: string | null
+  } | null
   location: { id: string; code: string; barcode: string | null } | null
 }
 
@@ -1119,6 +1128,7 @@ export type WmsPickTask = {
   waveId?: string | null
   orderId: string | null
   status: string
+  order?: { id: string; externalNumber: string | null; customerName: string } | null
   lines: WmsPickTaskLine[]
 }
 
@@ -1174,7 +1184,13 @@ export function fetchWmsWaveConsolidated(token: string, waveId: string) {
       qtyPicked: number
       fifoHint: string | null
       location: { id: string; code: string; barcode: string | null } | null
-      variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+      variant: {
+        id: string
+        title: string
+        displayTitle?: string
+        sku: string | null
+        barcode: string | null
+      } | null
       orderIds: string[]
     }>
   }>(`/inventory/wms/pick/waves/${waveId}/consolidated`, { token })
@@ -1183,7 +1199,7 @@ export function fetchWmsWaveConsolidated(token: string, waveId: string) {
 export function fetchWmsWaveSort(token: string, waveId: string, barcode: string) {
   const q = new URLSearchParams({ barcode })
   return apiFetch<{
-    variant: { id: string; title: string; sku: string | null; barcode: string | null }
+    variant: { id: string; title: string; displayTitle?: string; sku: string | null; barcode: string | null }
     targets: Array<{
       taskId: string
       orderId: string | null
@@ -1204,6 +1220,45 @@ export function createWmsPickTasks(
     token,
     body: JSON.stringify(body),
   })
+}
+
+export type WmsPickBoardTask = {
+  id: string
+  status: string
+  waveId: string | null
+  createdAt: string
+  order: { id: string; externalNumber: string | null; customerName: string } | null
+  assignee: { id: string; name: string } | null
+  done: number
+  total: number
+}
+
+/** « Préparation & vagues » for one warehouse: all open tasks, orders without a task, pickers. */
+export type WmsPickBoard = {
+  tasks: WmsPickBoardTask[]
+  ordersWithoutTask: Array<{ id: string; externalNumber: string | null; customerName: string; updatedAt: string }>
+  pickers: Array<{ id: string; name: string }>
+}
+
+export function fetchWmsPickBoard(token: string, warehouseId: string) {
+  return apiFetch<WmsPickBoard>(
+    `/inventory/wms/pick/board?warehouseId=${encodeURIComponent(warehouseId)}`,
+    { token },
+  )
+}
+
+export function claimWmsPickTask(token: string, taskId: string) {
+  return apiFetch<{ id: string; assignedUserId: string | null }>(
+    `/inventory/wms/pick/tasks/${taskId}/claim`,
+    { method: 'POST', token },
+  )
+}
+
+export function assignWmsPickTask(token: string, taskId: string, userId: string | null) {
+  return apiFetch<{ id: string; assignedUserId: string | null }>(
+    `/inventory/wms/pick/tasks/${taskId}/assign`,
+    { method: 'POST', token, body: JSON.stringify({ userId }) },
+  )
 }
 
 export type WmsPutawayTask = {
@@ -1257,7 +1312,14 @@ export type WmsPackLine = {
   qtyExpected: number
   qtyScanned: number
   missingReason?: string | null
-  variant: { id: string; title: string; sku: string | null; barcode: string | null } | null
+  variant: {
+    id: string
+    title: string
+    sku: string | null
+    barcode: string | null
+    productTitle?: string | null
+    imageUrl?: string | null
+  } | null
 }
 
 export type WmsPackVerification = {
@@ -1265,6 +1327,7 @@ export type WmsPackVerification = {
   orderId: string
   status: 'OPEN' | 'PASSED' | 'FAILED' | 'CANCELLED'
   allDone: boolean
+  order?: { id: string; externalNumber: string | null; customerName: string } | null
   lines: WmsPackLine[]
 }
 
@@ -1276,6 +1339,27 @@ export type WmsPackScanResult = {
   messageParams?: Record<string, string | number>
   pack: WmsPackVerification
   variant?: { id: string; title: string; sku: string | null; barcode: string | null }
+}
+
+export type WmsPackQueuePickState = 'NO_TASK' | 'TO_PICK' | 'PICKING' | 'PICKED'
+
+/** « En préparation » order waiting at the pack station. */
+export type WmsPackQueueRow = {
+  id: string
+  externalNumber: string | null
+  customerName: string
+  updatedAt: string
+  units: number
+  warehouse: { id: string; name: string } | null
+  carrierAccount: { id: string; name: string } | null
+  pickState: WmsPackQueuePickState
+  picker: { id: string; name: string } | null
+  packStatus: WmsPackVerification['status'] | null
+}
+
+export function fetchWmsPackQueue(token: string, opts?: { warehouseId?: string | null }) {
+  const q = opts?.warehouseId ? `?warehouseId=${encodeURIComponent(opts.warehouseId)}` : ''
+  return apiFetch<{ items: WmsPackQueueRow[] }>(`/inventory/wms/pack/queue${q}`, { token })
 }
 
 export function startWmsPack(token: string, orderId: string) {
@@ -1299,6 +1383,13 @@ export function scanWmsPack(token: string, orderId: string, code: string) {
 
 export function completeWmsPack(token: string, orderId: string) {
   return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/complete`, {
+    method: 'POST',
+    token,
+  })
+}
+
+export function confirmWmsPackLine(token: string, orderId: string, lineId: string) {
+  return apiFetch<WmsPackVerification>(`/inventory/wms/pack/${orderId}/lines/${lineId}/confirm`, {
     method: 'POST',
     token,
   })

@@ -368,6 +368,25 @@ export function lookupOrder(token: string, code: string) {
   return apiFetch<OrderLookupResult>(`/orders/lookup?${q}`, { token })
 }
 
+export type BulkOrderStatusResult =
+  | { id: string; ok: true; fromStatus: OrderStatusApi; appliedStatus: OrderStatusApi; shortages: number }
+  | {
+      id: string
+      ok: false
+      reason: string
+      reasonCode?: string
+      reasonParams?: Record<string, string | number>
+    }
+
+/** One request for many orders (no per-order prompt); server runs the transitions. */
+export function bulkPatchOrderStatus(token: string, ids: string[], status: OrderStatusApi, reason?: string) {
+  return apiFetch<{ results: BulkOrderStatusResult[]; ok: number; failed: number }>('/orders/bulk-status', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ ids, status, reason }),
+  })
+}
+
 export function patchOrderStatus(
   token: string,
   id: string,

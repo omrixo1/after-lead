@@ -4,6 +4,8 @@
  * résumé du pré-contrôle de stock. Testé unitairement.
  */
 
+import { matchStoredReason } from '@afterlead/shared'
+
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 
 /** Choix explicite « Sans transporteur (bordereau After Lead) ». */
@@ -31,6 +33,8 @@ export type PreparePreviewOrder = {
   shortages?: PreparePreviewShortage[]
   shipperRouted: boolean
   fulfillmentProvider?: string | null
+  /** No governorate on the order: no delivery fee, carriers may refuse it. */
+  missingGovernorate?: boolean
 }
 
 export type PrepareWarehouseLike = { id: string; name: string }
@@ -68,6 +72,22 @@ export function initialWarehouseChoice(
   )
   if (assigned.size === 1) return [...assigned][0]!
   return PREPARE_ASSIGNED
+}
+
+/**
+ * True when a preview made on the assigned warehouses already answers for `warehouseId`:
+ * every locally prepared order is assigned to it and was checked there.
+ */
+export function previewMatchesWarehouse(
+  previewOrders: PreparePreviewOrder[],
+  warehouseId: string,
+): boolean {
+  const local = previewOrders.filter((o) => !o.shipperRouted)
+  return local.every(
+    (o) =>
+      o.assignedWarehouseId === warehouseId &&
+      (o.effectiveWarehouseId ?? o.assignedWarehouseId) === warehouseId,
+  )
 }
 
 /** Répartition « 3 · Tunis, 2 · Sfax » des entrepôts assignés (hors Shipper). */
@@ -133,6 +153,13 @@ export function summarizePreview(previewOrders: PreparePreviewOrder[]) {
   }
 }
 
+/** Order refs (#1027) of the previewed orders without a governorate. */
+export function missingGovernorateRefs(previewOrders: PreparePreviewOrder[]): string[] {
+  return previewOrders
+    .filter((o) => o.missingGovernorate)
+    .map((o) => (o.externalNumber ? `#${o.externalNumber.replace(/^#/, '')}` : o.orderId.slice(-6)))
+}
+
 /** Agrège les manques des commandes bloquées (qty = need − available). */
 export function aggregatePrepareShortages(
   previewOrders: PreparePreviewOrder[],
@@ -175,6 +202,13 @@ export function isCompanyPrepareFailure(reason: string): boolean {
   return /infos Entreprise|Réglages\s*→\s*Entreprise|settings\/entreprise/i.test(reason)
 }
 
+export const RECONNECT_APPS_HREF = '/app/apps'
+
+/** Credentials the server cannot decrypt: the shop / app connection must be reconnected. */
+export function isReconnectPrepareFailure(reason: string | null | undefined): boolean {
+  return matchStoredReason(reason)?.code === 'credentialsReconnect'
+}
+
 export function isWarehousePrepareFailure(reason: string): boolean {
   return /entrepôt|warehouse/i.test(reason) && !isCompanyPrepareFailure(reason)
 }
@@ -192,4 +226,45 @@ export type PrepareResumeState = {
   printLabels: boolean
   printPicking: boolean
   returnPath: string
+}
+
+export type PreparePrintPrefs = { printLabels: boolean; printPicking: boolean }
+
+const PREPARE_PRINT_PREFS_KEY = 'erp_prepare_print_v1'
+const DEFAULT_PRINT_PREFS: PreparePrintPrefs = { printLabels: true, printPicking: true }
+
+type PrefsStorage = Pick<Storage, 'getItem' | 'setItem'>
+
+function printPrefsKey(userId: string | null | undefined) {
+  return `${PREPARE_PRINT_PREFS_KEY}:${userId || 'anon'}`
+}
+
+/** Last « imprimer bordereaux / bon de préparation » choice of this user (both on by default). */
+export function readPreparePrintPrefs(
+  userId: string | null | undefined,
+  storage: PrefsStorage | null = typeof localStorage === 'undefined' ? null : localStorage,
+): PreparePrintPrefs {
+  try {
+    const raw = storage?.getItem(printPrefsKey(userId))
+    if (!raw) return DEFAULT_PRINT_PREFS
+    const v = JSON.parse(raw) as Partial<PreparePrintPrefs>
+    return {
+      printLabels: typeof v.printLabels === 'boolean' ? v.printLabels : DEFAULT_PRINT_PREFS.printLabels,
+      printPicking: typeof v.printPicking === 'boolean' ? v.printPicking : DEFAULT_PRINT_PREFS.printPicking,
+    }
+  } catch {
+    return DEFAULT_PRINT_PREFS
+  }
+}
+
+export function writePreparePrintPrefs(
+  userId: string | null | undefined,
+  prefs: PreparePrintPrefs,
+  storage: PrefsStorage | null = typeof localStorage === 'undefined' ? null : localStorage,
+) {
+  try {
+    storage?.setItem(printPrefsKey(userId), JSON.stringify(prefs))
+  } catch {
+    /* quota / private mode */
+  }
 }

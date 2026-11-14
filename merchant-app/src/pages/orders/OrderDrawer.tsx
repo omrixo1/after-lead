@@ -22,6 +22,7 @@ import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
+import { carrierDisplay } from '@/lib/carrier-label'
 import { formatMoney } from '@/lib/money'
 import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
@@ -30,6 +31,7 @@ import {
   MANIFEST_STATUS_KEYS,
   ORDER_ACTIVITY_ENTITY,
   notesEditable,
+  openManifestIdOf,
   showLogisticsTab,
   showPhoneCallActions,
   showStockIndicators,
@@ -38,9 +40,10 @@ import {
 } from '@/pages/orders/order-actions'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import { buildNextStatuses } from '@/pages/orders/order-status-menu'
+import { RECONNECT_APPS_HREF, isReconnectPrepareFailure } from '@/pages/orders/prepare-dialog-logic'
 import { orderStatusLabelKey } from '@/pages/orders/order-status-visuals'
 import { useAuth } from '@/auth/auth-context'
-import { useWorkflowQuery } from '@/lib/config-queries'
+import { useInventorySettingsQuery, useWorkflowQuery } from '@/lib/config-queries'
 import { UI_TO_API_STATUS } from '@/lib/orders-api'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { IntigoOrderActions } from '@/pages/orders/IntigoOrderActions'
@@ -85,6 +88,7 @@ export type OrderDrawerRow = {
   packageOpen?: boolean | null
   lotId?: string | null
   lotRef?: string | null
+  fulfillmentProvider?: string | null
 }
 
 type StockLine = {
@@ -174,7 +178,10 @@ export function OrderDrawer({
   const govLabel = useGovernorateLabel()
   const stageLabel = useStageLabel()
   const { token } = useAuth()
-  const workflowQ = useWorkflowQuery(token, useQueryScope())
+  const queryScope = useQueryScope()
+  const workflowQ = useWorkflowQuery(token, queryScope)
+  const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
+  const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
   const [tab, setTab] = useState<TabId>('summary')
 
   const actions = useMemo(() => {
@@ -186,10 +193,13 @@ export function OrderDrawer({
         phone: order.phone,
         shipmentSyncedAt: order.shipmentSyncedAt ?? detail?.shipmentSyncedAt,
         printCount: order.printCount ?? detail?.printCount,
+        fulfillmentProvider: order.fulfillmentProvider,
+        wmsEnabled,
+        openManifestId: openManifestIdOf(detail?.manifest),
       },
       role,
     )
-  }, [order, detail, role, t])
+  }, [order, detail, role, wmsEnabled, t])
 
   const footerActions = useMemo(
     () =>
@@ -318,8 +328,17 @@ export function OrderDrawer({
             ) : null}
 
             {order.shipmentLastError ? (
-              <div className="border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
-                {t('orderDrawer.syncError', { error: order.shipmentLastError })}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-red-100 px-4 py-2 text-[11px] text-red-600 dark:border-red-900/40">
+                <span>
+                  {t('orderDrawer.syncError', {
+                    error: localizeStoredReason({ reason: order.shipmentLastError }, t),
+                  })}
+                </span>
+                {isReconnectPrepareFailure(order.shipmentLastError) ? (
+                  <Link to={RECONNECT_APPS_HREF} className="font-medium underline underline-offset-2">
+                    {t('orders.prepare.reconnectShop')}
+                  </Link>
+                ) : null}
               </div>
             ) : null}
 
@@ -380,7 +399,7 @@ export function OrderDrawer({
                         </Button>
                       </div>
                     </div>
-                  ) : order.phone ? (
+                  ) : order.phone && locationParts.length === 0 ? (
                     <p className={cn('text-[13px]', dt.nums, dt.secondary)}>
                       {order.phone}
                     </p>
@@ -540,9 +559,10 @@ export function OrderDrawer({
                         {t('orderDrawer.carrier')}
                       </dt>
                       <dd>
-                        {detail?.carrier ||
-                          (order.carrier !== '—' ? order.carrier : null) ||
-                          '—'}
+                        {carrierDisplay(
+                          detail?.carrier || (order.carrier !== '—' ? order.carrier : null) || '—',
+                          t('lots.noCarrier'),
+                        )}
                       </dd>
                     </div>
                     {detail?.carrierStatus?.raw ? (

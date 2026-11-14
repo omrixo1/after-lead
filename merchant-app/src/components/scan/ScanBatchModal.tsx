@@ -22,6 +22,7 @@ import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary
 import { useScanWedge } from '@/components/scan/useScanWedge'
 import {
   completeWmsPack,
+  confirmWmsPackLine,
   fetchInventorySettings,
   markWmsPackMissing,
   scanWmsPack,
@@ -62,6 +63,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { useMyAccess } from '@/lib/use-my-access'
 import { governorateLabel } from '@/lib/governorate-labels'
 import { localizeScanVerify } from '@/lib/scan-verify-text'
 import { apiMessageText } from '@/lib/api-text'
@@ -185,6 +187,8 @@ export function ScanBatchModal({
   }
   const [packVerifyEnabled, setPackVerifyEnabled] = useState(false)
   const [activePack, setActivePack] = useState<WmsPackVerification | null>(null)
+  const { access, can } = useMyAccess(token)
+  const canManualConfirm = Boolean(access?.isAdmin || can('inventory.adjust'))
   const [activePackOrder, setActivePackOrder] = useState<ScanVerifyResult | null>(null)
   const [packWrong, setPackWrong] = useState(false)
 
@@ -419,6 +423,30 @@ export function ScanBatchModal({
     },
     [onRowsChange, rows, lotsEnabled, mode, token, currentLot?.id, t],
   )
+
+  /** Line action (missing / +1 without scan): auto-close the pack when every line is resolved. */
+  function runPackLineAction(action: Promise<WmsPackVerification>, fallbackMsg: string) {
+    const order = activePackOrder
+    if (!token || !order?.orderId) return
+    void action
+      .then(async (pack) => {
+        setActivePack(pack)
+        if (!pack.allDone) return
+        const donePack = await completeWmsPack(token, order.orderId!)
+        setActivePack(donePack)
+        if (donePack.status === 'PASSED') {
+          addOrFlash(order)
+          setActivePack(null)
+          setActivePackOrder(null)
+          setStatusMsg(t('scanUi.packOk'))
+          scanBeep('ok')
+        }
+      })
+      .catch((e) => {
+        setStatusMsg(e instanceof Error ? e.message : fallbackMsg)
+        scanBeep('err')
+      })
+  }
 
   const processRaw = useCallback(
     async (raw: string, opts?: { force?: boolean }) => {
@@ -1093,26 +1121,22 @@ export function ScanBatchModal({
               hideScanInput
               onMarkMissing={(lineId, reason) => {
                 if (!token || !activePackOrder.orderId) return
-                void markWmsPackMissing(token, activePackOrder.orderId, lineId, reason)
-                  .then(async (pack) => {
-                    setActivePack(pack)
-                    if (pack.allDone) {
-                      const donePack = await completeWmsPack(token, activePackOrder.orderId!)
-                      setActivePack(donePack)
-                      if (donePack.status === 'PASSED') {
-                        addOrFlash(activePackOrder)
-                        setActivePack(null)
-                        setActivePackOrder(null)
-                        setStatusMsg(t('scanUi.packOk'))
-                        scanBeep('ok')
-                      }
-                    }
-                  })
-                  .catch((e) => {
-                    setStatusMsg(e instanceof Error ? e.message : t('scanUi.missingReasonRefused'))
-                    scanBeep('err')
-                  })
+                runPackLineAction(
+                  markWmsPackMissing(token, activePackOrder.orderId, lineId, reason),
+                  t('scanUi.missingReasonRefused'),
+                )
               }}
+              onManualConfirm={
+                canManualConfirm
+                  ? (lineId) => {
+                      if (!token || !activePackOrder.orderId) return
+                      runPackLineAction(
+                        confirmWmsPackLine(token, activePackOrder.orderId, lineId),
+                        t('wms.st.err.confirm'),
+                      )
+                    }
+                  : undefined
+              }
               onComplete={() => undefined}
             />
           </div>

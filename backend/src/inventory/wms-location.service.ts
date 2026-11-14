@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common'
-import { Prisma, WarehouseZoneType, type WarehouseLocation } from '@prisma/client'
+import { Injectable, Logger } from '@nestjs/common'
+import { Prisma, WarehouseZoneType, type PrismaClient, type WarehouseLocation } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -18,6 +18,66 @@ const ZONE_DEFAULTS: Array<{ type: WarehouseZoneType; name: string; sortOrder: n
   { type: 'SCRAP', name: 'Rebut', sortOrder: 60 },
 ]
 
+const DEFAULT_LOCATION_CODE = 'STOCK-GENERAL'
+const RECEIVING_LOCATION_CODE = 'RECV-IN'
+
+function defaultLocationData(warehouseId: string) {
+  return {
+    code: DEFAULT_LOCATION_CODE,
+    barcode: `LOC-${warehouseId.slice(-8).toUpperCase()}`,
+    pickable: true,
+    active: true,
+    sortOrder: 0,
+    isDefault: true,
+  }
+}
+
+function receivingLocationData(warehouseId: string) {
+  return {
+    code: RECEIVING_LOCATION_CODE,
+    barcode: `LOC-RECV-${warehouseId.slice(-6).toUpperCase()}`,
+    pickable: false,
+    active: true,
+    sortOrder: 0,
+    isDefault: false,
+  }
+}
+
+/**
+ * New warehouse: default zones + STOCK-GENERAL + RECV-IN. Non-internal warehouses
+ * (provider-managed) only get STORAGE + STOCK-GENERAL, like the backfill migration.
+ */
+export async function seedWarehouseLocations(
+  db: Tx | PrismaClient,
+  tenantId: string,
+  warehouseId: string,
+  opts: { internal?: boolean } = {},
+) {
+  const internal = opts.internal ?? true
+  const zones = internal ? ZONE_DEFAULTS : ZONE_DEFAULTS.filter((z) => z.type === 'STORAGE')
+  await db.warehouseZone.createMany({
+    data: zones.map((z) => ({ tenantId, warehouseId, type: z.type, name: z.name, sortOrder: z.sortOrder })),
+    skipDuplicates: true,
+  })
+  const rows = await db.warehouseZone.findMany({
+    where: { warehouseId, type: { in: ['STORAGE', 'RECEIVING'] } },
+    select: { id: true, type: true },
+  })
+  const zoneId = (type: WarehouseZoneType) => rows.find((z) => z.type === type)?.id
+  const storage = zoneId('STORAGE')
+  const receiving = zoneId('RECEIVING')
+  if (!storage || (internal && !receiving)) throw new Error(`Zones défaut manquantes pour WH ${warehouseId}`)
+  await db.warehouseLocation.createMany({
+    data: [
+      { tenantId, warehouseId, ...defaultLocationData(warehouseId), zoneId: storage },
+      ...(internal && receiving
+        ? [{ tenantId, warehouseId, ...receivingLocationData(warehouseId), zoneId: receiving }]
+        : []),
+    ],
+    skipDuplicates: true,
+  })
+}
+
 /**
  * Emplacements WMS : zones défaut + STOCK-GENERAL.
  * Les ops stock warehouse-level ciblent l’emplacement défaut tant que
@@ -25,54 +85,53 @@ const ZONE_DEFAULTS: Array<{ type: WarehouseZoneType; name: string; sortOrder: n
  */
 @Injectable()
 export class WmsLocationService {
+  private readonly logger = new Logger(WmsLocationService.name)
+
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Default zones in one statement (existing ones untouched). Setup/admin paths only:
+   * warehouses are seeded at creation (`seedWarehouse`) and by migration.
+   */
   async ensureZonesForWarehouse(
     tenantId: string,
     warehouseId: string,
     db: Tx | PrismaService = this.prisma,
   ) {
-    for (const z of ZONE_DEFAULTS) {
-      await db.warehouseZone.upsert({
-        where: { warehouseId_type: { warehouseId, type: z.type } },
-        create: {
-          tenantId,
-          warehouseId,
-          type: z.type,
-          name: z.name,
-          sortOrder: z.sortOrder,
-        },
-        update: {},
-      })
-    }
+    await db.warehouseZone.createMany({
+      data: ZONE_DEFAULTS.map((z) => ({
+        tenantId,
+        warehouseId,
+        type: z.type,
+        name: z.name,
+        sortOrder: z.sortOrder,
+      })),
+      skipDuplicates: true,
+    })
   }
 
+  /** New warehouse: default zones + STOCK-GENERAL + RECV-IN. */
+  async seedWarehouse(tenantId: string, warehouseId: string, db: Tx | PrismaService = this.prisma) {
+    await seedWarehouseLocations(db, tenantId, warehouseId)
+  }
+
+  /**
+   * Request path: one lookup. Seeds only for a warehouse the backfill missed, on its own
+   * connection (idempotent) so the caller's transaction stays short.
+   */
   async ensureDefaultLocation(
     tenantId: string,
     warehouseId: string,
     db: Tx | PrismaService = this.prisma,
   ): Promise<WarehouseLocation> {
-    await this.ensureZonesForWarehouse(tenantId, warehouseId, db)
     const existing = await db.warehouseLocation.findUnique({
-      where: { warehouseId_code: { warehouseId, code: 'STOCK-GENERAL' } },
+      where: { warehouseId_code: { warehouseId, code: DEFAULT_LOCATION_CODE } },
     })
     if (existing) return existing
-    const storage = await db.warehouseZone.findUnique({
-      where: { warehouseId_type: { warehouseId, type: 'STORAGE' } },
-    })
-    if (!storage) throw new Error(`Zone STORAGE manquante pour WH ${warehouseId}`)
-    return db.warehouseLocation.create({
-      data: {
-        tenantId,
-        warehouseId,
-        zoneId: storage.id,
-        code: 'STOCK-GENERAL',
-        barcode: `LOC-${warehouseId.slice(-8).toUpperCase()}`,
-        pickable: true,
-        active: true,
-        sortOrder: 0,
-        isDefault: true,
-      },
+    this.logger.warn(`seeding unseeded warehouse ${warehouseId} (default location)`)
+    await this.seedWarehouse(tenantId, warehouseId, this.prisma)
+    return db.warehouseLocation.findUniqueOrThrow({
+      where: { warehouseId_code: { warehouseId, code: DEFAULT_LOCATION_CODE } },
     })
   }
 
@@ -91,27 +150,14 @@ export class WmsLocationService {
     warehouseId: string,
     db: Tx | PrismaService = this.prisma,
   ) {
-    await this.ensureZonesForWarehouse(tenantId, warehouseId, db)
     const existing = await db.warehouseLocation.findUnique({
-      where: { warehouseId_code: { warehouseId, code: 'RECV-IN' } },
+      where: { warehouseId_code: { warehouseId, code: RECEIVING_LOCATION_CODE } },
     })
     if (existing) return existing
-    const zone = await db.warehouseZone.findUnique({
-      where: { warehouseId_type: { warehouseId, type: 'RECEIVING' } },
-    })
-    if (!zone) throw new Error(`Zone RECEIVING manquante pour WH ${warehouseId}`)
-    return db.warehouseLocation.create({
-      data: {
-        tenantId,
-        warehouseId,
-        zoneId: zone.id,
-        code: 'RECV-IN',
-        barcode: `LOC-RECV-${warehouseId.slice(-6).toUpperCase()}`,
-        pickable: false,
-        active: true,
-        sortOrder: 0,
-        isDefault: false,
-      },
+    this.logger.warn(`seeding unseeded warehouse ${warehouseId} (receiving location)`)
+    await this.seedWarehouse(tenantId, warehouseId, this.prisma)
+    return db.warehouseLocation.findUniqueOrThrow({
+      where: { warehouseId_code: { warehouseId, code: RECEIVING_LOCATION_CODE } },
     })
   }
 

@@ -38,6 +38,7 @@
     "dev:tunnel:setup": "bash scripts/dev-tunnel-setup.sh",
     "dev:tunnel:launchd": "bash scripts/dev-tunnel-launchd-install.sh",
     "dev:doctor": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/dev-doctor.ts",
+    "backfill:pick-tasks": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/backfill-pick-tasks.ts",
     "repair:orphan-fulfillment": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/repair-orphan-fulfillment.ts",
     "encrypt:scan-tokens": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/encrypt-order-scan-tokens.ts",
     "shipper:smoke": "TS_NODE_COMPILER_OPTIONS='{\"module\":\"CommonJS\"}' ts-node scripts/shipper-smoke.ts",

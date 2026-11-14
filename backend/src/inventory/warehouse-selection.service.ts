@@ -34,6 +34,16 @@ export type WarehousePickFail = {
   }>
 }
 
+/** Summed levels per warehouse → variant (all locations). */
+export type LevelsByWarehouse = Map<string, Map<string, { onHand: number; reserved: number }>>
+
+export type PickPreload = {
+  settings?: Awaited<ReturnType<InventorySettingsService['getSettings']>>
+  candidates?: Warehouse[]
+  /** Must cover every demanded variant for the warehouses it lists. */
+  levels?: LevelsByWarehouse
+}
+
 @Injectable()
 export class WarehouseSelectionService {
   constructor(
@@ -63,9 +73,12 @@ export class WarehouseSelectionService {
     tx?: Tx
     /** Quand fourni (dans une tx), lock FOR UPDATE des niveaux. */
     lockLevel?: (tx: Tx, variantId: string, warehouseId: string) => Promise<InventoryLevel>
+    /** Batch callers (preview) load these once for many orders. */
+    preloaded?: PickPreload
   }): Promise<WarehousePickOk | WarehousePickFail> {
     const db = args.tx ?? this.prisma
-    const settings = await this.inventorySettings.getSettings(args.tenantId)
+    const settings =
+      args.preloaded?.settings ?? (await this.inventorySettings.getSettings(args.tenantId))
     const channelMode =
       args.channelMode ?? settings.stockSourceMode === 'CHANNEL'
     const mode = settings.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT
@@ -75,7 +88,8 @@ export class WarehouseSelectionService {
       return { ok: true, warehouseId: def.id, warehouse: def }
     }
 
-    let candidates = await this.warehouses.listActiveOrdered(args.tenantId, db)
+    let candidates =
+      args.preloaded?.candidates ?? (await this.warehouses.listActiveOrdered(args.tenantId, db))
     if (!args.forceWarehouseId && typeof db.fulfillmentAccount?.findFirst === 'function') {
       const shipper = await db.fulfillmentAccount.findFirst({
         where: {
@@ -143,7 +157,10 @@ export class WarehouseSelectionService {
         string,
         { onHand: number; reserved: number } | null
       >()
-      if (!(args.tx && args.lockLevel) && demandEntries.length) {
+      const preloadedLevels = args.preloaded?.levels?.get(wh.id)
+      if (preloadedLevels && !(args.tx && args.lockLevel)) {
+        for (const [variantId, level] of preloadedLevels) levelsByVariant.set(variantId, level)
+      } else if (!(args.tx && args.lockLevel) && demandEntries.length) {
         const rows = await this.prisma.inventoryLevel.findMany({
           where: {
             warehouseId: wh.id,
@@ -199,6 +216,24 @@ export class WarehouseSelectionService {
       shortages: perWarehouse[0]?.shortages ?? [],
       perWarehouse,
     }
+  }
+
+  /** One query: summed levels for these variants in these warehouses. */
+  async loadLevels(warehouseIds: string[], variantIds: string[]): Promise<LevelsByWarehouse> {
+    const out: LevelsByWarehouse = new Map(warehouseIds.map((id) => [id, new Map()]))
+    if (!warehouseIds.length || !variantIds.length) return out
+    const rows = await this.prisma.inventoryLevel.groupBy({
+      by: ['warehouseId', 'variantId'],
+      where: { warehouseId: { in: warehouseIds }, variantId: { in: variantIds } },
+      _sum: { onHand: true, reserved: true },
+    })
+    for (const row of rows) {
+      out.get(row.warehouseId)?.set(row.variantId, {
+        onHand: row._sum.onHand ?? 0,
+        reserved: row._sum.reserved ?? 0,
+      })
+    }
+    return out
   }
 
   formatAwaitingMessage(fail: WarehousePickFail): string {

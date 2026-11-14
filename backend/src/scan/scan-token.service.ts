@@ -1,10 +1,11 @@
 import { createHash, randomBytes } from 'crypto'
 
-import { Injectable, NotFoundException } from '@nestjs/common'
+import { Injectable, Logger, NotFoundException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { OrderStatus } from '@prisma/client'
 
-import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
+import { CredentialsCryptoService, CredentialsUndecryptableError } from '../apps/core/credentials-crypto'
+import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type IssuedScanToken = {
@@ -16,6 +17,8 @@ export type IssuedScanToken = {
 
 @Injectable()
 export class ScanTokenService {
+  private readonly logger = new Logger(ScanTokenService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
@@ -65,6 +68,21 @@ export class ScanTokenService {
     }
     // Legacy clair (pré-migration) — encore lisible jusqu’au backfill.
     return stored
+  }
+
+  /**
+   * revealRaw, or null when the ciphertext was sealed with another key: the caller then
+   * issues a new printable token without revoking the old hash (labels already stuck
+   * on parcels keep scanning). Never blocks a print or a prepare.
+   */
+  private tryRevealRaw(stored: string, ref: string): string | null {
+    try {
+      return this.revealRaw(stored)
+    } catch (err) {
+      if (!(err instanceof CredentialsUndecryptableError)) throw err
+      this.logger.warn(`scan token ${ref}: unreadable with this key, issuing a new one`)
+      return null
+    }
   }
 
   private sealRaw(raw: string): string {
@@ -136,8 +154,8 @@ export class ScanTokenService {
       orderBy: { createdAt: 'desc' },
       select: { id: true, orderId: true, rawToken: true },
     })
-    if (withRaw?.rawToken) {
-      const raw = this.revealRaw(withRaw.rawToken)
+    const raw = withRaw?.rawToken ? this.tryRevealRaw(withRaw.rawToken, orderId) : null
+    if (withRaw?.rawToken && raw !== null) {
       // Lazy migrate plaintext → ciphertext.
       if (!this.crypto.isEncrypted(withRaw.rawToken)) {
         await this.prisma.orderScanToken.update({
@@ -151,6 +169,39 @@ export class ScanTokenService {
     // Legacy (hash seul) : nouvel enregistrement imprimable, sans révoquer l’ancien hash
     // pour que les étiquettes déjà collées restent scannables.
     return this.issueForOrder(tenantId, orderId, { revokePrevious: false })
+  }
+
+  /** `ensureForPrint` for many orders: one lookup, then issue only the missing ones. */
+  async ensureForPrintMany(
+    tenantId: string,
+    orderIds: string[],
+  ): Promise<Map<string, IssuedScanToken>> {
+    const out = new Map<string, IssuedScanToken>()
+    const ids = [...new Set(orderIds)]
+    if (!ids.length) return out
+    const rows = await this.prisma.orderScanToken.findMany({
+      where: { tenantId, orderId: { in: ids }, revokedAt: null, rawToken: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, orderId: true, rawToken: true },
+    })
+    const latest = new Map<string, (typeof rows)[number]>()
+    for (const r of rows) if (!latest.has(r.orderId)) latest.set(r.orderId, r)
+    await mapLimit(ids, REQUEST_DB_CONCURRENCY, async (orderId) => {
+      const withRaw = latest.get(orderId)
+      const raw = withRaw?.rawToken ? this.tryRevealRaw(withRaw.rawToken, orderId) : null
+      if (!withRaw?.rawToken || raw === null) {
+        out.set(orderId, await this.issueForOrder(tenantId, orderId, { revokePrevious: false }))
+        return
+      }
+      if (!this.crypto.isEncrypted(withRaw.rawToken)) {
+        await this.prisma.orderScanToken.update({
+          where: { id: withRaw.id },
+          data: { rawToken: this.sealRaw(raw) },
+        })
+      }
+      out.set(orderId, this.toIssued(orderId, raw))
+    })
+    return out
   }
 
   /** Alias historique — même sémantique que ensureForPrint (stable). */
@@ -340,8 +391,8 @@ export class ScanTokenService {
       orderBy: { createdAt: 'desc' },
       select: { id: true, lotId: true, rawToken: true },
     })
-    if (withRaw?.rawToken) {
-      const raw = this.revealRaw(withRaw.rawToken)
+    const raw = withRaw?.rawToken ? this.tryRevealRaw(withRaw.rawToken, lotId) : null
+    if (withRaw?.rawToken && raw !== null) {
       if (!this.crypto.isEncrypted(withRaw.rawToken)) {
         await this.prisma.shipmentLotScanToken.update({
           where: { id: withRaw.id },

@@ -158,6 +158,13 @@ describe('Canal système Manuel', () => {
     expect(defaultBoutiques).toBe(1)
     expect(defaultChannels).toBe(1)
     expect(warehouses).toBe(1)
+    const main = await prisma.warehouse.findFirstOrThrow({ where: { tenantId: tid, code: 'MAIN' } })
+    const [zones, locations] = await Promise.all([
+      prisma.warehouseZone.count({ where: { warehouseId: main.id } }),
+      prisma.warehouseLocation.findMany({ where: { warehouseId: main.id }, select: { code: true } }),
+    ])
+    expect(zones).toBe(10)
+    expect(locations.map((l) => l.code).sort()).toEqual(['RECV-IN', 'STOCK-GENERAL'])
     expect(hidden).toHaveLength(23)
     expect(hidden.every((h) => h._count._all === 1)).toBe(true)
     expect(rules).toBe(6)

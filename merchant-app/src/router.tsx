@@ -16,6 +16,7 @@ import {
   CardsPageSkeleton,
   HomePageSkeleton,
   KpiBoardSkeleton,
+  ManifestsPageSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
   ProcurementPageSkeleton,
@@ -24,6 +25,8 @@ import {
   TwoPanelFormSkeleton,
   WarehouseLayoutSkeleton,
   WmsLocationsSkeleton,
+  WmsPackStationSkeleton,
+  WmsPickBoardSkeleton,
   WmsStationSkeleton,
   WmsStructureSkeleton,
   withPagePad,
@@ -414,12 +417,7 @@ const returnsFallback = withPagePad(
     doubleLineColumns={[0]}
   />,
 )
-const manifestsFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['1.2fr', '1fr', '100px', '120px', '100px']}
-    cellKinds={['long', 'medium', 'badge', 'medium', 'badge']}
-  />,
-)
+const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
 const lotsFallback = withPagePad(
   <KpiBoardSkeleton
     kpis={4}
@@ -470,6 +468,8 @@ const stockSyncFallback = withPagePad(
   />,
 )
 const wmsStationFallback = withPagePad(<WmsStationSkeleton />)
+const wmsPackFallback = withPagePad(<WmsPackStationSkeleton />)
+const wmsPickBoardFallback = withPagePad(<WmsPickBoardSkeleton />)
 const wmsLabelsFallback = withPagePad(<TwoPanelFormSkeleton />)
 const warehouseLayoutFallback = withPagePad(<WarehouseLayoutSkeleton />)
 const wmsStructureFallback = withPagePad(<WmsStructureSkeleton />)
@@ -923,7 +923,7 @@ const router = createBrowserRouter([
                 path: 'wms/pick',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
+                    <LazyOutlet fallback={wmsPickBoardFallback}>
                       <WmsPickPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -963,7 +963,7 @@ const router = createBrowserRouter([
                 path: 'wms/pack',
                 element: (
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
+                    <LazyOutlet fallback={wmsPackFallback}>
                       <WmsPackPage />
                     </LazyOutlet>
                   </PermissionGate>

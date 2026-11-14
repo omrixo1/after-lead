@@ -505,8 +505,8 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
     <div>
       <h1>${tx('printDoc.manifest.title', { code: data.code })}</h1>
       <div class="meta">
-        <div>${tx('printDoc.manifest.carrier', { name: data.carrierName })}</div>
-        <div>${tx('printDoc.warehouse', { name: data.warehouseName ?? '—' })}</div>
+        <div>${tx('printDoc.manifest.carrier', { name: data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName })}</div>
+        <div>${tx('printDoc.warehouse', { name: data.warehouseName?.trim() || docText(loc, 'printDoc.noWarehouse') })}</div>
         <div>${tx('printDoc.manifest.pickupDate', { date: pickup })}</div>
         <div>${tx('printDoc.generatedAt', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
       </div>

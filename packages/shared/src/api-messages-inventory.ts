@@ -185,6 +185,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Warehouse can only be changed on a confirmed, awaiting-stock or ready-to-ship order',
     ar: 'لا يمكن تغيير المستودع إلا لطلب مؤكد أو بانتظار المخزون أو جاهز للشحن',
   },
+  'inventory.orderChangedRetry': {
+    fr: 'La commande vient d’être modifiée. Rechargez puis réessayez.',
+    en: 'The order was just changed. Reload and try again.',
+    ar: 'تم تعديل الطلب للتو. أعد التحميل ثم حاول مرة أخرى.',
+  },
   'inventory.reasonMin3': {
     fr: 'Motif obligatoire (3 caractères minimum)',
     en: 'Reason required (at least 3 characters)',
@@ -519,6 +524,21 @@ export const INVENTORY_API_MESSAGES = {
     fr: 'Tâche de préparation introuvable',
     en: 'Picking task not found',
     ar: 'مهمة التحضير غير موجودة',
+  },
+  'wms.pickTaskTaken': {
+    fr: 'Tâche déjà en cours chez un autre préparateur',
+    en: 'Task already in progress with another picker',
+    ar: 'المهمة قيد التنفيذ لدى محضّر آخر',
+  },
+  'wms.pickTaskClosed': {
+    fr: 'Tâche de préparation déjà terminée',
+    en: 'Picking task already finished',
+    ar: 'مهمة التحضير منتهية بالفعل',
+  },
+  'wms.pickerNotEligible': {
+    fr: 'Ce membre ne peut pas préparer dans cet entrepôt',
+    en: 'This member cannot pick in this warehouse',
+    ar: 'لا يمكن لهذا العضو التحضير في هذا المستودع',
   },
   'wms.remainingToPick': {
     fr: 'Reste {remaining} à préparer',

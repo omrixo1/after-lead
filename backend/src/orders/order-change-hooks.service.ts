@@ -9,6 +9,8 @@ export type OrderChange = {
   fromStageId: string | null
   toStageId: string | null
   actorUserId?: string | null
+  /** TransitionContext.source of status changes ('shipping' = Envoyer en préparation). */
+  source?: string
 }
 
 export type OrderChangeListener = (change: OrderChange) => Promise<void>

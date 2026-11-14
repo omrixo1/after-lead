@@ -2,10 +2,29 @@ import {
   assertDevDatabaseAllowed,
   assertTestDatabaseName,
   describeDatabaseMode,
+  devTransactionOptions,
   extractSupabaseProjectRef,
   isLocalDbHost,
   shouldWarnProdRuntimeOnSessionPort,
 } from './db-url'
+
+describe('devTransactionOptions', () => {
+  it('production always keeps the Prisma default', () => {
+    expect(devTransactionOptions('production', '30000')).toBeUndefined()
+  })
+
+  it('unset or invalid keeps the default', () => {
+    expect(devTransactionOptions('development', undefined)).toBeUndefined()
+    expect(devTransactionOptions('development', '')).toBeUndefined()
+    expect(devTransactionOptions('development', 'abc')).toBeUndefined()
+    expect(devTransactionOptions('development', '0')).toBeUndefined()
+  })
+
+  it('dev: raises the timeout, maxWait capped at 15 s', () => {
+    expect(devTransactionOptions('development', '30000')).toEqual({ timeout: 30_000, maxWait: 15_000 })
+    expect(devTransactionOptions(undefined, '8000')).toEqual({ timeout: 8_000, maxWait: 8_000 })
+  })
+})
 
 describe('db-url guards', () => {
   const keys = ['NODE_ENV', 'ALLOW_REMOTE_DB'] as const

@@ -236,12 +236,13 @@ export function prepareShipments(
   token: string,
   orderIds: string[],
   carrierAccountId?: string,
+  warehouseId?: string | null,
   expectedStatus?: ExpectedStatusMap,
 ) {
   return apiFetch<PrepareResult>('/shipping/prepare', {
     token,
     method: 'POST',
-    body: JSON.stringify({ orderIds, carrierAccountId, expectedStatus }),
+    body: JSON.stringify({ orderIds, carrierAccountId, ...(warehouseId ? { warehouseId } : {}), expectedStatus }),
   })
 }
 
@@ -543,13 +544,52 @@ async function printLabelsResult(
   }
 }
 
+/** `job`: a picking job already requested (fetched while another print runs). */
 export async function printPickingFromClick(
   token: string,
   body: { warehouseId?: string; orderIds?: string[]; statuses?: string[]; expectedStatus?: ExpectedStatusMap },
+  opts?: { job?: Promise<PrintPickingPayload & { skipped?: SkippedOrder[] }> },
 ): Promise<{ skipped: SkippedOrder[] }> {
-  const { skipped, ...data } = await createPickingPrintJob(token, body)
+  const { skipped, ...data } = await (opts?.job ?? createPickingPrintJob(token, body))
   await printPickingPayload(data)
   return { skipped: skipped ?? [] }
+}
+
+export type PreparePrintOutcome = {
+  pickingError?: string
+  labels?: Awaited<ReturnType<typeof printLabelsFromClick>>
+  labelsError?: string
+}
+
+/**
+ * After « Envoyer en préparation »: picking list, then labels — one print job after the
+ * other. Never throws; each failure is reported in the outcome.
+ */
+export async function printAfterPrepare(
+  token: string,
+  orderIds: string[],
+  opts: { picking: boolean; labels: boolean; printMode?: PrintMode },
+): Promise<PreparePrintOutcome> {
+  const out: PreparePrintOutcome = {}
+  if (!orderIds.length) return out
+  if (opts.picking) {
+    try {
+      await printPickingFromClick(token, {
+        orderIds,
+        statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
+      })
+    } catch (err) {
+      out.pickingError = err instanceof Error ? err.message : tr('shippingUi.print.error')
+    }
+  }
+  if (opts.labels) {
+    try {
+      out.labels = await printLabelsFromClick(token, orderIds, { printMode: opts.printMode })
+    } catch (err) {
+      out.labelsError = err instanceof Error ? err.message : tr('shippingUi.print.error')
+    }
+  }
+  return out
 }
 
 /** Téléchargement fichier uniquement (jamais window.open pour l’impression). */
@@ -577,6 +617,25 @@ export function fetchManifests(token: string) {
   return apiFetch<{ items: ShippingManifestListItem[] }>('/shipping/manifests', { token })
 }
 
+/** « Prêt à expédier » orders not in any manifest yet. */
+export type UnmanifestedOrder = {
+  id: string
+  externalNumber: string | null
+  customerName: string
+  shippingCity: string | null
+  shippingGov: string | null
+  carrier: string | null
+  trackingNumber: string | null
+  shipmentSyncedAt: string | null
+  updatedAt: string
+  warehouse: { id: string; name: string } | null
+  carrierAccount: { id: string; name: string; carrierKey: string } | null
+}
+
+export function fetchUnmanifestedOrders(token: string) {
+  return apiFetch<{ items: UnmanifestedOrder[] }>('/shipping/manifests/unassigned-orders', { token })
+}
+
 export function createManifest(
   token: string,
   body: {
@@ -588,11 +647,23 @@ export function createManifest(
     expectedStatus?: ExpectedStatusMap
   },
 ) {
-  return apiFetch<Record<string, unknown> & { skipped?: SkippedOrder[] }>('/shipping/manifests', {
+  return apiFetch<{ id: string; code: string } & Record<string, unknown> & { skipped?: SkippedOrder[] }>('/shipping/manifests', {
     token,
     method: 'POST',
     body: JSON.stringify(body),
   })
+}
+
+/** Empty manifest for the order's carrier account + warehouse; resolves to its id. */
+export async function createManifestFor(
+  token: string,
+  order: Pick<UnmanifestedOrder, 'carrierAccount' | 'warehouse'>,
+): Promise<string> {
+  const m = await createManifest(token, {
+    ...(order.carrierAccount ? { carrierAccountId: order.carrierAccount.id } : {}),
+    ...(order.warehouse ? { warehouseId: order.warehouse.id } : {}),
+  })
+  return m.id
 }
 
 export function validateManifest(token: string, id: string) {
@@ -617,6 +688,7 @@ export async function downloadManifestPdf(token: string, id: string) {
 export type ManifestPrintData = {
   type: 'manifest'
   code: string
+  hasCarrier?: boolean
   carrierName: string
   warehouseName: string | null
   pickupDate: string | null

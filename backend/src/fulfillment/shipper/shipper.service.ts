@@ -16,6 +16,7 @@ import { apiMessage } from '../../common/api-text'
 import { getExternalWebhookMutationBlockReason } from '../../common/external-webhook-guard'
 import { storedReason } from '../../common/stored-reason'
 import { StockService } from '../../inventory/stock.service'
+import { seedWarehouseLocations } from '../../inventory/wms-location.service'
 import { OrderChangeHooks, type OrderChange } from '../../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -209,6 +210,7 @@ export class ShipperService implements OnModuleInit {
           active: true,
         },
       })
+      await seedWarehouseLocations(this.prisma, args.tenantId, warehouse.id, { internal: false })
     } else {
       warehouse = await this.prisma.warehouse.update({
         where: { id: warehouse.id },

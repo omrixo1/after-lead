@@ -13,6 +13,7 @@ import {
   useFreshIds,
   useMotionEnabled,
   RefreshIcon,
+  Skeleton,
   toast,
 } from '@afterlead/ui'
 import {
@@ -64,11 +65,16 @@ import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
+  bulkStatusForAction,
   getOrderActions,
+  openManifestIdOf,
   intersectOrderActions,
   type OrderAction,
   type OrderActionContext,
 } from '@/pages/orders/order-actions'
+import { addOrdersToManifests } from '@/pages/orders/manifest-logic'
+import { addManifestItem } from '@/lib/scan-api'
+import { carrierDisplay } from '@/lib/carrier-label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -114,6 +120,7 @@ import type { MembershipRole } from '@/auth/types'
 import {
   API_TO_UI_STATUS,
   UI_TO_API_STATUS,
+  bulkPatchOrderStatus,
   createManualOrder,
   deleteOrder,
   fetchOrderDetail,
@@ -129,6 +136,7 @@ import {
 import {
   useChannelOptionsQuery,
   useConfirmationSettingsQuery,
+  useInventorySettingsQuery,
   useOrderSourcesQuery,
   useShippingSettingsQuery,
   useWorkflowQuery,
@@ -147,7 +155,6 @@ import {
   useOrdersSse,
   usePrefetchOrdersNextPage,
 } from '@/lib/orders-queries'
-import { Skeleton } from '@/components/ui/Skeleton'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useQueryClient } from '@tanstack/react-query'
@@ -160,13 +167,16 @@ import { displayProductTitle } from '@/lib/variant-display'
 import {
   cancelShipment,
   createManifest,
+  createManifestFor,
   fetchCarrierAccounts,
   fetchManifests,
   fetchShippingSettings,
+  fetchUnmanifestedOrders,
   markOrdersPacked,
   downloadLabelsPdf,
   downloadPdfBlob,
   isNoShipmentLabelError,
+  printAfterPrepare,
   printLabelsFromClick,
   printPickingFromClick,
   fetchPreparePrerequisites,
@@ -179,7 +189,6 @@ import { cancelShipmentLot, fetchLotPrintData } from '@/lib/shipping-lots-api'
 import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import {
-  changeOrderWarehouse,
   fetchWarehouses,
   forcePrepareStock,
   previewOrderStock,
@@ -197,19 +206,27 @@ import {
   PREPARE_ASSIGNED,
   PREPARE_NO_CARRIER,
   PREPARE_RESUME_KEY,
+  RECONNECT_APPS_HREF,
   aggregatePrepareShortages,
   assignedWarehouseChips,
   defaultCarrierId,
   groupPrepareFailures,
   initialWarehouseChoice,
+  previewMatchesWarehouse,
   isCarrierPrepareFailure,
   isCompanyPrepareFailure,
+  isReconnectPrepareFailure,
   isWarehousePrepareFailure,
   prepareWarehouseOptions,
+  missingGovernorateRefs,
+  readPreparePrintPrefs,
   summarizePreview,
+  writePreparePrintPrefs,
+  type PreparePrintPrefs,
   type PrepareResumeState,
 } from '@/pages/orders/prepare-dialog-logic'
 import { appDateLocale } from '@/lib/date-format'
+import { localizeStoredReason } from '@/lib/movement-reasons'
 import { cn } from '@/lib/utils'
 import { fulfillmentProviderName } from '@/lib/wms-warehouse'
 import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
@@ -879,6 +896,8 @@ export function OrdersRichPage() {
   const channelsQ = useChannelOptionsQuery(token, queryScope)
   const shippingQ = useShippingSettingsQuery(token, queryScope)
   const workflowQ = useWorkflowQuery(token, queryScope)
+  const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
+  const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
 
   const showUnreachableTab = (confSettingsQ.data?.callOutcomeRules ?? []).some(
     (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
@@ -1069,10 +1088,18 @@ export function OrdersRichPage() {
   const [prepareWarehouseChoice, setPrepareWarehouseChoice] = useState<string>(PREPARE_ASSIGNED)
   const [preparePreview, setPreparePreview] = useState<PreparePreviewOrderRow[]>([])
   const [preparePreviewLoading, setPreparePreviewLoading] = useState(false)
+  const [prepareInitLoading, setPrepareInitLoading] = useState(false)
   const [prepareIds, setPrepareIds] = useState<string[]>([])
   const prepareCarrierTouched = useRef(false)
   const [preparePrintLabels, setPreparePrintLabels] = useState(true)
   const [preparePrintPicking, setPreparePrintPicking] = useState(true)
+  const [prepareGovAck, setPrepareGovAck] = useState(false)
+  const setPreparePrintPref = (key: keyof PreparePrintPrefs, value: boolean) => {
+    const next = { printLabels: preparePrintLabels, printPicking: preparePrintPicking, [key]: value }
+    setPreparePrintLabels(next.printLabels)
+    setPreparePrintPicking(next.printPicking)
+    writePreparePrintPrefs(user?.id, next)
+  }
   const [scanModalOpen, setScanModalOpen] = useState(false)
   const [scanBatchRows, setScanBatchRows] = useState<ScanBatchRow[]>([])
   const [pickupScanOpen, setPickupScanOpen] = useState(false)
@@ -1101,6 +1128,8 @@ export function OrdersRichPage() {
     phase?: 'checking' | 'sending' | 'done'
   }>(null)
   const [prepareBlockers, setPrepareBlockers] = useState<PreparePrerequisiteBlocker[]>([])
+  const prepareMissingGov = useMemo(() => missingGovernorateRefs(preparePreview), [preparePreview])
+  const prepareGovBlocked = prepareMissingGov.length > 0 && !prepareGovAck
   const [preparePrereqLoading, setPreparePrereqLoading] = useState(false)
   const [prepareForceOpen, setPrepareForceOpen] = useState(false)
   const [prepareForceReason, setPrepareForceReason] = useState('')
@@ -1743,6 +1772,7 @@ export function OrdersRichPage() {
       shipmentSyncedAt: order.shipmentSyncedAt,
       printCount: order.printCount,
       fulfillmentProvider: order.fulfillmentProvider,
+      wmsEnabled,
     }
   }
 
@@ -1976,6 +2006,81 @@ export function OrdersRichPage() {
     setReturnDialog({ mode, orders: payload })
   }
 
+  function patchRowStatuses(statusById: Map<string, Status>) {
+    if (statusById.size === 0) return
+    setOrders((current) =>
+      current.map((item) => {
+        const next = statusById.get(item.internalId)
+        return next ? { ...item, status: next } : item
+      }),
+    )
+  }
+
+  /** Bulk status: optimistic rows, one request, one list refresh. */
+  async function runBulkStatus(ids: string[], apiStatus: OrderStatusApi) {
+    if (!token || ids.length === 0) return
+    const ui = API_TO_UI_STATUS[apiStatus] as Status | undefined
+    if (!ui) return
+    const previous = new Map(
+      orders.filter((o) => ids.includes(o.internalId)).map((o) => [o.internalId, o.status] as const),
+    )
+    patchRowStatuses(new Map(ids.map((id) => [id, ui])))
+    const toastId = toast.loading(t('ordersUi.bulkStatusRunning', { count: ids.length }))
+    try {
+      const res = await bulkPatchOrderStatus(token, ids, apiStatus)
+      const rollback = new Map<string, Status>()
+      const applied = new Map<string, Status>()
+      for (const r of res.results) {
+        if (!r.ok) {
+          const prev = previous.get(r.id)
+          if (prev) rollback.set(r.id, prev)
+        } else if (r.appliedStatus !== apiStatus) {
+          const actual = API_TO_UI_STATUS[r.appliedStatus] as Status | undefined
+          if (actual) applied.set(r.id, actual)
+        }
+      }
+      patchRowStatuses(new Map([...rollback, ...applied]))
+      const firstFailure = res.results.find((r) => !r.ok)
+      const failureText =
+        firstFailure && !firstFailure.ok
+          ? apiMessageText(
+              {
+                message: firstFailure.reason,
+                messageCode: firstFailure.reasonCode,
+                messageParams: firstFailure.reasonParams,
+              },
+              locale,
+              t,
+            ) || firstFailure.reason
+          : ''
+      const parts = [
+        res.ok ? t('ordersUi.bulkStatusDone', { count: res.ok }) : null,
+        res.failed ? `${t('ordersUi.failuresCount', { count: res.failed })} — ${failureText}` : null,
+        applied.size ? t('ordersUi.movedToAwaitingStock') : null,
+      ].filter(Boolean)
+      toast.update(toastId, {
+        tone: res.failed ? (res.ok ? 'warning' : 'error') : 'success',
+        message: parts.join(' — ') || t('ordersUi.nothingToProcess'),
+      })
+      if (res.ok) {
+        setSelected(new Set())
+        setSelectAllMatching(false)
+      }
+    } catch (err) {
+      patchRowStatuses(previous)
+      toast.update(toastId, {
+        tone: 'error',
+        message: isPermissionDenied(err)
+          ? t('ordersUi.noPermissionEdit')
+          : err instanceof Error
+            ? err.message
+            : t('ordersUi.bulkStatusFailed'),
+      })
+    } finally {
+      void loadOrders({ silent: true })
+    }
+  }
+
   async function setStatus(
     internalId: string,
     status: Status,
@@ -2101,18 +2206,30 @@ export function OrdersRichPage() {
         setWhDialogOrderId(orderId)
         return
       case 'reprint':
-        setSelected(new Set([orderId]))
-        void shipPrintSelected()
+        void shipPrintSelected([orderId])
         return
       case 'cancel_shipment':
         if (!window.confirm(t('ordersUi.cancelShipmentConfirm'))) return
-        setSelected(new Set([orderId]))
-        void shipCancelSelected()
+        void shipCancelSelected([orderId])
         return
       case 'add_manifest':
-        setSelected(new Set([orderId]))
-        void shipCreateManifest()
+        void addOrderToManifest(orderId)
         return
+      case 'start_pack':
+        navigate(`/app/wms/pack?orderId=${encodeURIComponent(orderId)}`)
+        return
+      case 'mark_packed':
+        void shipMarkPacked([orderId])
+        return
+      case 'validate_pickup': {
+        const manifestId = detail?.id === orderId ? openManifestIdOf(detail.manifest) : null
+        navigate(
+          manifestId
+            ? `/app/orders/manifests?manifest=${encodeURIComponent(manifestId)}`
+            : '/app/orders/manifests',
+        )
+        return
+      }
       case 'receive_return':
         openReturnDialog([{ order }], 'single')
         return
@@ -2170,6 +2287,22 @@ export function OrdersRichPage() {
     }
     if (action.id === 'add_manifest') {
       void shipCreateManifest()
+      return
+    }
+    if (action.id === 'mark_packed') {
+      void shipMarkPacked()
+      return
+    }
+    if (action.id === 'start_pack') {
+      navigate('/app/wms/pack')
+      return
+    }
+    const bulkStatus = bulkStatusForAction(action, {
+      apiToUi: API_TO_UI_STATUS,
+      uiToApi: UI_TO_API_STATUS,
+    })
+    if (bulkStatus) {
+      void runBulkStatus(ids, bulkStatus)
       return
     }
     for (const id of ids) {
@@ -2261,14 +2394,37 @@ export function OrdersRichPage() {
     setShipBusy(true)
     setPrepareBlockers([])
     setPrepareProgress(null)
+    setPreparePreview([])
+    setPrepareEstimates([])
+    setPrepareForceOpen(false)
+    setPrepareForceReason('')
+    setPrepareInitLoading(true)
+    setPrepareOpen(true)
     try {
       const ids = preselectedIds?.length
         ? [...preselectedIds]
         : resume?.ids?.length
           ? [...resume.ids]
           : await resolveSelectedIds()
-      if (ids.length === 0) return
-      const [settings, accounts, warehouses] = await Promise.all([
+      if (ids.length === 0) {
+        setPrepareOpen(false)
+        return
+      }
+      setPrepareIds(ids)
+      prepareExpected.current = expectedStatusFor(ids)
+      setMatchingTotal(ids.length)
+      const gov = orders.find((o) => ids.includes(o.internalId))?.governorate ?? null
+      // Company / warehouse / carrier blockers load alongside; warehouse and carrier
+      // choices below come from the active lists, so no second check is needed.
+      setPreparePrereqLoading(true)
+      void fetchPreparePrerequisites(token, {
+        warehouseId: null,
+        carrierAccountId: resume?.carrierId || PREPARE_NO_CARRIER,
+      })
+        .then((res) => setPrepareBlockers(res.blockers))
+        .catch(() => setPrepareBlockers([]))
+        .finally(() => setPreparePrereqLoading(false))
+      const [settings, accounts, warehouses, base] = await Promise.all([
         shippingSettings
           ? Promise.resolve(shippingSettings)
           : fetchShippingSettings(token),
@@ -2276,18 +2432,21 @@ export function OrdersRichPage() {
           ? Promise.resolve({ items: carrierAccounts })
           : fetchCarrierAccounts(token),
         fetchWarehouses(token),
+        // Pré-contrôle sur l’entrepôt assigné ; réutilisé si le choix initial est le même.
+        previewPrepareWarehouses(token, ids, null),
       ])
       setShippingSettings(settings)
       setCarrierAccounts(accounts.items)
+      void fetchCarrierEstimates(token, {
+        governorate: gov,
+        carrierAccountIds: accounts.items.map((a) => a.id),
+      })
+        .then((res) => setPrepareEstimates(res.items))
+        .catch(() => setPrepareEstimates([]))
       const activeWarehouses = prepareWarehouseOptions(warehouses)
       setPrepareWarehouses(activeWarehouses)
-      setPrepareIds(ids)
-      prepareExpected.current = expectedStatusFor(ids)
-      setMatchingTotal(ids.length)
       prepareCarrierTouched.current = Boolean(resume?.carrierId)
 
-      // Pré-contrôle sur l’entrepôt assigné, puis choix initial.
-      const base = await previewPrepareWarehouses(token, ids, null)
       const choice =
         resume?.warehouseChoice &&
         (resume.warehouseChoice === PREPARE_ASSIGNED ||
@@ -2296,7 +2455,7 @@ export function OrdersRichPage() {
           : initialWarehouseChoice(activeWarehouses, base.orders)
       setPrepareWarehouseChoice(choice)
       const preview =
-        choice === PREPARE_ASSIGNED
+        choice === PREPARE_ASSIGNED || previewMatchesWarehouse(base.orders, choice)
           ? base.orders
           : (await previewPrepareWarehouses(token, ids, choice)).orders
       setPreparePreview(preview)
@@ -2323,24 +2482,15 @@ export function OrdersRichPage() {
               warehouseId: effectiveWarehouseId,
             })
       setPrepareCarrierId(carrierId)
-      setPreparePrintLabels(resume?.printLabels ?? true)
-      setPreparePrintPicking(resume?.printPicking ?? true)
-      setPrepareForceOpen(false)
-      setPrepareForceReason('')
-      setPrepareProgress(null)
-      const gov =
-        orders.find((o) => ids.includes(o.internalId))?.governorate ?? null
-      void fetchCarrierEstimates(token, {
-        governorate: gov,
-        carrierAccountIds: accounts.items.map((a) => a.id),
-      })
-        .then((res) => setPrepareEstimates(res.items))
-        .catch(() => setPrepareEstimates([]))
-      setPrepareOpen(true)
-      void refreshPreparePrerequisites({ warehouseChoice: choice, carrierId })
+      const printPrefs = readPreparePrintPrefs(user?.id)
+      setPrepareGovAck(false)
+      setPreparePrintLabels(resume?.printLabels ?? printPrefs.printLabels)
+      setPreparePrintPicking(resume?.printPicking ?? printPrefs.printPicking)
     } catch (e) {
+      setPrepareOpen(false)
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.carriersLoadError'))
     } finally {
+      setPrepareInitLoading(false)
       setShipBusy(false)
     }
   }
@@ -2412,8 +2562,9 @@ export function OrdersRichPage() {
       failed: [],
       phase: 'checking',
     })
-    const blockers = await refreshPreparePrerequisites()
-    if (blockers.length) {
+    // Blockers shown in the dialog are current (refreshed on every choice change);
+    // the server re-checks them on send.
+    if (prepareBlockers.length) {
       setPrepareProgress(null)
       setShipBusy(false)
       return
@@ -2495,23 +2646,6 @@ export function OrdersRichPage() {
           processed += 1
           continue
         }
-        if (
-          targetWarehouse &&
-          preview &&
-          preview.assignedWarehouseId !== targetWarehouse
-        ) {
-          try {
-            await changeOrderWarehouse(token, id, targetWarehouse)
-          } catch (e) {
-            allFailed.push({
-              orderId: id,
-              reason: `${e instanceof Error ? e.message : t('ordersUi.moveFailed')} — ${staysLabel}`,
-              externalNumber: preview.externalNumber,
-            })
-            processed += 1
-            continue
-          }
-        }
         toPrepare.push(id)
       }
       setPrepareProgress({
@@ -2527,9 +2661,11 @@ export function OrdersRichPage() {
           token,
           chunk,
           prepareCarrierId || undefined,
+          targetWarehouse,
           pickExpected(expected, chunk),
         )
         allOk.push(...res.ok.map((o) => o.orderId))
+        patchRowStatuses(new Map(res.ok.map((o) => [o.orderId, API_TO_UI_STATUS.PACKING as Status])))
         allFailed.push(...res.failed)
         for (const s of res.skipped ?? []) {
           allSkipped.push(s)
@@ -2554,33 +2690,6 @@ export function OrdersRichPage() {
       if (allFailed.some((f) => isCompanyPrepareFailure(f.reason))) {
         void refreshPreparePrerequisites()
       }
-      if (allOk.length && preparePrintLabels) {
-        try {
-          const labelRes = await printLabelsFromClick(token, allOk)
-          if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-            setBulkNotice(labelRes.message || t('ordersUi.labelsPrintedByCarrier'))
-          }
-        } catch (printErr) {
-          const raw = printErr instanceof Error ? printErr.message : ''
-          if (isNoShipmentLabelError(raw)) {
-            setBulkNotice(t('ordersUi.noShipmentLabel'), allOk, 'prepare')
-          } else {
-            const friendly = /bordereau|code-barres|QR/i.test(raw)
-              ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
-              : ''
-            setBulkNotice(
-              friendly || t('ordersUi.labelGenerateFailed'),
-              allOk,
-            )
-          }
-        }
-      }
-      if (allOk.length && preparePrintPicking) {
-        await printPickingFromClick(token, {
-          orderIds: allOk,
-          statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
-        })
-      }
       const failedCount = allFailed.length - allSkipped.length
       const parts = [
         allOk.length ? t('ordersUi.sentToPrepare', { count: allOk.length }) : null,
@@ -2590,10 +2699,32 @@ export function OrdersRichPage() {
       setBulkNotice(parts.join(' — ') || t('ordersUi.nothingToProcess'))
       if (allFailed.length === 0) {
         setPrepareOpen(false)
-      setSelected(new Set())
+        setSelected(new Set())
         setSelectAllMatching(false)
       }
       void loadOrders({ silent: true })
+      // Printing runs after the dialog closed / shows its result: a stuck print never
+      // keeps it on « Envoi… ». Picking list first, then labels.
+      if (allOk.length && (preparePrintPicking || preparePrintLabels)) {
+        const printedIds = [...allOk]
+        void printAfterPrepare(token, printedIds, {
+          picking: preparePrintPicking,
+          labels: preparePrintLabels,
+          printMode: shippingSettings ? (shippingSettings.printMode === 'PDF' ? 'PDF' : 'BROWSER') : undefined,
+        }).then((outcome) => {
+          if (outcome.pickingError) toast.error(outcome.pickingError)
+          const raw = outcome.labelsError
+          if (raw === undefined) return
+          if (isNoShipmentLabelError(raw)) {
+            setBulkNotice(t('ordersUi.noShipmentLabel'), printedIds, 'prepare')
+          } else {
+            const friendly = /bordereau|code-barres|QR/i.test(raw)
+              ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
+              : ''
+            setBulkNotice(friendly || t('ordersUi.labelGenerateFailed'), printedIds)
+          }
+        })
+      }
     } catch (e) {
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.prepareError'))
     } finally {
@@ -2601,9 +2732,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipMarkPacked() {
+  async function shipMarkPacked(explicitIds?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     try {
@@ -2627,9 +2758,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipPrintSelected() {
+  async function shipPrintSelected(explicitIds?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     /** Filet de sécurité UI — ne jamais laisser les boutons grisés indéfiniment. */
@@ -2712,9 +2843,9 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipCancelSelected() {
+  async function shipCancelSelected(explicitIds?: string[]) {
     if (!token) return
-    const ids = await resolveSelectedIds()
+    const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
     setShipBusy(true)
     const expected = expectedStatusFor(ids)
@@ -2773,6 +2904,39 @@ export function OrdersRichPage() {
       const skipped = skippedFromError(e)
       if (skipped.length) reportSkipped(skipped)
       else setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
+    } finally {
+      setShipBusy(false)
+    }
+  }
+
+  async function addOrderToManifest(orderId: string) {
+    if (!token) return
+    setShipBusy(true)
+    try {
+      const [manifests, pending] = await Promise.all([
+        fetchManifests(token),
+        fetchUnmanifestedOrders(token),
+      ])
+      const order = pending.items.find((o) => o.id === orderId)
+      if (!order) {
+        setBulkNotice(t('ordersUi.notManifestable'))
+        return
+      }
+      const res = await addOrdersToManifests([order], {
+        manifests: manifests.items,
+        create: (o) => createManifestFor(token, o),
+        add: (manifestId, id) => addManifestItem(token, manifestId, id),
+      })
+      const failure = res.failures[0]
+      if (failure || !res.firstManifestId) {
+        setBulkNotice(
+          failure?.error instanceof Error ? failure.error.message : t('ordersUi.manifestError'),
+        )
+        return
+      }
+      navigate(`/app/orders/manifests?manifest=${encodeURIComponent(res.firstManifestId)}`)
+    } catch (e) {
+      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
     } finally {
       setShipBusy(false)
     }
@@ -2944,7 +3108,12 @@ export function OrdersRichPage() {
           (order.fulfillmentError && order.fulfillmentError !== 'SENDING' ? order.fulfillmentError : null)
         : null
     if (syncError) {
-      flags.push({ id: 'sync', icon: CloudAlert, tone: 'red', label: t('ordersUi.flag.syncError', { error: syncError }) })
+      flags.push({
+        id: 'sync',
+        icon: CloudAlert,
+        tone: 'red',
+        label: t('ordersUi.flag.syncError', { error: localizeStoredReason({ reason: syncError }, t) }),
+      })
     }
     if (isUrgent(order)) {
       flags.push({ id: 'sla', icon: AlarmClock, tone: 'red', label: t('ordersUi.flag.slaLate') })
@@ -4052,7 +4221,7 @@ export function OrdersRichPage() {
                           </span>
                         </span>
                       ) : (
-                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={order.carrier}>{order.carrier}</span>
+                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)} title={carrierDisplay(order.carrier, t('lots.noCarrier'))}>{carrierDisplay(order.carrier, t('lots.noCarrier'))}</span>
                       )
                     ) : col.id === 'lot' ? (
                       order.lotRef ? (
@@ -4398,7 +4567,7 @@ export function OrdersRichPage() {
       <Dialog
         open={prepareOpen}
         onOpenChange={(open) => {
-          if (!open && !shipBusy) {
+          if (!open && (!shipBusy || prepareInitLoading)) {
             setPrepareOpen(false)
             setPrepareProgress(null)
           }
@@ -4450,7 +4619,19 @@ export function OrdersRichPage() {
               </div>
             ) : null}
 
-            {prepareWarehouses.length === 1 ? (
+            {prepareInitLoading ? (
+              <div className="space-y-3" aria-busy="true" aria-label={t('orders.prepare.checking')}>
+                <div className="space-y-1.5">
+                  <Skeleton variant="line" className="w-20" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <div className="space-y-1.5">
+                  <Skeleton variant="line" className="w-24" />
+                  <Skeleton className="h-9 w-full rounded-lg" />
+                </div>
+                <Skeleton variant="line" className="w-2/3" />
+              </div>
+            ) : prepareWarehouses.length === 1 ? (
               <div className="block text-[13px]">
                 <span className={cn('mb-1 block font-medium', dt.primary)}>
                   {t('orders.prepare.warehouse')}
@@ -4492,6 +4673,7 @@ export function OrdersRichPage() {
                 ) : null}
               </label>
             ) : null}
+            {prepareInitLoading ? null : (
             <label className="block text-[13px]">
               <span className={cn('mb-1 block font-medium', dt.primary)}>
                 {t('orders.prepare.carrier')}
@@ -4532,7 +4714,8 @@ export function OrdersRichPage() {
                 </option>
               </select>
             </label>
-            {preparePreviewLoading ? (
+            )}
+            {prepareInitLoading ? null : preparePreviewLoading ? (
               <p className="text-[12px] text-neutral-500">{t('orders.prepare.checking')}</p>
             ) : preparePreview.length > 0 ? (
               <div className="space-y-2 text-[12px]">
@@ -4630,6 +4813,27 @@ export function OrdersRichPage() {
                     })}
                   </p>
                 ))}
+                {prepareMissingGov.length > 0 ? (
+                  <div className="space-y-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-3 py-2.5 dark:border-amber-500/40 dark:bg-amber-950/40">
+                    <p className="font-medium text-amber-950 dark:text-amber-100">
+                      {t('orders.prepare.missingGov', {
+                        count: prepareMissingGov.length,
+                        refs: prepareMissingGov.slice(0, 8).join(', ') + (prepareMissingGov.length > 8 ? '…' : ''),
+                      })}
+                    </p>
+                    <p className="text-amber-900/90 dark:text-amber-100/90">{t('orders.prepare.missingGovHint')}</p>
+                    <label className="flex items-center gap-2 font-medium text-amber-950 dark:text-amber-100">
+                      <input
+                        type="checkbox"
+                        checked={prepareGovAck}
+                        disabled={shipBusy}
+                        onChange={(e) => setPrepareGovAck(e.target.checked)}
+                        className="size-3.5 accent-amber-700"
+                      />
+                      {t('orders.prepare.missingGovAck')}
+                    </label>
+                  </div>
+                ) : null}
               </div>
             ) : null}
             <label className="flex items-center gap-2 text-[13px]">
@@ -4637,7 +4841,7 @@ export function OrdersRichPage() {
                 type="checkbox"
                 checked={preparePrintLabels}
                 disabled={shipBusy}
-                onChange={(e) => setPreparePrintLabels(e.target.checked)}
+                onChange={(e) => setPreparePrintPref('printLabels', e.target.checked)}
                 className="size-3.5 accent-neutral-900"
               />
               {t('orders.prepare.printLabels')}
@@ -4647,7 +4851,7 @@ export function OrdersRichPage() {
                 type="checkbox"
                 checked={preparePrintPicking}
                 disabled={shipBusy}
-                onChange={(e) => setPreparePrintPicking(e.target.checked)}
+                onChange={(e) => setPreparePrintPref('printPicking', e.target.checked)}
                 className="size-3.5 accent-neutral-900"
               />
               {t('orders.prepare.printPicking')}
@@ -4697,6 +4901,7 @@ export function OrdersRichPage() {
                       const company = isCompanyPrepareFailure(g.reason)
                       const warehouse = isWarehousePrepareFailure(g.reason)
                       const carrier = isCarrierPrepareFailure(g.reason)
+                      const reconnect = isReconnectPrepareFailure(g.reason)
                       return (
                         <li
                           key={g.reason}
@@ -4708,8 +4913,22 @@ export function OrdersRichPage() {
                               : g.samples[0]}
                             {g.count > 1 ? ` · ${g.samples.join(', ')}${g.count > 4 ? '…' : ''}` : null}
                           </p>
-                          <p className="mt-0.5 leading-snug opacity-90">{g.reason}</p>
-                          {company || warehouse || carrier ? (
+                          <p className="mt-0.5 leading-snug opacity-90">
+                            {localizeStoredReason({ reason: g.reason }, t)}
+                          </p>
+                          {reconnect ? (
+                            <button
+                              type="button"
+                              className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
+                              onClick={() => {
+                                savePrepareResume()
+                                setPrepareOpen(false)
+                                navigate(RECONNECT_APPS_HREF)
+                              }}
+                            >
+                              {t('orders.prepare.reconnectShop')}
+                            </button>
+                          ) : company || warehouse || carrier ? (
                             <button
                               type="button"
                               className="mt-1.5 inline-flex h-7 items-center rounded-md border border-red-300/70 bg-white/80 px-2 text-[11px] font-medium text-red-900 hover:bg-white dark:border-red-800 dark:bg-red-950/60 dark:text-red-100"
@@ -4743,7 +4962,7 @@ export function OrdersRichPage() {
           <DialogFooter className="gap-2 sm:justify-between">
             <button
               type="button"
-              disabled={shipBusy}
+              disabled={shipBusy && !prepareInitLoading}
               onClick={() => {
                 setPrepareOpen(false)
                 setPrepareProgress(null)
@@ -4779,6 +4998,7 @@ export function OrdersRichPage() {
                     shipBusy ||
                     prepareBlockers.length > 0 ||
                     preparePrereqLoading ||
+                    prepareGovBlocked ||
                     prepareForceReason.trim().length < 3
                   }
                   onClick={() => void runPrepareJob(undefined, { force: true })}
@@ -4793,10 +5013,10 @@ export function OrdersRichPage() {
               ) : (
                 <Button
                   type="button"
-                  disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading}
+                  disabled={shipBusy || prepareBlockers.length > 0 || preparePrereqLoading || prepareGovBlocked}
                   onClick={() => void runPrepareJob()}
                 >
-                  {shipBusy
+                  {shipBusy && !prepareInitLoading
                     ? prepareProgress?.phase === 'checking'
                       ? t('orders.prepare.phaseChecking')
                       : t('orders.prepare.sending')

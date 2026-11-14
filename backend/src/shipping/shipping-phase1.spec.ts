@@ -1,5 +1,7 @@
+import { BadRequestException } from '@nestjs/common'
 import { LabelFormat, OrderStatus } from '@prisma/client'
 
+import { apiMessage } from '../common/api-text'
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { fakeLabelPdfService, pdfPageCount, sampleLabelsPayload } from './html-pdf.fake-spec'
@@ -403,6 +405,13 @@ describe('Shipping Phase 1', () => {
           }),
           update: jest.fn(async () => ({})),
           updateMany: jest.fn(async () => ({ count: 1 })),
+          // Prepare loads the batch at once; same rows as findFirst (tests may swap findFirst).
+          findMany: jest.fn(
+            async ({ where }: { where: { id: { in: string[] } } }): Promise<unknown[]> =>
+              Promise.all(
+                where.id.in.map((id): Promise<unknown> => prisma.order.findFirst({ where: { id } })),
+              ),
+          ),
         },
         shippingManifestItem: { findFirst: jest.fn() },
       }
@@ -486,7 +495,7 @@ describe('Shipping Phase 1', () => {
         scanTokens as never,
         { transition } as never,
         company as never,
-      {} as never,
+        { getSettings: jest.fn(async () => ({ stockSourceMode: 'LOCAL', allowConfirmUnmapped: false })) } as never,
         { applyEstimateFromTariff: jest.fn(async () => undefined) } as never,
       )
       return { svc, transition, prisma, accounts }
@@ -529,6 +538,103 @@ describe('Shipping Phase 1', () => {
         OrderStatus.READY_TO_SHIP,
         expect.anything(),
       )
+    })
+
+    it('warehouseId → déplacement via StockService.changeOrderWarehouse avant la sync ; échec = reste hors préparation', async () => {
+      const { svc, transition } = makePrepareSvc()
+      const changeOrderWarehouse = jest.fn(async ({ orderId }: { orderId: string }) => {
+        if (orderId === 'noStock') throw new BadRequestException(apiMessage('inventory.orderChangedRetry'))
+        return { ok: true, warehouseId: 'wh2' }
+      })
+      ;(svc as unknown as { stock: Record<string, unknown> }).stock.changeOrderWarehouse = changeOrderWarehouse
+      const res = await svc.sendToPreparation('t1', ['o1', 'noStock'], {
+        actorUserId: 'u1',
+        warehouseId: 'wh2',
+      })
+      expect(changeOrderWarehouse).toHaveBeenCalledTimes(2)
+      expect(changeOrderWarehouse).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: 't1', orderId: 'o1', warehouseId: 'wh2', actorUserId: 'u1' }),
+      )
+      expect(res.ok.map((o) => o.orderId)).toEqual(['o1'])
+      expect(res.failed).toEqual([
+        expect.objectContaining({ orderId: 'noStock', reason: expect.stringMatching(/\S/) }),
+      ])
+      expect(transition).not.toHaveBeenCalledWith('noStock', expect.anything(), expect.anything())
+    })
+
+    function withDefaultWarehouse(
+      svc: unknown,
+      prisma: Record<string, unknown>,
+      movements: Array<{ orderId: string; type: string; warehouseId: string }> = [],
+    ) {
+      const stock = (svc as { stock: Record<string, unknown> }).stock
+      stock.getSettings = jest.fn(async () => ({
+        stockSourceMode: 'LOCAL',
+        allowConfirmUnmapped: false,
+        defaultWarehouse: { id: 'whDefault', name: 'Entrepôt principal' },
+      }))
+      prisma.inventoryMovement = { findMany: jest.fn(async () => movements) }
+      return stock
+    }
+
+    it('« Entrepôt assigné » : une commande sans entrepôt ni réserve va dans l’entrepôt par défaut', async () => {
+      const { svc, transition, prisma } = makePrepareSvc()
+      const stock = withDefaultWarehouse(svc, prisma as never)
+      const changeOrderWarehouse = jest.fn(async () => ({ ok: true, warehouseId: 'whDefault' }))
+      stock.changeOrderWarehouse = changeOrderWarehouse
+
+      const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
+
+      expect(prisma.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            warehouseId: null,
+            fulfillmentAccountId: null,
+            status: { in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK] },
+          }),
+        }),
+      )
+      expect(changeOrderWarehouse).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: 't1', orderId: 'o1', warehouseId: 'whDefault', actorUserId: 'u1' }),
+      )
+      expect(res.ok.map((o) => o.orderId)).toEqual(['o1'])
+      expect(transition).toHaveBeenCalledWith('o1', OrderStatus.PACKING, expect.any(Object))
+    })
+
+    it('« Entrepôt assigné » : stock déjà réservé → la commande prend l’entrepôt de sa réserve, sans mouvement', async () => {
+      const { svc, transition, prisma } = makePrepareSvc()
+      const stock = withDefaultWarehouse(svc, prisma as never, [
+        { orderId: 'o1', type: 'RESERVE', warehouseId: 'whReserved' },
+      ])
+      const changeOrderWarehouse = jest.fn()
+      stock.changeOrderWarehouse = changeOrderWarehouse
+
+      const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
+
+      expect(prisma.order.updateMany).toHaveBeenCalledWith({
+        where: { id: 'o1', tenantId: 't1', warehouseId: null },
+        data: { warehouseId: 'whReserved' },
+      })
+      expect(changeOrderWarehouse).not.toHaveBeenCalled()
+      expect(res.ok.map((o) => o.orderId)).toEqual(['o1'])
+      expect(transition).toHaveBeenCalledWith('o1', OrderStatus.PACKING, expect.any(Object))
+    })
+
+    it('« Entrepôt assigné » : échec d’assignation = la commande reste hors préparation', async () => {
+      const { svc, transition, prisma } = makePrepareSvc()
+      const stock = withDefaultWarehouse(svc, prisma as never, [
+        { orderId: 'o1', type: 'RESERVE', warehouseId: 'whOld' },
+        { orderId: 'o1', type: 'RELEASE', warehouseId: 'whOld' },
+      ])
+      stock.changeOrderWarehouse = jest.fn(async () => {
+        throw new BadRequestException(apiMessage('inventory.orderChangedRetry'))
+      })
+
+      const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
+
+      expect(res.ok).toHaveLength(0)
+      expect(res.failed).toEqual([expect.objectContaining({ orderId: 'o1', reason: expect.stringMatching(/\S/) })])
+      expect(transition).not.toHaveBeenCalledWith('o1', expect.anything(), expect.anything())
     })
 
     it('Attente stock → PACKING (reserve via transition)', async () => {

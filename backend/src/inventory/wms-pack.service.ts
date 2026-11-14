@@ -1,15 +1,21 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
   Optional,
+  forwardRef,
 } from '@nestjs/common'
-import { AuditSource, OrderStatus, PackVerificationStatus } from '@prisma/client'
+import { AuditSource, OrderStatus, PackVerificationStatus, Prisma } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { storedReason } from '../common/stored-reason'
+import { displayProductTitle } from '../confirmation/confirmation.types'
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
+import { buildPackQueue } from './wms-pack-queue'
 import { WmsService } from './wms.service'
 
 export const PACK_MISSING_REASONS = ['RUPTURE', 'DAMAGED', 'NOT_FOUND'] as const
@@ -26,7 +32,55 @@ export class WmsPackService {
     private readonly inventorySettings: InventorySettingsService,
     private readonly wms: WmsService,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional()
+    @Inject(forwardRef(() => OrderTransitionService))
+    private readonly transitions?: OrderTransitionService,
   ) {}
+
+  /** Orders « En préparation » waiting at the pack station, with pick progress and picker. */
+  async listQueue(tenantId: string, opts?: { warehouseId?: string | { in: string[] } }) {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: OrderStatus.PACKING,
+        cancelled: false,
+        ...(opts?.warehouseId ? { warehouseId: opts.warehouseId } : {}),
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 300,
+      select: {
+        id: true,
+        externalNumber: true,
+        customerName: true,
+        updatedAt: true,
+        lines: true,
+        warehouse: { select: { id: true, name: true } },
+        carrierAccount: { select: { id: true, name: true } },
+      },
+    })
+    if (orders.length === 0) return { items: [] }
+    const orderIds = orders.map((o) => o.id)
+    const [tasks, sessions] = await Promise.all([
+      this.prisma.pickTask.findMany({
+        where: { tenantId, orderId: { in: orderIds } },
+        orderBy: { createdAt: 'desc' },
+        select: { orderId: true, status: true, assignedUserId: true },
+      }),
+      this.prisma.packVerification.findMany({
+        where: { tenantId, orderId: { in: orderIds } },
+        select: { orderId: true, status: true },
+      }),
+    ])
+    const userIds = [...new Set(tasks.map((t) => t.assignedUserId).filter((id): id is string => !!id))]
+    const users = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email || u.id.slice(0, 8)]))
+    return { items: buildPackQueue(orders, tasks, sessions, names) }
+  }
 
   async assertPackAllowed(tenantId: string, orderId: string) {
     const s = await this.inventorySettings.getSettings(tenantId)
@@ -41,14 +95,27 @@ export class WmsPackService {
     }
   }
 
+  /**
+   * Idempotent: returns the open session; a concurrent second call (double effect, two
+   * stations) gets the session the first one created instead of a unique violation.
+   */
   async startOrGet(tenantId: string, orderId: string, actorUserId?: string) {
-    const s = await this.inventorySettings.getSettings(tenantId)
+    const findSession = () =>
+      this.prisma.packVerification.findUnique({
+        where: { tenantId_orderId: { tenantId, orderId } },
+        include: { lines: true },
+      })
+    const [s, order, existing] = await Promise.all([
+      this.inventorySettings.getSettings(tenantId),
+      this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: { id: true, status: true, lines: true },
+      }),
+      findSession(),
+    ])
     if (!s.wmsEnabled) {
       throw new BadRequestException(apiMessage('wms.enableForPackCheck'))
     }
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId },
-    })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (
       order.status !== OrderStatus.PACKING &&
@@ -58,10 +125,6 @@ export class WmsPackService {
       throw new BadRequestException(apiMessage('wms.statusNotPackable', { orderStatus: order.status }))
     }
 
-    const existing = await this.prisma.packVerification.findUnique({
-      where: { tenantId_orderId: { tenantId, orderId } },
-      include: { lines: true },
-    })
     if (existing && existing.status !== PackVerificationStatus.CANCELLED) {
       return this.enrich(existing)
     }
@@ -77,22 +140,36 @@ export class WmsPackService {
     }
     if (!demand.size) throw new BadRequestException(apiMessage('wms.noPhysicalLine'))
 
-    const created = await this.prisma.packVerification.create({
-      data: {
-        tenantId,
-        orderId,
-        status: PackVerificationStatus.OPEN,
-        actorUserId: actorUserId ?? null,
-        lines: {
-          create: [...demand.entries()].map(([variantId, qtyExpected]) => ({
-            variantId,
-            qtyExpected,
-          })),
-        },
-      },
-      include: { lines: true },
-    })
-    return this.enrich(created)
+    const lineData = [...demand.entries()].map(([variantId, qtyExpected]) => ({ variantId, qtyExpected }))
+    try {
+      const row = existing
+        ? await this.prisma.packVerification.update({
+            where: { id: existing.id },
+            data: {
+              status: PackVerificationStatus.OPEN,
+              completedAt: null,
+              actorUserId: actorUserId ?? null,
+              lines: { deleteMany: {}, create: lineData },
+            },
+            include: { lines: true },
+          })
+        : await this.prisma.packVerification.create({
+            data: {
+              tenantId,
+              orderId,
+              status: PackVerificationStatus.OPEN,
+              actorUserId: actorUserId ?? null,
+              lines: { create: lineData },
+            },
+            include: { lines: true },
+          })
+      return this.enrich(row)
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err
+      const winner = await findSession()
+      if (!winner) throw err
+      return this.enrich(winner)
+    }
   }
 
   async get(tenantId: string, orderId: string) {
@@ -136,10 +213,14 @@ export class WmsPackService {
     }
     const line = v.lines.find((l) => l.variantId === variant.id)
     if (!line) {
+      const product = variant.productId
+        ? await this.prisma.product.findUnique({ where: { id: variant.productId }, select: { title: true } })
+        : null
+      const item = displayProductTitle(product?.title, variant.title) || variant.sku || variant.barcode || variant.id
       return {
         ok: false as const,
         code: 'WRONG_ITEM' as const,
-        ...apiMessage('pack.wrongItem', { item: variant.title }),
+        ...apiMessage('pack.wrongItem', { item }),
         variant: { id: variant.id, title: variant.title, sku: variant.sku, barcode: variant.barcode },
         pack: v,
       }
@@ -164,6 +245,53 @@ export class WmsPackService {
     }
     const pack = await this.get(tenantId, orderId)
     return { ok: true as const, code: 'OK' as const, ...apiMessage('pack.ok'), pack }
+  }
+
+  /**
+   * +1 without a scan (variant with no SKU / barcode, unreadable label). Caller holds
+   * wms.pack.manual_confirm; each confirmation is written to the order's history.
+   */
+  async manualConfirm(tenantId: string, orderId: string, lineId: string, actorUserId?: string) {
+    const [v, order] = await Promise.all([
+      this.prisma.packVerification.findUnique({
+        where: { tenantId_orderId: { tenantId, orderId } },
+        include: { lines: true },
+      }),
+      this.prisma.order.findFirst({ where: { id: orderId, tenantId }, select: { externalNumber: true } }),
+    ])
+    if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
+    if (v.status === PackVerificationStatus.PASSED) {
+      throw new BadRequestException(apiMessage('pack.alreadyPassed'))
+    }
+    const line = v.lines.find((l) => l.id === lineId)
+    if (!line) throw new NotFoundException(apiMessage('wms.lineNotFound'))
+    if (line.qtyScanned >= line.qtyExpected) {
+      throw new BadRequestException(apiMessage('wms.lineAlreadyComplete'))
+    }
+    const [, variant] = await Promise.all([
+      this.prisma.packVerificationLine.update({
+        where: { id: line.id },
+        data: { qtyScanned: { increment: 1 }, missingReason: null },
+      }),
+      this.prisma.variant.findUnique({
+        where: { id: line.variantId },
+        select: { title: true, sku: true, product: { select: { title: true } } },
+      }),
+    ])
+    const item = displayProductTitle(variant?.product?.title, variant?.title) || variant?.sku || line.variantId
+    await this.activity?.append(this.prisma, {
+      tenantId,
+      actorUserId: actorUserId ?? undefined,
+      action: 'wms.pack.manual_confirm',
+      entityType: 'Order',
+      entityId: orderId,
+      entityRef: order?.externalNumber ?? null,
+      summaryParams: { item, qty: 1 },
+      description: `Colisage : ${item} confirmé sans scan`,
+      source: AuditSource.WEB,
+      metadata: { module: 'wms', lineId: line.id, variantId: line.variantId, packId: v.id },
+    })
+    return this.get(tenantId, orderId)
   }
 
   /** Déclare un manquant avec motif structuré (bloque la clôture sinon). */
@@ -202,7 +330,10 @@ export class WmsPackService {
       include: { lines: true },
     })
     if (!v) throw new NotFoundException(apiMessage('wms.packCheckNotFound'))
-    if (v.status === PackVerificationStatus.PASSED) return this.enrich(v)
+    if (v.status === PackVerificationStatus.PASSED) {
+      await this.markReadyToShip(tenantId, orderId, actorUserId ?? v.actorUserId)
+      return this.enrich(v)
+    }
 
     const unresolved = v.lines.filter(
       (l) => l.qtyScanned < l.qtyExpected && !l.missingReason,
@@ -239,7 +370,26 @@ export class WmsPackService {
         metadata: { module: 'wms', orderId },
       })
     }
+    if (status === PackVerificationStatus.PASSED) {
+      await this.markReadyToShip(tenantId, orderId, actorUserId ?? v.actorUserId)
+    }
     return this.enrich(updated)
+  }
+
+  /** Validated packing hands the order to shipping: En préparation → Prêt à expédier. */
+  private async markReadyToShip(tenantId: string, orderId: string, actorUserId?: string | null) {
+    if (!this.transitions) return
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { status: true },
+    })
+    if (order?.status !== OrderStatus.PACKING) return
+    await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
+      tenantId,
+      actorUserId: actorUserId ?? null,
+      reason: storedReason('packVerified').reason,
+      source: 'scan',
+    })
   }
 
   async reset(tenantId: string, orderId: string) {
@@ -282,16 +432,39 @@ export class WmsPackService {
       }>
     },
   ) {
-    const variants = await this.prisma.variant.findMany({
-      where: { id: { in: v.lines.map((l) => l.variantId) } },
-      select: { id: true, title: true, sku: true, barcode: true },
-    })
-    const map = new Map(variants.map((x) => [x.id, x]))
+    const [variants, order] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { id: { in: v.lines.map((l) => l.variantId) } },
+        select: {
+          id: true,
+          title: true,
+          sku: true,
+          barcode: true,
+          imageUrl: true,
+          product: { select: { title: true, imageUrl: true } },
+        },
+      }),
+      this.prisma.order.findFirst({
+        where: { id: v.orderId, tenantId: v.tenantId },
+        select: { id: true, externalNumber: true, customerName: true },
+      }),
+    ])
+    const map = new Map(
+      variants.map(({ product, ...x }) => [
+        x.id,
+        {
+          ...x,
+          productTitle: product?.title ?? null,
+          imageUrl: x.imageUrl ?? product?.imageUrl ?? null,
+        },
+      ]),
+    )
     const allDone = v.lines.every(
       (l) => l.qtyScanned >= l.qtyExpected || Boolean(l.missingReason),
     )
     return {
       ...v,
+      order,
       allDone,
       lines: v.lines.map((l) => ({
         ...l,

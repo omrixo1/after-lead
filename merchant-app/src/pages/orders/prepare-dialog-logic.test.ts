@@ -9,7 +9,12 @@ import {
   groupPrepareFailures,
   initialWarehouseChoice,
   isCompanyPrepareFailure,
+  isReconnectPrepareFailure,
+  missingGovernorateRefs,
+  readPreparePrintPrefs,
+  writePreparePrintPrefs,
   prepareWarehouseOptions,
+  previewMatchesWarehouse,
   summarizePreview,
   type PreparePreviewOrder,
 } from './prepare-dialog-logic'
@@ -32,6 +37,32 @@ function order(partial: Partial<PreparePreviewOrder>): PreparePreviewOrder {
     ...partial,
   }
 }
+
+describe('previewMatchesWarehouse', () => {
+  it('toutes assignées et vérifiées sur l’entrepôt → pas de 2e pré-contrôle', () => {
+    expect(
+      previewMatchesWarehouse(
+        [order({}), order({ orderId: 'o2' }), order({ orderId: 'o3', shipperRouted: true, assignedWarehouseId: null })],
+        'wh-tunis',
+      ),
+    ).toBe(true)
+  })
+
+  it('une commande ailleurs ou sans entrepôt → 2e pré-contrôle nécessaire', () => {
+    expect(
+      previewMatchesWarehouse(
+        [order({}), order({ orderId: 'o2', assignedWarehouseId: 'wh-sfax', effectiveWarehouseId: 'wh-sfax' })],
+        'wh-tunis',
+      ),
+    ).toBe(false)
+    expect(
+      previewMatchesWarehouse(
+        [order({ assignedWarehouseId: null, effectiveWarehouseId: 'wh-tunis' })],
+        'wh-tunis',
+      ),
+    ).toBe(false)
+  })
+})
 
 describe('initialWarehouseChoice', () => {
   it('un seul entrepôt actif → présélectionné', () => {
@@ -217,6 +248,15 @@ describe('groupPrepareFailures', () => {
   })
 })
 
+describe('isReconnectPrepareFailure', () => {
+  it('detects the reconnect code text and the legacy raw AES-GCM error', () => {
+    expect(isReconnectPrepareFailure('Connexion boutique à reconnecter : identifiants illisibles')).toBe(true)
+    expect(isReconnectPrepareFailure('Unsupported state or unable to authenticate data')).toBe(true)
+    expect(isReconnectPrepareFailure('Stock insuffisant')).toBe(false)
+    expect(isReconnectPrepareFailure(null)).toBe(false)
+  })
+})
+
 describe('prepareWarehouseOptions', () => {
   const wh = (id: string, extra: Record<string, unknown> = {}) => ({
     id,
@@ -235,5 +275,32 @@ describe('prepareWarehouseOptions', () => {
       wh('old', { archivedAt: '2026-01-01' }),
     ]
     expect(prepareWarehouseOptions(rows).map((w) => w.id)).toEqual(['tunis'])
+  })
+})
+
+describe('missingGovernorateRefs', () => {
+  it('lists order refs without a governorate', () => {
+    expect(
+      missingGovernorateRefs([
+        order({ orderId: 'a', externalNumber: '#1027', missingGovernorate: true }),
+        order({ orderId: 'b', externalNumber: '1028' }),
+        order({ orderId: 'cmw-xyz123', externalNumber: null, missingGovernorate: true }),
+      ]),
+    ).toEqual(['#1027', 'xyz123'])
+  })
+})
+
+describe('prepare print prefs', () => {
+  function memoryStorage() {
+    const map = new Map<string, string>()
+    return { getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => void map.set(k, v) }
+  }
+
+  it('defaults to both on and remembers the choice per user', () => {
+    const storage = memoryStorage()
+    expect(readPreparePrintPrefs('u1', storage)).toEqual({ printLabels: true, printPicking: true })
+    writePreparePrintPrefs('u1', { printLabels: false, printPicking: true }, storage)
+    expect(readPreparePrintPrefs('u1', storage)).toEqual({ printLabels: false, printPicking: true })
+    expect(readPreparePrintPrefs('u2', storage)).toEqual({ printLabels: true, printPicking: true })
   })
 })

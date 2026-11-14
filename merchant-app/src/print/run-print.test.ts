@@ -1,13 +1,17 @@
 /**
  * @vitest-environment happy-dom
  */
+import { toast } from '@afterlead/ui'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { printAfterPrepare, printLabelsFromClick } from '@/lib/shipping-api'
 import { buildSampleLabelPayload } from './sample-label'
 import {
   cleanupPrintIframe,
   countPrintPages,
   PRINT_BATCH_SIZE,
+  PRINT_LOAD_WAIT_MS,
+  PRINT_STEP_WAIT_MS,
   printHtmlDocument,
   printLabelsPayload,
   withAutoPrintScript,
@@ -21,52 +25,74 @@ import {
 } from '@afterlead/shared'
 import { buildLotLabelHtml } from './build-lot-label-html'
 
-function mockIframePrint() {
+/**
+ * Each iframe holds its own document: the initial about:blank one (readyState
+ * 'complete', empty body) until srcdoc loads. `print` records (html, iframes created so far).
+ */
+function mockIframePrint(opts: { srcdocLoads?: boolean; rafFires?: boolean; printThrows?: boolean } = {}) {
+  const { srcdocLoads = true, rafFires = true, printThrows = false } = opts
   const print = vi.fn()
   const focus = vi.fn()
-  const addEventListener = vi.fn()
-  const removeEventListener = vi.fn()
+  const frames: HTMLIFrameElement[] = []
   const origCreate = document.createElement.bind(document)
-  vi.spyOn(document, 'createElement').mockImplementation((tag: string) => {
-    const el = origCreate(tag)
-    if (tag.toLowerCase() === 'iframe') {
-      Object.defineProperty(el, 'contentWindow', {
-        configurable: true,
-        get: () => ({
-          print,
-          focus,
-          addEventListener,
-          removeEventListener,
-          requestAnimationFrame: (cb: FrameRequestCallback) => {
-            cb(0)
-            return 0
-          },
-        }),
-      })
-      Object.defineProperty(el, 'contentDocument', {
-        configurable: true,
-        get: () => ({
-          readyState: 'complete',
-          fonts: { ready: Promise.resolve() },
-          images: [],
-        }),
-      })
-      const desc = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc')
-      Object.defineProperty(el, 'srcdoc', {
-        set(v: string) {
-          if (desc?.set) desc.set.call(el, v)
-          else (el as HTMLIFrameElement).setAttribute('srcdoc', v)
-          queueMicrotask(() => el.dispatchEvent(new Event('load')))
-        },
-        get() {
-          return desc?.get ? desc.get.call(el) : (el as HTMLIFrameElement).getAttribute('srcdoc')
-        },
-      })
+  vi.spyOn(document, 'createElement').mockImplementation(((tag: string, options?: ElementCreationOptions) => {
+    const el = origCreate(tag, options)
+    if (tag.toLowerCase() !== 'iframe') return el
+    frames.push(el as HTMLIFrameElement)
+    let html = ''
+    const afterPrint = new Set<() => void>()
+    const win = {
+      print: () => {
+        if (printThrows) throw new Error('blocked')
+        print(html, frames.length)
+        afterPrint.forEach((fn) => fn())
+      },
+      focus,
+      addEventListener: (type: string, fn: () => void) => {
+        if (type === 'afterprint') afterPrint.add(fn)
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        if (type === 'afterprint') afterPrint.delete(fn)
+      },
+      requestAnimationFrame: (cb: FrameRequestCallback) => {
+        if (rafFires) cb(0)
+        return 0
+      },
     }
+    Object.defineProperty(el, 'contentWindow', { configurable: true, get: () => win })
+    Object.defineProperty(el, 'contentDocument', {
+      configurable: true,
+      get: () => ({
+        URL: html ? 'about:srcdoc' : 'about:blank',
+        readyState: 'complete',
+        body: { innerHTML: html },
+        fonts: { ready: Promise.resolve() },
+        images: [],
+      }),
+    })
+    Object.defineProperty(el, 'srcdoc', {
+      configurable: true,
+      set(v: string) {
+        if (!srcdocLoads) return
+        html = v
+        queueMicrotask(() => el.dispatchEvent(new Event('load')))
+      },
+      get: () => html,
+    })
     return el
-  })
-  return { print, focus }
+  }) as typeof document.createElement)
+  return { print, focus, frames }
 }
+
+function mockPreviewTab() {
+  const open = vi.spyOn(window, 'open').mockReturnValue({} as Window)
+  const createObjectURL = vi.fn(() => 'blob:preview')
+  const revokeObjectURL = vi.fn()
+  Object.assign(URL, { createObjectURL, revokeObjectURL })
+  return { open }
+}
+
+const LABEL_DOC = '<!DOCTYPE html><html><body><article class="label">x</article></body></html>'
 
 describe('countPrintPages', () => {
   it('compte les .label et refuse une page vide', () => {
@@ -78,6 +104,7 @@ describe('countPrintPages', () => {
     })
     const one = buildLabelsPrintHtml(data)
     expect(countPrintPages(one, '.label')).toBe(1)
+    expect(countPrintPages(LABEL_DOC, '.label')).toBe(1)
 
     const many = buildLabelsPrintHtml({
       ...data,
@@ -123,6 +150,61 @@ describe('printHtmlDocument (iframe)', () => {
     expect(print).not.toHaveBeenCalled()
   })
 
+  it('ignores the initial about:blank document: no srcdoc load → preview tab + toast, never print()', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { print } = mockIframePrint({ srcdocLoads: false })
+    const { open } = mockPreviewTab()
+    const info = vi.spyOn(toast, 'info')
+    const job = printHtmlDocument(LABEL_DOC, { expectedPages: 1, silent: true })
+    await vi.advanceTimersByTimeAsync(PRINT_LOAD_WAIT_MS + 100)
+    const result = await job
+    vi.useRealTimers()
+    expect(print).not.toHaveBeenCalled()
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(info).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ printed: false, openedPreview: true })
+    expect(document.querySelectorAll('iframe[data-erp-print]')).toHaveLength(0)
+  })
+
+  it('a hidden iframe that never paints (no rAF) still prints within the step cap', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+    const { print } = mockIframePrint({ rafFires: false })
+    const job = printHtmlDocument(LABEL_DOC, { expectedPages: 1, silent: true })
+    await vi.advanceTimersByTimeAsync(PRINT_STEP_WAIT_MS + 100)
+    const result = await job
+    vi.useRealTimers()
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(result.printed).toBe(true)
+  })
+
+  it('print() throwing → preview tab, the job still resolves', async () => {
+    const { frames } = mockIframePrint({ printThrows: true })
+    const { open } = mockPreviewTab()
+    const result = await printHtmlDocument(LABEL_DOC, { expectedPages: 1, silent: true })
+    expect(frames).toHaveLength(1)
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(result).toMatchObject({ printed: false, openedPreview: true })
+  })
+
+  it('a new iframe per job, jobs one after another even when started together', async () => {
+    const { print, frames } = mockIframePrint()
+    const docA = '<!DOCTYPE html><html><body><div class="doc">A</div></body></html>'
+    const docB = '<!DOCTYPE html><html><body><article class="label">B</article></body></html>'
+    const [a, b] = await Promise.all([
+      printHtmlDocument(docA, { silent: true }),
+      printHtmlDocument(docB, { expectedPages: 1, silent: true }),
+    ])
+    expect(a.printed && b.printed).toBe(true)
+    expect(frames).toHaveLength(2)
+    expect(frames[0]).not.toBe(frames[1])
+    // Second iframe created only after the first job reached print().
+    expect(print.mock.calls).toEqual([
+      [docA, 1],
+      [docB, 2],
+    ])
+    expect(document.querySelectorAll('iframe[data-erp-print]')).toHaveLength(0)
+  })
+
   it('printLabelsPayload génère le HTML puis print()', async () => {
     const { print } = mockIframePrint()
     const data = buildSampleLabelPayload({
@@ -137,6 +219,84 @@ describe('printHtmlDocument (iframe)', () => {
     expect(print).toHaveBeenCalled()
     expect(result.printed).toBe(true)
     expect(result.count).toBe(1)
+  })
+})
+
+describe('prepare + reprint reach print()', () => {
+  const labelPayload = (ids: string[]) => {
+    const base = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    return {
+      ...base,
+      labels: ids.map((orderId, i) => ({ ...base.labels[0]!, orderId, trackingNumber: `T${i}`, ref: `#10${i}` })),
+    }
+  }
+  const pickingPayload: PrintPickingPayload = {
+    type: 'picking',
+    warehouseName: 'Entrepôt principal',
+    storeName: 'Boutique',
+    generatedAt: '2026-11-14T10:00:00.000Z',
+    aggregated: [{ title: 'Mug', sku: 'MUG', qty: 2 }],
+    orders: [
+      { ref: '#1001', customer: 'Ali', lines: [{ title: 'Mug', qty: 1 }], qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' },
+      { ref: '#1002', customer: 'Sana', lines: [{ title: 'Mug', qty: 1 }], qrSvg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' },
+    ],
+  }
+
+  function mockApi() {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } })
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.endsWith('/shipping/print-jobs/picking')) return json(pickingPayload)
+      if (url.endsWith('/shipping/print-jobs/labels')) {
+        const { orderIds } = JSON.parse(String(init?.body)) as { orderIds: string[] }
+        return json({ kind: 'labels', count: orderIds.length, data: labelPayload(orderIds) })
+      }
+      return json({ updated: 0 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  afterEach(() => {
+    cleanupPrintIframe()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('prepare 2 orders with both boxes ticked: picking list, then labels, both reach print()', async () => {
+    mockApi()
+    const { print, frames } = mockIframePrint()
+    const outcome = await printAfterPrepare('tok', ['o1', 'o2'], { picking: true, labels: true, printMode: 'BROWSER' })
+    expect(outcome.pickingError).toBeUndefined()
+    expect(outcome.labelsError).toBeUndefined()
+    expect(outcome.labels).toMatchObject({ kind: 'labels', printed: true, count: 2 })
+    expect(print).toHaveBeenCalledTimes(2)
+    const [pickingHtml, labelsHtml] = print.mock.calls.map((c) => String(c[0]))
+    expect(countPrintPages(pickingHtml!, '.doc')).toBe(1)
+    expect(pickingHtml).toContain('#1002')
+    expect(countPrintPages(labelsHtml!, '.label')).toBe(2)
+    expect(frames).toHaveLength(2)
+  })
+
+  it('a failing picking job does not stop the labels', async () => {
+    const fetchMock = mockApi()
+    fetchMock.mockImplementationOnce(async () => new Response('boom', { status: 500 }))
+    const { print } = mockIframePrint()
+    const outcome = await printAfterPrepare('tok', ['o1', 'o2'], { picking: true, labels: true, printMode: 'BROWSER' })
+    expect(outcome.pickingError).toBeTruthy()
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(countPrintPages(String(print.mock.calls[0]![0]), '.label')).toBe(2)
+  })
+
+  it('Réimprimer le bordereau: the label reaches print()', async () => {
+    const fetchMock = mockApi()
+    const { print } = mockIframePrint()
+    const res = await printLabelsFromClick('tok', ['o1'], { printMode: 'BROWSER' })
+    expect(res).toMatchObject({ kind: 'labels', printed: true, count: 1 })
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(countPrintPages(String(print.mock.calls[0]![0]), '.label')).toBe(1)
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/shipping/labels/mark-printed'))).toBe(true)
   })
 })
 

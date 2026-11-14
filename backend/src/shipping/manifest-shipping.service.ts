@@ -8,6 +8,7 @@ import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
+import { orderCod } from './cod-amount'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
@@ -34,6 +35,33 @@ export class ManifestShippingService {
       take: 100,
       include: {
         _count: { select: { items: true } },
+        warehouse: { select: { id: true, name: true } },
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+      },
+    })
+  }
+
+  /** « Prêt à expédier » orders in no manifest yet — what still has to be handed over. */
+  async listUnmanifested(tenantId: string) {
+    return this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: OrderStatus.READY_TO_SHIP,
+        cancelled: false,
+        manifestItems: { none: {} },
+      },
+      orderBy: { updatedAt: 'asc' },
+      take: 500,
+      select: {
+        id: true,
+        externalNumber: true,
+        customerName: true,
+        shippingCity: true,
+        shippingGov: true,
+        carrier: true,
+        trackingNumber: true,
+        shipmentSyncedAt: true,
+        updatedAt: true,
         warehouse: { select: { id: true, name: true } },
         carrierAccount: { select: { id: true, name: true, carrierKey: true } },
       },
@@ -111,6 +139,7 @@ export class ManifestShippingService {
                 customerName: true,
                 customerPhone: true,
                 total: true,
+                shippingFee: true,
                 currency: true,
                 isCod: true,
                 shippingAddress: true,
@@ -120,6 +149,7 @@ export class ManifestShippingService {
                 shipmentSyncedAt: true,
                 lotId: true,
                 lot: { select: { id: true, ref: true } },
+                warehouse: { select: { name: true } },
               },
             },
           },
@@ -407,7 +437,7 @@ export class ManifestShippingService {
     >()
     const loose: typeof rows = []
     for (const it of m.items) {
-      const cod = Number(it.order.total)
+      const cod = orderCod(it.order).total
       totalCod += cod
       const issued = await this.tokens.ensureForPrint(tenantId, it.orderId)
       const lotRef = it.order.lot?.ref ?? null
@@ -419,7 +449,7 @@ export class ManifestShippingService {
         governorate: it.order.shippingGov ?? '—',
         city: it.order.shippingCity ?? '—',
         address: it.order.shippingAddress ?? '',
-        cod: `${Number(it.order.total).toFixed(3)} ${it.order.currency}`,
+        cod: `${cod.toFixed(3)} ${it.order.currency}`,
         qrUrl: issued.url,
         lotRef,
         kind: (lotRef ? 'lot' : 'loose') as 'lot' | 'loose',
@@ -441,11 +471,16 @@ export class ManifestShippingService {
         loose.push(row)
       }
     }
+    const carrierName = m.carrierAccount?.name ?? (m.courierLabel?.trim() || null)
+    const orderWarehouses = [
+      ...new Set(m.items.map((it) => it.order.warehouse?.name).filter((n): n is string => Boolean(n))),
+    ]
     return {
       type: 'manifest' as const,
       code: m.code,
-      carrierName: m.carrierAccount?.name ?? m.courierLabel ?? '—',
-      warehouseName: m.warehouse?.name ?? null,
+      hasCarrier: carrierName != null,
+      carrierName: carrierName ?? 'Sans transporteur',
+      warehouseName: m.warehouse?.name ?? (orderWarehouses.length ? orderWarehouses.join(', ') : null),
       pickupDate: m.pickupDate?.toISOString() ?? null,
       manifestQrUrl: manifestQr.url,
       rows,

@@ -100,6 +100,20 @@ export function describeDatabaseMode(url: string | undefined): {
   return { mode, ...parsed }
 }
 
+/**
+ * Dev-only default for interactive transactions (`PRISMA_TX_TIMEOUT_MS`), for a local API on a
+ * remote DB. Production always keeps Prisma's 5 s default.
+ */
+export function devTransactionOptions(
+  nodeEnv: string | undefined,
+  raw: string | undefined,
+): { timeout: number; maxWait: number } | undefined {
+  if ((nodeEnv || 'development').toLowerCase() === 'production') return undefined
+  const ms = Number(raw)
+  if (!raw?.trim() || !Number.isFinite(ms) || ms <= 0) return undefined
+  return { timeout: Math.floor(ms), maxWait: Math.min(Math.floor(ms), 15_000) }
+}
+
 /** Prod Nest should use transaction pooler :6543 — :5432 is migrate/backup only. */
 export function shouldWarnProdRuntimeOnSessionPort(
   nodeEnv: string | undefined,
