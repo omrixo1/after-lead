@@ -54,8 +54,6 @@ describe('Shipper send on a real database: claim, uncertain answers, recovery', 
       data: {
         tenantId,
         status: data.status ?? 'CONFIRMED',
-        source: 'manual',
-        total: 27,
         externalNumber: `SHP-${stamp}-${seq}`,
         customerName: 'Ali Ben Salah',
         customerPhone: `9812${String(seq).padStart(4, '0')}`,
