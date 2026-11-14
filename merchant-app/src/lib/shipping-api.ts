@@ -243,6 +243,37 @@ export function prepareShipments(
     token,
     method: 'POST',
     body: JSON.stringify({ orderIds, carrierAccountId, ...(warehouseId ? { warehouseId } : {}), expectedStatus }),
+    timeoutMs: PREPARE_REQUEST_TIMEOUT_MS,
+  })
+}
+
+/** One prepare request: carrier calls + stock locks per order, slower than a page load. */
+export const PREPARE_REQUEST_TIMEOUT_MS = 120_000
+export const PREPARE_MAX_CHUNK = 15
+const PREPARE_TARGET_CHUNK_MS = 8_000
+
+/**
+ * Orders per prepare request: one until the server's pace is known, then as many as fit in
+ * ~8 s (≤ 15). A slow DB keeps one order per request; a fast one batches carrier calls.
+ */
+export function nextPrepareChunkSize(msPerOrder: number | null): number {
+  if (msPerOrder == null || !Number.isFinite(msPerOrder) || msPerOrder <= 0) return 1
+  return Math.max(1, Math.min(PREPARE_MAX_CHUNK, Math.floor(PREPARE_TARGET_CHUNK_MS / msPerOrder)))
+}
+
+export type PrepareStatusRow = {
+  orderId: string
+  externalNumber: string | null
+  status: OrderStatusApi
+  lastError: string | null
+}
+
+/** Real status of the orders of an interrupted prepare request (read-only). */
+export function fetchPrepareStatus(token: string, orderIds: string[]) {
+  return apiFetch<{ orders: PrepareStatusRow[] }>('/shipping/prepare/status', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ orderIds }),
   })
 }
 

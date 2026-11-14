@@ -93,6 +93,8 @@ function resolveErrorMessage(body: unknown, statusText: string): string {
 
 type ApiFetchOptions = RequestInit & {
   token?: string | null
+  /** Overrides the default client timeout (long server-side batches). */
+  timeoutMs?: number
   /** Internal: already retried once for transient 502/503/network. */
   _transientRetried?: boolean
 }
@@ -132,7 +134,8 @@ export async function apiFetch<T>(
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (!headers.has('Accept-Language')) headers.set('Accept-Language', activeUiLocale())
 
-  const { token: _omit, _transientRetried, ...rest } = options ?? {}
+  const { token: _omit, _transientRetried, timeoutMs: _timeout, ...rest } = options ?? {}
+  const timeoutMs = options?.timeoutMs ?? CLIENT_FETCH_TIMEOUT_MS
 
   let res: Response
   const timeoutController = new AbortController()
@@ -151,11 +154,11 @@ export async function apiFetch<T>(
   const timeoutId = setTimeout(() => {
     timeoutController.abort(
       new DOMException(
-        `Request timeout after ${Math.round(CLIENT_FETCH_TIMEOUT_MS / 1000)}s`,
+        `Request timeout after ${Math.round(timeoutMs / 1000)}s`,
         'AbortError',
       ),
     )
-  }, CLIENT_FETCH_TIMEOUT_MS)
+  }, timeoutMs)
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
   const method = (rest.method || 'GET').toString().toUpperCase()
   try {

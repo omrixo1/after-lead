@@ -180,9 +180,12 @@ import {
   printLabelsFromClick,
   printPickingFromClick,
   fetchPreparePrerequisites,
+  fetchPrepareStatus,
+  nextPrepareChunkSize,
   prepareShipments,
   type CarrierAccount,
   type PreparePrerequisiteBlocker,
+  type PrepareStatusRow,
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { cancelShipmentLot, fetchLotPrintData } from '@/lib/shipping-lots-api'
@@ -1126,6 +1129,8 @@ export function OrdersRichPage() {
     ok: number
     failed: Array<{ orderId: string; reason: string; externalNumber?: string | null }>
     phase?: 'checking' | 'sending' | 'done'
+    /** A prepare request failed or was cut: statuses below were re-read from the server. */
+    interrupted?: string
   }>(null)
   const [prepareBlockers, setPrepareBlockers] = useState<PreparePrerequisiteBlocker[]>([])
   const prepareMissingGov = useMemo(() => missingGovernorateRefs(preparePreview), [preparePreview])
@@ -2554,8 +2559,8 @@ export function OrdersRichPage() {
         : t('orders.prepare.staysConfirmed')
     const expected = pickExpected(prepareExpected.current, ids) ?? expectedStatusFor(ids)
     setShipBusy(true)
-    const chunkSize = 15
     const allOk: string[] = []
+    const printableIds: string[] = []
     const allFailed: Array<{ orderId: string; reason: string; externalNumber?: string | null }> = []
     const allSkipped: SkippedOrder[] = []
 
@@ -2659,15 +2664,52 @@ export function OrdersRichPage() {
         failed: [...allFailed],
       })
 
-      for (let i = 0; i < toPrepare.length; i += chunkSize) {
-        const chunk = toPrepare.slice(i, i + chunkSize)
-        const res = await prepareShipments(
-          token,
-          chunk,
-          prepareCarrierId || undefined,
-          targetWarehouse,
-          pickExpected(expected, chunk),
-        )
+      let msPerOrder: number | null = null
+      let interrupted: string | undefined
+      for (let i = 0; i < toPrepare.length; ) {
+        const chunk = toPrepare.slice(i, i + nextPrepareChunkSize(msPerOrder))
+        const startedAt = performance.now()
+        let res: Awaited<ReturnType<typeof prepareShipments>>
+        try {
+          res = await prepareShipments(
+            token,
+            chunk,
+            prepareCarrierId || undefined,
+            targetWarehouse,
+            pickExpected(expected, chunk),
+          )
+        } catch (e) {
+          // The server may have moved part of the batch before the request died: re-read it.
+          interrupted = e instanceof Error ? e.message : t('ordersUi.prepareError')
+          const unresolved = toPrepare.slice(i)
+          const inFlight = new Set(chunk)
+          const rows = await fetchPrepareStatus(token, unresolved)
+            .then((r) => new Map(r.orders.map((o) => [o.orderId, o])))
+            .catch(() => new Map<string, PrepareStatusRow>())
+          const moved: string[] = []
+          for (const id of unresolved) {
+            const row = rows.get(id)
+            if (row && (row.status === 'PACKING' || row.status === 'READY_TO_SHIP')) {
+              allOk.push(id)
+              moved.push(id)
+              continue
+            }
+            allFailed.push({
+              orderId: id,
+              reason: inFlight.has(id)
+                ? t('orders.prepare.interruptedOrder', {
+                    status: row ? t(orderStatusLabelKey(row.status)) : t('orders.prepare.statusUnknown'),
+                  })
+                : t('orders.prepare.notSent'),
+              externalNumber: row?.externalNumber ?? previewById.get(id)?.externalNumber ?? null,
+            })
+          }
+          patchRowStatuses(new Map(moved.map((id) => [id, API_TO_UI_STATUS.PACKING as Status])))
+          break
+        }
+        msPerOrder = (performance.now() - startedAt) / chunk.length
+        i += chunk.length
+        printableIds.push(...res.ok.map((o) => o.orderId))
         allOk.push(...res.ok.map((o) => o.orderId))
         patchRowStatuses(new Map(res.ok.map((o) => [o.orderId, API_TO_UI_STATUS.PACKING as Status])))
         allFailed.push(...res.failed)
@@ -2676,7 +2718,7 @@ export function OrdersRichPage() {
           allFailed.push({ orderId: s.orderId, reason: skippedReason(s), externalNumber: s.externalNumber })
         }
         setPrepareProgress({
-          done: Math.min(processed + i + chunk.length, ids.length),
+          done: Math.min(processed + i, ids.length),
           total: ids.length,
           ok: allOk.length,
           failed: [...allFailed],
@@ -2689,6 +2731,7 @@ export function OrdersRichPage() {
         ok: allOk.length,
         failed: [...allFailed],
         phase: 'done',
+        interrupted,
       })
       // Si le backend a renvoyé des échecs « entreprise » en lot, remonte le blocker.
       if (allFailed.some((f) => isCompanyPrepareFailure(f.reason))) {
@@ -2696,6 +2739,7 @@ export function OrdersRichPage() {
       }
       const failedCount = allFailed.length - allSkipped.length
       const parts = [
+        interrupted ? t('orders.prepare.interrupted', { error: interrupted }) : null,
         allOk.length ? t('ordersUi.sentToPrepare', { count: allOk.length }) : null,
         failedCount ? t('ordersUi.failuresCount', { count: failedCount }) : null,
         skippedSummary(allSkipped),
@@ -2708,9 +2752,10 @@ export function OrdersRichPage() {
       }
       void loadOrders({ silent: true })
       // Printing runs after the dialog closed / shows its result: a stuck print never
-      // keeps it on « Envoi… ». Picking list first, then labels.
-      if (allOk.length && (preparePrintPicking || preparePrintLabels)) {
-        const printedIds = [...allOk]
+      // keeps it on « Envoi… ». Picking list first, then labels. Only orders the server
+      // answered for: an interrupted one may still lack its pick task.
+      if (printableIds.length && (preparePrintPicking || preparePrintLabels)) {
+        const printedIds = [...printableIds]
         void printAfterPrepare(token, printedIds, {
           picking: preparePrintPicking,
           labels: preparePrintLabels,
@@ -2730,7 +2775,10 @@ export function OrdersRichPage() {
         })
       }
     } catch (e) {
-      setBulkNotice(e instanceof Error ? e.message : t('ordersUi.prepareError'))
+      const message = e instanceof Error ? e.message : t('ordersUi.prepareError')
+      setBulkNotice(message)
+      setPrepareProgress((p) => (p ? { ...p, phase: 'done', interrupted: p.interrupted ?? message } : p))
+      void loadOrders({ silent: true })
     } finally {
       setShipBusy(false)
     }
@@ -4904,6 +4952,11 @@ export function OrdersRichPage() {
                     }}
                   />
                 </div>
+                {prepareProgress.interrupted && prepareProgress.phase === 'done' ? (
+                  <p role="alert" className="text-[11.5px] leading-snug text-red-700 dark:text-red-300">
+                    {t('orders.prepare.interrupted', { error: prepareProgress.interrupted })}
+                  </p>
+                ) : null}
                 {prepareProgress.failed.length > 0 && prepareProgress.phase === 'done' ? (
                   <ul className="max-h-36 space-y-2 overflow-auto">
                     {groupPrepareFailures(prepareProgress.failed, t('common.error')).map((g) => {

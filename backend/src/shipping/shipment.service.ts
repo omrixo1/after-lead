@@ -536,35 +536,9 @@ export class ShipmentService {
       settings,
     }
 
-    // Phase 1 — sync transporteur des Confirmées / Attente stock, en parallèle borné
-    // (lectures + appels transporteur ; aucun verrou de stock).
-    type Synced = Awaited<ReturnType<ShipmentService['syncOne']>>
-    const syncs = await mapLimit(orderIds, REQUEST_DB_CONCURRENCY, async (orderId) => {
-      const order = byId.get(orderId)
-      if (
-        !order ||
-        order.cancelled ||
-        (order.status !== OrderStatus.CONFIRMED && order.status !== OrderStatus.AWAITING_STOCK)
-      ) {
-        return null
-      }
-      try {
-        const synced = await perfStep('prepare.syncOne', () =>
-          this.syncOne(
-            tenantId,
-            orderId,
-            { ...syncCtx, allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK] },
-            { preloaded: order, shared },
-          ),
-        )
-        return { synced } as { synced: Synced; error?: undefined }
-      } catch (err) {
-        return { error: err } as { synced?: undefined; error: unknown }
-      }
-    })
-
-    // Phase 2 — transitions une par une (verrous commande + stock), dans l’ordre reçu.
-    for (const [index, orderId] of orderIds.entries()) {
+    // One order at a time, sync then transition, in the order received: when the request dies
+    // midway, every order before it is fully done and none is left synced but not transitioned.
+    for (const orderId of orderIds) {
       const order = byId.get(orderId)
       const externalNumber = order?.externalNumber ?? null
       try {
@@ -582,9 +556,14 @@ export class ShipmentService {
           order.status === OrderStatus.CONFIRMED ||
           order.status === OrderStatus.AWAITING_STOCK
         ) {
-          const sync = syncs[index]
-          if (sync?.error !== undefined) throw sync.error
-          if (!sync?.synced) throw new Error('Commande introuvable')
+          const synced = await perfStep('prepare.syncOne', () =>
+            this.syncOne(
+              tenantId,
+              orderId,
+              { ...syncCtx, allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK] },
+              { preloaded: order, shared },
+            ),
+          )
 
           const transitioned = await perfStep('prepare.transition', () =>
             this.transitions.transition(orderId, OrderStatus.PACKING, {
@@ -604,7 +583,7 @@ export class ShipmentService {
             )
           }
 
-          ok.push({ ...sync.synced, externalNumber })
+          ok.push({ ...synced, externalNumber })
         } else if (orphanFulfillment) {
           const reserved = await this.ensureReservationOrDemote(
             tenantId,
@@ -689,6 +668,22 @@ export class ShipmentService {
       total: orderIds.length,
       done: ok.length + failed.length,
       targetStatus: 'PACKING',
+    }
+  }
+
+  /** Current status of a prepare batch, read after an interrupted « Envoyer en préparation ». */
+  async prepareStatus(tenantId: string, orderIds: string[]) {
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: [...new Set(orderIds)].slice(0, 500) } },
+      select: { id: true, externalNumber: true, status: true, shipmentLastError: true },
+    })
+    return {
+      orders: orders.map((o) => ({
+        orderId: o.id,
+        externalNumber: o.externalNumber,
+        status: o.status,
+        lastError: o.shipmentLastError,
+      })),
     }
   }
 

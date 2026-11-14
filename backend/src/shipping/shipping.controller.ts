@@ -334,6 +334,15 @@ export class ShippingController {
     return { ...result, total: ids.length, skipped }
   }
 
+  /** Read-only: real status of the orders of an interrupted prepare request. */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('prepare/status')
+  async prepareStatus(@Req() req: AuthedRequest, @Body() body: { orderIds: string[] }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds.filter((id) => typeof id === 'string' && id) : []
+    return this.shipments.prepareStatus(tenantId, ids)
+  }
+
   /** PDF fusionné : liste de préparation puis bordereaux. */
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('prepare/pdf')
