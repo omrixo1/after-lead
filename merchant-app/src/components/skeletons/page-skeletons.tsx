@@ -234,6 +234,32 @@ export function OrdersPageSkeleton() {
 }
 
 /** Supervision / mes-points / lots : KPIs + tableau optionnel. */
+/** « Équipe entrepôt » — header, filters row, tabs, 10 KPI cards, worker table. */
+export function WmsTeamSkeleton() {
+  return (
+    <div aria-busy="true" className="space-y-3 p-3 sm:p-4">
+      <PageHeaderSkeleton actions={2} />
+      <div className="flex flex-wrap items-center gap-2">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-9 w-36 rounded-lg" />
+        ))}
+      </div>
+      <Skeleton className="h-8 w-52 rounded-lg" />
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-5">
+        {Array.from({ length: 10 }).map((_, i) => (
+          <SkeletonKpi key={i} />
+        ))}
+      </div>
+      <SkeletonTable
+        rows={6}
+        columns={8}
+        columnWidths={['1.6fr', '72px', '72px', '1fr', '1fr', '1fr', '1fr', '1fr']}
+        cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
+      />
+    </div>
+  )
+}
+
 export function KpiBoardSkeleton({
   kpis = 4,
   columns = 5,

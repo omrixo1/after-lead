@@ -29,6 +29,7 @@ import {
   WmsPickBoardSkeleton,
   WmsStationSkeleton,
   WmsStructureSkeleton,
+  WmsTeamSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
 import { FinanceSkeleton } from '@/pages/finance/finance-ui'
@@ -113,6 +114,9 @@ const WmsPackPage = lazy(() =>
 )
 const WmsPutawayPage = lazy(() =>
   import('@/pages/wms/WmsPutawayPage').then((m) => ({ default: m.WmsPutawayPage })),
+)
+const WmsTeamPage = lazy(() =>
+  import('@/pages/wms/team/WmsTeamPage').then((m) => ({ default: m.WmsTeamPage })),
 )
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
@@ -975,6 +979,16 @@ const router = createBrowserRouter([
                   <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
                     <LazyOutlet fallback={wmsStationFallback}>
                       <WmsPutawayPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/team',
+                element: (
+                  <PermissionGate anyOf={['wms.team.view', 'wms.all_warehouses']}>
+                    <LazyOutlet fallback={<WmsTeamSkeleton />}>
+                      <WmsTeamPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

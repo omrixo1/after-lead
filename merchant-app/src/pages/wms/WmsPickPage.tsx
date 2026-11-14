@@ -6,6 +6,7 @@ import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsPickBoardSkeleton, WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsMyStats } from '@/components/wms/WmsMyStats'
 import { WmsPickBoard } from '@/components/wms/WmsPickBoard'
 import { WmsOtherWarehouseNotice } from '@/components/wms/WarehouseSwitcher'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
@@ -197,6 +198,7 @@ export function WmsPickPage() {
           : t('wms.pick.title')
       }
       help={taskId && task?.order?.customerName ? task.order.customerName : t('wms.pick.subtitle')}
+      meta={<WmsMyStats kind="pick" />}
       back={taskId ? { to: '/app/wms/pick', label: t('wms.pick.title') } : undefined}
     >
 

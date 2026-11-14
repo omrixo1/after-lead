@@ -173,6 +173,22 @@ export async function patchOrderInListCaches(
     queryKey: [...queryKeys.orders.all(scope), 'counts'],
     refetchType: 'active',
   })
+  scheduleWmsTeamRefresh(queryClient, scope)
+}
+
+const WMS_TEAM_REFRESH_MS = 10_000
+let wmsTeamRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+/** « Équipe entrepôt » aggregates: at most one background refetch per 10 s while order events arrive. */
+function scheduleWmsTeamRefresh(queryClient: QueryClient, scope: QueryScope) {
+  if (wmsTeamRefreshTimer) return
+  wmsTeamRefreshTimer = setTimeout(() => {
+    wmsTeamRefreshTimer = null
+    void queryClient.invalidateQueries({
+      queryKey: [...queryKeys.orders.all(scope), 'wmsTeam'],
+      refetchType: 'active',
+    })
+  }, WMS_TEAM_REFRESH_MS)
 }
 
 /**

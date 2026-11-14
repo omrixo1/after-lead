@@ -6,6 +6,7 @@ import { toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsPackStationSkeleton } from '@/components/skeletons/page-skeletons'
+import { WmsMyStats } from '@/components/wms/WmsMyStats'
 import { WmsOfflineBanner } from '@/components/wms/WmsOfflineBanner'
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { WmsPackQueue } from '@/components/wms/WmsPackQueue'
@@ -137,6 +138,7 @@ export function WmsPackPage() {
           : t('wms.pack.title')
       }
       help={packOrder?.customerName || t('wms.pack.subtitle')}
+      meta={<WmsMyStats kind="pack" />}
       back={
         orderIdParam
           ? { to: '/app/wms/pack', label: t('wms.st.packQueue.title') }

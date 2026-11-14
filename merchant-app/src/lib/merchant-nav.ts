@@ -124,6 +124,13 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     requireWms: true,
   },
   {
+    id: 'warehouse.team',
+    to: '/app/wms/team',
+    labelKey: 'nav.warehouse.team',
+    viewPermission: ['wms.team.view', 'wms.all_warehouses'],
+    requireWms: true,
+  },
+  {
     id: 'procurement.receipts',
     to: '/app/products/approvisionnement/receptions',
     labelKey: 'nav.procurement.receipts',

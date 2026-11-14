@@ -50,6 +50,7 @@ const KNOWN_APP_ROUTES = [
   '/app/wms/pick/wave/:waveId/sort',
   '/app/wms/pack',
   '/app/wms/putaway',
+  '/app/wms/team',
   '/app/wms/putaway/:taskId',
   '/app/wms/locations',
   '/app/wms/warehouses/:warehouseId/layout',
@@ -240,6 +241,7 @@ describe('merchant-nav', () => {
       'warehouse.pick',
       'warehouse.pack',
       'warehouse.putaway',
+      'warehouse.team',
       'procurement.receipts',
     ])
     expect(split('warehouse').more).toContain('warehouse.counts')
