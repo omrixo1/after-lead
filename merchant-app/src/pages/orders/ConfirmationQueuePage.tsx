@@ -2099,6 +2099,18 @@ export function ConfirmationQueuePage() {
             <div className="space-y-3 px-4 py-3">
               {/* Bloc client */}
               <div className="min-w-0">
+                {order.boutique ? (
+                  <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-neutral-500">
+                    {order.boutique.logo ? (
+                      <img
+                        src={order.boutique.logo}
+                        alt=""
+                        className="size-4 rounded-sm object-cover"
+                      />
+                    ) : null}
+                    <span>{order.boutique.name}</span>
+                  </div>
+                ) : null}
                 <p className={cn('text-[20px] font-semibold leading-tight', dt.primary)} dir="auto">
                   {order.customerName}
                 </p>

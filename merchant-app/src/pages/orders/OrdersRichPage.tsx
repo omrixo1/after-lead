@@ -157,6 +157,7 @@ import {
 } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { useBrandFilter } from '@/lib/use-brand-filter'
 import { useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
 import { type ChannelOptions } from '@/lib/sales-channels-api'
@@ -887,7 +888,8 @@ export function OrdersRichPage() {
   const query = searchParams.get('q') ?? ''
   const pageIndex = Math.max(0, (Number(searchParams.get('page')) || 1) - 1)
   const pageSize = parsePageSize(searchParams.get('pageSize'), savedPageSize)
-  const boutiqueId = searchParams.get('boutiqueId') ?? 'all'
+  const brandFilter = useBrandFilter()
+  const boutiqueId = brandFilter.boutiqueId ?? searchParams.get('boutiqueId') ?? 'all'
   const salesChannelId = searchParams.get('salesChannelId') ?? 'all'
   const city = searchParams.get('governorate') ?? 'all'
   const lotRefFilter = searchParams.get('lotRef') ?? ''
@@ -1155,6 +1157,7 @@ export function OrdersRichPage() {
     name: '',
     phone: '',
     city: '',
+    boutiqueId: '',
     channelId: '',
     total: '',
     productTitle: '',
@@ -3124,6 +3127,7 @@ export function OrdersRichPage() {
         name: '',
         phone: '',
         city: '',
+        boutiqueId: '',
         channelId: '',
         total: '',
         productTitle: '',
@@ -5229,29 +5233,59 @@ export function OrdersRichPage() {
               className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
             <label className="grid gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+              {t('brandFilter.label')}
+              <select
+                aria-label={t('brandFilter.label')}
+                value={
+                  createForm.boutiqueId ||
+                  channelOptions.boutiques.find((b) => b.isDefault)?.id ||
+                  ''
+                }
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, boutiqueId: e.target.value, channelId: '' }))
+                }
+                className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
+              >
+                {channelOptions.boutiques.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                    {b.isDefault ? t('ordersUi.create.defaultSuffix') : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
               {t('ordersUi.create.channel')}
               <select
                 aria-label={t('ordersUi.create.channel')}
                 value={
                   createForm.channelId ||
-                  channelOptions.channels.find((c) => c.isDefault)?.id ||
+                  channelOptions.channels.find(
+                    (c) =>
+                      c.active &&
+                      c.boutiqueId ===
+                        (createForm.boutiqueId ||
+                          channelOptions.boutiques.find((b) => b.isDefault)?.id),
+                  )?.id ||
                   ''
                 }
                 onChange={(e) => setCreateForm((f) => ({ ...f, channelId: e.target.value }))}
                 className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
               >
                 {channelOptions.channels
-                  .filter((c) => c.active)
-                  .map((c) => {
-                    const boutique = channelOptions.boutiques.find((b) => b.id === c.boutiqueId)
-                    return (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {boutique ? ` — ${boutique.name}` : ''}
-                        {c.isDefault ? t('ordersUi.create.defaultSuffix') : ''}
-                      </option>
-                    )
-                  })}
+                  .filter((c) => {
+                    if (!c.active) return false
+                    const bid =
+                      createForm.boutiqueId ||
+                      channelOptions.boutiques.find((b) => b.isDefault)?.id
+                    return !bid || c.boutiqueId === bid
+                  })
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                      {c.isDefault ? t('ordersUi.create.defaultSuffix') : ''}
+                    </option>
+                  ))}
               </select>
             </label>
             <div className="grid gap-1.5">

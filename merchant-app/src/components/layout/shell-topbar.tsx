@@ -24,6 +24,7 @@ import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { GlobalScanner } from '@/components/scan/GlobalScanner'
+import { BrandSwitcher } from '@/components/layout/BrandSwitcher'
 import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 
@@ -236,7 +237,12 @@ export function ShellTopbar({ wmsEnabled = false }: Props) {
             <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
             <WarehouseSwitcher />
           </>
-        ) : null}
+        ) : (
+          <>
+            <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
+            <BrandSwitcher />
+          </>
+        )}
       </div>
       <div className="ms-auto flex items-center gap-1">
         <AskAiTopbarButton />

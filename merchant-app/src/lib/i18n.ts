@@ -7,6 +7,7 @@ import { WMS_SHELVES_I18N } from '@/lib/wms-shelves-messages'
 import { WMS_STRUCTURE_I18N } from '@/lib/wms-structure-messages'
 import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
+import { BRAND_I18N } from '@/lib/brand-messages'
 import { HANDOUT_I18N } from '@/lib/handout-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
@@ -774,6 +775,7 @@ const messages = {
     ...WMS_STATION_I18N.fr,
     ...WMS_TEAM_I18N.fr,
     ...HANDOUT_I18N.fr,
+    ...BRAND_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
     ...AUTH_I18N.fr,
@@ -1158,7 +1160,7 @@ const messages = {
     'pos.settings.desc': 'Boutique, emplacement stock et ticket — enregistrés pour cet appareil.',
     'pos.settings.channel': 'Canal de vente',
     'pos.settings.system': 'système',
-    'pos.settings.boutique': 'Boutique',
+    'pos.settings.boutique': 'Marque',
     'pos.settings.warehouse': 'Emplacement (stock)',
     'pos.settings.completionStage': 'Étape de fin',
     'pos.settings.stageDefault': 'Livrée (défaut)',
@@ -3945,6 +3947,7 @@ const messages = {
     ...WMS_STATION_I18N.en,
     ...WMS_TEAM_I18N.en,
     ...HANDOUT_I18N.en,
+    ...BRAND_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
     ...AUTH_I18N.en,
@@ -4329,7 +4332,7 @@ const messages = {
     'pos.settings.desc': 'Shop, stock location and receipt — saved for this device.',
     'pos.settings.channel': 'Sales channel',
     'pos.settings.system': 'system',
-    'pos.settings.boutique': 'Shop',
+    'pos.settings.boutique': 'Brand',
     'pos.settings.warehouse': 'Location (stock)',
     'pos.settings.completionStage': 'Completion stage',
     'pos.settings.stageDefault': 'Delivered (default)',
@@ -7113,6 +7116,7 @@ const messages = {
     ...WMS_STATION_I18N.ar,
     ...WMS_TEAM_I18N.ar,
     ...HANDOUT_I18N.ar,
+    ...BRAND_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
     ...AUTH_I18N.ar,
@@ -7496,7 +7500,7 @@ const messages = {
     'pos.settings.desc': 'المتجر وموقع المخزون والإيصال — محفوظ لهذا الجهاز.',
     'pos.settings.channel': 'قناة البيع',
     'pos.settings.system': 'نظام',
-    'pos.settings.boutique': 'المتجر',
+    'pos.settings.boutique': 'العلامة',
     'pos.settings.warehouse': 'الموقع (المخزون)',
     'pos.settings.completionStage': 'مرحلة الإنهاء',
     'pos.settings.stageDefault': 'مُسلَّم (افتراضي)',

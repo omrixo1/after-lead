@@ -43,9 +43,10 @@ type Draft = {
   labelName: string
   senderPhone: string
   senderAddress: string
+  senderMf: string
 }
 
-const EMPTY: Draft = { name: '', logo: '', labelName: '', senderPhone: '', senderAddress: '' }
+const EMPTY: Draft = { name: '', logo: '', labelName: '', senderPhone: '', senderAddress: '', senderMf: '' }
 
 export function SettingsBoutiquesPage() {
   const { t } = useI18n()
@@ -92,6 +93,7 @@ export function SettingsBoutiquesPage() {
         labelName: draft.labelName.trim() || null,
         senderPhone: draft.senderPhone.trim() || null,
         senderAddress: draft.senderAddress.trim() || null,
+        senderMf: draft.senderMf.trim() || null,
       }
       if (draft.id) await updateBoutique(token, draft.id, body)
       else await createBoutique(token, body)
@@ -220,6 +222,7 @@ export function SettingsBoutiquesPage() {
                           labelName: b.labelName ?? '',
                           senderPhone: b.senderPhone ?? '',
                           senderAddress: b.senderAddress ?? '',
+                          senderMf: b.senderMf ?? '',
                         })
                       }
                     >
@@ -303,6 +306,15 @@ export function SettingsBoutiquesPage() {
                   value={draft.senderAddress}
                   onChange={(e) => setDraft({ ...draft, senderAddress: e.target.value })}
                   placeholder={t('channelsUi.shops.senderAddressPh')}
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                />
+              </label>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.senderMf')}
+                <input
+                  value={draft.senderMf}
+                  onChange={(e) => setDraft({ ...draft, senderMf: e.target.value })}
+                  placeholder={t('channelsUi.shops.senderMfPh')}
                   className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
               </label>

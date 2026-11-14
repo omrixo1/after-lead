@@ -51,6 +51,7 @@ export type ProductListItem = {
   categoryId?: string | null
   category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>
+  brands?: Array<{ id: string; name: string; logo: string | null }>
   variants: ProductVariantRow[]
   updatedAt: string
 }
@@ -428,6 +429,7 @@ export function fetchProducts(
     outOfStock?: boolean
     unmapped?: boolean
     connectionId?: string
+    boutiqueId?: string
     status?: 'ACTIVE' | 'ARCHIVED' | 'ALL'
     categoryId?: string
     page?: number
@@ -440,6 +442,7 @@ export function fetchProducts(
   if (params?.outOfStock) q.set('outOfStock', '1')
   if (params?.unmapped) q.set('unmapped', '1')
   if (params?.connectionId) q.set('connectionId', params.connectionId)
+  if (params?.boutiqueId) q.set('boutiqueId', params.boutiqueId)
   if (params?.status) q.set('status', params.status)
   if (params?.categoryId) q.set('categoryId', params.categoryId)
   if (params?.page) q.set('page', String(params.page))
@@ -710,6 +713,7 @@ export type StockVariantRow = {
   lastMovementAt: string | null
   inventoryTracked: boolean
   sellWithoutStock: boolean
+  brands?: Array<{ id: string; name: string; logo: string | null }>
   byWarehouse?: WarehouseStockBreakdown[]
 }
 
@@ -730,6 +734,7 @@ export function fetchStockVariants(
     q?: string
     stock?: 'all' | 'in' | 'low' | 'out'
     connectionId?: string
+    boutiqueId?: string
     warehouseId?: string
     sort?: 'available' | 'name' | 'lastMovement'
     page?: number
@@ -741,6 +746,7 @@ export function fetchStockVariants(
   if (params?.q) q.set('q', params.q)
   if (params?.stock && params.stock !== 'all') q.set('stock', params.stock)
   if (params?.connectionId) q.set('connectionId', params.connectionId)
+  if (params?.boutiqueId) q.set('boutiqueId', params.boutiqueId)
   if (params?.warehouseId) q.set('warehouseId', params.warehouseId)
   if (params?.sort) q.set('sort', params.sort)
   if (params?.page) q.set('page', String(params.page))

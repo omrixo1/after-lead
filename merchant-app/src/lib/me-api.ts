@@ -18,6 +18,8 @@ export type UserPreferences = {
   appearance: Record<string, unknown>
   /** Groupes de navigation ouverts/repliés (id → booléen, absent = ouvert). */
   navState: Record<string, boolean>
+  /** Filtre marque global (null = toutes les marques). */
+  selectedBoutiqueId: string | null
 }
 
 export type SessionRow = {

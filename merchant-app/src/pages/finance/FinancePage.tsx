@@ -39,6 +39,7 @@ import {
   type FinanceOverview,
 } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useBrandFilter } from '@/lib/use-brand-filter'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
@@ -74,6 +75,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
   const { t } = useI18n()
   const { token, user } = useAuth()
   const { can } = useMyAccess(token)
+  const brandFilter = useBrandFilter()
   const { section } = useParams()
   const path = pinned ?? section ?? 'vue-ensemble'
 
@@ -92,7 +94,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
     setError(null)
     try {
       const [ov, settings] = await Promise.all([
-        fetchFinanceOverview(token, {}),
+        fetchFinanceOverview(token, { boutiqueId: brandFilter.boutiqueId || undefined }),
         fetchFinanceSettings(token).catch(() => ({ payrollVisibleToAdmins: false })),
       ])
       setOverview(ov)
@@ -106,7 +108,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
     } finally {
       setLoading(false)
     }
-  }, [token, user?.membershipRole])
+  }, [token, user?.membershipRole, brandFilter.boutiqueId])
 
   useEffect(() => {
     void loadOverview()

@@ -70,6 +70,7 @@ import {
   type ProductStats,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
+import { useBrandFilter } from '@/lib/use-brand-filter'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
@@ -131,6 +132,7 @@ export function ProductsPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { id: routeProductId } = useParams<{ id?: string }>()
+  const brandFilter = useBrandFilter()
   const detailId =
     routeProductId &&
     routeProductId !== 'unmapped' &&
@@ -224,6 +226,7 @@ export function ProductsPage() {
           outOfStock: stockFilter === 'out',
           unmapped: unmappedOnly || undefined,
           connectionId: connectionId || undefined,
+          boutiqueId: brandFilter.boutiqueId || undefined,
           status: statusFilter,
           categoryId: categoryFilter || undefined,
           page,
@@ -251,7 +254,7 @@ export function ProductsPage() {
     setSelected(new Set())
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, categoryFilter, page, pageSize])
+  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, categoryFilter, page, pageSize, brandFilter.boutiqueId])
 
   useEffect(() => {
     if (!token) return

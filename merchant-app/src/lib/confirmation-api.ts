@@ -285,6 +285,7 @@ export type ConfirmationOrderCard = {
   status: string
   source: string
   connection: { id: string; name: string; provider: string; externalAccountId: string } | null
+  boutique: { id: string; name: string; logo: string | null } | null
   createdAt: string
   /** Tentatives sans réponse (Ne répond pas / Occupé / Tél. éteint). */
   attemptCount: number

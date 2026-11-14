@@ -39,6 +39,7 @@ import {
 } from '@/pages/products/stock-adjust-reasons'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
+import { useBrandFilter } from '@/lib/use-brand-filter'
 import {
   adjustStock,
   fetchInventorySettings,
@@ -100,6 +101,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const [connectionId, setConnectionId] = useState('')
   const [pickedWarehouseId, setWarehouseId] = useState('')
   const wms = useWmsWarehouse()
+  const brandFilter = useBrandFilter()
   const warehouseId = mode === 'counts' ? (wms.warehouseId ?? '') : pickedWarehouseId
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [sort, setSort] = useState<SortKey>('name')
@@ -168,6 +170,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
           q: q || undefined,
           stock: stockFilter === 'qc' ? 'all' : stockFilter,
           connectionId: connectionId || undefined,
+          boutiqueId: brandFilter.boutiqueId || undefined,
           warehouseId: warehouseId || undefined,
           sort,
           page,
@@ -188,7 +191,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     } finally {
       setLoading(false)
     }
-  }, [token, waitingWarehouse, q, stockFilter, connectionId, warehouseId, sort, page, includeNonPhysical])
+  }, [token, waitingWarehouse, q, stockFilter, connectionId, brandFilter.boutiqueId, warehouseId, sort, page, includeNonPhysical])
 
   useEffect(() => {
     void reload()

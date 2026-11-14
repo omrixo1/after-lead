@@ -10,6 +10,7 @@ export type BoutiqueView = {
   labelName: string | null
   senderPhone: string | null
   senderAddress: string | null
+  senderMf: string | null
   isDefault: boolean
   channelsCount: number
   ordersCount: number
@@ -102,7 +103,7 @@ export function fetchBoutiques(token: string) {
 
 export function createBoutique(
   token: string,
-  body: Partial<Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress'>>,
+  body: Partial<Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf'>>,
 ) {
   return apiFetch<{ id: string }>('/sales-channels/boutiques', { token, method: 'POST', body: JSON.stringify(body) })
 }
@@ -110,7 +111,7 @@ export function createBoutique(
 export function updateBoutique(
   token: string,
   id: string,
-  body: Partial<Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress'>>,
+  body: Partial<Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf'>>,
 ) {
   return apiFetch<{ ok: true }>(`/sales-channels/boutiques/${id}`, { token, method: 'PATCH', body: JSON.stringify(body) })
 }
