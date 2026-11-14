@@ -11,7 +11,8 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev -- --host 127.0.0.1 --port 3099 --strictPort',
     url: 'http://127.0.0.1:3099/e2e/outline',
-    env: { VITE_WMS_VISUAL_DESIGNER: 'true' },
+    // Test-server mode with a dead API port: e2e specs mock `/api`, nothing may reach the dev API (5001).
+    env: { VITE_WMS_VISUAL_DESIGNER: 'true', AFTERLEAD_TEST_SERVER: '1', TEST_API_PORT: '5098' },
     reuseExistingServer: false,
     timeout: 120_000,
   },
