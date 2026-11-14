@@ -160,7 +160,6 @@ import {
   cancelShipment,
   createManifest,
   createManifestFor,
-  createPickingPrintJob,
   fetchCarrierAccounts,
   fetchManifests,
   fetchShippingSettings,
@@ -169,6 +168,7 @@ import {
   downloadLabelsPdf,
   downloadPdfBlob,
   isNoShipmentLabelError,
+  printAfterPrepare,
   printLabelsFromClick,
   printPickingFromClick,
   fetchPreparePrerequisites,
@@ -2545,36 +2545,6 @@ export function OrdersRichPage() {
       if (allFailed.some((f) => isCompanyPrepareFailure(f.reason))) {
         void refreshPreparePrerequisites()
       }
-      const pickingBody = { orderIds: allOk, statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'] }
-      const pickingJob =
-        allOk.length && preparePrintPicking ? createPickingPrintJob(token, pickingBody) : null
-      pickingJob?.catch(() => undefined)
-      if (allOk.length && preparePrintLabels) {
-        try {
-          const labelRes = await printLabelsFromClick(token, allOk, {
-            printMode: shippingSettings ? (shippingSettings.printMode === 'PDF' ? 'PDF' : 'BROWSER') : undefined,
-          })
-          if (labelRes.kind === 'carrier_pdf' || labelRes.kind === 'pdf') {
-            setBulkNotice(labelRes.message || t('ordersUi.labelsPrintedByCarrier'))
-          }
-        } catch (printErr) {
-          const raw = printErr instanceof Error ? printErr.message : ''
-          if (isNoShipmentLabelError(raw)) {
-            setBulkNotice(t('ordersUi.noShipmentLabel'), allOk, 'prepare')
-          } else {
-            const friendly = /bordereau|code-barres|QR/i.test(raw)
-              ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
-              : ''
-            setBulkNotice(
-              friendly || t('ordersUi.labelGenerateFailed'),
-              allOk,
-            )
-          }
-        }
-      }
-      if (pickingJob) {
-        await printPickingFromClick(token, pickingBody, { job: pickingJob })
-      }
       const parts = [
         allOk.length ? t('ordersUi.sentToPrepare', { count: allOk.length }) : null,
         allFailed.length ? t('ordersUi.failuresCount', { count: allFailed.length }) : null,
@@ -2582,10 +2552,32 @@ export function OrdersRichPage() {
       setBulkNotice(parts.join(' — ') || t('ordersUi.nothingToProcess'))
       if (allFailed.length === 0) {
         setPrepareOpen(false)
-      setSelected(new Set())
+        setSelected(new Set())
         setSelectAllMatching(false)
       }
       void loadOrders({ silent: true })
+      // Printing runs after the dialog closed / shows its result: a stuck print never
+      // keeps it on « Envoi… ». Picking list first, then labels.
+      if (allOk.length && (preparePrintPicking || preparePrintLabels)) {
+        const printedIds = [...allOk]
+        void printAfterPrepare(token, printedIds, {
+          picking: preparePrintPicking,
+          labels: preparePrintLabels,
+          printMode: shippingSettings ? (shippingSettings.printMode === 'PDF' ? 'PDF' : 'BROWSER') : undefined,
+        }).then((outcome) => {
+          if (outcome.pickingError) toast.error(outcome.pickingError)
+          const raw = outcome.labelsError
+          if (raw === undefined) return
+          if (isNoShipmentLabelError(raw)) {
+            setBulkNotice(t('ordersUi.noShipmentLabel'), printedIds, 'prepare')
+          } else {
+            const friendly = /bordereau|code-barres|QR/i.test(raw)
+              ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
+              : ''
+            setBulkNotice(friendly || t('ordersUi.labelGenerateFailed'), printedIds)
+          }
+        })
+      }
     } catch (e) {
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.prepareError'))
     } finally {

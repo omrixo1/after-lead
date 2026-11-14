@@ -513,6 +513,43 @@ export async function printPickingFromClick(
   await printPickingPayload(data)
 }
 
+export type PreparePrintOutcome = {
+  pickingError?: string
+  labels?: Awaited<ReturnType<typeof printLabelsFromClick>>
+  labelsError?: string
+}
+
+/**
+ * After « Envoyer en préparation »: picking list, then labels — one print job after the
+ * other. Never throws; each failure is reported in the outcome.
+ */
+export async function printAfterPrepare(
+  token: string,
+  orderIds: string[],
+  opts: { picking: boolean; labels: boolean; printMode?: PrintMode },
+): Promise<PreparePrintOutcome> {
+  const out: PreparePrintOutcome = {}
+  if (!orderIds.length) return out
+  if (opts.picking) {
+    try {
+      await printPickingFromClick(token, {
+        orderIds,
+        statuses: ['PACKING', 'READY_TO_SHIP', 'CONFIRMED'],
+      })
+    } catch (err) {
+      out.pickingError = err instanceof Error ? err.message : tr('shippingUi.print.error')
+    }
+  }
+  if (opts.labels) {
+    try {
+      out.labels = await printLabelsFromClick(token, orderIds, { printMode: opts.printMode })
+    } catch (err) {
+      out.labelsError = err instanceof Error ? err.message : tr('shippingUi.print.error')
+    }
+  }
+  return out
+}
+
 /** Téléchargement fichier uniquement (jamais window.open pour l’impression). */
 export function downloadPdfBlob(blob: Blob, filename = 'document.pdf') {
   const url = URL.createObjectURL(blob)
