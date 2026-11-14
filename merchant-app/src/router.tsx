@@ -22,6 +22,7 @@ import {
   PosSellSkeleton,
   ProcurementPageSkeleton,
   SettingsShellSkeleton,
+  TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   TwoPanelFormSkeleton,
   WarehouseLayoutSkeleton,
@@ -30,7 +31,6 @@ import {
   WmsPickBoardSkeleton,
   WmsStationSkeleton,
   WmsStructureSkeleton,
-  WmsTeamSkeleton,
   WmsHandoutsSkeleton,
   withPagePad,
 } from '@/components/skeletons/page-skeletons'
@@ -65,13 +65,11 @@ const HomePage = lazy(() =>
 const GoogleCallbackPage = lazy(() => import('@/pages/auth/GoogleCallbackPage'))
 const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
-const OrdersPage = lazy(() =>
-  import('@/pages/orders/OrdersPage').then((m) => ({ default: m.OrdersPage })),
+const OrdersWorkspacePage = lazy(() =>
+  import('@/pages/orders/OrdersWorkspacePage').then((m) => ({ default: m.OrdersWorkspacePage })),
 )
-const ConfirmationSupervisorPage = lazy(() =>
-  import('@/pages/orders/ConfirmationSupervisorPage').then((m) => ({
-    default: m.ConfirmationSupervisorPage,
-  })),
+const HandoverWorkspacePage = lazy(() =>
+  import('@/pages/orders/HandoverWorkspacePage').then((m) => ({ default: m.HandoverWorkspacePage })),
 )
 const MyUpsellPointsPage = lazy(() =>
   import('@/pages/orders/MyUpsellPointsPage').then((m) => ({
@@ -84,26 +82,22 @@ const UiGalleryPage = lazy(() =>
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
 )
-const ManifestsPage = lazy(() =>
-  import('@/pages/orders/ManifestsPage').then((m) => ({ default: m.ManifestsPage })),
+const CatalogWorkspacePage = lazy(() =>
+  import('@/pages/products/CatalogWorkspacePage').then((m) => ({ default: m.CatalogWorkspacePage })),
 )
-const LotsPage = lazy(() =>
-  import('@/pages/orders/LotsPage').then((m) => ({ default: m.LotsPage })),
+const StockWorkspacePage = lazy(() =>
+  import('@/pages/products/StockWorkspacePage').then((m) => ({ default: m.StockWorkspacePage })),
 )
-const ProductsPage = lazy(() =>
-  import('@/pages/products/ProductsPage').then((m) => ({ default: m.ProductsPage })),
+const PurchasingWorkspacePage = lazy(() =>
+  import('@/pages/products/PurchasingWorkspacePage').then((m) => ({
+    default: m.PurchasingWorkspacePage,
+  })),
 )
 const InventoryPage = lazy(() =>
   import('@/pages/products/InventoryPage').then((m) => ({ default: m.InventoryPage })),
 )
-const MovementsPage = lazy(() =>
-  import('@/pages/products/MovementsPage').then((m) => ({ default: m.MovementsPage })),
-)
 const StockSyncPage = lazy(() =>
   import('@/pages/products/StockSyncPage').then((m) => ({ default: m.StockSyncPage })),
-)
-const CategoriesPage = lazy(() =>
-  import('@/pages/products/CategoriesPage').then((m) => ({ default: m.CategoriesPage })),
 )
 const WmsPickPage = lazy(() =>
   import('@/pages/wms/WmsPickPage').then((m) => ({ default: m.WmsPickPage })),
@@ -111,17 +105,17 @@ const WmsPickPage = lazy(() =>
 const WmsWavePage = lazy(() =>
   import('@/pages/wms/WmsWavePage').then((m) => ({ default: m.WmsWavePage })),
 )
-const WmsPackPage = lazy(() =>
-  import('@/pages/wms/WmsPackPage').then((m) => ({ default: m.WmsPackPage })),
-)
 const WmsPutawayPage = lazy(() =>
   import('@/pages/wms/WmsPutawayPage').then((m) => ({ default: m.WmsPutawayPage })),
 )
+const WmsPreparationPage = lazy(() =>
+  import('@/pages/wms/WmsPreparationPage').then((m) => ({ default: m.WmsPreparationPage })),
+)
+const WmsReceptionPage = lazy(() =>
+  import('@/pages/wms/WmsReceptionPage').then((m) => ({ default: m.WmsReceptionPage })),
+)
 const WmsHandoutsPage = lazy(() =>
   import('@/pages/wms/handouts/WmsHandoutsPage').then((m) => ({ default: m.WmsHandoutsPage })),
-)
-const WmsTeamPage = lazy(() =>
-  import('@/pages/wms/team/WmsTeamPage').then((m) => ({ default: m.WmsTeamPage })),
 )
 const WmsLocationsPage = lazy(() =>
   import('@/pages/wms/WmsLocationsPage').then((m) => ({ default: m.WmsLocationsPage })),
@@ -152,9 +146,6 @@ const WmsLabelsPage = lazy(() =>
 )
 const WmsMovePage = lazy(() =>
   import('@/pages/wms/WmsMovePage').then((m) => ({ default: m.WmsMovePage })),
-)
-const CatalogSyncPage = lazy(() =>
-  import('@/pages/products/CatalogSyncPage').then((m) => ({ default: m.CatalogSyncPage })),
 )
 const TenantAppDetailPage = lazy(() =>
   import('@/pages/apps/AppsDetailPage').then((m) => ({ default: m.AppsDetailPage })),
@@ -211,23 +202,13 @@ const PosSettingsPage = lazy(() =>
 const PosProductsPage = lazy(() =>
   import('@/pages/pos/PosProductsPage').then((m) => ({ default: m.PosProductsPage })),
 )
-const AnalyticsReportPage = lazy(() =>
-  import('@/pages/analytics/AnalyticsReportPage').then((m) => ({ default: m.AnalyticsReportPage })),
-)
-const AnalyticsHubPage = lazy(() =>
-  import('@/pages/analytics/AnalyticsHubPage').then((m) => ({ default: m.AnalyticsHubPage })),
+const AnalyticsWorkspacePage = lazy(() =>
+  import('@/pages/analytics/AnalyticsWorkspacePage').then((m) => ({
+    default: m.AnalyticsWorkspacePage,
+  })),
 )
 const FinancePage = lazy(() =>
   import('@/pages/finance/FinancePage').then((m) => ({ default: m.FinancePage })),
-)
-const SuppliersPage = lazy(() =>
-  import('@/pages/products/ProcurementPages').then((m) => ({ default: m.SuppliersPage })),
-)
-const PurchaseOrdersPage = lazy(() =>
-  import('@/pages/products/ProcurementPages').then((m) => ({ default: m.PurchaseOrdersPage })),
-)
-const ReceiptsPage = lazy(() =>
-  import('@/pages/products/ProcurementPages').then((m) => ({ default: m.ReceiptsPage })),
 )
 const SettingsCompanyPage = lazy(() =>
   import('@/pages/settings/SettingsCompanyPage').then((m) => ({
@@ -541,6 +522,25 @@ function RedirectKeepSearch({ to }: { to: string }) {
   return <Navigate to={`${to}${search}${hash}`} replace />
 }
 
+/** Old path → new path with a default `?tab=` (keeps other query keys). */
+function RedirectToTab({ to, tab }: { to: string; tab: string }) {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  if (!params.get('tab')) params.set('tab', tab)
+  const q = params.toString()
+  return <Navigate to={`${to}${q ? `?${q}` : ''}${hash}`} replace />
+}
+
+function AnalyticsReportPathRedirect() {
+  const { reportPath = 'commandes' } = useParams()
+  return <RedirectToTab to="/app/analytics" tab={reportPath} />
+}
+
+function FinanceSectionRedirect() {
+  const { section = 'vue-ensemble' } = useParams()
+  return <RedirectToTab to="/app/finance" tab={section} />
+}
+
 /** Ancienne URL /app/apps/:provider → Réglages → Livraison / {provider}. */
 function AppsProviderRedirect() {
   const { provider = '' } = useParams()
@@ -758,9 +758,9 @@ const router = createBrowserRouter([
               {
                 path: 'orders',
                 element: (
-                  <PermissionGate anyOf={['orders.view']}>
+                  <PermissionGate anyOf={['orders.view', 'supervision.view']}>
                     <LazyOutlet fallback={ordersFallback}>
-                      <OrdersPage />
+                      <OrdersWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
@@ -786,13 +786,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'orders/supervision',
-                element: (
-                  <PermissionGate anyOf={['supervision.view']}>
-                    <LazyOutlet fallback={supervisionFallback}>
-                      <ConfirmationSupervisorPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/orders" tab="supervision" />,
               },
               {
                 path: 'orders/returns',
@@ -807,72 +801,52 @@ const router = createBrowserRouter([
               {
                 path: 'orders/manifests',
                 element: (
-                  <PermissionGate anyOf={['manifests.view']}>
+                  <PermissionGate anyOf={['manifests.view', 'delivery.view', 'orders.view']}>
                     <LazyOutlet fallback={manifestsFallback}>
-                      <ManifestsPage />
+                      <HandoverWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
               },
               {
                 path: 'orders/lots',
-                element: (
-                  <PermissionGate anyOf={['delivery.view', 'orders.view', 'manifests.view']}>
-                    <LazyOutlet fallback={lotsFallback}>
-                      <LotsPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/orders/manifests" tab="lots" />,
               },
               {
                 path: 'products/inventory',
                 element: (
                   <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={inventoryFallback}>
-                      <InventoryPage />
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={4} body="table" />}>
+                      <StockWorkspacePage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/achats',
+                element: (
+                  <PermissionGate anyOf={['procurement.view']}>
+                    <LazyOutlet fallback={procurementFallback}>
+                      <PurchasingWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
               },
               {
                 path: 'products/approvisionnement/fournisseurs',
-                element: (
-                  <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={procurementFallback}>
-                      <SuppliersPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/products/achats" tab="fournisseurs" />,
               },
               {
                 path: 'products/approvisionnement/bons-de-commande',
-                element: (
-                  <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={procurementFallback}>
-                      <PurchaseOrdersPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/products/achats" tab="bons" />,
               },
               {
                 path: 'products/approvisionnement/receptions',
-                element: (
-                  <PermissionGate anyOf={['procurement.view']}>
-                    <LazyOutlet fallback={procurementFallback}>
-                      <ReceiptsPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/wms/reception" tab="receptionner" />,
               },
               {
                 path: 'products/movements',
-                element: (
-                  <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={movementsFallback}>
-                      <MovementsPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/products/inventory" tab="historique" />,
               },
               {
                 path: 'products/stock-sync',
@@ -886,23 +860,11 @@ const router = createBrowserRouter([
               },
               {
                 path: 'products/categories',
-                element: (
-                  <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={categoriesFallback}>
-                      <CategoriesPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/products" tab="categories" />,
               },
               {
                 path: 'products/locations',
-                element: (
-                  <PermissionGate anyOf={['inventory.view']}>
-                    <LazyOutlet fallback={locationsFallback}>
-                      <LocationsRoute />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/products/inventory" tab="emplacements" />,
               },
               {
                 path: 'wms/structure',
@@ -939,14 +901,28 @@ const router = createBrowserRouter([
                 ),
               },
               {
-                path: 'wms/pick',
+                path: 'wms/preparation',
                 element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsPickBoardFallback}>
-                      <WmsPickPage />
+                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack']}>
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="station" />}>
+                      <WmsPreparationPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
+              },
+              {
+                path: 'wms/reception',
+                element: (
+                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.putaway', 'procurement.view']}>
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={2} body="station" />}>
+                      <WmsReceptionPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'wms/pick',
+                element: <RedirectToTab to="/app/wms/preparation" tab="a-preparer" />,
               },
               {
                 path: 'wms/pick/wave/:waveId/sort',
@@ -980,23 +956,11 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/pack',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsPackFallback}>
-                      <WmsPackPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/wms/preparation" tab="emballage" />,
               },
               {
                 path: 'wms/putaway',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
-                      <WmsPutawayPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/wms/reception" tab="ranger" />,
               },
               {
                 path: 'wms/dotations',
@@ -1011,7 +975,7 @@ const router = createBrowserRouter([
               // Équipe entrepôt (performance) moved to Analytique.
               {
                 path: 'wms/team',
-                element: <RedirectKeepSearch to="/app/analytics/entrepot" />,
+                element: <RedirectToTab to="/app/analytics" tab="entrepot" />,
               },
               {
                 path: 'wms/locations',
@@ -1043,13 +1007,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/labels',
-                element: (
-                  <PermissionGate anyOf={['wms.labels', 'inventory.view']}>
-                    <LazyOutlet fallback={wmsLabelsFallback}>
-                      <WmsLabelsPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/wms/preparation" tab="a-preparer" />,
               },
               {
                 path: 'wms/counts',
@@ -1083,25 +1041,18 @@ const router = createBrowserRouter([
               },
               {
                 path: 'products/catalog-sync',
-                element: (
-                  <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={catalogSyncFallback}>
-                      <CatalogSyncPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/products" tab="a-lier" />,
               },
-              // Ancienne URL « Produits à lier » → Synchronisation catalogue.
               {
                 path: 'products/unmapped',
-                element: <Navigate to="/app/products/catalog-sync" replace />,
+                element: <RedirectToTab to="/app/products" tab="a-lier" />,
               },
               {
                 path: 'products',
                 element: (
                   <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={productsFallback}>
-                      <ProductsPage />
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={4} body="table" />}>
+                      <CatalogWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
@@ -1111,53 +1062,30 @@ const router = createBrowserRouter([
                 path: 'analytics',
                 element: (
                   <PermissionGate anyOf={['analytics.view', 'finance.view', 'wms.team.view', 'wms.all_warehouses']}>
-                    <LazyOutlet fallback={analyticsHubFallback}>
-                      <AnalyticsHubPage />
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={6} body="hub" />}>
+                      <AnalyticsWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
               },
               {
                 path: 'analytics/entrepot',
-                element: (
-                  <PermissionGate anyOf={['wms.team.view', 'wms.all_warehouses']}>
-                    <LazyOutlet fallback={<WmsTeamSkeleton />}>
-                      <WmsTeamPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/analytics" tab="entrepot" />,
               },
               {
                 path: 'analytics/finance',
-                element: (
-                  <PermissionGate anyOf={['finance.view']}>
-                    <LazyOutlet fallback={financeFallback}>
-                      <FinancePage section="rapports" />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <RedirectToTab to="/app/finance" tab="rapports" />,
               },
-              // Finance reports moved to Analytique.
               {
                 path: 'finance/rapports',
-                element: <RedirectKeepSearch to="/app/analytics/finance" />,
+                element: <RedirectToTab to="/app/finance" tab="rapports" />,
               },
               {
                 path: 'analytics/:reportPath',
-                element: (
-                  <PermissionGate anyOf={['analytics.view']}>
-                    <LazyOutlet fallback={analyticsFallback}>
-                      <AnalyticsReportPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <AnalyticsReportPathRedirect />,
               },
               {
                 path: 'finance',
-                element: <Navigate to="/app/finance/vue-ensemble" replace />,
-              },
-              {
-                path: 'finance/:section',
                 element: (
                   <PermissionGate anyOf={['finance.view']}>
                     <LazyOutlet fallback={financeFallback}>
@@ -1165,6 +1093,10 @@ const router = createBrowserRouter([
                     </LazyOutlet>
                   </PermissionGate>
                 ),
+              },
+              {
+                path: 'finance/:section',
+                element: <FinanceSectionRedirect />,
               },
               // Anciennes URL Applications : les boutiques vivent dans
               // Réglages → Canaux, les transporteurs dans Réglages → Livraison.

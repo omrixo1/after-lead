@@ -74,10 +74,11 @@ function kpiVal(data: Record<string, unknown>, key: string): { value: number | n
   return { value: null, delta: null }
 }
 
-export function AnalyticsReportPage() {
+export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath?: string } = {}) {
   const { locale, t } = useI18n()
   const { token } = useAuth()
-  const { reportPath } = useParams()
+  const { reportPath: reportPathParam } = useParams()
+  const reportPath = reportPathProp ?? reportPathParam
   const reportId = PATH_TO_ID[reportPath ?? ''] ?? 'orders'
   const meta = ANALYTICS_REPORTS.find((r) => r.id === reportId)
 

@@ -260,12 +260,11 @@ export function WmsTeamSkeleton() {
   )
 }
 
-/** Entrepôt › Dotations: header, tabs, date filter + handout list (worker, status, quantities, gap). */
+/** Entrepôt › Dotations: header, date filter + handout list (worker, status, quantities, gap). */
 export function WmsHandoutsSkeleton() {
   return (
     <div aria-busy="true" className="space-y-3 p-3 sm:p-4">
       <PageHeaderSkeleton actions={1} />
-      <Skeleton className="h-8 w-72 rounded-lg" />
       <div className="flex flex-wrap items-center gap-2">
         <Skeleton className="h-9 w-40 rounded-lg" />
         <Skeleton className="h-9 w-36 rounded-lg" />
@@ -276,6 +275,28 @@ export function WmsHandoutsSkeleton() {
         columnWidths={['1.6fr', '96px', '1fr', '72px', '72px', '72px', '72px', '88px']}
         cellKinds={['medium', 'short', 'short', 'short', 'short', 'short', 'short', 'short']}
       />
+    </div>
+  )
+}
+
+/** Tabbed WMS / catalog / stock shells: tab strip + station body. */
+export function TabbedWorkspaceSkeleton({
+  tabs = 3,
+  body = 'station',
+}: {
+  tabs?: number
+  body?: 'station' | 'table' | 'hub'
+}) {
+  return (
+    <div aria-busy="true" className="flex min-h-0 flex-1 flex-col gap-3 p-3 sm:p-4">
+      <SkeletonTabs count={tabs} />
+      {body === 'hub' ? (
+        <AnalyticsHubSkeleton />
+      ) : body === 'table' ? (
+        <TablePageSkeleton tabs={false} rows={8} />
+      ) : (
+        <WmsStationSkeleton withHeader />
+      )}
     </div>
   )
 }

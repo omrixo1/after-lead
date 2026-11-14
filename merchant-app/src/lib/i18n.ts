@@ -9,6 +9,7 @@ import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
 import { BRAND_I18N } from '@/lib/brand-messages'
 import { HANDOUT_I18N } from '@/lib/handout-messages'
+import { NAV_CONSOLIDATION_I18N } from '@/lib/nav-consolidation-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
 import { GEO_I18N, PRINT_DOC_I18N } from '@afterlead/shared'
@@ -776,6 +777,7 @@ const messages = {
     ...WMS_TEAM_I18N.fr,
     ...HANDOUT_I18N.fr,
     ...BRAND_I18N.fr,
+    ...NAV_CONSOLIDATION_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
     ...AUTH_I18N.fr,
@@ -3948,6 +3950,7 @@ const messages = {
     ...WMS_TEAM_I18N.en,
     ...HANDOUT_I18N.en,
     ...BRAND_I18N.en,
+    ...NAV_CONSOLIDATION_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
     ...AUTH_I18N.en,
@@ -7117,6 +7120,7 @@ const messages = {
     ...WMS_TEAM_I18N.ar,
     ...HANDOUT_I18N.ar,
     ...BRAND_I18N.ar,
+    ...NAV_CONSOLIDATION_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
     ...AUTH_I18N.ar,

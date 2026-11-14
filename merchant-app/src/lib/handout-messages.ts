@@ -11,7 +11,7 @@ export const HANDOUT_I18N = {
     'activity.action.wms.handout.close': 'a clôturé la dotation de {worker} (manquant {missing})',
 
     'wmsHandout.title': 'Dotations',
-    'wmsHandout.subtitle': 'Stock confié aux préparateurs, colis prêts et retours du soir',
+    'wmsHandout.subtitle': 'Stock confié aux préparateurs et retours du soir',
     'wmsHandout.tab.handouts': 'Dotations',
     'wmsHandout.tab.parcels': 'Colis prêts',
     'wmsHandout.tab.templates': 'Modèles',
@@ -198,7 +198,7 @@ export const HANDOUT_I18N = {
     'activity.action.wms.handout.close': 'closed the handout of {worker} (missing {missing})',
 
     'wmsHandout.title': 'Handouts',
-    'wmsHandout.subtitle': 'Stock handed to workers, pre-packed parcels and evening returns',
+    'wmsHandout.subtitle': 'Stock handed to workers and evening returns',
     'wmsHandout.tab.handouts': 'Handouts',
     'wmsHandout.tab.parcels': 'Pre-packed parcels',
     'wmsHandout.tab.templates': 'Templates',
@@ -385,7 +385,7 @@ export const HANDOUT_I18N = {
     'activity.action.wms.handout.close': 'أغلق عهدة {worker} (ناقص {missing})',
 
     'wmsHandout.title': 'العُهد',
-    'wmsHandout.subtitle': 'مخزون مسلَّم إلى المحضّرين، طرود جاهزة ومرتجعات المساء',
+    'wmsHandout.subtitle': 'مخزون مسلَّم إلى المحضّرين ومرتجعات المساء',
     'wmsHandout.tab.handouts': 'العُهد',
     'wmsHandout.tab.parcels': 'الطرود الجاهزة',
     'wmsHandout.tab.templates': 'النماذج',

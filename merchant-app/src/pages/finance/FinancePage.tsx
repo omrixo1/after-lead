@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, useParams } from 'react-router-dom'
+import { Navigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Banknote,
   Package,
@@ -20,6 +20,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { useAuth } from '@/auth/auth-context'
+import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
   buildFinancePayroll,
   createFinanceExpense,
@@ -70,14 +71,25 @@ const FINANCE_SECTIONS = [
 
 type TFn = (k: MessageKey) => string
 
-/** `section` pins a panel for routes outside /app/finance (e.g. reports under Analytique). */
+const FINANCE_TAB_PATHS = [
+  'vue-ensemble',
+  'encaissements',
+  'depenses',
+  'salaires',
+  'fournisseurs-a-payer',
+  'rapports',
+] as const
+
+/** `section` pins a panel (deep links / redirects). Prefer `?tab=` on `/app/finance`. */
 export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SECTIONS)[number]['path'] } = {}) {
   const { t } = useI18n()
   const { token, user } = useAuth()
   const { can } = useMyAccess(token)
   const brandFilter = useBrandFilter()
   const { section } = useParams()
-  const path = pinned ?? section ?? 'vue-ensemble'
+  const [searchParams] = useSearchParams()
+  const fromQuery = searchParams.get('tab')
+  const path = pinned ?? (FINANCE_TAB_PATHS.includes(fromQuery as (typeof FINANCE_TAB_PATHS)[number]) ? fromQuery! : null) ?? section ?? 'vue-ensemble'
 
   const [overview, setOverview] = useState<FinanceOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -119,96 +131,109 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
     [payrollAllowed],
   )
 
-  const activeTab = sections.find((x) => x.path === path) ?? sections[0]!
-  const ActiveIcon = activeTab.icon
-
   if (!can('finance.view') && user?.membershipRole !== 'OWNER' && user?.membershipRole !== 'TENANT_ADMIN') {
     return <Navigate to="/app" replace />
   }
   if (path === 'achats') {
-    return <Navigate to="/app/finance/fournisseurs-a-payer" replace />
+    return <Navigate to="/app/finance?tab=fournisseurs-a-payer" replace />
   }
   if (!FINANCE_SECTIONS.some((tab) => tab.path === path)) {
-    return <Navigate to="/app/finance/vue-ensemble" replace />
+    return <Navigate to="/app/finance?tab=vue-ensemble" replace />
   }
   if (path === 'salaires' && !payrollAllowed) {
-    return <Navigate to="/app/finance/vue-ensemble" replace />
+    return <Navigate to="/app/finance?tab=vue-ensemble" replace />
   }
 
+  // Canonical URL is /app/finance?tab= — keep path-based deep links working via redirect.
+  if (!pinned && section && !fromQuery) {
+    return <Navigate to={`/app/finance?tab=${path}`} replace />
+  }
+
+  const tabDefs = sections
+    .filter((s) => s.path !== 'achats')
+    .map((s) => ({ id: s.path, label: t(s.key) }))
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-neutral-200 px-4 py-4 dark:border-neutral-800 sm:px-6">
-        <div className="mx-auto flex max-w-[1400px] flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
-                <ActiveIcon className="size-4" aria-hidden />
-              </span>
-              <div>
-                <h1 className="text-[22px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
-                  {t(activeTab.key)}
-                </h1>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
+      <UrlTabs tabs={tabDefs} listClassName="flex-wrap">
+        {(tab) => {
+          const panelPath = tab
+          const panelMeta = sections.find((x) => x.path === panelPath) ?? sections[0]!
+          const PanelIcon = panelMeta.icon
+          return (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="border-b border-neutral-200 px-1 pb-3 dark:border-neutral-800 sm:px-2">
+                <div className="mx-auto flex max-w-[1400px] flex-wrap items-start justify-between gap-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex size-9 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+                      <PanelIcon className="size-4" aria-hidden />
+                    </span>
+                    <h1 className="text-[22px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
+                      {t(panelMeta.key)}
+                    </h1>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {isOwner && panelPath === 'salaires' ? (
+                      <label className="flex items-center gap-2.5 rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-[13px] shadow-card">
+                        <Switch
+                          checked={adminsPayroll}
+                          onCheckedChange={async (next) => {
+                            if (!token) return
+                            setAdminsPayroll(next)
+                            await patchFinanceSettings(token, { payrollVisibleToAdmins: next })
+                          }}
+                        />
+                        <span className="max-w-[200px] leading-snug text-neutral-600 dark:text-neutral-300">
+                          {t('finance.payroll.adminsToggle')}
+                        </span>
+                      </label>
+                    ) : null}
+                    {panelPath === 'vue-ensemble' ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void loadOverview()}
+                        disabled={loading}
+                      >
+                        <RefreshIcon spinning={loading} />
+                        {t('home.refresh')}
+                      </Button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-auto pt-3">
+                <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
+                  {error ? (
+                    <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+                      {error}
+                    </div>
+                  ) : null}
+
+                  {panelPath === 'vue-ensemble' ? (
+                    <OverviewPanel overview={overview} loading={loading} t={t} />
+                  ) : null}
+                  {panelPath === 'encaissements' && token ? (
+                    <RemittancesPanel token={token} canManage={canManage} t={t} />
+                  ) : null}
+                  {panelPath === 'depenses' && token ? (
+                    <ExpensesPanel token={token} canManage={canManage} t={t} />
+                  ) : null}
+                  {panelPath === 'salaires' && token ? (
+                    <PayrollPanel token={token} canManage={canManage} t={t} />
+                  ) : null}
+                  {(panelPath === 'fournisseurs-a-payer' || panelPath === 'achats') && token ? (
+                    <PayablesPanel token={token} canManage={canManage} t={t} />
+                  ) : null}
+                  {panelPath === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
+                </div>
               </div>
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            {isOwner && path === 'salaires' ? (
-              <label className="flex items-center gap-2.5 rounded-xl border border-surface-border bg-surface-2 shadow-card px-3 py-2 text-[13px]">
-                <Switch
-                  checked={adminsPayroll}
-                  onCheckedChange={async (next) => {
-                    if (!token) return
-                    setAdminsPayroll(next)
-                    await patchFinanceSettings(token, { payrollVisibleToAdmins: next })
-                  }}
-                />
-                <span className="max-w-[200px] leading-snug text-neutral-600 dark:text-neutral-300">
-                  {t('finance.payroll.adminsToggle')}
-                </span>
-              </label>
-            ) : null}
-            {path === 'vue-ensemble' ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => void loadOverview()}
-                disabled={loading}
-              >
-                <RefreshIcon spinning={loading} />
-                {t('home.refresh')}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-4">
-          {error ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-              {error}
-            </div>
-          ) : null}
-
-          {path === 'vue-ensemble' ? (
-            <OverviewPanel overview={overview} loading={loading} t={t} />
-          ) : null}
-          {path === 'encaissements' && token ? (
-            <RemittancesPanel token={token} canManage={canManage} t={t} />
-          ) : null}
-          {path === 'depenses' && token ? (
-            <ExpensesPanel token={token} canManage={canManage} t={t} />
-          ) : null}
-          {path === 'salaires' && token ? (
-            <PayrollPanel token={token} canManage={canManage} t={t} />
-          ) : null}
-          {(path === 'fournisseurs-a-payer' || path === 'achats') && token ? (
-            <PayablesPanel token={token} canManage={canManage} t={t} />
-          ) : null}
-          {path === 'rapports' && token ? <ReportsPanel token={token} t={t} /> : null}
-        </div>
-      </div>
+          )
+        }}
+      </UrlTabs>
     </div>
   )
 }

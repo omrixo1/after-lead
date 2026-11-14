@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -8,9 +8,9 @@ import {
   Package,
   PhoneCall,
   ShoppingBag,
+  Tags,
   Truck,
   Users,
-  Wallet,
   Warehouse,
   type LucideIcon,
 } from 'lucide-react'
@@ -20,111 +20,147 @@ import { useAuth } from '@/auth/auth-context'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
 import { fetchAnalyticsHub, type AnalyticsHub } from '@/lib/analytics-api'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
-import { fetchFinanceReports } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { ANALYTICS_NAV, filterNavByFlags, groupNavByHeading, type MerchantNavItem } from '@/lib/merchant-nav'
 import { queryKeys } from '@/lib/query-keys'
-import { ensureSidebarModulesLoaded, readCachedSidebarModules, type SidebarModules } from '@/lib/sidebar-modules'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { fetchWmsTeamBoard, type WmsTeamFilters } from '@/lib/wms-team-api'
 import { formatCount, formatPct } from '@/pages/analytics/analytics-format'
 import { formatMoneyTnCompact } from '@/pages/home/home-format'
+import { cn } from '@/lib/utils'
 
-type Numbers = { hub?: AnalyticsHub; packedToday?: number; netCashMillimes?: number }
+type Numbers = { hub?: AnalyticsHub; packedToday?: number }
 
-const CARDS: Record<
-  string,
-  { icon: LucideIcon; descKey: MessageKey; metricKey: MessageKey; value: (n: Numbers) => string | null | undefined }
-> = {
-  'analytics.orders': {
-    icon: ShoppingBag,
+type HubCard = {
+  id: string
+  to: string
+  labelKey: MessageKey
+  descKey: MessageKey
+  metricKey: MessageKey
+  icon: LucideIcon
+  permission: string | readonly string[]
+  requireWms?: boolean
+  value: (n: Numbers) => string | null | undefined
+}
+
+const CARDS: HubCard[] = [
+  {
+    id: 'orders',
+    to: '/app/analytics?tab=commandes',
+    labelKey: 'nav.analytics.orders',
     descKey: 'analytics.orders.desc',
     metricKey: 'analyticsHub.metric.orders',
+    icon: ShoppingBag,
+    permission: 'analytics.view',
     value: (n) => n.hub && formatCount(n.hub.orders),
   },
-  'analytics.confirmations': {
-    icon: PhoneCall,
+  {
+    id: 'confirmations',
+    to: '/app/analytics?tab=confirmations',
+    labelKey: 'nav.analytics.confirmations',
     descKey: 'analytics.confirmations.desc',
     metricKey: 'analyticsHub.metric.confirmationRate',
+    icon: PhoneCall,
+    permission: 'analytics.view',
     value: (n) => n.hub && formatPct(n.hub.confirmationRate),
   },
-  'analytics.agents': {
-    icon: Headset,
+  {
+    id: 'agents',
+    to: '/app/analytics?tab=agents',
+    labelKey: 'nav.analytics.agents',
     descKey: 'analytics.agents.desc',
     metricKey: 'analyticsHub.metric.calls',
+    icon: Headset,
+    permission: 'analytics.view',
     value: (n) => n.hub && formatCount(n.hub.calls),
   },
-  'analytics.teams': {
-    icon: Users,
+  {
+    id: 'teams',
+    to: '/app/analytics?tab=equipes',
+    labelKey: 'nav.analytics.teams',
     descKey: 'analytics.teams.desc',
     metricKey: 'analyticsHub.metric.activeAgents',
+    icon: Users,
+    permission: 'analytics.view',
     value: (n) => n.hub && formatCount(n.hub.activeAgents),
   },
-  'analytics.presence': {
-    icon: Clock,
+  {
+    id: 'presence',
+    to: '/app/analytics?tab=presence',
+    labelKey: 'nav.analytics.presence',
     descKey: 'analytics.presence.desc',
     metricKey: 'analyticsHub.metric.onlineNow',
+    icon: Clock,
+    permission: 'analytics.view',
     value: (n) => n.hub && formatCount(n.hub.onlineNow),
   },
-  'analytics.warehouseTeam': {
-    icon: Warehouse,
+  {
+    id: 'warehouseTeam',
+    to: '/app/analytics?tab=entrepot',
+    labelKey: 'nav.tab.entrepot',
     descKey: 'analyticsHub.desc.warehouseTeam',
     metricKey: 'analyticsHub.metric.packedToday',
+    icon: Warehouse,
+    permission: ['wms.team.view', 'wms.all_warehouses'],
+    requireWms: true,
     value: (n) => (n.packedToday == null ? undefined : formatCount(n.packedToday)),
   },
-  'analytics.delivery': {
-    icon: Truck,
+  {
+    id: 'delivery',
+    to: '/app/analytics?tab=livraison',
+    labelKey: 'nav.analytics.delivery',
     descKey: 'analytics.delivery.desc',
     metricKey: 'analyticsHub.metric.deliveryRate',
+    icon: Truck,
+    permission: 'analytics.view',
     value: (n) => n.hub && formatPct(n.hub.deliveryRate),
   },
-  'analytics.products': {
-    icon: Package,
+  {
+    id: 'products',
+    to: '/app/analytics?tab=produits',
+    labelKey: 'nav.analytics.products',
     descKey: 'analytics.products.desc',
     metricKey: 'analyticsHub.metric.revenue',
+    icon: Package,
+    permission: 'analytics.view',
     value: (n) => n.hub && (n.hub.revenue == null ? '—' : formatMoneyTnCompact(n.hub.revenue)),
   },
-  'analytics.finance': {
-    icon: Wallet,
-    descKey: 'analyticsHub.desc.finance',
-    metricKey: 'analyticsHub.metric.netCash',
-    value: (n) => (n.netCashMillimes == null ? undefined : formatMoneyTnCompact(n.netCashMillimes / 1000)),
+  {
+    id: 'marques',
+    to: '/app/analytics?tab=marques',
+    labelKey: 'nav.tab.marques',
+    descKey: 'analytics.marques.desc',
+    metricKey: 'nav.tab.marques',
+    icon: Tags,
+    permission: 'analytics.view',
+    value: () => '—',
   },
-}
+]
 
 const TEAM_TODAY: WmsTeamFilters = { period: 'today', shift: 'all' }
 
-function useSidebarModules() {
-  const { token } = useAuth()
-  const [modules, setModules] = useState<SidebarModules>(() => readCachedSidebarModules())
-  useEffect(() => {
-    if (token) void ensureSidebarModulesLoaded(token).then(setModules)
-  }, [token])
-  return modules
-}
-
-/** Analytique overview: one card per report the member can open, grouped like the sidebar. */
-export function AnalyticsHubPage() {
+/** Analytique overview cards. `embedded` hides the page chrome when shown inside workspace tabs. */
+export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n()
   const { token } = useAuth()
   const scope = useQueryScope()
-  const { access, loaded, can } = useMyAccess(token)
+  const { loaded, can } = useMyAccess(token)
   const invQ = useInventorySettingsQuery(token, scope)
-  const modules = useSidebarModules()
   const settingsReady = invQ.data !== undefined || invQ.isError
+  const wmsEnabled = Boolean(invQ.data?.wmsEnabled)
 
   const reports = useMemo(
     () =>
-      filterNavByFlags(ANALYTICS_NAV, { wmsEnabled: Boolean(invQ.data?.wmsEnabled), lotsEnabled: true })
-        .filter((item) => item.id !== 'analytics.overview' && CARDS[item.id])
-        .filter((item) => !item.module || modules[item.module] !== false)
-        .filter((item) => [item.viewPermission ?? []].flat().some((key) => can(key))),
+      CARDS.filter((card) => {
+        if (card.requireWms && !wmsEnabled) return false
+        const keys = [card.permission].flat()
+        return keys.some((key) => can(key))
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [invQ.data?.wmsEnabled, modules, access],
+    [wmsEnabled, loaded],
   )
-  const shows = (id: string) => reports.some((r) => r.id === id)
-  const needsHub = reports.some((r) => r.viewPermission === 'analytics.view')
+  const needsHub = reports.some((r) => r.permission === 'analytics.view')
+  const needsTeam = reports.some((r) => r.id === 'warehouseTeam')
 
   const hubQ = useQuery({
     queryKey: scope ? queryKeys.reports.hub(scope, 'analytics') : ['reports', 'hub', 'disabled'],
@@ -135,31 +171,43 @@ export function AnalyticsHubPage() {
   const teamQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsTeam(scope, 'board', TEAM_TODAY) : ['orders', 'wmsTeam', 'disabled'],
     queryFn: () => fetchWmsTeamBoard(token!, TEAM_TODAY),
-    enabled: Boolean(token && scope && loaded && shows('analytics.warehouseTeam')),
+    enabled: Boolean(token && scope && loaded && needsTeam),
     staleTime: 30_000,
-  })
-  const financeQ = useQuery({
-    queryKey: scope ? queryKeys.reports.hub(scope, 'finance') : ['reports', 'finance', 'disabled'],
-    queryFn: () => fetchFinanceReports(token!) as Promise<{ cashFlow?: { net?: { amountMillimes: number } } }>,
-    enabled: Boolean(token && scope && loaded && shows('analytics.finance')),
-    staleTime: 60_000,
   })
 
   const numbers: Numbers = {
     hub: hubQ.data,
     packedToday: teamQ.data?.summary.ordersPacked,
-    netCashMillimes: financeQ.data?.cashFlow?.net?.amountMillimes,
   }
-  const failed = (id: string) =>
-    id === 'analytics.warehouseTeam' ? teamQ.isError : id === 'analytics.finance' ? financeQ.isError : hubQ.isError
 
   if (!loaded || !settingsReady) {
     return (
-      <div className="p-4 md:p-6">
+      <div className={cn(!embedded && 'p-4 md:p-6')}>
         <AnalyticsHubSkeleton />
       </div>
     )
   }
+
+  const body = (
+    <div className={cn('mx-auto flex max-w-[1400px] flex-col gap-6', !embedded && 'p-4 md:p-6')}>
+      {reports.length === 0 ? (
+        <p className="py-12 text-center text-[13px] text-neutral-500">{t('analyticsHub.empty')}</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {reports.map((card) => (
+            <ReportCard
+              key={card.id}
+              card={card}
+              value={card.value(numbers)}
+              failed={card.id === 'warehouseTeam' ? teamQ.isError : hubQ.isError}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+
+  if (embedded) return body
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -167,54 +215,32 @@ export function AnalyticsHubPage() {
         <h1 className="text-[20px] font-semibold tracking-tight">{t('analyticsHub.title')}</h1>
         <p className="text-[13px] text-neutral-500">{t('analyticsHub.subtitle')}</p>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-4 md:p-6">
-        <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
-          {reports.length === 0 ? (
-            <p className="py-12 text-center text-[13px] text-neutral-500">{t('analyticsHub.empty')}</p>
-          ) : (
-            groupNavByHeading(reports).map((group) => (
-              <section key={group.heading ?? 'other'} className="flex flex-col gap-2">
-                {group.heading ? (
-                  <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-neutral-500">
-                    {t(group.heading as MessageKey)}
-                  </h2>
-                ) : null}
-                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  {group.items.map((item) => (
-                    <ReportCard key={item.id} item={item} value={CARDS[item.id]!.value(numbers)} failed={failed(item.id)} />
-                  ))}
-                </div>
-              </section>
-            ))
-          )}
-        </div>
-      </div>
+      <div className="min-h-0 flex-1 overflow-auto">{body}</div>
     </div>
   )
 }
 
 function ReportCard({
-  item,
+  card,
   value,
   failed,
 }: {
-  item: MerchantNavItem
+  card: HubCard
   value: string | null | undefined
   failed: boolean
 }) {
   const { t } = useI18n()
-  const card = CARDS[item.id]!
   const Icon = card.icon
   return (
     <Link
-      to={item.to}
+      to={card.to}
       className="group flex flex-col rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card outline-none transition-colors hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-primary/40"
     >
       <span className="flex items-center gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
           <Icon className="size-4" aria-hidden />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{t(item.labelKey as MessageKey)}</span>
+        <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{t(card.labelKey)}</span>
         <ChevronRight
           className="size-4 shrink-0 text-neutral-400 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
           aria-hidden

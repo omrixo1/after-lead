@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   BarChart3,
-  ChevronDown,
   Home,
   Package,
   Settings,
@@ -44,7 +43,6 @@ import {
   navTreeChildDarkActiveClass,
   navTreeChildDarkClass,
   navTreeChildrenClass,
-  NavTreeButton,
   NavTreeHeading,
 } from '@/components/layout/nav-tree'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
@@ -97,42 +95,7 @@ function useBelowLg() {
 
 type NavSectionId = 'orders' | 'warehouse' | 'shipping' | 'products' | 'finance' | 'analytics'
 
-function itemMatches(pathname: string, item: MerchantNavItem) {
-  return item.end ? pathname === item.to : pathname === item.to || pathname.startsWith(`${item.to}/`)
-}
-
-function SidebarMoreRow({
-  id,
-  open,
-  onToggle,
-  count,
-  badge,
-}: {
-  id: string
-  open: boolean
-  onToggle: () => void
-  count: number
-  badge: string | null
-}) {
-  const { t } = useI18n()
-  return (
-    <NavTreeButton id={`more:${id}`} expanded={open} onClick={onToggle}>
-      <span className="min-w-0 flex-1 truncate text-start">
-        {open ? t('nav.more.less') : t('nav.more.count', { n: count })}
-      </span>
-      {badge && !open ? <span className={academyNavBadge}>{badge}</span> : null}
-      <ChevronDown
-        aria-hidden
-        className={cn(
-          'size-[14px] shrink-0 transition-transform duration-200 motion-reduce:transition-none',
-          open && 'rotate-180',
-        )}
-      />
-    </NavTreeButton>
-  )
-}
-
-/** One sidebar section: main pages, then rarely used ones under « Plus » (collapsed rail: flyout). */
+/** One sidebar section (collapsed rail: flyout). No Plus/Moins fold. */
 function SidebarSection({
   id,
   token,
@@ -144,7 +107,6 @@ function SidebarSection({
   items,
   renderItems,
   flyoutItems,
-  itemBadge,
   badge,
   badgeLabel,
 }: {
@@ -162,15 +124,9 @@ function SidebarSection({
   badge?: string | null
   badgeLabel?: string
 }) {
-  const { pathname } = useLocation()
   const { t } = useI18n()
   const anchorRef = useRef<HTMLDivElement | null>(null)
-  const main = items.filter((item) => !item.more)
-  const more = items.filter((item) => item.more)
-  const moreActive = more.some((item) => itemMatches(pathname, item))
   const { open, onToggle } = useNavGroupState(token, id, active)
-  const moreState = useNavGroupState(token, `more.${id}` as const, moreActive, { defaultOpen: false })
-  const moreBadge = more.map(itemBadge).find(Boolean) ?? null
 
   if (collapsed) {
     return (
@@ -216,26 +172,12 @@ function SidebarSection({
       </div>
       <NavTreeCollapse open={open}>
         <div className={navTreeChildrenClass}>
-          {groupNavByHeading(main).map((group, i) => (
+          {groupNavByHeading(items).map((group, i) => (
             <Fragment key={group.heading ?? `_${i}`}>
               {group.heading ? <NavTreeHeading>{t(group.heading as MessageKey)}</NavTreeHeading> : null}
               {renderItems(group.items)}
             </Fragment>
           ))}
-          {more.length > 0 ? (
-            <>
-              <SidebarMoreRow
-                id={id}
-                open={moreState.open}
-                onToggle={moreState.onToggle}
-                count={more.length}
-                badge={moreBadge}
-              />
-              <NavTreeCollapse open={moreState.open}>
-                <div className="flex flex-col gap-[2px]">{renderItems(more)}</div>
-              </NavTreeCollapse>
-            </>
-          ) : null}
         </div>
       </NavTreeCollapse>
     </NavTreeGroup>
@@ -276,11 +218,8 @@ export function AppShell() {
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
   const shippingActive = ['/app/orders/lots', '/app/orders/manifests', '/app/orders/returns'].some(under)
   const ordersActive = under('/app/orders') && !shippingActive
-  const warehouseActive =
-    under('/app/wms') ||
-    under('/app/products/approvisionnement/receptions') ||
-    (wmsEnabled && under('/app/products/locations'))
-  const productsActive = under('/app/products') && !warehouseActive
+  const warehouseActive = under('/app/wms')
+  const productsActive = under('/app/products')
   const financeActive = under('/app/finance')
   const analyticsActive = under('/app/analytics')
 
@@ -396,13 +335,17 @@ export function AppShell() {
   )
   const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
   const analyticsChildren = useMemo(() => {
-    // Preparers only see a report they were explicitly granted (their wms.* shortcut is for stations).
-    const granted = (item: MerchantNavItem) =>
-      !isPreparateur ||
-      Boolean(access?.isAdmin) ||
-      [item.viewPermission ?? []].flat().some((key) => access?.permissions.includes(key))
-    const items = filterMerchant(ANALYTICS_NAV).filter(granted)
-    return items.some((item) => item.id !== 'analytics.overview') ? items : []
+    // Preparers only see Analytique when explicitly granted analytics.view (wms.* is for stations).
+    if (
+      isPreparateur &&
+      !access?.isAdmin &&
+      !access?.permissions.includes('analytics.view') &&
+      !access?.permissions.includes('wms.team.view') &&
+      !access?.permissions.includes('wms.all_warehouses')
+    ) {
+      return []
+    }
+    return filterMerchant(ANALYTICS_NAV)
   }, [filterMerchant, isPreparateur, access])
   const financeChildren = useMemo(
     () => (isPreparateur || !canSee('finance.view') ? [] : filterMerchant(FINANCE_NAV)),
@@ -427,7 +370,7 @@ export function AppShell() {
       ? badgeCount(unmappedCount)
       : item.id === 'orders.confirmation'
         ? flowBadges.toConfirm.value
-        : item.id === 'warehouse.pack'
+        : item.id === 'warehouse.preparation'
           ? flowBadges.toPack.value
           : item.id === 'shipping.manifests'
             ? flowBadges.readyForCourier.value
@@ -457,7 +400,6 @@ export function AppShell() {
       end: item.end,
       label: t(item.labelKey as MessageKey),
       badge: itemBadge(item),
-      more: item.more,
       heading: item.heading ? t(item.heading as MessageKey) : undefined,
     }))
 

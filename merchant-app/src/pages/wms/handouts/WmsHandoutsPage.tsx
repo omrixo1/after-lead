@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardList, Plus } from 'lucide-react'
 import {
@@ -15,7 +15,6 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsHandoutsSkeleton } from '@/components/skeletons/page-skeletons'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { useOrdersSse } from '@/lib/orders-queries'
@@ -31,11 +30,7 @@ import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { HandoutOpenDialog } from './HandoutOpenDialog'
 import { HandoutReturnDialog } from './HandoutReturnDialog'
 import { printHandoutSlip } from './handout-print'
-import { PackTemplatesPanel } from './PackTemplatesPanel'
-import { PrepackStockPanel } from './PrepackStockPanel'
 
-type Tab = 'handouts' | 'parcels' | 'templates'
-const TABS: Tab[] = ['handouts', 'parcels', 'templates']
 const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
 
 type Dialogs =
@@ -46,7 +41,7 @@ type Dialogs =
   | { kind: 'close'; handout: HandoutDetail }
   | null
 
-/** Entrepôt › Dotations: morning handouts per worker, pre-packed parcel stock and templates. */
+/** Entrepôt › Dotations: morning handouts only (parcels → Préparation, templates → Catalogue). */
 export function WmsHandoutsPage() {
   const { token } = useAuth()
   const scope = useQueryScope()
@@ -57,7 +52,14 @@ export function WmsHandoutsPage() {
   const [dialog, setDialog] = useState<Dialogs>(null)
   useOrdersSse(token, scope)
 
-  const tab: Tab = TABS.includes(params.get('tab') as Tab) ? (params.get('tab') as Tab) : 'handouts'
+  const legacyTab = params.get('tab')
+  if (legacyTab === 'parcels') {
+    return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
+  }
+  if (legacyTab === 'templates') {
+    return <Navigate to="/app/products?tab=modeles" replace />
+  }
+
   const openId = params.get('h')
   const date = params.get('date') ?? ''
   const set = (patch: Record<string, string | null>) =>
@@ -107,72 +109,55 @@ export function WmsHandoutsPage() {
         }
       />
 
-      <Tabs value={tab} onValueChange={(v) => set({ tab: v === 'handouts' ? null : v })}>
-        <TabsList>
-          {TABS.map((k) => (
-            <TabsTrigger key={k} value={k}>
-              {t(`wmsHandout.tab.${k}`)}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+      <div className="flex flex-wrap items-center gap-2">
+        {warehouses.length > 1 ? (
+          <FilterSelect
+            className={FILTER_CLASS}
+            value={warehouseId ?? ''}
+            aria-label={t('wmsHandout.open.warehouse')}
+            onValueChange={(v) => v && select(v)}
+          >
+            {warehouses.map((w) => (
+              <FilterSelectItem key={w.id} value={w.id}>
+                {w.name}
+              </FilterSelectItem>
+            ))}
+          </FilterSelect>
+        ) : null}
+        <Input
+          type="date"
+          className="h-9 w-auto text-sm"
+          aria-label={t('wmsHandout.date')}
+          value={date || listQ.data?.date || ''}
+          onChange={(e) => set({ date: e.target.value || null })}
+        />
+      </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {warehouses.length > 1 ? (
-            <FilterSelect
-              className={FILTER_CLASS}
-              value={warehouseId ?? ''}
-              aria-label={t('wmsHandout.open.warehouse')}
-              onValueChange={(v) => v && select(v)}
-            >
-              {warehouses.map((w) => (
-                <FilterSelectItem key={w.id} value={w.id}>
-                  {w.name}
-                </FilterSelectItem>
-              ))}
-            </FilterSelect>
-          ) : null}
-          {tab === 'handouts' ? (
-            <Input
-              type="date"
-              className="h-9 w-auto text-sm"
-              aria-label={t('wmsHandout.date')}
-              value={date || listQ.data?.date || ''}
-              onChange={(e) => set({ date: e.target.value || null })}
-            />
-          ) : null}
+      {listQ.isError && !listQ.data ? (
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200"
+        >
+          {t('wmsHandout.error')}
+          <Button size="sm" variant="secondary" onClick={() => void listQ.refetch()}>
+            {t('wmsHandout.retry')}
+          </Button>
         </div>
-
-        <TabsContent value="handouts" className="mt-3">
-          {listQ.isError && !listQ.data ? (
-            <div role="alert" className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200">
-              {t('wmsHandout.error')}
-              <Button size="sm" variant="secondary" onClick={() => void listQ.refetch()}>
-                {t('wmsHandout.retry')}
-              </Button>
-            </div>
-          ) : items.length === 0 ? (
-            <EmptyState
-              icon={ClipboardList}
-              title={t('wmsHandout.empty.title')}
-              description={t('wmsHandout.empty.body')}
-              action={
-                <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
-                  <Plus className="size-4" />
-                  {t('wmsHandout.new')}
-                </Button>
-              }
-            />
-          ) : (
-            <HandoutTable items={items} onOpen={(id) => set({ h: id })} />
-          )}
-        </TabsContent>
-        <TabsContent value="parcels" className="mt-3">
-          {tab === 'parcels' ? <PrepackStockPanel warehouseId={warehouseId} canManage /> : null}
-        </TabsContent>
-        <TabsContent value="templates" className="mt-3">
-          {tab === 'templates' ? <PackTemplatesPanel warehouseId={warehouseId} /> : null}
-        </TabsContent>
-      </Tabs>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={ClipboardList}
+          title={t('wmsHandout.empty.title')}
+          description={t('wmsHandout.empty.body')}
+          action={
+            <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
+              <Plus className="size-4" />
+              {t('wmsHandout.new')}
+            </Button>
+          }
+        />
+      ) : (
+        <HandoutTable items={items} onOpen={(id) => set({ h: id })} />
+      )}
 
       <HandoutDrawer
         handoutId={openId}

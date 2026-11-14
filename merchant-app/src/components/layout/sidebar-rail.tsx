@@ -1,8 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ChevronDown } from 'lucide-react'
-import { matchPath, NavLink, useLocation, useMatch, useResolvedPath } from 'react-router-dom'
-
-import { Button } from '@afterlead/ui'
+import { NavLink, useMatch, useResolvedPath } from 'react-router-dom'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -95,8 +92,6 @@ export type RailFlyoutItem = {
   end?: boolean
   label: string
   badge?: string | null
-  /** Listed under the flyout's « Plus » fold. */
-  more?: boolean
   /** Translated sub-heading; consecutive items sharing it are grouped under it. */
   heading?: string
 }
@@ -124,15 +119,8 @@ export function RailGroup({
   badgeLabel?: string
 }) {
   const side = useRailSide()
-  const { t } = useI18n()
-  const { pathname } = useLocation()
   const [open, setOpen] = useState(false)
-  const [moreOpen, setMoreOpen] = useState(false)
   const pinned = useRef(false)
-  const main = items.filter((item) => !item.more)
-  const more = items.filter((item) => item.more)
-  const moreActive = more.some((item) => matchPath({ path: item.to, end: Boolean(item.end) }, pathname) != null)
-  const showMore = moreOpen || moreActive
   const timer = useRef<number | null>(null)
 
   const clearTimer = () => {
@@ -230,7 +218,7 @@ export function RailGroup({
           ) : null}
         </p>
         <nav aria-label={label} className="flex flex-col gap-px">
-          {groupNavByHeading(main).map((group, i) => (
+          {groupNavByHeading(items).map((group, i) => (
             <Fragment key={group.heading ?? `_${i}`}>
               {group.heading ? (
                 <p className="px-2 pb-0.5 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -240,25 +228,6 @@ export function RailGroup({
               {group.items.map(renderLink)}
             </Fragment>
           ))}
-          {more.length > 0 ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-expanded={showMore}
-                disabled={moreActive}
-                onClick={() => setMoreOpen((v) => !v)}
-                className="mt-1 w-full justify-start rounded-none border-0 border-t border-border text-muted-foreground aria-expanded:bg-transparent disabled:opacity-100 dark:aria-expanded:bg-transparent"
-              >
-                <span className="min-w-0 flex-1 truncate text-start">
-                  {showMore ? t('nav.more.less') : t('nav.more.count', { n: more.length })}
-                </span>
-                <ChevronDown aria-hidden className={cn('transition-transform duration-200', showMore && 'rotate-180')} />
-              </Button>
-              {showMore ? more.map(renderLink) : null}
-            </>
-          ) : null}
         </nav>
       </PopoverContent>
     </Popover>
