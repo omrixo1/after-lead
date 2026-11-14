@@ -24,9 +24,12 @@ export function hasPlatformPermission(
 
 /** Après connexion marchand — les comptes plateforme sont renvoyés vers la page admin. */
 export function homePathForUser(
-  user: Pick<AuthUser, 'platformRole'> | null | undefined,
-): '/use-admin-portal' | '/app' {
-  return isPlatformUser(user) ? '/use-admin-portal' : '/app'
+  user: Pick<AuthUser, 'platformRole' | 'membershipRole'> | null | undefined,
+): string {
+  if (isPlatformUser(user)) return '/use-admin-portal'
+  if (user?.membershipRole === 'PREPARATEUR') return '/app/wms/preparation'
+  if (user?.membershipRole === 'AGENT') return '/app/orders/confirmation'
+  return '/app'
 }
 
 

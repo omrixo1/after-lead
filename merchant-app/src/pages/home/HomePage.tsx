@@ -13,7 +13,7 @@ import {
   Truck,
   Users,
 } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -42,6 +42,9 @@ import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useAuth } from '@/auth/auth-context'
+import { shouldRedirectAwayFromHome } from '@/lib/app-landing'
+import { useMyAccess } from '@/lib/use-my-access'
+import { PackerStationsHome } from '@/pages/home/PackerStationsHome'
 import {
   type DashboardAttention,
   type DashboardDateBase,
@@ -94,7 +97,7 @@ const ATTENTION: Array<{
   labelKey: MessageKey
   href: string
 }> = [
-  { key: 'toConfirm', labelKey: 'home.attention.toConfirm', href: '/app/orders?status=pending' },
+  { key: 'toConfirm', labelKey: 'home.attention.toConfirm', href: '/app/orders/confirmation' },
   {
     key: 'rescheduledDueToday',
     labelKey: 'home.attention.rescheduled',
@@ -402,7 +405,8 @@ type AgentSortKey =
   | 'deliveryRateOfConfirmed'
 
 export function HomePage() {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
+  const { access, loaded: accessLoaded } = useMyAccess(token)
   const { t, locale } = useI18n()
   const queryScope = useQueryScope()
   const [preset, setPreset] = useState<DashboardPreset>('30d')
@@ -416,6 +420,15 @@ export function HomePage() {
   const [sortDir, setSortDir] = useState<1 | -1>(-1)
   const [filtersOpen, setFiltersOpen] = useState(false)
 
+  const roleLanding =
+    user?.membershipRole === 'PREPARATEUR'
+      ? 'packer'
+      : user?.membershipRole === 'AGENT'
+        ? 'agent'
+        : accessLoaded
+          ? shouldRedirectAwayFromHome(user, access)
+          : null
+
   const dashFilters = useMemo(
     () => ({
       preset,
@@ -428,7 +441,8 @@ export function HomePage() {
     }),
     [preset, customFrom, customTo, dateBase, memberIds, shopId, channel],
   )
-  const dashQ = useDashboardOverviewQuery(token, queryScope, dashFilters)
+  const skipDashboard = roleLanding === 'packer' || roleLanding === 'agent' || Boolean(roleLanding)
+  const dashQ = useDashboardOverviewQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const data: DashboardOverview | null = dashQ.data ?? null
   const loading = dashQ.isPending && !dashQ.data
   const error = dashQ.isError ? t('home.error') : null
@@ -488,6 +502,10 @@ export function HomePage() {
 
   const noDelivered = (k?.delivered.value ?? 0) === 0
   const noOrders = (k?.orders.value ?? 0) === 0
+
+  if (roleLanding === 'packer') return <PackerStationsHome />
+  if (roleLanding === 'agent') return <Navigate to="/app/orders/confirmation" replace />
+  if (typeof roleLanding === 'string') return <Navigate to={roleLanding} replace />
 
   return (
     <section className="flex w-full max-w-none flex-col gap-4 p-4 pb-10">

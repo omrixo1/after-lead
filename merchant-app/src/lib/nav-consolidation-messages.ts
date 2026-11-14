@@ -32,6 +32,12 @@ export const NAV_CONSOLIDATION_I18N = {
     'analytics.marques.desc': 'Indicateurs filtrés par la marque sélectionnée (commutateur en haut).',
     'analytics.marques.hint':
       'Utilisez le commutateur Marque en haut de page pour filtrer les rapports. Les KPI par marque arriveront dans une prochaine version.',
+    'home.stations.title': 'Stations entrepôt',
+    'home.stations.subtitle': 'Choisissez votre poste pour démarrer.',
+    'home.stations.preparationDesc': 'Préparer, colis prêts et emballage',
+    'home.stations.receptionDesc': 'Réceptionner et ranger le stock',
+    'home.stations.handoutsDesc': 'Dotations du matin et retours',
+    'home.stations.countsDesc': 'Comptages et ajustements',
   },
   en: {
     'nav.wms.preparation': 'Preparation',
@@ -65,6 +71,12 @@ export const NAV_CONSOLIDATION_I18N = {
     'analytics.marques.desc': 'Metrics filtered by the selected brand (top-bar switcher).',
     'analytics.marques.hint':
       'Use the Brand switcher in the top bar to filter reports. Per-brand KPIs land in a later release.',
+    'home.stations.title': 'Warehouse stations',
+    'home.stations.subtitle': 'Pick your station to start.',
+    'home.stations.preparationDesc': 'Pick, ready parcels and packing',
+    'home.stations.receptionDesc': 'Receive and put stock away',
+    'home.stations.handoutsDesc': 'Morning handouts and returns',
+    'home.stations.countsDesc': 'Counts and adjustments',
   },
   ar: {
     'nav.wms.preparation': 'التحضير',
@@ -98,5 +110,11 @@ export const NAV_CONSOLIDATION_I18N = {
     'analytics.marques.desc': 'مؤشرات مُصفّاة حسب العلامة المختارة (مبدّل الشريط العلوي).',
     'analytics.marques.hint':
       'استخدم مبدّل العلامة في الشريط العلوي لتصفية التقارير. مؤشرات لكل علامة في إصدار لاحق.',
+    'home.stations.title': 'محطات المستودع',
+    'home.stations.subtitle': 'اختر محطتك للبدء.',
+    'home.stations.preparationDesc': 'التحضير والطرود الجاهزة والتغليف',
+    'home.stations.receptionDesc': 'الاستلام وترتيب المخزون',
+    'home.stations.handoutsDesc': 'العُهد الصباحية والمرتجعات',
+    'home.stations.countsDesc': 'الجرد والتعديلات',
   },
 } as const
