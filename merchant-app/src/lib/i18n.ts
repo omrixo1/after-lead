@@ -10,6 +10,7 @@ import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
 import { BRAND_I18N } from '@/lib/brand-messages'
 import { HANDOUT_I18N } from '@/lib/handout-messages'
 import { WMS_WAVE_I18N } from '@/lib/wms-wave-messages'
+import { PACKS_I18N } from '@/lib/packs-messages'
 import { NAV_CONSOLIDATION_I18N } from '@/lib/nav-consolidation-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
@@ -778,6 +779,7 @@ const messages = {
     ...WMS_TEAM_I18N.fr,
     ...HANDOUT_I18N.fr,
     ...WMS_WAVE_I18N.fr,
+    ...PACKS_I18N.fr,
     ...BRAND_I18N.fr,
     ...NAV_CONSOLIDATION_I18N.fr,
     ...ANALYTICS_HUB_I18N.fr,
@@ -3953,6 +3955,7 @@ const messages = {
     ...WMS_TEAM_I18N.en,
     ...HANDOUT_I18N.en,
     ...WMS_WAVE_I18N.en,
+    ...PACKS_I18N.en,
     ...BRAND_I18N.en,
     ...NAV_CONSOLIDATION_I18N.en,
     ...ANALYTICS_HUB_I18N.en,
@@ -7125,6 +7128,7 @@ const messages = {
     ...WMS_TEAM_I18N.ar,
     ...HANDOUT_I18N.ar,
     ...WMS_WAVE_I18N.ar,
+    ...PACKS_I18N.ar,
     ...BRAND_I18N.ar,
     ...NAV_CONSOLIDATION_I18N.ar,
     ...ANALYTICS_HUB_I18N.ar,

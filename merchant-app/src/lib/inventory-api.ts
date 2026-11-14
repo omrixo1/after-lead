@@ -651,6 +651,7 @@ export type VariantSearchHit = {
     available: number
   }>
   exactMatch?: boolean
+  isBundle?: boolean
   product: { id: string; title: string; imageUrl: string | null }
 }
 
@@ -1085,6 +1086,7 @@ export type CatalogSyncRow = {
   ordersCount: number
   mappingId: string | null
   productId: string | null
+  linkedIsBundle?: boolean
 }
 
 export type CatalogSyncOverview = {

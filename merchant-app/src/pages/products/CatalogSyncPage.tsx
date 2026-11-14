@@ -310,7 +310,14 @@ export function CatalogSyncPage() {
                           <span className="size-9 shrink-0 rounded-md bg-neutral-100 dark:bg-neutral-800" />
                         )}
                         <span className="min-w-0">
-                          <span className="block truncate font-medium">{row.title}</span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="block truncate font-medium">{row.title}</span>
+                            {row.linkedIsBundle ? (
+                              <span className="shrink-0 rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-500/15 dark:text-violet-300">
+                                {t('unmapped.packBadge')}
+                              </span>
+                            ) : null}
+                          </span>
                           <span className="block truncate text-[12px] text-neutral-500 dark:text-neutral-400">
                             {row.sku ?? '—'}
                             {row.ordersCount > 0
@@ -413,6 +420,7 @@ export function CatalogSyncPage() {
                           {picks.slice(0, 5).map((hit) => (
                             <Button key={hit.id} type="button" size="sm" onClick={() => void linkRow(row, hit.id)}>
                               {hit.sku || hit.product.title}
+                              {hit.isBundle ? ` · ${t('unmapped.packBadge')}` : ''}
                             </Button>
                           ))}
                         </div>
