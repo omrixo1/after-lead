@@ -224,6 +224,9 @@ describe('Intigo batch — échecs partiels', () => {
     const ok = orderRow()
     const ko = orderRow({ id: 'ord-2', externalNumber: '#1043', customerPhone: '123' })
     const { impl, calls } = fetchReturning((url) => {
+      if (url.includes('/parcels/?search=')) {
+        return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total: 0 } })
+      }
       if (url.includes('/parcels/batch-by-name')) {
         return jsonResponse(201, {
           success: true,
@@ -244,7 +247,7 @@ describe('Intigo batch — échecs partiels', () => {
       orders: [ok, ko] as never,
       fetchImpl: impl,
     })
-    expect(calls).toHaveLength(1)
+    expect(calls.filter((c) => c.url.includes('batch-by-name'))).toHaveLength(1)
     expect(outcomes.get('ord-1')).toEqual({ ok: true, trackingNumber: 'NID-100', districtFallback: 'address' })
     expect(outcomes.get('ord-2')).toMatchObject({ ok: false })
     expect((outcomes.get('ord-2') as { error: string }).error).toMatch(/téléphone/i)
@@ -274,19 +277,31 @@ describe('Intigo plafond COD', () => {
     expect((blocked.get('ord-1') as { error: string }).error).toMatch(/COD élevé autorisé/)
 
     const allowedAccount = { ...ACCOUNT, settingsJson: { allowHighCod: true } }
+    const { impl: implAllowed, calls: callsAllowed } = fetchReturning((url) => {
+      if (url.includes('/parcels/?search=')) {
+        return jsonResponse(200, { success: true, parcels: [], pagination: { page: 1, total: 0 } })
+      }
+      return jsonResponse(201, {
+        success: true,
+        total: 1,
+        created: 1,
+        failed: 0,
+        results: [{ index: 0, success: true, nid: 'NID-9', error: null, district_fallback: null }],
+      })
+    })
     const allowed = await svc.createParcelsForOrders({
       account: allowedAccount as never,
       orders: [expensive] as never,
-      fetchImpl: impl,
+      fetchImpl: implAllowed,
     })
-    expect(calls).toHaveLength(1)
+    expect(callsAllowed.some((c) => c.url.includes('batch-by-name'))).toBe(true)
     expect(allowed.get('ord-1')).toMatchObject({ ok: true, trackingNumber: 'NID-9' })
   })
 })
 
 describe('Intigo idempotence par cid', () => {
-  it('retry : la recherche par cid adopte le nid existant sans recréer', async () => {
-    const retry = orderRow({ shipmentLastError: 'Intigo ne répond pas (délai dépassé) — réessayez' })
+  it('lookup by cid before every create (Shipper S0) — adopts nid without recreating', async () => {
+    const first = orderRow()
     const { impl, calls } = fetchReturning((url) => {
       if (url.includes('/parcels/?search=')) {
         return jsonResponse(200, {
@@ -300,11 +315,31 @@ describe('Intigo idempotence par cid', () => {
     const svc = service(prismaStub().prisma)
     const outcomes = await svc.createParcelsForOrders({
       account: ACCOUNT as never,
-      orders: [retry] as never,
+      orders: [first] as never,
       fetchImpl: impl,
     })
     expect(outcomes.get('ord-1')).toEqual({ ok: true, trackingNumber: 'NID-777', districtFallback: null })
     expect(calls.some((c) => c.url.includes('batch-by-name'))).toBe(false)
+    expect(calls.some((c) => c.url.includes('/parcels/?search='))).toBe(true)
+  })
+
+  it('already tracked: skips lookup and create', async () => {
+    const tracked = orderRow({ trackingNumber: 'NID-EXISTING' })
+    const { impl, calls } = fetchReturning(() => {
+      throw new Error('no network expected')
+    })
+    const svc = service(prismaStub().prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [tracked] as never,
+      fetchImpl: impl,
+    })
+    expect(outcomes.get('ord-1')).toEqual({
+      ok: true,
+      trackingNumber: 'NID-EXISTING',
+      districtFallback: null,
+    })
+    expect(calls).toHaveLength(0)
   })
 
   it('timeout du batch : vérification par cid avant échec', async () => {

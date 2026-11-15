@@ -368,9 +368,9 @@ export class IntigoService {
   }
 
   /**
-   * Crée les colis d’un lot de commandes (chunks de 100). Idempotent :
-   * avant de recréer une commande déjà tentée (échec/timeout), on cherche
-   * le colis par `cid` pour adopter le nid existant au lieu de dupliquer.
+   * Crée les colis d’un lot de commandes (chunks de 100). Idempotent like
+   * Shipper S0: lookup by `cid` before every create (and again after batch
+   * failure) so a crash mid-create never duplicates the parcel.
    */
   async createParcelsForOrders(args: {
     account: CarrierAccount
@@ -397,13 +397,19 @@ export class IntigoService {
         }
         continue
       }
-      // Retry d’une commande déjà tentée : d’abord retrouver par cid.
-      if (order.shipmentLastError) {
-        const found = await this.findByCid(client, order).catch(() => null)
-        if (found) {
-          outcomes.set(order.id, { ok: true, trackingNumber: found, districtFallback: null })
-          continue
-        }
+      if (order.trackingNumber) {
+        outcomes.set(order.id, {
+          ok: true,
+          trackingNumber: order.trackingNumber,
+          districtFallback: null,
+        })
+        continue
+      }
+      // Always lookup before create (not only on retry) — Shipper S0 parity.
+      const found = await this.findByCid(client, order).catch(() => null)
+      if (found) {
+        outcomes.set(order.id, { ok: true, trackingNumber: found, districtFallback: null })
+        continue
       }
       pending.push(order)
     }
