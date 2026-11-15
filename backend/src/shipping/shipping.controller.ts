@@ -2,12 +2,14 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   NotFoundException,
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   Res,
@@ -27,6 +29,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { CarrierAssignmentService } from './carrier-assignment.service'
 import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
@@ -76,6 +79,7 @@ export class ShippingController {
   constructor(
     private readonly settings: ShippingSettingsService,
     private readonly accounts: CarrierAccountsService,
+    private readonly assignment: CarrierAssignmentService,
     private readonly shipments: ShipmentService,
     private readonly prepareQueue: ShipmentPrepareQueueService,
     private readonly manifests: ManifestShippingService,
@@ -154,6 +158,70 @@ export class ShippingController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const acc = await this.accounts.ensureInternalDefault(tenantId)
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
+  }
+
+  @RequirePermission('delivery.view')
+  @Get('assignment-rules')
+  async listAssignmentRules(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.assignment.list(tenantId) }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('assignment-rules')
+  @TenantRoles(...MANAGERS)
+  async createAssignmentRule(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.assignment.create(tenantId, req.user.membershipRole!, {
+      priority: body.priority != null ? Number(body.priority) : undefined,
+      active: body.active !== undefined ? Boolean(body.active) : undefined,
+      governorate: (body.governorate as string | null) ?? null,
+      delegation: (body.delegation as string | null) ?? null,
+      warehouseId: (body.warehouseId as string | null) ?? null,
+      boutiqueId: (body.boutiqueId as string | null) ?? null,
+      carrierAccountId: (body.carrierAccountId as string | null) ?? null,
+      targetNone: Boolean(body.targetNone),
+    })
+  }
+
+  @RequirePermission('delivery.manage')
+  @Put('assignment-rules/reorder')
+  @TenantRoles(...MANAGERS)
+  async reorderAssignmentRules(@Req() req: AuthedRequest, @Body() body: Record<string, unknown>) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.ids) ? body.ids.map((x) => String(x)) : []
+    return { items: await this.assignment.reorder(tenantId, req.user.membershipRole!, ids) }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Patch('assignment-rules/:id')
+  @TenantRoles(...MANAGERS)
+  async updateAssignmentRule(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.assignment.update(tenantId, id, req.user.membershipRole!, {
+      priority: body.priority != null ? Number(body.priority) : undefined,
+      active: body.active !== undefined ? Boolean(body.active) : undefined,
+      governorate: body.governorate !== undefined ? ((body.governorate as string | null) ?? null) : undefined,
+      delegation: body.delegation !== undefined ? ((body.delegation as string | null) ?? null) : undefined,
+      warehouseId: body.warehouseId !== undefined ? ((body.warehouseId as string | null) ?? null) : undefined,
+      boutiqueId: body.boutiqueId !== undefined ? ((body.boutiqueId as string | null) ?? null) : undefined,
+      carrierAccountId:
+        body.carrierAccountId !== undefined ? ((body.carrierAccountId as string | null) ?? null) : undefined,
+      targetNone: body.targetNone !== undefined ? Boolean(body.targetNone) : undefined,
+    })
+  }
+
+  @RequirePermission('delivery.manage')
+  @Delete('assignment-rules/:id')
+  @TenantRoles(...MANAGERS)
+  @HttpCode(200)
+  async deleteAssignmentRule(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.assignment.remove(tenantId, id, req.user.membershipRole!)
   }
 
   /** Grille tarifaire d’un compte transporteur / fulfillment / interne. */

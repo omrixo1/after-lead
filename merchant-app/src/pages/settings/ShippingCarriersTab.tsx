@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -16,11 +16,21 @@ import {
   useConnectionStatesQuery,
   useUnifiedConnectionsQuery,
 } from '@/lib/integrations-queries'
+import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
+import { fetchBoutiques, type BoutiqueView } from '@/lib/sales-channels-api'
 import {
+  createAssignmentRule,
+  deleteAssignmentRule,
+  fetchAssignmentRules,
   fetchCarrierAccounts,
   patchShippingSettings,
+  reorderAssignmentRules,
+  updateAssignmentRule,
   type CarrierAccount,
+  type CarrierAssignmentRule,
+  type CarrierAssignmentRuleInput,
 } from '@/lib/shipping-api'
+import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
@@ -40,6 +50,52 @@ const HIDDEN_KEYS = new Set([
   'aramex',
   'fulfillment_center',
 ])
+
+const ANY = '__any__'
+const TARGET_NONE = '__none__'
+
+type RuleDraft = {
+  governorate: string
+  delegation: string
+  warehouseId: string
+  boutiqueId: string
+  target: string
+  active: boolean
+}
+
+function emptyDraft(): RuleDraft {
+  return {
+    governorate: ANY,
+    delegation: '',
+    warehouseId: ANY,
+    boutiqueId: ANY,
+    target: TARGET_NONE,
+    active: true,
+  }
+}
+
+function draftFromRule(r: CarrierAssignmentRule): RuleDraft {
+  return {
+    governorate: r.governorate ?? ANY,
+    delegation: r.delegation ?? '',
+    warehouseId: r.warehouseId ?? ANY,
+    boutiqueId: r.boutiqueId ?? ANY,
+    target: r.targetNone ? TARGET_NONE : (r.carrierAccountId ?? TARGET_NONE),
+    active: r.active,
+  }
+}
+
+function draftToInput(d: RuleDraft): CarrierAssignmentRuleInput {
+  return {
+    active: d.active,
+    governorate: d.governorate === ANY ? null : d.governorate,
+    delegation: d.delegation.trim() || null,
+    warehouseId: d.warehouseId === ANY ? null : d.warehouseId,
+    boutiqueId: d.boutiqueId === ANY ? null : d.boutiqueId,
+    targetNone: d.target === TARGET_NONE,
+    carrierAccountId: d.target === TARGET_NONE ? null : d.target,
+  }
+}
 
 function toneOf(_app: AppCatalogItem, badge: CatalogConnectionBadge | undefined): CardTone {
   if (!badge || badge.count === 0) return 'idle'
@@ -72,19 +128,35 @@ export function ShippingCarriersTab() {
 
   const [items, setItems] = useState<AppCatalogItem[]>([])
   const [accounts, setAccounts] = useState<CarrierAccount[]>([])
+  const [rules, setRules] = useState<CarrierAssignmentRule[]>([])
+  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
+  const [boutiques, setBoutiques] = useState<BoutiqueView[]>([])
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [accountsError, setAccountsError] = useState<string | null>(null)
   const [savingDefault, setSavingDefault] = useState(false)
+  const [rulesBusy, setRulesBusy] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [draft, setDraft] = useState<RuleDraft>(emptyDraft)
 
   useEffect(() => {
     if (!token) return
     let cancelled = false
     setCatalogLoading(true)
-    Promise.all([getAppsCatalog(token), fetchCarrierAccounts(token)])
-      .then(([rows, acc]) => {
+    Promise.all([
+      getAppsCatalog(token),
+      fetchCarrierAccounts(token),
+      fetchAssignmentRules(token),
+      fetchWarehouses(token),
+      fetchBoutiques(token),
+    ])
+      .then(([rows, acc, rulesRes, wh, bout]) => {
         if (cancelled) return
         setItems(rows)
         setAccounts(acc.items)
+        setRules(rulesRes.items)
+        setWarehouses(wh.filter((w) => w.active && !w.archivedAt))
+        setBoutiques(bout.items)
         setAccountsError(null)
         setCatalogLoading(false)
       })
@@ -138,10 +210,6 @@ export function ShippingCarriersTab() {
   }, [unifiedQ.data])
 
   const defaultId = shippingQ.data?.defaultCarrierAccountId ?? null
-  const warehouseRules = useMemo(
-    () => accounts.filter((a) => a.active && a.warehouseId && a.warehouseName),
-    [accounts],
-  )
 
   async function setDefaultCarrier(accountId: string | null) {
     if (!token || !canManage) return
@@ -155,6 +223,88 @@ export function ShippingCarriersTab() {
       }
     } finally {
       setSavingDefault(false)
+    }
+  }
+
+  function beginCreate() {
+    setCreating(true)
+    setEditingId(null)
+    setDraft(emptyDraft())
+  }
+
+  function beginEdit(rule: CarrierAssignmentRule) {
+    setCreating(false)
+    setEditingId(rule.id)
+    setDraft(draftFromRule(rule))
+  }
+
+  function cancelEdit() {
+    setCreating(false)
+    setEditingId(null)
+    setDraft(emptyDraft())
+  }
+
+  async function saveDraft() {
+    if (!token || !canManage) return
+    setRulesBusy(true)
+    try {
+      const body = draftToInput(draft)
+      if (creating) {
+        const created = await createAssignmentRule(token, body)
+        setRules((prev) => [...prev, created].sort((a, b) => a.priority - b.priority))
+      } else if (editingId) {
+        const updated = await updateAssignmentRule(token, editingId, body)
+        setRules((prev) =>
+          prev.map((r) => (r.id === updated.id ? updated : r)).sort((a, b) => a.priority - b.priority),
+        )
+      }
+      cancelEdit()
+    } catch (err) {
+      if (!isQuietError(err)) {
+        setAccountsError(err instanceof Error ? err.message : t('common.error'))
+      }
+    } finally {
+      setRulesBusy(false)
+    }
+  }
+
+  async function removeRule(id: string) {
+    if (!token || !canManage) return
+    setRulesBusy(true)
+    try {
+      await deleteAssignmentRule(token, id)
+      setRules((prev) => prev.filter((r) => r.id !== id))
+      if (editingId === id) cancelEdit()
+    } catch (err) {
+      if (!isQuietError(err)) {
+        setAccountsError(err instanceof Error ? err.message : t('common.error'))
+      }
+    } finally {
+      setRulesBusy(false)
+    }
+  }
+
+  async function moveRule(id: string, dir: -1 | 1) {
+    if (!token || !canManage) return
+    const idx = rules.findIndex((r) => r.id === id)
+    const next = idx + dir
+    if (idx < 0 || next < 0 || next >= rules.length) return
+    const ordered = [...rules]
+    const [row] = ordered.splice(idx, 1)
+    ordered.splice(next, 0, row!)
+    setRulesBusy(true)
+    try {
+      const res = await reorderAssignmentRules(
+        token,
+        ordered.map((r) => r.id),
+      )
+      setRules(res.items)
+    } catch (err) {
+      if (!isQuietError(err)) {
+        setAccountsError(err instanceof Error ? err.message : t('common.error'))
+      }
+    } finally {
+      setRulesBusy(false)
     }
   }
 
@@ -241,6 +391,131 @@ export function ShippingCarriersTab() {
     )
   }
 
+  function ruleSummary(r: CarrierAssignmentRule): string {
+    const parts: string[] = []
+    if (r.governorate) parts.push(r.governorate)
+    if (r.delegation) parts.push(r.delegation)
+    if (r.warehouseName) parts.push(r.warehouseName)
+    if (r.boutiqueName) parts.push(r.boutiqueName)
+    const match = parts.length ? parts.join(' · ') : t('settings.shipping.carriers.rulesAny')
+    const target = r.targetNone
+      ? t('settings.shipping.carriers.rulesTargetNone')
+      : (r.carrierAccountName ?? '—')
+    return `${match} → ${target}`
+  }
+
+  function renderRuleForm() {
+    return (
+      <div className="space-y-3 rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-950">
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="space-y-1 text-[12px]">
+            <span className="font-medium text-neutral-600 dark:text-neutral-300">
+              {t('settings.shipping.carriers.rulesGov')}
+            </span>
+            <select
+              className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+              value={draft.governorate}
+              disabled={rulesBusy}
+              onChange={(e) => setDraft((d) => ({ ...d, governorate: e.target.value }))}
+            >
+              <option value={ANY}>{t('settings.shipping.carriers.rulesAny')}</option>
+              {TN_GOVERNORATES.map((g) => (
+                <option key={g} value={g}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-[12px]">
+            <span className="font-medium text-neutral-600 dark:text-neutral-300">
+              {t('settings.shipping.carriers.rulesDelegation')}
+            </span>
+            <input
+              className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+              value={draft.delegation}
+              disabled={rulesBusy}
+              onChange={(e) => setDraft((d) => ({ ...d, delegation: e.target.value }))}
+            />
+          </label>
+          <label className="space-y-1 text-[12px]">
+            <span className="font-medium text-neutral-600 dark:text-neutral-300">
+              {t('settings.shipping.carriers.rulesWarehouse')}
+            </span>
+            <select
+              className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+              value={draft.warehouseId}
+              disabled={rulesBusy}
+              onChange={(e) => setDraft((d) => ({ ...d, warehouseId: e.target.value }))}
+            >
+              <option value={ANY}>{t('settings.shipping.carriers.rulesAny')}</option>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-[12px]">
+            <span className="font-medium text-neutral-600 dark:text-neutral-300">
+              {t('settings.shipping.carriers.rulesBrand')}
+            </span>
+            <select
+              className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+              value={draft.boutiqueId}
+              disabled={rulesBusy}
+              onChange={(e) => setDraft((d) => ({ ...d, boutiqueId: e.target.value }))}
+            >
+              <option value={ANY}>{t('settings.shipping.carriers.rulesAny')}</option>
+              {boutiques.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-[12px] sm:col-span-2">
+            <span className="font-medium text-neutral-600 dark:text-neutral-300">
+              {t('settings.shipping.carriers.rulesTarget')}
+            </span>
+            <select
+              className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+              value={draft.target}
+              disabled={rulesBusy}
+              onChange={(e) => setDraft((d) => ({ ...d, target: e.target.value }))}
+            >
+              <option value={TARGET_NONE}>{t('settings.shipping.carriers.rulesTargetNone')}</option>
+              {accounts
+                .filter((a) => a.active)
+                .map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name || a.displayName}
+                    {a.warehouseName ? ` · ${a.warehouseName}` : ''}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-[12.5px] text-neutral-700 dark:text-neutral-200">
+            <input
+              type="checkbox"
+              checked={draft.active}
+              disabled={rulesBusy}
+              onChange={(e) => setDraft((d) => ({ ...d, active: e.target.checked }))}
+            />
+            {t('settings.shipping.carriers.rulesActive')}
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={rulesBusy} onClick={() => void saveDraft()}>
+            {t('settings.shipping.carriers.rulesSave')}
+          </Button>
+          <Button size="sm" variant="outline" disabled={rulesBusy} onClick={cancelEdit}>
+            {t('settings.shipping.carriers.rulesCancel')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-8">
       {loadError ? (
@@ -249,7 +524,6 @@ export function ShippingCarriersTab() {
         </div>
       ) : null}
 
-      {/* Top: default carrier + warehouse rules */}
       <section className="space-y-3 rounded-2xl border border-neutral-200 bg-neutral-50/80 p-4 dark:border-neutral-800 dark:bg-neutral-900/40">
         <div className="flex flex-wrap items-end gap-3">
           <label className="min-w-[220px] flex-1 space-y-1">
@@ -278,28 +552,98 @@ export function ShippingCarriersTab() {
           </label>
         </div>
         <div>
-          <p className="mb-2 text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-            {t('settings.shipping.carriers.rulesTitle')}
-          </p>
-          {warehouseRules.length === 0 ? (
-            <p className="text-[12.5px] text-neutral-500">{t('settings.shipping.carriers.rulesEmpty')}</p>
-          ) : (
-            <ul className="space-y-1.5">
-              {warehouseRules.map((r) => (
-                <li
-                  key={r.id}
-                  className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-950"
-                >
-                  <span className="font-medium text-neutral-800 dark:text-neutral-100">
-                    {r.warehouseName}
-                  </span>
-                  <span className="text-neutral-400">→</span>
-                  <span className="text-neutral-700 dark:text-neutral-200">
-                    {r.name || r.displayName}
-                  </span>
-                </li>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
+              {t('settings.shipping.carriers.rulesTitle')}
+            </p>
+            {canManage && !creating && !editingId ? (
+              <Button size="sm" variant="outline" disabled={rulesBusy || loading} onClick={beginCreate}>
+                <Plus className="size-3.5" />
+                {t('settings.shipping.carriers.rulesAdd')}
+              </Button>
+            ) : null}
+          </div>
+          {loading ? (
+            <div className="space-y-2" aria-busy="true" aria-label={t('common.loading')}>
+              {[0, 1].map((i) => (
+                <div
+                  key={i}
+                  className="h-12 animate-pulse rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-950"
+                />
               ))}
-            </ul>
+            </div>
+          ) : (
+            <>
+              {creating ? renderRuleForm() : null}
+              {rules.length === 0 && !creating ? (
+                <p className="text-[12.5px] text-neutral-500">{t('settings.shipping.carriers.rulesEmpty')}</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {rules.map((r, i) => (
+                    <li key={r.id} className="space-y-2">
+                      {editingId === r.id ? (
+                        renderRuleForm()
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-950">
+                          <span
+                            className={cn(
+                              'min-w-0 flex-1 text-neutral-800 dark:text-neutral-100',
+                              !r.active && 'opacity-50 line-through',
+                            )}
+                          >
+                            {ruleSummary(r)}
+                          </span>
+                          {canManage ? (
+                            <div className="flex items-center gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 w-8 p-0"
+                                disabled={rulesBusy || i === 0}
+                                aria-label={t('settings.shipping.carriers.rulesMoveUp')}
+                                onClick={() => void moveRule(r.id, -1)}
+                              >
+                                <ArrowUp className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 w-8 p-0"
+                                disabled={rulesBusy || i === rules.length - 1}
+                                aria-label={t('settings.shipping.carriers.rulesMoveDown')}
+                                onClick={() => void moveRule(r.id, 1)}
+                              >
+                                <ArrowDown className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 w-8 p-0"
+                                disabled={rulesBusy}
+                                aria-label={t('settings.shipping.carriers.rulesEdit')}
+                                onClick={() => beginEdit(r)}
+                              >
+                                <Pencil className="size-3.5" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                className="h-8 w-8 p-0 text-red-600"
+                                disabled={rulesBusy}
+                                aria-label={t('settings.shipping.carriers.rulesDelete')}
+                                onClick={() => void removeRule(r.id)}
+                              >
+                                <Trash2 className="size-3.5" />
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
           <p className="mt-1.5 text-[11.5px] text-neutral-400">
             {t('settings.shipping.carriers.rulesHint')}

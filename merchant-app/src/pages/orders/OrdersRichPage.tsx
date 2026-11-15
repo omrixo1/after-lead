@@ -213,6 +213,7 @@ import {
 } from '@/pages/products/StockActionsDialogs'
 import {
   PREPARE_ASSIGNED,
+  PREPARE_AUTO,
   PREPARE_NO_CARRIER,
   PREPARE_RESUME_KEY,
   RECONNECT_APPS_HREF,
@@ -226,6 +227,7 @@ import {
   isCompanyPrepareFailure,
   isReconnectPrepareFailure,
   isWarehousePrepareFailure,
+  prepareCarrierAccountIdForApi,
   prepareWarehouseOptions,
   missingGovernorateRefs,
   readPreparePrintPrefs,
@@ -2539,7 +2541,7 @@ export function OrdersRichPage() {
       const warehouseId = whChoice !== PREPARE_ASSIGNED ? whChoice : null
       const res = await fetchPreparePrerequisites(token, {
         warehouseId,
-        carrierAccountId: carrierId || PREPARE_NO_CARRIER,
+        carrierAccountId: prepareCarrierAccountIdForApi(carrierId),
       })
       setPrepareBlockers(res.blockers)
       return res.blockers
@@ -2615,7 +2617,7 @@ export function OrdersRichPage() {
       setPreparePrereqLoading(true)
       void fetchPreparePrerequisites(token, {
         warehouseId: null,
-        carrierAccountId: resume?.carrierId || PREPARE_NO_CARRIER,
+        carrierAccountId: prepareCarrierAccountIdForApi(resume?.carrierId || PREPARE_AUTO),
       })
         .then((res) => setPrepareBlockers(res.blockers))
         .catch(() => setPrepareBlockers([]))
@@ -2670,6 +2672,7 @@ export function OrdersRichPage() {
       const carrierId =
         resume?.carrierId &&
         (resume.carrierId === PREPARE_NO_CARRIER ||
+          resume.carrierId === PREPARE_AUTO ||
           accounts.items.some((a) => a.id === resume.carrierId))
           ? resume.carrierId
           : defaultCarrierId({
@@ -2871,7 +2874,7 @@ export function OrdersRichPage() {
       const enqueued = await prepareShipments(
         token,
         toPrepare,
-        prepareCarrierId || undefined,
+        prepareCarrierAccountIdForApi(prepareCarrierId),
         targetWarehouse,
         pickExpected(expected, toPrepare),
       )
@@ -5106,6 +5109,7 @@ export function OrdersRichPage() {
                   void refreshPreparePrerequisites({ carrierId: next })
                 }}
               >
+                <option value={PREPARE_AUTO}>{t('orders.prepare.carrierAuto')}</option>
                 {carrierAccounts
                   .filter((a) => a.active !== false)
                   .map((a) => {

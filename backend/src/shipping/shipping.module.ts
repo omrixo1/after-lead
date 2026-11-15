@@ -12,6 +12,7 @@ import { ScanTokenService } from '../scan/scan-token.service'
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
+import { CarrierAssignmentService } from './carrier-assignment.service'
 import { IntigoAdapter } from './intigo/intigo.adapter'
 import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoController } from './intigo/intigo.controller'
@@ -50,6 +51,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShipperAdapter,
     CarrierRegistry,
     ShippingSettingsService,
+    CarrierAssignmentService,
     CarrierAccountsService,
     ShipmentService,
     ShipmentPrepareQueueService,
@@ -69,6 +71,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
+    CarrierAssignmentService,
     ShippingTariffService,
     ShippingCostService,
     IntigoService,

@@ -252,13 +252,24 @@ export class ShipmentService {
         )
       })
       const byAccount = new Map<string, { accountId: string; orders: typeof eligible }>()
-      const accountByWarehouse = new Map<string, ReturnType<CarrierAccountsService['resolveForOrder']>>()
+      const accountByKey = new Map<string, ReturnType<CarrierAccountsService['resolveForOrder']>>()
       for (const order of eligible) {
-        const key = order.warehouseId ?? ''
-        let accountPromise = accountByWarehouse.get(key)
+        const key = [
+          explicitAccountId ?? '',
+          order.warehouseId ?? '',
+          order.shippingGov ?? '',
+          order.shippingCity ?? '',
+          order.boutiqueId ?? '',
+        ].join('|')
+        let accountPromise = accountByKey.get(key)
         if (!accountPromise) {
-          accountPromise = this.accounts.resolveForOrder(tenantId, order.warehouseId, explicitAccountId)
-          accountByWarehouse.set(key, accountPromise)
+          accountPromise = this.accounts.resolveForOrder(tenantId, order.warehouseId, explicitAccountId, {
+            warehouseId: order.warehouseId,
+            shippingGov: order.shippingGov,
+            shippingCity: order.shippingCity,
+            boutiqueId: order.boutiqueId,
+          })
+          accountByKey.set(key, accountPromise)
         }
         const account = await accountPromise
         if (!account || account.carrierKey !== 'intigo') continue
@@ -1951,10 +1962,26 @@ export class ShipmentService {
       ctx.carrierAccountId === CARRIER_NONE
         ? Promise.resolve(null)
         : perfStep('sync.resolveCarrier', () => {
-            const key = order.warehouseId ?? ''
+            const key = [
+              ctx.carrierAccountId ?? '',
+              order.warehouseId ?? '',
+              order.shippingGov ?? '',
+              order.shippingCity ?? '',
+              order.boutiqueId ?? '',
+            ].join('|')
             let accountPromise = batch?.shared?.accounts.get(key)
             if (!accountPromise) {
-              accountPromise = this.accounts.resolveForOrder(tenantId, order.warehouseId, ctx.carrierAccountId)
+              accountPromise = this.accounts.resolveForOrder(
+                tenantId,
+                order.warehouseId,
+                ctx.carrierAccountId,
+                {
+                  warehouseId: order.warehouseId,
+                  shippingGov: order.shippingGov,
+                  shippingCity: order.shippingCity,
+                  boutiqueId: order.boutiqueId,
+                },
+              )
               batch?.shared?.accounts.set(key, accountPromise)
             }
             return accountPromise

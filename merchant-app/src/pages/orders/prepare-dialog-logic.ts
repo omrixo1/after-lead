@@ -11,6 +11,9 @@ import { operationalWarehouses } from '@/lib/wms-warehouse'
 /** Choix explicite « Sans transporteur (bordereau After Lead) ». */
 export const PREPARE_NO_CARRIER = 'none'
 
+/** Auto : règles d’affectation puis défaut tenant (ne pas envoyer carrierAccountId). */
+export const PREPARE_AUTO = 'auto'
+
 /** Valeur du select : entrepôt assigné à chaque commande. */
 export const PREPARE_ASSIGNED = 'assigned'
 
@@ -111,29 +114,22 @@ export function assignedWarehouseChips(
 }
 
 /**
- * Transporteur par défaut — jamais vide :
- * défaut de l’entrepôt effectif → compte de l’entrepôt → défaut des
- * réglages → compte par défaut → premier compte → « Sans transporteur ».
+ * Transporteur initial du dialogue : « Auto (règles) » pour laisser
+ * resolveForOrder appliquer les règles d’affectation. Les comptes liés
+ * à l’entrepôt restent disponibles dans le select si l’agent force un choix.
  */
-export function defaultCarrierId(opts: {
-  accounts: PrepareCarrierLike[]
+export function defaultCarrierId(_opts?: {
+  accounts?: PrepareCarrierLike[]
   settingsDefaultId?: string | null
   warehouseId?: string | null
 }): string {
-  const accounts = opts.accounts.filter((a) => a.active !== false)
-  if (opts.warehouseId) {
-    const forWarehouse = accounts.filter((a) => a.warehouseId === opts.warehouseId)
-    const whDefault = forWarehouse.find((a) => a.isDefault)
-    if (whDefault) return whDefault.id
-    if (forWarehouse[0]) return forWarehouse[0].id
-  }
-  if (opts.settingsDefaultId && accounts.some((a) => a.id === opts.settingsDefaultId)) {
-    return opts.settingsDefaultId
-  }
-  const globalDefault = accounts.find((a) => a.isDefault)
-  if (globalDefault) return globalDefault.id
-  if (accounts[0]) return accounts[0].id
-  return PREPARE_NO_CARRIER
+  return PREPARE_AUTO
+}
+
+/** Body carrier for prepare API: omit when Auto so server rules run. */
+export function prepareCarrierAccountIdForApi(carrierId: string | null | undefined): string | undefined {
+  if (!carrierId || carrierId === PREPARE_AUTO) return undefined
+  return carrierId
 }
 
 /** Résumé du pré-contrôle : prêtes / sans stock / envoyées au fulfillment (par provider). */

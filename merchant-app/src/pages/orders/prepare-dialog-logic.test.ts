@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 
 import {
   PREPARE_ASSIGNED,
+  PREPARE_AUTO,
   PREPARE_NO_CARRIER,
+  prepareCarrierAccountIdForApi,
   aggregatePrepareShortages,
   assignedWarehouseChips,
   defaultCarrierId,
@@ -103,36 +105,30 @@ describe('initialWarehouseChoice', () => {
 })
 
 describe('defaultCarrierId', () => {
-  const accounts = [
-    { id: 'acc-global', warehouseId: null, isDefault: true },
-    { id: 'acc-sfax', warehouseId: 'wh-sfax', isDefault: false },
-    { id: 'acc-sfax-default', warehouseId: 'wh-sfax', isDefault: true },
-  ]
-
-  it('défaut de l’entrepôt effectif prioritaire', () => {
-    expect(
-      defaultCarrierId({ accounts, settingsDefaultId: 'acc-global', warehouseId: 'wh-sfax' }),
-    ).toBe('acc-sfax-default')
-  })
-
-  it('compte de l’entrepôt sans défaut → premier du même entrepôt', () => {
+  it('toujours Auto (règles) pour laisser le serveur résoudre', () => {
     expect(
       defaultCarrierId({
-        accounts: [{ id: 'acc-sfax', warehouseId: 'wh-sfax', isDefault: false }],
-        settingsDefaultId: null,
+        accounts: [{ id: 'acc-sfax', warehouseId: 'wh-sfax', isDefault: true }],
+        settingsDefaultId: 'acc-global',
         warehouseId: 'wh-sfax',
       }),
-    ).toBe('acc-sfax')
+    ).toBe(PREPARE_AUTO)
   })
 
-  it('sinon défaut des réglages, jamais vide', () => {
-    expect(
-      defaultCarrierId({ accounts, settingsDefaultId: 'acc-global', warehouseId: null }),
-    ).toBe('acc-global')
+  it('aucun compte → toujours Auto', () => {
+    expect(defaultCarrierId({ accounts: [], settingsDefaultId: null })).toBe(PREPARE_AUTO)
+  })
+})
+
+describe('prepareCarrierAccountIdForApi', () => {
+  it('omet Auto', () => {
+    expect(prepareCarrierAccountIdForApi(PREPARE_AUTO)).toBeUndefined()
+    expect(prepareCarrierAccountIdForApi('')).toBeUndefined()
   })
 
-  it('aucun compte → « Sans transporteur »', () => {
-    expect(defaultCarrierId({ accounts: [], settingsDefaultId: null })).toBe(PREPARE_NO_CARRIER)
+  it('passe un compte ou Sans transporteur', () => {
+    expect(prepareCarrierAccountIdForApi('acc-1')).toBe('acc-1')
+    expect(prepareCarrierAccountIdForApi(PREPARE_NO_CARRIER)).toBe(PREPARE_NO_CARRIER)
   })
 })
 

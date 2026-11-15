@@ -10,6 +10,10 @@ import { CredentialsCryptoService } from '../apps/core/credentials-crypto'
 import { apiMessage } from '../common/api-text'
 import { isInternalDeliveryEnabled } from '../common/feature-flags'
 import { PrismaService } from '../prisma/prisma.service'
+import {
+  CarrierAssignmentService,
+  type CarrierResolveMatch,
+} from './carrier-assignment.service'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { DEFAULT_BASE_DELIVERY_FEE } from './shipping-cost.logic'
 import { ShippingTariffService } from './shipping-tariff.service'
@@ -37,6 +41,7 @@ export class CarrierAccountsService {
     private readonly crypto: CredentialsCryptoService,
     private readonly registry: CarrierRegistry,
     private readonly tariffs: ShippingTariffService,
+    private readonly assignment: CarrierAssignmentService,
   ) {}
 
   listAdapters() {
@@ -201,11 +206,13 @@ export class CarrierAccountsService {
   /**
    * Résout un compte transporteur externe (ou interne si flag on).
    * Retourne null → mode « Sans transporteur » (bordereau After Lead).
+   * Order: explicit → assignment rules → warehouse-bound → default → any.
    */
   async resolveForOrder(
     tenantId: string,
     warehouseId: string | null,
     explicitAccountId?: string | null,
+    match?: CarrierResolveMatch,
   ) {
     const hideInternal = !isInternalDeliveryEnabled()
     const notInternal = hideInternal ? { NOT: { carrierKey: 'internal' as const } } : {}
@@ -215,6 +222,21 @@ export class CarrierAccountsService {
         where: { id: explicitAccountId, tenantId, active: true, ...notInternal },
       })
       if (acc) return acc
+    } else {
+      const ruled = await this.assignment.resolve(tenantId, {
+        warehouseId: match?.warehouseId ?? warehouseId,
+        shippingGov: match?.shippingGov,
+        shippingCity: match?.shippingCity,
+        boutiqueId: match?.boutiqueId,
+      })
+      if (ruled?.kind === 'none') return null
+      if (ruled?.kind === 'account') {
+        if (hideInternal && ruled.account.carrierKey === 'internal') {
+          // fall through to legacy
+        } else {
+          return ruled.account
+        }
+      }
     }
     if (warehouseId) {
       const byWh = await this.prisma.carrierAccount.findFirst({

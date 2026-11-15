@@ -80,6 +80,70 @@ export type CarrierAccount = {
   createdAt: string
 }
 
+export type CarrierAssignmentRule = {
+  id: string
+  priority: number
+  active: boolean
+  governorate: string | null
+  delegation: string | null
+  warehouseId: string | null
+  warehouseName: string | null
+  boutiqueId: string | null
+  boutiqueName: string | null
+  carrierAccountId: string | null
+  carrierAccountName: string | null
+  carrierKey: string | null
+  targetNone: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type CarrierAssignmentRuleInput = {
+  priority?: number
+  active?: boolean
+  governorate?: string | null
+  delegation?: string | null
+  warehouseId?: string | null
+  boutiqueId?: string | null
+  carrierAccountId?: string | null
+  targetNone?: boolean
+}
+
+export function fetchAssignmentRules(token: string) {
+  return apiFetch<{ items: CarrierAssignmentRule[] }>('/shipping/assignment-rules', { token })
+}
+
+export function createAssignmentRule(token: string, body: CarrierAssignmentRuleInput) {
+  return apiFetch<CarrierAssignmentRule>('/shipping/assignment-rules', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
+export function updateAssignmentRule(token: string, id: string, body: CarrierAssignmentRuleInput) {
+  return apiFetch<CarrierAssignmentRule>(`/shipping/assignment-rules/${id}`, {
+    token,
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  })
+}
+
+export function deleteAssignmentRule(token: string, id: string) {
+  return apiFetch<{ ok: true }>(`/shipping/assignment-rules/${id}`, {
+    token,
+    method: 'DELETE',
+  })
+}
+
+export function reorderAssignmentRules(token: string, ids: string[]) {
+  return apiFetch<{ items: CarrierAssignmentRule[] }>('/shipping/assignment-rules/reorder', {
+    token,
+    method: 'PUT',
+    body: JSON.stringify({ ids }),
+  })
+}
+
 export type SyncResult = {
   ok: Array<{
     orderId: string

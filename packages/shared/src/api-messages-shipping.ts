@@ -490,4 +490,34 @@ export const SHIPPING_API_MESSAGES = {
     en: 'The order status changed in the meantime: action skipped',
     ar: 'تغيّرت حالة الطلب في الأثناء: تم تجاهل الإجراء',
   },
+  'shipping.assignmentRuleNotFound': {
+    fr: 'Règle d’affectation introuvable',
+    en: 'Assignment rule not found',
+    ar: 'قاعدة التعيين غير موجودة',
+  },
+  'shipping.assignmentRuleMatchRequired': {
+    fr: 'Indiquez au moins un critère (gouvernorat, délégation, entrepôt ou marque)',
+    en: 'Set at least one criterion (governorate, delegation, warehouse, or brand)',
+    ar: 'حدد معيارًا واحدًا على الأقل (الولاية أو المعتمدية أو المستودع أو العلامة)',
+  },
+  'shipping.assignmentRuleTargetRequired': {
+    fr: 'Choisissez un transporteur ou « Sans transporteur »',
+    en: 'Choose a carrier or “No carrier”',
+    ar: 'اختر ناقلاً أو «بدون ناقل»',
+  },
+  'shipping.assignmentRuleBoutiqueNotFound': {
+    fr: 'Marque introuvable',
+    en: 'Brand not found',
+    ar: 'العلامة غير موجودة',
+  },
+  'shipping.assignmentRuleReorderEmpty': {
+    fr: 'Liste de réordonnancement vide',
+    en: 'Empty reorder list',
+    ar: 'قائمة إعادة الترتيب فارغة',
+  },
+  'shipping.assignmentRuleReorderMismatch': {
+    fr: 'La liste de priorité ne correspond pas aux règles existantes',
+    en: 'Priority list does not match existing rules',
+    ar: 'قائمة الأولوية لا تطابق القواعد الحالية',
+  },
 } as const
