@@ -173,6 +173,7 @@ export class SalesChannelsService {
         senderPhone: b.senderPhone,
         senderAddress: b.senderAddress,
         senderMf: b.senderMf,
+        confirmationBy: b.confirmationBy,
         isDefault: b.isDefault,
         channelsCount: b._count.channels,
         ordersCount: b._count.orders,
@@ -190,11 +191,16 @@ export class SalesChannelsService {
       senderPhone?: string | null
       senderAddress?: string | null
       senderMf?: string | null
+      confirmationBy?: 'AFTER_LEAD' | 'PROVIDER'
     },
   ) {
     const name = clean(body.name)
     if (!name) throw new BadRequestException('Le nom de la marque est requis')
     await this.ensureDefaults(this.prisma, tenantId)
+    const confirmationBy =
+      body.confirmationBy === 'PROVIDER' || body.confirmationBy === 'AFTER_LEAD'
+        ? body.confirmationBy
+        : undefined
     const created = await this.prisma.boutique.create({
       data: {
         tenantId,
@@ -204,6 +210,7 @@ export class SalesChannelsService {
         senderPhone: clean(body.senderPhone),
         senderAddress: clean(body.senderAddress),
         senderMf: clean(body.senderMf),
+        ...(confirmationBy ? { confirmationBy } : {}),
       },
     })
     return { id: created.id }
@@ -219,6 +226,7 @@ export class SalesChannelsService {
       senderPhone?: string | null
       senderAddress?: string | null
       senderMf?: string | null
+      confirmationBy?: 'AFTER_LEAD' | 'PROVIDER'
     },
   ) {
     const boutique = await this.prisma.boutique.findFirst({ where: { id, tenantId } })
@@ -234,6 +242,9 @@ export class SalesChannelsService {
     if (body.senderPhone !== undefined) data.senderPhone = clean(body.senderPhone)
     if (body.senderAddress !== undefined) data.senderAddress = clean(body.senderAddress)
     if (body.senderMf !== undefined) data.senderMf = clean(body.senderMf)
+    if (body.confirmationBy === 'PROVIDER' || body.confirmationBy === 'AFTER_LEAD') {
+      data.confirmationBy = body.confirmationBy
+    }
     await this.prisma.boutique.update({ where: { id }, data })
     return { ok: true }
   }

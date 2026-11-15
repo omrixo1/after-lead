@@ -5,6 +5,7 @@ import { registerCarrierMapping } from '../../orders/carrier-status-mapping'
 import type { CarrierAdapter } from './carrier.types'
 import { InternalDeliveryAdapter } from './adapters/internal-delivery.adapter'
 import { IntigoAdapter } from '../intigo/intigo.adapter'
+import { ShipperAdapter } from '../shipper/shipper.adapter'
 
 @Injectable()
 export class CarrierRegistry implements OnModuleInit {
@@ -13,6 +14,7 @@ export class CarrierRegistry implements OnModuleInit {
   constructor(
     private readonly internal: InternalDeliveryAdapter,
     @Optional() private readonly intigo?: IntigoAdapter,
+    @Optional() private readonly shipper?: ShipperAdapter,
   ) {}
 
   onModuleInit() {
@@ -21,6 +23,7 @@ export class CarrierRegistry implements OnModuleInit {
       this.register(this.internal)
     }
     if (this.intigo) this.register(this.intigo)
+    if (this.shipper) this.register(this.shipper)
   }
 
   register(adapter: CarrierAdapter) {

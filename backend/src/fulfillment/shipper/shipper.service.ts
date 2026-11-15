@@ -27,13 +27,22 @@ import {
   buildShipperOrderBody,
   frenchShipperError,
   newWebhookSecret,
+  SHIPPER_CONFIRMATION_TAG,
+  SHIPPER_DELIVERY_PRODUCT_NAME,
+  SHIPPER_DELIVERY_PRODUCT_SKU,
   shipperExternalOrderId,
   shipperPhones,
   verifyShipperSignature,
 } from './shipper-payload'
+import { mapShipperContactTask } from './shipper-confirmation'
 import { CarrierStageMappingService } from '../carrier-stage-mapping.service'
 import type { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
 import { mapShipperStatus } from './shipper-status'
+import { DEFAULT_BASE_DELIVERY_FEE } from '../../shipping/shipping-cost.logic'
+import { ShippingTariffService } from '../../shipping/shipping-tariff.service'
+import { reasonWithCode } from '../../common/stored-reason'
+
+type SendPurpose = 'fulfillment' | 'delivery' | 'confirmation'
 
 /**
  * Shipper API / webhooks : pas de champ coût transporteur exposé
@@ -67,7 +76,10 @@ export const SETTINGS_SELECT = {
   sendStageId: true,
   autoFulfill: true,
   storeName: true,
+  deliveryProductExternalId: true,
 } as const
+
+const SHIPPER_CARRIER_KEY = 'shipper'
 
 @Injectable()
 export class ShipperService implements OnModuleInit {
@@ -84,6 +96,9 @@ export class ShipperService implements OnModuleInit {
     @Optional()
     @Inject(forwardRef(() => ShippingCostService))
     private readonly shippingCosts?: ShippingCostService,
+    @Optional()
+    @Inject(forwardRef(() => ShippingTariffService))
+    private readonly tariffs?: ShippingTariffService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
 
@@ -91,8 +106,12 @@ export class ShipperService implements OnModuleInit {
     this.changeHooks?.register('shipper.autoSend', (change) => this.onOrderChange(change))
   }
 
-  /** Send trigger: entering CONFIRMED (ON_CONFIRMATION) or the chosen stage (ON_STAGE). */
+  /** Send trigger: entering CONFIRMED (ON_CONFIRMATION) or the chosen stage (ON_STAGE).
+   *  Confirmation by Shipper: entering PENDING always auto-sends (independent of sendTrigger). */
   async onOrderChange(change: OrderChange) {
+    if (change.toStatus === OrderStatus.PENDING && change.fromStatus !== OrderStatus.PENDING) {
+      await this.maybeSendForConfirmation(change.tenantId, change.orderId)
+    }
     const settings = await this.cachedSendSettings(change.tenantId)
     if (!settings) return
     const confirmed =
@@ -119,15 +138,15 @@ export class ShipperService implements OnModuleInit {
   }
 
   async updateSettings(tenantId: string, dto: PatchShipperSettingsDto) {
-    if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) {
-      throw new BadRequestException(apiMessage('apps.shipperModeNotAvailable'))
-    }
-    if (dto.confirmationBy === FulfillmentConfirmationBy.PROVIDER) {
-      throw new BadRequestException(apiMessage('apps.shipperConfirmationNotAvailable'))
-    }
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({
       where: { tenantId_provider: { tenantId, provider: 'shipper' } },
     })
+    const nextMode = dto.serviceMode ?? account.serviceMode
+    if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY || nextMode === FulfillmentServiceMode.DELIVERY_ONLY) {
+      if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY || !account.deliveryProductExternalId) {
+        await this.ensureDeliveryProduct(account.id)
+      }
+    }
     const sendTrigger = dto.sendTrigger ?? account.sendTrigger
     const sendStageId = dto.sendStageId !== undefined ? dto.sendStageId : account.sendStageId
     if (sendTrigger === FulfillmentSendTrigger.ON_STAGE) {
@@ -139,22 +158,124 @@ export class ShipperService implements OnModuleInit {
       if (!stage) throw new BadRequestException(apiMessage('apps.shipperSendStageInvalid'))
     }
     const storeName = dto.storeName !== undefined ? dto.storeName?.trim() || null : undefined
+    const autoFulfill =
+      nextMode === FulfillmentServiceMode.DELIVERY_ONLY
+        ? false
+        : dto.autoFulfill != null
+          ? dto.autoFulfill
+          : undefined
     const updated = await this.prisma.fulfillmentAccount.update({
       where: { id: account.id },
       data: {
         ...(dto.preferWhenStock != null ? { preferWhenStock: dto.preferWhenStock } : {}),
         ...(dto.serviceMode ? { serviceMode: dto.serviceMode } : {}),
         ...(dto.confirmationBy ? { confirmationBy: dto.confirmationBy } : {}),
-        ...(dto.autoFulfill != null ? { autoFulfill: dto.autoFulfill } : {}),
+        ...(autoFulfill !== undefined ? { autoFulfill } : {}),
         ...(storeName !== undefined ? { storeName } : {}),
+        ...(dto.deliveryProductExternalId !== undefined
+          ? { deliveryProductExternalId: dto.deliveryProductExternalId?.trim() || null }
+          : {}),
         sendTrigger,
         sendStageId: sendTrigger === FulfillmentSendTrigger.ON_STAGE ? sendStageId : null,
         autoSend: sendTrigger !== FulfillmentSendTrigger.MANUAL,
       },
       select: SETTINGS_SELECT,
     })
+    if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) {
+      await this.upsertShipperCarrierAccount(tenantId, account.id)
+    } else if (
+      dto.serviceMode === FulfillmentServiceMode.FULFILLMENT &&
+      account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
+    ) {
+      await this.deactivateShipperCarrierAccount(tenantId)
+    }
     this.sendSettings.delete(tenantId)
     return updated
+  }
+
+  /** Resolve & cache the Shipper catalog UUID for « Colis After Lead » (API cannot create products). */
+  async ensureDeliveryProduct(accountId: string, fetchImpl?: ShipperFetch): Promise<string> {
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    if (account.deliveryProductExternalId) return account.deliveryProductExternalId
+    const id = await this.resolveDeliveryProduct(accountId, fetchImpl)
+    await this.prisma.fulfillmentAccount.update({
+      where: { id: accountId },
+      data: { deliveryProductExternalId: id },
+    })
+    return id
+  }
+
+  async resolveDeliveryProduct(accountId: string, fetchImpl?: ShipperFetch): Promise<string> {
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    if (account.deliveryProductExternalId) return account.deliveryProductExternalId
+    const key = this.crypto.decryptUtf8(account.credentialsEnc)
+    const client = this.client(key, fetchImpl)
+    for (const q of [SHIPPER_DELIVERY_PRODUCT_NAME, SHIPPER_DELIVERY_PRODUCT_SKU]) {
+      const res = await client.request('GET', `/products?search=${encodeURIComponent(q)}&per_page=50`)
+      if (res.status >= 400) continue
+      const rows = ((res.body as { data?: ProductRow[] } | null)?.data ?? []) as ProductRow[]
+      const hit = rows.find((p) => {
+        const name = (p.name ?? '').trim().toLowerCase()
+        const sku = (p.sku ?? '').trim().toLowerCase()
+        if (name === SHIPPER_DELIVERY_PRODUCT_NAME.toLowerCase()) return true
+        if (sku === SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase()) return true
+        if (p.variants?.some((v) => (v.sku ?? '').trim().toLowerCase() === SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase())) {
+          return true
+        }
+        return false
+      })
+      if (!hit) continue
+      const variant =
+        hit.variants?.find(
+          (v) => (v.sku ?? '').trim().toLowerCase() === SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase(),
+        ) ?? hit.variants?.[0]
+      return variant?.uuid ?? hit.uuid
+    }
+    throw new BadRequestException(apiMessage('apps.shipperDeliveryProductMissing'))
+  }
+
+  private async upsertShipperCarrierAccount(tenantId: string, fulfillmentAccountId: string) {
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({
+      where: { id: fulfillmentAccountId },
+    })
+    const apiKey = this.crypto.decryptUtf8(account.credentialsEnc)
+    const credentialsEnc = this.crypto.encryptJson({ apiKey })
+    const existing = await this.prisma.carrierAccount.findFirst({
+      where: { tenantId, carrierKey: SHIPPER_CARRIER_KEY },
+      orderBy: { createdAt: 'asc' },
+    })
+    let carrierId: string
+    if (existing) {
+      await this.prisma.carrierAccount.update({
+        where: { id: existing.id },
+        data: { credentialsEnc, active: true, name: existing.name || 'Shipper' },
+      })
+      carrierId = existing.id
+    } else {
+      const count = await this.prisma.carrierAccount.count({ where: { tenantId } })
+      const created = await this.prisma.carrierAccount.create({
+        data: {
+          tenantId,
+          carrierKey: SHIPPER_CARRIER_KEY,
+          name: 'Shipper',
+          credentialsEnc,
+          isDefault: count === 0,
+          defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
+          active: true,
+        },
+      })
+      carrierId = created.id
+    }
+    await this.tariffs?.ensureTariff(tenantId, { carrierAccountId: carrierId }).catch((err) =>
+      this.logger.warn(`Shipper tariff: ${err instanceof Error ? err.message : err}`),
+    )
+  }
+
+  private async deactivateShipperCarrierAccount(tenantId: string) {
+    await this.prisma.carrierAccount.updateMany({
+      where: { tenantId, carrierKey: SHIPPER_CARRIER_KEY },
+      data: { active: false },
+    })
   }
 
   client(apiKey: string, fetchImpl?: ShipperFetch) {
@@ -372,7 +493,14 @@ export class ShipperService implements OnModuleInit {
     const account = await this.prisma.fulfillmentAccount.findFirst({
       where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
     })
-    if (!account?.warehouseId || account.sendTrigger === FulfillmentSendTrigger.MANUAL) return
+    // DELIVERY_ONLY uses the carrier prepare path, not fulfillment auto-send.
+    if (
+      !account?.warehouseId ||
+      account.sendTrigger === FulfillmentSendTrigger.MANUAL ||
+      account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
+    ) {
+      return
+    }
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
       select: { warehouseId: true, status: true, fulfillmentExternalId: true },
@@ -380,6 +508,30 @@ export class ShipperService implements OnModuleInit {
     if (!order || order.fulfillmentExternalId || order.warehouseId !== account.warehouseId) return
     if (order.status !== 'CONFIRMED') return
     await this.sendOrders({ tenantId, orderIds: [orderId] })
+  }
+
+  private async maybeSendForConfirmation(tenantId: string, orderId: string) {
+    const account = await this.prisma.fulfillmentAccount.findFirst({
+      where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
+      select: { id: true, confirmationBy: true },
+    })
+    if (!account) return
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        status: true,
+        fulfillmentExternalId: true,
+        tags: true,
+        boutiqueId: true,
+        boutique: { select: { confirmationBy: true } },
+      },
+    })
+    if (!order || order.status !== OrderStatus.PENDING || order.fulfillmentExternalId) return
+    if (order.tags.includes(SHIPPER_CONFIRMATION_TAG)) return
+    const by = order.boutique?.confirmationBy ?? (order.boutiqueId ? null : account.confirmationBy)
+    if (by !== FulfillmentConfirmationBy.PROVIDER) return
+    await this.sendForConfirmation({ tenantId, orderIds: [orderId] })
   }
 
   async sendOrders(args: { tenantId: string; orderIds: string[]; actorUserId?: string; fetchImpl?: ShipperFetch }) {
@@ -397,27 +549,196 @@ export class ShipperService implements OnModuleInit {
     const storeName = account.storeName?.trim() || tenant?.name?.trim() || 'After Lead'
     const results: Array<{ orderId: string; ok: boolean; error?: string; shipperOrderId?: string }> = []
     for (const orderId of args.orderIds) {
-      results.push(await this.sendOne({
-        account,
-        orderId,
-        client,
-        level1: divisions.level1,
-        level2ByParent,
-        storeName,
-        actorUserId: args.actorUserId,
-      }))
+      results.push(
+        await this.sendOne({
+          account,
+          orderId,
+          client,
+          level1: divisions.level1,
+          level2ByParent,
+          storeName,
+          actorUserId: args.actorUserId,
+        }),
+      )
     }
     return { results }
   }
 
+  /**
+   * Carrier path (DELIVERY_ONLY): create a single COD parcel at Shipper.
+   * Idempotent when fulfillmentExternalId + trackingNumber already set.
+   */
+  async createDeliveryOnlyParcel(args: {
+    tenantId: string
+    orderId: string
+    actorUserId?: string
+    fetchImpl?: ShipperFetch
+  }): Promise<{ trackingNumber: string; carrierRef: string }> {
+    const account = await this.requireAccount(args.tenantId)
+    if (account.serviceMode !== FulfillmentServiceMode.DELIVERY_ONLY) {
+      throw new BadRequestException(apiMessage('apps.shipperDeliveryOnlyRequiresProduct'))
+    }
+    const existing = await this.prisma.order.findFirst({
+      where: { id: args.orderId, tenantId: args.tenantId },
+      select: { fulfillmentExternalId: true, trackingNumber: true },
+    })
+    if (existing?.fulfillmentExternalId && existing.trackingNumber) {
+      return { trackingNumber: existing.trackingNumber, carrierRef: existing.fulfillmentExternalId }
+    }
+    await this.ensureDeliveryProduct(account.id, args.fetchImpl)
+    const fresh = await this.requireAccount(args.tenantId)
+    const key = this.crypto.decryptUtf8(fresh.credentialsEnc)
+    const client = this.client(key, args.fetchImpl)
+    const divisions = await this.divisions(args.tenantId)
+    const level2ByParent = new Map<number, ShipperDivision[]>()
+    for (const row of divisions.level2) {
+      const list = level2ByParent.get(row.parent_id ?? 0) ?? []
+      list.push(row)
+      level2ByParent.set(row.parent_id ?? 0, list)
+    }
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: args.tenantId }, select: { name: true } })
+    const storeName = fresh.storeName?.trim() || tenant?.name?.trim() || 'After Lead'
+    const result = await this.sendOne({
+      account: fresh,
+      orderId: args.orderId,
+      client,
+      level1: divisions.level1,
+      level2ByParent,
+      storeName,
+      actorUserId: args.actorUserId,
+      purpose: 'delivery',
+    })
+    if (!result.ok || !result.shipperOrderId) {
+      throw new BadRequestException(result.error || 'Envoi Shipper impossible')
+    }
+    const order = await this.prisma.order.findUniqueOrThrow({
+      where: { id: args.orderId },
+      select: { trackingNumber: true, fulfillmentExternalId: true },
+    })
+    const tracking = order.trackingNumber || result.shipperOrderId
+    if (!order.trackingNumber) {
+      await this.prisma.order.update({
+        where: { id: args.orderId },
+        data: { trackingNumber: tracking },
+      })
+    }
+    return { trackingNumber: tracking, carrierRef: order.fulfillmentExternalId || result.shipperOrderId }
+  }
+
+  /** Send PENDING orders to Shipper for provider confirmation (with_confirmation=true). */
+  async sendForConfirmation(args: {
+    tenantId: string
+    orderIds: string[]
+    actorUserId?: string
+    fetchImpl?: ShipperFetch
+  }) {
+    const account = await this.requireAccount(args.tenantId)
+    if (account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) {
+      await this.ensureDeliveryProduct(account.id, args.fetchImpl)
+    }
+    const fresh = await this.requireAccount(args.tenantId)
+    const key = this.crypto.decryptUtf8(fresh.credentialsEnc)
+    const client = this.client(key, args.fetchImpl)
+    const divisions = await this.divisions(args.tenantId)
+    const level2ByParent = new Map<number, ShipperDivision[]>()
+    for (const row of divisions.level2) {
+      const list = level2ByParent.get(row.parent_id ?? 0) ?? []
+      list.push(row)
+      level2ByParent.set(row.parent_id ?? 0, list)
+    }
+    const tenant = await this.prisma.tenant.findUnique({ where: { id: args.tenantId }, select: { name: true } })
+    const storeName = fresh.storeName?.trim() || tenant?.name?.trim() || 'After Lead'
+    const results: Array<{ orderId: string; ok: boolean; error?: string; shipperOrderId?: string }> = []
+    for (const orderId of args.orderIds) {
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId: args.tenantId },
+        select: {
+          id: true,
+          status: true,
+          fulfillmentExternalId: true,
+          boutiqueId: true,
+          boutique: { select: { confirmationBy: true } },
+        },
+      })
+      if (!order) {
+        results.push({ orderId, ok: false, error: 'Commande introuvable' })
+        continue
+      }
+      if (order.status !== OrderStatus.PENDING) {
+        results.push({ orderId, ok: false, error: 'Statut non éligible' })
+        continue
+      }
+      const by = order.boutique?.confirmationBy ?? (order.boutiqueId ? null : fresh.confirmationBy)
+      if (by !== FulfillmentConfirmationBy.PROVIDER) {
+        results.push({ orderId, ok: false, error: 'Confirmation After Lead' })
+        continue
+      }
+      if (order.fulfillmentExternalId) {
+        results.push({ orderId, ok: true, shipperOrderId: order.fulfillmentExternalId })
+        continue
+      }
+      results.push(
+        await this.sendOne({
+          account: fresh,
+          orderId,
+          client,
+          level1: divisions.level1,
+          level2ByParent,
+          storeName,
+          actorUserId: args.actorUserId,
+          purpose: 'confirmation',
+        }),
+      )
+    }
+    return { results }
+  }
+
+  /** PENDING PROVIDER orders not yet sent (covers ingest creates without OrderChangeHooks). */
+  async drainPendingConfirmations(accountId: string, fetchImpl?: ShipperFetch) {
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    if (account.status !== 'CONNECTED') return
+    const or: Array<Record<string, unknown>> = [
+      { boutique: { confirmationBy: FulfillmentConfirmationBy.PROVIDER } },
+    ]
+    if (account.confirmationBy === FulfillmentConfirmationBy.PROVIDER) {
+      or.push({ boutiqueId: null })
+    }
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId: account.tenantId,
+        status: OrderStatus.PENDING,
+        fulfillmentExternalId: null,
+        NOT: { tags: { has: SHIPPER_CONFIRMATION_TAG } },
+        OR: or,
+      },
+      select: { id: true },
+      take: 20,
+      orderBy: { createdAt: 'asc' },
+    })
+    if (!orders.length) return
+    await this.sendForConfirmation({
+      tenantId: account.tenantId,
+      orderIds: orders.map((o) => o.id),
+      fetchImpl,
+    })
+  }
+
   private async sendOne(args: {
-    account: { id: string; tenantId: string; warehouseId: string | null; autoFulfill: boolean }
+    account: {
+      id: string
+      tenantId: string
+      warehouseId: string | null
+      autoFulfill: boolean
+      serviceMode: FulfillmentServiceMode
+      deliveryProductExternalId: string | null
+    }
     orderId: string
     client: ShipperClient
     level1: ShipperDivision[]
     level2ByParent: Map<number, ShipperDivision[]>
     storeName: string
     actorUserId?: string
+    purpose?: SendPurpose
   }) {
     const order = await this.prisma.order.findFirst({
       where: { id: args.orderId, tenantId: args.account.tenantId },
@@ -449,13 +770,23 @@ export class ShipperService implements OnModuleInit {
       }
       return { orderId: order.id, ok: false, error: 'Envoi déjà en cours' }
     }
+    const purpose: SendPurpose =
+      args.purpose ??
+      (args.account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY ? 'delivery' : 'fulfillment')
     if (stale) {
       const remoteId = await this.findRemoteOrder(args.client, order)
       if (remoteId === undefined) {
         return { orderId: order.id, ok: false, error: 'Vérification Shipper impossible, réessayez plus tard' }
       }
       if (remoteId) {
-        await this.recordSent({ order, shipperId: remoteId, account: args.account, actorUserId: args.actorUserId })
+        await this.recordSent({
+          order,
+          shipperId: remoteId,
+          account: args.account,
+          actorUserId: args.actorUserId,
+          purpose,
+          client: args.client,
+        })
         return { orderId: order.id, ok: true, shipperOrderId: remoteId }
       }
     }
@@ -473,50 +804,64 @@ export class ShipperService implements OnModuleInit {
       })
       return { orderId: order.id, ok: false, error: 'Délégation à préciser' }
     }
-    const lines = Array.isArray(order.lines) ? (order.lines as Array<Record<string, unknown>>) : []
-    const items = []
-    let skippedNonPhysical = 0
-    for (const line of lines) {
-      if (line.lineType === 'CUSTOM') continue
-      // Non physique (carte cadeau / digital) : jamais expédié.
-      if (line.requiresShipping === false) {
-        skippedNonPhysical += 1
-        continue
-      }
-      const variantId = typeof line.variantId === 'string' ? line.variantId : null
-      if (variantId) {
-        const variant = await this.prisma.variant.findFirst({
-          where: { id: variantId, tenantId: args.account.tenantId },
-          select: { requiresShipping: true },
-        })
-        if (variant && variant.requiresShipping === false) {
+    const deliveryOnly = args.account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
+    const items: Array<{ id: string; quantity: number; total_price: number }> = []
+    if (deliveryOnly) {
+      const productId =
+        args.account.deliveryProductExternalId || (await this.ensureDeliveryProduct(args.account.id))
+      items.push({ id: productId, quantity: 1, total_price: Number(order.total) })
+    } else {
+      const lines = Array.isArray(order.lines) ? (order.lines as Array<Record<string, unknown>>) : []
+      let skippedNonPhysical = 0
+      for (const line of lines) {
+        if (line.lineType === 'CUSTOM') continue
+        // Non physique (carte cadeau / digital) : jamais expédié.
+        if (line.requiresShipping === false) {
           skippedNonPhysical += 1
           continue
         }
+        const variantId = typeof line.variantId === 'string' ? line.variantId : null
+        if (variantId) {
+          const variant = await this.prisma.variant.findFirst({
+            where: { id: variantId, tenantId: args.account.tenantId },
+            select: { requiresShipping: true },
+          })
+          if (variant && variant.requiresShipping === false) {
+            skippedNonPhysical += 1
+            continue
+          }
+        }
+        if (!variantId) {
+          await this.failSend(order.id, 'Produit non lié à Shipper')
+          return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
+        }
+        const mapping = await this.prisma.fulfillmentProductMapping.findFirst({
+          where: { accountId: args.account.id, variantId, active: true },
+        })
+        if (!mapping) {
+          await this.failSend(order.id, 'Produit non lié à Shipper')
+          return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
+        }
+        const qty = Number(line.quantity ?? 1)
+        const unit = Number(line.unitPrice ?? 0)
+        items.push({ id: mapping.externalVariantId, quantity: qty, total_price: qty * unit })
       }
-      if (!variantId) {
+      if (!items.length) {
+        if (skippedNonPhysical > 0) {
+          await this.failSend(order.id, 'Aucun article physique à expédier')
+          return { orderId: order.id, ok: false, error: 'Aucun article physique à expédier' }
+        }
         await this.failSend(order.id, 'Produit non lié à Shipper')
         return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
       }
-      const mapping = await this.prisma.fulfillmentProductMapping.findFirst({
-        where: { accountId: args.account.id, variantId, active: true },
-      })
-      if (!mapping) {
-        await this.failSend(order.id, 'Produit non lié à Shipper')
-        return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
-      }
-      const qty = Number(line.quantity ?? 1)
-      const unit = Number(line.unitPrice ?? 0)
-      items.push({ id: mapping.externalVariantId, quantity: qty, total_price: qty * unit })
     }
-    if (!items.length) {
-      if (skippedNonPhysical > 0) {
-        await this.failSend(order.id, 'Aucun article physique à expédier')
-        return { orderId: order.id, ok: false, error: 'Aucun article physique à expédier' }
-      }
-      await this.failSend(order.id, 'Produit non lié à Shipper')
-      return { orderId: order.id, ok: false, error: 'Produit non lié à Shipper' }
-    }
+    const withConfirmation = purpose === 'confirmation'
+    const autoFulfill =
+      purpose === 'confirmation'
+        ? args.account.autoFulfill && args.account.serviceMode === FulfillmentServiceMode.FULFILLMENT
+        : deliveryOnly
+          ? false
+          : args.account.autoFulfill
     const frontend = process.env.FRONTEND_URL?.replace(/\/$/, '') || 'http://localhost:3003'
     const body = buildShipperOrderBody({
       name: order.customerName,
@@ -529,7 +874,8 @@ export class ShipperService implements OnModuleInit {
       shippingTotal: Number(order.shippingFee ?? 0),
       isCod: order.isCod,
       storeName: args.storeName,
-      autoFulfill: args.account.autoFulfill,
+      autoFulfill,
+      withConfirmation,
       externalOrderId: shipperExternalOrderId(order),
       externalOrderUrl: `${frontend}/app/orders/${order.id}`,
     })
@@ -553,7 +899,15 @@ export class ShipperService implements OnModuleInit {
       return { orderId: order.id, ok: false, error: UNCERTAIN_SEND }
     }
     const shipperId = String(createdId)
-    await this.recordSent({ order, shipperId, account: args.account, address, actorUserId: args.actorUserId })
+    await this.recordSent({
+      order,
+      shipperId,
+      account: args.account,
+      address,
+      actorUserId: args.actorUserId,
+      purpose,
+      client: args.client,
+    })
     return { orderId: order.id, ok: true, shipperOrderId: shipperId }
   }
 
@@ -563,8 +917,25 @@ export class ShipperService implements OnModuleInit {
     account: { id: string; tenantId: string; warehouseId: string | null }
     address?: { division1: string | null; division2: string | null }
     actorUserId?: string
+    purpose: SendPurpose
+    client?: ShipperClient
   }) {
     const { order } = args
+    const skipAtFulfillment = args.purpose === 'delivery' || args.purpose === 'confirmation'
+    let trackingNumber: string | null = null
+    if (args.purpose === 'delivery' && args.client) {
+      trackingNumber = await this.fetchTracking(args.client, args.shipperId)
+    }
+    const tags =
+      args.purpose === 'confirmation'
+        ? Array.from(new Set([...(order.tags ?? []), SHIPPER_CONFIRMATION_TAG]))
+        : undefined
+    const reasonCode =
+      args.purpose === 'confirmation'
+        ? 'sendToShipperConfirm'
+        : args.purpose === 'delivery'
+          ? 'sendToShipperDelivery'
+          : 'sendToShipper'
     await this.prisma.order.update({
       where: { id: order.id },
       data: {
@@ -573,9 +944,13 @@ export class ShipperService implements OnModuleInit {
         ...(args.address
           ? { fulfillmentDivision1: args.address.division1, fulfillmentDivision2: args.address.division2 }
           : {}),
-        warehouseId: args.account.warehouseId,
+        ...(trackingNumber ? { trackingNumber } : {}),
+        ...(tags ? { tags } : {}),
+        // Delivery-only / confirmation keep our local warehouse; only full
+        // fulfillment reassigns the order to Shipper's managed warehouse.
+        ...(args.purpose === 'fulfillment' ? { warehouseId: args.account.warehouseId } : {}),
         fulfillmentAccountId: args.account.id,
-        shipmentSyncedAt: new Date(),
+        ...(args.purpose !== 'confirmation' ? { shipmentSyncedAt: new Date() } : {}),
       },
     })
     // Pas de coût dans l’API Shipper → grille tarifaire (ESTIMATE).
@@ -586,12 +961,37 @@ export class ShipperService implements OnModuleInit {
           `Shipper tarif ${order.id}: ${err instanceof Error ? err.message : err}`,
         ),
       )
+    if (skipAtFulfillment) {
+      await this.prisma.orderStatusHistory.create({
+        data: {
+          orderId: order.id,
+          fromStatus: order.status,
+          toStatus: order.status,
+          actorUserId: args.actorUserId ?? null,
+          ...reasonWithCode(storedReason(reasonCode).reason),
+        },
+      })
+      return
+    }
     await this.transitions.transition(order.id, OrderStatus.AT_FULFILLMENT, {
       tenantId: args.account.tenantId,
       actorUserId: args.actorUserId,
       source: 'shipping',
-      reason: storedReason('sendToShipper').reason,
+      reason: storedReason(reasonCode).reason,
     })
+  }
+
+  private async fetchTracking(client: ShipperClient, shipperOrderId: string): Promise<string | null> {
+    try {
+      const res = await client.request('GET', `/orders/${shipperOrderId}`)
+      if (res.status >= 400) return null
+      const body = res.body as {
+        shipments?: Array<{ tracking_numbers?: Array<{ number?: string }> }>
+      }
+      return body.shipments?.[0]?.tracking_numbers?.[0]?.number ?? null
+    } catch {
+      return null
+    }
   }
 
   /**
@@ -798,8 +1198,82 @@ export class ShipperService implements OnModuleInit {
     }
   }
 
+  async reconcileConfirmations(accountId: string, fetchImpl?: ShipperFetch) {
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    if (account.status !== 'CONNECTED') return
+    const key = this.crypto.decryptUtf8(account.credentialsEnc)
+    const client = this.client(key, fetchImpl)
+    const orders = await this.prisma.order.findMany({
+      where: {
+        tenantId: account.tenantId,
+        fulfillmentExternalId: { not: null },
+        tags: { has: SHIPPER_CONFIRMATION_TAG },
+        status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
+      },
+      take: 40,
+      orderBy: { updatedAt: 'asc' },
+    })
+    for (const order of orders) {
+      if (!order.fulfillmentExternalId) continue
+      const res = await client.request('GET', `/orders/${order.fulfillmentExternalId}`)
+      if (res.status >= 400) continue
+      const body = res.body as {
+        contact_task_status?: string | null
+        status?: string
+        address?: {
+          name?: string
+          phone1?: string
+          phone2?: string
+          address1?: string
+          address2?: string
+          division_1?: string
+          division_2?: string
+        }
+        shipments?: Array<{ tracking_numbers?: Array<{ number?: string }> }>
+      }
+      const tracking = body.shipments?.[0]?.tracking_numbers?.[0]?.number
+      const addressPatch: Record<string, string | null> = {}
+      if (body.address) {
+        if (body.address.name && body.address.name !== order.customerName) {
+          addressPatch.customerName = body.address.name
+        }
+        if (body.address.phone1 && body.address.phone1 !== order.customerPhone) {
+          addressPatch.customerPhone = body.address.phone1
+        }
+        if (body.address.phone2 != null && body.address.phone2 !== (order.customerPhone2 ?? '')) {
+          addressPatch.customerPhone2 = body.address.phone2 || null
+        }
+        if (body.address.address1 && body.address.address1 !== order.shippingAddress) {
+          addressPatch.shippingAddress = body.address.address1
+        }
+        if (body.address.division_1 && body.address.division_1 !== order.shippingGov) {
+          addressPatch.shippingGov = body.address.division_1
+        }
+        if (body.address.division_2 && body.address.division_2 !== order.shippingCity) {
+          addressPatch.shippingCity = body.address.division_2
+        }
+        if (body.address.division_1) addressPatch.fulfillmentDivision1 = body.address.division_1
+        if (body.address.division_2) addressPatch.fulfillmentDivision2 = body.address.division_2
+      }
+      if (tracking && tracking !== order.trackingNumber) {
+        addressPatch.trackingNumber = tracking
+      }
+      if (Object.keys(addressPatch).length) {
+        await this.prisma.order.update({ where: { id: order.id }, data: addressPatch })
+      }
+      const mapped = mapShipperContactTask(body.contact_task_status)
+      if (!mapped.status || !mapped.reasonCode || mapped.status === order.status) continue
+      await this.transitions.transition(order.id, mapped.status, {
+        tenantId: account.tenantId,
+        source: 'shipping',
+        reason: storedReason(mapped.reasonCode).reason,
+      })
+    }
+  }
+
   async reconcileOpen(accountId: string, fetchImpl?: ShipperFetch) {
     await this.recoverStaleSends(accountId, fetchImpl)
+    await this.reconcileConfirmations(accountId, fetchImpl)
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
     const client = this.client(key, fetchImpl)

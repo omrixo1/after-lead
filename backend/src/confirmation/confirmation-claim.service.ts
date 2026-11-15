@@ -325,6 +325,7 @@ export class ConfirmationClaimService {
       `
       SELECT (${tierSql}) AS claim_tier
       FROM "Order" o
+      LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
       WHERE o."tenantId" = $1
         AND o."unreachableAt" IS NULL
         AND o."needsReviewAt" IS NULL
@@ -333,6 +334,8 @@ export class ConfirmationClaimService {
           (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
           OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
         )
+        AND NOT (o.tags @> ARRAY['confirmation:shipper']::text[])
+        AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
         AND NOT EXISTS (
           SELECT 1 FROM "ConfirmationLock" cl
           WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
@@ -455,6 +458,7 @@ export class ConfirmationClaimService {
                    o.total::float AS total_amount,
                    (${tierSql}) AS claim_tier
             FROM "Order" o
+            LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
             WHERE o."tenantId" = $1
                     AND o."unreachableAt" IS NULL
               AND o."needsReviewAt" IS NULL
@@ -463,6 +467,8 @@ export class ConfirmationClaimService {
                 (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
                 OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
               )
+              AND NOT (o.tags @> ARRAY['confirmation:shipper']::text[])
+              AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
               AND NOT EXISTS (
                 SELECT 1 FROM "ConfirmationLock" cl
                 WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}

@@ -648,6 +648,8 @@ model Boutique {
   senderAddress String?
   /// Matricule fiscal sur le bordereau (null = Entreprise.taxId).
   senderMf      String?
+  /// Who confirms this brand’s orders: our call centre, or Shipper (PROVIDER).
+  confirmationBy FulfillmentConfirmationBy @default(AFTER_LEAD)
   isDefault     Boolean        @default(false)
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -659,6 +661,7 @@ model Boutique {
   selectedByPreferences UserPreference[]
 
   @@index([tenantId])
+  @@index([tenantId, confirmationBy])
 }
 
 /// Présentation commerciale d’une variante physique sous une marque
@@ -1207,6 +1210,8 @@ model FulfillmentAccount {
   autoFulfill        Boolean                   @default(true)
   /// store_name sent to the provider; empty = tenant name.
   storeName          String?
+  /// Shipper product/variant UUID for delivery-only parcels (« Colis After Lead »).
+  deliveryProductExternalId String?
   divisionsJson      Json?
   divisionsCachedAt  DateTime?
   lastProductSyncAt  DateTime?

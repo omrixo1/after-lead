@@ -13,6 +13,7 @@ export type ShipperSettings = {
   sendStageId: string | null
   autoFulfill: boolean
   storeName: string | null
+  deliveryProductExternalId: string | null
 }
 
 export type ShipperAccount = {

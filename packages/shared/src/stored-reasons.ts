@@ -117,6 +117,36 @@ export const STORED_REASONS = {
   sendToShipper: { fr: 'Envoyer à Shipper', en: 'Sent to Shipper', ar: 'إرسال إلى Shipper' },
   cancelAtShipper: { fr: 'Annuler chez Shipper', en: 'Cancelled at Shipper', ar: 'إلغاء لدى Shipper' },
   shipperStatus: { fr: 'Shipper {status}', en: 'Shipper {status}', ar: 'Shipper {status}' },
+  confirmedByShipper: {
+    fr: 'Confirmée par Shipper',
+    en: 'Confirmed by Shipper',
+    ar: 'مؤكدة بواسطة Shipper',
+  },
+  cancelledByShipper: {
+    fr: 'Annulée par Shipper',
+    en: 'Cancelled by Shipper',
+    ar: 'ملغاة بواسطة Shipper',
+  },
+  unreachableByShipper: {
+    fr: 'Injoignable (Shipper)',
+    en: 'Unreachable (Shipper)',
+    ar: 'تعذر الاتصال (Shipper)',
+  },
+  recallByShipper: {
+    fr: 'Rappel demandé par Shipper',
+    en: 'Callback requested by Shipper',
+    ar: 'طلب معاودة اتصال من Shipper',
+  },
+  sendToShipperDelivery: {
+    fr: 'Colis créé chez Shipper (livraison seule)',
+    en: 'Parcel created at Shipper (delivery only)',
+    ar: 'تم إنشاء الطرد لدى Shipper (توصيل فقط)',
+  },
+  sendToShipperConfirm: {
+    fr: 'Envoyée à Shipper pour confirmation',
+    en: 'Sent to Shipper for confirmation',
+    ar: 'أُرسلت إلى Shipper للتأكيد',
+  },
   workflowStage: { fr: 'Étape : {name}', en: 'Stage: {name}', ar: 'المرحلة: {name}' },
   exchangeOf: { fr: 'Échange de {id}', en: 'Exchange of {id}', ar: 'استبدال {id}' },
   lot: { fr: 'Lot {ref}', en: 'Lot {ref}', ar: 'الدفعة {ref}' },

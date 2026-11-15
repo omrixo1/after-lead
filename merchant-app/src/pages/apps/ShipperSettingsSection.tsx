@@ -7,7 +7,6 @@ import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import {
   SettingsChoiceCard,
   SettingsField,
-  SettingsSoonPill,
   SettingsToggleRow,
   sx,
 } from '@/pages/settings/settings-ui'
@@ -17,18 +16,6 @@ const TRIGGERS: Array<{ value: ShipperSendTrigger; label: 'triggerOnConfirmation
   { value: 'MANUAL', label: 'triggerManual' },
   { value: 'ON_STAGE', label: 'triggerOnStage' },
 ]
-
-/** Option of a later phase: visible, not selectable. */
-function SoonChoice({ title, description }: { title: string; description: string }) {
-  return (
-    <div className="relative opacity-60" aria-disabled="true">
-      <SettingsChoiceCard selected={false} onSelect={() => undefined} title={title} description={description} />
-      <span className="absolute end-3 top-3">
-        <SettingsSoonPill />
-      </span>
-    </div>
-  )
-}
 
 export function ShipperSettingsSection({
   token,
@@ -46,6 +33,9 @@ export function ShipperSettingsSection({
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [trigger, setTrigger] = useState<ShipperSendTrigger>(account.sendTrigger ?? 'ON_CONFIRMATION')
   const [storeName, setStoreName] = useState(account.storeName ?? '')
+  const serviceMode = account.serviceMode ?? 'FULFILLMENT'
+  const confirmationBy = account.confirmationBy ?? 'AFTER_LEAD'
+  const deliveryOnly = serviceMode === 'DELIVERY_ONLY'
 
   useEffect(() => {
     setTrigger(account.sendTrigger ?? 'ON_CONFIRMATION')
@@ -74,12 +64,21 @@ export function ShipperSettingsSection({
         <p className={sx.label}>{t('shippingUi.app.serviceMode')}</p>
         <div className="grid gap-2 sm:grid-cols-2">
           <SettingsChoiceCard
-            selected
-            onSelect={() => undefined}
+            selected={serviceMode === 'FULFILLMENT'}
+            onSelect={() => {
+              if (canManage && serviceMode !== 'FULFILLMENT') onSave({ serviceMode: 'FULFILLMENT' })
+            }}
             title={t('shippingUi.app.modeFulfillment')}
             description={t('shippingUi.app.modeFulfillmentHint')}
           />
-          <SoonChoice title={t('shippingUi.app.modeDelivery')} description={t('shippingUi.app.modeDeliveryHint')} />
+          <SettingsChoiceCard
+            selected={deliveryOnly}
+            onSelect={() => {
+              if (canManage && !deliveryOnly) onSave({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false })
+            }}
+            title={t('shippingUi.app.modeDelivery')}
+            description={t('shippingUi.app.modeDeliveryHint')}
+          />
         </div>
       </div>
 
@@ -87,12 +86,21 @@ export function ShipperSettingsSection({
         <p className={sx.label}>{t('shippingUi.app.confirmationBy')}</p>
         <div className="grid gap-2 sm:grid-cols-2">
           <SettingsChoiceCard
-            selected
-            onSelect={() => undefined}
+            selected={confirmationBy === 'AFTER_LEAD'}
+            onSelect={() => {
+              if (canManage && confirmationBy !== 'AFTER_LEAD') onSave({ confirmationBy: 'AFTER_LEAD' })
+            }}
             title={t('shippingUi.app.confirmAfterLead')}
             description={t('shippingUi.app.confirmAfterLeadHint')}
           />
-          <SoonChoice title={t('shippingUi.app.confirmShipper')} description={t('shippingUi.app.confirmShipperHint')} />
+          <SettingsChoiceCard
+            selected={confirmationBy === 'PROVIDER'}
+            onSelect={() => {
+              if (canManage && confirmationBy !== 'PROVIDER') onSave({ confirmationBy: 'PROVIDER' })
+            }}
+            title={t('shippingUi.app.confirmShipper')}
+            description={t('shippingUi.app.confirmShipperHint')}
+          />
         </div>
       </div>
 
@@ -101,7 +109,7 @@ export function ShipperSettingsSection({
           <select
             className={sx.control}
             value={trigger}
-            disabled={!canManage}
+            disabled={!canManage || deliveryOnly}
             onChange={(e) => chooseTrigger(e.target.value as ShipperSendTrigger)}
           >
             {TRIGGERS.map((row) => (
@@ -111,7 +119,7 @@ export function ShipperSettingsSection({
             ))}
           </select>
         </SettingsField>
-        {trigger === 'ON_STAGE' ? (
+        {trigger === 'ON_STAGE' && !deliveryOnly ? (
           <SettingsField
             label={t('shippingUi.app.sendStage')}
             help={stages.length ? t('shippingUi.app.sendStageHint') : t('shippingUi.app.noConfirmedStage')}
@@ -151,8 +159,8 @@ export function ShipperSettingsSection({
       <SettingsToggleRow
         label={t('shippingUi.app.autoFulfill')}
         help={t('shippingUi.app.autoFulfillHint')}
-        checked={account.autoFulfill ?? true}
-        disabled={!canManage}
+        checked={deliveryOnly ? false : (account.autoFulfill ?? true)}
+        disabled={!canManage || deliveryOnly}
         onCheckedChange={(checked) => onSave({ autoFulfill: checked })}
       />
     </div>

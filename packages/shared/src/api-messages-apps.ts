@@ -1,14 +1,14 @@
 /** API messages (APPS_API_MESSAGES): `code` -> FR/EN/AR, merged into API_MESSAGES. */
 export const APPS_API_MESSAGES = {
-  'apps.shipperModeNotAvailable': {
-    fr: 'Le mode « livraison seule » n’est pas encore disponible.',
-    en: 'Delivery-only mode is not available yet.',
-    ar: 'وضع «التوصيل فقط» غير متاح بعد.',
+  'apps.shipperDeliveryProductMissing': {
+    fr: 'Créez le produit « Colis After Lead » (SKU AL-PARCEL) dans le catalogue Shipper, puis réessayez. L’API Shipper ne permet pas de le créer.',
+    en: 'Create the product “Colis After Lead” (SKU AL-PARCEL) in the Shipper catalog, then try again. Shipper’s API cannot create it.',
+    ar: 'أنشئ المنتج «Colis After Lead» (SKU AL-PARCEL) في كتالوج Shipper ثم أعد المحاولة. واجهة Shipper لا تسمح بإنشائه.',
   },
-  'apps.shipperConfirmationNotAvailable': {
-    fr: 'La confirmation par Shipper n’est pas encore disponible.',
-    en: 'Confirmation by Shipper is not available yet.',
-    ar: 'التأكيد عبر Shipper غير متاح بعد.',
+  'apps.shipperDeliveryOnlyRequiresProduct': {
+    fr: 'Le mode « livraison seule » nécessite le produit « Colis After Lead » dans Shipper.',
+    en: 'Delivery-only mode requires the “Colis After Lead” product in Shipper.',
+    ar: 'وضع «التوصيل فقط» يتطلب منتج «Colis After Lead» في Shipper.',
   },
   'apps.shipperSendStageRequired': {
     fr: 'Choisissez l’étape qui envoie les commandes chez Shipper.',

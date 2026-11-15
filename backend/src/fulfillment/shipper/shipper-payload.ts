@@ -41,6 +41,8 @@ export function buildShipperOrderBody(args: {
   isCod: boolean
   storeName: string
   autoFulfill: boolean
+  /** When true, Shipper calls the customer before shipping. */
+  withConfirmation?: boolean
   externalOrderId: string
   externalOrderUrl: string
 }) {
@@ -60,12 +62,18 @@ export function buildShipperOrderBody(args: {
     shipping_total: args.shippingTotal,
     is_cod: true,
     auto_fulfill: args.autoFulfill,
-    with_confirmation: false,
+    with_confirmation: args.withConfirmation === true,
     store_name: args.storeName,
     external_order_id: args.externalOrderId,
     external_order_url: args.externalOrderUrl,
   }
 }
+
+/** Catalog product used as a single COD line for delivery-only parcels. */
+export const SHIPPER_DELIVERY_PRODUCT_SKU = 'AL-PARCEL'
+export const SHIPPER_DELIVERY_PRODUCT_NAME = 'Colis After Lead'
+/** Order tag: confirmation is handled by Shipper (skip our call queue). */
+export const SHIPPER_CONFIRMATION_TAG = 'confirmation:shipper'
 
 export function newWebhookSecret(): string {
   return randomBytes(32).toString('hex')

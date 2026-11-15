@@ -70,6 +70,7 @@ export class ShipperController {
       sendStageId: row.sendStageId,
       autoFulfill: row.autoFulfill,
       storeName: row.storeName,
+      deliveryProductExternalId: row.deliveryProductExternalId,
       defaultStoreName: row.tenant.name,
       lastProductSyncAt: row.lastProductSyncAt,
       lastStockSyncAt: row.lastStockSyncAt,
@@ -91,6 +92,17 @@ export class ShipperController {
     })
     await this.shipper.syncProducts(account.id)
     return { ok: true }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('sync-delivery-product')
+  async syncDeliveryProduct(@Req() req: Authed) {
+    const tenantId = await this.tenants.resolveTenantId(req.user)
+    const account = await this.prisma.fulfillmentAccount.findFirstOrThrow({
+      where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
+    })
+    const deliveryProductExternalId = await this.shipper.ensureDeliveryProduct(account.id)
+    return { ok: true as const, deliveryProductExternalId }
   }
 
   @RequirePermission('delivery.view')

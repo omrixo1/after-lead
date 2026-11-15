@@ -2,6 +2,7 @@ import { createHmac } from 'crypto'
 
 import { ShipperClient } from './shipper-client'
 import { matchDivision, resolveShipperAddress } from './shipper-divisions'
+import { mapShipperContactTask } from './shipper-confirmation'
 import { buildShipperOrderBody, frenchShipperError, shipperPhones, verifyShipperSignature } from './shipper-payload'
 import { ShipperService } from './shipper.service'
 import { mapShipperStatus, SHIPPER_STATUS_LABEL } from './shipper-status'
@@ -18,6 +19,8 @@ function cryptoStub() {
   return {
     encryptUtf8: (value: string) => `enc:${value}`,
     decryptUtf8: (value: string) => value.replace(/^enc:/, ''),
+    encryptJson: (value: Record<string, unknown>) => `enc:${JSON.stringify(value)}`,
+    decryptJson: (value: string) => JSON.parse(value.replace(/^enc:/, '')),
   }
 }
 
@@ -141,10 +144,50 @@ describe('Shipper payload', () => {
     expect(withSecond.auto_fulfill).toBe(false)
     expect(body.with_confirmation).toBe(false)
     expect(body.external_order_id).toBe('AL-1')
+    const withConfirm = buildShipperOrderBody({
+      name: 'Ali',
+      phone: '98123456',
+      address1: '12 rue',
+      division1: 'Tunis',
+      division2: 'La Marsa',
+      items: [{ id: 'var-uuid', quantity: 1, total_price: 10 }],
+      shippingTotal: 0,
+      isCod: true,
+      storeName: 'Boutique',
+      autoFulfill: false,
+      withConfirmation: true,
+      externalOrderId: 'AL-3',
+      externalOrderUrl: 'http://localhost:3003/app/orders/o3',
+    })
+    expect(withConfirm.with_confirmation).toBe(true)
+    expect(withConfirm.auto_fulfill).toBe(false)
     expect(frenchShipperError(422, { error: 'No shipments available to cancel' })).toBe(
       'Déjà expédiée par Shipper, annulation impossible',
     )
     expect(frenchShipperError(422, { error: 'division invalid' })).toBe('Délégation invalide')
+  })
+})
+
+describe('Shipper contact_task_status', () => {
+  it('mappe les sorties de confirmation Shipper', () => {
+    expect(mapShipperContactTask('confirmed')).toEqual({
+      status: 'CONFIRMED',
+      reasonCode: 'confirmedByShipper',
+    })
+    expect(mapShipperContactTask('cancelled')).toEqual({
+      status: 'CANCELLED',
+      reasonCode: 'cancelledByShipper',
+    })
+    expect(mapShipperContactTask('closed_unreachable')).toEqual({
+      status: 'UNREACHABLE',
+      reasonCode: 'unreachableByShipper',
+    })
+    expect(mapShipperContactTask('callback')).toEqual({
+      status: 'POSTPONED',
+      reasonCode: 'recallByShipper',
+    })
+    expect(mapShipperContactTask('called')).toEqual({ status: null, reasonCode: null })
+    expect(mapShipperContactTask(null)).toEqual({ status: null, reasonCode: null })
   })
 })
 
@@ -186,6 +229,9 @@ describe('Shipper service', () => {
       sendTrigger: 'ON_CONFIRMATION',
       autoFulfill: true,
       storeName: null,
+      serviceMode: 'FULFILLMENT',
+      confirmationBy: 'AFTER_LEAD',
+      deliveryProductExternalId: null,
       divisionsJson: divisions,
     }
     return {
@@ -222,6 +268,14 @@ describe('Shipper service', () => {
         updateMany: jest.fn(async () => ({ count: 1 })),
         update: jest.fn(async () => ({})),
         findUnique: jest.fn(),
+      },
+      orderStatusHistory: { create: jest.fn(async () => ({})) },
+      carrierAccount: {
+        findFirst: jest.fn(async () => null),
+        count: jest.fn(async () => 0),
+        create: jest.fn(async () => ({ id: 'ca1' })),
+        update: jest.fn(async () => ({})),
+        updateMany: jest.fn(async () => ({ count: 0 })),
       },
       fulfillmentWebhookReceipt: {
         create: jest.fn(async () => ({ id: 'r1' })),
@@ -428,6 +482,9 @@ describe('Shipper envoi — produits non physiques exclus', () => {
         findFirst: async () => ({
           id: 'o1',
           tenantId: 't1',
+          status: 'CONFIRMED',
+          tags: [],
+          total: 60,
           fulfillmentExternalId: null,
           shippingGov: 'Tunis',
           shippingCity: 'La Marsa',
@@ -445,6 +502,7 @@ describe('Shipper envoi — produits non physiques exclus', () => {
         updateMany: async () => ({ count: 1 }),
         update: async () => ({}),
       },
+      orderStatusHistory: { create: async () => ({}) },
       variant: {
         findFirst: async (args: { where: { id: string } }) => ({
           requiresShipping: args.where.id !== 'v-gift',
@@ -481,11 +539,19 @@ describe('Shipper envoi — produits non physiques exclus', () => {
       captured,
     )
     const res = await (svc as unknown as { sendOne: (a: unknown) => Promise<{ ok: boolean }> }).sendOne({
-      account: { id: 'acc', tenantId: 't1', warehouseId: null, orgName: 'Shop' },
+      account: {
+        id: 'acc',
+        tenantId: 't1',
+        warehouseId: null,
+        autoFulfill: true,
+        serviceMode: 'FULFILLMENT',
+        deliveryProductExternalId: null,
+      },
       orderId: 'o1',
       client,
       level1: [{ id: 1, name: 'Tunis', level: 1, parent_id: null }],
       level2ByParent: new Map([[1, [{ id: 2, name: 'La Marsa', level: 2, parent_id: 1 }]]]),
+      storeName: 'Shop',
     })
     expect(res.ok).toBe(true)
     const body = captured.body as { items: unknown[] }
@@ -499,11 +565,19 @@ describe('Shipper envoi — produits non physiques exclus', () => {
       captured,
     )
     const res = await (svc as unknown as { sendOne: (a: unknown) => Promise<{ ok: boolean; error?: string }> }).sendOne({
-      account: { id: 'acc', tenantId: 't1', warehouseId: null, orgName: 'Shop' },
+      account: {
+        id: 'acc',
+        tenantId: 't1',
+        warehouseId: null,
+        autoFulfill: true,
+        serviceMode: 'FULFILLMENT',
+        deliveryProductExternalId: null,
+      },
       orderId: 'o1',
       client,
       level1: [{ id: 1, name: 'Tunis', level: 1, parent_id: null }],
       level2ByParent: new Map([[1, [{ id: 2, name: 'La Marsa', level: 2, parent_id: 1 }]]]),
+      storeName: 'Shop',
     })
     expect(res.ok).toBe(false)
     expect(res.error).toBe('Aucun article physique à expédier')

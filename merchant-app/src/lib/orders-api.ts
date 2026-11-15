@@ -255,6 +255,8 @@ export type OrdersQuery = {
   boutiqueId?: string
   salesChannelId?: string
   source?: string
+  /** Exact tag filter (e.g. confirmation:shipper). */
+  tag?: string
   q?: string
   governorate?: string
   city?: string

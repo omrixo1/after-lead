@@ -28,6 +28,17 @@ export class ShipperCron {
     })
   }
 
+  /** Provider confirmation: push unsent PENDING + poll contact_task_status. */
+  @Interval(5 * 60_000)
+  async confirmations() {
+    await runScheduledJob('shipper.confirmations', async () => {
+      await this.each(async (id) => {
+        await this.shipper.drainPendingConfirmations(id)
+        await this.shipper.reconcileConfirmations(id)
+      })
+    })
+  }
+
   @Interval(60 * 60_000)
   async webhooks() {
     await runScheduledJob('shipper.webhooks', async () => {

@@ -152,6 +152,8 @@ export type OrdersListQuery = {
   boutiqueId?: string
   salesChannelId?: string
   source?: string
+  /** Exact order tag (e.g. confirmation:shipper). */
+  tag?: string
   q?: string
   governorate?: string
   city?: string
@@ -945,6 +947,7 @@ export class OrdersService {
     if (args.boutiqueId) and.push({ boutiqueId: args.boutiqueId })
     if (args.salesChannelId) and.push({ salesChannelId: args.salesChannelId })
     if (args.source) and.push({ source: args.source })
+    if (args.tag?.trim()) and.push({ tags: { has: args.tag.trim() } })
     if (args.governorate?.trim()) {
       and.push({ shippingGov: { equals: args.governorate.trim(), mode: 'insensitive' } })
     }

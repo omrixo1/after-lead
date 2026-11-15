@@ -36,4 +36,11 @@ export class PatchShipperSettingsDto {
   @IsString()
   @MaxLength(80)
   storeName?: string | null
+
+  /** Manual override when GET /products cannot find « Colis After Lead » yet. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(80)
+  deliveryProductExternalId?: string | null
 }

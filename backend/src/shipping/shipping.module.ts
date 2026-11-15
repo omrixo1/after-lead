@@ -17,6 +17,7 @@ import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoController } from './intigo/intigo.controller'
 import { IntigoPollCron } from './intigo/intigo.poll'
 import { IntigoService } from './intigo/intigo.service'
+import { ShipperAdapter } from './shipper/shipper.adapter'
 import { PdfModule } from './pdf.module'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
@@ -44,6 +45,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
     IntigoActionsService,
     IntigoAdapter,
     IntigoPollCron,
+    ShipperAdapter,
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
@@ -65,6 +67,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
     ShippingCostService,
     IntigoService,
     IntigoActionsService,
+    ShipperAdapter,
     PdfModule,
     ScanTokenService,
     ScanResolveService,

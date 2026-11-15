@@ -18,6 +18,7 @@ import {
   fetchBoutiques,
   setDefaultBoutique,
   updateBoutique,
+  type BoutiqueConfirmationBy,
   type BoutiqueView,
 } from '@/lib/sales-channels-api'
 import { cn } from '@/lib/utils'
@@ -44,9 +45,18 @@ type Draft = {
   senderPhone: string
   senderAddress: string
   senderMf: string
+  confirmationBy: BoutiqueConfirmationBy
 }
 
-const EMPTY: Draft = { name: '', logo: '', labelName: '', senderPhone: '', senderAddress: '', senderMf: '' }
+const EMPTY: Draft = {
+  name: '',
+  logo: '',
+  labelName: '',
+  senderPhone: '',
+  senderAddress: '',
+  senderMf: '',
+  confirmationBy: 'AFTER_LEAD',
+}
 
 export function SettingsBoutiquesPage() {
   const { t } = useI18n()
@@ -94,6 +104,7 @@ export function SettingsBoutiquesPage() {
         senderPhone: draft.senderPhone.trim() || null,
         senderAddress: draft.senderAddress.trim() || null,
         senderMf: draft.senderMf.trim() || null,
+        confirmationBy: draft.confirmationBy,
       }
       if (draft.id) await updateBoutique(token, draft.id, body)
       else await createBoutique(token, body)
@@ -223,6 +234,7 @@ export function SettingsBoutiquesPage() {
                           senderPhone: b.senderPhone ?? '',
                           senderAddress: b.senderAddress ?? '',
                           senderMf: b.senderMf ?? '',
+                          confirmationBy: b.confirmationBy ?? 'AFTER_LEAD',
                         })
                       }
                     >
@@ -317,6 +329,22 @@ export function SettingsBoutiquesPage() {
                   placeholder={t('channelsUi.shops.senderMfPh')}
                   className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
                 />
+              </label>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.confirmationBy')}
+                <select
+                  value={draft.confirmationBy}
+                  onChange={(e) =>
+                    setDraft({ ...draft, confirmationBy: e.target.value as BoutiqueConfirmationBy })
+                  }
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                >
+                  <option value="AFTER_LEAD">{t('channelsUi.shops.confirmationAfterLead')}</option>
+                  <option value="PROVIDER">{t('channelsUi.shops.confirmationProvider')}</option>
+                </select>
+                <span className="text-[11.5px] font-normal text-neutral-400">
+                  {t('channelsUi.shops.confirmationByHelp')}
+                </span>
               </label>
               <div className="mt-2 flex justify-end gap-2">
                 <button

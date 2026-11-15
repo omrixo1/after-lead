@@ -893,6 +893,7 @@ export function OrdersRichPage() {
   const salesChannelId = searchParams.get('salesChannelId') ?? 'all'
   const city = searchParams.get('governorate') ?? 'all'
   const lotRefFilter = searchParams.get('lotRef') ?? ''
+  const confirmationFilter = searchParams.get('tag') === 'confirmation:shipper' ? 'shipper' : 'all'
   const newestFirst = (searchParams.get('sortDir') ?? 'desc') !== 'asc'
   const datePreset = parseDatePreset(searchParams.get('datePreset'))
   const queryScope = useQueryScope()
@@ -1275,10 +1276,11 @@ export function OrdersRichPage() {
       salesChannelId: salesChannelId !== 'all' ? salesChannelId : undefined,
       governorate: city !== 'all' ? city : undefined,
       lotRef: lotRefFilter.trim() || undefined,
+      tag: confirmationFilter === 'shipper' ? 'confirmation:shipper' : undefined,
       q: query.trim() || undefined,
       createdFrom: createdFromForPreset(datePreset),
     }),
-    [boutiqueId, salesChannelId, city, lotRefFilter, query, datePreset],
+    [boutiqueId, salesChannelId, city, lotRefFilter, confirmationFilter, query, datePreset],
   )
   const listFilters = useMemo(
     () => ({
@@ -1873,6 +1875,7 @@ export function OrdersRichPage() {
     Boolean(lotRefFilter.trim()) ||
     boutiqueId !== 'all' ||
     salesChannelId !== 'all' ||
+    confirmationFilter !== 'all' ||
     datePreset !== 'all'
 
   const showConnectEmpty = !listBusy && total === 0 && !hasActiveFilters
@@ -1907,6 +1910,13 @@ export function OrdersRichPage() {
       id: 'channel',
       label: channelLabel,
       clear: () => patchParams({ salesChannelId: null }, true),
+    })
+  }
+  if (confirmationFilter === 'shipper') {
+    filterChips.push({
+      id: 'confirmationShipper',
+      label: t('orders.filterConfirmationShipper'),
+      clear: () => patchParams({ tag: null }, true),
     })
   }
   if (datePreset !== 'all') {
@@ -3862,6 +3872,17 @@ export function OrdersRichPage() {
                       {c.name}
                     </FilterSelectItem>
                   ))}
+              </FilterSelect>
+              <FilterSelect
+                className="w-full text-[12px] font-medium"
+                aria-label={t('orders.filterConfirmation')}
+                value={confirmationFilter}
+                onValueChange={(v) =>
+                  patchParams({ tag: v === 'shipper' ? 'confirmation:shipper' : null }, true)
+                }
+              >
+                <FilterSelectItem value="all">{t('orders.filterConfirmation')}</FilterSelectItem>
+                <FilterSelectItem value="shipper">{t('orders.filterConfirmationShipper')}</FilterSelectItem>
               </FilterSelect>
               <FilterSelect
                 className="w-full text-[12px] font-medium"

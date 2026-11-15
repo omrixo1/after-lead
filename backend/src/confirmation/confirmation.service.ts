@@ -2270,6 +2270,13 @@ export class ConfirmationService {
       { isCod: true },
       { unreachableAt: null },
       { needsReviewAt: null },
+      { NOT: { tags: { has: 'confirmation:shipper' } } },
+      {
+        OR: [
+          { boutiqueId: null },
+          { boutique: { confirmationBy: { not: 'PROVIDER' } } },
+        ],
+      },
       {
         OR: [
           {

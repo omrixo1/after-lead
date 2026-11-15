@@ -83,21 +83,47 @@ describe('Shipper settings and send triggers (S1)', () => {
     await prisma.$disconnect()
   })
 
-  it('validates settings: unavailable modes, stage required and of status Confirmed', async () => {
+  it('validates settings: DELIVERY_ONLY needs product, PROVIDER ok, stage required and Confirmed', async () => {
+    const ensure = jest
+      .spyOn(shipper, 'ensureDeliveryProduct')
+      .mockRejectedValueOnce(new Error('missing delivery product'))
+      .mockResolvedValue('delivery-product-uuid')
+    jest.spyOn(shipper as never as { upsertShipperCarrierAccount: () => Promise<void> }, 'upsertShipperCarrierAccount').mockResolvedValue()
+    jest
+      .spyOn(shipper as never as { deactivateShipperCarrierAccount: () => Promise<void> }, 'deactivateShipperCarrierAccount')
+      .mockResolvedValue()
+
     await expect(shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })).rejects.toThrow()
-    await expect(shipper.updateSettings(tenantId, { confirmationBy: 'PROVIDER' })).rejects.toThrow()
+    const delivery = await shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })
+    expect(delivery).toMatchObject({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false })
+    expect(ensure).toHaveBeenCalled()
+    await prisma.fulfillmentAccount.updateMany({
+      where: { tenantId },
+      data: { deliveryProductExternalId: 'delivery-product-uuid' },
+    })
+
+    const provider = await shipper.updateSettings(tenantId, { confirmationBy: 'PROVIDER' })
+    expect(provider).toMatchObject({ confirmationBy: 'PROVIDER' })
+
     await expect(shipper.updateSettings(tenantId, { sendTrigger: 'ON_STAGE' })).rejects.toThrow()
     await expect(
       shipper.updateSettings(tenantId, { sendTrigger: 'ON_STAGE', sendStageId: pendingStageId }),
     ).rejects.toThrow()
 
     const saved = await shipper.updateSettings(tenantId, {
+      serviceMode: 'FULFILLMENT',
       sendTrigger: 'ON_STAGE',
       sendStageId,
       autoFulfill: false,
       storeName: '  Ma Boutique  ',
     })
-    expect(saved).toMatchObject({ sendTrigger: 'ON_STAGE', sendStageId, autoFulfill: false, storeName: 'Ma Boutique' })
+    expect(saved).toMatchObject({
+      serviceMode: 'FULFILLMENT',
+      sendTrigger: 'ON_STAGE',
+      sendStageId,
+      autoFulfill: false,
+      storeName: 'Ma Boutique',
+    })
 
     const manual = await shipper.updateSettings(tenantId, { sendTrigger: 'MANUAL', storeName: '' })
     expect(manual).toMatchObject({ sendTrigger: 'MANUAL', sendStageId: null, storeName: null })

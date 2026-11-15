@@ -235,6 +235,12 @@ export async function buildConfirmationsReport(
   let upsoldDelivered = 0
 
   const workingDelays: number[] = []
+  const shipperWorkingDelays: number[] = []
+  const afterLeadWorkingDelays: number[] = []
+  let shipperProspects = 0
+  let shipperConfirmed = 0
+  let afterLeadProspects = 0
+  let afterLeadConfirmed = 0
   const speedCounts: Record<SpeedBucketId, number> = {
     lt15m: 0,
     lt60m: 0,
@@ -260,10 +266,17 @@ export async function buildConfirmationsReport(
   for (const o of scoped) {
     counts.prospects += 1
     const st = String(o.status)
+    const isShipperConfirm = (o.tags ?? []).includes('confirmation:shipper')
+    if (isShipperConfirm) shipperProspects += 1
+    else afterLeadProspects += 1
     if (IN_PROGRESS_STATUSES.has(st)) counts.inProgress += 1
     if (st === OrderStatus.CANCELLED) counts.cancelled += 1
     const confirmed = isConfirmedStatus(st, o.confirmedAt)
-    if (confirmed) counts.confirmed += 1
+    if (confirmed) {
+      counts.confirmed += 1
+      if (isShipperConfirm) shipperConfirmed += 1
+      else afterLeadConfirmed += 1
+    }
     if (SHIPPED_STATUSES.has(st)) counts.shipped += 1
     if (st === OrderStatus.OUT_FOR_DELIVERY) counts.outForDelivery += 1
     if (FAILED_OR_RETURNED_STATUSES.has(st)) counts.failedOrReturned += 1
@@ -298,6 +311,11 @@ export async function buildConfirmationsReport(
       const ms = workingMsBetween(o.createdAt, first, { workdayStart, workdayEnd, timezone })
       workingDelays.push(ms)
       speedCounts[speedBucket(ms)] += 1
+      if (isShipperConfirm) shipperWorkingDelays.push(ms)
+      else afterLeadWorkingDelays.push(ms)
+    } else if (isShipperConfirm && o.confirmedAt) {
+      const ms = workingMsBetween(o.createdAt, o.confirmedAt, { workdayStart, workdayEnd, timezone })
+      shipperWorkingDelays.push(ms)
     }
 
     if (DELIVERED_STATUSES.has(st) && o.confirmedAt) {
@@ -459,6 +477,29 @@ export async function buildConfirmationsReport(
     { metric: 'conversionGlobal', value: rates.conversionGlobal },
   ]
 
+  const avg = (xs: number[]) =>
+    xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null
+  const confirmationSources = [
+    {
+      id: 'after_lead',
+      prospects: afterLeadProspects,
+      confirmed: afterLeadConfirmed,
+      rate: afterLeadProspects
+        ? Math.round((afterLeadConfirmed / afterLeadProspects) * 10_000) / 100
+        : null,
+      avgDelayMs: avg(afterLeadWorkingDelays),
+    },
+    {
+      id: 'shipper',
+      prospects: shipperProspects,
+      confirmed: shipperConfirmed,
+      rate: shipperProspects
+        ? Math.round((shipperConfirmed / shipperProspects) * 10_000) / 100
+        : null,
+      avgDelayMs: avg(shipperWorkingDelays),
+    },
+  ]
+
   return {
     report: 'confirmations',
     generatedAt: new Date().toISOString(),
@@ -470,6 +511,7 @@ export async function buildConfirmationsReport(
     },
     counts,
     rates,
+    confirmationSources,
     upsell,
     speed: {
       avgBeforeFirstCallMs,

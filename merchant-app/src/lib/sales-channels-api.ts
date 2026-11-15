@@ -3,6 +3,8 @@ import type { StageNameI18n } from '@afterlead/shared'
 import { apiFetch } from '@/lib/api'
 import type { MessageKey } from '@/lib/i18n'
 
+export type BoutiqueConfirmationBy = 'AFTER_LEAD' | 'PROVIDER'
+
 export type BoutiqueView = {
   id: string
   name: string
@@ -11,6 +13,7 @@ export type BoutiqueView = {
   senderPhone: string | null
   senderAddress: string | null
   senderMf: string | null
+  confirmationBy: BoutiqueConfirmationBy
   isDefault: boolean
   channelsCount: number
   ordersCount: number
@@ -103,7 +106,9 @@ export function fetchBoutiques(token: string) {
 
 export function createBoutique(
   token: string,
-  body: Partial<Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf'>>,
+  body: Partial<
+    Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf' | 'confirmationBy'>
+  >,
 ) {
   return apiFetch<{ id: string }>('/sales-channels/boutiques', { token, method: 'POST', body: JSON.stringify(body) })
 }
@@ -111,7 +116,9 @@ export function createBoutique(
 export function updateBoutique(
   token: string,
   id: string,
-  body: Partial<Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf'>>,
+  body: Partial<
+    Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf' | 'confirmationBy'>
+  >,
 ) {
   return apiFetch<{ ok: true }>(`/sales-channels/boutiques/${id}`, { token, method: 'PATCH', body: JSON.stringify(body) })
 }

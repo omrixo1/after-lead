@@ -874,6 +874,57 @@ function ConfirmationsReport({
         </div>
       </AnalyticsSection>
 
+      {(() => {
+        const sources = asRows(data.confirmationSources) as Array<{
+          id?: string
+          prospects?: number
+          confirmed?: number
+          rate?: number | null
+          avgDelayMs?: number | null
+        }>
+        if (!sources.length) return null
+        return (
+          <AnalyticsSection title={t('analytics.conf.section.sources')} onExport={() => onExport('ratesExport')}>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {sources.map((s) => {
+                const label =
+                  s.id === 'shipper'
+                    ? t('analytics.conf.source.shipper')
+                    : t('analytics.conf.source.afterLead')
+                const delay =
+                  s.avgDelayMs == null
+                    ? '—'
+                    : s.avgDelayMs < 60_000
+                      ? `${Math.round(s.avgDelayMs / 1000)}s`
+                      : `${Math.round(s.avgDelayMs / 60_000)} min`
+                return (
+                  <div
+                    key={String(s.id)}
+                    className="rounded-xl border border-neutral-200/80 p-3 dark:border-white/10"
+                  >
+                    <p className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{label}</p>
+                    <div className="mt-2 grid grid-cols-3 gap-2 text-[12px] text-neutral-600 dark:text-neutral-300">
+                      <div>
+                        <p className="text-[11px] text-neutral-400">{t('analytics.conf.count.prospects')}</p>
+                        <p className="font-medium tabular-nums">{formatCount(Number(s.prospects ?? 0))}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-neutral-400">{t('analytics.conf.source.rate')}</p>
+                        <p className="font-medium tabular-nums">{formatPct2(s.rate ?? null)}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-neutral-400">{t('analytics.conf.source.delay')}</p>
+                        <p className="font-medium tabular-nums">{delay}</p>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </AnalyticsSection>
+        )
+      })()}
+
       <PacksOffersSection t={t} />
 
       <AnalyticsSection title={t('analytics.conf.section.upsell')} onExport={() => onExport('ratesExport')}>
