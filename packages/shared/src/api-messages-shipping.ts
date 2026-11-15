@@ -405,6 +405,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Carrier “{name}” is disabled. Choose another courier.',
     ar: 'شركة النقل «{name}» معطلة. اختر موزعًا آخر.',
   },
+  'shipping.intigoMissingGovernorate': {
+    fr: 'Gouvernorat / ville manquant — complètez l’adresse avant d’envoyer chez Intigo',
+    en: 'Governorate / city missing — complete the address before sending to Intigo',
+    ar: 'الولاية / المدينة ناقصة — أكمل العنوان قبل الإرسال إلى Intigo',
+  },
   'shipping.intigoHighCodBlocked': {
     fr: 'Montant COD {amount} TND supérieur à 1000 TND — activez « COD élevé autorisé » dans les réglages Intigo pour envoyer ce colis',
     en: 'COD amount {amount} TND is over 1000 TND — enable “High COD allowed” in Intigo settings to send this parcel',

@@ -384,6 +384,18 @@ export class IntigoService {
     const pending: OrderForParcel[] = []
 
     for (const order of orders) {
+      const gov = (order.shippingGov ?? '').trim()
+      const city = (order.shippingCity ?? '').trim()
+      if (!gov && !city) {
+        const msg = apiMessage('shipping.intigoMissingGovernorate')
+        outcomes.set(order.id, {
+          ok: false,
+          error: msg.message,
+          messageCode: msg.messageCode,
+          messageParams: msg.messageParams,
+        })
+        continue
+      }
       const price = order.isCod ? orderCod(order).total : 0
       if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) {
         {

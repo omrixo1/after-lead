@@ -198,6 +198,25 @@ describe('Intigo construction de colis', () => {
     expect(item.additional_info).toBe('Appeler avant de passer')
   })
 
+  it('refuse les commandes sans gouvernorat ni ville (Bloquée, pas d’appel réseau)', async () => {
+    const bad = orderRow({ shippingGov: '', shippingCity: '' })
+    const { impl, calls } = fetchReturning(() => {
+      throw new Error('no network expected')
+    })
+    const svc = service(prismaStub().prisma)
+    const outcomes = await svc.createParcelsForOrders({
+      account: ACCOUNT as never,
+      orders: [bad] as never,
+      fetchImpl: impl,
+    })
+    expect(calls).toHaveLength(0)
+    expect(outcomes.get('ord-1')).toMatchObject({
+      ok: false,
+      messageCode: 'shipping.intigoMissingGovernorate',
+    })
+    expect((outcomes.get('ord-1') as { error: string }).error).toMatch(/gouvernorat|ville|governorate|city/i)
+  })
+
   it('buildParcelItem : COD = orderCod (fee 0 → +7 TND default, never raw 749.95)', () => {
     const svc = service(prismaStub().prisma)
     const item = svc.buildParcelItem(
