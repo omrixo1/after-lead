@@ -519,6 +519,7 @@ const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) =
 const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   ready: ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
   packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
+  toPack: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
   confirmed: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   stock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   parcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
@@ -851,6 +852,7 @@ function emptyCounts(): Record<Stage, number> {
     awaitingStock: 0,
     awaitingParcel: 0,
     toPrepare: 0,
+    toPack: 0,
     toLabel: 0,
     inDelivery: 0,
   }
@@ -1729,8 +1731,8 @@ export function OrdersRichPage() {
   /** Grouper par lot sur Prêt ; aussi En préparation dès qu’un lot est présent. */
   const readyLotGroups = useMemo(() => {
     if (!groupByLot) return null
-    if (stage !== 'ready' && stage !== 'packing') return null
-    if (stage === 'packing' && !pageRows.some((o) => o.lotId)) return null
+    if (stage !== 'ready' && stage !== 'packing' && stage !== 'toPack') return null
+    if ((stage === 'packing' || stage === 'toPack') && !pageRows.some((o) => o.lotId)) return null
     const map = new Map<
       string,
       {
@@ -2028,7 +2030,13 @@ export function OrdersRichPage() {
       align: c.align,
       sticky: c.sticky,
       header:
-        c.id === 'total' && (stage === 'ready' || stage === 'packing' || stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery')
+        c.id === 'total' &&
+        (stage === 'ready' ||
+          stage === 'packing' ||
+          stage === 'toPack' ||
+          stage === 'shipped' ||
+          stage === 'delivering' ||
+          stage === 'inDelivery')
           ? t('orders.col.cod')
           : c.id === 'stockHold'
             ? t(parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
@@ -2458,6 +2466,7 @@ export function OrdersRichPage() {
       selectAllMatching &&
       (stage === 'confirmed' ||
         stage === 'packing' ||
+        stage === 'toPack' ||
         stage === 'ready' ||
         stage === 'toPrepare' ||
         stage === 'toLabel')
@@ -3399,6 +3408,7 @@ export function OrdersRichPage() {
       if ((step.flow.id === 'toPrepare' || step.flow.id === 'toLabel') && stageParam === 'confirmed') {
         return true
       }
+      if (step.flow.id === 'toPack' && stageParam === 'packing') return true
     }
     return false
   }
@@ -3548,7 +3558,7 @@ export function OrdersRichPage() {
       })
       return
     }
-    if (stage === 'packing') {
+    if (stage === 'packing' || stage === 'toPack') {
       setScanModalOpen(true)
       return
     }
@@ -3603,7 +3613,7 @@ export function OrdersRichPage() {
     ) {
       return t('orders.primary.sendPacking')
     }
-    if (stage === 'packing') return t('orders.primary.scanPack')
+    if (stage === 'packing' || stage === 'toPack') return t('orders.primary.scanPack')
     if (stage === 'ready') {
       return parcelOnly ? t('orders.primary.addToHandoff') : t('orders.primary.scanPickup')
     }
@@ -4111,9 +4121,9 @@ export function OrdersRichPage() {
                 }
                 onClick={() => void runStagePrimaryAction()}
               >
-                {(stage === 'packing' || stage === 'ready') && <ScanLine />}
+                {(stage === 'packing' || stage === 'toPack' || stage === 'ready') && <ScanLine />}
                 {stagePrimaryLabel()}
-                {stage === 'packing' && scanBatchRows.length > 0 ? (
+                {(stage === 'packing' || stage === 'toPack') && scanBatchRows.length > 0 ? (
                   <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
                     {scanBatchRows.length}
                   </span>
@@ -4197,8 +4207,10 @@ export function OrdersRichPage() {
                     </label>
                   ))}
                 </div>
-                {lotsEnabled && (stage === 'packing' || stage === 'ready') ? <DropdownMenuSeparator /> : null}
-                {lotsEnabled && (stage === 'packing' || stage === 'ready') ? (
+                {lotsEnabled && (stage === 'packing' || stage === 'toPack' || stage === 'ready') ? (
+                  <DropdownMenuSeparator />
+                ) : null}
+                {lotsEnabled && (stage === 'packing' || stage === 'toPack' || stage === 'ready') ? (
                   <DropdownMenuItem
                     onSelect={(e) => {
                       e.preventDefault()
@@ -4743,7 +4755,7 @@ export function OrdersRichPage() {
                 run: () => void
               }
               const items: BulkItem[] = []
-              if (lotsEnabled && canAssignLotManual && stage === 'packing') {
+              if (lotsEnabled && canAssignLotManual && (stage === 'packing' || stage === 'toPack')) {
                 items.push({
                   id: 'lot-pack',
                   label: t('lots.assignBulkPack'),
@@ -4787,7 +4799,7 @@ export function OrdersRichPage() {
                   run: () => executeBulkAction(a),
                 })
               }
-              if (stage === 'packing') {
+              if (stage === 'packing' || stage === 'toPack') {
                 items.push({
                   id: 'mark-packed',
                   label: t('orders.bulk.markPackedNoScan'),

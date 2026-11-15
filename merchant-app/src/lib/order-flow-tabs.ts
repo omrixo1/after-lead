@@ -9,6 +9,7 @@ export type OrderFlowTabId =
   | 'awaitingStock'
   | 'awaitingParcel'
   | 'toPrepare'
+  | 'toPack'
   | 'toLabel'
   | 'ready'
   | 'inDelivery'
@@ -72,6 +73,12 @@ export const CLASSIC_FLOW_TABS: readonly OrderFlowTabDef[] = [
     statuses: ['CONFIRMED'],
   },
   {
+    id: 'toPack',
+    labelKey: 'orders.packing',
+    statuses: ORDER_FLOW_STEPS.toPack,
+    flowStep: 'toPack',
+  },
+  {
     id: 'ready',
     labelKey: 'orders.ready',
     statuses: ORDER_FLOW_STEPS.readyForCourier,
@@ -130,6 +137,9 @@ export function flowStripUiStatuses(parcelOnly: boolean): Set<string> {
   const out = new Set<string>(['pending', 'ready', 'shipped', 'delivering', 'confirmed'])
   for (const tab of flowTabsForMode(parcelOnly)) out.add(tab.id)
   if (parcelOnly) out.add('parcel')
-  else out.add('stock')
+  else {
+    out.add('stock')
+    out.add('packing')
+  }
   return out
 }
