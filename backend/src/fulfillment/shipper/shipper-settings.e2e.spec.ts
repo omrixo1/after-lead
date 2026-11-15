@@ -94,6 +94,22 @@ describe('Shipper settings and send triggers (S1)', () => {
       .mockResolvedValue()
 
     await expect(shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })).rejects.toThrow()
+    ensure.mockClear()
+    const withManualId = await shipper.updateSettings(tenantId, {
+      serviceMode: 'DELIVERY_ONLY',
+      deliveryProductExternalId: 'manual-delivery-uuid',
+    })
+    expect(withManualId).toMatchObject({
+      serviceMode: 'DELIVERY_ONLY',
+      autoFulfill: false,
+      deliveryProductExternalId: 'manual-delivery-uuid',
+    })
+    expect(ensure).not.toHaveBeenCalled()
+
+    await prisma.fulfillmentAccount.updateMany({
+      where: { tenantId },
+      data: { deliveryProductExternalId: null },
+    })
     const delivery = await shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })
     expect(delivery).toMatchObject({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false })
     expect(ensure).toHaveBeenCalled()

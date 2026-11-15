@@ -151,6 +151,10 @@ export const SHIPPING_UI_I18N = {
     'shippingUi.app.modeFulfillmentHint': 'Shipper stocke, prépare, emballe et livre. Notre entrepôt n’intervient pas.',
     'shippingUi.app.modeDelivery': 'Livraison seule',
     'shippingUi.app.modeDeliveryHint': 'Nous préparons dans notre entrepôt, Shipper livre comme un transporteur.',
+    'shippingUi.app.deliveryProductId': 'UUID produit « Colis After Lead »',
+    'shippingUi.app.deliveryProductIdHint':
+      'Ouvrez le produit dans Shipper (même organisation que la clé API) et collez l’UUID de l’URL. Requis si le catalogue API est vide.',
+    'shippingUi.app.deliveryProductIdPlaceholder': 'ex. 2e97b37a-3118-4905-842c-…',
     'shippingUi.app.confirmationBy': 'Confirmation par',
     'shippingUi.app.confirmAfterLead': 'Notre centre d’appels',
     'shippingUi.app.confirmAfterLeadHint': 'Nos agents confirment, puis la commande part chez Shipper.',
@@ -357,6 +361,10 @@ export const SHIPPING_UI_I18N = {
     'shippingUi.app.modeFulfillmentHint': 'Shipper stores, picks, packs and delivers. Our warehouse is not used.',
     'shippingUi.app.modeDelivery': 'Delivery only',
     'shippingUi.app.modeDeliveryHint': 'We prepare in our warehouse; Shipper delivers like a carrier.',
+    'shippingUi.app.deliveryProductId': '“Colis After Lead” product UUID',
+    'shippingUi.app.deliveryProductIdHint':
+      'Open the product in Shipper (same organization as the API key) and paste the UUID from the URL. Required when the API catalog is empty.',
+    'shippingUi.app.deliveryProductIdPlaceholder': 'e.g. 2e97b37a-3118-4905-842c-…',
     'shippingUi.app.confirmationBy': 'Confirmation by',
     'shippingUi.app.confirmAfterLead': 'Our call centre',
     'shippingUi.app.confirmAfterLeadHint': 'Our agents confirm, then the order goes to Shipper.',
@@ -563,6 +571,10 @@ export const SHIPPING_UI_I18N = {
     'shippingUi.app.modeFulfillmentHint': 'يخزّن Shipper ويجهّز ويغلّف ويوصل. لا يُستخدم مستودعنا.',
     'shippingUi.app.modeDelivery': 'التوصيل فقط',
     'shippingUi.app.modeDeliveryHint': 'نجهّز في مستودعنا، ويوصل Shipper كناقل.',
+    'shippingUi.app.deliveryProductId': 'معرّف منتج « Colis After Lead »',
+    'shippingUi.app.deliveryProductIdHint':
+      'افتح المنتج في Shipper (نفس مؤسسة مفتاح API) والصق المعرّف من الرابط. مطلوب إذا كان كتالوج API فارغًا.',
+    'shippingUi.app.deliveryProductIdPlaceholder': 'مثال 2e97b37a-3118-4905-842c-…',
     'shippingUi.app.confirmationBy': 'التأكيد بواسطة',
     'shippingUi.app.confirmAfterLead': 'مركز الاتصال لدينا',
     'shippingUi.app.confirmAfterLeadHint': 'يؤكد وكلاؤنا، ثم يُرسل الطلب إلى Shipper.',

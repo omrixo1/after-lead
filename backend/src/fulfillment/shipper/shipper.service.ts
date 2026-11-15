@@ -142,10 +142,16 @@ export class ShipperService implements OnModuleInit {
       where: { tenantId_provider: { tenantId, provider: 'shipper' } },
     })
     const nextMode = dto.serviceMode ?? account.serviceMode
-    if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY || nextMode === FulfillmentServiceMode.DELIVERY_ONLY) {
-      if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY || !account.deliveryProductExternalId) {
-        await this.ensureDeliveryProduct(account.id)
-      }
+    const manualDeliveryProduct =
+      dto.deliveryProductExternalId !== undefined
+        ? dto.deliveryProductExternalId?.trim() || null
+        : undefined
+    if (
+      nextMode === FulfillmentServiceMode.DELIVERY_ONLY &&
+      !manualDeliveryProduct &&
+      !account.deliveryProductExternalId
+    ) {
+      await this.ensureDeliveryProduct(account.id)
     }
     const sendTrigger = dto.sendTrigger ?? account.sendTrigger
     const sendStageId = dto.sendStageId !== undefined ? dto.sendStageId : account.sendStageId
@@ -172,9 +178,7 @@ export class ShipperService implements OnModuleInit {
         ...(dto.confirmationBy ? { confirmationBy: dto.confirmationBy } : {}),
         ...(autoFulfill !== undefined ? { autoFulfill } : {}),
         ...(storeName !== undefined ? { storeName } : {}),
-        ...(dto.deliveryProductExternalId !== undefined
-          ? { deliveryProductExternalId: dto.deliveryProductExternalId?.trim() || null }
-          : {}),
+        ...(manualDeliveryProduct !== undefined ? { deliveryProductExternalId: manualDeliveryProduct } : {}),
         sendTrigger,
         sendStageId: sendTrigger === FulfillmentSendTrigger.ON_STAGE ? sendStageId : null,
         autoSend: sendTrigger !== FulfillmentSendTrigger.MANUAL,

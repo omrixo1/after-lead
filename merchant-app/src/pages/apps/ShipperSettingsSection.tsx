@@ -33,6 +33,7 @@ export function ShipperSettingsSection({
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [trigger, setTrigger] = useState<ShipperSendTrigger>(account.sendTrigger ?? 'ON_CONFIRMATION')
   const [storeName, setStoreName] = useState(account.storeName ?? '')
+  const [deliveryProductId, setDeliveryProductId] = useState(account.deliveryProductExternalId ?? '')
   const serviceMode = account.serviceMode ?? 'FULFILLMENT'
   const confirmationBy = account.confirmationBy ?? 'AFTER_LEAD'
   const deliveryOnly = serviceMode === 'DELIVERY_ONLY'
@@ -40,6 +41,10 @@ export function ShipperSettingsSection({
   useEffect(() => {
     setTrigger(account.sendTrigger ?? 'ON_CONFIRMATION')
   }, [account.sendTrigger])
+
+  useEffect(() => {
+    setDeliveryProductId(account.deliveryProductExternalId ?? '')
+  }, [account.deliveryProductExternalId])
 
   useEffect(() => {
     void fetchWorkflow(token)
@@ -74,12 +79,40 @@ export function ShipperSettingsSection({
           <SettingsChoiceCard
             selected={deliveryOnly}
             onSelect={() => {
-              if (canManage && !deliveryOnly) onSave({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false })
+              if (!canManage || deliveryOnly) return
+              const trimmed = deliveryProductId.trim()
+              onSave({
+                serviceMode: 'DELIVERY_ONLY',
+                autoFulfill: false,
+                ...(trimmed ? { deliveryProductExternalId: trimmed } : {}),
+              })
             }}
             title={t('shippingUi.app.modeDelivery')}
             description={t('shippingUi.app.modeDeliveryHint')}
           />
         </div>
+        <SettingsField
+          label={t('shippingUi.app.deliveryProductId')}
+          help={t('shippingUi.app.deliveryProductIdHint')}
+        >
+          <input
+            className={sx.control}
+            value={deliveryProductId}
+            maxLength={80}
+            disabled={!canManage}
+            placeholder={t('shippingUi.app.deliveryProductIdPlaceholder')}
+            onChange={(e) => setDeliveryProductId(e.target.value)}
+            onBlur={() => {
+              const trimmed = deliveryProductId.trim()
+              const current = account.deliveryProductExternalId ?? ''
+              if (trimmed === current) return
+              onSave({
+                deliveryProductExternalId: trimmed || null,
+                ...(trimmed && !deliveryOnly ? { serviceMode: 'DELIVERY_ONLY', autoFulfill: false } : {}),
+              })
+            }}
+          />
+        </SettingsField>
       </div>
 
       <div className="space-y-2">
