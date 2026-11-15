@@ -191,6 +191,9 @@ export function OrderDrawer({
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
   const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
+  const reservationMode =
+    inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
+  const parcelOnly = reservationMode === 'PARCEL_ONLY'
   const [tab, setTab] = useState<TabId>('summary')
 
   const actions = useMemo(() => {
@@ -204,11 +207,12 @@ export function OrderDrawer({
         printCount: order.printCount ?? detail?.printCount,
         fulfillmentProvider: order.fulfillmentProvider,
         wmsEnabled,
+        reservationMode,
         openManifestId: openManifestIdOf(detail?.manifest),
       },
       role,
     )
-  }, [order, detail, role, wmsEnabled, t])
+  }, [order, detail, role, wmsEnabled, reservationMode, t])
 
   const footerActions = useMemo(
     () =>
@@ -322,15 +326,15 @@ export function OrderDrawer({
                     {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
                   </span>
                 ) : null}
-                {wmsEnabled && PREPACK_STATUSES.has(order.status) ? (
-                  <OrderPrepackChip orderId={order.id} canBeAvailable={order.status !== 'ready'} />
+                {wmsEnabled && parcelOnly && PREPACK_STATUSES.has(order.status) ? (
+                  <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
                 ) : null}
               </SheetDescription>
             </SheetHeader>
 
             {detailLoading && !detail ? <DrawerSkeleton /> : null}
 
-            {order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
+            {!parcelOnly && order.status === 'stock' && (shortages?.length || order.stockHoldReason) ? (
               <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-[12px] text-amber-950 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-100">
                 {shortages?.length
                   ? t('orderDrawer.waitingFor', {
@@ -342,7 +346,7 @@ export function OrderDrawer({
               </div>
             ) : null}
 
-            {order.status === 'parcel' ? (
+            {parcelOnly && (order.status === 'parcel' || (parcelWait?.length ?? 0) > 0) ? (
               <div className="border-b border-violet-200 bg-violet-50 px-4 py-2.5 text-[12px] text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100">
                 {parcelWait?.length
                   ? t('orderDrawer.waitingForParcels', {

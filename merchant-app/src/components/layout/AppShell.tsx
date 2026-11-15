@@ -55,7 +55,7 @@ import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchProductStats } from '@/lib/inventory-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
-import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
+import { badgeCount, flowStepCount, preparationBadgeStep, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery } from '@/lib/orders-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
@@ -352,6 +352,7 @@ export function AppShell() {
   )
 
   const countsQ = useOrderCountsQuery(token, queryScope, {}, canSee('orders.view'))
+  const parcelOnly = invSettingsQ.data?.reservationMode === 'PARCEL_ONLY'
   const flowBadges = useMemo(() => {
     const step = (s: OrderFlowStep, key: MessageKey) => {
       const n = flowStepCount(countsQ.data, s)
@@ -359,10 +360,10 @@ export function AppShell() {
     }
     return {
       toConfirm: step('toConfirm', 'nav.badge.toConfirm'),
-      toPack: step('toPack', 'nav.badge.toPack'),
+      toPack: step(preparationBadgeStep(parcelOnly), 'nav.badge.toPack'),
       readyForCourier: step('readyForCourier', 'nav.badge.readyForCourier'),
     }
-  }, [countsQ.data, t])
+  }, [countsQ.data, parcelOnly, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
     item.badge === 'unmapped'
       ? badgeCount(unmappedCount)

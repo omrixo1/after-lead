@@ -43,6 +43,8 @@ export type OrderActionId =
   | 'cancel_shipper'
   | 'change_warehouse'
   | 'reprint'
+  /** Parcel mode: open Préparation › Colis prêts for missing templates. */
+  | 'view_pack_demand'
   | 'cancel_shipment'
   | 'add_manifest'
   | 'start_pack'
@@ -106,6 +108,8 @@ export type OrderActionContext = {
   fulfillmentProvider?: string | null
   /** Tenant WMS: En préparation → pack station; else → mark packed. */
   wmsEnabled?: boolean
+  /** Workspace reservation mode — hides « Envoyer en préparation » when PARCEL_ONLY. */
+  reservationMode?: 'SHELF' | 'PARCEL_ONLY'
   /** Open (not yet picked-up) manifest holding the order: next step is the pickup. */
   openManifestId?: string | null
 }
@@ -159,6 +163,8 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'cancel',
   'mark_unreachable',
   'send_packing',
+  'view_pack_demand',
+  'reprint',
   'send_shipper',
   'cancel_shipper',
   'change_warehouse',
@@ -279,6 +285,12 @@ export function getOrderActions(
       break
 
     case 'stock':
+      if (order.reservationMode === 'PARCEL_ONLY') {
+        // Parcel workspaces use Attente colis, not Attente stock.
+        actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
+        pushDelete(actions, order, role)
+        break
+      }
       if (order.fulfillmentProvider === 'shipper') {
         actions.push({
           id: 'send_shipper',
@@ -316,6 +328,12 @@ export function getOrderActions(
 
     case 'parcel':
       actions.push({
+        id: 'view_pack_demand',
+        label: tr('orderActions.viewPackDemand'),
+        icon: 'package',
+        primary: true,
+      })
+      actions.push({
         id: 'postpone',
         label: tr('orderActions.postpone'),
         icon: 'clock',
@@ -334,7 +352,8 @@ export function getOrderActions(
       pushDelete(actions, order, role)
       break
 
-    case 'confirmed':
+    case 'confirmed': {
+      const parcelOnly = order.reservationMode === 'PARCEL_ONLY'
       actions.push({
         id: 'mark_store_pickup',
         label: tr('orderActions.storePickup'),
@@ -346,6 +365,13 @@ export function getOrderActions(
           id: 'send_shipper',
           label: tr('orderActions.sendShipper'),
           icon: 'package',
+          primary: true,
+        })
+      } else if (parcelOnly) {
+        actions.push({
+          id: 'reprint',
+          label: tr('orderActions.printLabels'),
+          icon: 'printer',
           primary: true,
         })
       } else {
@@ -375,6 +401,7 @@ export function getOrderActions(
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
+    }
 
     case 'fulfillment':
       actions.push({
@@ -426,7 +453,15 @@ export function getOrderActions(
       actions.push(
         order.openManifestId
           ? { id: 'validate_pickup', label: tr('orderActions.validatePickup'), icon: 'truck', primary: true }
-          : { id: 'add_manifest', label: tr('orderActions.addManifest'), icon: 'truck', primary: true },
+          : {
+              id: 'add_manifest',
+              label:
+                order.reservationMode === 'PARCEL_ONLY'
+                  ? tr('orderActions.addToHandoff')
+                  : tr('orderActions.addManifest'),
+              icon: 'truck',
+              primary: true,
+            },
       )
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)

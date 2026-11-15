@@ -39,11 +39,16 @@ const ALL_TENANT_ROLES = [
   MembershipRole.AGENT,
 ] as const
 
-function parseStatus(raw?: string): OrderStatus | 'returns' | undefined {
+function parseStatus(raw?: string): OrderStatus | OrderStatus[] | 'returns' | undefined {
   if (!raw?.trim()) return undefined
   if (raw === 'returns') return 'returns'
-  if ((Object.values(OrderStatus) as string[]).includes(raw)) return raw as OrderStatus
-  return undefined
+  const parts = raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const valid = parts.filter((p) => (Object.values(OrderStatus) as string[]).includes(p)) as OrderStatus[]
+  if (!valid.length) return undefined
+  return valid.length === 1 ? valid[0] : valid
 }
 
 @Controller('orders')

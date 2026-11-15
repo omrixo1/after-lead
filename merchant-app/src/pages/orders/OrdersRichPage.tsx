@@ -24,8 +24,6 @@ import {
   CloudAlert,
   CopyX,
   Filter,
-  GripVertical,
-  Hourglass,
   LayoutGrid,
   MapPinOff,
   MoreHorizontal,
@@ -98,7 +96,6 @@ import {
   applyTabPrefs,
   canMoveTab,
   EMPTY_TAB_PREFS,
-  FIXED_TAB_ID,
   isPinned,
   moveTab,
   reorderTab,
@@ -143,6 +140,15 @@ import {
 } from '@/lib/config-queries'
 import { idsGoneFromPage, listRowScope } from '@/lib/order-list-scope'
 import {
+  FLOW_TAB_IDS,
+  flowStripUiStatuses,
+  flowTabCount,
+  flowTabsForMode,
+  type OrderFlowTabId,
+} from '@/lib/order-flow-tabs'
+import { fetchOrdersPrepack } from '@/lib/wms-handout-api'
+import { buildColisChip, OrderColisStockChip } from '@/pages/orders/order-stock-colis-chip'
+import {
   pickExpected,
   skippedFromError,
   type ExpectedStatusMap,
@@ -158,7 +164,7 @@ import {
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useBrandFilter } from '@/lib/use-brand-filter'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
 import { type ChannelOptions } from '@/lib/sales-channels-api'
 import { isPermissionDenied } from '@/lib/api'
@@ -261,7 +267,7 @@ type Status =
   | 'partiallyDelivered'
   | 'lost'
 
-type Stage = Status | 'all' | 'returns'
+type Stage = Status | 'all' | 'returns' | OrderFlowTabId
 type Scope = 'all' | 'phone' | 'ref'
 type DatePreset = 'all' | 'today' | '7d' | '30d'
 
@@ -440,12 +446,14 @@ const STATUS_TONE: Record<Status, StatusTone> = {
 const STAGE_SET = new Set<string>([
   ...STEPS_BASE.map((s) => s.id),
   'unreachable',
+  ...FLOW_TAB_IDS,
 ])
 
 type ToggleColId =
   | 'client'
   | 'ref'
   | 'flags'
+  | 'stockHold'
   | 'gov'
   | 'total'
   | 'products'
@@ -481,6 +489,7 @@ const TOGGLE_COLS: Array<{
   { id: 'ref', key: 'orders.col.ref', width: '80px', defaultOn: false },
   { id: 'products', key: 'orders.col.products', width: '21%', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
+  { id: 'stockHold', key: 'orders.col.stockHold', width: '148px', defaultOn: true },
   { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
   { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
@@ -508,11 +517,17 @@ const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) =
 
 /** Colonnes par défaut par onglet (simplifiées). */
 const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
-  ready: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
+  ready: ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
   packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
-  confirmed: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
-  stock: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
-  parcel: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  confirmed: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  stock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  parcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  awaitingStock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  awaitingParcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  toPrepare: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  toLabel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  toConfirm: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  inDelivery: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
   pending: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   rescheduled: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   shipped: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
@@ -832,6 +847,12 @@ function emptyCounts(): Record<Stage, number> {
     onHold: 0,
     partiallyDelivered: 0,
     lost: 0,
+    toConfirm: 0,
+    awaitingStock: 0,
+    awaitingParcel: 0,
+    toPrepare: 0,
+    toLabel: 0,
+    inDelivery: 0,
   }
 }
 
@@ -846,10 +867,12 @@ function mapCounts(res: OrdersCountsResponse): Record<Stage, number> {
   return counts
 }
 
-function stageToApiStatus(stage: Stage): string | undefined {
+function stageToApiStatus(stage: Stage, parcelOnly = false): string | undefined {
   if (stage === 'all') return undefined
   if (stage === 'returns') return 'returns'
-  return UI_TO_API_STATUS[stage]
+  const flow = flowTabsForMode(parcelOnly).find((tab) => tab.id === stage)
+  if (flow) return flow.statuses.join(',')
+  return UI_TO_API_STATUS[stage as Status]
 }
 
 /** Compteur d’onglet : pulse doucement quand la valeur change ; `null` tant que les compteurs du filtre arrivent. */
@@ -916,6 +939,8 @@ export function OrdersRichPage() {
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
   const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
+  const parcelOnly = inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY'
+  const reservationMode = parcelOnly ? 'PARCEL_ONLY' : 'SHELF'
 
   const showUnreachableTab = (confSettingsQ.data?.callOutcomeRules ?? []).some(
     (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
@@ -1265,21 +1290,56 @@ export function OrdersRichPage() {
   const stage: Stage = selectedWorkflow
     ? ((API_TO_UI_STATUS[selectedWorkflow.globalStatus] as Stage) || stageParam)
     : stageParam
-  const tabSteps = workflowStages.length
-    ? [
-        { id: 'all', label: t('orders.all'), stageId: null as string | null, ui: 'all' as Stage, color: '' },
-        ...[...workflowStages]
-          .filter((row) => row.enabled)
-          .sort((a, b) => a.position - b.position)
-          .map((row) => ({
-            id: row.id,
-            label: stageLabel(row),
-            stageId: row.id,
-            ui: (API_TO_UI_STATUS[row.globalStatus] as Stage) || 'all',
-            color: row.color,
-          })),
-      ]
-    : STEPS.map((step) => ({ id: step.id, label: t(step.key), stageId: null as string | null, ui: step.id, color: '' }))
+  const stripCovered = useMemo(() => flowStripUiStatuses(parcelOnly), [parcelOnly])
+  const tabSteps = useMemo(
+    () =>
+      flowTabsForMode(parcelOnly).map((tab) => ({
+        id: tab.id,
+        label: t(tab.labelKey),
+        stageId: null as string | null,
+        ui: tab.id as Stage,
+        color: '',
+        flow: tab,
+      })),
+    [parcelOnly, t],
+  )
+  const plusTabSteps = useMemo(() => {
+    if (workflowStages.length) {
+      return [...workflowStages]
+        .filter((row) => row.enabled)
+        .sort((a, b) => a.position - b.position)
+        .filter((row) => {
+          const ui = API_TO_UI_STATUS[row.globalStatus] as string | undefined
+          if (!ui) return true
+          if (stripCovered.has(ui)) return false
+          if (parcelOnly && (ui === 'stock' || ui === 'confirmed' || ui === 'packing')) return false
+          if (!parcelOnly && ui === 'parcel') return false
+          return true
+        })
+        .map((row) => ({
+          id: row.id,
+          label: stageLabel(row),
+          stageId: row.id as string | null,
+          ui: (API_TO_UI_STATUS[row.globalStatus] as Stage) || 'all',
+          color: row.color,
+          flow: null as null,
+        }))
+    }
+    return STEPS.filter((step) => {
+      if (step.id === 'all') return false
+      if (stripCovered.has(step.id)) return false
+      if (parcelOnly && (step.id === 'stock' || step.id === 'confirmed' || step.id === 'packing')) return false
+      if (!parcelOnly && step.id === 'parcel') return false
+      return true
+    }).map((step) => ({
+      id: step.id,
+      label: t(step.key),
+      stageId: null as string | null,
+      ui: step.id,
+      color: '',
+      flow: null as null,
+    }))
+  }, [STEPS, workflowStages, stripCovered, parcelOnly, stageLabel, t])
 
   const queryClient = useQueryClient()
   const countFilters = useMemo(
@@ -1297,10 +1357,10 @@ export function OrdersRichPage() {
   const listFilters = useMemo(
     () => ({
       ...countFilters,
-      status: stageToApiStatus(stage),
+      status: stageToApiStatus(stage, parcelOnly),
       stageId: searchParams.get('stageId') || undefined,
       stockKind:
-        stage === 'stock' && stockKind !== 'all'
+        (stage === 'stock' || stage === 'awaitingStock') && stockKind !== 'all'
           ? (stockKind as 'confirmed' | 'uncalled')
           : undefined,
       page: pageIndex + 1,
@@ -1308,7 +1368,7 @@ export function OrdersRichPage() {
       sort: 'createdAt' as const,
       sortDir: (newestFirst ? 'desc' : 'asc') as 'asc' | 'desc',
     }),
-    [countFilters, stage, stockKind, pageIndex, pageSize, newestFirst, searchParams],
+    [countFilters, stage, stockKind, pageIndex, pageSize, newestFirst, searchParams, parcelOnly],
   )
   const listQ = useOrdersListQuery(token, queryScope, listFilters)
   const countsQ = useOrderCountsQuery(token, queryScope, countFilters)
@@ -1365,7 +1425,7 @@ export function OrdersRichPage() {
 
   const tabIds = tabSteps.map((s) => s.id)
   const tabIdsKey = tabIds.join('|')
-  const tabById = new Map(tabSteps.map((s) => [s.id, s] as const))
+  const tabById = new Map<string, (typeof tabSteps)[number]>(tabSteps.map((s) => [s.id, s]))
   const orderedTabs = applyTabPrefs(tabIds, tabPrefs).flatMap((id) => {
     const step = tabById.get(id)
     return step ? [step] : []
@@ -1796,6 +1856,16 @@ export function OrdersRichPage() {
   const visibleIds = pageRows.map((o) => o.internalId)
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id))
   const openOrder = openId ? orders.find((o) => o.internalId === openId) ?? null : null
+  const pageOrderIdsKey = visibleIds.join(',')
+  const prepackQ = useQuery({
+    queryKey: queryScope
+      ? queryKeys.orders.wmsHandouts(queryScope, 'orders', pageOrderIdsKey || 'empty')
+      : ['orders', 'handouts', 'orders', 'off'],
+    queryFn: () => fetchOrdersPrepack(token!, visibleIds),
+    enabled: Boolean(parcelOnly && token && queryScope && visibleIds.length),
+    staleTime: 15_000,
+  })
+  const prepackByOrderId = prepackQ.data?.items ?? {}
 
   function toActionContext(order: OrderRow): OrderActionContext {
     return {
@@ -1806,6 +1876,7 @@ export function OrdersRichPage() {
       printCount: order.printCount,
       fulfillmentProvider: order.fulfillmentProvider,
       wmsEnabled,
+      reservationMode,
     }
   }
 
@@ -1957,9 +2028,11 @@ export function OrdersRichPage() {
       align: c.align,
       sticky: c.sticky,
       header:
-        c.id === 'total' && (stage === 'ready' || stage === 'packing' || stage === 'shipped' || stage === 'delivering')
+        c.id === 'total' && (stage === 'ready' || stage === 'packing' || stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery')
           ? t('orders.col.cod')
-          : t(c.key),
+          : c.id === 'stockHold'
+            ? t(parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
+            : t(c.key),
     })),
     { id: 'actions', width: '48px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
   ]
@@ -2250,7 +2323,11 @@ export function OrdersRichPage() {
         void applyApiStatus(orderId, 'PENDING', source)
         return
       case 'send_packing':
+        if (parcelOnly) return
         void openPrepareDialog([orderId])
+        return
+      case 'view_pack_demand':
+        navigate('/app/wms/preparation?tab=colis-prets')
         return
       case 'send_shipper':
         void sendShipper([orderId])
@@ -2327,10 +2404,15 @@ export function OrdersRichPage() {
       return
     }
     if (action.id === 'send_packing') {
+      if (parcelOnly) return
       const shipperIds = selectedOrders.filter((o) => o.fulfillmentProvider === 'shipper').map((o) => o.internalId)
       const localIds = ids.filter((id) => !shipperIds.includes(id))
       if (shipperIds.length) void sendShipper(shipperIds)
       if (localIds.length) void openPrepareDialog(localIds)
+      return
+    }
+    if (action.id === 'view_pack_demand') {
+      navigate('/app/wms/preparation?tab=colis-prets')
       return
     }
     if (action.id === 'send_shipper') {
@@ -2372,8 +2454,15 @@ export function OrdersRichPage() {
 
   async function resolveSelectedIds(): Promise<string[]> {
     if (!token) return []
-    if (selectAllMatching && (stage === 'confirmed' || stage === 'packing' || stage === 'ready')) {
-      const statusParam = stageToApiStatus(stage)
+    if (
+      selectAllMatching &&
+      (stage === 'confirmed' ||
+        stage === 'packing' ||
+        stage === 'ready' ||
+        stage === 'toPrepare' ||
+        stage === 'toLabel')
+    ) {
+      const statusParam = stageToApiStatus(stage, parcelOnly)
       const res = await fetchOrderIds(token, {
         status: statusParam,
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
@@ -3049,7 +3138,7 @@ export function OrdersRichPage() {
     if (!token) return
     setShipBusy(true)
     try {
-      const statusParam = stageToApiStatus(stage)
+      const statusParam = stageToApiStatus(stage, parcelOnly)
       const res = await fetchOrderIds(token, {
         status: statusParam,
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
@@ -3256,15 +3345,6 @@ export function OrdersRichPage() {
           : { id: 'notCalled', icon: PhoneOff, tone: 'blue', label: t('ordersUi.flag.notCalled') },
       )
     }
-    if (order.status === 'stock' && order.stockHoldReason) {
-      flags.push({ id: 'stock', icon: Hourglass, tone: 'amber', label: order.stockHoldReason })
-    }
-    if (order.status === 'parcel') {
-      const waitLabel = order.parcelWait?.length
-        ? order.parcelWait.map((w) => `${w.qty} × ${w.name}`).join(', ')
-        : t('orderDrawer.awaitingParcel')
-      flags.push({ id: 'parcel', icon: Hourglass, tone: 'violet', label: waitLabel })
-    }
     if (order.districtFallback) {
       flags.push({
         id: 'address',
@@ -3297,13 +3377,33 @@ export function OrdersRichPage() {
     return flags
   }
 
-  type TabStep = (typeof tabSteps)[number]
+  type TabStep = (typeof tabSteps)[number] | (typeof plusTabSteps)[number]
   function isTabActive(step: TabStep) {
     if (step.stageId) return searchParams.get('stageId') === step.stageId
-    if (workflowStages.length) return !searchParams.get('stageId') && stageParam === 'all'
-    return stage === step.id
+    if (searchParams.get('stageId')) return false
+    if (stage === step.id || stageParam === step.id) return true
+    if ('flow' in step && step.flow) {
+      const api = UI_TO_API_STATUS[stageParam as Status]
+      if (api && step.flow.statuses.includes(api)) return true
+      if (
+        step.flow.id === 'toConfirm' &&
+        (stageParam === 'pending' || stageParam === 'rescheduled' || stageParam === 'unreachable')
+      ) {
+        return true
+      }
+      if (step.flow.id === 'inDelivery' && (stageParam === 'shipped' || stageParam === 'delivering')) {
+        return true
+      }
+      if (step.flow.id === 'awaitingStock' && stageParam === 'stock') return true
+      if (step.flow.id === 'awaitingParcel' && stageParam === 'parcel') return true
+      if ((step.flow.id === 'toPrepare' || step.flow.id === 'toLabel') && stageParam === 'confirmed') {
+        return true
+      }
+    }
+    return false
   }
   const activeTabId = orderedTabs.find((step) => isTabActive(step))?.id ?? null
+  const activePlusId = plusTabSteps.find((step) => isTabActive(step))?.id ?? null
   // Only when the active tab changes: re-scrolling on every render fights the user's own scroll.
   useEffect(() => {
     if (!activeTabId) return
@@ -3314,16 +3414,20 @@ export function OrdersRichPage() {
   function tabCount(step: TabStep): number | null {
     if (!countsReady) return null
     if (step.stageId) return byStage[step.stageId] ?? 0
+    if ('flow' in step && step.flow) return flowTabCount(countsQ.data, step.flow)
     return step.id === 'all' ? stageCounts.all : stageCounts[step.ui]
   }
   /** Same filters `openTab(step)` will produce, first page. */
   function listFiltersForTab(step: TabStep) {
-    const ui = step.id === 'all' || step.ui === 'all' ? 'all' : parseStage(step.ui)
+    const ui = step.id === 'all' || step.ui === 'all' ? 'all' : parseStage(String(step.ui))
     return {
       ...listFilters,
-      status: stageToApiStatus(ui),
+      status: stageToApiStatus(ui, parcelOnly),
       stageId: step.stageId ?? undefined,
-      stockKind: ui === 'stock' && stockKind !== 'all' ? (stockKind as 'confirmed' | 'uncalled') : undefined,
+      stockKind:
+        (ui === 'stock' || ui === 'awaitingStock') && stockKind !== 'all'
+          ? (stockKind as 'confirmed' | 'uncalled')
+          : undefined,
       page: 1,
     }
   }
@@ -3344,9 +3448,14 @@ export function OrdersRichPage() {
   function openTab(step: TabStep) {
     patchParams(
       {
-        status: step.id === 'all' ? null : step.ui === 'all' ? null : step.ui,
+        status: step.id === 'all' ? null : step.ui === 'all' ? null : String(step.ui),
         stageId: step.stageId,
-        stockKind: step.ui === 'stock' ? (stockKind === 'all' ? null : stockKind) : null,
+        stockKind:
+          step.ui === 'stock' || step.ui === 'awaitingStock'
+            ? stockKind === 'all'
+              ? null
+              : stockKind
+            : null,
       },
       true,
     )
@@ -3394,11 +3503,35 @@ export function OrdersRichPage() {
   }
 
   function runStagePrimaryAction() {
-    if (stage === 'pending' || stage === 'rescheduled') {
+    if (stage === 'toConfirm' || stage === 'pending' || stage === 'rescheduled' || stage === 'unreachable') {
       navigate('/app/orders/confirmation')
       return
     }
-    if (stage === 'confirmed' || stage === 'stock') {
+    if (parcelOnly && (stage === 'awaitingParcel' || stage === 'parcel')) {
+      navigate('/app/wms/preparation?tab=colis-prets')
+      return
+    }
+    if (parcelOnly && (stage === 'toLabel' || stage === 'confirmed')) {
+      const targets = selectedOrders.length
+        ? selectedOrders
+        : pageRows.filter((o) => o.status === 'confirmed')
+      if (!targets.length) {
+        window.alert(t('orders.primary.needOrders'))
+        return
+      }
+      setSelected(new Set(targets.map((o) => o.internalId)))
+      void executeBulkAction({
+        id: 'reprint',
+        label: t('orders.primary.printLabels'),
+        icon: 'printer',
+        primary: true,
+      })
+      return
+    }
+    if (
+      !parcelOnly &&
+      (stage === 'confirmed' || stage === 'stock' || stage === 'awaitingStock' || stage === 'toPrepare')
+    ) {
       const targets = selectedOrders.length
         ? selectedOrders
         : pageRows.filter((o) => o.status === 'confirmed' || o.status === 'stock')
@@ -3420,10 +3553,27 @@ export function OrdersRichPage() {
       return
     }
     if (stage === 'ready') {
+      if (parcelOnly) {
+        const targets = selectedOrders.length
+          ? selectedOrders
+          : pageRows.filter((o) => o.status === 'ready')
+        if (!targets.length) {
+          window.alert(t('orders.primary.needOrders'))
+          return
+        }
+        setSelected(new Set(targets.map((o) => o.internalId)))
+        void executeBulkAction({
+          id: 'add_manifest',
+          label: t('orders.primary.addToHandoff'),
+          icon: 'truck',
+          primary: true,
+        })
+        return
+      }
       void openPickupScan()
       return
     }
-    if (stage === 'shipped' || stage === 'delivering') {
+    if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
       navigate('/app/orders/manifests')
       return
     }
@@ -3438,11 +3588,28 @@ export function OrdersRichPage() {
   }
 
   function stagePrimaryLabel(): string | null {
-    if (stage === 'pending' || stage === 'rescheduled') return t('orders.primary.openCallQueue')
-    if (stage === 'confirmed' || stage === 'stock') return t('orders.primary.sendPacking')
+    if (stage === 'toConfirm' || stage === 'pending' || stage === 'rescheduled' || stage === 'unreachable') {
+      return t('orders.primary.openCallQueue')
+    }
+    if (parcelOnly && (stage === 'awaitingParcel' || stage === 'parcel')) {
+      return t('orders.primary.viewPackDemand')
+    }
+    if (parcelOnly && (stage === 'toLabel' || stage === 'confirmed')) {
+      return t('orders.primary.printLabels')
+    }
+    if (
+      !parcelOnly &&
+      (stage === 'confirmed' || stage === 'stock' || stage === 'awaitingStock' || stage === 'toPrepare')
+    ) {
+      return t('orders.primary.sendPacking')
+    }
     if (stage === 'packing') return t('orders.primary.scanPack')
-    if (stage === 'ready') return t('orders.primary.scanPickup')
-    if (stage === 'shipped' || stage === 'delivering') return t('orders.primary.carrierTracking')
+    if (stage === 'ready') {
+      return parcelOnly ? t('orders.primary.addToHandoff') : t('orders.primary.scanPickup')
+    }
+    if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
+      return t('orders.primary.carrierTracking')
+    }
     if (stage === 'deliveryFailed') return t('orders.primary.relance')
     if (stage === 'returns') return t('orders.primary.receiveReturns')
     return null
@@ -3561,9 +3728,9 @@ export function OrdersRichPage() {
               {orderedTabs.map((step, index) => {
                 const active = isTabActive(step)
                 const count = tabCount(step)
-                const zero = step.id !== FIXED_TAB_ID && count === 0
+                const zero = count === 0
                 const pinned = isPinned(tabPrefs, step.id)
-                const movable = step.id !== FIXED_TAB_ID
+                const movable = true
                 const lastPinned = pinned && !isPinned(tabPrefs, orderedTabs[index + 1]?.id ?? '')
                 return (
                   <ContextMenu key={step.id}>
@@ -3716,56 +3883,38 @@ export function OrdersRichPage() {
           </div>
           <div className="flex shrink-0 items-center border-s border-surface-border px-1.5">
             <DropdownMenu>
-              <DropdownMenuTrigger className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium text-neutral-500 hover:bg-surface-hover hover:text-neutral-800 data-[state=open]:bg-surface-hover dark:text-neutral-400 dark:hover:text-neutral-200">
+              <DropdownMenuTrigger
+                className={cn(
+                  'inline-flex h-8 items-center gap-1 rounded-md px-2 text-[13px] font-medium hover:bg-surface-hover data-[state=open]:bg-surface-hover',
+                  activePlusId
+                    ? 'bg-neutral-900 text-white hover:bg-neutral-800 dark:bg-white dark:text-neutral-900'
+                    : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-200',
+                )}
+              >
                 {t('orders.tabsMore')}
                 <ChevronDown className="size-3.5" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="max-h-96 w-64 overflow-auto">
-                {tabPrefs.pinned.some((id) => tabById.has(id)) ? (
-                  <>
-                    <DropdownMenuLabel>{t('ordersUi.tabs.pinned')}</DropdownMenuLabel>
-                    {orderedTabs
-                      .filter((step) => isPinned(tabPrefs, step.id))
-                      .map((step) => (
-                        <DropdownMenuItem key={`pin-${step.id}`} textValue={step.label} onSelect={() => openTab(step)}>
-                          <Pin aria-hidden />
-                          <span className="min-w-0 flex-1 truncate">{step.label}</span>
-                          <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
-                        </DropdownMenuItem>
-                      ))}
-                    <DropdownMenuSeparator />
-                  </>
-                ) : null}
-                <DropdownMenuLabel>{t('ordersUi.tabs.allTabs')}</DropdownMenuLabel>
-                {orderedTabs.map((step) => (
+                <DropdownMenuLabel>{t('orders.tabsMore')}</DropdownMenuLabel>
+                {plusTabSteps.map((step) => (
                   <DropdownMenuItem key={step.id} textValue={step.label} onSelect={() => openTab(step)}>
                     {step.color ? (
                       <span className="size-2 shrink-0 rounded-full" style={{ background: step.color }} />
                     ) : (
                       <LayoutGrid aria-hidden />
                     )}
-                    <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-semibold')}>{step.label}</span>
+                    <span className={cn('min-w-0 flex-1 truncate', isTabActive(step) && 'font-semibold')}>
+                      {step.label}
+                    </span>
                     <span className="ms-3 tabular-nums text-neutral-400">{tabCount(step)}</span>
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={!tabPrefs.pinned.length && !tabPrefs.order.length}
-                  onSelect={() => setTabPrefs(EMPTY_TAB_PREFS)}
-                >
-                  <RotateCcw aria-hidden />
-                  {t('ordersUi.tabs.reset')}
-                </DropdownMenuItem>
-                <p className="flex items-start gap-1.5 px-2 pt-1 pb-1.5 text-[11px] leading-4 text-neutral-400">
-                  <GripVertical className="mt-px size-3 shrink-0" aria-hidden />
-                  {t('ordersUi.tabs.hint')}
-                </p>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
 
-        {stage === 'stock' ? (
+        {stage === 'stock' || stage === 'awaitingStock' ? (
           <div className="flex shrink-0 flex-col gap-2 border-b border-neutral-200 px-3 py-2 dark:border-white/[0.08]">
             <AnimatedTabs
               ariaLabel={t('orders.stockChipAll')}
@@ -3952,8 +4101,13 @@ export function OrdersRichPage() {
               <Button
                 type="button"
                 disabled={
-                  (stage === 'ready' && (pickupBusy || !token)) ||
-                  (stage === 'confirmed' || stage === 'stock' ? shipBusy : false)
+                  (stage === 'ready' && !parcelOnly && (pickupBusy || !token)) ||
+                  ((stage === 'confirmed' ||
+                    stage === 'stock' ||
+                    stage === 'toPrepare' ||
+                    stage === 'toLabel' ||
+                    stage === 'awaitingStock') &&
+                    shipBusy)
                 }
                 onClick={() => void runStagePrimaryAction()}
               >
@@ -4303,6 +4457,18 @@ export function OrdersRichPage() {
                       </span>
                     ) : col.id === 'flags' ? (
                       <OrderFlagsCell flags={orderFlags(order)} />
+                    ) : col.id === 'stockHold' ? (
+                      <OrderColisStockChip
+                        chip={buildColisChip({
+                          parcelOnly,
+                          status: order.status,
+                          parcelWait: order.parcelWait,
+                          shortages: order.shortages,
+                          stockHoldReason: order.stockHoldReason,
+                          prepack: prepackByOrderId[order.internalId] ?? null,
+                          t,
+                        })}
+                      />
                     ) : col.id === 'gov' ? (
                       <LocationCell governorate={govLabel(order.governorate)} city={order.city} />
                     ) : col.id === 'total' ? (

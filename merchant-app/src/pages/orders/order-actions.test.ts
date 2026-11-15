@@ -70,6 +70,45 @@ describe('getOrderActions', () => {
     expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'mark_store_pickup', 'view', 'cancel'])
   })
 
+  it('parcel mode: stock is view-only; confirmed prints labels; parcel opens pack demand', () => {
+    expect(ids('stock', 'OWNER', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
+      'view',
+      'delete',
+    ])
+    expect(ids('confirmed', 'AGENT', { reservationMode: 'PARCEL_ONLY' })).toEqual([
+      'reprint',
+      'mark_store_pickup',
+      'view',
+      'cancel',
+    ])
+    expect(ids('parcel', 'AGENT', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
+      'view_pack_demand',
+      'postpone',
+      'view',
+      'cancel',
+    ])
+    expect(
+      getOrderActions({ status: 'ready', reservationMode: 'PARCEL_ONLY' }, 'AGENT').find(
+        (a) => a.id === 'add_manifest',
+      )?.label,
+    ).toBe('Ajouter à la remise au livreur')
+  })
+
+  it('exactly one primary next step in parcel mode', () => {
+    const cases: Array<[OrderUiStatus, OrderActionId]> = [
+      ['parcel', 'view_pack_demand'],
+      ['confirmed', 'reprint'],
+      ['ready', 'add_manifest'],
+    ]
+    for (const [status, expected] of cases) {
+      const primaries = getOrderActions(
+        { status, reservationMode: 'PARCEL_ONLY' },
+        'OWNER',
+      ).filter((a) => a.primary && !a.destructive)
+      expect(primaries.map((a) => a.id)).toEqual([expected])
+    }
+  })
+
   it('packing: pack next step primary; reprint; cancel_shipment manage only', () => {
     expect(ids('packing', 'OWNER')).toEqual(['mark_packed', 'reprint', 'view', 'cancel_shipment'])
     expect(ids('packing', 'AGENT')).toEqual(['mark_packed', 'reprint', 'view'])
