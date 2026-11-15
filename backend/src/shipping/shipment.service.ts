@@ -547,6 +547,26 @@ export class ShipmentService {
           throw new Error('Commande annulée')
         }
 
+        // Idempotent: already handed off (e.g. double-click / second job).
+        if (
+          order.releasedToWarehouseAt &&
+          order.shipmentSyncedAt &&
+          order.trackingNumber &&
+          (order.status === OrderStatus.CONFIRMED ||
+            order.status === OrderStatus.PACKING ||
+            order.status === OrderStatus.READY_TO_SHIP)
+        ) {
+          ok.push({
+            orderId: order.id,
+            trackingNumber: order.trackingNumber,
+            carrier: order.carrier ?? 'unknown',
+            pickupDate: (order.pickupDate ?? pickupDate).toISOString(),
+            printedByCarrier: false,
+            externalNumber,
+          })
+          continue
+        }
+
         const orphanFulfillment =
           (order.status === OrderStatus.PACKING ||
             order.status === OrderStatus.READY_TO_SHIP) &&
