@@ -168,20 +168,59 @@ export class ConfirmationClaimService {
     settings: TenantConfirmationSettingsDto
   }): Promise<{ currentOrderId: string | null; prefetchedOrderId: string | null }> {
     await this.releaseExpired()
-
-    // Cross-request serialize for this agent (2 tabs racing /next).
-    await this.prisma.$executeRawUnsafe(
-      `SELECT pg_advisory_lock(hashtext($1::text))`,
-      `confirmation-claim-next:${args.agentUserId}`,
-    )
-    try {
-      return await this.claimNextLocked(args)
-    } finally {
-      await this.prisma.$executeRawUnsafe(
-        `SELECT pg_advisory_unlock(hashtext($1::text))`,
-        `confirmation-claim-next:${args.agentUserId}`,
-      )
+    // No session-level pg_advisory_lock: unsafe with Supabase transaction pooler.
+    // Serialization = in-TX pg_advisory_xact_lock + SKIP LOCKED + agent CURRENT/PREFETCH uniques.
+    let lastErr: unknown
+    for (let attempt = 0; attempt < 6; attempt++) {
+      try {
+        return await this.claimNextLocked(args)
+      } catch (err) {
+        lastErr = err
+        const retryable = this.isDeadlockError(err) || this.isAgentLockUniqueError(err)
+        if (!retryable || attempt === 5) throw err
+        // After a racing same-agent CURRENT insert, adopt the winner's lock.
+        if (this.isAgentLockUniqueError(err)) {
+          const existing = await this.prisma.confirmationLock.findFirst({
+            where: {
+              agentUserId: args.agentUserId,
+              kind: ConfirmationLockKind.CURRENT,
+              expiresAt: { gt: new Date() },
+            },
+          })
+          if (existing) {
+            if (existing.sessionId !== args.session.id) {
+              await this.adoptAgentLocks(args.agentUserId, args.session.id)
+            }
+            const pref = await this.prisma.confirmationLock.findFirst({
+              where: {
+                agentUserId: args.agentUserId,
+                kind: ConfirmationLockKind.PREFETCH,
+                expiresAt: { gt: new Date() },
+              },
+            })
+            return {
+              currentOrderId: existing.orderId,
+              prefetchedOrderId: pref?.orderId ?? null,
+            }
+          }
+        }
+        await new Promise((r) => setTimeout(r, 15 + Math.floor(Math.random() * 40)))
+      }
     }
+    throw lastErr
+  }
+
+  private isDeadlockError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err)
+    return msg.includes('40P01') || /deadlock detected/i.test(msg)
+  }
+
+  private isAgentLockUniqueError(err: unknown): boolean {
+    const msg = err instanceof Error ? err.message : String(err)
+    return (
+      (msg.includes('P2002') || msg.includes('Unique constraint')) &&
+      (msg.includes('agentUserId') || msg.includes('ConfirmationLock_agent_'))
+    )
   }
 
   private async claimNextLocked(args: {
@@ -559,25 +598,22 @@ export class ConfirmationClaimService {
       async (tx) => {
         // Serialize concurrent /next from the same agent (2 tabs) — prevents
         // P2002 on ConfirmationLock_agent_current_uidx which aborts the TX.
-        await tx.$executeRawUnsafe(
-          `SELECT pg_advisory_xact_lock(hashtext($1::text))`,
-          `confirmation-claim:${args.agentUserId}:${args.kind}`,
-        )
-        const agentHeldRows = await tx.$queryRawUnsafe<
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtext(${`confirmation-claim:${args.agentUserId}`}),
+            hashtext(${String(args.kind)})
+          )
+        `
+        const agentHeldRows = await tx.$queryRaw<
           Array<{ orderId: string; sessionId: string; phoneNormalized: string | null }>
-        >(
-          `
+        >`
           SELECT "orderId", "sessionId", "phoneNormalized"
           FROM "ConfirmationLock"
-          WHERE "agentUserId" = $1
-            AND kind = $2::"ConfirmationLockKind"
-            AND "expiresAt" > $3
+          WHERE "agentUserId" = ${args.agentUserId}
+            AND kind = ${args.kind}::"ConfirmationLockKind"
+            AND "expiresAt" > ${now}
           FOR UPDATE
-          `,
-          args.agentUserId,
-          args.kind,
-          now,
-        )
+        `
         if (agentHeldRows[0]) {
           const held = agentHeldRows[0]
           const heldOrder = await tx.order.findFirst({
@@ -696,6 +732,26 @@ export class ConfirmationClaimService {
           const phone = normalizeTnPhone(row.customer_phone) || row.customer_phone
           const expiresAt = new Date(Date.now() + args.ttlMs)
 
+          // Phone lock first (advisory xact + no steal) so two agents cannot CURRENT/PREFETCH
+          // the same phone; serializes upserts and avoids 40P01 deadlocks under contention.
+          if (
+            args.kind === ConfirmationLockKind.CURRENT ||
+            args.kind === ConfirmationLockKind.PREFETCH
+          ) {
+            const gotPhone = await this.acquirePhoneLock(tx, {
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              sessionId: args.session.id,
+              phoneNormalized: phone,
+              ttlMs: args.ttlMs,
+            })
+            if (!gotPhone) {
+              // Abort TX so FOR UPDATE on this order is released (do not keep scanning
+              // while holding the row — that deadlocks with sibling/phone waiters).
+              return null
+            }
+          }
+
           // Avoid P2002 inside the TX (Postgres aborts the whole transaction on unique violations).
           const existingLock = await tx.confirmationLock.findUnique({
             where: { orderId: row.id },
@@ -730,6 +786,7 @@ export class ConfirmationClaimService {
             })
           }
 
+          // Siblings only materialize on CURRENT (phone already held above).
           if (args.kind === ConfirmationLockKind.CURRENT && !args.skipSiblings) {
             await this.lockPhoneAndSiblings(tx, {
               tenantId: args.tenantId,
@@ -1003,6 +1060,63 @@ export class ConfirmationClaimService {
     `
   }
 
+  /**
+   * Acquire or renew ConfirmationPhoneLock for this agent.
+   * Never steals an unexpired lock from another agent. Uses pg_advisory_xact_lock
+   * so concurrent claim TXs serialize per phone (avoids upsert deadlocks).
+   */
+  private async acquirePhoneLock(
+    tx: Prisma.TransactionClient,
+    args: {
+      tenantId: string
+      agentUserId: string
+      sessionId: string
+      phoneNormalized: string
+      ttlMs?: number
+    },
+  ): Promise<boolean> {
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(
+        hashtext(${args.tenantId}),
+        hashtext(${args.phoneNormalized})
+      )
+    `
+    const now = new Date()
+    const expiresAt = new Date(Date.now() + (args.ttlMs ?? LOCK_TTL_MS))
+    const existing = await tx.confirmationPhoneLock.findUnique({
+      where: {
+        tenantId_phoneNormalized: {
+          tenantId: args.tenantId,
+          phoneNormalized: args.phoneNormalized,
+        },
+      },
+    })
+    if (existing && existing.expiresAt > now && existing.agentUserId !== args.agentUserId) {
+      return false
+    }
+    if (existing) {
+      await tx.confirmationPhoneLock.update({
+        where: { id: existing.id },
+        data: {
+          agentUserId: args.agentUserId,
+          sessionId: args.sessionId,
+          expiresAt,
+        },
+      })
+    } else {
+      await tx.confirmationPhoneLock.create({
+        data: {
+          tenantId: args.tenantId,
+          phoneNormalized: args.phoneNormalized,
+          agentUserId: args.agentUserId,
+          sessionId: args.sessionId,
+          expiresAt,
+        },
+      })
+    }
+    return true
+  }
+
   private async lockPhoneAndSiblings(
     tx: Prisma.TransactionClient,
     args: {
@@ -1014,25 +1128,12 @@ export class ConfirmationClaimService {
     },
   ) {
     const expiresAt = new Date(Date.now() + LOCK_TTL_MS)
-    await tx.confirmationPhoneLock.upsert({
-      where: {
-        tenantId_phoneNormalized: {
-          tenantId: args.tenantId,
-          phoneNormalized: args.phoneNormalized,
-        },
-      },
-      create: {
-        tenantId: args.tenantId,
-        phoneNormalized: args.phoneNormalized,
-        agentUserId: args.agentUserId,
-        sessionId: args.sessionId,
-        expiresAt,
-      },
-      update: {
-        agentUserId: args.agentUserId,
-        sessionId: args.sessionId,
-        expiresAt,
-      },
+    await this.acquirePhoneLock(tx, {
+      tenantId: args.tenantId,
+      agentUserId: args.agentUserId,
+      sessionId: args.sessionId,
+      phoneNormalized: args.phoneNormalized,
+      ttlMs: LOCK_TTL_MS,
     })
 
     const siblings = await tx.order.findMany({
@@ -1055,6 +1156,13 @@ export class ConfirmationClaimService {
     for (const s of siblings) {
       const sn = normalizeTnPhone(s.customerPhone)
       if (sn !== args.phoneNormalized) continue
+      // NEVER wait on a sibling Order row held by another claim TX (FOR UPDATE) —
+      // that + phone advisory lock = classic 40P01 deadlock under multi-agent load.
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM "Order" WHERE id = ${s.id} FOR UPDATE SKIP LOCKED
+      `
+      if (!locked.length) continue
+
       const existing = await tx.confirmationLock.findUnique({ where: { orderId: s.id } })
       if (existing && existing.expiresAt > new Date() && existing.agentUserId !== args.agentUserId) {
         continue

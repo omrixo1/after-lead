@@ -22,8 +22,39 @@ describe('StockService concurrency / bundles / idempotency', () => {
   it('2e réserve échoue quand available=0 (pas de négatif)', async () => {
     let level = makeLevel(1, 0)
     const movements: unknown[] = []
+    const pushMovement = (data: {
+      orderId?: string
+      type: string
+      variantId: string
+      reserveCycle?: number
+    }) => {
+      const dup = movements.find(
+        (m) =>
+          (m as { orderId?: string }).orderId === data.orderId &&
+          (m as { type: string }).type === data.type &&
+          (m as { variantId: string }).variantId === data.variantId &&
+          ((m as { reserveCycle?: number }).reserveCycle ?? 0) === (data.reserveCycle ?? 0),
+      )
+      if (dup) return null
+      movements.push(data)
+      return { id: `m${movements.length}` }
+    }
     const tx = {
-      $queryRaw: jest.fn(async () => [level]),
+      $queryRaw: jest.fn(async (qs: TemplateStringsArray | string, ...params: unknown[]) => {
+        const sql = Array.isArray(qs) ? qs.join('?') : String(qs)
+        if (sql.includes('INSERT INTO "InventoryMovement"')) {
+          // id, tenantId, variantId, warehouseId, type, qty, orderId, reserveCycle, ...
+          const row = {
+            orderId: params[6] as string,
+            type: params[4] as string,
+            variantId: params[2] as string,
+            reserveCycle: Number(params[7] ?? 0),
+          }
+          const inserted = pushMovement(row)
+          return inserted ? [inserted] : []
+        }
+        return [level]
+      }),
       inventoryLevel: {
         create: jest.fn(),
         update: jest.fn(async ({ data }: { data: { reserved?: number; onHand?: number } }) => {
@@ -36,6 +67,20 @@ describe('StockService concurrency / bundles / idempotency', () => {
         }),
       },
       inventoryMovement: {
+        findFirst: jest.fn(
+          async ({
+            where,
+          }: {
+            where: { orderId: string; type: string; variantId: string; reserveCycle: number }
+          }) =>
+            movements.find(
+              (m) =>
+                (m as { orderId?: string }).orderId === where.orderId &&
+                (m as { type: string }).type === where.type &&
+                (m as { variantId: string }).variantId === where.variantId &&
+                ((m as { reserveCycle?: number }).reserveCycle ?? 0) === where.reserveCycle,
+            ) ?? null,
+        ),
         count: jest.fn(async ({ where }: { where: { type: string; orderId?: string } }) =>
           movements.filter(
             (m) =>
@@ -44,29 +89,20 @@ describe('StockService concurrency / bundles / idempotency', () => {
           ).length,
         ),
         create: jest.fn(async ({ data }: { data: unknown }) => {
-          // simulate unique (orderId,type,variantId,reserveCycle)
           const d = data as {
             orderId?: string
             type: string
             variantId: string
             reserveCycle?: number
           }
-          const dup = movements.find(
-            (m) =>
-              (m as { orderId?: string }).orderId === d.orderId &&
-              (m as { type: string }).type === d.type &&
-              (m as { variantId: string }).variantId === d.variantId &&
-              ((m as { reserveCycle?: number }).reserveCycle ?? 0) ===
-                (d.reserveCycle ?? 0),
-          )
-          if (dup) {
+          const inserted = pushMovement(d)
+          if (!inserted) {
             const { Prisma } = require('@prisma/client')
             throw new Prisma.PrismaClientKnownRequestError('Unique', {
               code: 'P2002',
               clientVersion: 'test',
             })
           }
-          movements.push(data)
           return data
         }),
       },
@@ -203,7 +239,16 @@ describe('StockService concurrency / bundles / idempotency', () => {
     let level = makeLevel(5, 2)
     const created = new Set<string>()
     const tx = {
-      $queryRaw: jest.fn(async () => [level]),
+      $queryRaw: jest.fn(async (qs: TemplateStringsArray | string, ...params: unknown[]) => {
+        const sql = Array.isArray(qs) ? qs.join('?') : String(qs)
+        if (sql.includes('INSERT INTO "InventoryMovement"')) {
+          const key = `${params[6]}:${params[4]}:${params[2]}:${Number(params[7] ?? 0)}`
+          if (created.has(key)) return []
+          created.add(key)
+          return [{ id: key }]
+        }
+        return [level]
+      }),
       inventoryLevel: {
         create: jest.fn(),
         update: jest.fn(async ({ data }: { data: { reserved: number } }) => {
@@ -212,6 +257,16 @@ describe('StockService concurrency / bundles / idempotency', () => {
         }),
       },
       inventoryMovement: {
+        findFirst: jest.fn(
+          async ({
+            where,
+          }: {
+            where: { orderId: string; type: string; variantId: string; reserveCycle: number }
+          }) => {
+            const key = `${where.orderId}:${where.type}:${where.variantId}:${where.reserveCycle}`
+            return created.has(key) ? { id: key } : null
+          },
+        ),
         count: jest.fn(async ({ where }: { where: { type: string } }) => {
           const needle = `:${where.type}:`
           return [...created].filter((k) => k.includes(needle)).length

@@ -287,6 +287,8 @@ export type ConfirmationOrderCard = {
   connection: { id: string; name: string; provider: string; externalAccountId: string } | null
   boutique: { id: string; name: string; logo: string | null } | null
   createdAt: string
+  /** Optimistic concurrency token (Order.updatedAt). */
+  updatedAt: string
   /** Tentatives sans réponse (Ne répond pas / Occupé / Tél. éteint). */
   attemptCount: number
   recallCount?: number
@@ -643,6 +645,7 @@ export function submitConfirmationOutcome(
     /** Faster promote path — server still returns next order cards. */
     skipNext?: boolean
     clientMutationId?: string
+    expectedUpdatedAt?: string
   },
 ) {
   return apiFetch<OutcomeResponse>('/confirmation/outcome', {
@@ -667,6 +670,7 @@ export type PendingOutcomeItem = {
     orderIds?: string[]
     skipNext: true
     clientMutationId: string
+    expectedUpdatedAt?: string
   }
   savedAt: string
 }

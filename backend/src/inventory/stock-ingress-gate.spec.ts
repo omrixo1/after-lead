@@ -87,8 +87,18 @@ describe('StockService evaluateIngressStock / promote', () => {
         findUnique: jest.fn(),
       },
       $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(prisma)),
-      $queryRaw: jest.fn(async () => [levelRow]),
-      inventoryMovement: { create: jest.fn(async () => ({})) },
+      $queryRaw: jest.fn(async (qs: TemplateStringsArray | string, ...params: unknown[]) => {
+        const sql = Array.isArray(qs) ? qs.join('?') : String(qs)
+        if (sql.includes('INSERT INTO "InventoryMovement"')) {
+          return [{ id: params[0] }]
+        }
+        return [levelRow]
+      }),
+      inventoryMovement: {
+        create: jest.fn(async () => ({})),
+        findFirst: jest.fn(async () => null),
+        count: jest.fn(async () => 0),
+      },
     }
     const warehouses = {
       ensureDefaultWarehouse: jest.fn(async () => ({

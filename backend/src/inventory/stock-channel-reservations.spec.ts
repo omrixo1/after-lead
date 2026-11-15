@@ -72,11 +72,46 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
             return data
           },
         ),
+        findFirst: jest.fn(
+          async ({
+            where,
+          }: {
+            where: { orderId: string; type: string; variantId?: string; reserveCycle: number }
+          }) => {
+            const hit = movements.find(
+              (m) =>
+                m.orderId === where.orderId &&
+                m.type === where.type &&
+                m.reserveCycle === where.reserveCycle,
+            )
+            return hit ? { id: 'existing' } : null
+          },
+        ),
         count: jest.fn(async ({ where }: { where: { orderId: string; type: string } }) =>
           movements.filter((m) => m.orderId === where.orderId && m.type === where.type).length,
         ),
       },
-      $queryRaw: jest.fn(async () => [levelRow]),
+      $queryRaw: jest.fn(async (qs: TemplateStringsArray | string, ...params: unknown[]) => {
+        const sql = Array.isArray(qs) ? qs.join('?') : String(qs)
+        if (sql.includes('INSERT INTO "InventoryMovement"')) {
+          const data = {
+            orderId: params[6] as string,
+            type: params[4] as string,
+            qty: params[5] as number,
+            reserveCycle: Number(params[7] ?? 0),
+          }
+          const dup = movements.some(
+            (m) =>
+              m.orderId === data.orderId &&
+              m.type === data.type &&
+              m.reserveCycle === data.reserveCycle,
+          )
+          if (dup) return []
+          movements.push(data)
+          return [{ id: params[0] }]
+        }
+        return [levelRow]
+      }),
       $transaction: jest.fn(async (fn: (tx: unknown) => unknown) => fn(prisma)),
     }
     const warehouses = {

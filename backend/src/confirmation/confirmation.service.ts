@@ -78,8 +78,6 @@ import {
   type TenantConfirmationSettingsDto,
 } from './confirmation.types'
 
-const OUTCOME_FAIL_FR =
-  "Impossible d'enregistrer ce résultat — réessayez ou contactez votre responsable"
 
 @Injectable()
 export class ConfirmationService {
@@ -765,6 +763,8 @@ export class ConfirmationService {
     skipNext?: boolean
     /** Idempotency key for this click — retries replay the same attempt. */
     clientMutationId?: string
+    /** OCC: Order.updatedAt when the agent loaded the card. */
+    expectedUpdatedAt?: string
   }) {
     const t0 = Date.now()
     const session = await this.requireActiveSession(args.tenantId, args.agentUserId)
@@ -856,7 +856,7 @@ export class ConfirmationService {
       },
     })
     if (owned.length !== targetIds.length) {
-      throw new ConflictException(apiMessage('confirmation.orderTakenByOther'))
+      throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
     }
 
     const handleTimeMs = Math.max(0, Date.now() - lock.createdAt.getTime())
@@ -941,6 +941,7 @@ export class ConfirmationService {
           reason: planned.reason || storedReason('callOutcome', { outcome }).reason,
           source: 'queue',
           orderPatch,
+          expectedUpdatedAt: args.expectedUpdatedAt,
         })
         appliedStatus = tr.appliedStatus
         if (appliedStatus === OrderStatus.CONFIRMED) {
@@ -979,10 +980,25 @@ export class ConfirmationService {
           }
         }
       } else {
-        await this.prisma.order.update({
-          where: { id: order.id },
+        if (args.expectedUpdatedAt) {
+          const expectedMs = new Date(args.expectedUpdatedAt).getTime()
+          const actualMs = order.updatedAt.getTime()
+          if (!Number.isFinite(expectedMs) || Math.abs(expectedMs - actualMs) > 1) {
+            throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
+          }
+        }
+        const patched = await this.prisma.order.updateMany({
+          where: {
+            id: order.id,
+            ...(args.expectedUpdatedAt
+              ? { updatedAt: new Date(args.expectedUpdatedAt) }
+              : {}),
+          },
           data: orderPatch,
         })
+        if (args.expectedUpdatedAt && patched.count === 0) {
+          throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
+        }
       }
 
       const contactMade = planned.contactMade
@@ -1198,32 +1214,51 @@ export class ConfirmationService {
       undo,
     }
     } catch (err) {
-      // Garde le lock : l’agent peut réessayer. Jamais d’enums bruts à l’UI.
-      if (err instanceof ConflictException || err instanceof NotFoundException) throw err
-      if (err instanceof BadRequestException) {
-        const raw = err.getResponse()
-        const msg =
-          typeof raw === 'string'
-            ? raw
-            : raw && typeof raw === 'object' && 'message' in raw
-              ? Array.isArray((raw as { message: unknown }).message)
-                ? (raw as { message: string[] }).message.join(' ')
-                : String((raw as { message: unknown }).message)
-              : err.message
-        if (
-          /Motif|requis|Outcome inconnu|Session en pause|Commande introuvable/i.test(msg) ||
-          msg === OUTCOME_FAIL_FR
-        ) {
-          throw err
-        }
-        this.logger.error(`applyOutcome failed: ${msg}`, err.stack)
-        throw new BadRequestException(OUTCOME_FAIL_FR)
+      // Keep the lock so the agent can retry. Surface coded reasons — never a bare generic 400.
+      if (
+        err instanceof ConflictException ||
+        err instanceof NotFoundException ||
+        err instanceof BadRequestException
+      ) {
+        throw err
       }
+      const msg = err instanceof Error ? err.message : String(err)
+      const prismaCode =
+        typeof err === 'object' && err && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : ''
       this.logger.error(
-        `applyOutcome failed: ${err instanceof Error ? err.message : String(err)}`,
+        `applyOutcome failed code=${prismaCode || 'n/a'}: ${msg}`,
         err instanceof Error ? err.stack : undefined,
       )
-      throw new BadRequestException(OUTCOME_FAIL_FR)
+      if (
+        prismaCode === 'P2002' ||
+        /Unique constraint failed.*InventoryMovement|stock already reserved|already reserved/i.test(
+          msg,
+        )
+      ) {
+        throw new BadRequestException(apiMessage('confirmation.stockAlreadyReserved'))
+      }
+      if (/25P02|current transaction is aborted/i.test(msg)) {
+        // Secondary symptom after a failed stock write — name the real cause.
+        throw new BadRequestException(apiMessage('confirmation.stockAlreadyReserved'))
+      }
+      if (
+        prismaCode === 'P2028' ||
+        /Transaction not found|Transaction API error|timed out/i.test(msg)
+      ) {
+        throw new BadRequestException(apiMessage('confirmation.outcomeSaveFailed'))
+      }
+      if (/Transition invalide|invalid transition/i.test(msg)) {
+        throw new BadRequestException(apiMessage('confirmation.statusAlreadyChanged'))
+      }
+      if (/stock.?short|insuffisan|not enough stock|AWAITING_STOCK/i.test(msg)) {
+        throw new BadRequestException(apiMessage('confirmation.stockInsufficient'))
+      }
+      if (/locked|reprise par|taken by another|notLockedByYou/i.test(msg)) {
+        throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
+      }
+      throw new BadRequestException(apiMessage('confirmation.outcomeSaveFailed'))
     }
   }
 
@@ -1828,7 +1863,7 @@ export class ConfirmationService {
       this.logger.error(
         `Transition invalide ${args.orderStatus} → ${nextStatus} (outcome file)`,
       )
-      throw new BadRequestException(OUTCOME_FAIL_FR)
+      throw new BadRequestException(apiMessage('confirmation.statusAlreadyChanged'))
     }
 
     const capped = noContactCapped || recallCapped
@@ -2070,16 +2105,18 @@ export class ConfirmationService {
       if (fallback > 0) {
         shippingFee = fallback
         const nextTotal = Math.round((subtotal + shippingFee) * 1000) / 1000
-        await this.prisma.order.update({
+        const feeUpdated = await this.prisma.order.update({
           where: { id: orderId },
           data: {
             shippingFee: new Prisma.Decimal(shippingFee),
             total: new Prisma.Decimal(nextTotal),
           },
+          select: { updatedAt: true, shippingFee: true, total: true },
         })
         ;(order as { shippingFee: Prisma.Decimal; total: Prisma.Decimal }).shippingFee =
-          new Prisma.Decimal(shippingFee)
-        ;(order as { total: Prisma.Decimal }).total = new Prisma.Decimal(nextTotal)
+          feeUpdated.shippingFee
+        ;(order as { total: Prisma.Decimal }).total = feeUpdated.total
+        ;(order as { updatedAt: Date }).updatedAt = feeUpdated.updatedAt
       }
     }
     const ageMs = Date.now() - order.createdAt.getTime()
@@ -2314,6 +2351,7 @@ export class ConfirmationService {
         connection: order.connection,
         boutique: order.boutique,
         createdAt: order.createdAt.toISOString(),
+        updatedAt: order.updatedAt.toISOString(),
         attemptCount: order.attemptCount,
         recallCount: order.recallCount ?? 0,
         maxAttempts:

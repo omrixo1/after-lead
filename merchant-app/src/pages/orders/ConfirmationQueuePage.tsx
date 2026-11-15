@@ -82,7 +82,10 @@ import {
   type VariantSearchHit,
 } from '@/lib/inventory-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
-import { ApiError } from '@/lib/api'
+import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
+import { isUnreachableStatus } from '@/lib/api-reachability'
+import { apiMessageText, type ApiMessageSource } from '@/lib/api-text'
+import { useBugReport } from '@/components/bug-report/BugReportProvider'
 import { currentAppDateLocale, TUNIS_TIME_ZONE, formatAppDateTime } from '@/lib/date-format'
 import {
   beaconReleaseLocks,
@@ -144,6 +147,22 @@ import { dt, dtFont, statusTone } from '@/components/data-table'
 function tr(key: MessageKey, vars?: Record<string, string | number>): string {
   return translate(getAppLocale(), key, vars)
 }
+
+type ClaimLoadErrorKind = 'network' | 'server'
+
+function classifyClaimLoadError(err: unknown): ClaimLoadErrorKind {
+  if (err instanceof ApiError) {
+    return isUnreachableStatus(err.status) || err.status === NETWORK_ERROR_STATUS
+      ? 'network'
+      : 'server'
+  }
+  const msg = err instanceof Error ? err.message : String(err ?? '')
+  if (/Failed to fetch|Proxy Vite|NETWORK|ECONNREFUSED|AbortError|timeout|délai/i.test(msg)) {
+    return 'network'
+  }
+  return 'server'
+}
+
 
 /** Options de rappel (un clic = planifié). « Ce soir » = fin des horaires
  * d’appel − 1 h ; « Demain matin » = début des horaires d’appel. */
@@ -925,10 +944,19 @@ export function ConfirmationQueuePage() {
   const outcomeRetryFlushing = useRef(false)
   const outcomeInflightRef = useRef(new Set<string>())
   const [pendingSyncCount, setPendingSyncCount] = useState(() => readPendingOutcomes().length)
+  /** Server rejected the outcome (4xx) — blocking, not a sync-queue item. */
+  const [outcomeReject, setOutcomeReject] = useState<{
+    orderId: string
+    message: string
+    lastBody: PendingOutcomeItem['body']
+  } | null>(null)
+  /** Orders this agent must not auto-promote/prefetch until resolved (retry/skip). */
+  const rejectBlockRef = useRef(new Set<string>())
+  const { openBugReport } = useBugReport()
   const [idle, setIdle] = useState<QueueIdle | null>(null)
   /** Re-arms the idle retry after every attempt (a failed /next must not stop the loop). */
   const [retryTick, setRetryTick] = useState(0)
-  const [retryFailed, setRetryFailed] = useState(false)
+  const [claimLoadError, setClaimLoadError] = useState<ClaimLoadErrorKind | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1122,8 +1150,16 @@ export function ConfirmationQueuePage() {
   const applyNextPayload = useCallback(
     (res: ConfirmationNextResponse, opts?: { announce?: boolean; keepOrderIfMissing?: boolean }) => {
       setIdle(idleFrom(res))
-      setPrefetch(res.prefetch && !res.empty ? res.prefetch : null)
+      const blocked = rejectBlockRef.current
+      const nextPrefetch =
+        res.prefetch && !res.empty && !blocked.has(res.prefetch.id) ? res.prefetch : null
+      setPrefetch(nextPrefetch)
       if (!res.empty && res.order) {
+        if (blocked.has(res.order.id)) {
+          // Keep current card when server tries to re-serve a rejected order.
+          if (!orderRef.current) setOrder(null)
+          return
+        }
         const st = res.order.status
         if (st !== 'PENDING' && st !== 'POSTPONED') {
           setOrder(null)
@@ -1168,10 +1204,14 @@ export function ConfirmationQueuePage() {
     try {
       const res = await fetchConfirmationNext(token)
       setIdle(idleFrom(res))
-      setPrefetch(res.prefetch && !res.empty ? res.prefetch : null)
-      // If server current drifted from UI, heal.
+      const nextPrefetch =
+        res.prefetch && !res.empty && !rejectBlockRef.current.has(res.prefetch.id)
+          ? res.prefetch
+          : null
+      setPrefetch(nextPrefetch)
+      // If server current drifted from UI, heal — unless that order is blocked after a reject.
       if (!res.empty && res.order && orderRef.current && res.order.id !== orderRef.current.id) {
-        setOrder(res.order)
+        if (!rejectBlockRef.current.has(res.order.id)) setOrder(res.order)
       }
     } catch {
       /* non-fatal */
@@ -1191,9 +1231,9 @@ export function ConfirmationQueuePage() {
     }
     try {
       await loadNext({ announce: true })
-      setRetryFailed(false)
-    } catch {
-      setRetryFailed(true)
+      setClaimLoadError(null)
+    } catch (err) {
+      setClaimLoadError(classifyClaimLoadError(err))
     }
   }, [token, refreshSession, loadNext])
 
@@ -1206,30 +1246,44 @@ export function ConfirmationQueuePage() {
       .then(async (s) => {
         if (cancelled) return
         setError(null)
+        setClaimLoadError(null)
         setLoading(false)
         if (s?.state === 'ACTIVE') {
-          const res = await fetchConfirmationNext(token)
-          if (!cancelled) applyNextPayload(res)
+          try {
+            const res = await fetchConfirmationNext(token)
+            if (!cancelled) applyNextPayload(res)
+          } catch (err) {
+            if (cancelled) return
+            const kind = classifyClaimLoadError(err)
+            setClaimLoadError(kind)
+            setError(
+              kind === 'network'
+                ? t('confirmationQueue.retryFailed')
+                : t('confirmationQueue.claimError'),
+            )
+          }
         }
       })
-      .catch((err: Error) => {
+      .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err.message)
-          setRetryFailed(true)
+          const kind = classifyClaimLoadError(err)
+          setClaimLoadError(kind)
+          setError(
+            kind === 'network'
+              ? t('confirmationQueue.retryFailed')
+              : t('confirmationQueue.claimError'),
+          )
           setLoading(false)
         }
       })
     return () => {
       cancelled = true
     }
-  }, [token, refreshSession, applyNextPayload])
+  }, [token, refreshSession, applyNextPayload, t])
 
-  /** Bannière 502 / réseau : réessaie jusqu’à ce que l’API réponde, puis disparaît. */
+  /** Bannière réseau : réessaie jusqu’à ce que l’API réponde, puis disparaît. */
   useEffect(() => {
-    if (!token || !error) return
-    const transient =
-      /502|503|injoignable|réseau|timeout|délai|Failed to fetch|Proxy Vite|NETWORK/i.test(error)
-    if (!transient) return
+    if (!token || claimLoadError !== 'network') return
     let cancelled = false
     const tick = () => {
       void Promise.all([
@@ -1241,9 +1295,21 @@ export function ConfirmationQueuePage() {
           if (cancelled) return
           applySession(s)
           setError(null)
+          setClaimLoadError(null)
           if (s.state === 'ACTIVE' && !orderRef.current) {
-            const res = await fetchConfirmationNext(token)
-            if (!cancelled) applyNextPayload(res, { announce: true })
+            try {
+              const res = await fetchConfirmationNext(token)
+              if (!cancelled) applyNextPayload(res, { announce: true })
+            } catch (err) {
+              if (cancelled) return
+              const kind = classifyClaimLoadError(err)
+              setClaimLoadError(kind)
+              setError(
+                kind === 'network'
+                  ? t('confirmationQueue.retryFailed')
+                  : t('confirmationQueue.claimError'),
+              )
+            }
           }
         })
         .catch(() => undefined)
@@ -1253,7 +1319,7 @@ export function ConfirmationQueuePage() {
       cancelled = true
       clearInterval(id)
     }
-  }, [token, error, applySession, applyNextPayload, sourcesQ, confSettingsQ])
+  }, [token, error, claimLoadError, applySession, applyNextPayload, sourcesQ, confSettingsQ, t])
 
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE' || !order) return
@@ -1299,18 +1365,29 @@ export function ConfirmationQueuePage() {
     let delay: number | null = null
     if (idle?.reason === 'max_per_hour') {
       if (idle.retryAt) delay = Math.max(5_000, new Date(idle.retryAt).getTime() - Date.now() + 1_000)
-    } else if (idle?.reason === 'held' || idleWaiting > 0 || retryFailed) {
+    } else if (idle?.reason === 'held' || idleWaiting > 0 || claimLoadError) {
       delay = IDLE_RETRY_MS
     }
     if (delay == null) return
     const id = window.setTimeout(() => {
       void loadNext({ announce: true })
-        .then(() => setRetryFailed(false))
-        .catch(() => setRetryFailed(true))
+        .then(() => {
+          setClaimLoadError(null)
+          setError(null)
+        })
+        .catch((err) => {
+          const kind = classifyClaimLoadError(err)
+          setClaimLoadError(kind)
+          setError(
+            kind === 'network'
+              ? t('confirmationQueue.retryFailed')
+              : t('confirmationQueue.claimError'),
+          )
+        })
         .finally(() => setRetryTick((n) => n + 1))
     }, delay)
     return () => window.clearTimeout(id)
-  }, [token, state?.state, state?.session?.pausedAt, order, idle, idleWaiting, retryFailed, retryTick, loadNext])
+  }, [token, state?.state, state?.session?.pausedAt, order, idle, idleWaiting, claimLoadError, retryTick, loadNext, t])
 
   useEffect(() => {
     return () => {
@@ -1384,12 +1461,33 @@ export function ConfirmationQueuePage() {
           outcomeRetryRef.current.shift()
           writePendingOutcomes(outcomeRetryRef.current)
           setPendingSyncCount(outcomeRetryRef.current.length)
+          rejectBlockRef.current.delete(item.orderId)
           if (res.undo) {
             scheduleUndo(res.undo.attemptId, t('confirmationQueue.saved'), res.undo.expiresAt)
           }
           if (res.order) applyNextPayload(res)
           else await loadNext({ refreshSession: false })
-        } catch {
+        } catch (err) {
+          const network =
+            err instanceof ApiError
+              ? isUnreachableStatus(err.status) || err.status === NETWORK_ERROR_STATUS
+              : /Failed to fetch|NETWORK|Proxy Vite|timeout|AbortError/i.test(
+                  err instanceof Error ? err.message : '',
+                )
+          if (!network) {
+            outcomeRetryRef.current.shift()
+            writePendingOutcomes(outcomeRetryRef.current)
+            setPendingSyncCount(outcomeRetryRef.current.length)
+            rejectBlockRef.current.add(item.orderId)
+            const msg = apiMessageText(
+              err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
+              getAppLocale(),
+              t,
+              err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
+            )
+            setOutcomeReject({ orderId: item.orderId, message: msg, lastBody: item.body })
+            break
+          }
           toast.error(t('confirmationQueue.outcomeNotSaved'), {
             action: {
               label: t('confirmationQueue.retry'),
@@ -1434,24 +1532,12 @@ export function ConfirmationQueuePage() {
       orderIds,
       skipNext: true as const,
       clientMutationId,
+      expectedUpdatedAt: current.updatedAt,
     }
 
-    // Persist before network — never lose a click.
-    const pendingItem: PendingOutcomeItem = {
-      id: `${current.id}-${clientMutationId}`,
-      clientMutationId,
-      orderId: current.id,
-      body,
-      savedAt: new Date().toISOString(),
-    }
-    outcomeRetryRef.current = [...outcomeRetryRef.current.filter((p) => p.orderId !== current.id), pendingItem]
-    writePendingOutcomes(outcomeRetryRef.current)
-    setPendingSyncCount(outcomeRetryRef.current.length)
-
-    // Instant UI: promote prefetched N+1 (or clear → searching).
-    setOkFlash(true)
-    if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
-    okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
+    // Optimistic promote only after we start the request; network failures keep a
+    // pending sync item — validation rejections never enter that queue.
+    setOutcomeReject(null)
     setIncludeRelated(false)
     setChipPanel('none')
     setRecallMenuOpen(false)
@@ -1462,19 +1548,26 @@ export function ConfirmationQueuePage() {
     setEditOpen(false)
     setError(null)
 
-    if (nextCard) {
-      justPromotedIdRef.current = nextCard.id
-      if (bundled?.orderId === nextCard.id && bundled.upsell) {
-        setUpsellPreview(bundled.upsell)
+    const promoteOptimistic = () => {
+      setOkFlash(true)
+      if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
+      okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
+      if (nextCard && !rejectBlockRef.current.has(nextCard.id)) {
+        justPromotedIdRef.current = nextCard.id
+        if (bundled?.orderId === nextCard.id && bundled.upsell) {
+          setUpsellPreview(bundled.upsell)
+        } else {
+          setUpsellPreview(null)
+        }
+        setPrefetch(null)
+        setOrder(nextCard)
       } else {
-        setUpsellPreview(null)
+        setPrefetch(null)
+        setOrder(null)
       }
-      setPrefetch(null)
-      setOrder(nextCard)
-    } else {
-      setPrefetch(null)
-      setOrder(null)
     }
+
+    promoteOptimistic()
 
     const confirmedBump =
       outcome === 'confirmed' &&
@@ -1517,11 +1610,13 @@ export function ConfirmationQueuePage() {
     void (async () => {
       try {
         const res = await submitConfirmationOutcome(token, body)
+        rejectBlockRef.current.delete(current.id)
         outcomeRetryRef.current = outcomeRetryRef.current.filter(
-          (p) => p.clientMutationId !== clientMutationId,
+          (p) => p.clientMutationId !== clientMutationId && p.orderId !== current.id,
         )
         writePendingOutcomes(outcomeRetryRef.current)
         setPendingSyncCount(outcomeRetryRef.current.length)
+        setOutcomeReject(null)
         if (res.undo) {
           const confirmKey = extra?.confirmStatus
             ? CONFIRM_STATUS_OPTIONS.find((o) => o.id === extra.confirmStatus)?.label
@@ -1534,29 +1629,74 @@ export function ConfirmationQueuePage() {
           )
         }
         if (res.order) {
-          applyNextPayload(res)
-          void refillPrefetch()
+          if (rejectBlockRef.current.has(res.order.id)) {
+            // Never re-serve a rejected order via prefetch/next until resolved.
+            setOrder(current)
+            setPrefetch(null)
+          } else {
+            applyNextPayload(res)
+            void refillPrefetch()
+          }
         } else if (!nextCard) {
           await loadNext({ refreshSession: false })
         } else {
           void refillPrefetch()
         }
-      } catch {
-        // Keep pending + badge; revert card so agent can retry visibly.
+      } catch (err) {
         bumpStats(-1)
         justPromotedIdRef.current = null
         setOrder(current)
-        setPrefetch(nextCard)
+        setPrefetch(nextCard && !rejectBlockRef.current.has(nextCard.id) ? nextCard : null)
         if (bundled?.orderId === current.id) {
           setStockPreview(bundled.stock)
           setUpsellPreview(bundled.upsell)
         }
-        toast.error(t('confirmationQueue.outcomeNotSaved'), {
-          action: {
-            label: t('confirmationQueue.retry'),
-            onClick: () => void flushOutcomeRetries(),
-          },
-        })
+
+        const network =
+          err instanceof ApiError
+            ? isUnreachableStatus(err.status) || err.status === NETWORK_ERROR_STATUS
+            : /Failed to fetch|NETWORK|Proxy Vite|timeout|AbortError/i.test(
+                err instanceof Error ? err.message : '',
+              )
+
+        if (network) {
+          // Persist for offline retry — badge only for network failures.
+          const pendingItem: PendingOutcomeItem = {
+            id: `${current.id}-${clientMutationId}`,
+            clientMutationId,
+            orderId: current.id,
+            body,
+            savedAt: new Date().toISOString(),
+          }
+          outcomeRetryRef.current = [
+            ...outcomeRetryRef.current.filter((p) => p.orderId !== current.id),
+            pendingItem,
+          ]
+          writePendingOutcomes(outcomeRetryRef.current)
+          setPendingSyncCount(outcomeRetryRef.current.length)
+          toast.error(t('confirmationQueue.outcomeNotSaved'), {
+            action: {
+              label: t('confirmationQueue.retry'),
+              onClick: () => void flushOutcomeRetries(),
+            },
+          })
+        } else {
+          // Validation / business rejection — never queue; block on this card.
+          outcomeRetryRef.current = outcomeRetryRef.current.filter(
+            (p) => p.orderId !== current.id && p.clientMutationId !== clientMutationId,
+          )
+          writePendingOutcomes(outcomeRetryRef.current)
+          setPendingSyncCount(outcomeRetryRef.current.length)
+          rejectBlockRef.current.add(current.id)
+          const msg = apiMessageText(
+            err instanceof ApiError ? (err.body as ApiMessageSource | null) : null,
+            getAppLocale(),
+            t,
+            err instanceof Error ? err.message : t('confirmationQueue.saveOutcomeFailed'),
+          )
+          setOutcomeReject({ orderId: current.id, message: msg, lastBody: body })
+          setPrefetch((p) => (p && rejectBlockRef.current.has(p.id) ? null : p))
+        }
       } finally {
         outcomeInflightRef.current.delete(current.id)
       }
@@ -1565,6 +1705,8 @@ export function ConfirmationQueuePage() {
 
   async function onSkip() {
     await run(async () => {
+      if (order) rejectBlockRef.current.delete(order.id)
+      setOutcomeReject(null)
       const res = await skipConfirmationOrder(token!)
       applyNextPayload(res)
       void refreshSession()
@@ -2294,7 +2436,7 @@ export function ConfirmationQueuePage() {
       {error ? (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           <p>{error}</p>
-          {/502|503|injoignable|réseau|timeout|délai|Failed to fetch|Proxy Vite|NETWORK/i.test(error) ? (
+          {claimLoadError === 'network' ? (
             <p className="mt-1 text-[12px] opacity-80">{t('confirmationQueue.reconnecting')}</p>
           ) : null}
         </div>
@@ -2323,11 +2465,23 @@ export function ConfirmationQueuePage() {
           hasConnectedStore={stats.hasConnectedStore}
           closedLabel={closedLabel}
           busy={busy}
-          retryFailed={retryFailed}
+          claimLoadError={claimLoadError}
           onRetry={() =>
             void run(async () => {
-              await loadNext({ announce: true })
-              setRetryFailed(false)
+              try {
+                await loadNext({ announce: true })
+                setClaimLoadError(null)
+                setError(null)
+              } catch (err) {
+                const kind = classifyClaimLoadError(err)
+                setClaimLoadError(kind)
+                setError(
+                  kind === 'network'
+                    ? t('confirmationQueue.retryFailed')
+                    : t('confirmationQueue.claimError'),
+                )
+                throw err
+              }
             })
           }
         />
@@ -2397,6 +2551,56 @@ export function ConfirmationQueuePage() {
                 </span>
               </div>
             </div>
+
+            {outcomeReject && outcomeReject.orderId === order.id ? (
+              <div className="mx-4 mt-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                <p className="font-semibold">{t('confirmationQueue.outcomeRejectedTitle')}</p>
+                <p className="mt-1">{outcomeReject.message}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      const body = outcomeReject.lastBody
+                      setOutcomeReject(null)
+                      void onOutcome(body.outcome, {
+                        reason: body.reason,
+                        recallPreset: body.recallPreset,
+                        callbackAt: body.callbackAt,
+                        confirmStatus: body.confirmStatus,
+                      })
+                    }}
+                  >
+                    {t('confirmationQueue.outcomeRejectedRetry')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void onSkip()}
+                  >
+                    {t('confirmationQueue.outcomeRejectedSkip')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      openBugReport({
+                        prefillsDescription: t('confirmationQueue.outcomeRejectedBugPrefill', {
+                          orderRef: formatOrderRef(order.externalNumber, order.id),
+                          message: outcomeReject.message,
+                        }),
+                      })
+                    }
+                  >
+                    {t('confirmationQueue.outcomeRejectedReport')}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
 
             <div className="space-y-3 px-4 py-3">
               {/* Bloc client */}
@@ -3506,7 +3710,7 @@ function QueueIdlePanel({
   hasConnectedStore,
   closedLabel,
   busy,
-  retryFailed,
+  claimLoadError,
   onRetry,
 }: {
   idle: QueueIdle | null
@@ -3515,7 +3719,7 @@ function QueueIdlePanel({
   hasConnectedStore: boolean | undefined
   closedLabel: string
   busy: boolean
-  retryFailed: boolean
+  claimLoadError: ClaimLoadErrorKind | null
   onRetry: () => void
 }) {
   const { t } = useI18n()
@@ -3528,17 +3732,13 @@ function QueueIdlePanel({
     </Button>
   )
   // Pas encore de réponse /next (ou dernier appel en échec) : ne jamais afficher « tenu par l’équipe ».
+  // Claim-load message is only in the page error banner (one clear line).
   if (!idle) {
     return (
       <div className={shell}>
         <Spinner className="mb-3 size-8 text-neutral-400" />
         <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.searching.title')}</p>
-        {retryFailed ? (
-          <>
-            <p className={desc}>{t('confirmationQueue.retryFailed')}</p>
-            {retryButton}
-          </>
-        ) : null}
+        {claimLoadError ? retryButton : null}
       </div>
     )
   }
@@ -3568,7 +3768,6 @@ function QueueIdlePanel({
         <Spinner className="mb-3 size-8 text-neutral-400" />
         <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.held.title')}</p>
         <p className={cn(desc, dt.nums)}>{t('confirmationQueue.held.desc', { count: waiting })}</p>
-        {retryFailed ? <p className={desc}>{t('confirmationQueue.retryFailed')}</p> : null}
         {retryButton}
       </div>
     )

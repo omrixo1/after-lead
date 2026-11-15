@@ -7,30 +7,44 @@ describe('writeOrderStockMovement reserveCycle', () => {
     const created: Array<Record<string, unknown>> = []
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const tx: any = {
+      $executeRaw: jest.fn(async () => undefined),
+      $queryRaw: jest.fn(async (qs: TemplateStringsArray | string, ...params: unknown[]) => {
+        const sql = Array.isArray(qs) ? qs.join('?') : String(qs)
+        if (sql.includes('INSERT INTO "InventoryMovement"')) {
+          const row = {
+            id: params[0],
+            orderId: params[6] as string,
+            type: params[4] as string,
+            variantId: params[2] as string,
+            qty: params[5] as number,
+            reserveCycle: Number(params[7] ?? 0),
+          }
+          created.push(row)
+          return [{ id: row.id }]
+        }
+        return []
+      }),
       inventoryMovement: {
         count: jest.fn(async ({ where }: { where: { type: string } }) =>
           created.filter((m) => m.type === where.type && m.orderId === 'o1').length,
         ),
-        create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
-          if (
-            created.some(
+        findFirst: jest.fn(
+          async ({
+            where,
+          }: {
+            where: { orderId: string; type: string; variantId: string; reserveCycle: number }
+          }) => {
+            const hit = created.find(
               (m) =>
-                m.orderId === data.orderId &&
-                m.type === data.type &&
-                m.variantId === data.variantId &&
-                m.reserveCycle === data.reserveCycle,
+                m.orderId === where.orderId &&
+                m.type === where.type &&
+                m.variantId === where.variantId &&
+                m.reserveCycle === where.reserveCycle,
             )
-          ) {
-            const err = Object.assign(new Error('unique'), { code: 'P2002' })
-            err.name = 'PrismaClientKnownRequestError'
-            // mimic Prisma known error check
-            const { Prisma } = require('@prisma/client')
-            const e = new Prisma.PrismaClientKnownRequestError('unique', {
-              code: 'P2002',
-              clientVersion: 'test',
-            })
-            throw e
-          }
+            return hit ? { id: 'existing' } : null
+          },
+        ),
+        create: jest.fn(async ({ data }: { data: Record<string, unknown> }) => {
           created.push(data)
           return data
         }),

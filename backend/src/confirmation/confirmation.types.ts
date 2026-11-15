@@ -314,13 +314,15 @@ export const DEFAULT_CONFIRMATION_SETTINGS: TenantConfirmationSettingsDto = {
   },
 }
 
-/** Lease CURRENT / SIBLING / PhoneLock. */
-export const LOCK_TTL_MS = 10 * 60 * 1000
-/** Lease PREFETCH. */
+/** Lease CURRENT / SIBLING / PhoneLock (2 min — renewed by heartbeat while on screen). */
+export const LOCK_TTL_MS = 2 * 60 * 1000
+/** Lease PREFETCH (same window as CURRENT). */
 export const PREFETCH_TTL_MS = 2 * 60 * 1000
 /** Client heartbeat interval (extend CURRENT by LOCK_TTL_MS). */
 export const HEARTBEAT_INTERVAL_MS = 60 * 1000
 export const HEARTBEAT_EXTEND_MS = LOCK_TTL_MS
+/** Server sweep for expired leases (opportunistic + cron). */
+export const LOCK_EXPIRY_SWEEP_MS = 20 * 1000
 export const INACTIVE_FALLBACKS = ['ANY_ONLINE', 'SAME_TEAM', 'WAIT'] as const
 export type InactiveFallback = (typeof INACTIVE_FALLBACKS)[number]
 export const INACTIVE_AFTER_MINUTES_MIN = 5

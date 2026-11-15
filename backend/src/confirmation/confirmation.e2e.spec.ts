@@ -281,16 +281,34 @@ describe('Confirmation queue', () => {
     expect(next.status).toBe(200)
     const currentId = (next.body.order as { id: string } | null)?.id
     const prefetchId = (next.body.prefetch as { id: string } | null)?.id
+    const currentCard = next.body.order as { id: string; updatedAt?: string; phoneE164?: string } | null
     expect(currentId).toBeTruthy()
     expect(prefetchId).toBeTruthy()
     expect(prefetchId).not.toBe(currentId)
+    expect(currentCard?.updatedAt).toBeTruthy()
     expect([o1.id, o2.id, o3.id]).toEqual(expect.arrayContaining([currentId, prefetchId]))
+
+    // Prefetch must pin the phone so another agent cannot CURRENT a sibling of that phone.
+    const prefOrder = await prisma.order.findUnique({
+      where: { id: prefetchId! },
+      select: { customerPhone: true },
+    })
+    const prefPhone = normalizeTnPhone(prefOrder!.customerPhone)
+    const phoneLock = await prisma.confirmationPhoneLock.findFirst({
+      where: { tenantId, phoneNormalized: prefPhone, agentUserId: agentAId },
+    })
+    expect(phoneLock).toBeTruthy()
 
     const t0 = Date.now()
     const out = await call(
       'POST',
       '/confirmation/outcome',
-      { outcome: 'no_answer', skipNext: true, clientMutationId: `e2e-${Date.now()}` },
+      {
+        outcome: 'no_answer',
+        skipNext: true,
+        clientMutationId: `e2e-${Date.now()}`,
+        expectedUpdatedAt: currentCard!.updatedAt,
+      },
       agentAToken,
     )
     const ms = Date.now() - t0
@@ -771,7 +789,7 @@ describe('Confirmation queue', () => {
   })
 
   it('exposes lock TTL constant', () => {
-    expect(LOCK_TTL_MS).toBe(10 * 60 * 1000)
+    expect(LOCK_TTL_MS).toBe(2 * 60 * 1000)
   })
 
   it('release-locks frees order for another agent (tab-close path)', async () => {
@@ -1090,6 +1108,33 @@ describe('Confirmation queue', () => {
     expect(currents).toHaveLength(1)
   })
 
+  it('OCC: stale expectedUpdatedAt → 409 orderChangedByOther', async () => {
+    const order = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    const card = next.body.order as { id: string; updatedAt: string }
+    expect(card.id).toBe(order.id)
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { internalNote: `occ-${stamp}` },
+    })
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      {
+        outcome: 'no_answer',
+        skipNext: true,
+        clientMutationId: `occ-${stamp}`,
+        expectedUpdatedAt: card.updatedAt,
+      },
+      agentAToken,
+    )
+    expect(out.status).toBe(409)
+    expect(String((out.body as { messageCode?: string }).messageCode ?? '')).toContain(
+      'orderChangedByOther',
+    )
+  })
+
   it('100 outcomes: 0 lost, 0 duplicate mutations, never re-served after confirm', async () => {
     const N = 100
     for (let i = 0; i < N; i++) await seedOrder(tenantId)
@@ -1104,7 +1149,8 @@ describe('Confirmation queue', () => {
       const token = i % 2 === 0 ? agentAToken : agentBToken
       const next = await nextNonEmpty(token)
       expect(next.status).toBeLessThan(300)
-      const orderId = (next.body.order as { id: string } | null)?.id
+      const card = next.body.order as { id: string; updatedAt?: string } | null
+      const orderId = card?.id
       expect(orderId).toBeTruthy()
       expect(seen.has(orderId!)).toBe(false)
       seen.add(orderId!)
@@ -1115,7 +1161,13 @@ describe('Confirmation queue', () => {
       const out = await call(
         'POST',
         '/confirmation/outcome',
-        { outcome: 'confirmed', skipNext: true, clientMutationId: mut, orderIds: [orderId] },
+        {
+          outcome: 'confirmed',
+          skipNext: true,
+          clientMutationId: mut,
+          orderIds: [orderId],
+          expectedUpdatedAt: card?.updatedAt,
+        },
         token,
       )
       expect(out.status).toBeLessThan(300)

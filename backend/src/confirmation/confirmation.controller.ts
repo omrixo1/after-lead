@@ -259,6 +259,8 @@ export class ConfirmationController {
       skipNext?: boolean
       /** Idempotency key for this click. */
       clientMutationId?: string
+      /** OCC: Order.updatedAt ISO from the card. */
+      expectedUpdatedAt?: string
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -277,6 +279,7 @@ export class ConfirmationController {
       orderIds: body.orderIds,
       skipNext: body.skipNext === true,
       clientMutationId: body.clientMutationId,
+      expectedUpdatedAt: body.expectedUpdatedAt,
     })
   }
 

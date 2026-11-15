@@ -38,14 +38,17 @@ if (remote) {
     console.error(`[dev-api] DIRECT_URL is not a session pooler (${direct.hostname}:${direct.port})`)
     process.exit(1)
   }
+  // Supabase session pooler typically caps at pool_size≈15 (EMAXCONNSESSION).
+  // Stay well under that so the load script + Nest can share the pool.
+  const connLimit = Math.min(12, Math.max(1, Number(env.DEV_API_CONNECTION_LIMIT || 3)))
   direct.searchParams.delete('pgbouncer')
-  direct.searchParams.set('connection_limit', '3')
+  direct.searchParams.set('connection_limit', String(connLimit))
   direct.searchParams.set('pool_timeout', '20')
   env.DIRECT_URL = direct.toString()
   env.PRISMA_USE_DIRECT_URL = '1'
   env.PRISMA_TX_TIMEOUT_MS = env.PRISMA_TX_TIMEOUT_MS || '30000'
   console.log(
-    `[dev-api] remote DB ${direct.hostname}:${direct.port} (session pooler, connection_limit=3), tx timeout ${Number(env.PRISMA_TX_TIMEOUT_MS) / 1000} s`,
+    `[dev-api] remote DB ${direct.hostname}:${direct.port} (session pooler, connection_limit=${connLimit}), tx timeout ${Number(env.PRISMA_TX_TIMEOUT_MS) / 1000} s`,
   )
 }
 

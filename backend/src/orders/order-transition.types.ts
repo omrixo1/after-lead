@@ -55,6 +55,11 @@ export type TransitionContext = {
   returnDecisions?: ReturnLineDecision[]
   /** Champs commande additionnels (callback, attempts…) appliqués dans la même TX. */
   orderPatch?: Record<string, unknown>
+  /**
+   * Optimistic concurrency: ISO timestamp of Order.updatedAt when the agent loaded the card.
+   * Mismatch → ConflictException (confirmation.orderChangedByOther).
+   */
+  expectedUpdatedAt?: string | Date | null
   /** Skip SSE (ex. déjà émis par ingest). */
   silent?: boolean
   /** Réutiliser une transaction Prisma existante (ingest webhook). */

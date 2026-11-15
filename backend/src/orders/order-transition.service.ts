@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -10,6 +11,7 @@ import { ModuleRef } from '@nestjs/core'
 import { OrderReturnReason, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 
 import { transitionAllowed } from '../apps/core/lifecycle'
+import { apiMessage } from '../common/api-text'
 import { perfStep } from '../common/perf-trace'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
@@ -88,7 +90,10 @@ export class OrderTransitionService implements OnModuleInit {
 
     const result = ctx.tx
       ? await run(ctx.tx)
-      : await perfStep('transition.tx', () => this.prisma.$transaction((tx) => run(tx)))
+      : await perfStep('transition.tx', () =>
+          // Remote Supabase pooler RTT: default 5s interactive TX times out mid-confirm (P2028).
+          this.prisma.$transaction((tx) => run(tx), { timeout: 30_000, maxWait: 15_000 }),
+        )
 
     if (!ctx.tx && result.fromStatus !== result.appliedStatus) {
       void this.outbox?.dispatchBatch(25)
@@ -279,17 +284,27 @@ export class OrderTransitionService implements OnModuleInit {
         holdResumeStatus: OrderStatus | null
         holdKeptReservation: boolean
         stockRuleVersion: number | null
+        updatedAt: Date
       }>
     >`
       SELECT id, "tenantId", status, lines, "isCod", "stageId",
              total::text AS total, "shippingGov", source, "connectionId",
-             "holdResumeStatus", "holdKeptReservation", "stockRuleVersion"
+             "holdResumeStatus", "holdKeptReservation", "stockRuleVersion",
+             "updatedAt"
       FROM "Order"
       WHERE id = ${orderId} AND "tenantId" = ${ctx.tenantId}
       FOR UPDATE
     `
     const order = locked[0]
     if (!order) throw new NotFoundException('Commande introuvable')
+
+    if (ctx.expectedUpdatedAt != null && ctx.expectedUpdatedAt !== '') {
+      const expectedMs = new Date(ctx.expectedUpdatedAt).getTime()
+      const actualMs = new Date(order.updatedAt).getTime()
+      if (!Number.isFinite(expectedMs) || Math.abs(expectedMs - actualMs) > 1) {
+        throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
+      }
+    }
 
     const fromStatus = order.status
     if (fromStatus === toStatus) {
@@ -785,7 +800,9 @@ export class OrderTransitionService implements OnModuleInit {
 
   private assertAllowed(from: OrderStatus, to: OrderStatus, ctx: TransitionContext) {
     if (!transitionAllowed(from, to, ctx.source, Boolean(ctx.allowExternalRank))) {
-      throw new BadRequestException(`Transition invalide : ${from} → ${to}`)
+      throw new BadRequestException(
+        apiMessage('confirmation.statusAlreadyChanged'),
+      )
     }
   }
 

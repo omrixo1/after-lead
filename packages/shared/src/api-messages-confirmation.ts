@@ -120,4 +120,34 @@ export const CONFIRMATION_API_MESSAGES = {
     en: '{count} orders past SLA',
     ar: '{count} طلبات تجاوزت اتفاقية مستوى الخدمة',
   },
+  'confirmation.outcomeSaveFailed': {
+    fr: 'Impossible d’enregistrer ce résultat — réessayez ou contactez votre responsable',
+    en: 'Could not save this outcome — try again or contact your manager',
+    ar: 'تعذّر حفظ هذه النتيجة — حاول مجددًا أو تواصل مع مسؤولك',
+  },
+  'confirmation.stockAlreadyReserved': {
+    fr: 'Stock déjà réservé pour cette commande — libérez la réserve ou réessayez',
+    en: 'Stock already reserved for this order — release it or try again',
+    ar: 'المخزون محجوز مسبقًا لهذا الطلب — حرّره أو أعد المحاولة',
+  },
+  'confirmation.statusAlreadyChanged': {
+    fr: 'Statut déjà changé — cette commande a quitté la file',
+    en: 'Status already changed — this order left the queue',
+    ar: 'تغيّرت الحالة بالفعل — خرج الطلب من الطابور',
+  },
+  'confirmation.stockInsufficient': {
+    fr: 'Stock insuffisant pour confirmer cette commande',
+    en: 'Not enough stock to confirm this order',
+    ar: 'المخزون غير كافٍ لتأكيد هذا الطلب',
+  },
+  'confirmation.orderLockedByOther': {
+    fr: 'Commande verrouillée par un autre agent',
+    en: 'Order locked by another agent',
+    ar: 'الطلب مقفل من قبل وكيل آخر',
+  },
+  'confirmation.orderChangedByOther': {
+    fr: 'Commande modifiée — rechargée',
+    en: 'Order changed — reloaded',
+    ar: 'تم تعديل الطلب — أُعيد تحميله',
+  },
 } as const

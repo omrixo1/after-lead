@@ -425,7 +425,59 @@ export class StockService {
       toBucket?: string | null
     },
   ) {
-    try {
+    const reserveCycle = args.reserveCycle ?? 0
+    // Unique (orderId, type, variantId, reserveCycle) — never catch P2002 inside a
+    // Postgres TX (aborts the whole transaction → 25P02 on the next statement).
+    // Prefer ON CONFLICT DO NOTHING (no SAVEPOINT) so a race cannot poison the TX
+    // on the Supabase transaction pooler (:6543).
+    const cycleIndexed =
+      !!args.orderId &&
+      args.type !== InventoryMovementType.PICK &&
+      args.type !== InventoryMovementType.MOVE
+
+    const reasonFields = reasonWithCode(args.reason)
+
+    if (cycleIndexed) {
+      const existing = await tx.inventoryMovement.findFirst({
+        where: {
+          orderId: args.orderId!,
+          variantId: args.variantId,
+          type: args.type,
+          reserveCycle,
+        },
+        select: { id: true },
+      })
+      if (existing) return false
+
+      const id = `im_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+      const inserted = await tx.$queryRaw<Array<{ id: string }>>`
+        INSERT INTO "InventoryMovement" (
+          id, "tenantId", "variantId", "warehouseId", type, qty, "orderId", "reserveCycle",
+          reason, "reasonCode", "reasonParams", "actorUserId", "fromBucket", "toBucket", "createdAt"
+        ) VALUES (
+          ${id},
+          ${args.tenantId},
+          ${args.variantId},
+          ${args.warehouseId},
+          ${args.type}::"InventoryMovementType",
+          ${args.qty},
+          ${args.orderId!},
+          ${reserveCycle},
+          ${reasonFields.reason ?? null},
+          ${reasonFields.reasonCode ?? null},
+          ${reasonFields.reasonParams == null ? null : JSON.stringify(reasonFields.reasonParams)}::jsonb,
+          ${args.actorUserId ?? null},
+          ${args.fromBucket ?? null},
+          ${args.toBucket ?? null},
+          NOW()
+        )
+        ON CONFLICT ("orderId", "type", "variantId", "reserveCycle")
+          WHERE "orderId" IS NOT NULL AND "type" NOT IN ('PICK', 'MOVE')
+        DO NOTHING
+        RETURNING id
+      `
+      if (!inserted.length) return false
+    } else {
       await tx.inventoryMovement.create({
         data: {
           tenantId: args.tenantId,
@@ -434,22 +486,17 @@ export class StockService {
           type: args.type,
           qty: args.qty,
           orderId: args.orderId ?? null,
-          reserveCycle: args.reserveCycle ?? 0,
-          ...reasonWithCode(args.reason),
+          reserveCycle,
+          ...reasonFields,
           actorUserId: args.actorUserId ?? null,
           fromBucket: args.fromBucket ?? null,
           toBucket: args.toBucket ?? null,
         },
       })
-      // Envoi débouncé vers les boutiques réceptrices (jamais bloquant).
-      this.stockPush?.scheduleVariantPush(args.tenantId, args.variantId)
-      return true
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        return false // idempotent retry
-      }
-      throw err
     }
+    // Envoi débouncé vers les boutiques réceptrices (jamais bloquant).
+    this.stockPush?.scheduleVariantPush(args.tenantId, args.variantId)
+    return true
   }
 
   /**
@@ -625,6 +672,17 @@ export class StockService {
     }
 
     const run = async (tx: Tx) => {
+      // Idempotent re-confirm after incomplete undo/reset: open RESERVE already held.
+      if (await this.hasActiveReservation(args.orderId, tx)) {
+        const order = await tx.order.findFirst({
+          where: { id: args.orderId, tenantId: args.tenantId },
+          select: { warehouseId: true },
+        })
+        if (order?.warehouseId) {
+          return { ok: true as const, warehouseId: order.warehouseId }
+        }
+      }
+
       const order = await tx.order.findFirst({
         where: { id: args.orderId, tenantId: args.tenantId },
         select: { shippingGov: true, warehouseId: true },
