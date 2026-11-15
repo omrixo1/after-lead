@@ -231,6 +231,30 @@ describe('Intigo construction de colis', () => {
     expect(item.price).toBe(756.95)
   })
 
+  it('buildParcelItem : pack/bundle name expands components in description', () => {
+    const svc = service(prismaStub().prisma)
+    const item = svc.buildParcelItem(
+      orderRow({
+        lines: [
+          {
+            title: 'Pack Été',
+            quantity: 1,
+            isBundle: true,
+            bundleComponents: [
+              { qty: 1, title: 'Robe' },
+              { qty: 2, title: 'Ceinture' },
+            ],
+          },
+        ],
+      }) as never,
+      svc.settingsOf(ACCOUNT as never),
+      { platform: 'afterlead', version: '0.1.0', shop_url: 'boutique.tn' },
+    )
+    expect(item.description).toContain('Pack Été')
+    expect(item.description).toContain('1× Robe')
+    expect(item.description).toContain('2× Ceinture')
+  })
+
   it('erreurs batch traduites en français', () => {
     expect(translateBatchError('invalid phone number')).toMatch(/téléphone/i)
     expect(translateBatchError('city not found')).toMatch(/gouvernorat/i)

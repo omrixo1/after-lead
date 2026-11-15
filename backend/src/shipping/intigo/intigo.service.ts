@@ -335,10 +335,29 @@ export class IntigoService {
   ): IntigoParcelByName {
     const gov = (order.shippingGov ?? '').trim()
     const city = (order.shippingCity ?? '').trim()
-    const lines = Array.isArray(order.lines) ? (order.lines as Array<{ title?: string; quantity?: number }>) : []
+    const lines = Array.isArray(order.lines)
+      ? (order.lines as Array<{
+          title?: string
+          catalogTitle?: string
+          quantity?: number
+          isBundle?: boolean
+          bundleComponents?: Array<{ qty?: number; title?: string }>
+        }>)
+      : []
     const description =
       lines
-        .map((l) => `${Number(l.quantity) || 1}× ${(l.title ?? '').trim()}`)
+        .map((l) => {
+          const base = (l.catalogTitle ?? l.title ?? '').trim() || 'Article'
+          const qty = Number(l.quantity) || 1
+          const comps = Array.isArray(l.bundleComponents) ? l.bundleComponents : []
+          if (l.isBundle && comps.length) {
+            const detail = comps
+              .map((c) => `${Number(c.qty) || 1}× ${String(c.title || '').trim() || '—'}`)
+              .join(', ')
+            return detail ? `${qty}× ${base} (${detail})` : `${qty}× ${base}`
+          }
+          return `${qty}× ${base}`
+        })
         .filter((s) => s.trim() !== '×')
         .join(', ')
         .slice(0, 500) || 'Colis'
