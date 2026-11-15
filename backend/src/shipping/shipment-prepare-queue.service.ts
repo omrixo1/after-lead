@@ -253,14 +253,20 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     })
   }
 
-  /** Kick soon after enqueue (best-effort; cron is the safety net). */
+  /**
+   * Kick soon after enqueue. Runs even when DISABLE_BACKGROUND_JOBS (local Mac
+   * against prod): the HTTP process that accepted the job must drain it —
+   * Contabo cron is only a safety net.
+   */
   kickSoon() {
     if (this.kickTimer) return
     this.kickTimer = setTimeout(() => {
       this.kickTimer = null
-      void runScheduledJob('shipping.prepare.kick', async () => {
-        await this.drain(4)
-      })
+      void this.drain(8).catch((err) =>
+        this.logger.warn(
+          `prepare kick: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
     }, 50)
     this.kickTimer.unref?.()
   }
