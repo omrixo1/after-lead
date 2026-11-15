@@ -70,78 +70,6 @@ export function SettingsWmsPage() {
         const reservationMode = settings.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
         return (
           <>
-            <SettingsSection title={t('settings.inv.wms.title')} description={t('settings.inv.wms.flow')}>
-              {!draft.wmsEnabled ? (
-                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
-                  <p className="text-[14px] font-semibold text-amber-950 dark:text-amber-50">
-                    {t('settings.inv.wms.enableTitle')}
-                  </p>
-                  <p className="mt-1 text-[13px] text-amber-900/80 dark:text-amber-100/80">
-                    {t('settings.inv.wms.enableBody')}
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="mt-3"
-                    disabled={!canManage || channelMode || saving}
-                    onClick={() => patchDraft({ wmsEnabled: true })}
-                  >
-                    {t('settings.inv.wms.enableTitle')}
-                  </Button>
-                  {channelMode ? (
-                    <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-200">
-                      {t('settings.inv.wms.switchSourceFirst')}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
-              <SettingsToggleRow
-                label={t('settings.inv.wms.toggle')}
-                help={t('settings.inv.wms.toggleHelp')}
-                checked={draft.wmsEnabled}
-                disabled={!canManage || channelMode}
-                onCheckedChange={(v) => patchDraft({ wmsEnabled: v })}
-              />
-              <Link to={draft.wmsEnabled ? WMS_HOME_PATH : '/app/products/locations'} className={linkButtonClass}>
-                {draft.wmsEnabled ? t('wms.structure.settings.open') : t('wms.structure.settings.openWarehouses')}
-                <ArrowRight className="size-4 rtl:-scale-x-100" />
-              </Link>
-            </SettingsSection>
-
-            <SettingsSection title={t('settings.inv.wms.opsTitle')} description={t('settings.inv.wms.opsDesc')}>
-              <SettingsToggleRow
-                label={t('settings.inv.wms.packVerify')}
-                help={t('settings.inv.wms.packVerifyHelp')}
-                checked={draft.wmsPackVerify}
-                disabled={!canManage || !draft.wmsEnabled}
-                onCheckedChange={(v) => patchDraft({ wmsPackVerify: v })}
-              />
-              <SettingsToggleRow
-                label={t('settings.inv.wms.waves')}
-                help={
-                  reservationMode === 'PARCEL_ONLY'
-                    ? t('settings.inv.wms.wavesHelpParcel')
-                    : t('settings.inv.wms.wavesHelp')
-                }
-                checked={draft.wmsWavePicking}
-                disabled={!canManage || !draft.wmsEnabled}
-                onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
-              />
-              <SettingsField label={t('settings.inv.wms.issueRule')}>
-                <select
-                  className={sx.control}
-                  disabled={!canManage || !draft.wmsEnabled}
-                  value={draft.wmsIssueRule}
-                  onChange={() => patchDraft({ wmsIssueRule: 'FIFO' })}
-                >
-                  <option value="FIFO">{t('settings.inv.wms.fifo')}</option>
-                  <option value="FEFO" disabled>
-                    {t('settings.inv.wms.fefoSoon')}
-                  </option>
-                </select>
-              </SettingsField>
-            </SettingsSection>
-
             <SettingsSection
               title={t('settings.inv.wms.reservationMode')}
               description={t('settings.inv.wms.reservationModeHelp')}
@@ -209,6 +137,85 @@ export function SettingsWmsPage() {
                   ) : null}
                 </div>
               ) : null}
+              <Link to="/app/wms/preparation" className={linkButtonClass}>
+                {t('settings.inv.wms.openPreparation')}
+                <ArrowRight className="size-4 rtl:-scale-x-100" />
+              </Link>
+            </SettingsSection>
+
+            <SettingsSection title={t('settings.inv.wms.title')} description={t('settings.inv.wms.flow')}>
+              {!draft.wmsEnabled ? (
+                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
+                  <p className="text-[14px] font-semibold text-amber-950 dark:text-amber-50">
+                    {t('settings.inv.wms.enableTitle')}
+                  </p>
+                  <p className="mt-1 text-[13px] text-amber-900/80 dark:text-amber-100/80">
+                    {t('settings.inv.wms.enableBody')}
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="mt-3"
+                    disabled={!canManage || channelMode || saving}
+                    onClick={() => patchDraft({ wmsEnabled: true })}
+                  >
+                    {t('settings.inv.wms.enableTitle')}
+                  </Button>
+                  {channelMode ? (
+                    <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-200">
+                      {t('settings.inv.wms.switchSourceFirst')}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              <SettingsToggleRow
+                label={t('settings.inv.wms.toggle')}
+                help={t('settings.inv.wms.toggleHelp')}
+                checked={draft.wmsEnabled}
+                disabled={!canManage || channelMode}
+                onCheckedChange={(v) => patchDraft({ wmsEnabled: v })}
+              />
+              <Link
+                to={draft.wmsEnabled ? WMS_HOME_PATH : '/app/settings/inventaire/entrepots'}
+                className={linkButtonClass}
+              >
+                {draft.wmsEnabled ? t('wms.structure.settings.open') : t('wms.structure.settings.openWarehouses')}
+                <ArrowRight className="size-4 rtl:-scale-x-100" />
+              </Link>
+            </SettingsSection>
+
+            <SettingsSection title={t('settings.inv.wms.opsTitle')} description={t('settings.inv.wms.opsDesc')}>
+              <SettingsToggleRow
+                label={t('settings.inv.wms.packVerify')}
+                help={t('settings.inv.wms.packVerifyHelp')}
+                checked={draft.wmsPackVerify}
+                disabled={!canManage || !draft.wmsEnabled}
+                onCheckedChange={(v) => patchDraft({ wmsPackVerify: v })}
+              />
+              <SettingsToggleRow
+                label={t('settings.inv.wms.waves')}
+                help={
+                  reservationMode === 'PARCEL_ONLY'
+                    ? t('settings.inv.wms.wavesHelpParcel')
+                    : t('settings.inv.wms.wavesHelp')
+                }
+                checked={draft.wmsWavePicking}
+                disabled={!canManage || !draft.wmsEnabled}
+                onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
+              />
+              <SettingsField label={t('settings.inv.wms.issueRule')}>
+                <select
+                  className={sx.control}
+                  disabled={!canManage || !draft.wmsEnabled}
+                  value={draft.wmsIssueRule}
+                  onChange={() => patchDraft({ wmsIssueRule: 'FIFO' })}
+                >
+                  <option value="FIFO">{t('settings.inv.wms.fifo')}</option>
+                  <option value="FEFO" disabled>
+                    {t('settings.inv.wms.fefoSoon')}
+                  </option>
+                </select>
+              </SettingsField>
             </SettingsSection>
           </>
         )

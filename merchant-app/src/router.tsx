@@ -287,6 +287,11 @@ const SettingsLocationCodesPage = lazy(() =>
     default: m.SettingsLocationCodesPage,
   })),
 )
+const SettingsWarehousesPage = lazy(() =>
+  import('@/pages/settings/inventory/SettingsWarehousesPage').then((m) => ({
+    default: m.SettingsWarehousesPage,
+  })),
+)
 const SettingsShippingPage = lazy(() =>
   import('@/pages/settings/SettingsShippingPage').then((m) => ({
     default: m.SettingsShippingPage,
@@ -1269,6 +1274,14 @@ const router = createBrowserRouter([
                         element: (
                           <LazySettings withHeader={false}>
                             <SettingsLocationCodesPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'entrepots',
+                        element: (
+                          <LazySettings withHeader={false} sections={2}>
+                            <SettingsWarehousesPage />
                           </LazySettings>
                         ),
                       },

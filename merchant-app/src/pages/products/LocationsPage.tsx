@@ -57,7 +57,8 @@ import { px, useProductsToast } from '@/pages/products/products-shared'
 import { WMS_VISUAL_DESIGNER } from '@/lib/wms-features'
 import { WmsLocationsPanel } from '@/pages/wms/WmsLocationsPanel'
 
-export function LocationsPage() {
+/** Warehouse list. `embedded` hides Products chrome when shown under Stock & entrepôts tabs. */
+export function LocationsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useI18n()
   const govLabel = useGovernorateLabel()
   const { token, user } = useAuth()
@@ -298,40 +299,46 @@ export function LocationsPage() {
   const selectedWh = active.find((w) => w.id === selectedId) ?? null
   const wmsSplit = wmsEnabled && WMS_VISUAL_DESIGNER
 
+  const actions = (
+    <>
+      {wmsEnabled && !WMS_VISUAL_DESIGNER ? (
+        <Link
+          to="/app/wms/structure"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
+        >
+          <Rows3 className="size-3.5" />
+          {t('wms.structure.title')}
+        </Link>
+      ) : null}
+      <Link
+        to="/app/settings/inventaire/entrepot"
+        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
+      >
+        <Settings2 className="size-3.5" />
+        {t('products.locations.openSettings')}
+      </Link>
+      {canManage && !boutiqueMode ? (
+        <Button type="button" size="sm" onClick={() => openEditor()}>
+          <Plus className="size-3.5" />
+          {t('products.locations.new')}
+        </Button>
+      ) : null}
+    </>
+  )
+
   return (
-    <div className={px.page}>
-      <ProductsPageHeader
-        title={wmsSplit ? t('nav.warehouse.locations') : t('nav.products.warehouses')}
-        description={
-          wmsSplit ? t('wms.locations.subtitle') : t('products.locations.subtitle')
-        }
-        action={
-          <>
-            {wmsEnabled && !WMS_VISUAL_DESIGNER ? (
-              <Link
-                to="/app/wms/structure"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
-              >
-                <Rows3 className="size-3.5" />
-                {t('wms.structure.title')}
-              </Link>
-            ) : null}
-            <Link
-              to="/app/settings/inventaire/entrepot"
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
-            >
-              <Settings2 className="size-3.5" />
-              {t('products.locations.openSettings')}
-            </Link>
-            {canManage && !boutiqueMode ? (
-              <Button type="button" size="sm" onClick={() => openEditor()}>
-                <Plus className="size-3.5" />
-                {t('products.locations.new')}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
+    <div className={embedded ? undefined : px.page}>
+      {embedded ? (
+        <div className="mb-4 flex flex-wrap items-center justify-end gap-2">{actions}</div>
+      ) : (
+        <ProductsPageHeader
+          title={wmsSplit ? t('nav.warehouse.locations') : t('nav.products.warehouses')}
+          description={
+            wmsSplit ? t('wms.locations.subtitle') : t('products.locations.subtitle')
+          }
+          action={actions}
+        />
+      )}
 
       {boutiqueMode ? (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-[13px] text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100">

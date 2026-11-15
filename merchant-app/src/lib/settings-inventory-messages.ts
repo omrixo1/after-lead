@@ -6,8 +6,12 @@ export const SETTINGS_INVENTORY_I18N = {
   fr: {
     'settings.inv.groupDesc': 'Source du stock, règles, alertes et entrepôt (WMS) de cet espace.',
     'settings.inv.tab.source': 'Source du stock',
+    'settings.inv.tab.stockRules': 'Règles de stock',
     'settings.inv.tab.alerts': 'Alertes stock',
     'settings.inv.tab.wms': 'Entrepôt (WMS)',
+    'settings.inv.tab.locationCodes': 'Codes des emplacements',
+    'settings.inv.tab.warehouses': 'Entrepôts/Zones',
+    'settings.inv.wms.openPreparation': 'Ouvrir la préparation',
     'settings.inv.saved': 'Réglages inventaire enregistrés',
 
     'settings.inv.source.title': 'Source du stock',
@@ -115,8 +119,12 @@ export const SETTINGS_INVENTORY_I18N = {
   en: {
     'settings.inv.groupDesc': 'Stock source, rules, alerts and warehouse (WMS) for this workspace.',
     'settings.inv.tab.source': 'Stock source',
+    'settings.inv.tab.stockRules': 'Stock rules',
     'settings.inv.tab.alerts': 'Stock alerts',
     'settings.inv.tab.wms': 'Warehouse (WMS)',
+    'settings.inv.tab.locationCodes': 'Location codes',
+    'settings.inv.tab.warehouses': 'Warehouses / zones',
+    'settings.inv.wms.openPreparation': 'Open preparation',
     'settings.inv.saved': 'Inventory settings saved',
 
     'settings.inv.source.title': 'Stock source',
@@ -223,8 +231,12 @@ export const SETTINGS_INVENTORY_I18N = {
   ar: {
     'settings.inv.groupDesc': 'مصدر المخزون والقواعد والتنبيهات والمستودع (WMS) لهذه المساحة.',
     'settings.inv.tab.source': 'مصدر المخزون',
+    'settings.inv.tab.stockRules': 'قواعد المخزون',
     'settings.inv.tab.alerts': 'تنبيهات المخزون',
     'settings.inv.tab.wms': 'المستودع (WMS)',
+    'settings.inv.tab.locationCodes': 'رموز المواقع',
+    'settings.inv.tab.warehouses': 'المستودعات / المناطق',
+    'settings.inv.wms.openPreparation': 'فتح التحضير',
     'settings.inv.saved': 'تم حفظ إعدادات المخزون',
 
     'settings.inv.source.title': 'مصدر المخزون',

@@ -1,19 +1,34 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { AnimatedTabs } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
+import { CONFIRMATION_HUB_TABS, confirmationHubTabId } from '@/pages/settings/settings-hub-tabs'
 import { SettingsPageHeader, sx } from '@/pages/settings/settings-ui'
 
-/** Groupe « Confirmation » : Horaires · File · Résultats · Priorisation · Points. */
+/** Groupe « Confirmation » : onglets URL sur les sous-pages. */
 export function ConfirmationGroupLayout() {
   const { t } = useI18n()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const active = confirmationHubTabId(pathname)
+
   return (
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.nav.confirmation')}
         description={t('settings.confirmationGroup.desc')}
       />
-      {/* Sous-navigation : barre latérale Réglages (arborescence desktop,
-          pastilles mobiles) — plus d’onglets en double ici. */}
+      <AnimatedTabs
+        variant="underline"
+        ariaLabel={t('settings.nav.confirmation')}
+        className="mb-6"
+        items={CONFIRMATION_HUB_TABS.map((tab) => ({ id: tab.id, label: t(tab.label) }))}
+        value={active}
+        onChange={(id) => {
+          const tab = CONFIRMATION_HUB_TABS.find((x) => x.id === id)
+          if (tab) void navigate(tab.to)
+        }}
+      />
       <Outlet />
     </div>
   )
