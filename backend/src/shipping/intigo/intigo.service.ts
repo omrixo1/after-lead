@@ -129,8 +129,24 @@ export class IntigoService {
   async testKey(apiKey: string, fetchImpl?: IntigoFetch) {
     const key = apiKey.trim()
     if (key.length < 8) throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
-    const pickups = await this.client(key, fetchImpl).listPickupAddresses()
-    return { ok: true as const, pickups }
+    try {
+      const pickups = await this.client(key, fetchImpl).listPickupAddresses()
+      return { ok: true as const, pickups }
+    } catch (err) {
+      this.rethrowIntigoHttp(err)
+    }
+  }
+
+  /** Map IntigoApiError → BadRequestException with messageCode (FR/EN/AR in the app). */
+  private rethrowIntigoHttp(err: unknown): never {
+    if (err instanceof IntigoApiError && err.messageCode) {
+      throw new BadRequestException({
+        message: err.message,
+        messageCode: err.messageCode,
+        ...(err.messageParams ? { messageParams: err.messageParams } : {}),
+      })
+    }
+    throw err
   }
 
   /**

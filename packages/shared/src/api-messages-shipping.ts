@@ -325,6 +325,51 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Intigo API key required',
     ar: 'مفتاح API لـ Intigo مطلوب',
   },
+  'shipping.intigoKeyRejected': {
+    fr: 'Clé API Intigo refusée',
+    en: 'Intigo API key rejected',
+    ar: 'مفتاح API لـ Intigo مرفوض',
+  },
+  'shipping.intigoRelanceFeeRequired': {
+    fr: 'Des frais de relance sont requis',
+    en: 'A retry fee is required',
+    ar: 'رسوم إعادة المحاولة مطلوبة',
+  },
+  'shipping.intigoParcelNotFound': {
+    fr: 'Colis introuvable chez Intigo',
+    en: 'Parcel not found at Intigo',
+    ar: 'الطرد غير موجود لدى Intigo',
+  },
+  'shipping.intigoDataRejected': {
+    fr: 'Données refusées par Intigo',
+    en: 'Data rejected by Intigo',
+    ar: 'البيانات مرفوضة من Intigo',
+  },
+  'shipping.intigoRateLimited': {
+    fr: 'Intigo est temporairement saturé — réessayez dans un instant',
+    en: 'Intigo is temporarily overloaded — try again shortly',
+    ar: 'Intigo مشغول مؤقتًا — أعد المحاولة بعد قليل',
+  },
+  'shipping.intigoUnavailable': {
+    fr: 'Intigo est temporairement indisponible',
+    en: 'Intigo is temporarily unavailable',
+    ar: 'Intigo غير متاح مؤقتًا',
+  },
+  'shipping.intigoGenericError': {
+    fr: 'Erreur Intigo ({status})',
+    en: 'Intigo error ({status})',
+    ar: 'خطأ Intigo ({status})',
+  },
+  'shipping.intigoTimeout': {
+    fr: 'Intigo ne répond pas (délai dépassé) — réessayez',
+    en: 'Intigo is not responding (timed out) — try again',
+    ar: 'Intigo لا يستجيب (انتهت المهلة) — أعد المحاولة',
+  },
+  'shipping.intigoNetworkError': {
+    fr: 'Connexion à Intigo impossible — vérifiez le réseau puis réessayez',
+    en: 'Cannot reach Intigo — check the network and try again',
+    ar: 'تعذّر الاتصال بـ Intigo — تحقق من الشبكة ثم أعد المحاولة',
+  },
   'shipping.noIntigoParcel': {
     fr: 'Cette commande n’a pas de colis Intigo',
     en: 'This order has no Intigo parcel',

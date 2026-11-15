@@ -1,5 +1,6 @@
 import {
   frenchIntigoError,
+  intigoHttpError,
   IntigoApiError,
   type IntigoBatchResult,
   type IntigoHistoryEntry,
@@ -12,6 +13,7 @@ import {
   type IntigoSource,
   type IntigoStatusItem,
 } from './intigo.types'
+import { formatApiText } from '@afterlead/shared'
 
 export const INTIGO_BASE = process.env.INTIGO_API_BASE?.replace(/\/$/, '') || 'https://api.intigo.net'
 
@@ -90,12 +92,8 @@ export class IntigoClient {
         return this.request(method, path, body, attempt + 1)
       }
       const aborted = err instanceof Error && err.name === 'AbortError'
-      throw new IntigoApiError(
-        0,
-        aborted
-          ? 'Intigo ne répond pas (délai dépassé) — réessayez'
-          : 'Connexion à Intigo impossible — vérifiez le réseau puis réessayez',
-      )
+      const code = aborted ? 'shipping.intigoTimeout' : 'shipping.intigoNetworkError'
+      throw new IntigoApiError(0, formatApiText({ code }, 'fr'), undefined, code)
     }
     if ((response.status === 429 || response.status >= 500) && attempt < 3) {
       const retryAfter = Number(response.headers['retry-after'] ?? '')
@@ -111,7 +109,14 @@ export class IntigoClient {
   async call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const res = await this.request(method, path, body)
     if (res.status >= 400) {
-      throw new IntigoApiError(res.status, frenchIntigoError(res.status, res.body), res.body)
+      const mapped = intigoHttpError(res.status, res.body)
+      throw new IntigoApiError(
+        res.status,
+        mapped.message,
+        res.body,
+        mapped.messageCode,
+        mapped.messageParams,
+      )
     }
     return res.body as T
   }
@@ -225,7 +230,14 @@ export class IntigoClient {
   async fetchBordereauHtml(nids: string[]): Promise<string> {
     const res = await this.request('POST', '/api/v3/parcels/bordereau/signed', { nids })
     if (res.status >= 400) {
-      throw new IntigoApiError(res.status, frenchIntigoError(res.status, res.body), res.body)
+      const mapped = intigoHttpError(res.status, res.body)
+      throw new IntigoApiError(
+        res.status,
+        mapped.message,
+        res.body,
+        mapped.messageCode,
+        mapped.messageParams,
+      )
     }
     const body = res.body
     if (typeof body === 'string' && body.trim().startsWith('<')) return body
@@ -233,12 +245,12 @@ export class IntigoClient {
     if (url) {
       const htmlRes = await this.fetchImpl({ method: 'GET', url, headers: { Accept: 'text/html' } })
       if (htmlRes.status >= 400) {
-        throw new IntigoApiError(htmlRes.status, 'Bordereau Intigo illisible — réessayez')
+        throw new IntigoApiError(htmlRes.status, frenchIntigoError(htmlRes.status, htmlRes.body), htmlRes.body)
       }
       return htmlRes.text
     }
     if (res.text.trim().startsWith('<')) return res.text
-    throw new IntigoApiError(502, 'Réponse bordereau Intigo inattendue')
+    throw new IntigoApiError(502, frenchIntigoError(502, null), null, 'shipping.intigoUnavailable')
   }
 
   // — Actions sur un colis —

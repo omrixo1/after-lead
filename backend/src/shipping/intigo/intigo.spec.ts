@@ -2,7 +2,7 @@ import { IntigoClient, type IntigoFetch, type IntigoFetchResponse } from './inti
 import { IntigoService, translateBatchError } from './intigo.service'
 import { IntigoActionsService, parseRelanceFee } from './intigo-actions.service'
 import { mapIntigoStatus } from './intigo-status-map'
-import { normalizeTnPhone8 } from './intigo.types'
+import { intigoHttpError, normalizeTnPhone8 } from './intigo.types'
 
 /**
  * Tests Intigo sur fixtures enregistrées — aucun appel réseau.
@@ -170,6 +170,15 @@ describe('Intigo téléphone', () => {
     expect(normalizeTnPhone8('0021671234567')).toBe('71234567')
     expect(normalizeTnPhone8('98 123 456')).toBe('98123456')
     expect(normalizeTnPhone8('')).toBe('')
+  })
+})
+
+describe('Intigo HTTP errors (coded FR/EN/AR)', () => {
+  it('maps 401 / 429 / 5xx to message codes', () => {
+    expect(intigoHttpError(401, null).messageCode).toBe('shipping.intigoKeyRejected')
+    expect(intigoHttpError(429, null).messageCode).toBe('shipping.intigoRateLimited')
+    expect(intigoHttpError(503, null).messageCode).toBe('shipping.intigoUnavailable')
+    expect(intigoHttpError(418, null).messageCode).toBe('shipping.intigoGenericError')
   })
 })
 

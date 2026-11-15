@@ -4,6 +4,8 @@
  * (bordereau signé, finance) sont typées large et parsées défensivement.
  */
 
+import { formatApiText, type ApiMessageCode } from '@afterlead/shared'
+
 export type IntigoSource = {
   platform: string
   version: string
@@ -109,30 +111,82 @@ export type IntigoPaymentRequest = {
   [key: string]: unknown
 }
 
-/** Erreur API Intigo : message toujours en français, jamais de secret. */
+/** Erreur API Intigo : message FR + messageCode (FR/EN/AR via the app), jamais de secret. */
 export class IntigoApiError extends Error {
   readonly status: number
   /** Corps brut (pour inspection du 402 relance : frais). */
   readonly body: unknown
+  readonly messageCode?: ApiMessageCode
+  readonly messageParams?: Record<string, string | number>
 
-  constructor(status: number, message: string, body?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    body?: unknown,
+    messageCode?: ApiMessageCode,
+    messageParams?: Record<string, string | number>,
+  ) {
     super(message)
     this.name = 'IntigoApiError'
     this.status = status
     this.body = body
+    this.messageCode = messageCode
+    this.messageParams = messageParams
   }
 }
 
-/** Message français lisible à partir d’une erreur FastAPI / réseau. */
-export function frenchIntigoError(status: number, body: unknown): string {
+/** Coded Intigo HTTP error (FR default text + messageCode for i18n). */
+export function intigoHttpError(
+  status: number,
+  body: unknown,
+): { message: string; messageCode: ApiMessageCode; messageParams?: Record<string, string | number> } {
   const fromBody = extractDetail(body)
-  if (status === 401 || status === 403) return 'Clé API Intigo refusée'
-  if (status === 402) return fromBody ?? 'Des frais de relance sont requis'
-  if (status === 404) return fromBody ?? 'Colis introuvable chez Intigo'
-  if (status === 422) return fromBody ?? 'Données refusées par Intigo'
-  if (status === 429) return 'Intigo est temporairement saturé — réessayez dans un instant'
-  if (status >= 500) return 'Intigo est temporairement indisponible'
-  return fromBody ?? `Erreur Intigo (${status})`
+  if (status === 401 || status === 403) {
+    return {
+      message: formatApiText({ code: 'shipping.intigoKeyRejected' }, 'fr'),
+      messageCode: 'shipping.intigoKeyRejected',
+    }
+  }
+  if (status === 402) {
+    return {
+      message: fromBody ?? formatApiText({ code: 'shipping.intigoRelanceFeeRequired' }, 'fr'),
+      messageCode: 'shipping.intigoRelanceFeeRequired',
+    }
+  }
+  if (status === 404) {
+    return {
+      message: fromBody ?? formatApiText({ code: 'shipping.intigoParcelNotFound' }, 'fr'),
+      messageCode: 'shipping.intigoParcelNotFound',
+    }
+  }
+  if (status === 422) {
+    return {
+      message: fromBody ?? formatApiText({ code: 'shipping.intigoDataRejected' }, 'fr'),
+      messageCode: 'shipping.intigoDataRejected',
+    }
+  }
+  if (status === 429) {
+    return {
+      message: formatApiText({ code: 'shipping.intigoRateLimited' }, 'fr'),
+      messageCode: 'shipping.intigoRateLimited',
+    }
+  }
+  if (status >= 500) {
+    return {
+      message: formatApiText({ code: 'shipping.intigoUnavailable' }, 'fr'),
+      messageCode: 'shipping.intigoUnavailable',
+    }
+  }
+  return {
+    message: fromBody ?? formatApiText({ code: 'shipping.intigoGenericError', params: { status } }, 'fr'),
+    messageCode: 'shipping.intigoGenericError',
+    messageParams: { status },
+  }
+}
+
+/** @deprecated Prefer intigoHttpError — kept for call sites that only need the FR string. */
+export function frenchIntigoError(status: number, body: unknown): string {
+  return intigoHttpError(status, body).message
 }
 
 function extractDetail(body: unknown): string | null {

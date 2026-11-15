@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { ApiError } from '@/lib/api'
+import { apiMessageText } from '@/lib/api-text'
 import { Button } from '@/components/ui/button'
 import {
   connectIntigo,
@@ -43,7 +45,7 @@ type Connected = Extract<IntigoAccountState, { connected: true }>
 
 /** Panneau Intigo de Réglages → Intégrations : connexion, pickup, réglages, finance. */
 export function IntigoSettingsPanel() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { token, user } = useAuth()
   const scope = useQueryScope()
   const invalidateConnectionStates = useInvalidateConnectionStates()
@@ -110,7 +112,15 @@ export function IntigoSettingsPanel() {
     try {
       await fn()
     } catch (err) {
-      showError(err instanceof Error ? err.message : t('common.error'))
+      if (err instanceof ApiError) {
+        const body =
+          err.body && typeof err.body === 'object'
+            ? (err.body as { message?: string; messageCode?: string; messageParams?: Record<string, string | number> })
+            : { message: err.message }
+        showError(apiMessageText(body, locale, t, err.message || t('common.error')))
+      } else {
+        showError(err instanceof Error ? err.message : t('common.error'))
+      }
     } finally {
       setBusy(false)
     }
