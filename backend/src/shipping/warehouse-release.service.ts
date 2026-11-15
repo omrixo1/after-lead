@@ -154,7 +154,9 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
       if (Date.now() - last < 50_000) continue
       this.firedSlots.set(slotKey, Date.now())
       this.pruneFiredSlots()
-      const ids = await this.listUnreleasedIds(t.tenantId, 300)
+      // Cap keeps each cron tick under HTTP/API time budgets; 500 matches
+      // the “batch transmission” product target (further chunks on next minute).
+      const ids = await this.listUnreleasedIds(t.tenantId, 500)
       if (!ids.length) continue
       try {
         const res = await this.releaseOrders(t.tenantId, ids, {
