@@ -1556,7 +1556,7 @@ export function ConfirmationQueuePage() {
             title: hit.product.title,
             variantTitle: hit.title,
             unitPrice,
-            imageUrl: hit.imageUrl,
+            imageUrl: hit.imageUrl ?? null,
             lineTotal: unitPrice * l.quantity,
             variantId: hit.id,
             productId: hit.product.id,

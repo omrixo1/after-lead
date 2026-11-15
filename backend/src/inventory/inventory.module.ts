@@ -10,6 +10,7 @@ import { ChannelInventoryService } from './channel-inventory.service'
 import { InventoryConsistencyService } from './inventory-consistency.service'
 import { InventoryController } from './inventory.controller'
 import { InventorySettingsService } from './inventory-settings.service'
+import { ReservationModeService } from './reservation-mode.service'
 import { ProductCatalogWriteService } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
 import { QcStockService } from './qc-stock.service'
@@ -79,6 +80,7 @@ import { PdfModule } from '../shipping/pdf.module'
     CatalogSyncService,
     CatalogCompareService,
     InventorySettingsService,
+    ReservationModeService,
     ChannelInventoryService,
     StockService,
     StockRuleService,
@@ -96,6 +98,7 @@ import { PdfModule } from '../shipping/pdf.module'
     CatalogSyncService,
     CatalogCompareService,
     InventorySettingsService,
+    ReservationModeService,
     ChannelInventoryService,
     StockService,
     StockRuleService,

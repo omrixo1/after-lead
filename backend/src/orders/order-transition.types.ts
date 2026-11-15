@@ -59,7 +59,11 @@ export type TransitionContext = {
   /** Réutiliser une transaction Prisma existante (ingest webhook). */
   tx?: Prisma.TransactionClient
   /** Bulk callers: settings already loaded once for the whole batch. */
-  stockSettings?: { stockSourceMode: StockSourceMode; allowConfirmUnmapped: boolean }
+  stockSettings?: {
+    stockSourceMode: StockSourceMode
+    allowConfirmUnmapped: boolean
+    reservationMode?: 'SHELF' | 'PARCEL_ONLY'
+  }
   /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
   targetStageId?: string | null
   cancelReason?: OrderCancelReason | null

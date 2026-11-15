@@ -463,6 +463,10 @@ export class WmsHandoutService {
       })
     })
     this.prepack.notify(tenantId, h.warehouseId)
+    const settings = await this.inventorySettings.getSettings(tenantId)
+    if (settings.reservationMode === 'PARCEL_ONLY') {
+      await this.prepack.promoteAwaitingParcelFifo(tenantId, h.warehouseId).catch(() => undefined)
+    }
     return {
       handout: await this.detail(tenantId, h.id),
       label: {

@@ -94,6 +94,11 @@ export const API_MESSAGES = {
   'lookup.pending': { fr: 'En attente — non confirmée', en: 'Pending — not confirmed', ar: 'قيد الانتظار — غير مؤكّدة' },
   'lookup.status': { fr: '{orderStatus}', en: '{orderStatus}', ar: '{orderStatus}' },
   'pack.ok': { fr: 'Scan OK', en: 'Scan OK', ar: 'تم المسح' },
+  'pack.prepackPartial': {
+    fr: 'Colis {code} scanné ({used}/{total}) — continuez',
+    en: 'Parcel {code} scanned ({used}/{total}) — continue',
+    ar: 'تم مسح الطرد {code} ({used}/{total}) — تابع',
+  },
   'pack.prepackUsed': {
     fr: 'Colis prêt {code} utilisé — commande prête à expédier',
     en: 'Pre-packed parcel {code} used — order ready to ship',

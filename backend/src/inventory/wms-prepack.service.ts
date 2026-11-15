@@ -6,6 +6,7 @@ import {
   type OnModuleInit,
   Optional,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import {
   InventoryMovementType,
   OrderStatus,
@@ -21,6 +22,7 @@ import { apiMessage } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
+import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { StockEventsService } from './stock-events.service'
@@ -79,14 +81,22 @@ export class WmsPrepackService implements OnModuleInit {
     private readonly stockLayers: StockLayerService,
     private readonly locations: WmsLocationService,
     private readonly inventorySettings: InventorySettingsService,
+    private readonly moduleRef: ModuleRef,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
     @Optional() private readonly stockEvents?: StockEventsService,
   ) {}
 
   onModuleInit() {
-    // A reserved parcel follows the order only while it waits at packing.
+    // Keep allocations while the order still holds a parcel (confirm / label / packing).
     this.changeHooks?.register('wms.prepackRelease', async (change) => {
-      if (change.toStatus === OrderStatus.PACKING) return
+      const keep: OrderStatus[] = [
+        OrderStatus.CONFIRMED,
+        OrderStatus.AWAITING_PARCEL,
+        OrderStatus.PACKING,
+        OrderStatus.READY_TO_SHIP,
+        OrderStatus.STORE_PICKUP,
+      ]
+      if (keep.includes(change.toStatus)) return
       await this.releaseForOrder(change.tenantId, change.orderId)
     })
   }
@@ -765,7 +775,7 @@ export class WmsPrepackService implements OnModuleInit {
     actorUserId?: string | null,
   ): Promise<
     | null
-    | { ok: true; code: string }
+    | { ok: true; code: string; remainingReserved: number; usedCount: number; totalAllocations: number }
     | { ok: false; code: 'WRONG_PARCEL' | 'NOT_MATCHING' | 'NO_PARCEL' | 'ALREADY_PICKED'; message: ReturnType<typeof apiMessage> }
   > {
     const scanned = raw.trim().toUpperCase()
@@ -775,34 +785,72 @@ export class WmsPrepackService implements OnModuleInit {
       include: { lines: true },
     })
     if (!tpl) return null
-    const [order, alloc] = await Promise.all([
+    const [order, allocations] = await Promise.all([
       this.prisma.order.findFirst({
         where: { id: orderId, tenantId },
         select: { id: true, lines: true, warehouseId: true },
       }),
-      this.prisma.wmsPrepackAllocation.findFirst({
-        where: { orderId, status: { in: [WmsPrepackAllocationStatus.RESERVED, WmsPrepackAllocationStatus.USED] } },
+      this.prisma.wmsPrepackAllocation.findMany({
+        where: {
+          orderId,
+          status: { in: [WmsPrepackAllocationStatus.RESERVED, WmsPrepackAllocationStatus.USED] },
+        },
         include: { template: { select: { code: true } } },
+        orderBy: { reservedAt: 'asc' },
       }),
     ])
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
-    if (alloc?.status === WmsPrepackAllocationStatus.USED) return { ok: true, code: alloc.template.code }
-    if (alloc && alloc.templateId !== tpl.id) {
+
+    const reservedForTpl = allocations.filter(
+      (a) => a.status === WmsPrepackAllocationStatus.RESERVED && a.templateId === tpl.id,
+    )
+    const reservedOther = allocations.filter(
+      (a) => a.status === WmsPrepackAllocationStatus.RESERVED && a.templateId !== tpl.id,
+    )
+    const usedForTpl = allocations.filter(
+      (a) => a.status === WmsPrepackAllocationStatus.USED && a.templateId === tpl.id,
+    )
+    const totalAllocations = allocations.length
+
+    // All matching allocations already used and no other reserved → idempotent complete
+    if (totalAllocations > 0 && reservedForTpl.length === 0 && reservedOther.length === 0) {
+      if (usedForTpl.length > 0 || allocations.every((a) => a.status === WmsPrepackAllocationStatus.USED)) {
+        return {
+          ok: true,
+          code: tpl.code,
+          remainingReserved: 0,
+          usedCount: allocations.filter((a) => a.status === WmsPrepackAllocationStatus.USED).length,
+          totalAllocations,
+        }
+      }
+    }
+    if (reservedForTpl.length === 0 && reservedOther.length > 0) {
+      const expectedCode = reservedOther[0]!.template?.code ?? 'PK-?'
       return {
         ok: false,
         code: 'WRONG_PARCEL',
-        message: apiMessage('prepack.wrongParcel', { scanned: tpl.code, expected: alloc.template.code }),
+        message: apiMessage('prepack.wrongParcel', {
+          scanned: tpl.code,
+          expected: expectedCode,
+        }),
       }
     }
-    if (orderPrepackSignature(order.lines) !== tpl.signature) {
+
+    const settings = await this.inventorySettings.getSettings(tenantId)
+    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
+    // Classic soft-match path: order signature must match template when no prior allocation
+    if (!parcelOnly && reservedForTpl.length === 0 && orderPrepackSignature(order.lines) !== tpl.signature) {
       return { ok: false, code: 'NOT_MATCHING', message: apiMessage('prepack.notMatching', { code: tpl.code }) }
     }
-    let warehouseId = alloc?.warehouseId ?? order.warehouseId
-    if (!warehouseId) {
-      const settings = await this.inventorySettings.getSettings(tenantId)
-      warehouseId = settings.defaultWarehouse?.id ?? null
+    if (parcelOnly && reservedForTpl.length === 0 && totalAllocations === 0) {
+      return { ok: false, code: 'NO_PARCEL', message: apiMessage('prepack.notEnoughParcels', { free: 0, code: tpl.code }) }
     }
+
+    let warehouseId: string | null = reservedForTpl[0]?.warehouseId ?? order.warehouseId ?? null
+    if (!warehouseId) warehouseId = settings.defaultWarehouse?.id ?? null
     if (!warehouseId) throw new BadRequestException(apiMessage('inventory.warehouseNotFound'))
+
+    const alloc = reservedForTpl[0] ?? null
     if (!alloc) {
       const picked = await this.prisma.pickTaskLine.findFirst({
         where: {
@@ -874,17 +922,34 @@ export class WmsPrepackService implements OnModuleInit {
       return 'OK' as const
     })
     if (result === 'RACE') {
-      const again = await this.prisma.wmsPrepackAllocation.findFirst({
+      const remaining = await this.prisma.wmsPrepackAllocation.count({
+        where: { orderId, status: WmsPrepackAllocationStatus.RESERVED },
+      })
+      const usedCount = await this.prisma.wmsPrepackAllocation.count({
         where: { orderId, status: WmsPrepackAllocationStatus.USED },
       })
-      if (again) return { ok: true, code: tpl.code }
+      if (usedCount > 0) {
+        return { ok: true, code: tpl.code, remainingReserved: remaining, usedCount, totalAllocations: usedCount + remaining }
+      }
       return { ok: false, code: 'NO_PARCEL', message: apiMessage('prepack.notEnoughParcels', { free: 0, code: tpl.code }) }
     }
     if (result === 'NO_PARCEL') {
       return { ok: false, code: 'NO_PARCEL', message: apiMessage('prepack.notEnoughParcels', { free: 0, code: tpl.code }) }
     }
     this.notify(tenantId, whId)
-    return { ok: true, code: tpl.code }
+    const remainingReserved = await this.prisma.wmsPrepackAllocation.count({
+      where: { orderId, status: WmsPrepackAllocationStatus.RESERVED },
+    })
+    const usedCount = await this.prisma.wmsPrepackAllocation.count({
+      where: { orderId, status: WmsPrepackAllocationStatus.USED },
+    })
+    return {
+      ok: true,
+      code: tpl.code,
+      remainingReserved,
+      usedCount,
+      totalAllocations: usedCount + remainingReserved,
+    }
   }
 
   ordersForAvailability(tenantId: string, ids: string[]) {
@@ -892,5 +957,395 @@ export class WmsPrepackService implements OnModuleInit {
       where: { tenantId, id: { in: ids } },
       select: { id: true, lines: true, warehouseId: true },
     })
+  }
+
+  /**
+   * Parcel-mode confirm: resolve each order line to a pack template and reserve
+   * one allocation per unit. Partial OK → missing list for Attente colis.
+   */
+  async tryReserveAtConfirm(args: {
+    tenantId: string
+    orderId: string
+    lines: import('./inventory.types').StoredOrderLine[]
+    preferredWarehouseId?: string | null
+    actorUserId?: string
+  }): Promise<
+    | { ok: true; warehouseId: string }
+    | {
+        ok: false
+        warehouseId: string | null
+        missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string }>
+        shortages: import('./inventory.types').StockShortage[]
+        message?: string
+      }
+  > {
+    await this.releaseForOrder(args.tenantId, args.orderId)
+    const demand = await this.resolveParcelDemand(args.tenantId, args.lines)
+    if (demand.missingTemplates.length) {
+      return {
+        ok: false,
+        warehouseId: args.preferredWarehouseId ?? null,
+        missing: demand.missingTemplates.map((m) => ({
+          templateId: null,
+          name: m.title,
+          qty: m.qty,
+          reason: 'NO_TEMPLATE',
+        })),
+        shortages: demand.missingTemplates.map((m) => ({
+          variantId: m.variantId,
+          title: m.title,
+          sku: m.sku,
+          need: m.qty,
+          available: 0,
+        })),
+        message: apiMessage('inventory.missingPackTemplate').message,
+      }
+    }
+    if (!demand.needs.length) {
+      const settings = await this.inventorySettings.getSettings(args.tenantId)
+      return { ok: true, warehouseId: args.preferredWarehouseId ?? settings.defaultWarehouse?.id ?? '' }
+    }
+
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
+    const warehouseId =
+      args.preferredWarehouseId ??
+      (await this.prisma.order.findFirst({
+        where: { id: args.orderId, tenantId: args.tenantId },
+        select: { warehouseId: true },
+      }))?.warehouseId ??
+      settings.defaultWarehouse?.id
+    if (!warehouseId) {
+      throw new BadRequestException(apiMessage('inventory.warehouseNotFound'))
+    }
+
+    const missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string }> = []
+    let reservedAny = false
+    for (const need of demand.needs) {
+      let left = need.qty
+      for (let i = 0; i < need.qty; i += 1) {
+        const ok = await this.prisma.$transaction(async (tx) => {
+          const n = await tx.$executeRaw`
+            UPDATE "WmsPrepackStock"
+            SET "qtyReserved" = "qtyReserved" + 1, "updatedAt" = CURRENT_TIMESTAMP
+            WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${need.templateId}
+              AND "qtyReserved" < "qtyParcels"
+          `
+          if (!n) return false
+          await tx.wmsPrepackAllocation.create({
+            data: {
+              tenantId: args.tenantId,
+              orderId: args.orderId,
+              warehouseId,
+              templateId: need.templateId,
+            },
+          })
+          return true
+        })
+        if (ok) {
+          left -= 1
+          reservedAny = true
+        } else {
+          break
+        }
+      }
+      if (left > 0) {
+        missing.push({ templateId: need.templateId, name: need.name, qty: left, reason: 'NO_FREE' })
+      }
+    }
+
+    await this.prisma.order.update({
+      where: { id: args.orderId },
+      data: {
+        warehouseId,
+        parcelWaitJson: missing.length ? (missing as never) : Prisma.DbNull,
+      },
+    })
+
+    if (missing.length) {
+      const detail = missing.map((m) => `${m.qty} × ${m.name}`).join(', ')
+      return {
+        ok: false,
+        warehouseId,
+        missing,
+        shortages: missing.map((m) => ({
+          variantId: m.templateId ?? '',
+          title: m.name,
+          sku: null,
+          need: m.qty,
+          available: 0,
+        })),
+        message: apiMessage('prepack.partialReserve', { detail }).message,
+      }
+    }
+    void reservedAny
+    this.notify(args.tenantId, warehouseId)
+    return { ok: true, warehouseId }
+  }
+
+  async resolveParcelDemand(
+    tenantId: string,
+    lines: import('./inventory.types').StoredOrderLine[],
+  ): Promise<{
+    needs: Array<{ templateId: string; name: string; code: string; qty: number }>
+    missingTemplates: Array<{ variantId: string; title: string; sku: string | null; qty: number; isBundle: boolean }>
+  }> {
+    const needsMap = new Map<string, { templateId: string; name: string; code: string; qty: number }>()
+    const missingTemplates: Array<{
+      variantId: string
+      title: string
+      sku: string | null
+      qty: number
+      isBundle: boolean
+    }> = []
+
+    const variantIds = [
+      ...new Set(
+        lines
+          .filter((l) => l.variantId && l.requiresShipping !== false && l.lineType !== 'CUSTOM')
+          .map((l) => l.variantId as string),
+      ),
+    ]
+    if (!variantIds.length) return { needs: [], missingTemplates: [] }
+
+    const variants = await this.prisma.variant.findMany({
+      where: { tenantId, id: { in: variantIds } },
+      select: {
+        id: true,
+        sku: true,
+        title: true,
+        isBundle: true,
+        packTemplateId: true,
+        packTemplate: { select: { id: true, name: true, code: true, active: true } },
+        product: { select: { title: true } },
+      },
+    })
+    const byId = new Map(variants.map((v) => [v.id, v]))
+
+    for (const line of lines) {
+      if (!line.variantId || line.requiresShipping === false || line.lineType === 'CUSTOM') continue
+      const qty = Math.trunc(Number(line.quantity) || 0)
+      if (qty <= 0) continue
+      const v = byId.get(line.variantId)
+      if (!v) continue
+      const title = displayProductTitle(v.product.title, v.title)
+      let template = v.packTemplate?.active ? v.packTemplate : null
+      if (!template) {
+        const sig = prepackSignature([{ variantId: v.id, qty: 1 }])
+        template = await this.prisma.wmsPackTemplate.findFirst({
+          where: { tenantId, signature: sig, active: true },
+          select: { id: true, name: true, code: true, active: true },
+        })
+      }
+      if (!template) {
+        missingTemplates.push({
+          variantId: v.id,
+          title,
+          sku: v.sku,
+          qty,
+          isBundle: v.isBundle,
+        })
+        continue
+      }
+      const cur = needsMap.get(template.id)
+      if (cur) cur.qty += qty
+      else needsMap.set(template.id, { templateId: template.id, name: template.name, code: template.code, qty })
+    }
+    return { needs: [...needsMap.values()], missingTemplates }
+  }
+
+  async listVariantsMissingTemplate(tenantId: string) {
+    const variants = await this.prisma.variant.findMany({
+      where: {
+        tenantId,
+        requiresShipping: true,
+        OR: [{ packTemplateId: null }, { packTemplate: { active: false } }],
+      },
+      select: {
+        id: true,
+        sku: true,
+        title: true,
+        isBundle: true,
+        product: { select: { title: true, status: true } },
+      },
+      take: 200,
+    })
+    const missing: Array<{ variantId: string; title: string; sku: string | null; isBundle: boolean }> = []
+    for (const v of variants) {
+      if (v.product.status === 'ARCHIVED') continue
+      const sig = prepackSignature([{ variantId: v.id, qty: 1 }])
+      const tpl = await this.prisma.wmsPackTemplate.findFirst({
+        where: { tenantId, signature: sig, active: true },
+        select: { id: true },
+      })
+      if (tpl) continue
+      missing.push({
+        variantId: v.id,
+        title: displayProductTitle(v.product.title, v.title),
+        sku: v.sku,
+        isBundle: v.isBundle,
+      })
+    }
+    return missing
+  }
+
+  /**
+   * Intact return: USED parcels → qtyParcels++ on COLIS-PRETS + units onto that location.
+   * Allocation rows stay USED (ship history); a RETURN batch journals the restore.
+   */
+  async restoreIntactParcelsForOrder(args: {
+    tenantId: string
+    orderId: string
+    actorUserId?: string | null
+    tx?: Tx
+    maxParcels?: number
+  }): Promise<{ restored: number; byTemplate: Array<{ templateId: string; code: string; name: string; qty: number }> }> {
+    const run = async (tx: Tx) => {
+      const used = await tx.wmsPrepackAllocation.findMany({
+        where: {
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          status: WmsPrepackAllocationStatus.USED,
+        },
+        include: { template: { select: { id: true, code: true, name: true, lines: true } } },
+        orderBy: { usedAt: 'asc' },
+      })
+      const take = args.maxParcels != null ? used.slice(0, Math.max(0, args.maxParcels)) : used
+      type Group = {
+        templateId: string
+        code: string
+        name: string
+        qty: number
+        lines: (typeof take)[number]['template']['lines']
+        warehouseId: string
+      }
+      const byTemplate = new Map<string, Group>()
+      for (const a of take) {
+        const cur = byTemplate.get(a.templateId)
+        if (cur) cur.qty += 1
+        else {
+          byTemplate.set(a.templateId, {
+            templateId: a.templateId,
+            code: a.template.code,
+            name: a.template.name,
+            qty: 1,
+            lines: a.template.lines,
+            warehouseId: a.warehouseId,
+          })
+        }
+      }
+      let restored = 0
+      for (const group of byTemplate.values()) {
+        const prepackLoc = await this.prepackLocation(args.tenantId, group.warehouseId)
+        const recvId = await this.locations.receivingLocationId(args.tenantId, group.warehouseId, tx)
+        const reason = storedReason('prepackReturnIntact', { code: group.code, parcels: group.qty })
+        await tx.$executeRaw`
+          INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
+          VALUES (${`ps_${group.warehouseId.slice(-8)}_${group.templateId}`}, ${args.tenantId}, ${group.warehouseId}, ${group.templateId}, ${group.qty}::int, CURRENT_TIMESTAMP)
+          ON CONFLICT ("warehouseId", "templateId")
+          DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels", "updatedAt" = CURRENT_TIMESTAMP
+        `
+        for (const l of group.lines) {
+          const qty = l.qty * group.qty
+          await this.stock.returnLine({
+            tenantId: args.tenantId,
+            orderId: args.orderId,
+            variantId: l.variantId,
+            qty,
+            mode: 'RETURN_IN',
+            actorUserId: args.actorUserId ?? undefined,
+            warehouseId: group.warehouseId,
+            tx,
+            skipPromote: true,
+          })
+          if (recvId !== prepackLoc.id) {
+            await this.moveUnits(tx, {
+              tenantId: args.tenantId,
+              warehouseId: group.warehouseId,
+              variantId: l.variantId,
+              fromLocationId: recvId,
+              toLocationId: prepackLoc.id,
+              qty,
+              reason,
+              actorUserId: args.actorUserId,
+              orderId: args.orderId,
+              check: 'physical',
+              onShort: (available) =>
+                new BadRequestException(apiMessage('prepack.notEnoughParcels', { free: available, code: group.code })),
+            })
+          }
+        }
+        await tx.wmsPrepackBatch.create({
+          data: {
+            tenantId: args.tenantId,
+            warehouseId: group.warehouseId,
+            templateId: group.templateId,
+            kind: 'RETURN',
+            parcels: group.qty,
+            actorUserId: args.actorUserId ?? null,
+            note: `order:${args.orderId}`,
+          },
+        })
+        restored += group.qty
+      }
+      return {
+        restored,
+        byTemplate: [...byTemplate.values()].map((g) => ({
+          templateId: g.templateId,
+          code: g.code,
+          name: g.name,
+          qty: g.qty,
+        })),
+      }
+    }
+    const result = args.tx ? await run(args.tx) : await this.prisma.$transaction((tx) => run(tx))
+    if (result.restored > 0) {
+      const wh = (
+        await this.prisma.wmsPrepackAllocation.findFirst({
+          where: { orderId: args.orderId, tenantId: args.tenantId },
+          select: { warehouseId: true },
+        })
+      )?.warehouseId
+      if (wh) this.notify(args.tenantId, wh)
+    }
+    return result
+  }
+
+  /** After packers declare parcels: promote oldest AWAITING_PARCEL orders FIFO. */
+  async promoteAwaitingParcelFifo(tenantId: string, warehouseId?: string) {
+    const waiting = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        status: OrderStatus.AWAITING_PARCEL,
+        ...(warehouseId ? { warehouseId } : {}),
+      },
+      select: { id: true, lines: true, warehouseId: true, confirmedAt: true },
+      orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
+      take: 100,
+    })
+    let promoted = 0
+    for (const order of waiting) {
+      const result = await this.tryReserveAtConfirm({
+        tenantId,
+        orderId: order.id,
+        lines: order.lines as import('./inventory.types').StoredOrderLine[],
+        preferredWarehouseId: order.warehouseId,
+      })
+      if (!result.ok) continue
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          warehouseId: result.warehouseId,
+          parcelWaitJson: Prisma.DbNull,
+        },
+      })
+      const transitions = this.moduleRef.get(OrderTransitionService, { strict: false })
+      await transitions.transition(order.id, OrderStatus.CONFIRMED, {
+        tenantId,
+        reason: storedReason('reReserveAfterEdit').reason,
+        source: 'system',
+      })
+      promoted += 1
+    }
+    return { promoted }
   }
 }

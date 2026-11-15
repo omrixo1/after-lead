@@ -188,6 +188,12 @@ export class WmsPickService implements OnModuleInit {
     if (!wh) throw new NotFoundException(apiMessage('inventory.warehouseNotFound'))
     if (!orders.length) throw new BadRequestException(apiMessage('wms.noEligibleOrder'))
 
+    // Parcel-only mode: orders never create pick tasks (labels + ready parcels only).
+    if (settings.reservationMode === 'PARCEL_ONLY') {
+      if (this.prepack) await this.prepack.reserveForOrders(tenantId, wh.id, orders)
+      return openTasks
+    }
+
     // Zones / STOCK-GENERAL are not read by allocation: ensure them alongside task creation.
     const ensured = this.locations.ensureDefaultLocation(tenantId, wh.id)
     ensured.catch(() => undefined)

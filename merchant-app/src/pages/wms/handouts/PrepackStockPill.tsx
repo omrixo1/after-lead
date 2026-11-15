@@ -15,12 +15,17 @@ export function PrepackStockPill({ warehouseId, linkable }: { warehouseId: strin
   const { t } = useI18n()
   const settingsQ = useInventorySettingsQuery(token, scope)
   const q = usePrepackStock(warehouseId, settingsQ.data?.wmsEnabled === true)
-  const parcels = (q.data?.items ?? []).reduce((n, i) => n + i.parcels, 0)
+  const items = q.data?.items ?? []
+  const parcels = items.reduce((n, i) => n + i.parcels, 0)
+  const free = items.reduce((n, i) => n + i.free, 0)
+  const reserved = items.reduce((n, i) => n + i.reserved, 0)
   if (!parcels) return null
   const body = (
     <>
       <PackageCheck className="size-3.5" />
-      {t('wmsHandout.prepack.stockLink', { n: parcels })}
+      {reserved > 0
+        ? t('wmsHandout.prepack.stockLinkDetail', { free, reserved })
+        : t('wmsHandout.prepack.stockLink', { n: parcels })}
     </>
   )
   const cls =

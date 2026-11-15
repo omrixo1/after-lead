@@ -1,12 +1,19 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
+import {
+  previewReservationMode,
+  switchReservationMode,
+  type ReservationMode,
+  type ReservationModePreview,
+} from '@/lib/inventory-api'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { InventorySettingsShell } from '@/pages/settings/inventory/InventorySettingsShell'
 import { useInventorySettingsForm } from '@/pages/settings/inventory/use-inventory-settings-form'
-import { SettingsField, SettingsSection, SettingsToggleRow, sx } from '@/pages/settings/settings-ui'
+import { SettingsChoiceCard, SettingsField, SettingsSection, SettingsToggleRow, sx } from '@/pages/settings/settings-ui'
 
 const linkButtonClass =
   'mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
@@ -15,12 +22,52 @@ const linkButtonClass =
 export function SettingsWmsPage() {
   const { t } = useI18n()
   const form = useInventorySettingsForm()
-  const { canManage, saving, patchDraft } = form
+  const { canManage, saving, patchDraft, token, applySettings, toast } = form
+  const [modeBusy, setModeBusy] = useState(false)
+  const [modePreview, setModePreview] = useState<ReservationModePreview | null>(null)
+
+  async function chooseReservationMode(next: ReservationMode) {
+    if (!token || !canManage || !form.settings) return
+    const current = form.settings.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
+    if (next === current) {
+      setModePreview(null)
+      return
+    }
+    setModeBusy(true)
+    try {
+      const preview = await previewReservationMode(token, next)
+      setModePreview(preview)
+      if (!preview.canApply) {
+        toast.showError(preview.blockers[0] ?? t('common.error'))
+      }
+    } catch (err) {
+      toast.showError(err instanceof Error ? err.message : t('common.error'))
+      setModePreview(null)
+    } finally {
+      setModeBusy(false)
+    }
+  }
+
+  async function confirmReservationMode() {
+    if (!token || !canManage || !modePreview?.canApply) return
+    setModeBusy(true)
+    try {
+      const res = await switchReservationMode(token, modePreview.to)
+      applySettings(res.settings)
+      setModePreview(null)
+      toast.showSuccess(t('settings.inv.wms.reservationModeSaved'))
+    } catch (err) {
+      toast.showError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setModeBusy(false)
+    }
+  }
 
   return (
-    <InventorySettingsShell form={form} sections={2}>
+    <InventorySettingsShell form={form} sections={3}>
       {({ settings, draft }) => {
         const channelMode = settings.stockSourceMode === 'CHANNEL'
+        const reservationMode = settings.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
         return (
           <>
             <SettingsSection title={t('settings.inv.wms.title')} description={t('settings.inv.wms.flow')}>
@@ -71,7 +118,11 @@ export function SettingsWmsPage() {
               />
               <SettingsToggleRow
                 label={t('settings.inv.wms.waves')}
-                help={t('settings.inv.wms.wavesHelp')}
+                help={
+                  reservationMode === 'PARCEL_ONLY'
+                    ? t('settings.inv.wms.wavesHelpParcel')
+                    : t('settings.inv.wms.wavesHelp')
+                }
                 checked={draft.wmsWavePicking}
                 disabled={!canManage || !draft.wmsEnabled}
                 onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
@@ -89,6 +140,75 @@ export function SettingsWmsPage() {
                   </option>
                 </select>
               </SettingsField>
+            </SettingsSection>
+
+            <SettingsSection
+              title={t('settings.inv.wms.reservationMode')}
+              description={t('settings.inv.wms.reservationModeHelp')}
+            >
+              <div className="grid gap-2 sm:grid-cols-2">
+                <SettingsChoiceCard
+                  selected={reservationMode === 'SHELF'}
+                  onSelect={() => {
+                    if (!canManage || modeBusy || saving) return
+                    void chooseReservationMode('SHELF')
+                  }}
+                  title={t('settings.inv.wms.reservationShelf')}
+                  description={t('settings.inv.wms.reservationShelfHint')}
+                />
+                <SettingsChoiceCard
+                  selected={reservationMode === 'PARCEL_ONLY'}
+                  onSelect={() => {
+                    if (!canManage || modeBusy || saving || !draft.wmsEnabled) return
+                    void chooseReservationMode('PARCEL_ONLY')
+                  }}
+                  title={t('settings.inv.wms.reservationParcel')}
+                  description={t('settings.inv.wms.reservationParcelHint')}
+                />
+              </div>
+              {modePreview ? (
+                <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-[13px] dark:border-white/[0.08]">
+                  <p>
+                    {t('settings.inv.wms.reservationPreview', {
+                      shelf: String(modePreview.shelfReservedOrders),
+                      parcels: String(modePreview.parcelReservedOrders),
+                      picks: String(modePreview.openPickTasks),
+                      missing: String(modePreview.missingTemplates.length),
+                    })}
+                  </p>
+                  {modePreview.missingTemplates.length ? (
+                    <ul className="mt-2 list-disc pl-5 text-amber-800 dark:text-amber-200">
+                      {modePreview.missingTemplates.slice(0, 8).map((m) => (
+                        <li key={m.variantId}>
+                          {m.title}
+                          {m.sku ? ` (${m.sku})` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {modePreview.canApply ? (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={modeBusy}
+                        onClick={() => void confirmReservationMode()}
+                      >
+                        {t('settings.inv.wms.reservationApply')}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={modeBusy}
+                        onClick={() => setModePreview(null)}
+                      >
+                        {t('common.cancel')}
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </SettingsSection>
           </>
         )

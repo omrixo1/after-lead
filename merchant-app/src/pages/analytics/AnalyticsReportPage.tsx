@@ -791,7 +791,7 @@ function PacksOffersSection({ t }: { t: TFn }) {
           </table>
         </div>
       ) : (
-        <EmptyHint>{t('packs.empty')}</EmptyHint>
+        <EmptyHint messages={[t('packs.empty')]} />
       )}
     </AnalyticsSection>
   )

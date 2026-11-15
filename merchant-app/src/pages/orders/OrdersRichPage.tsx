@@ -240,6 +240,7 @@ type Status =
   | 'confirmed'
   | 'fulfillment'
   | 'stock'
+  | 'parcel'
   | 'packing'
   | 'ready'
   | 'rescheduled'
@@ -348,6 +349,12 @@ type OrderRow = {
   labelPrintedAt?: string | null
   printCount?: number
   stockHoldReason?: string | null
+  parcelWait?: Array<{
+    templateId: string | null
+    name: string
+    qty: number
+    reason: string | null
+  }> | null
   stageId?: string | null
   stageName?: string | null
   stageNameI18n?: StageNameI18n | null
@@ -389,6 +396,7 @@ const STEPS_BASE: Array<{ id: Stage; key: MessageKey }> = [
   { id: 'confirmed', key: 'orders.confirmed' },
   { id: 'fulfillment', key: 'orders.atFulfillment' },
   { id: 'stock', key: 'orders.stockShort' },
+  { id: 'parcel', key: 'orders.parcelShort' },
   { id: 'packing', key: 'orders.packing' },
   { id: 'ready', key: 'orders.ready' },
   { id: 'shipped', key: 'orders.shipped' },
@@ -407,6 +415,7 @@ const STATUS_TONE: Record<Status, StatusTone> = {
   confirmed: 'blue',
   fulfillment: 'sky',
   stock: 'violet',
+  parcel: 'violet',
   packing: 'indigo',
   ready: 'indigo',
   rescheduled: 'orange',
@@ -503,6 +512,7 @@ const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
   confirmed: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   stock: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
+  parcel: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   pending: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   rescheduled: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   shipped: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
@@ -757,6 +767,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     labelPrintedAt: item.labelPrintedAt ?? null,
     printCount: item.printCount ?? 0,
     stockHoldReason: item.stockHoldReason ?? null,
+    parcelWait: item.parcelWait ?? null,
     shortages: item.shortages ?? null,
     stageId: item.stageId ?? null,
     stageName: item.stageName ?? null,
@@ -800,6 +811,7 @@ function emptyCounts(): Record<Stage, number> {
     confirmed: 0,
     fulfillment: 0,
     stock: 0,
+    parcel: 0,
     packing: 0,
     ready: 0,
     rescheduled: 0,
@@ -3247,6 +3259,12 @@ export function OrdersRichPage() {
     if (order.status === 'stock' && order.stockHoldReason) {
       flags.push({ id: 'stock', icon: Hourglass, tone: 'amber', label: order.stockHoldReason })
     }
+    if (order.status === 'parcel') {
+      const waitLabel = order.parcelWait?.length
+        ? order.parcelWait.map((w) => `${w.qty} × ${w.name}`).join(', ')
+        : t('orderDrawer.awaitingParcel')
+      flags.push({ id: 'parcel', icon: Hourglass, tone: 'violet', label: waitLabel })
+    }
     if (order.districtFallback) {
       flags.push({
         id: 'address',
@@ -5647,6 +5665,7 @@ export function OrdersRichPage() {
                 shipmentSyncedAt: openOrder.shipmentSyncedAt,
                 shortages: openOrder.shortages,
                 stockHoldReason: openOrder.stockHoldReason,
+                parcelWait: openOrder.parcelWait,
                 packageOpen: openOrder.packageOpen,
                 lotId: openOrder.lotId,
                 lotRef: openOrder.lotRef,

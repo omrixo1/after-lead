@@ -505,6 +505,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'No eligible order',
     ar: 'لا يوجد طلب مؤهل',
   },
+  'wms.parcelModeLabelWavesOnly': {
+    fr: 'En mode colis prêts, seules les vagues d’étiquettes sont autorisées',
+    en: 'In ready-parcel mode, only label waves are allowed',
+    ar: 'في وضع الطرود الجاهزة، يُسمح بموجات الملصقات فقط',
+  },
   'wms.enableWaves': {
     fr: 'Activez les vagues de préparation dans les réglages',
     en: 'Enable picking waves in the settings',
@@ -819,5 +824,25 @@ export const INVENTORY_API_MESSAGES = {
     fr: 'La préparation de cette commande a déjà commencé : terminez-la normalement',
     en: 'Picking for this order has already started: finish it normally',
     ar: 'بدأ تحضير هذا الطلب: أكمله بالطريقة العادية',
+  },
+  'inventory.reservationModeInvalid': {
+    fr: 'Mode de réservation invalide',
+    en: 'Invalid reservation mode',
+    ar: 'وضع الحجز غير صالح',
+  },
+  'inventory.reservationModeWmsRequired': {
+    fr: 'Activez le WMS avant de passer en mode « Colis prêts uniquement »',
+    en: 'Enable WMS before switching to “Ready parcels only” mode',
+    ar: 'فعّل نظام المستودع قبل التبديل إلى وضع «الطرود الجاهزة فقط»',
+  },
+  'inventory.missingPackTemplate': {
+    fr: 'Aucun modèle de colis pour ce produit',
+    en: 'No parcel template for this product',
+    ar: 'لا يوجد نموذج طرد لهذا المنتج',
+  },
+  'prepack.partialReserve': {
+    fr: 'Colis manquants : {detail}',
+    en: 'Missing parcels: {detail}',
+    ar: 'طرود ناقصة: {detail}',
   },
 } as const

@@ -28,7 +28,7 @@ import { cn } from '@/lib/utils'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 
 /** Tableau de bord Préparation : KPIs + suggestions + liste de vagues (pas de liste de commandes). */
-export function WmsWaveBoard() {
+export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
   const { token } = useAuth()
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -40,9 +40,13 @@ export function WmsWaveBoard() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
-  const [kind, setKind] = useState<PickWaveKind>('MONO')
+  const [kind, setKind] = useState<PickWaveKind>(parcelOnly ? 'LABEL_ONLY' : 'MONO')
   const [priorityMode, setPriorityMode] = useState<PickWavePriorityMode>('OLDEST')
   const [maxOrders, setMaxOrders] = useState(100)
+
+  useEffect(() => {
+    if (parcelOnly) setKind('LABEL_ONLY')
+  }, [parcelOnly])
 
   const reload = useCallback(async () => {
     if (!token || !warehouseId) return
@@ -105,9 +109,11 @@ export function WmsWaveBoard() {
             <Plus className="size-3.5" />
             {t('wmsWave.create')}
           </Button>
-          <Button type="button" variant="ghost" size="sm" asChild>
-            <Link to="/app/wms/preparation?tab=commande-seule">{t('wmsWave.fallback')}</Link>
-          </Button>
+          {!parcelOnly ? (
+            <Button type="button" variant="ghost" size="sm" asChild>
+              <Link to="/app/wms/preparation?tab=commande-seule">{t('wmsWave.fallback')}</Link>
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -118,10 +124,10 @@ export function WmsWaveBoard() {
       ) : null}
 
       {kpis ? (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        <div className={cn('grid gap-2', parcelOnly ? 'sm:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-4')}>
           <KpiCard label={t('wmsWave.kpi.labelOnly')} value={kpis.buckets.labelOnly} />
-          <KpiCard label={t('wmsWave.kpi.mono')} value={kpis.buckets.mono} />
-          <KpiCard label={t('wmsWave.kpi.multi')} value={kpis.buckets.multi} />
+          {!parcelOnly ? <KpiCard label={t('wmsWave.kpi.mono')} value={kpis.buckets.mono} /> : null}
+          {!parcelOnly ? <KpiCard label={t('wmsWave.kpi.multi')} value={kpis.buckets.multi} /> : null}
           <KpiCard label={t('wmsWave.kpi.blocked')} value={kpis.buckets.blocked} tone="warn" />
         </div>
       ) : null}
@@ -263,10 +269,11 @@ export function WmsWaveBoard() {
                 className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                 value={kind}
                 onChange={(e) => setKind(e.target.value as PickWaveKind)}
+                disabled={parcelOnly}
               >
                 <option value="LABEL_ONLY">{t('wmsWave.kind.LABEL_ONLY')}</option>
-                <option value="MONO">{t('wmsWave.kind.MONO')}</option>
-                <option value="MULTI">{t('wmsWave.kind.MULTI')}</option>
+                {!parcelOnly ? <option value="MONO">{t('wmsWave.kind.MONO')}</option> : null}
+                {!parcelOnly ? <option value="MULTI">{t('wmsWave.kind.MULTI')}</option> : null}
               </select>
             </label>
             <label className="grid gap-1 text-[12.5px]">

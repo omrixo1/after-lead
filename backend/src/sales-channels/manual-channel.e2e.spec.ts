@@ -165,7 +165,7 @@ describe('Canal système Manuel', () => {
     ])
     expect(zones).toBe(10)
     expect(locations.map((l) => l.code).sort()).toEqual(['RECV-IN', 'STOCK-GENERAL'])
-    expect(hidden).toHaveLength(23)
+    expect(hidden).toHaveLength(24)
     expect(hidden.every((h) => h._count._all === 1)).toBe(true)
     expect(rules).toBe(6)
   })

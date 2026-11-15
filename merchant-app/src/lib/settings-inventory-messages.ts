@@ -90,9 +90,24 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.packVerifyHelp': 'Scan de chaque produit avant validation du colis.',
     'settings.inv.wms.waves': 'Vagues de préparation',
     'settings.inv.wms.wavesHelp': 'Regrouper plusieurs commandes en une vague de picking.',
+    'settings.inv.wms.wavesHelpParcel':
+      'En mode colis prêts, les vagues sont des vagues d’étiquettes (pas de picking commande).',
     'settings.inv.wms.issueRule': 'Règle de sortie',
     'settings.inv.wms.fifo': 'FIFO (premier entré, premier sorti)',
     'settings.inv.wms.fefoSoon': 'FEFO (bientôt)',
+    'settings.inv.wms.reservationMode': 'Mode de réservation',
+    'settings.inv.wms.reservationModeHelp':
+      'Ce qui est réservé à la confirmation. Les autres workspaces ne sont pas affectés.',
+    'settings.inv.wms.reservationShelf': 'Stock en rayon (classique)',
+    'settings.inv.wms.reservationShelfHint':
+      'Comportement actuel : la confirmation réserve les unités en rayon (composants pour les packs).',
+    'settings.inv.wms.reservationParcel': 'Colis prêts uniquement',
+    'settings.inv.wms.reservationParcelHint':
+      'La confirmation réserve des colis déclarés par les emballeurs. Pas de picking commande.',
+    'settings.inv.wms.reservationModeSaved': 'Mode de réservation mis à jour',
+    'settings.inv.wms.reservationPreview':
+      'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans modèle',
+    'settings.inv.wms.reservationApply': 'Appliquer le basculement pour ce workspace',
 
     'settings.inv.codes.wmsOff': 'Activez le WMS pour définir le format des codes d’emplacement.',
     'settings.inv.codes.openWms': 'Ouvrir Entrepôt (WMS)',
@@ -183,9 +198,24 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.packVerifyHelp': 'Scan every product before the parcel is validated.',
     'settings.inv.wms.waves': 'Picking waves',
     'settings.inv.wms.wavesHelp': 'Group several orders into one picking wave.',
+    'settings.inv.wms.wavesHelpParcel':
+      'In ready-parcels mode, waves are label waves (no order picking).',
     'settings.inv.wms.issueRule': 'Exit rule',
     'settings.inv.wms.fifo': 'FIFO (first in, first out)',
     'settings.inv.wms.fefoSoon': 'FEFO (coming soon)',
+    'settings.inv.wms.reservationMode': 'Reservation mode',
+    'settings.inv.wms.reservationModeHelp':
+      'What is reserved at confirmation. Other workspaces are not affected.',
+    'settings.inv.wms.reservationShelf': 'Shelf stock (classic)',
+    'settings.inv.wms.reservationShelfHint':
+      'Current behaviour: confirmation reserves shelf units (components for packs).',
+    'settings.inv.wms.reservationParcel': 'Ready parcels only',
+    'settings.inv.wms.reservationParcelHint':
+      'Confirmation reserves parcels declared by packers. No order picking.',
+    'settings.inv.wms.reservationModeSaved': 'Reservation mode updated',
+    'settings.inv.wms.reservationPreview':
+      'Check: {shelf} shelf-reserved orders · {parcels} parcel orders · {picks} pick tasks · {missing} without template',
+    'settings.inv.wms.reservationApply': 'Apply switch for this workspace',
 
     'settings.inv.codes.wmsOff': 'Enable WMS to set the location code format.',
     'settings.inv.codes.openWms': 'Open Warehouse (WMS)',
@@ -276,9 +306,24 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.packVerifyHelp': 'مسح كل منتج قبل تأكيد الطرد.',
     'settings.inv.wms.waves': 'موجات التحضير',
     'settings.inv.wms.wavesHelp': 'تجميع عدة طلبات في موجة تحضير واحدة.',
+    'settings.inv.wms.wavesHelpParcel':
+      'في وضع الطرود الجاهزة، الموجات هي موجات ملصقات (بدون تحضير طلبات).',
     'settings.inv.wms.issueRule': 'قاعدة الإخراج',
     'settings.inv.wms.fifo': 'FIFO (الوارد أولًا يُصرف أولًا)',
     'settings.inv.wms.fefoSoon': 'FEFO (قريبًا)',
+    'settings.inv.wms.reservationMode': 'وضع الحجز',
+    'settings.inv.wms.reservationModeHelp':
+      'ما يُحجز عند التأكيد. لا تتأثر مساحات العمل الأخرى.',
+    'settings.inv.wms.reservationShelf': 'مخزون الرف (كلاسيكي)',
+    'settings.inv.wms.reservationShelfHint':
+      'السلوك الحالي: التأكيد يحجز وحدات الرف (مكونات الباقات).',
+    'settings.inv.wms.reservationParcel': 'الطرود الجاهزة فقط',
+    'settings.inv.wms.reservationParcelHint':
+      'التأكيد يحجز طرودًا يصرّح بها المعبئون. بدون تحضير طلبات.',
+    'settings.inv.wms.reservationModeSaved': 'تم تحديث وضع الحجز',
+    'settings.inv.wms.reservationPreview':
+      'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات طرود · {picks} مهام تحضير · {missing} بلا نموذج',
+    'settings.inv.wms.reservationApply': 'تطبيق التبديل لهذا مساحة العمل',
 
     'settings.inv.codes.wmsOff': 'فعّل WMS لتحديد صيغة رموز المواقع.',
     'settings.inv.codes.openWms': 'فتح المستودع (WMS)',

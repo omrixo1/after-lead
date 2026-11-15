@@ -8,6 +8,7 @@ export type OrderUiStatus =
   | 'confirmed'
   | 'fulfillment'
   | 'stock'
+  | 'parcel'
   | 'packing'
   | 'ready'
   | 'rescheduled'
@@ -133,6 +134,7 @@ const PRE_SHIP: OrderUiStatus[] = [
   'pending',
   'confirmed',
   'stock',
+  'parcel',
   'packing',
   'ready',
   'rescheduled',
@@ -300,6 +302,26 @@ export function getOrderActions(
           needsDialog: 'warehouse',
         })
       }
+      actions.push({
+        id: 'cancel',
+        label: tr('orderActions.cancel'),
+        icon: 'x',
+        destructive: true,
+        needsDialog: 'reason',
+        toStatus: 'CANCELLED',
+      })
+      actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
+      pushDelete(actions, order, role)
+      break
+
+    case 'parcel':
+      actions.push({
+        id: 'postpone',
+        label: tr('orderActions.postpone'),
+        icon: 'clock',
+        needsDialog: 'postpone',
+        toStatus: 'POSTPONED',
+      })
       actions.push({
         id: 'cancel',
         label: tr('orderActions.cancel'),

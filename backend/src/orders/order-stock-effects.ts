@@ -31,6 +31,7 @@ export function resolveStockEffect(from: OrderStatus, to: OrderStatus): StockEff
       to === 'PENDING' ||
       to === 'POSTPONED' ||
       to === 'AWAITING_STOCK' ||
+      to === 'AWAITING_PARCEL' ||
       to === 'UNREACHABLE' ||
       to === 'AT_FULFILLMENT')
   ) {

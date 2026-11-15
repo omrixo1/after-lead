@@ -127,6 +127,8 @@ export type InventorySettings = {
   wmsWavePicking?: boolean
   wmsIssueRule?: 'FIFO' | 'FEFO'
   wmsFefo?: boolean
+  /** SHELF = classic; PARCEL_ONLY = reserve ready parcels only. */
+  reservationMode?: 'SHELF' | 'PARCEL_ONLY'
   defaultWarehouse: { id: string; name: string } | null
   lastSourceSwitchAt: string | null
   lastSourceSwitchByUserId: string | null
@@ -160,8 +162,35 @@ export type WarehouseRow = {
   providerManaged?: boolean
 }
 
+export type ReservationMode = 'SHELF' | 'PARCEL_ONLY'
+
+export type ReservationModePreview = {
+  from: ReservationMode
+  to: ReservationMode
+  missingTemplates: Array<{ variantId: string; title: string; sku: string | null; isBundle: boolean }>
+  shelfReservedOrders: number
+  parcelReservedOrders: number
+  openPickTasks: number
+  canApply: boolean
+  blockers: string[]
+}
+
 export function fetchInventorySettings(token: string) {
   return apiFetch<InventorySettings>('/inventory/settings', { token })
+}
+
+export function previewReservationMode(token: string, to: ReservationMode) {
+  return apiFetch<ReservationModePreview>(
+    `/inventory/settings/reservation-mode/preview?to=${encodeURIComponent(to)}`,
+    { token },
+  )
+}
+
+export function switchReservationMode(token: string, to: ReservationMode) {
+  return apiFetch<{ settings: InventorySettings; preview: ReservationModePreview }>(
+    '/inventory/settings/reservation-mode',
+    { method: 'POST', token, body: JSON.stringify({ to }) },
+  )
 }
 
 export function patchInventorySettings(

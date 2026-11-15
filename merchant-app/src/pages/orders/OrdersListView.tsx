@@ -28,6 +28,7 @@ const STATUS_TONE: Record<string, keyof typeof statusTone> = {
   PENDING: 'amber',
   CONFIRMED: 'blue',
   AWAITING_STOCK: 'violet',
+  AWAITING_PARCEL: 'violet',
   PACKING: 'indigo',
   READY_TO_SHIP: 'indigo',
   POSTPONED: 'orange',

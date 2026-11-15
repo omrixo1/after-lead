@@ -554,36 +554,71 @@ export class ShipmentService {
 
         if (
           order.status === OrderStatus.CONFIRMED ||
-          order.status === OrderStatus.AWAITING_STOCK
+          order.status === OrderStatus.AWAITING_STOCK ||
+          order.status === OrderStatus.AWAITING_PARCEL
         ) {
           const synced = await perfStep('prepare.syncOne', () =>
             this.syncOne(
               tenantId,
               orderId,
-              { ...syncCtx, allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK] },
+              {
+                ...syncCtx,
+                allowStatuses: [
+                  OrderStatus.CONFIRMED,
+                  OrderStatus.AWAITING_STOCK,
+                  OrderStatus.AWAITING_PARCEL,
+                ],
+              },
               { preloaded: order, shared },
             ),
           )
 
-          const transitioned = await perfStep('prepare.transition', () =>
-            this.transitions.transition(orderId, OrderStatus.PACKING, {
-              tenantId,
-              actorUserId: opts.actorUserId,
-              reason: storedReason('sendToPacking').reason,
-              source: 'shipping',
-              orderPatch: { shipmentLastError: null },
-              stockSettings,
-            }),
-          )
-          if (transitioned.appliedStatus !== OrderStatus.PACKING) {
-            throw new Error(
-              transitioned.shortages?.length
-                ? `Stock insuffisant — reste en attente de stock`
-                : `Passage en préparation refusé (statut ${transitioned.appliedStatus})`,
+          // Parcel-only: print labels / sync carrier, stay CONFIRMED (À étiqueter). No PACKING.
+          if (stockSettings.reservationMode === 'PARCEL_ONLY') {
+            if (order.status === OrderStatus.AWAITING_PARCEL || order.status === OrderStatus.AWAITING_STOCK) {
+              const transitioned = await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
+                tenantId,
+                actorUserId: opts.actorUserId,
+                reason: storedReason('sendToPacking').reason,
+                source: 'shipping',
+                orderPatch: { shipmentLastError: null },
+                stockSettings,
+              })
+              if (transitioned.appliedStatus !== OrderStatus.CONFIRMED) {
+                throw new Error(
+                  transitioned.shortages?.length
+                    ? `Colis insuffisants — reste en attente de colis`
+                    : `Réservation colis refusée (statut ${transitioned.appliedStatus})`,
+                )
+              }
+            } else {
+              await this.prisma.order.update({
+                where: { id: orderId },
+                data: { shipmentLastError: null },
+              })
+            }
+            ok.push({ ...synced, externalNumber })
+          } else {
+            const transitioned = await perfStep('prepare.transition', () =>
+              this.transitions.transition(orderId, OrderStatus.PACKING, {
+                tenantId,
+                actorUserId: opts.actorUserId,
+                reason: storedReason('sendToPacking').reason,
+                source: 'shipping',
+                orderPatch: { shipmentLastError: null },
+                stockSettings,
+              }),
             )
-          }
+            if (transitioned.appliedStatus !== OrderStatus.PACKING) {
+              throw new Error(
+                transitioned.shortages?.length
+                  ? `Stock insuffisant — reste en attente de stock`
+                  : `Passage en préparation refusé (statut ${transitioned.appliedStatus})`,
+              )
+            }
 
-          ok.push({ ...synced, externalNumber })
+            ok.push({ ...synced, externalNumber })
+          }
         } else if (orphanFulfillment) {
           const reserved = await this.ensureReservationOrDemote(
             tenantId,

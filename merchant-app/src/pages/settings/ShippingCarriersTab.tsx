@@ -41,7 +41,7 @@ const HIDDEN_KEYS = new Set([
   'fulfillment_center',
 ])
 
-function toneOf(app: AppCatalogItem, badge: CatalogConnectionBadge | undefined): CardTone {
+function toneOf(_app: AppCatalogItem, badge: CatalogConnectionBadge | undefined): CardTone {
   if (!badge || badge.count === 0) return 'idle'
   if (badge.state === 'ERROR') return 'error'
   if (badge.state === 'EXPIRED') return 'expired'
@@ -148,7 +148,7 @@ export function ShippingCarriersTab() {
     setSavingDefault(true)
     try {
       await patchShippingSettings(token, { defaultCarrierAccountId: accountId })
-      await invalidateConfig(scope)
+      if (scope) await invalidateConfig(scope)
     } catch (err) {
       if (!isQuietError(err)) {
         setAccountsError(err instanceof Error ? err.message : t('common.error'))

@@ -86,6 +86,12 @@ export type OrderDrawerRow = {
     available: number
   }> | null
   stockHoldReason?: string | null
+  parcelWait?: Array<{
+    templateId: string | null
+    name: string
+    qty: number
+    reason: string | null
+  }> | null
   packageOpen?: boolean | null
   lotId?: string | null
   lotRef?: string | null
@@ -101,7 +107,7 @@ type StockLine = {
 
 type TabId = 'summary' | 'logistics' | 'history'
 
-const PREPACK_STATUSES = new Set(['confirmed', 'stock', 'packing', 'ready'])
+const PREPACK_STATUSES = new Set(['confirmed', 'stock', 'parcel', 'packing', 'ready'])
 
 type Props = {
   open: boolean
@@ -255,6 +261,7 @@ export function OrderDrawer({
     })) ?? []
 
   const shortages = order?.shortages ?? detail?.shortages ?? null
+  const parcelWait = order?.parcelWait ?? detail?.parcelWait ?? null
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -332,6 +339,18 @@ export function OrderDrawer({
                         .join(', '),
                     })
                   : order.stockHoldReason || detail?.stockHoldReason || t('orderDrawer.awaitingStock')}
+              </div>
+            ) : null}
+
+            {order.status === 'parcel' ? (
+              <div className="border-b border-violet-200 bg-violet-50 px-4 py-2.5 text-[12px] text-violet-950 dark:border-violet-900/50 dark:bg-violet-950/30 dark:text-violet-100">
+                {parcelWait?.length
+                  ? t('orderDrawer.waitingForParcels', {
+                      items: parcelWait
+                        .map((w) => t('orderDrawer.parcelWaitItem', { title: w.name, count: w.qty }))
+                        .join(', '),
+                    })
+                  : t('orderDrawer.awaitingParcel')}
               </div>
             ) : null}
 

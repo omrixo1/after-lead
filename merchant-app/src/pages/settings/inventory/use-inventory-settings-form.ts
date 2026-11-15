@@ -25,6 +25,7 @@ export type InventoryDraft = {
   wmsPackVerify: boolean
   wmsWavePicking: boolean
   wmsIssueRule: 'FIFO' | 'FEFO'
+  reservationMode: 'SHELF' | 'PARCEL_ONLY'
 }
 
 export function toInventoryDraft(s: InventorySettings): InventoryDraft {
@@ -39,6 +40,7 @@ export function toInventoryDraft(s: InventorySettings): InventoryDraft {
     wmsPackVerify: s.wmsPackVerify === true,
     wmsWavePicking: s.wmsWavePicking === true,
     wmsIssueRule: s.wmsIssueRule === 'FEFO' ? 'FEFO' : 'FIFO',
+    reservationMode: s.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF',
   }
 }
 

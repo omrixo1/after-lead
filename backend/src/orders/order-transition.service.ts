@@ -16,6 +16,7 @@ import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.t
 import { expandPackReturn } from '../inventory/pack-returns'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
+import { WmsPrepackService } from '../inventory/wms-prepack.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
@@ -57,6 +58,7 @@ export class OrderTransitionService implements OnModuleInit {
     private readonly stock: StockService,
     private readonly inventorySettings: InventorySettingsService,
     private readonly moduleRef: ModuleRef,
+    @Optional() private readonly prepack?: WmsPrepackService,
     @Optional() private readonly outbox?: OrderOutboxService,
     @Optional() private readonly stockRuleService?: StockRuleService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
@@ -75,11 +77,13 @@ export class OrderTransitionService implements OnModuleInit {
       ctx.stockSettings ??
       (await perfStep('transition.settings', () => this.inventorySettings.getSettings(ctx.tenantId)))
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
+    const reservationMode = settings.reservationMode ?? 'SHELF'
 
     const run = (tx: Tx) =>
       this.runInTx(tx, orderId, toStatus, ctx, {
         channelMode,
         allowConfirmUnmapped: settings.allowConfirmUnmapped,
+        reservationMode,
       })
 
     const result = ctx.tx
@@ -110,6 +114,13 @@ export class OrderTransitionService implements OnModuleInit {
             `promote after return: ${err instanceof Error ? err.message : String(err)}`,
           ),
         )
+        if (reservationMode === 'PARCEL_ONLY') {
+          await this.prepack?.promoteAwaitingParcelFifo(ctx.tenantId).catch((err) =>
+            this.logger.warn(
+              `promote parcels after return: ${err instanceof Error ? err.message : String(err)}`,
+            ),
+          )
+        }
       }
     }
 
@@ -250,6 +261,7 @@ export class OrderTransitionService implements OnModuleInit {
     opts: {
       channelMode: boolean
       allowConfirmUnmapped: boolean
+      reservationMode: 'SHELF' | 'PARCEL_ONLY'
     },
   ): Promise<TransitionResult & { isCod: boolean }> {
     const locked = await tx.$queryRaw<
@@ -372,17 +384,18 @@ export class OrderTransitionService implements OnModuleInit {
           }
           switch (matched.action) {
             case 'RESERVE': {
-              const reserve = await this.stock.tryReserveOrder({
+              const reserve = await this.applyReserve({
                 tenantId: ctx.tenantId,
                 orderId,
                 lines,
                 actorUserId,
                 tx,
-                skipLocalReserve: opts.channelMode,
+                channelMode: opts.channelMode,
                 allowConfirmUnmapped: opts.allowConfirmUnmapped,
+                reservationMode: opts.reservationMode,
               })
               if (!reserve.ok) {
-                appliedStatus = OrderStatus.AWAITING_STOCK
+                appliedStatus = reserve.awaitingStatus
                 shortages = reserve.shortages
               } else {
                 stockEffect = 'RESERVE'
@@ -468,17 +481,18 @@ export class OrderTransitionService implements OnModuleInit {
 
     if (!ruleApplied) {
       if (stockEffect === 'RESERVE') {
-        const reserve = await this.stock.tryReserveOrder({
+        const reserve = await this.applyReserve({
           tenantId: ctx.tenantId,
           orderId,
           lines,
           actorUserId: ctx.actorUserId ?? undefined,
           tx,
-          skipLocalReserve: opts.channelMode,
+          channelMode: opts.channelMode,
           allowConfirmUnmapped: opts.allowConfirmUnmapped,
+          reservationMode: opts.reservationMode,
         })
         if (!reserve.ok) {
-          appliedStatus = OrderStatus.AWAITING_STOCK
+          appliedStatus = reserve.awaitingStatus
           stockEffect = 'NONE'
           shortages = reserve.shortages
         }
@@ -545,16 +559,20 @@ export class OrderTransitionService implements OnModuleInit {
           lines,
           decisions: ctx.returnDecisions,
           actorUserId: ctx.actorUserId,
+          reservationMode: opts.reservationMode,
         })
       }
     }
 
     const patch = { ...(ctx.orderPatch ?? {}) } as Prisma.OrderUpdateInput
     if (order.stockRuleVersion == null) patch.stockRuleVersion = currentVersion
-    // Attente stock : conserver/poser confirmedAt si la commande a été confirmée.
-    if (appliedStatus === OrderStatus.AWAITING_STOCK) {
+    // Attente stock / colis : conserver/poser confirmedAt si la commande a été confirmée.
+    if (
+      appliedStatus === OrderStatus.AWAITING_STOCK ||
+      appliedStatus === OrderStatus.AWAITING_PARCEL
+    ) {
       const alreadySet = patch.confirmedAt != null
-      if (!alreadySet && fromStatus === OrderStatus.CONFIRMED) {
+      if (!alreadySet && (fromStatus === OrderStatus.CONFIRMED || fromStatus === OrderStatus.PENDING)) {
         patch.confirmedAt = new Date()
       }
     }
@@ -779,9 +797,25 @@ export class OrderTransitionService implements OnModuleInit {
       lines: StoredOrderLine[]
       decisions?: TransitionContext['returnDecisions']
       actorUserId?: string | null
+      reservationMode: 'SHELF' | 'PARCEL_ONLY'
     },
   ) {
     const decisions = args.decisions ?? []
+    // Parcel mode + intact (whole, not damaged): restore USED parcels to COLIS-PRETS.
+    // Partial / damaged → components (or units) back to shelf / Endommagé, no parcel restore.
+    if (args.reservationMode === 'PARCEL_ONLY' && this.prepack) {
+      const anyPartial = decisions.some((d) => d.packMode === 'partial')
+      const anyDamaged = decisions.some((d) => d.mode === 'DAMAGED')
+      if (!anyPartial && !anyDamaged) {
+        const restored = await this.prepack.restoreIntactParcelsForOrder({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          actorUserId: args.actorUserId,
+          tx,
+        })
+        if (restored.restored > 0) return
+      }
+    }
     for (let i = 0; i < args.lines.length; i++) {
       const line = args.lines[i]!
       if (!line.variantId || line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') {
@@ -841,5 +875,159 @@ export class OrderTransitionService implements OnModuleInit {
         skipPromote: true,
       })
     }
+  }
+
+  private async applyReserve(args: {
+    tenantId: string
+    orderId: string
+    lines: StoredOrderLine[]
+    actorUserId?: string
+    tx: Tx
+    channelMode: boolean
+    allowConfirmUnmapped: boolean
+    reservationMode: 'SHELF' | 'PARCEL_ONLY'
+  }): Promise<
+    | { ok: true }
+    | {
+        ok: false
+        awaitingStatus: OrderStatus
+        shortages: import('../inventory/inventory.types').StockShortage[]
+      }
+  > {
+    if (args.reservationMode === 'PARCEL_ONLY' && this.prepack) {
+      const reserve = await this.prepack.tryReserveAtConfirm({
+        tenantId: args.tenantId,
+        orderId: args.orderId,
+        lines: args.lines,
+        actorUserId: args.actorUserId,
+      })
+      if (!reserve.ok) {
+        return {
+          ok: false,
+          awaitingStatus: OrderStatus.AWAITING_PARCEL,
+          shortages: reserve.shortages,
+        }
+      }
+      return { ok: true }
+    }
+    const reserve = await this.stock.tryReserveOrder({
+      tenantId: args.tenantId,
+      orderId: args.orderId,
+      lines: args.lines,
+      actorUserId: args.actorUserId,
+      tx: args.tx,
+      skipLocalReserve: args.channelMode,
+      allowConfirmUnmapped: args.allowConfirmUnmapped,
+    })
+    if (!reserve.ok) {
+      return {
+        ok: false,
+        awaitingStatus: OrderStatus.AWAITING_STOCK,
+        shortages: reserve.shortages,
+      }
+    }
+    return { ok: true }
+  }
+
+  /**
+   * After confirmation upsell / qty / pack swap on an already-reserved order:
+   * release + re-reserve; demote to Attente colis/stock if short.
+   */
+  async reReserveAfterLineChange(args: {
+    tenantId: string
+    orderId: string
+    actorUserId?: string
+  }): Promise<TransitionResult | null> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: args.orderId, tenantId: args.tenantId },
+      select: { status: true, lines: true },
+    })
+    if (!order) return null
+    const reservedLike: OrderStatus[] = [
+      OrderStatus.CONFIRMED,
+      OrderStatus.AWAITING_PARCEL,
+      OrderStatus.AWAITING_STOCK,
+      OrderStatus.PACKING,
+      OrderStatus.READY_TO_SHIP,
+      OrderStatus.STORE_PICKUP,
+    ]
+    if (!reservedLike.includes(order.status)) return null
+
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
+    const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
+
+    if (settings.reservationMode === 'PARCEL_ONLY' && this.prepack) {
+      await this.stock.releaseOrder({
+        tenantId: args.tenantId,
+        orderId: args.orderId,
+        lines,
+        actorUserId: args.actorUserId,
+      }).catch(() => undefined)
+      const reserve = await this.prepack.tryReserveAtConfirm({
+        tenantId: args.tenantId,
+        orderId: args.orderId,
+        lines,
+        actorUserId: args.actorUserId,
+      })
+      if (reserve.ok) {
+        if (order.status === OrderStatus.AWAITING_PARCEL || order.status === OrderStatus.AWAITING_STOCK) {
+          return this.transition(args.orderId, OrderStatus.CONFIRMED, {
+            tenantId: args.tenantId,
+            actorUserId: args.actorUserId ?? null,
+            reason: storedReason('reReserveAfterEdit').reason,
+            source: 'drawer',
+            stockSettings: settings,
+          })
+        }
+        return null
+      }
+      if (order.status !== OrderStatus.AWAITING_PARCEL) {
+        return this.transition(args.orderId, OrderStatus.AWAITING_PARCEL, {
+          tenantId: args.tenantId,
+          actorUserId: args.actorUserId ?? null,
+          reason: storedReason('reReserveAfterEdit').reason,
+          source: 'drawer',
+          stockSettings: settings,
+        })
+      }
+      return null
+    }
+
+    await this.prepack?.releaseForOrder(args.tenantId, args.orderId)
+    await this.stock.releaseOrder({
+      tenantId: args.tenantId,
+      orderId: args.orderId,
+      lines,
+      actorUserId: args.actorUserId,
+    })
+    const reserve = await this.stock.tryReserveOrder({
+      tenantId: args.tenantId,
+      orderId: args.orderId,
+      lines,
+      actorUserId: args.actorUserId,
+      allowConfirmUnmapped: settings.allowConfirmUnmapped,
+    })
+    if (reserve.ok) {
+      if (order.status === OrderStatus.AWAITING_STOCK || order.status === OrderStatus.AWAITING_PARCEL) {
+        return this.transition(args.orderId, OrderStatus.CONFIRMED, {
+          tenantId: args.tenantId,
+          actorUserId: args.actorUserId ?? null,
+          reason: storedReason('reReserveAfterEdit').reason,
+          source: 'drawer',
+          stockSettings: settings,
+        })
+      }
+      return null
+    }
+    if (order.status !== OrderStatus.AWAITING_STOCK) {
+      return this.transition(args.orderId, OrderStatus.AWAITING_STOCK, {
+        tenantId: args.tenantId,
+        actorUserId: args.actorUserId ?? null,
+        reason: storedReason('reReserveAfterEdit').reason,
+        source: 'drawer',
+        stockSettings: settings,
+      })
+    }
+    return null
   }
 }

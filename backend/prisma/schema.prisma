@@ -507,6 +507,8 @@ enum OrderStatus {
   PENDING
   CONFIRMED
   AWAITING_STOCK
+  /// Confirmée mais sans colis prêt réservé (mode Colis prêts uniquement).
+  AWAITING_PARCEL
   /// En préparation (pick/pack).
   PACKING
   READY_TO_SHIP
@@ -925,6 +927,8 @@ model Order {
   unreachableAt     DateTime?
   /// Passée par une confirmation réussie avant Attente stock (badge Confirmée vs Non appelée).
   confirmedAt       DateTime?
+  /// Manques colis (mode PARCEL_ONLY) : [{ templateId?, name, qty, reason? }].
+  parcelWaitJson    Json?
   promoCode         String?
   /// Boost manuel supervision (plus haut = prioritaire).
   manualPriority    Int            @default(0)
@@ -2271,6 +2275,12 @@ enum StockSourceMode {
   CHANNEL
 }
 
+/// Classic = reserve shelf InventoryLevel. PARCEL_ONLY = reserve WmsPrepackStock only.
+enum ReservationMode {
+  SHELF
+  PARCEL_ONLY
+}
+
 model TenantInventorySettings {
   tenantId              String  @id
   tenant                Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2317,6 +2327,8 @@ model TenantInventorySettings {
   wmsWaveMultiCap       Int @default(50)
   /// Capacité max d’une vague étiquette seule (colis prêts).
   wmsWaveLabelOnlyCap   Int @default(1000)
+  /// Réservation commandes : rayon (classique) ou colis prêts uniquement.
+  reservationMode       ReservationMode @default(SHELF)
   /// Règle de sortie : FIFO (défaut Phase 2) / FEFO (Phase 5).
   wmsIssueRule          WmsIssueRule @default(FIFO)
   /// FEFO (Phase 5) — UI désactivée tant que false côté produit.

@@ -64,6 +64,11 @@ export const STORED_REASONS = {
   // --- order history ---
   manualCreation: { fr: 'Création manuelle', en: 'Created manually', ar: 'إنشاء يدوي' },
   sendToPacking: { fr: 'Envoyer en préparation', en: 'Sent to packing', ar: 'إرسال إلى التحضير' },
+  reReserveAfterEdit: {
+    fr: 'Re-réservation après modification des lignes',
+    en: 'Re-reserved after line edit',
+    ar: 'إعادة الحجز بعد تعديل البنود',
+  },
   repairPackingNoReservation: {
     fr: 'Réparation: packing sans réservation — stock insuffisant',
     en: 'Repair: packing without reservation — not enough stock',
@@ -97,6 +102,11 @@ export const STORED_REASONS = {
     fr: 'Colis prêts {code} défaits × {parcels}',
     en: 'Pre-packed parcels {code} unpacked × {parcels}',
     ar: 'فُكّت الطرود الجاهزة {code} × {parcels}',
+  },
+  prepackReturnIntact: {
+    fr: 'Retour colis intact {code} × {parcels}',
+    en: 'Intact parcel return {code} × {parcels}',
+    ar: 'إرجاع طرد سليم {code} × {parcels}',
   },
   cancelShipment: { fr: 'Annuler l’envoi', en: 'Shipment cancelled', ar: 'إلغاء الإرسال' },
   manifest: { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },

@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 
-import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
+import { ApiError } from '@/lib/api'
 import { isApiDown, isUnreachableStatus } from '@/lib/api-reachability'
 import { ensureCacheAppVersion } from '@/lib/cache-lifecycle'
 

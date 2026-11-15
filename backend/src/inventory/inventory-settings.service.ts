@@ -9,6 +9,7 @@ import {
 import {
   MembershipRole,
   Prisma,
+  ReservationMode,
   StockSourceMode,
   WarehouseSelectionMode,
 } from '@prisma/client'
@@ -46,6 +47,8 @@ export type InventorySettingsView = {
   wmsWavePicking: boolean
   wmsIssueRule: 'FIFO' | 'FEFO'
   wmsFefo: boolean
+  /** SHELF = classic InventoryLevel reserve; PARCEL_ONLY = ready parcels only. */
+  reservationMode: ReservationMode
   defaultWarehouse: { id: string; name: string } | null
   lastSourceSwitchAt: string | null
   lastSourceSwitchByUserId: string | null
@@ -134,6 +137,10 @@ export class InventorySettingsService {
       wmsIssueRule:
         'wmsIssueRule' in s && (s as { wmsIssueRule?: string }).wmsIssueRule === 'FEFO' ? 'FEFO' : 'FIFO',
       wmsFefo: 'wmsFefo' in s ? Boolean((s as { wmsFefo?: boolean }).wmsFefo) : false,
+      reservationMode:
+        'reservationMode' in s && (s as { reservationMode?: string }).reservationMode === 'PARCEL_ONLY'
+          ? ReservationMode.PARCEL_ONLY
+          : ReservationMode.SHELF,
       defaultWarehouse: wh ? { id: wh.id, name: wh.name } : null,
       lastSourceSwitchAt: s.lastSourceSwitchAt?.toISOString() ?? null,
       lastSourceSwitchByUserId: s.lastSourceSwitchByUserId,
@@ -473,7 +480,7 @@ export class InventorySettingsService {
     return s?.stockSourceMode === StockSourceMode.CHANNEL
   }
 
-  private assertManage(role?: MembershipRole | null) {
+  assertManage(role?: MembershipRole | null) {
     if (role === MembershipRole.AGENT) {
       throw new ForbiddenException(apiMessage('inventory.ownerAdminOnly'))
     }

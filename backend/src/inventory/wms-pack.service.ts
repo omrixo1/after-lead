@@ -213,6 +213,20 @@ export class WmsPackService {
     const parcel = this.prepack ? await this.prepack.useForOrder(tenantId, orderId, raw, actorUserId) : null
     if (parcel) {
       if (!parcel.ok) return { ok: false as const, code: parcel.code, ...parcel.message, pack: v }
+      // Multi-parcel bag: keep scanning until every reserved allocation is USED
+      if (parcel.remainingReserved > 0) {
+        return {
+          ok: true as const,
+          code: 'PREPACK_PARTIAL' as const,
+          ...apiMessage('pack.prepackPartial', {
+            code: parcel.code,
+            used: String(parcel.usedCount),
+            total: String(parcel.totalAllocations),
+          }),
+          pack: v,
+          remainingReserved: parcel.remainingReserved,
+        }
+      }
       const pack = await this.passWithParcel(tenantId, orderId, v.id, parcel.code, actorUserId)
       return { ok: true as const, code: 'PREPACK' as const, ...apiMessage('pack.prepackUsed', { code: parcel.code }), pack }
     }
@@ -425,14 +439,21 @@ export class WmsPackService {
     return this.enrich(updated)
   }
 
-  /** Validated packing hands the order to shipping: En préparation → Prêt à expédier. */
+  /** Validated packing hands the order to shipping: PACKING|CONFIRMED → READY_TO_SHIP. */
   private async markReadyToShip(tenantId: string, orderId: string, actorUserId?: string | null) {
     if (!this.transitions) return
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId },
-      select: { status: true },
-    })
-    if (order?.status !== OrderStatus.PACKING) return
+    const [order, settings] = await Promise.all([
+      this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: { status: true },
+      }),
+      this.inventorySettings.getSettings(tenantId),
+    ])
+    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
+    const fromOk =
+      order?.status === OrderStatus.PACKING ||
+      (parcelOnly && order?.status === OrderStatus.CONFIRMED)
+    if (!fromOk) return
     await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
       tenantId,
       actorUserId: actorUserId ?? null,

@@ -1746,6 +1746,17 @@ export class ConfirmationService {
         }
       })
     }
+    if (body.lines) {
+      await this.transitions.reReserveAfterLineChange({
+        tenantId,
+        orderId,
+        actorUserId: agentUserId,
+      }).catch((err) => {
+        this.logger.warn(
+          `reReserveAfterLineChange ${orderId}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      })
+    }
     return this.orderCard(tenantId, orderId, agentUserId)
   }
 

@@ -35,6 +35,7 @@ import { CatalogSyncOverviewService } from './catalog-sync-overview.service'
 import { CategoriesService } from './categories.service'
 import { ChannelInventoryService } from './channel-inventory.service'
 import { InventorySettingsService } from './inventory-settings.service'
+import { ReservationModeService } from './reservation-mode.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductCatalogWriteService, type ImportProductRow } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
@@ -90,6 +91,7 @@ export class InventoryController {
     private readonly shopifyCatalog: ShopifyCatalogSyncService,
     private readonly catalogCompare: CatalogCompareService,
     private readonly inventorySettings: InventorySettingsService,
+    private readonly reservationMode: ReservationModeService,
     private readonly qcStock: QcStockService,
     private readonly channelInventory: ChannelInventoryService,
     private readonly connections: ConnectionsService,
@@ -1946,6 +1948,38 @@ export class InventoryController {
   async qcItems(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.qcStock.listQcItems(tenantId)
+  }
+
+  @RequirePermission('products.settings')
+  @Get('settings/reservation-mode/preview')
+  @TenantRoles(...ALL)
+  async reservationModePreview(
+    @Req() req: AuthedRequest,
+    @Query('to') to?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const mode = to === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : to === 'SHELF' ? 'SHELF' : null
+    if (!mode) throw new BadRequestException(apiMessage('inventory.reservationModeInvalid'))
+    return this.reservationMode.preview(tenantId, mode)
+  }
+
+  @RequirePermission('products.settings')
+  @Post('settings/reservation-mode')
+  @TenantRoles(...ALL)
+  async switchReservationMode(
+    @Req() req: AuthedRequest,
+    @Body() body: { to: 'SHELF' | 'PARCEL_ONLY' },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (body?.to !== 'SHELF' && body?.to !== 'PARCEL_ONLY') {
+      throw new BadRequestException(apiMessage('inventory.reservationModeInvalid'))
+    }
+    return this.reservationMode.apply({
+      tenantId,
+      to: body.to,
+      role: req.user.membershipRole ?? undefined,
+      actorUserId: req.user.sub,
+    })
   }
 
   @RequirePermission('products.settings')

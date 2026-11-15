@@ -33,6 +33,7 @@ export const DEFAULT_ORDER_STAGES: Array<{
   { globalStatus: 'CONFIRMED', name: 'Confirmée', color: '#2563eb', position: 30 },
   { globalStatus: 'AT_FULFILLMENT', name: 'Envoyée au fulfillment', color: '#0284c7', position: 40 },
   { globalStatus: 'AWAITING_STOCK', name: 'Attente stock', color: '#7c3aed', position: 50 },
+  { globalStatus: 'AWAITING_PARCEL', name: 'Attente colis', color: '#a855f7', position: 55 },
   { globalStatus: 'PACKING', name: 'En préparation', color: '#4f46e5', position: 60 },
   { globalStatus: 'READY_TO_SHIP', name: 'Prêt à expédier', color: '#4f46e5', position: 70 },
   { globalStatus: 'SHIPPED', name: 'Expédiée', color: '#0284c7', position: 80 },
@@ -136,6 +137,7 @@ export const MERCHANT_DEFAULT_STATUSES: OrderStatus[] = [
   'POSTPONED',
   'CONFIRMED',
   'AWAITING_STOCK',
+  'AWAITING_PARCEL',
   'PACKING',
   'READY_TO_SHIP',
   'SHIPPED',
@@ -206,6 +208,39 @@ export async function seedOrderStages(db: SeedDb, tenantId: string) {
         isDefault: false,
         hidden: true,
       })),
+      skipDuplicates: true,
+    })
+  }
+  // Visible merchant tabs for newly added pipeline statuses (e.g. AWAITING_PARCEL).
+  const visibleDefaults = await db.orderStage.findMany({
+    where: { tenantId, hidden: false, isDefault: true },
+    select: { globalStatus: true },
+  })
+  const visibleCovered = new Set(visibleDefaults.map((row) => row.globalStatus))
+  const missingVisible = MERCHANT_DEFAULT_STATUSES.filter((status) => !visibleCovered.has(status))
+  if (missingVisible.length) {
+    const maxPos = await db.orderStage.aggregate({
+      where: { tenantId, hidden: false },
+      _max: { position: true },
+    })
+    let pos = (maxPos._max.position ?? 0) + 10
+    await db.orderStage.createMany({
+      data: missingVisible.map((status) => {
+        const row = DEFAULT_ORDER_STAGES.find((item) => item.globalStatus === status)!
+        const position = pos
+        pos += 10
+        return {
+          tenantId,
+          name: row.name,
+          description: '',
+          color: row.color,
+          globalStatus: row.globalStatus,
+          position,
+          enabled: true,
+          isDefault: true,
+          hidden: false,
+        }
+      }),
       skipDuplicates: true,
     })
   }

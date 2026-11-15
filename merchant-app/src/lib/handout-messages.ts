@@ -189,6 +189,7 @@ export const HANDOUT_I18N = {
       'Imprimez le bordereau puis scannez l’étiquette du colis prêt : la commande passe en Prêt à expédier.',
     'wmsHandout.prepack.printLabel': 'Imprimer le bordereau',
     'wmsHandout.prepack.stockLink': '{n} colis prêts en stock',
+    'wmsHandout.prepack.stockLinkDetail': '{free} libres · {reserved} réservés',
   },
   en: {
     'nav.wms.handouts': 'Handouts',
@@ -376,6 +377,7 @@ export const HANDOUT_I18N = {
       'Print the shipping label, then scan the pre-packed parcel label: the order moves to Ready to ship.',
     'wmsHandout.prepack.printLabel': 'Print shipping label',
     'wmsHandout.prepack.stockLink': '{n} pre-packed parcels in stock',
+    'wmsHandout.prepack.stockLinkDetail': '{free} free · {reserved} reserved',
   },
   ar: {
     'nav.wms.handouts': 'العُهد',
@@ -561,5 +563,6 @@ export const HANDOUT_I18N = {
     'wmsHandout.prepack.hint': 'اطبع بوليصة الشحن ثم امسح ملصق الطرد الجاهز: ينتقل الطلب إلى جاهز للشحن.',
     'wmsHandout.prepack.printLabel': 'طباعة بوليصة الشحن',
     'wmsHandout.prepack.stockLink': '{n} طرد جاهز في المخزون',
+    'wmsHandout.prepack.stockLinkDetail': '{free} متاحة · {reserved} محجوزة',
   },
 } as const

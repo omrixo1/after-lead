@@ -23,6 +23,7 @@ import { WmsPrepackService } from './wms-prepack.service'
 import { WmsStructureService } from './wms-structure.service'
 import {
   classifyBucket,
+  isAddressBlocked,
   nextWaveCode,
   primaryVariantId,
   unitCountOf,
@@ -83,6 +84,8 @@ export class WmsWavePlanningService {
       boutiqueId?: string | null
       carrierAccountId?: string | null
       cutoffAt?: Date | null
+      /** Parcel-only: label waves pull CONFIRMED (À étiqueter), not PACKING. */
+      parcelOnly?: boolean
     },
   ): Promise<BucketOrder[]> {
     const inWave = await this.prisma.pickTask.findMany({
@@ -100,7 +103,7 @@ export class WmsWavePlanningService {
     const where: Prisma.OrderWhereInput = {
       tenantId,
       warehouseId,
-      status: OrderStatus.PACKING,
+      status: filters?.parcelOnly ? OrderStatus.CONFIRMED : OrderStatus.PACKING,
       ...(filters?.boutiqueId ? { boutiqueId: filters.boutiqueId } : {}),
       ...(filters?.carrierAccountId ? { carrierAccountId: filters.carrierAccountId } : {}),
     }
@@ -154,9 +157,10 @@ export class WmsWavePlanningService {
   }
 
   async boardKpis(tenantId: string, warehouseId: string) {
-    await this.assertWms(tenantId)
+    const settings = await this.assertWms(tenantId)
+    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
     const [orders, templateBySig, waves, progress] = await Promise.all([
-      this.loadEligibleOrders(tenantId, warehouseId),
+      this.loadEligibleOrders(tenantId, warehouseId, { parcelOnly }),
       this.templateFreeMap(tenantId, warehouseId),
       this.prisma.pickWave.findMany({
         where: {
@@ -180,7 +184,9 @@ export class WmsWavePlanningService {
           tenantId,
           warehouseId,
           status: {
-            in: [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.SHIPPED],
+            in: parcelOnly
+              ? [OrderStatus.CONFIRMED, OrderStatus.READY_TO_SHIP, OrderStatus.SHIPPED]
+              : [OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.SHIPPED],
           },
           updatedAt: { gte: startOfUtcDay(new Date()) },
         },
@@ -192,7 +198,20 @@ export class WmsWavePlanningService {
     let mono = 0
     let multi = 0
     let blocked = 0
+    const reservedByOrder = parcelOnly
+      ? await this.prepack.availabilityForOrders(
+          tenantId,
+          orders.map((o) => ({ id: o.id, lines: o.lines, warehouseId })),
+        )
+      : null
     for (const o of orders) {
+      if (parcelOnly) {
+        const avail = reservedByOrder?.get(o.id)
+        if (isAddressBlocked(o)) blocked += 1
+        else if (avail?.status === 'RESERVED' || avail?.status === 'USED') labelOnly += 1
+        else blocked += 1
+        continue
+      }
       const c = classifyBucket(o, { templateBySig })
       if (c.bucket === 'LABEL_ONLY') labelOnly += 1
       else if (c.bucket === 'MONO') mono += 1
@@ -221,12 +240,14 @@ export class WmsWavePlanningService {
     return {
       buckets: {
         labelOnly,
-        mono,
-        multi,
+        mono: parcelOnly ? 0 : mono,
+        multi: parcelOnly ? 0 : multi,
         blocked,
       },
       progress: {
-        packing: byStatus.get(OrderStatus.PACKING) ?? 0,
+        packing: parcelOnly
+          ? (byStatus.get(OrderStatus.CONFIRMED) ?? 0)
+          : (byStatus.get(OrderStatus.PACKING) ?? 0),
         readyToShip: byStatus.get(OrderStatus.READY_TO_SHIP) ?? 0,
         shipped: byStatus.get(OrderStatus.SHIPPED) ?? 0,
       },
@@ -236,14 +257,16 @@ export class WmsWavePlanningService {
         name: pickerName.get(userId) ?? userId,
         ...v,
       })),
+      reservationMode: parcelOnly ? 'PARCEL_ONLY' : 'SHELF',
     }
   }
 
   async suggestions(tenantId: string, warehouseId: string) {
-    await this.assertWms(tenantId)
+    const settings = await this.assertWms(tenantId)
+    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
     const caps = await this.caps(tenantId)
     const [orders, templateBySig, variants] = await Promise.all([
-      this.loadEligibleOrders(tenantId, warehouseId),
+      this.loadEligibleOrders(tenantId, warehouseId, { parcelOnly }),
       this.templateFreeMap(tenantId, warehouseId),
       this.prisma.variant.findMany({
         where: { product: { tenantId } },
@@ -258,8 +281,26 @@ export class WmsWavePlanningService {
     const labelGroups = new Map<string, string[]>()
     const monoGroups = new Map<string, string[]>()
     const multiOrders: string[] = []
+    const reservedByOrder = parcelOnly
+      ? await this.prepack.availabilityForOrders(
+          tenantId,
+          orders.map((o) => ({ id: o.id, lines: o.lines, warehouseId })),
+        )
+      : null
 
     for (const o of orders) {
+      if (parcelOnly) {
+        const avail = reservedByOrder?.get(o.id)
+        if (!avail || avail.status === 'AVAILABLE') continue
+        // Group by template code → resolve id from templateBySig values
+        const tpl = [...templateBySig.entries()].find(([, v]) => v.code === avail.code)?.[1]
+        const templateId = tpl?.id
+        if (!templateId) continue
+        const list = labelGroups.get(templateId) ?? []
+        list.push(o.id)
+        labelGroups.set(templateId, list)
+        continue
+      }
       const c = classifyBucket(o, { templateBySig })
       if (c.bucket === 'LABEL_ONLY' && c.templateId) {
         const list = labelGroups.get(c.templateId) ?? []
@@ -289,7 +330,11 @@ export class WmsWavePlanningService {
 
     for (const [templateId, ids] of labelGroups) {
       const tpl = [...templateBySig.values()].find((t) => t.id === templateId)
-      const take = ids.slice(0, Math.min(caps.labelOnly, tpl?.free ?? 0))
+      // Parcel mode: parcels already reserved — do not cap by free stock.
+      const cap = parcelOnly
+        ? Math.min(caps.labelOnly, ids.length)
+        : Math.min(caps.labelOnly, tpl?.free ?? 0)
+      const take = ids.slice(0, cap)
       if (take.length < 1) continue
       out.push({
         key: `label:${templateId}`,
@@ -300,7 +345,7 @@ export class WmsWavePlanningService {
         templateId,
       })
     }
-    for (const [variantId, ids] of monoGroups) {
+    if (!parcelOnly) for (const [variantId, ids] of monoGroups) {
       const take = ids.slice(0, caps.mono)
       if (take.length < 2 && take.length < 1) continue
       if (take.length < 1) continue
@@ -314,8 +359,8 @@ export class WmsWavePlanningService {
         variantId,
       })
     }
-    // Multi: chunk by cap (zone clustering v1 = sequential oldest)
-    for (let i = 0; i < multiOrders.length && out.length < 40; i += caps.multi) {
+    // Multi: chunk by cap (zone clustering v1 = sequential oldest). Skip in parcel-only mode.
+    for (let i = 0; !parcelOnly && i < multiOrders.length && out.length < 40; i += caps.multi) {
       const chunk = multiOrders.slice(i, i + caps.multi)
       if (!chunk.length) break
       out.push({
@@ -634,6 +679,10 @@ export class WmsWavePlanningService {
    */
   async createPlannedWave(tenantId: string, input: CreateWaveInput) {
     const settings = await this.assertWms(tenantId)
+    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
+    if (parcelOnly && input.kind !== PickWaveKind.LABEL_ONLY) {
+      throw new BadRequestException(apiMessage('wms.parcelModeLabelWavesOnly'))
+    }
     if (!settings.wmsWavePicking) {
       // Auto-enable wave picking when using the board create path
       await this.prisma.tenantInventorySettings.upsert({
@@ -667,6 +716,7 @@ export class WmsWavePlanningService {
     }
 
     const templateBySig = await this.templateFreeMap(tenantId, input.warehouseId)
+    const eligibleStatus = parcelOnly ? OrderStatus.CONFIRMED : OrderStatus.PACKING
     let candidates =
       input.orderIds && input.orderIds.length
         ? await this.prisma.order.findMany({
@@ -674,7 +724,7 @@ export class WmsWavePlanningService {
               tenantId,
               warehouseId: input.warehouseId,
               id: { in: input.orderIds },
-              status: OrderStatus.PACKING,
+              status: eligibleStatus,
             },
             select: {
               id: true,
@@ -691,6 +741,7 @@ export class WmsWavePlanningService {
             boutiqueId: input.boutiqueId,
             carrierAccountId: input.carrierAccountId,
             cutoffAt,
+            parcelOnly,
           })
 
     if (input.variantIds?.length) {
@@ -701,8 +752,25 @@ export class WmsWavePlanningService {
       })
     }
 
+    const reservedByOrder = parcelOnly
+      ? await this.prepack.availabilityForOrders(
+          tenantId,
+          candidates.map((o) => ({ id: o.id, lines: o.lines, warehouseId: input.warehouseId })),
+        )
+      : null
     const classified = candidates
-      .map((o) => ({ order: o, ...classifyBucket(o, { templateBySig }) }))
+      .map((o) => {
+        if (parcelOnly) {
+          const avail = reservedByOrder?.get(o.id)
+          if (isAddressBlocked(o)) return { order: o, bucket: 'BLOCKED' as const }
+          if (avail?.status === 'RESERVED' || avail?.status === 'USED') {
+            const tpl = [...templateBySig.values()].find((t) => t.code === avail.code)
+            return { order: o, bucket: 'LABEL_ONLY' as const, templateId: tpl?.id }
+          }
+          return { order: o, bucket: 'BLOCKED' as const }
+        }
+        return { order: o, ...classifyBucket(o, { templateBySig }) }
+      })
       .filter((c) => c.bucket === kindToBucket(kind))
 
     classified.sort((a, b) => {

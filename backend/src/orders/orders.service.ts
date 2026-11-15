@@ -134,6 +134,7 @@ const LIST_SELECT = {
   carrierAccount: { select: { id: true, name: true } },
   lotId: true,
   lot: { select: { id: true, ref: true, status: true } },
+  parcelWaitJson: true,
 } satisfies Prisma.OrderSelect
 
 import { buildShipmentTimeline, type ShipmentTimelineEvent } from './shipment-timeline'
@@ -1218,6 +1219,16 @@ export class OrdersService {
         null,
       internalNote: (row.internalNote as string | null | undefined) ?? null,
       packageOpen: (row.packageOpen as boolean | null | undefined) ?? null,
+      parcelWait: Array.isArray(row.parcelWaitJson)
+        ? (row.parcelWaitJson as Array<{ templateId?: string | null; name: string; qty: number; reason?: string }>).map(
+            (w) => ({
+              templateId: w.templateId ?? null,
+              name: String(w.name ?? ''),
+              qty: Number(w.qty) || 0,
+              reason: w.reason ?? null,
+            }),
+          )
+        : null,
     }
   }
 
