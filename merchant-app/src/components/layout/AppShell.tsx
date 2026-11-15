@@ -45,6 +45,7 @@ import {
   navTreeChildrenClass,
   NavTreeHeading,
 } from '@/components/layout/nav-tree'
+import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
 import { UserMenu } from '@/components/layout/user-menu'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
@@ -595,6 +596,7 @@ export function AppShell() {
         }
       >
         <ShellTopbar wmsEnabled={wmsEnabled} />
+        <ApiDownBanner />
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">

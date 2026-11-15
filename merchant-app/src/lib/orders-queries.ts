@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
+import { isApiDown, subscribeApiReachability } from '@/lib/api-reachability'
 import { listFiltersFromKey, listRowScope, removeListItem, rowBelongsToList } from '@/lib/order-list-scope'
 import {
   fetchOrderCounts,
@@ -244,9 +245,12 @@ export function useOrdersSse(
     let pollId: number | null = null
     let reconnectTimer: number | null = null
     let stopped = false
+    let failStreak = 0
+    let unsubReach: (() => void) | null = null
 
     const softRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
+      if (isApiDown()) return
       const s = scopeRef.current
       if (!s) return
       void queryClient.invalidateQueries({
@@ -256,7 +260,7 @@ export function useOrdersSse(
     }
 
     const startPoll = () => {
-      if (pollId != null) return
+      if (pollId != null || isApiDown()) return
       pollId = window.setInterval(softRefresh, pollMs)
     }
     const stopPoll = () => {
@@ -266,12 +270,27 @@ export function useOrdersSse(
       }
     }
 
+    const scheduleReconnect = (baseMs: number) => {
+      if (stopped) return
+      if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
+      const delay = isApiDown()
+        ? Math.min(60_000, 4_000 * 2 ** Math.min(failStreak, 4))
+        : Math.min(30_000, baseMs * 2 ** Math.min(failStreak, 3))
+      reconnectTimer = window.setTimeout(connect, delay)
+    }
+
     const connect = () => {
       if (stopped || ac.signal.aborted) return
+      if (isApiDown()) {
+        stopPoll()
+        scheduleReconnect(8_000)
+        return
+      }
       void openOrdersStream(
         token,
         {
           onChange: ({ type, orderId }) => {
+            failStreak = 0
             stopPoll()
             const s = scopeRef.current
             if (!s || !orderId) {
@@ -283,25 +302,38 @@ export function useOrdersSse(
             void patchOrderInListCaches(queryClient, s, token, orderId, eventType)
           },
           onError: () => {
+            failStreak += 1
             startPoll()
-            if (!stopped) reconnectTimer = window.setTimeout(connect, 4_000)
+            scheduleReconnect(4_000)
           },
         },
         ac.signal,
       )
         .then(() => {
           if (!stopped) {
+            failStreak += 1
             startPoll()
-            reconnectTimer = window.setTimeout(connect, 2_000)
+            scheduleReconnect(2_000)
           }
         })
         .catch(() => {
+          failStreak += 1
           startPoll()
-          if (!stopped) reconnectTimer = window.setTimeout(connect, 4_000)
+          scheduleReconnect(4_000)
         })
     }
 
     connect()
+    unsubReach = subscribeApiReachability(() => {
+      if (stopped) return
+      if (isApiDown()) {
+        stopPoll()
+        scheduleReconnect(8_000)
+      } else {
+        failStreak = 0
+        connect()
+      }
+    })
     const onVis = () => {
       if (document.visibilityState === 'visible') softRefresh()
     }
@@ -311,6 +343,7 @@ export function useOrdersSse(
       ac.abort()
       stopPoll()
       if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
+      unsubReach?.()
       document.removeEventListener('visibilitychange', onVis)
     }
   }, [token, scope, queryClient, pollMs])

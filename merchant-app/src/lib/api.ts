@@ -1,6 +1,14 @@
 import { getApiFetchBase } from '@/lib/api-base'
 import { clearSessionAndRedirectToLogin } from '@/auth/access'
 import { refreshAccessToken } from '@/lib/auth-refresh'
+import {
+  isApiDown,
+  isUnreachableStatus,
+  markApiReachable,
+  markApiUnreachable,
+  recordQueryAttempt,
+  shouldThrottleQuery,
+} from '@/lib/api-reachability'
 import { recordBugApiCall } from '@/lib/bug-report/rings'
 import { uiText } from '@/lib/ui-text-bridge'
 
@@ -136,6 +144,13 @@ export async function apiFetch<T>(
 
   const { token: _omit, _transientRetried, timeoutMs: _timeout, ...rest } = options ?? {}
   const timeoutMs = options?.timeoutMs ?? CLIENT_FETCH_TIMEOUT_MS
+  const method = (rest.method || 'GET').toString().toUpperCase()
+
+  // Circuit: while API is down, skip GET storms (≤1 attempt / 30s per path).
+  if (shouldThrottleQuery(method, urlPath)) {
+    throw new ApiError(NETWORK_ERROR_STATUS, uiText('errors.serverUnreachable'), undefined)
+  }
+  if (isIdempotentMethod(method)) recordQueryAttempt(method, urlPath)
 
   let res: Response
   const timeoutController = new AbortController()
@@ -160,7 +175,6 @@ export async function apiFetch<T>(
     )
   }, timeoutMs)
   const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now()
-  const method = (rest.method || 'GET').toString().toUpperCase()
   try {
     res = await fetch(url, { ...rest, headers, signal: timeoutController.signal })
   } catch (e) {
@@ -183,9 +197,10 @@ export async function apiFetch<T>(
       durationMs: (typeof performance !== 'undefined' ? performance.now() : Date.now()) - startedAt,
       requestId: null,
     })
-    // Silent one-shot retry for background/refetch during Nest restart / pool blip.
-    // ~1.2s gives watch-mode Nest time to finish boot before the second attempt.
-    if (!_transientRetried && isIdempotentMethod(method) && !upstreamSignal?.aborted) {
+    const wasDown = isApiDown()
+    markApiUnreachable()
+    // One silent retry only on the first transition to down (Nest watch blip).
+    if (!_transientRetried && !wasDown && isIdempotentMethod(method) && !upstreamSignal?.aborted) {
       await sleep(1200)
       return apiFetch<T>(path, { ...options, _transientRetried: true })
     }
@@ -241,7 +256,7 @@ export async function apiFetch<T>(
       msg = uiText('errors.generic')
     }
 
-    if (res.status === 502 || res.status === 503) {
+    if (isUnreachableStatus(res.status)) {
       const fromBody = messageFromBody(body)
       const trivial502503 =
         typeof fromBody !== 'string' ||
@@ -253,8 +268,9 @@ export async function apiFetch<T>(
         msg = uiText('errors.serviceUnavailable')
       }
 
-      // Silent retry once — covers Nest watch restarts + pool warm-up (no toast on refetch).
-      if (!_transientRetried && isIdempotentMethod(method) && !upstreamSignal?.aborted) {
+      const wasDown = isApiDown()
+      markApiUnreachable()
+      if (!_transientRetried && !wasDown && isIdempotentMethod(method) && !upstreamSignal?.aborted) {
         await sleep(1200)
         return apiFetch<T>(path, { ...options, _transientRetried: true })
       }
@@ -263,5 +279,6 @@ export async function apiFetch<T>(
     throw new ApiError(res.status, msg, body, { code, requestId })
   }
 
+  if (isApiDown()) markApiReachable()
   return body as T
 }

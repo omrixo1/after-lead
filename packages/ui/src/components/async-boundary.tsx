@@ -65,7 +65,23 @@ export function AsyncBoundary({
   useEffect(() => {
     const timers: ReturnType<typeof setTimeout>[] = []
 
-    if (error && !hasContentRef.current) {
+    // Network / API-down: keep skeleton (global banner handles messaging).
+    const status =
+      error != null && typeof error === 'object'
+        ? (error as { status?: number }).status
+        : undefined
+    const code =
+      error != null && typeof error === 'object'
+        ? (error as { code?: string }).code
+        : undefined
+    const quietNetwork =
+      status === 0 ||
+      status === 502 ||
+      status === 503 ||
+      status === 504 ||
+      code === 'NETWORK_ERROR'
+
+    if (error && !quietNetwork && !hasContentRef.current) {
       setPhase('error')
       return
     }
