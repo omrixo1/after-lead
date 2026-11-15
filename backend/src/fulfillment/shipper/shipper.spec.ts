@@ -332,6 +332,56 @@ describe('Shipper service', () => {
     expect(seen.some((row) => row.method === 'POST' && row.url.endsWith('/webhooks'))).toBe(true)
   })
 
+  it('resolveDeliveryProduct lit le catalogue LIVE (GET /products paginé), pas search', async () => {
+    const prisma = basePrisma()
+    const { fetchImpl, seen } = router({
+      'GET /products?per_page=100&page=1': {
+        status: 200,
+        body: {
+          data: [{ uuid: 'other', name: 'Autre', sku: 'X', variants: [] }],
+          pagination: { last_page: 2 },
+        },
+      },
+      'GET /products?per_page=100&page=2': {
+        status: 200,
+        body: {
+          data: [
+            {
+              uuid: 'prod-al',
+              name: 'Colis After Lead',
+              sku: 'AL-PARCEL',
+              variants: [{ uuid: 'var-al', name: 'Default', sku: 'AL-PARCEL' }],
+            },
+          ],
+          pagination: { last_page: 2 },
+        },
+      },
+    })
+    const svc = service(prisma)
+    const id = await svc.resolveDeliveryProduct('acc', fetchImpl)
+    expect(id).toBe('var-al')
+    expect(seen.some((r) => r.url.includes('search='))).toBe(false)
+    expect(seen.filter((r) => r.url.includes('/products?per_page=100')).length).toBe(2)
+  })
+
+  it('assertDeliveryProductUuid refuse un UUID inconnu', async () => {
+    const prisma = basePrisma()
+    const { fetchImpl } = router({
+      'GET /products/bad-id': { status: 404, body: { message: 'Not found' } },
+    })
+    const svc = service(prisma)
+    await expect(svc.assertDeliveryProductUuid('acc', 'bad-id', fetchImpl)).rejects.toThrow()
+  })
+
+  it('assertDeliveryProductUuid accepte un UUID existant', async () => {
+    const prisma = basePrisma()
+    const { fetchImpl } = router({
+      'GET /products/good-id': { status: 200, body: { uuid: 'good-id', name: 'Colis After Lead' } },
+    })
+    const svc = service(prisma)
+    await expect(svc.assertDeliveryProductUuid('acc', 'good-id', fetchImpl)).resolves.toBe('good-id')
+  })
+
   it('n’envoie pas deux fois et garde le 422 en confirmées', async () => {
     const prisma = basePrisma()
     const order = {

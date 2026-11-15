@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, ExternalLink, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
@@ -16,6 +16,7 @@ import {
 import type { AppCatalogItem } from '@/lib/apps-api'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
+import { ApiError } from '@/lib/api'
 import {
   connectShipper,
   disconnectShipper,
@@ -78,6 +79,8 @@ function ShipperConnectPanel() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [settingsSaving, setSettingsSaving] = useState(false)
+  const saveInFlight = useRef(false)
 
   useEffect(() => {
     if (!token) return
@@ -88,20 +91,36 @@ function ShipperConnectPanel() {
       .finally(() => setLoading(false))
   }, [token])
 
-  function saveSetting(patch: Partial<ShipperSettings>) {
+  async function saveSetting(patch: Partial<ShipperSettings>) {
     if (!token || !account) return
+    if (saveInFlight.current) return
     const previous = account
+    saveInFlight.current = true
+    setSettingsSaving(true)
     setError(null)
     setAccount({ ...account, ...patch })
-    void patchShipperSettings(token, patch)
-      .then((next) => {
-        setAccount((current) => (current ? { ...current, ...next } : current))
-        setNotice(t('shippingUi.app.settingSaved'))
-      })
-      .catch((err: Error) => {
-        setError(err.message)
-        setAccount(previous)
-      })
+    try {
+      const next = await patchShipperSettings(token, patch)
+      setAccount((current) => (current ? { ...current, ...next } : current))
+      setNotice(t('shippingUi.app.settingSaved'))
+    } catch (err) {
+      setAccount(previous)
+      // Delivery-product errors are shown under « Livraison seule »; keep page banner for others.
+      const message = err instanceof Error ? err.message : t('common.error')
+      const messageCode =
+        err instanceof ApiError && err.body && typeof err.body === 'object'
+          ? (err.body as { messageCode?: unknown }).messageCode
+          : undefined
+      const deliveryRelated =
+        messageCode === 'apps.shipperDeliveryProductMissing' ||
+        messageCode === 'apps.shipperDeliveryProductInvalid' ||
+        messageCode === 'apps.shipperDeliveryOnlyRequiresProduct'
+      if (!deliveryRelated) setError(message)
+      throw err instanceof Error ? err : new Error(message)
+    } finally {
+      saveInFlight.current = false
+      setSettingsSaving(false)
+    }
   }
 
   return (
@@ -182,7 +201,13 @@ function ShipperConnectPanel() {
                       />
                     </div>
                     {token ? (
-                      <ShipperSettingsSection token={token} account={account} canManage={canManage} onSave={saveSetting} />
+                      <ShipperSettingsSection
+                        token={token}
+                        account={account}
+                        canManage={canManage}
+                        saving={settingsSaving}
+                        onSave={saveSetting}
+                      />
                     ) : null}
                     <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
                       <Button

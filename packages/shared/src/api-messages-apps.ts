@@ -5,6 +5,11 @@ export const APPS_API_MESSAGES = {
     en: 'Create the product “Colis After Lead” (SKU AL-PARCEL) in the Shipper catalog, then try again. Shipper’s API cannot create it.',
     ar: 'أنشئ المنتج «Colis After Lead» (SKU AL-PARCEL) في كتالوج Shipper ثم أعد المحاولة. واجهة Shipper لا تسمح بإنشائه.',
   },
+  'apps.shipperDeliveryProductInvalid': {
+    fr: 'UUID produit introuvable chez Shipper. Vérifiez l’URL du produit dans le même compte que la clé API.',
+    en: 'Product UUID not found in Shipper. Check the product URL in the same account as the API key.',
+    ar: 'معرّف المنتج غير موجود في Shipper. تحقق من رابط المنتج في نفس الحساب كمفتاح API.',
+  },
   'apps.shipperDeliveryOnlyRequiresProduct': {
     fr: 'Le mode « livraison seule » nécessite le produit « Colis After Lead » dans Shipper.',
     en: 'Delivery-only mode requires the “Colis After Lead” product in Shipper.',

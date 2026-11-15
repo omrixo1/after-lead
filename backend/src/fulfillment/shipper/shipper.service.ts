@@ -68,6 +68,21 @@ type ProductRow = {
   variants?: Array<{ uuid: string; name: string; sku?: string | null; available_qte?: number }>
 }
 
+function pickDeliveryProductId(rows: ProductRow[]): string | null {
+  const wantName = SHIPPER_DELIVERY_PRODUCT_NAME.toLowerCase()
+  const wantSku = SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase()
+  for (const p of rows) {
+    const name = (p.name ?? '').trim().toLowerCase()
+    const sku = (p.sku ?? '').trim().toLowerCase()
+    const variant =
+      p.variants?.find((v) => (v.sku ?? '').trim().toLowerCase() === wantSku) ?? null
+    if (name === wantName || sku === wantSku || variant) {
+      return variant?.uuid ?? p.variants?.[0]?.uuid ?? p.uuid
+    }
+  }
+  return null
+}
+
 export const SETTINGS_SELECT = {
   preferWhenStock: true,
   serviceMode: true,
@@ -146,12 +161,14 @@ export class ShipperService implements OnModuleInit {
       dto.deliveryProductExternalId !== undefined
         ? dto.deliveryProductExternalId?.trim() || null
         : undefined
-    if (
+    let resolvedDeliveryProduct = manualDeliveryProduct
+    if (manualDeliveryProduct) {
+      resolvedDeliveryProduct = await this.assertDeliveryProductUuid(account.id, manualDeliveryProduct)
+    } else if (
       nextMode === FulfillmentServiceMode.DELIVERY_ONLY &&
-      !manualDeliveryProduct &&
       !account.deliveryProductExternalId
     ) {
-      await this.ensureDeliveryProduct(account.id)
+      resolvedDeliveryProduct = await this.ensureDeliveryProduct(account.id)
     }
     const sendTrigger = dto.sendTrigger ?? account.sendTrigger
     const sendStageId = dto.sendStageId !== undefined ? dto.sendStageId : account.sendStageId
@@ -178,7 +195,9 @@ export class ShipperService implements OnModuleInit {
         ...(dto.confirmationBy ? { confirmationBy: dto.confirmationBy } : {}),
         ...(autoFulfill !== undefined ? { autoFulfill } : {}),
         ...(storeName !== undefined ? { storeName } : {}),
-        ...(manualDeliveryProduct !== undefined ? { deliveryProductExternalId: manualDeliveryProduct } : {}),
+        ...(resolvedDeliveryProduct !== undefined
+          ? { deliveryProductExternalId: resolvedDeliveryProduct }
+          : {}),
         sendTrigger,
         sendStageId: sendTrigger === FulfillmentSendTrigger.ON_STAGE ? sendStageId : null,
         autoSend: sendTrigger !== FulfillmentSendTrigger.MANUAL,
@@ -214,28 +233,47 @@ export class ShipperService implements OnModuleInit {
     if (account.deliveryProductExternalId) return account.deliveryProductExternalId
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
     const client = this.client(key, fetchImpl)
-    for (const q of [SHIPPER_DELIVERY_PRODUCT_NAME, SHIPPER_DELIVERY_PRODUCT_SKU]) {
-      const res = await client.request('GET', `/products?search=${encodeURIComponent(q)}&per_page=50`)
-      if (res.status >= 400) continue
-      const rows = ((res.body as { data?: ProductRow[] } | null)?.data ?? []) as ProductRow[]
-      const hit = rows.find((p) => {
-        const name = (p.name ?? '').trim().toLowerCase()
-        const sku = (p.sku ?? '').trim().toLowerCase()
-        if (name === SHIPPER_DELIVERY_PRODUCT_NAME.toLowerCase()) return true
-        if (sku === SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase()) return true
-        if (p.variants?.some((v) => (v.sku ?? '').trim().toLowerCase() === SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase())) {
-          return true
-        }
-        return false
-      })
-      if (!hit) continue
-      const variant =
-        hit.variants?.find(
-          (v) => (v.sku ?? '').trim().toLowerCase() === SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase(),
-        ) ?? hit.variants?.[0]
-      return variant?.uuid ?? hit.uuid
-    }
+    // LIVE catalog (paginated) — search?q= often misses SKUs that exist in GET /products.
+    const hit = await this.findDeliveryProductInLiveCatalog(client)
+    if (hit) return hit
     throw new BadRequestException(apiMessage('apps.shipperDeliveryProductMissing'))
+  }
+
+  /** Confirm a pasted catalog UUID exists before saving (GET /products/{uuid}). */
+  async assertDeliveryProductUuid(
+    accountId: string,
+    uuid: string,
+    fetchImpl?: ShipperFetch,
+  ): Promise<string> {
+    const id = uuid.trim()
+    if (!id) throw new BadRequestException(apiMessage('apps.shipperDeliveryProductMissing'))
+    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    const key = this.crypto.decryptUtf8(account.credentialsEnc)
+    const client = this.client(key, fetchImpl)
+    const res = await client.request('GET', `/products/${encodeURIComponent(id)}`)
+    if (res.status >= 400) {
+      throw new BadRequestException(apiMessage('apps.shipperDeliveryProductInvalid'))
+    }
+    const body = res.body as { uuid?: string; data?: { uuid?: string } } | null
+    const resolved = body?.uuid ?? body?.data?.uuid ?? id
+    return resolved
+  }
+
+  private async findDeliveryProductInLiveCatalog(client: {
+    request: (method: string, path: string) => Promise<{ status: number; body: unknown }>
+  }): Promise<string | null> {
+    let page = 1
+    let last = 1
+    do {
+      const res = await client.request('GET', `/products?per_page=100&page=${page}`)
+      if (res.status >= 400) return null
+      const payload = res.body as { data?: ProductRow[]; pagination?: { last_page?: number } }
+      last = payload.pagination?.last_page ?? 1
+      const found = pickDeliveryProductId(payload.data ?? [])
+      if (found) return found
+      page += 1
+    } while (page <= last)
+    return null
   }
 
   private async upsertShipperCarrierAccount(tenantId: string, fulfillmentAccountId: string) {

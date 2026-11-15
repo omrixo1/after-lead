@@ -88,6 +88,9 @@ describe('Shipper settings and send triggers (S1)', () => {
       .spyOn(shipper, 'ensureDeliveryProduct')
       .mockRejectedValueOnce(new Error('missing delivery product'))
       .mockResolvedValue('delivery-product-uuid')
+    const assertUuid = jest
+      .spyOn(shipper, 'assertDeliveryProductUuid')
+      .mockImplementation(async (_id, uuid) => uuid)
     jest.spyOn(shipper as never as { upsertShipperCarrierAccount: () => Promise<void> }, 'upsertShipperCarrierAccount').mockResolvedValue()
     jest
       .spyOn(shipper as never as { deactivateShipperCarrierAccount: () => Promise<void> }, 'deactivateShipperCarrierAccount')
@@ -104,6 +107,7 @@ describe('Shipper settings and send triggers (S1)', () => {
       autoFulfill: false,
       deliveryProductExternalId: 'manual-delivery-uuid',
     })
+    expect(assertUuid).toHaveBeenCalledWith(expect.any(String), 'manual-delivery-uuid')
     expect(ensure).not.toHaveBeenCalled()
 
     await prisma.fulfillmentAccount.updateMany({

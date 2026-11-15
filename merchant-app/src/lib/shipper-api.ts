@@ -54,6 +54,14 @@ export function patchShipperSettings(token: string, body: Partial<ShipperSetting
   })
 }
 
+/** LIVE resolve of « Colis After Lead » (SKU AL-PARCEL) in Shipper’s catalog. */
+export function syncShipperDeliveryProduct(token: string) {
+  return apiFetch<{ ok: true; deliveryProductExternalId: string }>(
+    '/fulfillment/shipper/sync-delivery-product',
+    { token, method: 'POST' },
+  )
+}
+
 export function sendOrdersToShipper(token: string, orderIds: string[], expectedStatus?: ExpectedStatusMap) {
   return apiFetch<{
     results: Array<{ orderId: string; ok: boolean; error?: string }>
