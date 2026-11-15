@@ -60,6 +60,7 @@ function orderRow(overrides: Record<string, unknown> = {}) {
     deliveryNote: 'Appeler avant de passer',
     packageOpen: true,
     total: 129.5,
+    shippingFee: 7,
     isCod: true,
     lines: [{ title: 'Robe été', quantity: 2 }],
     warehouseId: 'wh-1',
@@ -195,6 +196,20 @@ describe('Intigo construction de colis', () => {
     })
     expect(item.description).toContain('Robe été')
     expect(item.additional_info).toBe('Appeler avant de passer')
+  })
+
+  it('buildParcelItem : COD = orderCod (fee 0 → +7 TND default, never raw 749.95)', () => {
+    const svc = service(prismaStub().prisma)
+    const item = svc.buildParcelItem(
+      orderRow({
+        total: 749.95,
+        shippingFee: 0,
+        lines: [{ title: 'Snowboard', quantity: 1 }],
+      }) as never,
+      svc.settingsOf(ACCOUNT as never),
+      { platform: 'afterlead', version: '0.1.0', shop_url: 'boutique.tn' },
+    )
+    expect(item.price).toBe(756.95)
   })
 
   it('erreurs batch traduites en français', () => {

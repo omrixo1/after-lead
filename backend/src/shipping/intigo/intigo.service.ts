@@ -7,6 +7,7 @@ import { storedReason } from '../../common/stored-reason'
 import { CarrierStageMappingService } from '../../fulfillment/carrier-stage-mapping.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
 import { PrismaService } from '../../prisma/prisma.service'
+import { orderCod } from '../cod-amount'
 import { DEFAULT_BASE_DELIVERY_FEE } from '../shipping-cost.logic'
 import { ShippingCostService } from '../shipping-cost.service'
 import { ShippingTariffService } from '../shipping-tariff.service'
@@ -46,6 +47,7 @@ type OrderForParcel = Pick<
   | 'deliveryNote'
   | 'packageOpen'
   | 'total'
+  | 'shippingFee'
   | 'isCod'
   | 'lines'
   | 'warehouseId'
@@ -340,7 +342,8 @@ export class IntigoService {
         .filter((s) => s.trim() !== '×')
         .join(', ')
         .slice(0, 500) || 'Colis'
-    const cod = order.isCod ? Number(order.total) || 0 : 0
+    // Same COD as labels/manifests (default fee when shippingFee is 0) — never raw order.total alone.
+    const cod = order.isCod ? orderCod(order).total : 0
     const pickupIndex = order.warehouseId ? settings.pickupByWarehouse[order.warehouseId] : undefined
     return {
       recipient_name: order.customerName,
@@ -381,7 +384,7 @@ export class IntigoService {
     const pending: OrderForParcel[] = []
 
     for (const order of orders) {
-      const price = order.isCod ? Number(order.total) || 0 : 0
+      const price = order.isCod ? orderCod(order).total : 0
       if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) {
         {
           const msg = apiMessage('shipping.intigoHighCodBlocked', { amount: price.toFixed(3) })
