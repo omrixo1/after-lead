@@ -272,7 +272,7 @@ describe('Confirmation queue', () => {
     expect(idA).not.toBe(idB)
   })
 
-  it('prefetch on /next + skipNext outcome promotes without embedding cards', async () => {
+  it('prefetch on /next + skipNext outcome promotes and returns next card', async () => {
     const o1 = await seedOrder(tenantId)
     const o2 = await seedOrder(tenantId)
     const o3 = await seedOrder(tenantId)
@@ -290,15 +290,15 @@ describe('Confirmation queue', () => {
     const out = await call(
       'POST',
       '/confirmation/outcome',
-      { outcome: 'no_answer', skipNext: true },
+      { outcome: 'no_answer', skipNext: true, clientMutationId: `e2e-${Date.now()}` },
       agentAToken,
     )
     const ms = Date.now() - t0
     expect(out.status).toBeLessThan(300)
-    expect(out.body.order).toBeNull()
+    expect((out.body.order as { id: string } | null)?.id).toBe(prefetchId)
     expect(out.body.nextOrderId).toBe(prefetchId)
     expect(out.body.undo).toBeTruthy()
-    // Promote path must stay well under embed-next (was multi-second).
+    // Promote + cards must stay well under multi-second.
     expect(ms).toBeLessThan(5_000)
 
     const lock = await prisma.confirmationLock.findFirst({
@@ -1066,6 +1066,89 @@ describe('Confirmation queue', () => {
     }
     expect(currentLocks.filter((l) => l.kind === 'CURRENT').length).toBe(4)
   }, 90_000)
+
+  it('same agent 2 parallel /next share one CURRENT (no 500)', async () => {
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const [a, b] = await Promise.all([
+      call('GET', '/confirmation/next', undefined, agentAToken),
+      call('GET', '/confirmation/next', undefined, agentAToken),
+    ])
+    expect(a.status).not.toBe(500)
+    expect(b.status).not.toBe(500)
+    expect(a.status).toBeLessThan(300)
+    expect(b.status).toBeLessThan(300)
+    const idA = (a.body.order as { id: string } | null)?.id
+    const idB = (b.body.order as { id: string } | null)?.id
+    expect(idA || idB).toBeTruthy()
+    if (idA && idB) expect(idA).toBe(idB)
+    const currents = await prisma.confirmationLock.findMany({
+      where: { agentUserId: agentAId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: new Date() } },
+    })
+    expect(currents).toHaveLength(1)
+  })
+
+  it('100 outcomes: 0 lost, 0 duplicate mutations, never re-served after confirm', async () => {
+    const N = 100
+    for (let i = 0; i < N; i++) await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+
+    const seen = new Set<string>()
+    const mutations: string[] = []
+    let lastMut = ''
+    let lastToken = agentAToken
+    for (let i = 0; i < N; i++) {
+      const token = i % 2 === 0 ? agentAToken : agentBToken
+      const next = await nextNonEmpty(token)
+      expect(next.status).toBeLessThan(300)
+      const orderId = (next.body.order as { id: string } | null)?.id
+      expect(orderId).toBeTruthy()
+      expect(seen.has(orderId!)).toBe(false)
+      seen.add(orderId!)
+      const mut = `bulk-${stamp}-${i}-${orderId}`
+      mutations.push(mut)
+      lastMut = mut
+      lastToken = token
+      const out = await call(
+        'POST',
+        '/confirmation/outcome',
+        { outcome: 'confirmed', skipNext: true, clientMutationId: mut, orderIds: [orderId] },
+        token,
+      )
+      expect(out.status).toBeLessThan(300)
+    }
+
+    // Idempotent replay once (avoid throttle on 100×2)
+    const replay = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'confirmed', skipNext: true, clientMutationId: lastMut },
+      lastToken,
+    )
+    expect(replay.status).toBeLessThan(300)
+    expect(replay.body.replayed).toBe(true)
+
+    const attempts = await prisma.confirmationAttempt.findMany({
+      where: { tenantId, clientMutationId: { in: mutations } },
+    })
+    expect(attempts).toHaveLength(N)
+    expect(seen.size).toBe(N)
+
+    for (const id of seen) {
+      const o = await prisma.order.findUnique({ where: { id } })
+      expect(['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING']).toContain(o?.status)
+      const term = await prisma.confirmationAttempt.count({
+        where: { orderId: id, outcome: 'confirmed', undoneAt: null },
+      })
+      expect(term).toBeGreaterThanOrEqual(1)
+    }
+    const leftover = await call('GET', '/confirmation/next', undefined, agentAToken)
+    const leftoverId = (leftover.body.order as { id: string } | null)?.id
+    if (leftoverId) expect(seen.has(leftoverId)).toBe(false)
+  }, 180_000)
 
   // silence unused if tree-shaken
   void agentAId

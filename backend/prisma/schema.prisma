@@ -1495,6 +1495,8 @@ model ConfirmationAttempt {
   undoneAt             DateTime?
   /// Fin de la fenêtre undo (posé après next() pour ne pas brûler le délai pendant le pick).
   undoExpiresAt        DateTime?
+  /// Client click id — retries / double-submit replay the same attempt.
+  clientMutationId     String?
   createdAt            DateTime     @default(now())
 
   @@index([orderId, createdAt])

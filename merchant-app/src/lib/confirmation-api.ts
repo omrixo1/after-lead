@@ -380,9 +380,10 @@ export type ConfirmationNextResponse = {
 export type OutcomeResponse = ConfirmationNextResponse & {
   undo?: { attemptId: string; expiresAt: string } | null
   stockShortages?: unknown
-  /** Present when skipNext=true — ids only, no order cards. */
   nextOrderId?: string | null
   prefetchedOrderId?: string | null
+  /** True when clientMutationId matched a prior durable attempt. */
+  replayed?: boolean
 }
 
 export function fetchConfirmationSession(token: string) {
@@ -406,24 +407,64 @@ export function releaseConfirmationLocks(token: string) {
 }
 
 /** sendBeacon on tab close — best-effort. */
+/**
+ * Release locks only when this is the last confirmation tab.
+ * Other tabs reply "still-here" on BroadcastChannel so a refresh/close
+ * of one tab does not steal the shared CURRENT lock.
+ */
 export function beaconReleaseLocks(token: string) {
   const base = getApiFetchBase().replace(/\/$/, '')
   const url = `${base}/confirmation/release-locks`
+  const doRelease = () => {
+    try {
+      void fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+        keepalive: true,
+      })
+    } catch {
+      /* ignore */
+    }
+  }
   try {
-    const blob = new Blob([JSON.stringify({})], { type: 'application/json' })
-    // Prefer fetch keepalive with Authorization (sendBeacon cannot set headers)
-    void fetch(url, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-      },
-      body: '{}',
-      keepalive: true,
-    })
-    return blob
+    const ch = new BroadcastChannel('al-confirmation-tabs')
+    let peerAlive = false
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.data?.type === 'still-here') peerAlive = true
+    }
+    ch.addEventListener('message', onMsg)
+    ch.postMessage({ type: 'closing' })
+    window.setTimeout(() => {
+      ch.removeEventListener('message', onMsg)
+      ch.close()
+      if (!peerAlive) doRelease()
+    }, 120)
   } catch {
-    return null
+    doRelease()
+  }
+}
+
+/** Keep a peer heartbeat so another tab's pagehide does not release locks. */
+export function startConfirmationTabPresence(): () => void {
+  try {
+    const ch = new BroadcastChannel('al-confirmation-tabs')
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.data?.type === 'closing' || ev.data?.type === 'ping') {
+        ch.postMessage({ type: 'still-here' })
+      }
+    }
+    ch.addEventListener('message', onMsg)
+    ch.postMessage({ type: 'ping' })
+    return () => {
+      ch.removeEventListener('message', onMsg)
+      ch.close()
+    }
+  } catch {
+    return () => undefined
   }
 }
 
@@ -599,8 +640,9 @@ export function submitConfirmationOutcome(
     callbackAt?: string
     confirmStatus?: ConfirmStatusTarget
     orderIds?: string[]
-    /** Client already shows N+1 — server promotes prefetch, no card embed. */
+    /** Faster promote path — server still returns next order cards. */
     skipNext?: boolean
+    clientMutationId?: string
   },
 ) {
   return apiFetch<OutcomeResponse>('/confirmation/outcome', {
@@ -608,6 +650,50 @@ export function submitConfirmationOutcome(
     token,
     body: JSON.stringify(body),
   })
+}
+
+const OUTCOME_PENDING_KEY = 'al-confirmation-outcome-pending'
+
+export type PendingOutcomeItem = {
+  id: string
+  clientMutationId: string
+  orderId: string
+  body: {
+    outcome: CallOutcome
+    reason?: string
+    recallPreset?: RecallPreset
+    callbackAt?: string
+    confirmStatus?: ConfirmStatusTarget
+    orderIds?: string[]
+    skipNext: true
+    clientMutationId: string
+  }
+  savedAt: string
+}
+
+export function readPendingOutcomes(): PendingOutcomeItem[] {
+  try {
+    const raw = localStorage.getItem(OUTCOME_PENDING_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as PendingOutcomeItem[]
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+export function writePendingOutcomes(items: PendingOutcomeItem[]) {
+  try {
+    if (!items.length) localStorage.removeItem(OUTCOME_PENDING_KEY)
+    else localStorage.setItem(OUTCOME_PENDING_KEY, JSON.stringify(items))
+  } catch {
+    /* quota */
+  }
+}
+
+export function newOutcomeMutationId() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `mut_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 }
 
 export function skipConfirmationOrder(token: string) {

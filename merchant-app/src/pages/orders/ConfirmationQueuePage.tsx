@@ -90,21 +90,26 @@ import {
   endConfirmationSession,
   fetchConfirmationNext,
   fetchConfirmationSession,
+  newOutcomeMutationId,
   OUTCOME_LABEL_KEYS,
   pauseConfirmationSession,
   patchConfirmationOrder,
   markUpsellOfferProposed,
+  readPendingOutcomes,
   resumeConfirmationSession,
   skipConfirmationOrder,
   startConfirmationSession,
+  startConfirmationTabPresence,
   submitConfirmationOutcome,
   undoConfirmationAttempt,
   whatsappUrl,
+  writePendingOutcomes,
   type CallOutcome,
   type ConfirmStatusTarget,
   type ConfirmationOrderCard,
   type ConfirmationNextResponse,
   type ConfirmationSessionState,
+  type PendingOutcomeItem,
   type RecallPreset,
   type TenantConfirmationSettings,
 } from '@/lib/confirmation-api'
@@ -915,21 +920,11 @@ export function ConfirmationQueuePage() {
     stock: StockPreviewResult | null
     upsell: UpsellPreview | null
   } | null>(null)
-  type OutcomeRetryItem = {
-    id: string
-    body: {
-      outcome: CallOutcome
-      reason?: string
-      recallPreset?: RecallPreset
-      callbackAt?: string
-      confirmStatus?: ConfirmStatusTarget
-      orderIds?: string[]
-      skipNext: true
-    }
-  }
-  const outcomeRetryRef = useRef<OutcomeRetryItem[]>([])
+  type OutcomeRetryItem = PendingOutcomeItem
+  const outcomeRetryRef = useRef<OutcomeRetryItem[]>(readPendingOutcomes())
   const outcomeRetryFlushing = useRef(false)
   const outcomeInflightRef = useRef(new Set<string>())
+  const [pendingSyncCount, setPendingSyncCount] = useState(() => readPendingOutcomes().length)
   const [idle, setIdle] = useState<QueueIdle | null>(null)
   /** Re-arms the idle retry after every attempt (a failed /next must not stop the loop). */
   const [retryTick, setRetryTick] = useState(0)
@@ -1272,15 +1267,17 @@ export function ConfirmationQueuePage() {
     return () => window.clearInterval(id)
   }, [token, state?.state, order?.id, loadNext])
 
-  // Libère les locks si onglet fermé / refresh
+  // Multi-tab presence: only the last tab releases locks on close/refresh.
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE') return
+    const stopPresence = startConfirmationTabPresence()
     const onHide = () => {
       beaconReleaseLocks(token)
     }
     window.addEventListener('pagehide', onHide)
     window.addEventListener('beforeunload', onHide)
     return () => {
+      stopPresence()
       window.removeEventListener('pagehide', onHide)
       window.removeEventListener('beforeunload', onHide)
     }
@@ -1385,10 +1382,13 @@ export function ConfirmationQueuePage() {
         try {
           const res = await submitConfirmationOutcome(token, item.body)
           outcomeRetryRef.current.shift()
+          writePendingOutcomes(outcomeRetryRef.current)
+          setPendingSyncCount(outcomeRetryRef.current.length)
           if (res.undo) {
             scheduleUndo(res.undo.attemptId, t('confirmationQueue.saved'), res.undo.expiresAt)
           }
-          await loadNext({ refreshSession: false })
+          if (res.order) applyNextPayload(res)
+          else await loadNext({ refreshSession: false })
         } catch {
           toast.error(t('confirmationQueue.outcomeNotSaved'), {
             action: {
@@ -1402,7 +1402,7 @@ export function ConfirmationQueuePage() {
     } finally {
       outcomeRetryFlushing.current = false
     }
-  }, [token, t, loadNext])
+  }, [token, t, loadNext, applyNextPayload])
 
   async function onOutcome(
     outcome: CallOutcome,
@@ -1424,6 +1424,7 @@ export function ConfirmationQueuePage() {
       includeRelated
         ? [current.id, ...(current.relatedOrders ?? []).map((r) => r.id)]
         : undefined
+    const clientMutationId = newOutcomeMutationId()
     const body = {
       outcome,
       reason: extra?.reason,
@@ -1432,7 +1433,20 @@ export function ConfirmationQueuePage() {
       confirmStatus: extra?.confirmStatus,
       orderIds,
       skipNext: true as const,
+      clientMutationId,
     }
+
+    // Persist before network — never lose a click.
+    const pendingItem: PendingOutcomeItem = {
+      id: `${current.id}-${clientMutationId}`,
+      clientMutationId,
+      orderId: current.id,
+      body,
+      savedAt: new Date().toISOString(),
+    }
+    outcomeRetryRef.current = [...outcomeRetryRef.current.filter((p) => p.orderId !== current.id), pendingItem]
+    writePendingOutcomes(outcomeRetryRef.current)
+    setPendingSyncCount(outcomeRetryRef.current.length)
 
     // Instant UI: promote prefetched N+1 (or clear → searching).
     setOkFlash(true)
@@ -1499,10 +1513,15 @@ export function ConfirmationQueuePage() {
     }
     bumpStats(1)
 
-    // Background save — never block the next card.
+    // Background save — ack clears pending; server cards win when present.
     void (async () => {
       try {
         const res = await submitConfirmationOutcome(token, body)
+        outcomeRetryRef.current = outcomeRetryRef.current.filter(
+          (p) => p.clientMutationId !== clientMutationId,
+        )
+        writePendingOutcomes(outcomeRetryRef.current)
+        setPendingSyncCount(outcomeRetryRef.current.length)
         if (res.undo) {
           const confirmKey = extra?.confirmStatus
             ? CONFIRM_STATUS_OPTIONS.find((o) => o.id === extra.confirmStatus)?.label
@@ -1514,13 +1533,16 @@ export function ConfirmationQueuePage() {
             res.undo.expiresAt,
           )
         }
-        if (!nextCard) {
+        if (res.order) {
+          applyNextPayload(res)
+          void refillPrefetch()
+        } else if (!nextCard) {
           await loadNext({ refreshSession: false })
         } else {
           void refillPrefetch()
         }
       } catch {
-        // Save failed: lock still on N — revert UI and never drop the result.
+        // Keep pending + badge; revert card so agent can retry visibly.
         bumpStats(-1)
         justPromotedIdRef.current = null
         setOrder(current)
@@ -1529,7 +1551,6 @@ export function ConfirmationQueuePage() {
           setStockPreview(bundled.stock)
           setUpsellPreview(bundled.upsell)
         }
-        outcomeRetryRef.current.push({ id: `${current.id}-${Date.now()}`, body })
         toast.error(t('confirmationQueue.outcomeNotSaved'), {
           action: {
             label: t('confirmationQueue.retry'),
@@ -2074,6 +2095,15 @@ export function ConfirmationQueuePage() {
               </>
             }
           />
+          {pendingSyncCount > 0 ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-[12px] font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/50 dark:text-amber-200"
+              onClick={() => void flushOutcomeRetries()}
+            >
+              {t('confirmationQueue.pendingSync', { count: pendingSyncCount })}
+            </button>
+          ) : null}
           <span className="inline-flex items-center gap-2">
             <StatChip
               icon={<Target className="size-3.5 text-blue-600" />}
