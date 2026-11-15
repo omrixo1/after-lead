@@ -17,7 +17,6 @@ import { MotionPage, useScrollRestoration } from '@afterlead/ui'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
-import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
 import {
   ShellFrame,
@@ -416,7 +415,6 @@ export function AppShell() {
 
   return (
     <SidebarStateProvider value={sidebarState}>
-    <BugReportProvider>
       <ShellFrame
         collapsed={collapsed}
         sidebar={
@@ -616,7 +614,6 @@ export function AppShell() {
           <AskAiPanel />
         </div>
       </ShellFrame>
-    </BugReportProvider>
     </SidebarStateProvider>
   )
 }

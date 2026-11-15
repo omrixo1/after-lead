@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   allPathHubTabTargets,
+  allSettingsLeafRoutes,
   CONFIRMATION_HUB_TABS,
   confirmationHubTabId,
   INVENTORY_HUB_TABS,
@@ -83,5 +84,15 @@ describe('settings hub tabs — no orphan settings sub-pages', () => {
       expect(hub.tabs.length).toBeGreaterThan(0)
       expect(new Set(hub.tabs).size).toBe(hub.tabs.length)
     }
+  })
+
+  it('allSettingsLeafRoutes covers every hub tab target plus standalone pages', () => {
+    const leaves = new Set(allSettingsLeafRoutes())
+    for (const path of REQUIRED_PATH_PAGES) {
+      expect(leaves.has(path), `missing settings leaf: ${path}`).toBe(true)
+    }
+    expect(leaves.has('/app/settings/assistant-ia')).toBe(true)
+    expect(leaves.has('/app/settings/activite')).toBe(true)
+    expect(leaves.has('/app/settings/compte?tab=profil')).toBe(true)
   })
 })

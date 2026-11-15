@@ -137,3 +137,19 @@ export function allPathHubTabTargets(): string[] {
     ...WORKFLOW_HUB_TABS.map((t) => t.to),
   ]
 }
+
+/**
+ * Every leaf settings URL the app should open without crashing
+ * (hub roots + path tabs + query-tab hubs + standalone pages).
+ */
+export function allSettingsLeafRoutes(): string[] {
+  const hubs = QUERY_TAB_HUBS.map((h) => h.hub)
+  const queryLeaves = QUERY_TAB_HUBS.flatMap((h) => h.tabs.map((tab) => `${h.hub}?tab=${tab}`))
+  return [
+    ...hubs,
+    ...queryLeaves,
+    ...allPathHubTabTargets(),
+    '/app/settings/assistant-ia',
+    '/app/settings/activite',
+  ]
+}

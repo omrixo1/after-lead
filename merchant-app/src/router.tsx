@@ -6,6 +6,7 @@ import { useAuth } from '@/auth/auth-context'
 import { AuthProvider } from '@/auth/auth-provider'
 import { RequireAuth } from '@/auth/RequireAuth'
 import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
+import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
 import { PermissionGate } from '@/components/PermissionGate'
@@ -401,7 +402,10 @@ function LazySettings({
 function AuthProviderLayout() {
   return (
     <AuthProvider>
-      <Outlet />
+      {/* Above AppShell so HMR/remount of the shell never drops the bug-report bus. */}
+      <BugReportProvider>
+        <Outlet />
+      </BugReportProvider>
     </AuthProvider>
   )
 }

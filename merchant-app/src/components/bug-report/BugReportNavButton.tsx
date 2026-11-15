@@ -1,6 +1,6 @@
 import { Bug } from 'lucide-react'
 
-import { useBugReport } from '@/components/bug-report/BugReportProvider'
+import { useBugReport } from '@/components/bug-report/bug-report-context'
 import { useSidebarCollapsed } from '@/components/layout/shell-frame'
 import { RailTooltip, railItemClass } from '@/components/layout/sidebar-rail'
 import {

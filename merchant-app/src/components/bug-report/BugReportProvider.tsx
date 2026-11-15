@@ -1,23 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { toast } from '@afterlead/ui'
 
 import { BugReportDialog } from '@/components/bug-report/BugReportDialog'
+import { BugReportCtx } from '@/components/bug-report/bug-report-context'
 import { ensureBugConsoleRing } from '@/lib/bug-report/rings'
 import { subscribeBugReportOpen, type BugReportOpenDetail } from '@/lib/bug-report/open'
 import { useI18n } from '@/lib/i18n'
 
-type Ctx = {
-  openBugReport: (detail?: BugReportOpenDetail) => void
-}
-
-const BugReportCtx = createContext<Ctx | null>(null)
-
-export function useBugReport() {
-  const ctx = useContext(BugReportCtx)
-  if (!ctx) throw new Error('useBugReport outside provider')
-  return ctx
-}
+export { useBugReport } from '@/components/bug-report/bug-report-context'
 
 export function BugReportProvider({
   children,
