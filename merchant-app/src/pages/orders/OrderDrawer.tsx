@@ -756,6 +756,7 @@ export function OrderDrawer({
                       orderId={order.internalId}
                       trackingNumber={detail?.trackingNumber || order.trackingNumber || null}
                       carrierStatusRaw={detail?.carrierStatusRaw ?? null}
+                      carrierUpdatedAt={detail?.carrierUpdatedAt ?? null}
                       uiStatus={order.status}
                       districtFallback={detail?.carrierDistrictFallback ?? null}
                       deliveryFee={detail?.deliveryFee ?? null}

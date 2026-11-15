@@ -57,6 +57,8 @@ type Props = {
   orderId: string
   trackingNumber: string | null
   carrierStatusRaw?: string | null
+  /** Last carrier poll / sync timestamp (ISO). */
+  carrierUpdatedAt?: string | null
   uiStatus: string
   districtFallback?: string | null
   deliveryFee?: number | null
@@ -72,13 +74,14 @@ export function IntigoOrderActions({
   orderId,
   trackingNumber,
   carrierStatusRaw,
+  carrierUpdatedAt,
   uiStatus,
   districtFallback,
   deliveryFee,
   deliveryAttempts,
   onDone,
 }: Props) {
-  const { t } = useI18n()
+  const { t, formatDate } = useI18n()
   const { token } = useAuth()
   const [action, setAction] = useState<ActionId | null>(null)
   const [busy, setBusy] = useState(false)
@@ -233,6 +236,11 @@ export function IntigoOrderActions({
         {deliveryFee != null ? (
           <span>
             {t('orders.intigo.deliveryFee')} : {formatMoney(Number(deliveryFee))}
+          </span>
+        ) : null}
+        {carrierUpdatedAt ? (
+          <span>
+            {t('orders.intigo.lastSync')} : {formatDate(carrierUpdatedAt)}
           </span>
         ) : null}
       </dl>
