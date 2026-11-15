@@ -85,6 +85,8 @@ export class StockService {
       wmsPackVerify: boolean
       wmsWavePicking: boolean
       wmsIssueRule: 'FIFO' | 'FEFO'
+      warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
+      warehouseReleaseTimes: string[]
     }>,
     role?: import('@prisma/client').MembershipRole | null,
   ) {

@@ -103,7 +103,15 @@ export class WmsWavePlanningService {
     const where: Prisma.OrderWhereInput = {
       tenantId,
       warehouseId,
-      status: filters?.parcelOnly ? OrderStatus.CONFIRMED : OrderStatus.PACKING,
+      cancelled: false,
+      ...(filters?.parcelOnly
+        ? { status: OrderStatus.CONFIRMED }
+        : {
+            OR: [
+              { status: OrderStatus.PACKING },
+              { status: OrderStatus.CONFIRMED, releasedToWarehouseAt: { not: null } },
+            ],
+          }),
       ...(filters?.boutiqueId ? { boutiqueId: filters.boutiqueId } : {}),
       ...(filters?.carrierAccountId ? { carrierAccountId: filters.carrierAccountId } : {}),
     }
@@ -716,7 +724,6 @@ export class WmsWavePlanningService {
     }
 
     const templateBySig = await this.templateFreeMap(tenantId, input.warehouseId)
-    const eligibleStatus = parcelOnly ? OrderStatus.CONFIRMED : OrderStatus.PACKING
     let candidates =
       input.orderIds && input.orderIds.length
         ? await this.prisma.order.findMany({
@@ -724,7 +731,15 @@ export class WmsWavePlanningService {
               tenantId,
               warehouseId: input.warehouseId,
               id: { in: input.orderIds },
-              status: eligibleStatus,
+              cancelled: false,
+              ...(parcelOnly
+                ? { status: OrderStatus.CONFIRMED }
+                : {
+                    OR: [
+                      { status: OrderStatus.PACKING },
+                      { status: OrderStatus.CONFIRMED, releasedToWarehouseAt: { not: null } },
+                    ],
+                  }),
             },
             select: {
               id: true,

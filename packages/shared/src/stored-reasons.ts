@@ -63,7 +63,12 @@ export const STORED_REASONS = {
 
   // --- order history ---
   manualCreation: { fr: 'Création manuelle', en: 'Created manually', ar: 'إنشاء يدوي' },
-  sendToPacking: { fr: 'Envoyer en préparation', en: 'Sent to packing', ar: 'إرسال إلى التحضير' },
+  sendToPacking: { fr: 'Transmettre à l’entrepôt', en: 'Released to warehouse', ar: 'إرسال إلى المستودع' },
+  wmsPickStart: {
+    fr: 'Début de préparation entrepôt',
+    en: 'Warehouse picking started',
+    ar: 'بدء تحضير المستودع',
+  },
   reReserveAfterEdit: {
     fr: 'Re-réservation après modification des lignes',
     en: 'Re-reserved after line edit',

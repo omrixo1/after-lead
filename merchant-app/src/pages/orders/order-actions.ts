@@ -108,7 +108,7 @@ export type OrderActionContext = {
   fulfillmentProvider?: string | null
   /** Tenant WMS: En préparation → pack station; else → mark packed. */
   wmsEnabled?: boolean
-  /** Workspace reservation mode — hides « Envoyer en préparation » when PARCEL_ONLY. */
+  /** Workspace reservation mode — hides « Transmettre à l’entrepôt » when PARCEL_ONLY. */
   reservationMode?: 'SHELF' | 'PARCEL_ONLY'
   /** Open (not yet picked-up) manifest holding the order: next step is the pickup. */
   openManifestId?: string | null

@@ -65,9 +65,10 @@ export class WmsPickService implements OnModuleInit {
   private readonly pickChain = new Map<string, Promise<void>>()
 
   onModuleInit() {
-    // « Envoyer en préparation » (source 'shipping') creates its tasks itself, in one batch.
+    // Handoff (source 'shipping') and pick-start (source 'wms') create tasks themselves.
     this.changeHooks?.register('wms.pickTasks', async (change) => {
-      if (change.toStatus !== OrderStatus.PACKING || change.source === 'shipping') return
+      if (change.toStatus !== OrderStatus.PACKING) return
+      if (change.source === 'shipping' || change.source === 'wms') return
       this.queuePickTask(change.tenantId, change.orderId, change.actorUserId ?? undefined)
     })
   }
@@ -192,6 +193,18 @@ export class WmsPickService implements OnModuleInit {
     if (settings.reservationMode === 'PARCEL_ONLY') {
       if (this.prepack) await this.prepack.reserveForOrders(tenantId, wh.id, orders)
       return openTasks
+    }
+
+    // Classic: warehouse work starts → CONFIRMED (released) becomes PACKING.
+    const toPack = orders.filter((o) => o.status === OrderStatus.CONFIRMED)
+    for (const o of toPack) {
+      await this.transitions.transition(o.id, OrderStatus.PACKING, {
+        tenantId,
+        actorUserId: args.assignedUserId ?? null,
+        reason: storedReason('wmsPickStart').reason,
+        source: 'wms',
+        stockSettings: settings,
+      })
     }
 
     // Zones / STOCK-GENERAL are not read by allocation: ensure them alongside task creation.

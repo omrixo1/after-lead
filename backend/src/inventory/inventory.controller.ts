@@ -1935,6 +1935,8 @@ export class InventoryController {
       manualOrderStageId: string | null
       manualOrderShippingFee: number
       qcAlertHours: number
+      warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
+      warehouseReleaseTimes: string[]
     }>,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)

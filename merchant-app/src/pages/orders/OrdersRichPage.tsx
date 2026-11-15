@@ -526,6 +526,8 @@ const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   awaitingStock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   awaitingParcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   toPrepare: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  notReleased: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  releaseBlocked: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   toLabel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   toConfirm: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   inDelivery: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
@@ -852,6 +854,8 @@ function emptyCounts(): Record<Stage, number> {
     awaitingStock: 0,
     awaitingParcel: 0,
     toPrepare: 0,
+    notReleased: 0,
+    releaseBlocked: 0,
     toPack: 0,
     toLabel: 0,
     inDelivery: 0,
@@ -862,6 +866,9 @@ function mapCounts(res: OrdersCountsResponse): Record<Stage, number> {
   const counts = emptyCounts()
   counts.all = res.all
   counts.returns = res.returns
+  counts.notReleased = res.confirmedUnreleased ?? 0
+  counts.toPrepare = res.confirmedReleased ?? counts.toPrepare
+  counts.releaseBlocked = res.releaseBlocked ?? 0
   for (const [api, n] of Object.entries(res.byStatus) as Array<[OrderStatusApi, number]>) {
     const ui = API_TO_UI_STATUS[api] as Status | undefined
     if (ui) counts[ui] = n
@@ -869,10 +876,14 @@ function mapCounts(res: OrdersCountsResponse): Record<Stage, number> {
   return counts
 }
 
-function stageToApiStatus(stage: Stage, parcelOnly = false): string | undefined {
+function stageToApiStatus(
+  stage: Stage,
+  parcelOnly = false,
+  releaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL' = 'MANUAL',
+): string | undefined {
   if (stage === 'all') return undefined
   if (stage === 'returns') return 'returns'
-  const flow = flowTabsForMode(parcelOnly).find((tab) => tab.id === stage)
+  const flow = flowTabsForMode(parcelOnly, releaseMode).find((tab) => tab.id === stage)
   if (flow) return flow.statuses.join(',')
   return UI_TO_API_STATUS[stage as Status]
 }
@@ -943,6 +954,12 @@ export function OrdersRichPage() {
   const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
   const parcelOnly = inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY'
   const reservationMode = parcelOnly ? 'PARCEL_ONLY' : 'SHELF'
+  const warehouseReleaseMode =
+    inventorySettingsQ.data?.warehouseReleaseMode === 'AUTO_ON_CONFIRM' ||
+    inventorySettingsQ.data?.warehouseReleaseMode === 'BATCH_SCHEDULE' ||
+    inventorySettingsQ.data?.warehouseReleaseMode === 'MANUAL'
+      ? inventorySettingsQ.data.warehouseReleaseMode
+      : 'MANUAL'
 
   const showUnreachableTab = (confSettingsQ.data?.callOutcomeRules ?? []).some(
     (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
@@ -1292,10 +1309,13 @@ export function OrdersRichPage() {
   const stage: Stage = selectedWorkflow
     ? ((API_TO_UI_STATUS[selectedWorkflow.globalStatus] as Stage) || stageParam)
     : stageParam
-  const stripCovered = useMemo(() => flowStripUiStatuses(parcelOnly), [parcelOnly])
+  const stripCovered = useMemo(
+    () => flowStripUiStatuses(parcelOnly, warehouseReleaseMode),
+    [parcelOnly, warehouseReleaseMode],
+  )
   const tabSteps = useMemo(
     () =>
-      flowTabsForMode(parcelOnly).map((tab) => ({
+      flowTabsForMode(parcelOnly, warehouseReleaseMode).map((tab) => ({
         id: tab.id,
         label: t(tab.labelKey),
         stageId: null as string | null,
@@ -1303,7 +1323,7 @@ export function OrdersRichPage() {
         color: '',
         flow: tab,
       })),
-    [parcelOnly, t],
+    [parcelOnly, warehouseReleaseMode, t],
   )
   const plusTabSteps = useMemo(() => {
     if (workflowStages.length) {
@@ -1356,21 +1376,38 @@ export function OrdersRichPage() {
     }),
     [boutiqueId, salesChannelId, city, lotRefFilter, confirmationFilter, query, datePreset],
   )
+  const activeFlowTab = useMemo(
+    () => flowTabsForMode(parcelOnly, warehouseReleaseMode).find((tab) => tab.id === stage) ?? null,
+    [parcelOnly, warehouseReleaseMode, stage],
+  )
   const listFilters = useMemo(
     () => ({
       ...countFilters,
-      status: stageToApiStatus(stage, parcelOnly),
+      status: stageToApiStatus(stage, parcelOnly, warehouseReleaseMode),
       stageId: searchParams.get('stageId') || undefined,
       stockKind:
         (stage === 'stock' || stage === 'awaitingStock') && stockKind !== 'all'
           ? (stockKind as 'confirmed' | 'uncalled')
           : undefined,
+      released: activeFlowTab?.released,
+      releaseBlocked: activeFlowTab?.releaseBlocked ? ('1' as const) : undefined,
       page: pageIndex + 1,
       pageSize,
       sort: 'createdAt' as const,
       sortDir: (newestFirst ? 'desc' : 'asc') as 'asc' | 'desc',
     }),
-    [countFilters, stage, stockKind, pageIndex, pageSize, newestFirst, searchParams, parcelOnly],
+    [
+      countFilters,
+      stage,
+      stockKind,
+      pageIndex,
+      pageSize,
+      newestFirst,
+      searchParams,
+      parcelOnly,
+      warehouseReleaseMode,
+      activeFlowTab,
+    ],
   )
   const listQ = useOrdersListQuery(token, queryScope, listFilters)
   const countsQ = useOrderCountsQuery(token, queryScope, countFilters)
@@ -3538,8 +3575,29 @@ export function OrdersRichPage() {
       })
       return
     }
+    if (stage === 'releaseBlocked' || stage === 'notReleased') {
+      const targets = selectedOrders.length
+        ? selectedOrders
+        : pageRows.filter((o) => o.status === 'confirmed' || o.status === 'stock' || o.status === 'parcel')
+      if (!targets.length) {
+        window.alert(t('orders.primary.needOrders'))
+        return
+      }
+      setSelected(new Set(targets.map((o) => o.internalId)))
+      void executeBulkAction({
+        id: 'send_packing',
+        label:
+          stage === 'releaseBlocked'
+            ? t('orders.primary.retryRelease')
+            : t('orders.primary.sendPacking'),
+        icon: 'package',
+        primary: true,
+      })
+      return
+    }
     if (
       !parcelOnly &&
+      warehouseReleaseMode === 'MANUAL' &&
       (stage === 'confirmed' || stage === 'stock' || stage === 'awaitingStock' || stage === 'toPrepare')
     ) {
       const targets = selectedOrders.length
@@ -3556,6 +3614,10 @@ export function OrdersRichPage() {
         icon: 'package',
         primary: true,
       })
+      return
+    }
+    if (!parcelOnly && stage === 'toPrepare' && warehouseReleaseMode !== 'MANUAL') {
+      navigate('/app/wms/preparation')
       return
     }
     if (stage === 'packing' || stage === 'toPack') {
@@ -3607,11 +3669,17 @@ export function OrdersRichPage() {
     if (parcelOnly && (stage === 'toLabel' || stage === 'confirmed')) {
       return t('orders.primary.printLabels')
     }
+    if (stage === 'releaseBlocked') return t('orders.primary.retryRelease')
+    if (stage === 'notReleased') return t('orders.primary.sendPacking')
     if (
       !parcelOnly &&
+      warehouseReleaseMode === 'MANUAL' &&
       (stage === 'confirmed' || stage === 'stock' || stage === 'awaitingStock' || stage === 'toPrepare')
     ) {
       return t('orders.primary.sendPacking')
+    }
+    if (!parcelOnly && stage === 'toPrepare' && warehouseReleaseMode !== 'MANUAL') {
+      return t('settings.inv.wms.openPreparation')
     }
     if (stage === 'packing' || stage === 'toPack') return t('orders.primary.scanPack')
     if (stage === 'ready') {
@@ -4115,6 +4183,8 @@ export function OrdersRichPage() {
                   ((stage === 'confirmed' ||
                     stage === 'stock' ||
                     stage === 'toPrepare' ||
+                    stage === 'notReleased' ||
+                    stage === 'releaseBlocked' ||
                     stage === 'toLabel' ||
                     stage === 'awaitingStock') &&
                     shipBusy)

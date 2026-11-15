@@ -214,6 +214,11 @@ const SettingsOrderCreationPage = lazy(() =>
     default: m.SettingsOrderCreationPage,
   })),
 )
+const SettingsWarehouseReleasePage = lazy(() =>
+  import('@/pages/settings/SettingsWarehouseReleasePage').then((m) => ({
+    default: m.SettingsWarehouseReleasePage,
+  })),
+)
 const ChannelsGroupLayout = lazy(() =>
   import('@/pages/settings/ChannelsGroupLayout').then((m) => ({ default: m.ChannelsGroupLayout })),
 )
@@ -1160,6 +1165,14 @@ const router = createBrowserRouter([
                         element: (
                           <LazySettings>
                             <SettingsOrderCreationPage />
+                          </LazySettings>
+                        ),
+                      },
+                      {
+                        path: 'transmission',
+                        element: (
+                          <LazySettings>
+                            <SettingsWarehouseReleasePage />
                           </LazySettings>
                         ),
                       },

@@ -11,6 +11,7 @@ import {
   Prisma,
   ReservationMode,
   StockSourceMode,
+  WarehouseReleaseMode,
   WarehouseSelectionMode,
 } from '@prisma/client'
 
@@ -49,6 +50,10 @@ export type InventorySettingsView = {
   wmsFefo: boolean
   /** SHELF = classic InventoryLevel reserve; PARCEL_ONLY = ready parcels only. */
   reservationMode: ReservationMode
+  /** Call-centre → warehouse handoff timing. */
+  warehouseReleaseMode: WarehouseReleaseMode
+  /** Africa/Tunis HH:mm slots when mode is BATCH_SCHEDULE. */
+  warehouseReleaseTimes: string[]
   defaultWarehouse: { id: string; name: string } | null
   lastSourceSwitchAt: string | null
   lastSourceSwitchByUserId: string | null
@@ -141,6 +146,16 @@ export class InventorySettingsService {
         'reservationMode' in s && (s as { reservationMode?: string }).reservationMode === 'PARCEL_ONLY'
           ? ReservationMode.PARCEL_ONLY
           : ReservationMode.SHELF,
+      warehouseReleaseMode: parseWarehouseReleaseMode(
+        'warehouseReleaseMode' in s
+          ? (s as { warehouseReleaseMode?: string }).warehouseReleaseMode
+          : undefined,
+      ),
+      warehouseReleaseTimes: parseWarehouseReleaseTimes(
+        'warehouseReleaseTimes' in s
+          ? (s as { warehouseReleaseTimes?: string[] }).warehouseReleaseTimes
+          : undefined,
+      ),
       defaultWarehouse: wh ? { id: wh.id, name: wh.name } : null,
       lastSourceSwitchAt: s.lastSourceSwitchAt?.toISOString() ?? null,
       lastSourceSwitchByUserId: s.lastSourceSwitchByUserId,
@@ -169,6 +184,8 @@ export class InventorySettingsService {
       wmsPackVerify?: boolean
       wmsWavePicking?: boolean
       wmsIssueRule?: 'FIFO' | 'FEFO'
+      warehouseReleaseMode?: WarehouseReleaseMode | 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
+      warehouseReleaseTimes?: string[]
     }>,
     role?: MembershipRole | null,
   ) {
@@ -251,6 +268,14 @@ export class InventorySettingsService {
         throw new BadRequestException(apiMessage('common.invalid', { field: 'warehouseSelectionMode' }))
       }
       data.warehouseSelectionMode = mode
+    }
+    if (patch.warehouseReleaseMode != null) {
+      const mode = parseWarehouseReleaseMode(patch.warehouseReleaseMode)
+      data.warehouseReleaseMode = mode
+    }
+    if (patch.warehouseReleaseTimes != null) {
+      const times = parseWarehouseReleaseTimes(patch.warehouseReleaseTimes, { strict: true })
+      data.warehouseReleaseTimes = times
     }
     // pushStockToChannel / allowSplitShipment volontairement non exposés (bientôt)
     await this.prisma.tenantInventorySettings.upsert({
@@ -485,4 +510,34 @@ export class InventorySettingsService {
       throw new ForbiddenException(apiMessage('inventory.ownerAdminOnly'))
     }
   }
+}
+
+const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+function parseWarehouseReleaseMode(raw: string | undefined | null): WarehouseReleaseMode {
+  if (raw === 'AUTO_ON_CONFIRM') return WarehouseReleaseMode.AUTO_ON_CONFIRM
+  if (raw === 'BATCH_SCHEDULE') return WarehouseReleaseMode.BATCH_SCHEDULE
+  return WarehouseReleaseMode.MANUAL
+}
+
+function parseWarehouseReleaseTimes(
+  raw: string[] | undefined | null,
+  opts?: { strict?: boolean },
+): string[] {
+  if (!raw?.length) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const t of raw) {
+    const v = String(t ?? '').trim()
+    if (!HH_MM.test(v)) {
+      if (opts?.strict) {
+        throw new BadRequestException(apiMessage('common.invalid', { field: 'warehouseReleaseTimes' }))
+      }
+      continue
+    }
+    if (seen.has(v)) continue
+    seen.add(v)
+    out.push(v)
+  }
+  return out.sort()
 }

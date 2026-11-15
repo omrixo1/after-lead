@@ -10,6 +10,7 @@ import type {
 import type { StoredOrderLine } from '../inventory/inventory.types'
 
 export type TransitionSource =
+  | 'wms'
   | 'queue'
   | 'table'
   | 'drawer'

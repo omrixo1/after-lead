@@ -512,7 +512,7 @@ describe('Shipping Phase 1', () => {
       expect(res.ok[0]!.carrier).toBe('none')
     })
 
-    it('Envoyer en préparation → PACKING always ; échecs partiels restent hors ok', async () => {
+    it('Transmettre à l’entrepôt → PACKING when WMS off ; partial failures stay out of ok', async () => {
       const { svc, transition } = makePrepareSvc({
         failIds: new Set(['bad1']),
       })
@@ -526,7 +526,7 @@ describe('Shipping Phase 1', () => {
       expect(transition).toHaveBeenCalledWith(
         'ok1',
         OrderStatus.PACKING,
-        expect.objectContaining({ reason: 'Envoyer en préparation' }),
+        expect.objectContaining({ reason: 'Transmettre à l’entrepôt' }),
       )
       expect(transition).toHaveBeenCalledWith(
         'ok2',
@@ -637,7 +637,7 @@ describe('Shipping Phase 1', () => {
       expect(transition).not.toHaveBeenCalledWith('o1', expect.anything(), expect.anything())
     })
 
-    it('Attente stock → PACKING (reserve via transition)', async () => {
+    it('Attente stock → PACKING when WMS off (reserve via transition)', async () => {
       const { svc, transition, prisma } = makePrepareSvc()
       prisma.order.findFirst = jest.fn(async ({ where }: { where: { id: string } }) => ({
         id: where.id,
@@ -670,7 +670,7 @@ describe('Shipping Phase 1', () => {
       )
     })
 
-    it('Envoyer en préparation → PACKING (jamais READY_TO_SHIP direct)', async () => {
+    it('Transmettre → PACKING when WMS off (never READY_TO_SHIP direct)', async () => {
       const { svc, transition } = makePrepareSvc()
       const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
       expect(res.targetStatus).toBe('PACKING')
@@ -684,6 +684,31 @@ describe('Shipping Phase 1', () => {
         'o1',
         OrderStatus.READY_TO_SHIP,
         expect.anything(),
+      )
+    })
+
+    it('WMS on → stay CONFIRMED + releasedToWarehouseAt', async () => {
+      const { svc, transition, prisma } = makePrepareSvc()
+      const stock = (svc as unknown as { stock: Record<string, unknown> }).stock
+      stock.getSettings = jest.fn(async () => ({
+        stockSourceMode: 'LOCAL',
+        allowConfirmUnmapped: false,
+        reservationMode: 'SHELF',
+        wmsEnabled: true,
+        wmsWavePicking: true,
+      }))
+      const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
+      expect(res.targetStatus).toBe('CONFIRMED')
+      expect(res.ok).toHaveLength(1)
+      expect(transition).not.toHaveBeenCalled()
+      expect(prisma.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'o1' },
+          data: expect.objectContaining({
+            shipmentLastError: null,
+            releasedToWarehouseAt: expect.any(Date),
+          }),
+        }),
       )
     })
 

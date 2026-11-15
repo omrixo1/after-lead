@@ -130,7 +130,7 @@ test('an interrupted prepare request ends with the real status and a retry', asy
   const boxes = page.locator('input[data-order-status]')
   await expect(boxes).toHaveCount(2)
   await page.locator('thead input[type="checkbox"]').check()
-  await page.getByRole('button', { name: /Envoyer en préparation|Send to packing/ }).first().click()
+  await page.getByRole('button', { name: /Transmettre à l’entrepôt|Release to warehouse/ }).first().click()
 
   const dialog = page.getByRole('dialog')
   const send = dialog.getByRole('button', { name: /Envoyer 2 commande|Send 2 order/ })

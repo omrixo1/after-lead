@@ -59,7 +59,8 @@ export const UI_CHROME_I18N = {
     'settings.companyPage.desc': 'Identité légale utilisée sur les bordereaux, manifests et documents.',
     'settings.companyPage.loadFail': 'Chargement impossible.',
     'settings.companyPage.logoTooLarge': 'Logo trop volumineux (max ~1,5 Mo)',
-    'settings.companyPage.returnPrepare': 'Complétez les infos requises puis enregistrez — vous reviendrez au dialogue « Envoyer en préparation ».',
+    'settings.companyPage.returnPrepare':
+      'Complétez les infos requises puis enregistrez — vous reviendrez au dialogue « Transmettre à l’entrepôt ».',
     'settings.companyPage.missingForPrint': 'Infos manquantes pour imprimer : {fields}.',
     'settings.companyPage.field.tradeName': 'Nom commercial',
     'settings.companyPage.field.phone': 'Téléphone',
@@ -166,7 +167,8 @@ export const UI_CHROME_I18N = {
     'settings.companyPage.desc': 'Legal identity used on shipping labels, manifests and documents.',
     'settings.companyPage.loadFail': 'Could not load.',
     'settings.companyPage.logoTooLarge': 'Logo too large (max ~1.5 MB)',
-    'settings.companyPage.returnPrepare': 'Fill in the required details and save — you’ll return to the “Send to preparation” dialog.',
+    'settings.companyPage.returnPrepare':
+      'Fill in the required details and save — you’ll return to the “Release to warehouse” dialog.',
     'settings.companyPage.missingForPrint': 'Missing details for printing: {fields}.',
     'settings.companyPage.field.tradeName': 'Trade name',
     'settings.companyPage.field.phone': 'Phone',
@@ -273,7 +275,8 @@ export const UI_CHROME_I18N = {
     'settings.companyPage.desc': 'الهوية القانونية المستخدمة في البوالص وكشوف الشحن والمستندات.',
     'settings.companyPage.loadFail': 'تعذّر التحميل.',
     'settings.companyPage.logoTooLarge': 'الشعار كبير جدًا (الحد الأقصى ~1.5 ميغابايت)',
-    'settings.companyPage.returnPrepare': 'أكمل المعلومات المطلوبة ثم احفظ — ستعود إلى نافذة «إرسال إلى التحضير».',
+    'settings.companyPage.returnPrepare':
+      'أكمل المعلومات المطلوبة ثم احفظ — ستعود إلى نافذة «إرسال إلى المستودع».',
     'settings.companyPage.missingForPrint': 'معلومات ناقصة للطباعة: {fields}.',
     'settings.companyPage.field.tradeName': 'الاسم التجاري',
     'settings.companyPage.field.phone': 'الهاتف',

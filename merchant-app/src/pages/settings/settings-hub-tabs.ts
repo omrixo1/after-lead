@@ -55,6 +55,11 @@ export const WORKFLOW_HUB_TABS: readonly SettingsHubTab[] = [
     to: '/app/settings/workflow/creation',
     label: 'settings.workflowGroup.tab.orderCreation',
   },
+  {
+    id: 'transmission',
+    to: '/app/settings/workflow/transmission',
+    label: 'settings.workflowGroup.tab.warehouseRelease',
+  },
 ] as const
 
 /** Hubs that use `?tab=` workspaces (Mon compte, Marques, Entreprise, Équipe, Livraison). */
@@ -120,6 +125,7 @@ export function confirmationHubTabId(pathname: string): string {
 export function workflowHubTabId(pathname: string): string {
   if (pathname.includes('/transporteurs')) return 'transporteurs'
   if (pathname.includes('/creation')) return 'creation'
+  if (pathname.includes('/transmission')) return 'transmission'
   return 'stages'
 }
 

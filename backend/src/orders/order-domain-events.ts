@@ -69,7 +69,13 @@ type EventWriter = {
 
 export function actorForSource(source: TransitionSource): OrderEventActorKind {
   if (source === 'system' || source === 'undo') return 'system'
-  if (source === 'webhook' || source === 'scan' || source === 'courier' || source === 'shipping') {
+  if (
+    source === 'webhook' ||
+    source === 'scan' ||
+    source === 'courier' ||
+    source === 'shipping' ||
+    source === 'wms'
+  ) {
     return 'integration'
   }
   return 'user'

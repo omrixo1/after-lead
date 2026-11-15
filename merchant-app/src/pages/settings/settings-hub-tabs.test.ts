@@ -27,6 +27,7 @@ const REQUIRED_PATH_PAGES = [
   '/app/settings/workflow',
   '/app/settings/workflow/transporteurs',
   '/app/settings/workflow/creation',
+  '/app/settings/workflow/transmission',
 ] as const
 
 describe('settings hub tabs — no orphan settings sub-pages', () => {
@@ -57,6 +58,7 @@ describe('settings hub tabs — no orphan settings sub-pages', () => {
     expect(workflowHubTabId('/app/settings/workflow')).toBe('stages')
     expect(workflowHubTabId('/app/settings/workflow/transporteurs')).toBe('transporteurs')
     expect(workflowHubTabId('/app/settings/workflow/creation')).toBe('creation')
+    expect(workflowHubTabId('/app/settings/workflow/transmission')).toBe('transmission')
   })
 
   it('keeps hub tab ids unique within each strip', () => {

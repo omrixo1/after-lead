@@ -989,6 +989,8 @@ model Order {
   shipmentSyncedAt  DateTime?
   /// Dernière erreur sync/préparation (badge Confirmées) ; null si OK.
   shipmentLastError String?
+  /// Transmise à l’entrepôt (bordereau + file Préparation) ; null = Non transmise.
+  releasedToWarehouseAt DateTime?
   fulfillmentAccountId String?
   fulfillmentAccount   FulfillmentAccount? @relation(fields: [fulfillmentAccountId], references: [id], onDelete: SetNull)
   /// Id commande chez le fulfillment (Shipper).
@@ -1047,6 +1049,7 @@ model Order {
   @@index([tenantId, carrier])
   @@index([lotId])
   @@index([tenantId, shipmentSyncedAt])
+  @@index([tenantId, releasedToWarehouseAt])
   @@index([carrierAccountId])
   @@index([fulfillmentAccountId])
   @@index([fulfillmentExternalId])
@@ -2281,6 +2284,13 @@ enum ReservationMode {
   PARCEL_ONLY
 }
 
+/// Call-centre → warehouse handoff timing.
+enum WarehouseReleaseMode {
+  AUTO_ON_CONFIRM
+  BATCH_SCHEDULE
+  MANUAL
+}
+
 model TenantInventorySettings {
   tenantId              String  @id
   tenant                Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -2329,6 +2339,11 @@ model TenantInventorySettings {
   wmsWaveLabelOnlyCap   Int @default(1000)
   /// Réservation commandes : rayon (classique) ou colis prêts uniquement.
   reservationMode       ReservationMode @default(SHELF)
+  /// Transmission à l’entrepôt : auto à la confirmation / lots horaires / manuelle.
+  /// New rows: AUTO_ON_CONFIRM. Migration backfills existing tenants to MANUAL.
+  warehouseReleaseMode  WarehouseReleaseMode @default(AUTO_ON_CONFIRM)
+  /// Heures Africa/Tunis pour BATCH_SCHEDULE (ex. ["10:00","14:00","17:00"]).
+  warehouseReleaseTimes String[] @default([])
   /// Règle de sortie : FIFO (défaut Phase 2) / FEFO (Phase 5).
   wmsIssueRule          WmsIssueRule @default(FIFO)
   /// FEFO (Phase 5) — UI désactivée tant que false côté produit.

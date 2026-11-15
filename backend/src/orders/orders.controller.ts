@@ -104,6 +104,8 @@ export class OrdersController {
     @Req() req: AuthedRequest,
     @Query('status') status?: string,
     @Query('stockKind') stockKind?: string,
+    @Query('released') released?: string,
+    @Query('releaseBlocked') releaseBlocked?: string,
     @Query('connectionId') connectionId?: string,
     @Query('boutiqueId') boutiqueId?: string,
     @Query('salesChannelId') salesChannelId?: string,
@@ -128,12 +130,15 @@ export class OrdersController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const stockKindNorm =
       stockKind === 'confirmed' || stockKind === 'uncalled' ? stockKind : undefined
+    const releasedNorm = released === '0' || released === '1' ? released : undefined
     return this.orders.list({
       tenantId,
       actor: { userId: req.user.sub, role: req.user.membershipRole },
       status: parseStatus(status),
       stageId,
       stockKind: stockKindNorm,
+      released: releasedNorm,
+      releaseBlocked: releaseBlocked === '1' || releaseBlocked === 'true',
       connectionId,
       boutiqueId,
       salesChannelId,
@@ -163,6 +168,8 @@ export class OrdersController {
     @Req() req: AuthedRequest,
     @Query('status') status?: string,
     @Query('stockKind') stockKind?: string,
+    @Query('released') released?: string,
+    @Query('releaseBlocked') releaseBlocked?: string,
     @Query('connectionId') connectionId?: string,
     @Query('boutiqueId') boutiqueId?: string,
     @Query('salesChannelId') salesChannelId?: string,
@@ -180,11 +187,14 @@ export class OrdersController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const stockKindNorm =
       stockKind === 'confirmed' || stockKind === 'uncalled' ? stockKind : undefined
+    const releasedNorm = released === '0' || released === '1' ? released : undefined
     return this.orders.listIds({
       tenantId,
       actor: { userId: req.user.sub, role: req.user.membershipRole },
       status: parseStatus(status),
       stockKind: stockKindNorm,
+      released: releasedNorm,
+      releaseBlocked: releaseBlocked === '1' || releaseBlocked === 'true',
       tag,
       connectionId,
       boutiqueId,

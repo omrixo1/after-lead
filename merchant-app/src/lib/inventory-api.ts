@@ -129,6 +129,10 @@ export type InventorySettings = {
   wmsFefo?: boolean
   /** SHELF = classic; PARCEL_ONLY = reserve ready parcels only. */
   reservationMode?: 'SHELF' | 'PARCEL_ONLY'
+  /** Call-centre → warehouse handoff timing. */
+  warehouseReleaseMode?: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
+  /** Africa/Tunis HH:mm slots when mode is BATCH_SCHEDULE. */
+  warehouseReleaseTimes?: string[]
   defaultWarehouse: { id: string; name: string } | null
   lastSourceSwitchAt: string | null
   lastSourceSwitchByUserId: string | null
@@ -208,6 +212,8 @@ export function patchInventorySettings(
     wmsPackVerify: boolean
     wmsWavePicking: boolean
     wmsIssueRule: 'FIFO' | 'FEFO'
+    warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
+    warehouseReleaseTimes: string[]
     stockRules: {
       reserveAt: 'CONFIRMED'
       deductAt: 'SHIPPED' | 'DELIVERED'

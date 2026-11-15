@@ -108,7 +108,7 @@ export type SyncResult = {
 }
 
 export type PrepareResult = SyncResult & {
-  targetStatus: 'PACKING'
+  targetStatus: 'CONFIRMED' | 'PACKING'
 }
 
 export type ScanVerification =
@@ -471,10 +471,10 @@ export class ShipmentService {
   }
 
   /**
-   * Confirmées / Attente stock → sync carrier + impression → PACKING.
-   * Flux unique Entrepôt. Échecs carrier : reste au statut source + shipmentLastError.
-   * Accepte aussi PACKING / READY_TO_SHIP sans bordereau (réparation orphelin).
-   * Depuis AWAITING_STOCK : RESERVE puis PACKING via OrderTransitionService.
+   * Confirmées / Attente stock|colis → sync carrier + handoff (releasedToWarehouseAt).
+   * With WMS: stay CONFIRMED (À préparer / À étiqueter). Without WMS: PACKING (legacy).
+   * Carrier failures: stay at source status + shipmentLastError (Bloquées).
+   * Also accepts PACKING / READY_TO_SHIP without label (orphan repair).
    */
   async sendToPreparation(
     tenantId: string,
@@ -573,52 +573,40 @@ export class ShipmentService {
             ),
           )
 
-          // Parcel-only: print labels / sync carrier, stay CONFIRMED (À étiqueter). No PACKING.
-          if (stockSettings.reservationMode === 'PARCEL_ONLY') {
-            if (order.status === OrderStatus.AWAITING_PARCEL || order.status === OrderStatus.AWAITING_STOCK) {
-              const transitioned = await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
-                tenantId,
-                actorUserId: opts.actorUserId,
-                reason: storedReason('sendToPacking').reason,
-                source: 'shipping',
-                orderPatch: { shipmentLastError: null },
-                stockSettings,
-              })
-              if (transitioned.appliedStatus !== OrderStatus.CONFIRMED) {
-                throw new Error(
-                  transitioned.shortages?.length
-                    ? `Colis insuffisants — reste en attente de colis`
-                    : `Réservation colis refusée (statut ${transitioned.appliedStatus})`,
-                )
-              }
-            } else {
-              await this.prisma.order.update({
-                where: { id: orderId },
-                data: { shipmentLastError: null },
-              })
-            }
-            ok.push({ ...synced, externalNumber })
-          } else {
-            const transitioned = await perfStep('prepare.transition', () =>
-              this.transitions.transition(orderId, OrderStatus.PACKING, {
-                tenantId,
-                actorUserId: opts.actorUserId,
-                reason: storedReason('sendToPacking').reason,
-                source: 'shipping',
-                orderPatch: { shipmentLastError: null },
-                stockSettings,
-              }),
-            )
-            if (transitioned.appliedStatus !== OrderStatus.PACKING) {
+          // Handoff: sync carrier, mark releasedToWarehouseAt.
+          // WMS on → stay CONFIRMED (warehouse backlog). WMS off → PACKING (legacy).
+          const releasePatch = {
+            shipmentLastError: null as string | null,
+            releasedToWarehouseAt: new Date(),
+          }
+          const targetStatus = stockSettings.wmsEnabled
+            ? OrderStatus.CONFIRMED
+            : OrderStatus.PACKING
+          if (order.status !== targetStatus) {
+            const transitioned = await this.transitions.transition(orderId, targetStatus, {
+              tenantId,
+              actorUserId: opts.actorUserId,
+              reason: storedReason('sendToPacking').reason,
+              source: 'shipping',
+              orderPatch: releasePatch,
+              stockSettings,
+            })
+            if (transitioned.appliedStatus !== targetStatus) {
               throw new Error(
                 transitioned.shortages?.length
-                  ? `Stock insuffisant — reste en attente de stock`
-                  : `Passage en préparation refusé (statut ${transitioned.appliedStatus})`,
+                  ? stockSettings.reservationMode === 'PARCEL_ONLY'
+                    ? `Colis insuffisants — reste en attente de colis`
+                    : `Stock insuffisant — reste en attente de stock`
+                  : `Transmission refusée (statut ${transitioned.appliedStatus})`,
               )
             }
-
-            ok.push({ ...synced, externalNumber })
+          } else {
+            await this.prisma.order.update({
+              where: { id: orderId },
+              data: releasePatch,
+            })
           }
+          ok.push({ ...synced, externalNumber })
         } else if (orphanFulfillment) {
           const reserved = await this.ensureReservationOrDemote(
             tenantId,
@@ -656,6 +644,7 @@ export class ShipmentService {
                 in: [
                   OrderStatus.CONFIRMED,
                   OrderStatus.AWAITING_STOCK,
+                  OrderStatus.AWAITING_PARCEL,
                   OrderStatus.PACKING,
                   OrderStatus.READY_TO_SHIP,
                 ],
@@ -668,7 +657,12 @@ export class ShipmentService {
       }
     }
 
-    // Phase 3 — coûts estimés (grille) + tâches WMS, en parallèle (hors transaction).
+    // Phase 3 — estimated costs + optional discrete pick (wave mode waits for wave start).
+    const discretePick =
+      stockSettings.wmsEnabled &&
+      !stockSettings.wmsWavePicking &&
+      ok.length > 0 &&
+      this.wmsPick
     await Promise.all([
       perfStep('prepare.shippingCosts', () =>
         mapLimit(shared.deferredCosts, REQUEST_DB_CONCURRENCY, (c) =>
@@ -681,8 +675,7 @@ export class ShipmentService {
             ),
         ),
       ),
-      // WMS : création auto des tâches pick / vague (no-op si wmsEnabled=false).
-      ok.length > 0 && this.wmsPick
+      discretePick
         ? perfStep('prepare.wmsPickTasks', () =>
             this.wmsPick!.createPickTasksForOrders(
               tenantId,
@@ -702,11 +695,11 @@ export class ShipmentService {
       failed,
       total: orderIds.length,
       done: ok.length + failed.length,
-      targetStatus: 'PACKING',
+      targetStatus: stockSettings.wmsEnabled ? 'CONFIRMED' : 'PACKING',
     }
   }
 
-  /** Current status of a prepare batch, read after an interrupted « Envoyer en préparation ». */
+  /** Current status of a prepare batch, read after an interrupted warehouse handoff. */
   async prepareStatus(tenantId: string, orderIds: string[]) {
     const orders = await this.prisma.order.findMany({
       where: { tenantId, id: { in: [...new Set(orderIds)].slice(0, 500) } },

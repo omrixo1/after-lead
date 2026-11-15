@@ -24,7 +24,8 @@ export const WMS_STATION_I18N = {
 
     'wms.st.pick.openWaves': 'Vagues ouvertes',
     'wms.st.pick.consolidate': 'Consolider {id}',
-    'wms.st.pick.empty': 'Aucune tâche ouverte. « Envoyer en préparation » crée les tâches automatiquement.',
+    'wms.st.pick.empty':
+      'Aucune tâche ouverte. « Transmettre à l’entrepôt » crée les tâches automatiquement.',
     'wms.st.col.task': 'Tâche',
     'wms.st.col.status': 'Statut',
     'wms.st.col.progress': 'Avancement',
@@ -152,7 +153,8 @@ export const WMS_STATION_I18N = {
 
     'wms.st.pick.openWaves': 'Open waves',
     'wms.st.pick.consolidate': 'Consolidate {id}',
-    'wms.st.pick.empty': 'No open tasks. “Send to picking” creates tasks automatically.',
+    'wms.st.pick.empty':
+      'No open tasks. “Release to warehouse” creates tasks automatically.',
     'wms.st.col.task': 'Task',
     'wms.st.col.status': 'Status',
     'wms.st.col.progress': 'Progress',
@@ -280,7 +282,8 @@ export const WMS_STATION_I18N = {
 
     'wms.st.pick.openWaves': 'الموجات المفتوحة',
     'wms.st.pick.consolidate': 'تجميع {id}',
-    'wms.st.pick.empty': 'لا توجد مهام مفتوحة. «إرسال إلى التحضير» ينشئ المهام تلقائيًا.',
+    'wms.st.pick.empty':
+      'لا توجد مهام مفتوحة. «إرسال إلى المستودع» ينشئ المهام تلقائيًا.',
     'wms.st.col.task': 'المهمة',
     'wms.st.col.status': 'الحالة',
     'wms.st.col.progress': 'التقدم',

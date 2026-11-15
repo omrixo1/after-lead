@@ -4,7 +4,7 @@
  */
 export const ORDERS_UI_I18N = {
   fr: {
-    'ordersUi.sendToPrepare': 'Envoyer en préparation',
+    'ordersUi.sendToPrepare': 'Transmettre à l’entrepôt',
     'ordersUi.retry': 'Réessayer',
     'ordersUi.labelReady': 'Bordereau prêt',
     'ordersUi.labelsCount': '{count} bordereau(x)',
@@ -199,7 +199,7 @@ export const ORDERS_UI_I18N = {
     'orderActions.call': 'Appeler',
     'orderActions.view': 'Voir',
     'orderActions.sendShipper': 'Envoyer à Shipper',
-    'orderActions.sendPacking': 'Envoyer en préparation',
+    'orderActions.sendPacking': 'Transmettre à l’entrepôt',
     'orderActions.printLabels': 'Imprimer les étiquettes',
     'orderActions.viewPackDemand': 'Voir ce qu’il faut emballer',
     'orderActions.addToHandoff': 'Ajouter à la remise au livreur',
@@ -292,7 +292,7 @@ export const ORDERS_UI_I18N = {
     'ordersUi.tabs.scrollEnd': 'Défiler vers la fin',
   },
   en: {
-    'ordersUi.sendToPrepare': 'Send to preparation',
+    'ordersUi.sendToPrepare': 'Release to warehouse',
     'ordersUi.retry': 'Retry',
     'ordersUi.labelReady': 'Label ready',
     'ordersUi.labelsCount': '{count} label(s)',
@@ -487,7 +487,7 @@ export const ORDERS_UI_I18N = {
     'orderActions.call': 'Call',
     'orderActions.view': 'View',
     'orderActions.sendShipper': 'Send to Shipper',
-    'orderActions.sendPacking': 'Send to packing',
+    'orderActions.sendPacking': 'Release to warehouse',
     'orderActions.printLabels': 'Print labels',
     'orderActions.viewPackDemand': 'See what to pack',
     'orderActions.addToHandoff': 'Add to courier handoff',
@@ -580,7 +580,7 @@ export const ORDERS_UI_I18N = {
     'ordersUi.tabs.scrollEnd': 'Scroll to end',
   },
   ar: {
-    'ordersUi.sendToPrepare': 'إرسال إلى التحضير',
+    'ordersUi.sendToPrepare': 'إرسال إلى المستودع',
     'ordersUi.retry': 'إعادة المحاولة',
     'ordersUi.labelReady': 'البوليصة جاهزة',
     'ordersUi.labelsCount': '{count} بوليصة',
@@ -775,7 +775,7 @@ export const ORDERS_UI_I18N = {
     'orderActions.call': 'اتصال',
     'orderActions.view': 'عرض',
     'orderActions.sendShipper': 'إرسال إلى Shipper',
-    'orderActions.sendPacking': 'إرسال إلى التحضير',
+    'orderActions.sendPacking': 'إرسال إلى المستودع',
     'orderActions.printLabels': 'طباعة الملصقات',
     'orderActions.viewPackDemand': 'عرض ما يجب تجهيزه',
     'orderActions.addToHandoff': 'إضافة لتسليم المندوب',

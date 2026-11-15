@@ -26,6 +26,7 @@ import { ShippingController } from './shipping.controller'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShippingTariffService } from './shipping-tariff.service'
+import { WarehouseReleaseService } from './warehouse-release.service'
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
     ShippingSettingsService,
     CarrierAccountsService,
     ShipmentService,
+    WarehouseReleaseService,
     ManifestShippingService,
     ShipmentLotsService,
     ScanTokenService,
@@ -58,6 +60,7 @@ import { ShippingTariffService } from './shipping-tariff.service'
   ],
   exports: [
     ShipmentService,
+    WarehouseReleaseService,
     ManifestShippingService,
     ShipmentLotsService,
     CarrierRegistry,

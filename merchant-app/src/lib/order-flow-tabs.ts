@@ -8,11 +8,13 @@ export type OrderFlowTabId =
   | 'toConfirm'
   | 'awaitingStock'
   | 'awaitingParcel'
+  | 'notReleased'
   | 'toPrepare'
   | 'toPack'
   | 'toLabel'
   | 'ready'
   | 'inDelivery'
+  | 'releaseBlocked'
 
 export type OrderFlowTabDef = {
   id: OrderFlowTabId
@@ -21,6 +23,12 @@ export type OrderFlowTabDef = {
   statuses: readonly OrderStatusApi[]
   /** Optional sidebar/cockpit flow step that must match this tab’s count. */
   flowStep?: OrderFlowStep
+  /** `released=0|1` query for warehouse handoff split. */
+  released?: '0' | '1'
+  /** Bloquées: shipmentLastError set, not released. */
+  releaseBlocked?: boolean
+  /** Hide when warehouse release mode is AUTO_ON_CONFIRM. */
+  hideWhenAutoRelease?: boolean
 }
 
 export const PARCEL_FLOW_TABS: readonly OrderFlowTabDef[] = [
@@ -68,9 +76,17 @@ export const CLASSIC_FLOW_TABS: readonly OrderFlowTabDef[] = [
     statuses: ['AWAITING_STOCK'],
   },
   {
+    id: 'notReleased',
+    labelKey: 'orders.flow.notReleased',
+    statuses: ['CONFIRMED'],
+    released: '0',
+    hideWhenAutoRelease: true,
+  },
+  {
     id: 'toPrepare',
     labelKey: 'orders.flow.toPrepare',
     statuses: ['CONFIRMED'],
+    released: '1',
   },
   {
     id: 'toPack',
@@ -91,31 +107,52 @@ export const CLASSIC_FLOW_TABS: readonly OrderFlowTabDef[] = [
   },
 ] as const
 
+/** Strip-end / Plus filter for release failures (all reservation modes). */
+export const RELEASE_BLOCKED_TAB: OrderFlowTabDef = {
+  id: 'releaseBlocked',
+  labelKey: 'orders.flow.releaseBlocked',
+  statuses: ['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL'],
+  releaseBlocked: true,
+}
+
 export const FLOW_TAB_IDS = new Set<string>([
   ...PARCEL_FLOW_TABS.map((t) => t.id),
   ...CLASSIC_FLOW_TABS.map((t) => t.id),
+  RELEASE_BLOCKED_TAB.id,
 ])
 
-export function flowTabsForMode(parcelOnly: boolean): readonly OrderFlowTabDef[] {
-  return parcelOnly ? PARCEL_FLOW_TABS : CLASSIC_FLOW_TABS
+export type WarehouseReleaseModeUi = 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
+
+export function flowTabsForMode(
+  parcelOnly: boolean,
+  releaseMode: WarehouseReleaseModeUi = 'MANUAL',
+): readonly OrderFlowTabDef[] {
+  const base = parcelOnly ? PARCEL_FLOW_TABS : CLASSIC_FLOW_TABS
+  const filtered =
+    releaseMode === 'AUTO_ON_CONFIRM'
+      ? base.filter((t) => !t.hideWhenAutoRelease)
+      : base
+  return [...filtered, RELEASE_BLOCKED_TAB]
 }
 
 export function flowTabById(
   parcelOnly: boolean,
   id: string | null | undefined,
+  releaseMode: WarehouseReleaseModeUi = 'MANUAL',
 ): OrderFlowTabDef | null {
   if (!id) return null
-  return flowTabsForMode(parcelOnly).find((t) => t.id === id) ?? null
+  return flowTabsForMode(parcelOnly, releaseMode).find((t) => t.id === id) ?? null
 }
 
 /** Expand a flow tab id into comma-joined API statuses; else `null` (caller maps UI→API). */
 export function statusesForListFilter(
   parcelOnly: boolean,
   stage: string,
+  releaseMode: WarehouseReleaseModeUi = 'MANUAL',
 ): string | null {
   if (stage === 'all' || !stage) return null
   if (stage === 'returns') return 'returns'
-  const flow = flowTabById(parcelOnly, stage)
+  const flow = flowTabById(parcelOnly, stage, releaseMode)
   if (flow) return flow.statuses.join(',')
   return null
 }
@@ -125,6 +162,9 @@ export function flowTabCount(
   tab: OrderFlowTabDef,
 ): number {
   if (!counts) return 0
+  if (tab.releaseBlocked) return counts.releaseBlocked ?? 0
+  if (tab.released === '0') return counts.confirmedUnreleased ?? 0
+  if (tab.released === '1') return counts.confirmedReleased ?? 0
   if (tab.flowStep) return flowStepCount(counts, tab.flowStep)
   return tab.statuses.reduce((sum, s) => sum + (counts.byStatus[s] ?? 0), 0)
 }
@@ -133,9 +173,12 @@ export function flowTabCount(
  * UI stages that must not also appear under « Plus » (already represented on the strip).
  * Reportée / unreachable stay available under Plus for a narrower filter.
  */
-export function flowStripUiStatuses(parcelOnly: boolean): Set<string> {
+export function flowStripUiStatuses(
+  parcelOnly: boolean,
+  releaseMode: WarehouseReleaseModeUi = 'MANUAL',
+): Set<string> {
   const out = new Set<string>(['pending', 'ready', 'shipped', 'delivering', 'confirmed'])
-  for (const tab of flowTabsForMode(parcelOnly)) out.add(tab.id)
+  for (const tab of flowTabsForMode(parcelOnly, releaseMode)) out.add(tab.id)
   if (parcelOnly) out.add('parcel')
   else {
     out.add('stock')

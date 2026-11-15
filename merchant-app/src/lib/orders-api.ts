@@ -239,6 +239,12 @@ export type OrdersListResponse = {
 export type OrdersCountsResponse = {
   all: number
   returns: number
+  /** Release failures (shipmentLastError, not yet released). */
+  releaseBlocked?: number
+  /** CONFIRMED without releasedToWarehouseAt. */
+  confirmedUnreleased?: number
+  /** CONFIRMED with releasedToWarehouseAt. */
+  confirmedReleased?: number
   byStatus: Record<OrderStatusApi, number>
   byStage?: Record<string, number>
 }
@@ -259,6 +265,10 @@ export type OrdersQuery = {
   status?: string
   stageId?: string
   stockKind?: 'confirmed' | 'uncalled' | 'all'
+  /** Warehouse handoff: 0 = not released, 1 = released. */
+  released?: '0' | '1'
+  /** Release failures only. */
+  releaseBlocked?: '1' | 'true'
   connectionId?: string
   boutiqueId?: string
   salesChannelId?: string

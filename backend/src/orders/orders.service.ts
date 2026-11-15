@@ -149,6 +149,13 @@ export type OrdersListQuery = {
   status?: OrderStatus | OrderStatus[] | 'returns' | (string & {})
   /** Sous-filtre Attente stock : confirmée (confirmedAt) vs non appelée. */
   stockKind?: 'confirmed' | 'uncalled' | 'all'
+  /**
+   * Warehouse handoff: `0` = not yet released (`releasedToWarehouseAt` null),
+   * `1` = released. Omit for no filter.
+   */
+  released?: '0' | '1'
+  /** Release failures: shipmentLastError set and not yet released. */
+  releaseBlocked?: boolean
   connectionId?: string
   boutiqueId?: string
   salesChannelId?: string
@@ -306,7 +313,15 @@ export class OrdersService {
         const byStatus = Object.fromEntries(
           (Object.values(OrderStatus) as OrderStatus[]).map((s) => [s, 0]),
         ) as Record<OrderStatus, number>
-        return { all: 0, returns: 0, byStatus, byStage: {} }
+        return {
+          all: 0,
+          returns: 0,
+          releaseBlocked: 0,
+          confirmedUnreleased: 0,
+          confirmedReleased: 0,
+          byStatus,
+          byStage: {},
+        }
       }
       andSql.push(Prisma.sql`o."stageId" IN (${Prisma.join(access.stageIds)})`)
     }
@@ -320,18 +335,32 @@ export class OrdersService {
         Array<{
           all: number
           returns: number
+          release_blocked: number
+          confirmed_unreleased: number
+          confirmed_released: number
           by_status: Record<string, number> | null
           by_stage: Record<string, number> | null
         }>
       >`
         WITH filtered AS (
-          SELECT o.status, o."stageId"
+          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError"
           FROM "Order" o
           WHERE ${whereSql}
         )
         SELECT
           (SELECT COUNT(*)::int FROM filtered) AS "all",
           (SELECT COUNT(*)::int FROM filtered WHERE status IN ('RETURN_IN_TRANSIT', 'RETURNED')) AS "returns",
+          (SELECT COUNT(*)::int FROM filtered
+             WHERE "releasedToWarehouseAt" IS NULL
+               AND "shipmentLastError" IS NOT NULL
+               AND status IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL')
+          ) AS "release_blocked",
+          (SELECT COUNT(*)::int FROM filtered
+             WHERE status = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL
+          ) AS "confirmed_unreleased",
+          (SELECT COUNT(*)::int FROM filtered
+             WHERE status = 'CONFIRMED' AND "releasedToWarehouseAt" IS NOT NULL
+          ) AS "confirmed_released",
           (SELECT COALESCE(jsonb_object_agg(status, c), '{}'::jsonb)
              FROM (SELECT status, COUNT(*)::int AS c FROM filtered GROUP BY status) x) AS by_status,
           (SELECT COALESCE(jsonb_object_agg("stageId", c), '{}'::jsonb)
@@ -358,6 +387,9 @@ export class OrdersService {
     return {
       all: Number(agg?.all ?? 0),
       returns: Number(agg?.returns ?? 0),
+      releaseBlocked: Number(agg?.release_blocked ?? 0),
+      confirmedUnreleased: Number(agg?.confirmed_unreleased ?? 0),
+      confirmedReleased: Number(agg?.confirmed_released ?? 0),
       byStatus,
       byStage,
     }
@@ -942,6 +974,21 @@ export class OrdersService {
       and.push({ status: OrderStatus.AWAITING_STOCK, confirmedAt: { not: null } })
     } else if (args.stockKind === 'uncalled') {
       and.push({ status: OrderStatus.AWAITING_STOCK, confirmedAt: null })
+    }
+
+    if (args.released === '0') {
+      and.push({ releasedToWarehouseAt: null })
+    } else if (args.released === '1') {
+      and.push({ releasedToWarehouseAt: { not: null } })
+    }
+    if (args.releaseBlocked) {
+      and.push({
+        releasedToWarehouseAt: null,
+        shipmentLastError: { not: null },
+        status: {
+          in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL],
+        },
+      })
     }
 
     if (args.connectionId) and.push({ connectionId: args.connectionId })
