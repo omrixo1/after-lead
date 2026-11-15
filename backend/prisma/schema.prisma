@@ -100,6 +100,7 @@ model Tenant {
   productUpsellOffers  ProductUpsellOffer[]
   upsellOfferEvents    UpsellOfferEvent[]
   bugReports           BugReport[]
+  shipmentPrepareJobs  ShipmentPrepareJob[]
 }
 
 model User {
@@ -498,6 +499,22 @@ enum WebhookReceiptStatus {
   DONE
   FAILED
   DEAD
+}
+
+/// Background « Envoyer en préparation » / warehouse release job.
+enum ShipmentPrepareJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  CANCELLED
+}
+
+enum ShipmentPrepareItemStatus {
+  PENDING
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
 }
 
 /// Statuts internes (webhooks externes : upgrades monotones uniquement — voir order-status.ts).
@@ -1030,12 +1047,15 @@ model Order {
   courierCashEntries CourierCashEntry[]
   upsellPointLedgers UpsellPointLedger[]
   prepackAllocations WmsPrepackAllocation[]
+  prepareJobItems    ShipmentPrepareJobItem[]
 
   @@unique([connectionId, externalId])
   @@index([tenantId, status])
   @@index([tenantId, stageId])
   @@index([tenantId, createdAt])
   @@index([tenantId, status, createdAt])
+  /// Confirmation claim: PENDING/POSTPONED + due callbackAt + FIFO createdAt.
+  @@index([tenantId, status, callbackAt, createdAt])
   @@index([tenantId, customerPhone])
   @@index([tenantId, callbackAt])
   @@index([tenantId, manualPriority])
@@ -3074,6 +3094,53 @@ model ShippingManifestItem {
 
   @@unique([manifestId, orderId])
   @@index([orderId])
+}
+
+/// Async prepare / transmission job (any batch size; worker drains items).
+model ShipmentPrepareJob {
+  id               String                   @id @default(cuid())
+  tenantId         String
+  tenant           Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdByUserId  String?
+  /// manual | auto | batch | retry
+  source           String                   @default("manual")
+  status           ShipmentPrepareJobStatus @default(PENDING)
+  carrierAccountId String?
+  warehouseId      String?
+  total            Int                      @default(0)
+  done             Int                      @default(0)
+  okCount          Int                      @default(0)
+  failCount        Int                      @default(0)
+  skipCount        Int                      @default(0)
+  lastError        String?
+  createdAt        DateTime                 @default(now())
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  items            ShipmentPrepareJobItem[]
+
+  @@index([tenantId, status, createdAt])
+}
+
+model ShipmentPrepareJobItem {
+  id                   String                    @id @default(cuid())
+  jobId                String
+  job                  ShipmentPrepareJob        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  tenantId             String
+  orderId              String
+  order                Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status               ShipmentPrepareItemStatus @default(PENDING)
+  attempts             Int                       @default(0)
+  maxAttempts          Int                       @default(3)
+  lastError            String?
+  externalNumber       String?
+  trackingNumber       String?
+  nextAttemptAt        DateTime?
+  processingStartedAt  DateTime?
+  updatedAt            DateTime                  @updatedAt
+
+  @@unique([jobId, orderId])
+  @@index([jobId, status, nextAttemptAt])
+  @@index([tenantId, status])
 }
 
 /// Lot d’expédition : regroupement de colis dans un carton/sac (même carrier + entrepôt).

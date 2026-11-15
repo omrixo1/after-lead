@@ -169,9 +169,20 @@ export class ConfirmationClaimService {
           expiresAt: { gt: new Date() },
         },
       })
+      if (pref) {
+        return {
+          currentOrderId: existingCurrent.orderId,
+          prefetchedOrderId: pref.orderId,
+        }
+      }
+      const prefetchedOrderId = await this.tryPrefetch({
+        ...args,
+        excludeOrderId: existingCurrent.orderId,
+        excludePhone: existingCurrent.phoneNormalized,
+      })
       return {
         currentOrderId: existingCurrent.orderId,
-        prefetchedOrderId: pref?.orderId ?? null,
+        prefetchedOrderId,
       }
     }
 
@@ -214,12 +225,12 @@ export class ConfirmationClaimService {
           }
         })
         // Await prefetch so a fast follow-up /next|outcome does not race an empty pool.
-        await this.tryPrefetch({
+        const nextPrefetchId = await this.tryPrefetch({
           ...args,
           excludeOrderId: prefExisting.orderId,
           excludePhone: phone,
         })
-        return { currentOrderId: prefExisting.orderId, prefetchedOrderId: null }
+        return { currentOrderId: prefExisting.orderId, prefetchedOrderId: nextPrefetchId }
       }
       // Pool better → drop prefetch and claim fresh.
       await this.prisma.confirmationLock.deleteMany({
@@ -239,12 +250,80 @@ export class ConfirmationClaimService {
       return { currentOrderId: null, prefetchedOrderId: null }
     }
 
-    await this.tryPrefetch({
+    const prefetchedOrderId = await this.tryPrefetch({
       ...args,
       excludeOrderId: claimed.id,
       excludePhone: normalizeTnPhone(claimed.customer_phone),
       multiStore,
     })
+    return { currentOrderId: claimed.id, prefetchedOrderId }
+  }
+
+  /**
+   * After outcome: promote PREFETCH → CURRENT (or claim fresh CURRENT) and
+   * optionally fill a new PREFETCH. Fast path for optimistic UI (skipNext).
+   */
+  async promoteAfterOutcome(args: {
+    tenantId: string
+    agentUserId: string
+    session: ConfirmationSession
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+  }): Promise<{ currentOrderId: string | null; prefetchedOrderId: string | null }> {
+    await this.releaseExpired()
+    const multiStore = await this.countConnectedStores(args.tenantId)
+
+    const pref = await this.prisma.confirmationLock.findFirst({
+      where: {
+        agentUserId: args.agentUserId,
+        sessionId: args.session.id,
+        kind: ConfirmationLockKind.PREFETCH,
+        expiresAt: { gt: new Date() },
+      },
+    })
+    if (pref) {
+      const phone = pref.phoneNormalized
+      await this.prisma.$transaction(async (tx) => {
+        await tx.confirmationLock.update({
+          where: { orderId: pref.orderId },
+          data: {
+            kind: ConfirmationLockKind.CURRENT,
+            expiresAt: new Date(Date.now() + LOCK_TTL_MS),
+          },
+        })
+        if (phone) {
+          await this.lockPhoneAndSiblings(tx, {
+            tenantId: args.tenantId,
+            agentUserId: args.agentUserId,
+            sessionId: args.session.id,
+            phoneNormalized: phone,
+            primaryOrderId: pref.orderId,
+          })
+        }
+      })
+      // Fill N+2 in background — response must stay fast for optimistic UI.
+      void this.tryPrefetch({
+        ...args,
+        excludeOrderId: pref.orderId,
+        excludePhone: phone,
+        multiStore,
+      }).catch(() => undefined)
+      return { currentOrderId: pref.orderId, prefetchedOrderId: null }
+    }
+
+    const claimed = await this.claimOneAtomic({
+      ...args,
+      kind: ConfirmationLockKind.CURRENT,
+      ttlMs: LOCK_TTL_MS,
+      multiStore,
+    })
+    if (!claimed) return { currentOrderId: null, prefetchedOrderId: null }
+    void this.tryPrefetch({
+      ...args,
+      excludeOrderId: claimed.id,
+      excludePhone: normalizeTnPhone(claimed.customer_phone),
+      multiStore,
+    }).catch(() => undefined)
     return { currentOrderId: claimed.id, prefetchedOrderId: null }
   }
 

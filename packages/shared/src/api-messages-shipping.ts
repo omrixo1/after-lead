@@ -425,6 +425,16 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Capacity reached ({orderCount}/{capacity}). Close the lot and open a new one.',
     ar: 'تم بلوغ السعة ({orderCount}/{capacity}). أغلق الدفعة وافتح واحدة جديدة.',
   },
+  'shipping.prepareEmpty': {
+    fr: 'Aucune commande à préparer',
+    en: 'No orders to prepare',
+    ar: 'لا توجد طلبات للتحضير',
+  },
+  'shipping.prepareJobNotFound': {
+    fr: 'Lot de préparation introuvable',
+    en: 'Prepare job not found',
+    ar: 'دفعة التحضير غير موجودة',
+  },
   'shipping.blockerCompany': {
     fr: 'Complétez les infos Entreprise ({missing}) dans Réglages → Entreprise',
     en: 'Complete the Company info ({missing}) in Settings → Company',

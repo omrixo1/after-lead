@@ -100,6 +100,45 @@ export type PrepareResult = SyncResult & {
   targetStatus: 'PACKING'
 }
 
+/** Async prepare job (POST /shipping/prepare returns immediately). */
+export type PrepareJobStatus = 'PENDING' | 'RUNNING' | 'COMPLETED' | 'CANCELLED'
+
+export type PrepareJobEnqueueResult = {
+  jobId: string | null
+  total: number
+  status: PrepareJobStatus
+  skipped?: SkippedOrder[]
+}
+
+export type PrepareJobSnapshot = {
+  id: string
+  status: PrepareJobStatus
+  source: string
+  total: number
+  done: number
+  okCount: number
+  failCount: number
+  skipCount: number
+  lastError: string | null
+  createdAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  carrierAccountId: string | null
+  warehouseId: string | null
+  failures: Array<{
+    orderId: string
+    reason: string
+    externalNumber?: string | null
+    attempts?: number
+  }>
+  succeededOrderIds: string[]
+  succeeded: Array<{
+    orderId: string
+    trackingNumber?: string | null
+    externalNumber?: string | null
+  }>
+}
+
 export type ShippingManifestListItem = {
   id: string
   code: string
@@ -231,7 +270,10 @@ export function fetchPreparePrerequisites(
   )
 }
 
-/** Confirmées → sync carrier + PACKING / READY_TO_SHIP. */
+/**
+ * Confirmées → enqueue background prepare/transmission job (returns immediately).
+ * Poll {@link fetchPrepareJob} until COMPLETED / CANCELLED.
+ */
 export function prepareShipments(
   token: string,
   orderIds: string[],
@@ -239,26 +281,46 @@ export function prepareShipments(
   warehouseId?: string | null,
   expectedStatus?: ExpectedStatusMap,
 ) {
-  return apiFetch<PrepareResult>('/shipping/prepare', {
+  return apiFetch<PrepareJobEnqueueResult>('/shipping/prepare', {
     token,
     method: 'POST',
-    body: JSON.stringify({ orderIds, carrierAccountId, ...(warehouseId ? { warehouseId } : {}), expectedStatus }),
-    timeoutMs: PREPARE_REQUEST_TIMEOUT_MS,
+    body: JSON.stringify({
+      orderIds,
+      carrierAccountId,
+      ...(warehouseId ? { warehouseId } : {}),
+      expectedStatus,
+    }),
+    timeoutMs: 60_000,
   })
 }
 
-/** One prepare request: carrier calls + stock locks per order, slower than a page load. */
-export const PREPARE_REQUEST_TIMEOUT_MS = 120_000
-export const PREPARE_MAX_CHUNK = 15
-const PREPARE_TARGET_CHUNK_MS = 8_000
+export function fetchPrepareJob(token: string, jobId: string) {
+  return apiFetch<PrepareJobSnapshot>(`/shipping/prepare/jobs/${jobId}`, { token })
+}
 
-/**
- * Orders per prepare request: one until the server's pace is known, then as many as fit in
- * ~8 s (≤ 15). A slow DB keeps one order per request; a fast one batches carrier calls.
- */
-export function nextPrepareChunkSize(msPerOrder: number | null): number {
-  if (msPerOrder == null || !Number.isFinite(msPerOrder) || msPerOrder <= 0) return 1
-  return Math.max(1, Math.min(PREPARE_MAX_CHUNK, Math.floor(PREPARE_TARGET_CHUNK_MS / msPerOrder)))
+export function cancelPrepareJob(token: string, jobId: string) {
+  return apiFetch<PrepareJobSnapshot>(`/shipping/prepare/jobs/${jobId}/cancel`, {
+    token,
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+export function retryPrepareJobFailed(token: string, jobId: string) {
+  return apiFetch<PrepareJobSnapshot>(`/shipping/prepare/jobs/${jobId}/retry-failed`, {
+    token,
+    method: 'POST',
+    body: '{}',
+  })
+}
+
+/** @deprecated Client chunking removed — server job queue handles any size. */
+export const PREPARE_REQUEST_TIMEOUT_MS = 60_000
+export const PREPARE_MAX_CHUNK = 5_000
+
+/** @deprecated Kept for tests that still import the helper. */
+export function nextPrepareChunkSize(_msPerOrder: number | null): number {
+  return PREPARE_MAX_CHUNK
 }
 
 export type PrepareStatusRow = {

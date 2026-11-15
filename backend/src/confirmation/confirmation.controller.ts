@@ -255,6 +255,8 @@ export class ConfirmationController {
       callbackAt?: string
       confirmStatus?: ConfirmStatusTarget
       orderIds?: string[]
+      /** Client already has N+1 prefetched — skip embedding next card. */
+      skipNext?: boolean
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
@@ -271,6 +273,7 @@ export class ConfirmationController {
       callbackAt: body.callbackAt,
       confirmStatus,
       orderIds: body.orderIds,
+      skipNext: body.skipNext === true,
     })
   }
 

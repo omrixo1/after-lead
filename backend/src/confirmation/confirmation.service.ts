@@ -527,6 +527,7 @@ export class ConfirmationService {
         const freesAt = recent[recent.length - settings.maxPerHour]!.createdAt
         return {
           order: null,
+          prefetch: null,
           empty: true as const,
           reason: 'max_per_hour' as const,
           retryAt: new Date(freesAt.getTime() + 60 * 60 * 1000).toISOString(),
@@ -551,7 +552,13 @@ export class ConfirmationService {
       }
       if (existingCurrent) {
         try {
-          return await this.orderCard(tenantId, existingCurrent.orderId, agentUserId, settings)
+          return await this.nextWithPrefetch(
+            tenantId,
+            agentUserId,
+            session.id,
+            existingCurrent.orderId,
+            settings,
+          )
         } catch (err) {
           if (!(err instanceof BadRequestException)) throw err
           await this.prisma.confirmationLock.deleteMany({ where: { orderId: existingCurrent.orderId } })
@@ -564,6 +571,7 @@ export class ConfirmationService {
         await this.endSession(tenantId, agentUserId)
         return {
           order: null,
+          prefetch: null,
           empty: true as const,
           reason: 'outside_hours' as const,
           nextOpenAt: nextCallWindowOpenAt(new Date(), settings)?.toISOString() ?? null,
@@ -581,13 +589,60 @@ export class ConfirmationService {
         return this.emptyQueueResult(tenantId, agentUserId, prefs)
       }
       try {
-        return await this.orderCard(tenantId, claimed.currentOrderId, agentUserId, settings)
+        return await this.nextWithPrefetch(
+          tenantId,
+          agentUserId,
+          session.id,
+          claimed.currentOrderId,
+          settings,
+          claimed.prefetchedOrderId,
+        )
       } catch (err) {
         if (!(err instanceof BadRequestException)) throw err
         await this.prisma.confirmationLock.deleteMany({ where: { orderId: claimed.currentOrderId } })
       }
     }
     return this.emptyQueueResult(tenantId, agentUserId, prefs)
+  }
+
+  /**
+   * Current card + optional prefetched N+1 card (built in parallel).
+   * Pass `knownPrefetchId` (including null) when claim already resolved it;
+   * omit the 6th arg to look up the PREFETCH lock.
+   */
+  private async nextWithPrefetch(
+    tenantId: string,
+    agentUserId: string,
+    sessionId: string,
+    currentOrderId: string,
+    settings: TenantConfirmationSettingsDto,
+    knownPrefetchId?: string | null,
+  ) {
+    let prefetchId: string | null
+    if (arguments.length >= 6) {
+      prefetchId = knownPrefetchId ?? null
+    } else {
+      const pref = await this.prisma.confirmationLock.findFirst({
+        where: {
+          agentUserId,
+          sessionId,
+          kind: ConfirmationLockKind.PREFETCH,
+          expiresAt: { gt: new Date() },
+        },
+        select: { orderId: true },
+      })
+      prefetchId = pref?.orderId ?? null
+    }
+    const [current, prefetchCard] = await Promise.all([
+      this.orderCard(tenantId, currentOrderId, agentUserId, settings),
+      prefetchId
+        ? this.orderCard(tenantId, prefetchId, agentUserId, settings).catch(() => null)
+        : Promise.resolve(null),
+    ])
+    return {
+      ...current,
+      prefetch: prefetchCard && !prefetchCard.empty ? prefetchCard.order : null,
+    }
   }
 
   /**
@@ -601,6 +656,7 @@ export class ConfirmationService {
     }
     return {
       order: null,
+      prefetch: null,
       empty: true as const,
       reason: waiting > 0 ? ('held' as const) : ('empty' as const),
       waiting,
@@ -655,7 +711,13 @@ export class ConfirmationService {
     confirmStatus?: ConfirmStatusTarget
     /** CURRENT + optional SIBLING ids (multi-order same customer). */
     orderIds?: string[]
+    /**
+     * Optimistic UI: skip building order cards. Promote PREFETCH → CURRENT and
+     * return ids only; client already has N+1 preloaded.
+     */
+    skipNext?: boolean
   }) {
+    const t0 = Date.now()
     const session = await this.requireActiveSession(args.tenantId, args.agentUserId)
     if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
 
@@ -727,6 +789,7 @@ export class ConfirmationService {
     }> | null = null
 
     let primaryAttemptId: string | null = null
+    const postCommitJobs: Array<() => Promise<void>> = []
 
     for (const orderId of targetIds) {
       const order = await this.prisma.order.findFirst({
@@ -762,6 +825,7 @@ export class ConfirmationService {
         unreachableAt: planned.unreachableAt,
         needsReviewAt: planned.needsReviewAt,
         ...(planned.confirmedAt ? { confirmedAt: planned.confirmedAt } : {}),
+        ...(planned.stageId ? { stageId: planned.stageId } : {}),
       }
 
       let appliedStatus = planned.nextStatus
@@ -775,17 +839,19 @@ export class ConfirmationService {
         })
         appliedStatus = tr.appliedStatus
         if (appliedStatus === OrderStatus.CONFIRMED) {
-          void this.upsellPoints
-            ?.onConfirmed({
-              tenantId: args.tenantId,
-              orderId: order.id,
-              agentUserId: args.agentUserId,
-            })
-            .catch((err) =>
-              this.logger.warn(
-                `upsell points: ${err instanceof Error ? err.message : String(err)}`,
-              ),
-            )
+          postCommitJobs.push(async () => {
+            await this.upsellPoints
+              ?.onConfirmed({
+                tenantId: args.tenantId,
+                orderId: order.id,
+                agentUserId: args.agentUserId,
+              })
+              .catch((err) =>
+                this.logger.warn(
+                  `upsell points: ${err instanceof Error ? err.message : String(err)}`,
+                ),
+              )
+          })
         }
         if (tr.shortages?.length) {
           stockShortages = tr.shortages
@@ -796,13 +862,15 @@ export class ConfirmationService {
               where: { id: order.id },
               data: { confirmedAt: now },
             })
-            void this.upsellPoints
-              ?.onConfirmed({
-                tenantId: args.tenantId,
-                orderId: order.id,
-                agentUserId: args.agentUserId,
-              })
-              .catch(() => undefined)
+            postCommitJobs.push(async () => {
+              await this.upsellPoints
+                ?.onConfirmed({
+                  tenantId: args.tenantId,
+                  orderId: order.id,
+                  agentUserId: args.agentUserId,
+                })
+                .catch(() => undefined)
+            })
           }
         }
       } else {
@@ -811,23 +879,15 @@ export class ConfirmationService {
           data: orderPatch,
         })
       }
-      if (planned.stageId) {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: { stageId: planned.stageId },
-        })
-      }
 
-      if (planned.stageId) {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: { stageId: planned.stageId },
-        })
-      }
-      if (!planned.contactMade) {
-        await this.assignments?.releaseAfterNoContact(args.tenantId, order.id)
-      }
-      await this.assignments?.assignOnStageEntry(args.tenantId, order.id)
+      const contactMade = planned.contactMade
+      const oid = order.id
+      postCommitJobs.push(async () => {
+        if (!contactMade) {
+          await this.assignments?.releaseAfterNoContact(args.tenantId, oid)
+        }
+        await this.assignments?.assignOnStageEntry(args.tenantId, oid)
+      })
 
       const attempt = await this.prisma.$transaction(async (tx) => {
         const created = await tx.confirmationAttempt.create({
@@ -905,20 +965,15 @@ export class ConfirmationService {
       }
     }
 
-    // Outcome already committed — never fail the HTTP response because the follow-up
-    // claim/card build hit an ineligible row (e.g. just-postponed order still visible).
-    let next: Awaited<ReturnType<ConfirmationService['next']>>
-    try {
-      next = await this.next(args.tenantId, args.agentUserId, {
-        settings,
-        skipPresenceCheck: true,
-      })
-    } catch (err) {
-      this.logger.warn(
-        `next after outcome: ${err instanceof Error ? err.message : String(err)}`,
+    // Side effects after commit (assignments, points) — never block the agent UI.
+    for (const job of postCommitJobs) {
+      void job().catch((err) =>
+        this.logger.warn(
+          `outcome post-commit: ${err instanceof Error ? err.message : String(err)}`,
+        ),
       )
-      next = { order: null, empty: true as const, reason: 'empty' as const, waiting: 0 }
     }
+
     const undoExpiresAt = new Date(Date.now() + UNDO_WINDOW_MS)
     if (primaryAttemptId) {
       void this.prisma.confirmationAttempt
@@ -931,15 +986,73 @@ export class ConfirmationService {
     this.queueEvents.notifyOrderAvailable(args.tenantId, {
       reason: 'lock_released',
     })
+
+    const undo = primaryAttemptId
+      ? {
+          attemptId: primaryAttemptId,
+          expiresAt: undoExpiresAt.toISOString(),
+        }
+      : null
+
+    // Optimistic path: promote prefetch without building order cards.
+    if (args.skipNext) {
+      const prefs = await this.getPrefs(args.tenantId, args.agentUserId)
+      let currentOrderId: string | null = null
+      let prefetchedOrderId: string | null = null
+      try {
+        const promoted = await this.claim.promoteAfterOutcome({
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          session,
+          prefs,
+          settings,
+        })
+        currentOrderId = promoted.currentOrderId
+        prefetchedOrderId = promoted.prefetchedOrderId
+      } catch (err) {
+        this.logger.warn(
+          `promote after outcome: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+      this.logger.log(
+        `applyOutcome skipNext=${Date.now() - t0}ms next=${currentOrderId ?? 'none'}`,
+      )
+      return {
+        order: null,
+        prefetch: null,
+        empty: !currentOrderId,
+        reason: currentOrderId ? undefined : ('empty' as const),
+        nextOrderId: currentOrderId,
+        prefetchedOrderId,
+        stockShortages,
+        undo,
+      }
+    }
+
+    // Legacy: embed next card (slower — kept for older clients).
+    let next: Awaited<ReturnType<ConfirmationService['next']>>
+    try {
+      next = await this.next(args.tenantId, args.agentUserId, {
+        settings,
+        skipPresenceCheck: true,
+      })
+    } catch (err) {
+      this.logger.warn(
+        `next after outcome: ${err instanceof Error ? err.message : String(err)}`,
+      )
+      next = {
+        order: null,
+        prefetch: null,
+        empty: true as const,
+        reason: 'empty' as const,
+        waiting: 0,
+      }
+    }
+    this.logger.log(`applyOutcome embedNext=${Date.now() - t0}ms`)
     return {
       ...next,
       stockShortages,
-      undo: primaryAttemptId
-        ? {
-            attemptId: primaryAttemptId,
-            expiresAt: undoExpiresAt.toISOString(),
-          }
-        : null,
+      undo,
     }
     } catch (err) {
       // Garde le lock : l’agent peut réessayer. Jamais d’enums bruts à l’UI.

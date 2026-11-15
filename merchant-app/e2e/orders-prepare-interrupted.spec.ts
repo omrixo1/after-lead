@@ -1,9 +1,8 @@
 import { expect, test, type Route } from '@playwright/test'
 
 /**
- * « Envoyer en préparation » when a prepare request dies (slow DB, timeout): the dialog
- * finishes with the error, the real status re-read from the server and « Réessayer les
- * échecs ». The API is fully mocked (no backend, no DB).
+ * « Envoyer en préparation » with the async job queue: enqueue returns jobId,
+ * poll shows progress, failures expose « Réessayer les échecs ».
  */
 
 const user = {
@@ -65,8 +64,8 @@ function json(route: Route, body: unknown, status = 200) {
   return route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 }
 
-test('an interrupted prepare request ends with the real status and a retry', async ({ page }) => {
-  const prepareCalls: string[][] = []
+test('prepare job poll ends with per-order failures and retry', async ({ page }) => {
+  let poll = 0
   await page.addInitScript((u) => {
     localStorage.setItem('erp_access_token', 'e2e-access-token')
     localStorage.setItem('erp_refresh_token', 'e2e-refresh-token')
@@ -102,24 +101,81 @@ test('an interrupted prepare request ends with the real status and a retry', asy
         })
       }
       if (path === '/shipping/prepare') {
-        const ids = (route.request().postDataJSON() as { orderIds: string[] }).orderIds
-        prepareCalls.push(ids)
-        // First order goes through; the request for the second one dies.
-        if (prepareCalls.length === 1) {
+        return json(route, {
+          jobId: 'job-e2e',
+          total: 2,
+          status: 'PENDING',
+          skipped: [],
+        })
+      }
+      if (path === '/shipping/prepare/jobs/job-e2e') {
+        poll += 1
+        if (poll < 2) {
           return json(route, {
-            ok: ids.map((orderId) => ({ orderId, externalNumber: null })),
-            failed: [],
-            total: ids.length,
-            done: ids.length,
-            targetStatus: 'PACKING',
-            skipped: [],
+            id: 'job-e2e',
+            status: 'RUNNING',
+            source: 'manual',
+            total: 2,
+            done: 1,
+            okCount: 1,
+            failCount: 0,
+            skipCount: 0,
+            lastError: null,
+            createdAt: new Date().toISOString(),
+            startedAt: new Date().toISOString(),
+            finishedAt: null,
+            carrierAccountId: null,
+            warehouseId: null,
+            failures: [],
+            succeededOrderIds: ['confirmed-1'],
+            succeeded: [{ orderId: 'confirmed-1' }],
           })
         }
-        return route.abort('failed')
-      }
-      if (path === '/shipping/prepare/status') {
         return json(route, {
-          orders: [{ orderId: 'confirmed-2', externalNumber: '#1022', status: 'CONFIRMED', lastError: null }],
+          id: 'job-e2e',
+          status: 'COMPLETED',
+          source: 'manual',
+          total: 2,
+          done: 2,
+          okCount: 1,
+          failCount: 1,
+          skipCount: 0,
+          lastError: null,
+          createdAt: new Date().toISOString(),
+          startedAt: new Date().toISOString(),
+          finishedAt: new Date().toISOString(),
+          carrierAccountId: null,
+          warehouseId: null,
+          failures: [
+            {
+              orderId: 'confirmed-2',
+              reason: 'Transporteur indisponible',
+              externalNumber: '#1022',
+            },
+          ],
+          succeededOrderIds: ['confirmed-1'],
+          succeeded: [{ orderId: 'confirmed-1' }],
+        })
+      }
+      if (path === '/shipping/prepare/jobs/job-e2e/retry-failed') {
+        return json(route, {
+          id: 'job-e2e',
+          status: 'PENDING',
+          source: 'manual',
+          total: 2,
+          done: 1,
+          okCount: 1,
+          failCount: 0,
+          skipCount: 0,
+          lastError: null,
+          createdAt: new Date().toISOString(),
+          startedAt: new Date().toISOString(),
+          finishedAt: null,
+          carrierAccountId: null,
+          warehouseId: null,
+          failures: [],
+          succeededOrderIds: ['confirmed-1'],
+          succeeded: [{ orderId: 'confirmed-1' }],
         })
       }
       return json(route, { message: 'not mocked in e2e' }, 404)
@@ -137,11 +193,7 @@ test('an interrupted prepare request ends with the real status and a retry', asy
   await expect(send).toBeEnabled({ timeout: 10_000 })
   await send.click()
 
-  // One order per request until the server pace is known.
-  await expect(dialog.getByRole('alert')).toContainText(/Envoi interrompu|Sending interrupted/, { timeout: 10_000 })
-  expect(prepareCalls).toEqual([['confirmed-1'], ['confirmed-2']])
-  await expect(dialog).toContainText('2/2')
+  await expect(dialog).toContainText('2/2', { timeout: 15_000 })
   await expect(dialog).toContainText(/1 ok/)
-  await expect(dialog).toContainText(/Confirmée|Confirmed/)
   await expect(dialog.getByRole('button', { name: /Réessayer les échecs \(1\)|Retry failures \(1\)/ })).toBeEnabled()
 })

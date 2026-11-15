@@ -30,6 +30,7 @@ import { CarrierAccountsService } from './carrier-accounts.service'
 import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
+import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
@@ -76,6 +77,7 @@ export class ShippingController {
     private readonly settings: ShippingSettingsService,
     private readonly accounts: CarrierAccountsService,
     private readonly shipments: ShipmentService,
+    private readonly prepareQueue: ShipmentPrepareQueueService,
     private readonly manifests: ManifestShippingService,
     private readonly lots: ShipmentLotsService,
     private readonly tariffs: ShippingTariffService,
@@ -307,7 +309,10 @@ export class ShippingController {
     })
   }
 
-  /** Confirmées → createShipment + PACKING (En préparation). */
+  /**
+   * Confirmées → enqueue prepare/transmission job (returns immediately).
+   * Poll GET /shipping/prepare/jobs/:id for progress.
+   */
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('prepare')
   async prepare(
@@ -324,14 +329,46 @@ export class ShippingController {
     const ids = Array.isArray(body.orderIds) ? body.orderIds.filter(Boolean) : []
     const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
     if (!eligible.length) {
-      return { ok: [], failed: [], total: ids.length, done: ids.length, targetStatus: 'PACKING' as const, skipped }
+      return {
+        jobId: null,
+        total: ids.length,
+        status: 'COMPLETED' as const,
+        ok: [] as const,
+        failed: [] as const,
+        done: ids.length,
+        skipped,
+      }
     }
-    const result = await this.shipments.sendToPreparation(tenantId, eligible, {
-      carrierAccountId: body.carrierAccountId,
+    const job = await this.prepareQueue.enqueue({
+      tenantId,
+      orderIds: eligible,
       actorUserId: req.user.sub,
+      source: 'manual',
+      carrierAccountId: body.carrierAccountId,
       warehouseId: typeof body.warehouseId === 'string' && body.warehouseId ? body.warehouseId : null,
     })
-    return { ...result, total: ids.length, skipped }
+    return { ...job, skipped }
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Get('prepare/jobs/:id')
+  async prepareJob(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.prepareQueue.getJob(tenantId, id)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('prepare/jobs/:id/cancel')
+  async cancelPrepareJob(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.prepareQueue.cancel(tenantId, id)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('prepare/jobs/:id/retry-failed')
+  async retryPrepareJob(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.prepareQueue.retryFailed(tenantId, id)
   }
 
   /** Read-only: real status of the orders of an interrupted prepare request. */

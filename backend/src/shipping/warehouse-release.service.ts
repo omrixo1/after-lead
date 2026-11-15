@@ -5,13 +5,16 @@ import { runScheduledJob } from '../common/run-job'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { ShipmentService, type PrepareResult } from './shipment.service'
+import {
+  type EnqueuePrepareResult,
+  ShipmentPrepareQueueService,
+} from './shipment-prepare-queue.service'
 
 const TUNIS_TZ = 'Africa/Tunis'
 
 /**
  * Call-centre → warehouse handoff (auto / batch / manual retry).
- * Wraps {@link ShipmentService.sendToPreparation} with tenant mode + scheduling.
+ * Enqueues {@link ShipmentPrepareQueueService} jobs (async, any size).
  */
 @Injectable()
 export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
@@ -23,8 +26,8 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventorySettings: InventorySettingsService,
-    @Inject(forwardRef(() => ShipmentService))
-    private readonly shipments: ShipmentService,
+    @Inject(forwardRef(() => ShipmentPrepareQueueService))
+    private readonly prepareQueue: ShipmentPrepareQueueService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
 
@@ -50,7 +53,7 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Eligible for transmission: confirmed (or awaiting stock/parcel) and not yet released. */
-  async listUnreleasedIds(tenantId: string, limit = 200): Promise<string[]> {
+  async listUnreleasedIds(tenantId: string, limit = 5_000): Promise<string[]> {
     const rows = await this.prisma.order.findMany({
       where: {
         tenantId,
@@ -75,16 +78,19 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
       carrierAccountId?: string
       warehouseId?: string | null
     },
-  ): Promise<PrepareResult> {
+  ): Promise<EnqueuePrepareResult | { jobId: null; total: 0; status: 'COMPLETED' }> {
     const ids = [...new Set(orderIds)].filter(Boolean)
     if (!ids.length) {
-      return { ok: [], failed: [], total: 0, done: 0, targetStatus: 'CONFIRMED' }
+      return { jobId: null, total: 0, status: 'COMPLETED' }
     }
     this.logger.log(
       `warehouse release [${opts.source}] tenant=${tenantId} n=${ids.length}`,
     )
-    return this.shipments.sendToPreparation(tenantId, ids, {
+    return this.prepareQueue.enqueue({
+      tenantId,
+      orderIds: ids,
       actorUserId: opts.actorUserId,
+      source: opts.source,
       carrierAccountId: opts.carrierAccountId,
       warehouseId: opts.warehouseId,
     })
@@ -154,9 +160,7 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
       if (Date.now() - last < 50_000) continue
       this.firedSlots.set(slotKey, Date.now())
       this.pruneFiredSlots()
-      // Cap keeps each cron tick under HTTP/API time budgets; 500 matches
-      // the “batch transmission” product target (further chunks on next minute).
-      const ids = await this.listUnreleasedIds(t.tenantId, 500)
+      const ids = await this.listUnreleasedIds(t.tenantId, 5_000)
       if (!ids.length) continue
       try {
         const res = await this.releaseOrders(t.tenantId, ids, {
@@ -164,7 +168,7 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
           source: 'batch',
         })
         this.logger.log(
-          `batch release ${t.tenantId} @${hhmm}: ok=${res.ok.length} failed=${res.failed.length}`,
+          `batch release ${t.tenantId} @${hhmm}: job=${res.jobId ?? 'none'} total=${res.total}`,
         )
       } catch (err) {
         this.logger.warn(

@@ -366,6 +366,8 @@ export type ConfirmationEmptyReason = 'empty' | 'held' | 'outside_hours' | 'max_
 export type ConfirmationNextResponse = {
   empty: boolean
   order: ConfirmationOrderCard | null
+  /** Server-reserved N+1 for this agent (preload while on current). */
+  prefetch?: ConfirmationOrderCard | null
   reason?: ConfirmationEmptyReason
   /** outside_hours : prochaine ouverture. */
   nextOpenAt?: string | null
@@ -376,7 +378,11 @@ export type ConfirmationNextResponse = {
 }
 
 export type OutcomeResponse = ConfirmationNextResponse & {
-  undo?: { attemptId: string; expiresAt: string }
+  undo?: { attemptId: string; expiresAt: string } | null
+  stockShortages?: unknown
+  /** Present when skipNext=true — ids only, no order cards. */
+  nextOrderId?: string | null
+  prefetchedOrderId?: string | null
 }
 
 export function fetchConfirmationSession(token: string) {
@@ -593,6 +599,8 @@ export function submitConfirmationOutcome(
     callbackAt?: string
     confirmStatus?: ConfirmStatusTarget
     orderIds?: string[]
+    /** Client already shows N+1 — server promotes prefetch, no card embed. */
+    skipNext?: boolean
   },
 ) {
   return apiFetch<OutcomeResponse>('/confirmation/outcome', {

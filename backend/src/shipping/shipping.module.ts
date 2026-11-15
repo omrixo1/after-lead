@@ -26,6 +26,7 @@ import { ShippingController } from './shipping.controller'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShippingTariffService } from './shipping-tariff.service'
+import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { WarehouseReleaseService } from './warehouse-release.service'
 
 @Module({
@@ -51,6 +52,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShippingSettingsService,
     CarrierAccountsService,
     ShipmentService,
+    ShipmentPrepareQueueService,
     WarehouseReleaseService,
     ManifestShippingService,
     ShipmentLotsService,
@@ -60,6 +62,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
   ],
   exports: [
     ShipmentService,
+    ShipmentPrepareQueueService,
     WarehouseReleaseService,
     ManifestShippingService,
     ShipmentLotsService,

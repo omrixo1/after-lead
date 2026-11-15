@@ -272,6 +272,53 @@ describe('Confirmation queue', () => {
     expect(idA).not.toBe(idB)
   })
 
+  it('prefetch on /next + skipNext outcome promotes without embedding cards', async () => {
+    const o1 = await seedOrder(tenantId)
+    const o2 = await seedOrder(tenantId)
+    const o3 = await seedOrder(tenantId)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect(next.status).toBe(200)
+    const currentId = (next.body.order as { id: string } | null)?.id
+    const prefetchId = (next.body.prefetch as { id: string } | null)?.id
+    expect(currentId).toBeTruthy()
+    expect(prefetchId).toBeTruthy()
+    expect(prefetchId).not.toBe(currentId)
+    expect([o1.id, o2.id, o3.id]).toEqual(expect.arrayContaining([currentId, prefetchId]))
+
+    const t0 = Date.now()
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'no_answer', skipNext: true },
+      agentAToken,
+    )
+    const ms = Date.now() - t0
+    expect(out.status).toBeLessThan(300)
+    expect(out.body.order).toBeNull()
+    expect(out.body.nextOrderId).toBe(prefetchId)
+    expect(out.body.undo).toBeTruthy()
+    // Promote path must stay well under embed-next (was multi-second).
+    expect(ms).toBeLessThan(5_000)
+
+    const lock = await prisma.confirmationLock.findFirst({
+      where: { orderId: prefetchId!, kind: ConfirmationLockKind.CURRENT, agentUserId: agentAId },
+    })
+    expect(lock).toBeTruthy()
+
+    // Extra pool orders so B has something; must not steal A's promoted CURRENT.
+    await seedOrder(tenantId)
+    await seedOrder(tenantId)
+    // Let background prefetch settle, then B claims a free order.
+    await new Promise((r) => setTimeout(r, 200))
+    await call('POST', '/confirmation/session/start', undefined, agentBToken)
+    const b = await call('GET', '/confirmation/next', undefined, agentBToken)
+    const bId = (b.body.order as { id: string } | null)?.id
+    expect(bId).toBeTruthy()
+    expect(bId).not.toBe(prefetchId)
+    expect(bId).not.toBe(currentId)
+  })
+
   it('releases expired locks', async () => {
     const order = await seedOrder(tenantId)
     await call('POST', '/confirmation/session/start', undefined, agentAToken)

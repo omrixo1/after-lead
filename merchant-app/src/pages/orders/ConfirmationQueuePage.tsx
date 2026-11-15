@@ -905,6 +905,31 @@ export function ConfirmationQueuePage() {
   const confSettingsQ = useConfirmationSettingsQuery(token, queryScope)
   const [state, setState] = useState<ConfirmationSessionState | null>(null)
   const [order, setOrder] = useState<ConfirmationOrderCard | null>(null)
+  /** Server-reserved N+1 card — shown instantly on outcome click. */
+  const [prefetch, setPrefetch] = useState<ConfirmationOrderCard | null>(null)
+  const prefetchRef = useRef<ConfirmationOrderCard | null>(null)
+  /** Set when UI promotes N+1 from prefetch — stock/upsell effects consume once. */
+  const justPromotedIdRef = useRef<string | null>(null)
+  const prefetchBundleRef = useRef<{
+    orderId: string
+    stock: StockPreviewResult | null
+    upsell: UpsellPreview | null
+  } | null>(null)
+  type OutcomeRetryItem = {
+    id: string
+    body: {
+      outcome: CallOutcome
+      reason?: string
+      recallPreset?: RecallPreset
+      callbackAt?: string
+      confirmStatus?: ConfirmStatusTarget
+      orderIds?: string[]
+      skipNext: true
+    }
+  }
+  const outcomeRetryRef = useRef<OutcomeRetryItem[]>([])
+  const outcomeRetryFlushing = useRef(false)
+  const outcomeInflightRef = useRef(new Set<string>())
   const [idle, setIdle] = useState<QueueIdle | null>(null)
   /** Re-arms the idle retry after every attempt (a failed /next must not stop the loop). */
   const [retryTick, setRetryTick] = useState(0)
@@ -984,6 +1009,10 @@ export function ConfirmationQueuePage() {
   }, [order])
 
   useEffect(() => {
+    prefetchRef.current = prefetch
+  }, [prefetch])
+
+  useEffect(() => {
     if (!order) {
       setDeliveryNote('')
       setInternalNote('')
@@ -996,6 +1025,13 @@ export function ConfirmationQueuePage() {
   useEffect(() => {
     if (!token || !order?.lines?.length) {
       setStockPreview(null)
+      return
+    }
+    const bundled = prefetchBundleRef.current
+    if (bundled?.orderId === order.id && justPromotedIdRef.current === order.id) {
+      justPromotedIdRef.current = null
+      setStockPreview(bundled.stock)
+      prefetchBundleRef.current = null
       return
     }
     let cancelled = false
@@ -1020,6 +1056,34 @@ export function ConfirmationQueuePage() {
       cancelled = true
     }
   }, [token, order])
+
+  /** While on N, preload stock + upsell for reserved N+1. */
+  useEffect(() => {
+    if (!token || !prefetch?.lines?.length) return
+    let cancelled = false
+    const card = prefetch
+    void Promise.all([
+      previewOrderStock(
+        token,
+        card.lines.map((l) => ({
+          title: l.title,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          variantId: l.variantId,
+          mappingStatus: l.mappingStatus,
+        })),
+        { shippingGov: card.shippingGov ?? null },
+      ).catch(() => null),
+      fetchUpsellPreview(token, card.id).catch(() => null),
+    ]).then(([stock, upsell]) => {
+      if (cancelled || prefetchRef.current?.id !== card.id) return
+      prefetchBundleRef.current = { orderId: card.id, stock, upsell }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [token, prefetch?.id, prefetch?.lines, prefetch?.subtotal])
+
   useEffect(() => {
     stateRef.current = state
   }, [state])
@@ -1060,37 +1124,64 @@ export function ConfirmationQueuePage() {
     [soundOn, t],
   )
 
+  const applyNextPayload = useCallback(
+    (res: ConfirmationNextResponse, opts?: { announce?: boolean; keepOrderIfMissing?: boolean }) => {
+      setIdle(idleFrom(res))
+      setPrefetch(res.prefetch && !res.empty ? res.prefetch : null)
+      if (!res.empty && res.order) {
+        const st = res.order.status
+        if (st !== 'PENDING' && st !== 'POSTPONED') {
+          setOrder(null)
+          setPrefetch(null)
+          return
+        }
+        if (opts?.announce && !orderRef.current) announceArrival(res.order)
+        else setOrder(res.order)
+      } else if (!opts?.keepOrderIfMissing) {
+        setOrder(null)
+      }
+    },
+    [announceArrival],
+  )
+
   const loadNext = useCallback(
-    async (opts?: { announce?: boolean }) => {
+    async (opts?: { announce?: boolean; refreshSession?: boolean }) => {
       if (!token) return
       try {
         const res = await fetchConfirmationNext(token)
-        setIdle(idleFrom(res))
-        if (!res.empty && res.order) {
-          // Défense UI : jamais afficher une commande hors PENDING/POSTPONED
-          const st = res.order.status
-          if (st !== 'PENDING' && st !== 'POSTPONED') {
-            setOrder(null)
-            await refreshSession()
-            return
-          }
-          if (opts?.announce && !orderRef.current) announceArrival(res.order)
-          else setOrder(res.order)
-        } else {
-          setOrder(null)
-        }
+        applyNextPayload(res, { announce: opts?.announce })
       } catch (err) {
         const msg = err instanceof Error ? err.message : ''
         if (/sortie de file|plus confirmable|déjà en /i.test(msg)) {
           setOrder(null)
+          setPrefetch(null)
         } else {
           throw err
         }
       }
-      await refreshSession()
+      if (opts?.refreshSession !== false) {
+        // Soft: don't block; session counters are bumped locally on outcome.
+        void refreshSession()
+      }
     },
-    [token, refreshSession, announceArrival],
+    [token, refreshSession, applyNextPayload],
   )
+
+  /** After optimistic promote: refill N+1 without touching the current card. */
+  const refillPrefetch = useCallback(async () => {
+    if (!token) return
+    try {
+      const res = await fetchConfirmationNext(token)
+      setIdle(idleFrom(res))
+      setPrefetch(res.prefetch && !res.empty ? res.prefetch : null)
+      // If server current drifted from UI, heal.
+      if (!res.empty && res.order && orderRef.current && res.order.id !== orderRef.current.id) {
+        setOrder(res.order)
+      }
+    } catch {
+      /* non-fatal */
+    }
+  }, [token])
 
   const onQueueSignal = useCallback(async () => {
     const s = stateRef.current
@@ -1123,10 +1214,7 @@ export function ConfirmationQueuePage() {
         setLoading(false)
         if (s?.state === 'ACTIVE') {
           const res = await fetchConfirmationNext(token)
-          if (!cancelled) {
-            setOrder(res.empty ? null : res.order)
-            setIdle(idleFrom(res))
-          }
+          if (!cancelled) applyNextPayload(res)
         }
       })
       .catch((err: Error) => {
@@ -1139,7 +1227,7 @@ export function ConfirmationQueuePage() {
     return () => {
       cancelled = true
     }
-  }, [token, refreshSession])
+  }, [token, refreshSession, applyNextPayload])
 
   /** Bannière 502 / réseau : réessaie jusqu’à ce que l’API réponde, puis disparaît. */
   useEffect(() => {
@@ -1160,10 +1248,7 @@ export function ConfirmationQueuePage() {
           setError(null)
           if (s.state === 'ACTIVE' && !orderRef.current) {
             const res = await fetchConfirmationNext(token)
-            if (!cancelled) {
-              setOrder(res.empty ? null : res.order)
-              setIdle(idleFrom(res))
-            }
+            if (!cancelled) applyNextPayload(res, { announce: true })
           }
         })
         .catch(() => undefined)
@@ -1173,7 +1258,7 @@ export function ConfirmationQueuePage() {
       cancelled = true
       clearInterval(id)
     }
-  }, [token, error, applySession, sourcesQ, confSettingsQ])
+  }, [token, error, applySession, applyNextPayload, sourcesQ, confSettingsQ])
 
   useEffect(() => {
     if (!token || state?.state !== 'ACTIVE' || !order) return
@@ -1291,6 +1376,34 @@ export function ConfirmationQueuePage() {
     })
   }
 
+  const flushOutcomeRetries = useCallback(async () => {
+    if (!token || outcomeRetryFlushing.current) return
+    outcomeRetryFlushing.current = true
+    try {
+      while (outcomeRetryRef.current.length > 0) {
+        const item = outcomeRetryRef.current[0]!
+        try {
+          const res = await submitConfirmationOutcome(token, item.body)
+          outcomeRetryRef.current.shift()
+          if (res.undo) {
+            scheduleUndo(res.undo.attemptId, t('confirmationQueue.saved'), res.undo.expiresAt)
+          }
+          await loadNext({ refreshSession: false })
+        } catch {
+          toast.error(t('confirmationQueue.outcomeNotSaved'), {
+            action: {
+              label: t('confirmationQueue.retry'),
+              onClick: () => void flushOutcomeRetries(),
+            },
+          })
+          break
+        }
+      }
+    } finally {
+      outcomeRetryFlushing.current = false
+    }
+  }, [token, t, loadNext])
+
   async function onOutcome(
     outcome: CallOutcome,
     extra?: {
@@ -1300,75 +1413,139 @@ export function ConfirmationQueuePage() {
       confirmStatus?: ConfirmStatusTarget
     },
   ) {
-    await run(async () => {
-      const orderIds =
-        includeRelated && order
-          ? [order.id, ...(order.relatedOrders ?? []).map((r) => r.id)]
-          : undefined
-      const res = await submitConfirmationOutcome(token!, {
-        outcome,
-        reason: extra?.reason,
-        recallPreset: extra?.recallPreset,
-        callbackAt: extra?.callbackAt,
-        confirmStatus: extra?.confirmStatus,
-        orderIds,
-      })
-      setOrder(res.empty ? null : res.order)
-      setIdle(idleFrom(res))
-      setOkFlash(true)
-      if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
-      okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
-      setIncludeRelated(false)
-      setChipPanel('none')
-      setRecallMenuOpen(false)
-      setStatusMenuOpen(false)
-      setRecallCustom(false)
-      setMobileSheet(false)
-      setConfirmThenSave(false)
-      setEditOpen(false)
-      // Compteurs locaux immédiats — session complète en arrière-plan (évite d’attendre /session).
-      const confirmedBump =
-        outcome === 'confirmed' &&
-        (!extra?.confirmStatus || extra.confirmStatus === 'CONFIRMED')
+    if (!token || !order) return
+    const current = order
+    if (outcomeInflightRef.current.has(current.id)) return
+    outcomeInflightRef.current.add(current.id)
+
+    const nextCard = prefetchRef.current
+    const bundled = prefetchBundleRef.current
+    const orderIds =
+      includeRelated
+        ? [current.id, ...(current.relatedOrders ?? []).map((r) => r.id)]
+        : undefined
+    const body = {
+      outcome,
+      reason: extra?.reason,
+      recallPreset: extra?.recallPreset,
+      callbackAt: extra?.callbackAt,
+      confirmStatus: extra?.confirmStatus,
+      orderIds,
+      skipNext: true as const,
+    }
+
+    // Instant UI: promote prefetched N+1 (or clear → searching).
+    setOkFlash(true)
+    if (okFlashTimer.current) window.clearTimeout(okFlashTimer.current)
+    okFlashTimer.current = window.setTimeout(() => setOkFlash(false), 900)
+    setIncludeRelated(false)
+    setChipPanel('none')
+    setRecallMenuOpen(false)
+    setStatusMenuOpen(false)
+    setRecallCustom(false)
+    setMobileSheet(false)
+    setConfirmThenSave(false)
+    setEditOpen(false)
+    setError(null)
+
+    if (nextCard) {
+      justPromotedIdRef.current = nextCard.id
+      if (bundled?.orderId === nextCard.id && bundled.upsell) {
+        setUpsellPreview(bundled.upsell)
+      } else {
+        setUpsellPreview(null)
+      }
+      setPrefetch(null)
+      setOrder(nextCard)
+    } else {
+      setPrefetch(null)
+      setOrder(null)
+    }
+
+    const confirmedBump =
+      outcome === 'confirmed' &&
+      (!extra?.confirmStatus || extra.confirmStatus === 'CONFIRMED')
+    const bumpStats = (dir: 1 | -1) => {
       setState((prev) => {
         if (!prev?.session || !prev.stats) return prev
-        return {
+        const nextState = {
           ...prev,
           session: {
             ...prev.session,
-            processedCount: prev.session.processedCount + 1,
-            confirmedCount: prev.session.confirmedCount + (confirmedBump ? 1 : 0),
+            processedCount: Math.max(0, prev.session.processedCount + dir),
+            confirmedCount: Math.max(
+              0,
+              prev.session.confirmedCount + (confirmedBump ? dir : 0),
+            ),
           },
           stats: {
             ...prev.stats,
-            processedToday: (prev.stats.processedToday ?? 0) + 1,
-            confirmedToday: prev.stats.confirmedToday + (confirmedBump ? 1 : 0),
-            processedInSession: prev.stats.processedInSession + 1,
-            confirmedInSession: prev.stats.confirmedInSession + (confirmedBump ? 1 : 0),
-            waiting: Math.max(0, (prev.stats.waiting ?? 1) - 1),
+            processedToday: Math.max(0, (prev.stats.processedToday ?? 0) + dir),
+            confirmedToday: Math.max(
+              0,
+              prev.stats.confirmedToday + (confirmedBump ? dir : 0),
+            ),
+            processedInSession: Math.max(0, prev.stats.processedInSession + dir),
+            confirmedInSession: Math.max(
+              0,
+              prev.stats.confirmedInSession + (confirmedBump ? dir : 0),
+            ),
+            waiting: Math.max(0, (prev.stats.waiting ?? 0) - dir),
           },
         }
+        if (queryScope) setSessionCache(queryScope, nextState)
+        return nextState
       })
-      void refreshSession()
-      if (res.undo) {
-        const confirmKey = extra?.confirmStatus
-          ? CONFIRM_STATUS_OPTIONS.find((o) => o.id === extra.confirmStatus)?.label
-          : undefined
-        const outcomeKey = confirmKey ?? OUTCOME_LABEL_KEYS[outcome]
-        scheduleUndo(
-          res.undo.attemptId,
-          outcomeKey ? t(outcomeKey) : outcome,
-          res.undo.expiresAt,
-        )
+    }
+    bumpStats(1)
+
+    // Background save — never block the next card.
+    void (async () => {
+      try {
+        const res = await submitConfirmationOutcome(token, body)
+        if (res.undo) {
+          const confirmKey = extra?.confirmStatus
+            ? CONFIRM_STATUS_OPTIONS.find((o) => o.id === extra.confirmStatus)?.label
+            : undefined
+          const outcomeKey = confirmKey ?? OUTCOME_LABEL_KEYS[outcome]
+          scheduleUndo(
+            res.undo.attemptId,
+            outcomeKey ? t(outcomeKey) : outcome,
+            res.undo.expiresAt,
+          )
+        }
+        if (!nextCard) {
+          await loadNext({ refreshSession: false })
+        } else {
+          void refillPrefetch()
+        }
+      } catch {
+        // Save failed: lock still on N — revert UI and never drop the result.
+        bumpStats(-1)
+        justPromotedIdRef.current = null
+        setOrder(current)
+        setPrefetch(nextCard)
+        if (bundled?.orderId === current.id) {
+          setStockPreview(bundled.stock)
+          setUpsellPreview(bundled.upsell)
+        }
+        outcomeRetryRef.current.push({ id: `${current.id}-${Date.now()}`, body })
+        toast.error(t('confirmationQueue.outcomeNotSaved'), {
+          action: {
+            label: t('confirmationQueue.retry'),
+            onClick: () => void flushOutcomeRetries(),
+          },
+        })
+      } finally {
+        outcomeInflightRef.current.delete(current.id)
       }
-    })
+    })()
   }
 
   async function onSkip() {
     await run(async () => {
       const res = await skipConfirmationOrder(token!)
-      setOrder(res.empty ? null : res.order)
-      setIdle(idleFrom(res))
+      applyNextPayload(res)
       void refreshSession()
     })
   }
@@ -1607,8 +1784,9 @@ export function ConfirmationQueuePage() {
     }
   }, [token, addOpen, addQuery])
 
+  // Upsell summary is session-scoped — fetch once per active session, not per order.
   useEffect(() => {
-    if (!token) return
+    if (!token || state?.state !== 'ACTIVE') return
     let cancelled = false
     void fetchUpsellSummary(token)
       .then((s) => {
@@ -1620,11 +1798,15 @@ export function ConfirmationQueuePage() {
     return () => {
       cancelled = true
     }
-  }, [token, state?.session?.confirmedCount])
+  }, [token, state?.state])
 
   useEffect(() => {
     if (!token || !order?.id) {
       setUpsellPreview(null)
+      return
+    }
+    if (justPromotedIdRef.current === order.id && prefetchBundleRef.current?.orderId === order.id) {
+      // Preview already applied in onOutcome from prefetch bundle.
       return
     }
     let cancelled = false

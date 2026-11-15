@@ -13,12 +13,10 @@ describe('WarehouseReleaseService', () => {
     const orders = opts?.orders ?? [
       { id: 'o1', status: OrderStatus.CONFIRMED, releasedToWarehouseAt: null },
     ]
-    const releaseOrders = jest.fn(async () => ({
-      ok: [{ orderId: 'o1' }],
-      failed: [],
+    const enqueue = jest.fn(async () => ({
+      jobId: 'job1',
       total: 1,
-      done: 1,
-      targetStatus: 'CONFIRMED',
+      status: 'PENDING' as const,
     }))
     const prisma = {
       order: {
@@ -38,13 +36,13 @@ describe('WarehouseReleaseService', () => {
     const inventorySettings = {
       getSettings: jest.fn(async () => ({ warehouseReleaseMode: mode, warehouseReleaseTimes: times })),
     }
-    const shipments = { sendToPreparation: releaseOrders }
+    const prepareQueue = { enqueue }
     const svc = new WarehouseReleaseService(
       prisma as never,
       inventorySettings as never,
-      shipments as never,
+      prepareQueue as never,
     )
-    return { svc, releaseOrders, prisma, inventorySettings }
+    return { svc, enqueue, prisma, inventorySettings }
   }
 
   it('listUnreleasedIds filters releasedToWarehouseAt null', async () => {
@@ -62,24 +60,27 @@ describe('WarehouseReleaseService', () => {
   })
 
   it('maybeAutoRelease no-ops when mode is MANUAL', async () => {
-    const { svc, releaseOrders } = makeSvc({ mode: WarehouseReleaseMode.MANUAL })
+    const { svc, enqueue } = makeSvc({ mode: WarehouseReleaseMode.MANUAL })
     svc.enqueueAfterConfirm('t1', 'o1', 'u1')
     await new Promise((r) => setTimeout(r, 20))
-    expect(releaseOrders).not.toHaveBeenCalled()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 
-  it('AUTO_ON_CONFIRM enqueues release for confirmed unreleased order', async () => {
-    const { svc, releaseOrders } = makeSvc({ mode: WarehouseReleaseMode.AUTO_ON_CONFIRM })
+  it('AUTO_ON_CONFIRM enqueues prepare job for confirmed unreleased order', async () => {
+    const { svc, enqueue } = makeSvc({ mode: WarehouseReleaseMode.AUTO_ON_CONFIRM })
     svc.enqueueAfterConfirm('t1', 'o1', 'u1')
     await new Promise((r) => setTimeout(r, 30))
-    expect(releaseOrders).toHaveBeenCalledWith(
-      't1',
-      ['o1'],
-      expect.objectContaining({ actorUserId: 'u1' }),
+    expect(enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: 't1',
+        orderIds: ['o1'],
+        actorUserId: 'u1',
+        source: 'auto',
+      }),
     )
   })
 
-  it('batch pass releases when Tunis HH:mm matches a slot', async () => {
+  it('batch pass enqueues when Tunis HH:mm matches a slot', async () => {
     const now = new Date()
     const parts = new Intl.DateTimeFormat('en-GB', {
       timeZone: 'Africa/Tunis',
@@ -90,11 +91,11 @@ describe('WarehouseReleaseService', () => {
     const hh = parts.find((p) => p.type === 'hour')?.value ?? '00'
     const mm = parts.find((p) => p.type === 'minute')?.value ?? '00'
     const slot = `${hh}:${mm}`
-    const { svc, releaseOrders } = makeSvc({
+    const { svc, enqueue } = makeSvc({
       mode: WarehouseReleaseMode.BATCH_SCHEDULE,
       times: [slot],
     })
     await svc.runBatchPass()
-    expect(releaseOrders).toHaveBeenCalled()
+    expect(enqueue).toHaveBeenCalled()
   })
 })
