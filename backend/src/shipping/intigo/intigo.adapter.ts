@@ -15,7 +15,9 @@ import { mapIntigoStatus } from './intigo-status-map'
 const CAPABILITIES: CarrierCapabilities = {
   labels: { provided: true, printedByCarrier: false },
   statusUpdates: 'polling',
-  pickupRequest: true,
+  // Intigo v3 exposes pickup *addresses* and manifests in-app, but no
+  // “request pickup for today” API endpoint — handoff stays via Remise/manifests.
+  pickupRequest: false,
   cashReport: 'api',
   batchCreate: true,
   labelHtml: true,
