@@ -205,10 +205,26 @@ export function WmsEtiquetagePanel() {
                     <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
                       {row.carrier?.name ?? t('wmsEtiquetage.carrierNone')}
                     </td>
-                    <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
-                      {row.bags
-                        .map((b) => t('wmsEtiquetage.bagsDetail', { count: b.qty, code: b.code }))
-                        .join(' · ')}
+                    <td className="px-3 py-2">
+                      <ul className="flex flex-col gap-1.5">
+                        {row.bags.map((b) => (
+                          <li key={b.templateId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="tabular-nums text-base font-semibold text-foreground">
+                              {t('wmsEtiquetage.bagsDetail', { count: b.qty, name: b.name })}
+                            </span>
+                            <span className="font-mono text-[11px] text-neutral-500">
+                              {t('wmsEtiquetage.bagsCode', { code: b.code })}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mt-1.5 text-xs font-medium text-neutral-500">
+                        {(row.bagsTotal ?? row.bags.reduce((s, b) => s + b.qty, 0)) <= 1
+                          ? t('wmsEtiquetage.bagsSummaryOne')
+                          : t('wmsEtiquetage.bagsSummary', {
+                              bags: row.bagsTotal ?? row.bags.reduce((s, b) => s + b.qty, 0),
+                            })}
+                      </p>
                     </td>
                   </tr>
                 )

@@ -182,7 +182,12 @@ export type EtiquetageQueueItem = {
   warehouseId: string | null
   customerName: string | null
   carrier: { id: string; name: string; carrierKey: string } | null
+  /** Packed bags to pick per product/bundle template. */
   bags: Array<{ templateId: string; code: string; name: string; qty: number }>
+  /** Sum of bag quantities (inner packed bags). */
+  bagsTotal: number
+  /** Always 1 — one carrier label per order. */
+  labels: number
 }
 
 export type EtiquetageQueue = {

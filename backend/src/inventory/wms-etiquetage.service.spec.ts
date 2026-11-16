@@ -111,7 +111,34 @@ describe('WmsEtiquetageService', () => {
     expect(out.items[0]!.bags).toEqual([
       { templateId: 'tpl1', code: 'PK-1', name: 'Bag', qty: 2 },
     ])
+    expect(out.items[0]!.bagsTotal).toBe(2)
+    expect(out.items[0]!.labels).toBe(1)
     expect(out.carriers[0]).toMatchObject({ id: 'c1', count: 1 })
     void WmsPrepackAllocationStatus.RESERVED
+  })
+
+  it('queue lists each packed bag type for multi-product orders (one label)', async () => {
+    const order = {
+      id: 'o2',
+      externalNumber: 'E2',
+      trackingNumber: null,
+      status: OrderStatus.CONFIRMED,
+      warehouseId: 'w1',
+      carrierAccountId: 'c1',
+      customerName: 'Sara',
+      carrierAccount: { id: 'c1', name: 'Intigo', carrierKey: 'intigo' },
+    }
+    prisma.wmsPrepackAllocation.findMany.mockResolvedValue([
+      { templateId: 'tplA', template: { id: 'tplA', code: 'PK-A', name: 'Crème' }, order },
+      { templateId: 'tplB', template: { id: 'tplB', code: 'PK-B', name: 'Sérum' }, order },
+      { templateId: 'tplA', template: { id: 'tplA', code: 'PK-A', name: 'Crème' }, order },
+    ])
+    const out = await service.queue('t1', ['w1'])
+    expect(out.items[0]!.bags).toEqual([
+      { templateId: 'tplA', code: 'PK-A', name: 'Crème', qty: 2 },
+      { templateId: 'tplB', code: 'PK-B', name: 'Sérum', qty: 1 },
+    ])
+    expect(out.items[0]!.bagsTotal).toBe(3)
+    expect(out.items[0]!.labels).toBe(1)
   })
 })

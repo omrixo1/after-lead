@@ -124,7 +124,15 @@ export class WmsEtiquetageService {
       }
     }
 
-    const items = [...byOrder.values()]
+    const items = [...byOrder.values()].map((it) => {
+      it.bags.sort((a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code))
+      return {
+        ...it,
+        bagsTotal: it.bags.reduce((s, b) => s + b.qty, 0),
+        // One carrier label per order, regardless of how many packed bags go in the outer bag.
+        labels: 1,
+      }
+    })
     const carriers = new Map<string, { id: string | null; name: string; count: number }>()
     for (const it of items) {
       const key = it.carrier?.id ?? '__none__'
