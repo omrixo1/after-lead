@@ -265,6 +265,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Enable WMS for the packing check',
     ar: 'فعّل نظام إدارة المستودع للتحقق من التغليف',
   },
+  'wms.packDisabledInParcelMode': {
+    fr: 'Mode Colis prêts : on n’emballe jamais une commande. Utilisez Emballage (dotations) puis Étiquetage.',
+    en: 'Ready-parcel mode: orders are never packed. Use Emballage (handouts) then Labelling.',
+    ar: 'وضع الطرود الجاهزة: لا يُغلَّف أي طلب. استخدم التغليف (العُهد) ثم التوسيم.',
+  },
   'wms.statusNotPackable': {
     fr: 'Statut {orderStatus} non éligible au colisage',
     en: 'Status {orderStatus} not eligible for packing',

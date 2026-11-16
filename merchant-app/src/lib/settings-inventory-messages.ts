@@ -107,7 +107,7 @@ export const SETTINGS_INVENTORY_I18N = {
       'Comportement actuel : la confirmation réserve les unités en rayon (composants pour les packs).',
     'settings.inv.wms.reservationParcel': 'Colis prêts uniquement',
     'settings.inv.wms.reservationParcelHint':
-      'La confirmation réserve des colis déclarés par les emballeurs. Pas de picking commande.',
+      'On emballe le stock à l’avance (dotations), jamais une commande. À la confirmation on réserve un colis prêt ; l’équipe Étiquetage colle le bordereau.',
     'settings.inv.wms.reservationModeSaved': 'Mode de réservation mis à jour',
     'settings.inv.wms.reservationPreview':
       'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans modèle',
@@ -219,7 +219,7 @@ export const SETTINGS_INVENTORY_I18N = {
       'Current behaviour: confirmation reserves shelf units (components for packs).',
     'settings.inv.wms.reservationParcel': 'Ready parcels only',
     'settings.inv.wms.reservationParcelHint':
-      'Confirmation reserves parcels declared by packers. No order picking.',
+      'Pack stock ahead (handouts)—never an order. Confirmation reserves a ready parcel; Labelling sticks the carrier label.',
     'settings.inv.wms.reservationModeSaved': 'Reservation mode updated',
     'settings.inv.wms.reservationPreview':
       'Check: {shelf} shelf-reserved orders · {parcels} parcel orders · {picks} pick tasks · {missing} without template',
@@ -331,7 +331,7 @@ export const SETTINGS_INVENTORY_I18N = {
       'السلوك الحالي: التأكيد يحجز وحدات الرف (مكونات الباقات).',
     'settings.inv.wms.reservationParcel': 'الطرود الجاهزة فقط',
     'settings.inv.wms.reservationParcelHint':
-      'التأكيد يحجز طرودًا يصرّح بها المعبئون. بدون تحضير طلبات.',
+      'يُغلَّف المخزون مسبقًا (العُهد) وليس الطلب. عند التأكيد يُحجز طرد جاهز؛ فريق التوسيم يلصق البوليصة.',
     'settings.inv.wms.reservationModeSaved': 'تم تحديث وضع الحجز',
     'settings.inv.wms.reservationPreview':
       'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات طرود · {picks} مهام تحضير · {missing} بلا نموذج',

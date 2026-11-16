@@ -877,7 +877,8 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/pack',
-                element: <RedirectToTab to="/app/wms/preparation" tab="emballage" />,
+                // Classic: order pack station (Emballage). PARCEL_ONLY: never pack orders → Étiquetage.
+                element: <ParcelAwarePrepRedirect classicTab="emballage" parcelTab="etiquetage" />,
               },
               {
                 path: 'wms/putaway',

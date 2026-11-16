@@ -365,7 +365,10 @@ export function AppShell() {
     }
     return {
       toConfirm: step('toConfirm', 'nav.badge.toConfirm'),
-      toPack: step(preparationBadgeStep(parcelOnly), 'nav.badge.toPack'),
+      toPack: step(
+        preparationBadgeStep(parcelOnly),
+        parcelOnly ? 'nav.badge.toLabel' : 'nav.badge.toPack',
+      ),
       readyForCourier: step('readyForCourier', 'nav.badge.readyForCourier'),
     }
   }, [countsQ.data, parcelOnly, t])

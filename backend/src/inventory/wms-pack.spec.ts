@@ -3,7 +3,24 @@ import { PackVerificationStatus } from '@prisma/client'
 
 import { WmsPackService } from './wms-pack.service'
 
+const shelfSettings = {
+  getSettings: jest.fn(async () => ({
+    wmsEnabled: true,
+    wmsPackVerify: true,
+    reservationMode: 'SHELF',
+  })),
+}
+
 describe('WmsPackService', () => {
+  beforeEach(() => {
+    shelfSettings.getSettings.mockClear()
+    shelfSettings.getSettings.mockResolvedValue({
+      wmsEnabled: true,
+      wmsPackVerify: true,
+      reservationMode: 'SHELF',
+    })
+  })
+
   it('assertPackAllowed refuse si wmsPackVerify et pas PASSED', async () => {
     const prisma = {
       packVerification: {
@@ -36,6 +53,18 @@ describe('WmsPackService', () => {
     }
     const svc = new WmsPackService({} as never, settings as never, {} as never)
     await expect(svc.assertPackAllowed('t1', 'o1')).resolves.toBeUndefined()
+  })
+
+  it('PARCEL_ONLY refuse complete (never pack an order)', async () => {
+    const settings = {
+      getSettings: jest.fn(async () => ({
+        wmsEnabled: true,
+        wmsPackVerify: true,
+        reservationMode: 'PARCEL_ONLY',
+      })),
+    }
+    const svc = new WmsPackService({} as never, settings as never, {} as never)
+    await expect(svc.complete('t1', 'o1')).rejects.toBeInstanceOf(BadRequestException)
   })
 
   it('complete → PASSED quand scans complets', async () => {
@@ -75,13 +104,20 @@ describe('WmsPackService', () => {
         ]),
       },
       order: {
-        findFirst: jest.fn(async () => ({ id: 'o1', externalNumber: '#1026', customerName: 'Amira' })),
+        findFirst: jest.fn(async () => ({
+          id: 'o1',
+          externalNumber: '#1026',
+          customerName: 'Amira',
+          status: 'PACKING',
+        })),
       },
     }
-    const svc = new WmsPackService(prisma as never, {} as never, {} as never)
+    const svc = new WmsPackService(prisma as never, shelfSettings as never, {} as never)
     const res = await svc.complete('t1', 'o1')
     expect(res.status).toBe(PackVerificationStatus.PASSED)
-    expect(res.order).toEqual({ id: 'o1', externalNumber: '#1026', customerName: 'Amira' })
+    expect(res.order).toEqual(
+      expect.objectContaining({ id: 'o1', externalNumber: '#1026', customerName: 'Amira' }),
+    )
     expect(prisma.order.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'o1', tenantId: 't1' } }),
     )
@@ -106,7 +142,7 @@ describe('WmsPackService', () => {
         })),
       },
     }
-    const svc = new WmsPackService(prisma as never, {} as never, {} as never)
+    const svc = new WmsPackService(prisma as never, shelfSettings as never, {} as never)
     await expect(svc.complete('t1', 'o1')).rejects.toBeInstanceOf(BadRequestException)
   })
 
@@ -144,7 +180,7 @@ describe('WmsPackService', () => {
       },
       order: { findFirst: jest.fn(async () => null) },
     }
-    const svc = new WmsPackService(prisma as never, {} as never, {} as never)
+    const svc = new WmsPackService(prisma as never, shelfSettings as never, {} as never)
     const res = await svc.complete('t1', 'o1')
     expect(res.status).toBe(PackVerificationStatus.PASSED)
   })

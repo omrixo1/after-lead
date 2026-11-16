@@ -254,6 +254,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         handout={dialog?.kind === 'declare' ? dialog.handout : null}
         onClose={() => setDialog(null)}
         onDone={refreshed}
+        noLabels={embedded}
       />
       <HandoutReturnDialog
         open={dialog?.kind === 'return'}

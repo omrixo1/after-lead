@@ -70,16 +70,22 @@ describe('getOrderActions', () => {
     expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'mark_store_pickup', 'view', 'cancel'])
   })
 
-  it('parcel mode: stock is view-only; confirmed prints labels; parcel opens pack demand', () => {
+  it('parcel mode: stock is view-only; confirmed/packing open Étiquetage (never pack an order)', () => {
     expect(ids('stock', 'OWNER', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
       'view',
       'delete',
     ])
     expect(ids('confirmed', 'AGENT', { reservationMode: 'PARCEL_ONLY' })).toEqual([
-      'reprint',
+      'open_etiquetage',
       'mark_store_pickup',
+      'reprint',
       'view',
       'cancel',
+    ])
+    expect(ids('packing', 'AGENT', { reservationMode: 'PARCEL_ONLY', wmsEnabled: true })).toEqual([
+      'open_etiquetage',
+      'reprint',
+      'view',
     ])
     expect(ids('parcel', 'AGENT', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
       'view_pack_demand',
@@ -97,7 +103,8 @@ describe('getOrderActions', () => {
   it('exactly one primary next step in parcel mode', () => {
     const cases: Array<[OrderUiStatus, OrderActionId]> = [
       ['parcel', 'view_pack_demand'],
-      ['confirmed', 'reprint'],
+      ['confirmed', 'open_etiquetage'],
+      ['packing', 'open_etiquetage'],
       ['ready', 'add_manifest'],
     ]
     for (const [status, expected] of cases) {

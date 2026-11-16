@@ -39,8 +39,17 @@ export class WmsPackService {
     @Optional() private readonly prepack?: WmsPrepackService,
   ) {}
 
+  /** PARCEL_ONLY never links packing to an order — refuse pack-station APIs. */
+  private async assertOrderPackAllowed(tenantId: string) {
+    const s = await this.inventorySettings.getSettings(tenantId)
+    if (s.reservationMode === 'PARCEL_ONLY') {
+      throw new BadRequestException(apiMessage('wms.packDisabledInParcelMode'))
+    }
+  }
+
   /** Orders « En préparation » waiting at the pack station, with pick progress and picker. */
   async listQueue(tenantId: string, opts?: { warehouseId?: string | { in: string[] } }) {
+    await this.assertOrderPackAllowed(tenantId)
     const orders = await this.prisma.order.findMany({
       where: {
         tenantId,
@@ -108,6 +117,7 @@ export class WmsPackService {
    * stations) gets the session the first one created instead of a unique violation.
    */
   async startOrGet(tenantId: string, orderId: string, actorUserId?: string) {
+    await this.assertOrderPackAllowed(tenantId)
     const findSession = () =>
       this.prisma.packVerification.findUnique({
         where: { tenantId_orderId: { tenantId, orderId } },
@@ -328,6 +338,7 @@ export class WmsPackService {
     orderId: string,
     args: { lineId: string; reason: PackMissingReason },
   ) {
+    await this.assertOrderPackAllowed(tenantId)
     if (!PACK_MISSING_REASONS.includes(args.reason)) {
       throw new BadRequestException(apiMessage('wms.invalidMissingReason'))
     }
@@ -353,6 +364,7 @@ export class WmsPackService {
    * Sans motif sur un manquant → bloqué (BAD_REQUEST).
    */
   async complete(tenantId: string, orderId: string, actorUserId?: string) {
+    await this.assertOrderPackAllowed(tenantId)
     const v = await this.prisma.packVerification.findUnique({
       where: { tenantId_orderId: { tenantId, orderId } },
       include: { lines: true },
@@ -439,21 +451,14 @@ export class WmsPackService {
     return this.enrich(updated)
   }
 
-  /** Validated packing hands the order to shipping: PACKING|CONFIRMED → READY_TO_SHIP. */
+  /** Classic pack station only: PACKING → READY_TO_SHIP. PARCEL_ONLY never reaches here. */
   private async markReadyToShip(tenantId: string, orderId: string, actorUserId?: string | null) {
     if (!this.transitions) return
-    const [order, settings] = await Promise.all([
-      this.prisma.order.findFirst({
-        where: { id: orderId, tenantId },
-        select: { status: true },
-      }),
-      this.inventorySettings.getSettings(tenantId),
-    ])
-    const parcelOnly = settings.reservationMode === 'PARCEL_ONLY'
-    const fromOk =
-      order?.status === OrderStatus.PACKING ||
-      (parcelOnly && order?.status === OrderStatus.CONFIRMED)
-    if (!fromOk) return
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: { status: true },
+    })
+    if (order?.status !== OrderStatus.PACKING) return
     await this.transitions.transition(orderId, OrderStatus.READY_TO_SHIP, {
       tenantId,
       actorUserId: actorUserId ?? null,
@@ -463,6 +468,7 @@ export class WmsPackService {
   }
 
   async reset(tenantId: string, orderId: string) {
+    await this.assertOrderPackAllowed(tenantId)
     const v = await this.prisma.packVerification.findUnique({
       where: { tenantId_orderId: { tenantId, orderId } },
       include: { lines: true },

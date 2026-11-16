@@ -48,6 +48,8 @@ export type OrderActionId =
   | 'cancel_shipment'
   | 'add_manifest'
   | 'start_pack'
+  /** Parcel mode: open Préparation › Étiquetage (never order Colisage). */
+  | 'open_etiquetage'
   | 'mark_packed'
   | 'validate_pickup'
   | 'identify'
@@ -83,6 +85,7 @@ export type OrderActionIcon =
   | 'printer'
   | 'truck'
   | 'scan'
+  | 'tag'
   | 'rotate'
   | 'trash'
   | 'map'
@@ -172,6 +175,7 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'cancel_shipment',
   'add_manifest',
   'start_pack',
+  'open_etiquetage',
   'mark_packed',
   'validate_pickup',
   'open_delivery_retry',
@@ -369,10 +373,15 @@ export function getOrderActions(
         })
       } else if (parcelOnly) {
         actions.push({
+          id: 'open_etiquetage',
+          label: tr('orderActions.openEtiquetage'),
+          icon: 'tag',
+          primary: true,
+        })
+        actions.push({
           id: 'reprint',
           label: tr('orderActions.printLabels'),
           icon: 'printer',
-          primary: true,
         })
       } else {
         actions.push({
@@ -415,16 +424,31 @@ export function getOrderActions(
       break
 
     case 'packing':
-      actions.push(
-        order.wmsEnabled
-          ? { id: 'start_pack', label: tr('orderActions.startPack'), icon: 'package', primary: true }
-          : { id: 'mark_packed', label: tr('orderActions.markPacked'), icon: 'package', primary: true },
-      )
-      actions.push({
-        id: 'reprint',
-        label: tr('orderActions.reprintLabel'),
-        icon: 'printer',
-      })
+      if (order.reservationMode === 'PARCEL_ONLY') {
+        // Never pack an order — label station only.
+        actions.push({
+          id: 'open_etiquetage',
+          label: tr('orderActions.openEtiquetage'),
+          icon: 'tag',
+          primary: true,
+        })
+        actions.push({
+          id: 'reprint',
+          label: tr('orderActions.reprintLabel'),
+          icon: 'printer',
+        })
+      } else {
+        actions.push(
+          order.wmsEnabled
+            ? { id: 'start_pack', label: tr('orderActions.startPack'), icon: 'package', primary: true }
+            : { id: 'mark_packed', label: tr('orderActions.markPacked'), icon: 'package', primary: true },
+        )
+        actions.push({
+          id: 'reprint',
+          label: tr('orderActions.reprintLabel'),
+          icon: 'printer',
+        })
+      }
       if (manage) {
         actions.push({
           id: 'cancel_shipment',

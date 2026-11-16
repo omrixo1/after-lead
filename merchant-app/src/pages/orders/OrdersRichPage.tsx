@@ -2397,9 +2397,17 @@ export function OrdersRichPage() {
         void addOrderToManifest(orderId)
         return
       case 'start_pack':
+        if (parcelOnly) {
+          navigate('/app/wms/preparation?tab=etiquetage')
+          return
+        }
         navigate(`/app/wms/pack?orderId=${encodeURIComponent(orderId)}`)
         return
+      case 'open_etiquetage':
+        navigate('/app/wms/preparation?tab=etiquetage')
+        return
       case 'mark_packed':
+        if (parcelOnly) return
         void shipMarkPacked([orderId])
         return
       case 'validate_pickup': {
@@ -2484,7 +2492,11 @@ export function OrdersRichPage() {
       return
     }
     if (action.id === 'start_pack') {
-      navigate('/app/wms/pack')
+      navigate(parcelOnly ? '/app/wms/preparation?tab=etiquetage' : '/app/wms/pack')
+      return
+    }
+    if (action.id === 'open_etiquetage') {
+      navigate('/app/wms/preparation?tab=etiquetage')
       return
     }
     const bulkStatus = bulkStatusForAction(action, {

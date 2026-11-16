@@ -27,6 +27,8 @@ type Props = {
   onClose: () => void
   handout: HandoutDetail | null
   onDone: (h: HandoutDetail) => void
+  /** PARCEL_ONLY Emballage: declare packed stock only — no template/order labels. */
+  noLabels?: boolean
 }
 
 /** Declare pre-packed parcels made from a handout, then print one template label per parcel. */
@@ -49,6 +51,7 @@ function DeclareBody({
   onDone,
   busy,
   setBusy,
+  noLabels = false,
 }: Props & { handout: HandoutDetail; busy: boolean; setBusy: (b: boolean) => void }) {
   const { token } = useAuth()
   const scope = useQueryScope()
@@ -78,6 +81,10 @@ function DeclareBody({
       const res = await declareParcels(token, handout.id, { templateId: selected.id, parcels })
       toast.success(t('wmsHandout.declare.done', { parcels, code: res.label.code }))
       onDone(res.handout)
+      if (noLabels) {
+        onClose()
+        return
+      }
       setLabel({ templateId: selected.id, code: res.label.code, name: res.label.name, count: res.label.parcels })
     } catch (e) {
       setError(errText(e, t('common.error')))
