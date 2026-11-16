@@ -24,6 +24,10 @@ import { TenantContextService } from '../tenant/tenant-context.service'
  */
 @Injectable()
 export class TenantPermissionGuard implements CanActivate {
+  /** Short TTL — hot confirmation paths must not hit WorkTeam every request. */
+  private readonly permCache = new Map<string, { at: number; keys: Set<string> }>()
+  private static readonly PERM_TTL_MS = 30_000
+
   constructor(
     private readonly reflector: Reflector,
     private readonly tenantContext: TenantContextService,
@@ -70,14 +74,20 @@ export class TenantPermissionGuard implements CanActivate {
       return true
     }
 
-    const rows = await this.prisma.workTeamMember.findMany({
-      where: { userId: user.sub, team: { tenantId: membership.tenantId } },
-      select: { team: { select: { permissions: true } } },
-    })
-    const effective = new Set(
-      rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions)),
-    )
-    if (required.some((key) => effective.has(key))) return true
+    const cacheKey = `${user.sub}:${membership.tenantId}`
+    let effective = this.permCache.get(cacheKey)
+    if (!effective || Date.now() - effective.at >= TenantPermissionGuard.PERM_TTL_MS) {
+      const rows = await this.prisma.workTeamMember.findMany({
+        where: { userId: user.sub, team: { tenantId: membership.tenantId } },
+        select: { team: { select: { permissions: true } } },
+      })
+      effective = {
+        at: Date.now(),
+        keys: new Set(rows.flatMap((row) => sanitizePermissionKeys(row.team.permissions))),
+      }
+      this.permCache.set(cacheKey, effective)
+    }
+    if (required.some((key) => effective!.keys.has(key))) return true
 
     throw new ForbiddenException(
       `Vous n’avez pas la permission requise (${required.join(' ou ')}).`,

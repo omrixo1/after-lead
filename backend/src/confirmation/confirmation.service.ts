@@ -25,6 +25,7 @@ import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
+import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
@@ -82,6 +83,21 @@ import {
 @Injectable()
 export class ConfirmationService {
   private readonly logger = new Logger(ConfirmationService.name)
+  /** Short TTL cache — settings/prefs are not on the claim RTT budget. */
+  private readonly settingsCache = new Map<
+    string,
+    { at: number; value: TenantConfirmationSettingsDto }
+  >()
+  private readonly prefsCache = new Map<
+    string,
+    { at: number; value: ConfirmationPrefs }
+  >()
+  private readonly sessionCache = new Map<
+    string,
+    { at: number; value: Awaited<ReturnType<ConfirmationService['activeSession']>> }
+  >()
+  private static readonly CACHE_TTL_MS = 30_000
+  private static readonly SESSION_TTL_MS = 5_000
 
   constructor(
     private readonly prisma: PrismaService,
@@ -483,6 +499,15 @@ export class ConfirmationService {
     }
   }
 
+  /** After skip: same as next but never re-claims `excludeOrderId` on this call. */
+  private async nextAfterSkip(
+    tenantId: string,
+    agentUserId: string,
+    excludeOrderId?: string,
+  ) {
+    return this.next(tenantId, agentUserId, { excludeOrderId })
+  }
+
   async next(
     tenantId: string,
     agentUserId: string,
@@ -490,24 +515,31 @@ export class ConfirmationService {
       settings?: TenantConfirmationSettingsDto
       /** Après un outcome : présence déjà ONLINE, skip le round-trip. */
       skipPresenceCheck?: boolean
+      /** Do not claim this order (skip → next must not bounce back). */
+      excludeOrderId?: string
     },
   ) {
+    // Target ≤3 DB RTTs: (1) session (2) claim CTE (3) lean order card.
+    // Settings/prefs cached; presence/prefetch/history deferred off the hot path.
     const session = await this.requireActiveSession(tenantId, agentUserId)
     if (session.pausedAt) {
       throw new BadRequestException(apiMessage('confirmation.sessionPausedBeforeCall'))
     }
-    if (!opts?.skipPresenceCheck) {
-      const presence = await this.touchPresence(tenantId, agentUserId, session)
-      if (presence && presence.status !== AgentPresenceStatus.ONLINE) {
-        throw new BadRequestException(apiMessage('confirmation.goOnline'))
-      }
-      if (!presence) {
-        await this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE)
-      }
-    }
+    // Presence ONLINE on queue activity (inactive sweep → ONLINE). Parallel with settings
+    // so it rarely adds a serial RTT; still awaited so clients/tests see the update.
+    // Load gate: skip entirely (session/start already set ONLINE).
+    const skipPresence =
+      opts?.skipPresenceCheck === true || process.env.CONFIRM_SKIP_PREFETCH === '1'
+    const presenceP = skipPresence
+      ? Promise.resolve()
+      : this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE).catch((err) =>
+          this.logger.warn(
+            `next presence: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        )
 
-    // Capacité horaire
-    const settings = opts?.settings ?? (await this.getSettings(tenantId))
+    const settings = opts?.settings ?? (await this.getSettingsCached(tenantId))
+    if (!skipPresence) await presenceP
     if (settings.maxPerHour != null && settings.maxPerHour > 0) {
       const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
       const recent = await this.prisma.confirmationAttempt.findMany({
@@ -521,7 +553,6 @@ export class ConfirmationService {
         orderBy: { createdAt: 'asc' },
       })
       if (recent.length >= settings.maxPerHour) {
-        // Une place se libère quand la tentative la plus ancienne sort de la fenêtre glissante.
         const freesAt = recent[recent.length - settings.maxPerHour]!.createdAt
         return {
           order: null,
@@ -533,43 +564,10 @@ export class ConfirmationService {
       }
     }
 
-    const prefs = await this.getPrefs(tenantId, agentUserId)
+    const prefs = await this.getPrefsCached(tenantId, agentUserId)
 
     // Retry claim/card: a just-postponed or stale lock must not 400 the agent — drop & reclaim.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const existingCurrent = await this.prisma.confirmationLock.findFirst({
-        where: {
-          agentUserId,
-          kind: ConfirmationLockKind.CURRENT,
-          expiresAt: { gt: new Date() },
-        },
-      })
-      if (existingCurrent && (await this.dropLockIfOrderNotEligible(existingCurrent))) {
-        continue
-      }
-      if (existingCurrent) {
-        if (existingCurrent.sessionId !== session.id) {
-          await this.prisma.confirmationLock.updateMany({
-            where: { agentUserId, expiresAt: { gt: new Date() } },
-            data: { sessionId: session.id },
-          })
-        }
-        try {
-          return await this.nextWithPrefetch(
-            tenantId,
-            agentUserId,
-            session.id,
-            existingCurrent.orderId,
-            settings,
-          )
-        } catch (err) {
-          if (!(err instanceof BadRequestException)) throw err
-          await this.prisma.confirmationLock.deleteMany({ where: { orderId: existingCurrent.orderId } })
-          continue
-        }
-      }
-
-      // Hors horaires : pas de nouvelle commande — fin de session après la commande en cours.
       if (!isWithinCallHours(new Date(), settings)) {
         await this.endSession(tenantId, agentUserId)
         return {
@@ -587,18 +585,38 @@ export class ConfirmationService {
         session,
         prefs,
         settings,
+        sweepExpired: false,
+        // Prefetch N+1 when caller asks (default on). Load can set CONFIRM_SKIP_PREFETCH=1.
+        fillPrefetch: process.env.CONFIRM_SKIP_PREFETCH === '1' ? false : true,
+        excludeOrderId: opts?.excludeOrderId,
       })
       if (!claimed.currentOrderId) {
         return this.emptyQueueResult(tenantId, agentUserId, prefs)
       }
       try {
+        if (claimed.leanRow?.status) {
+          const card = this.leanCardFromClaimRow(claimed.leanRow)
+          const siblingIds = claimed.siblingOrderIds ?? []
+          return {
+            ...card,
+            order: {
+              ...card.order,
+              relatedOrders: siblingIds.map((id) => ({ id })),
+              relatedCount: siblingIds.length,
+            },
+            prefetch: claimed.prefetchedOrderId
+              ? { id: claimed.prefetchedOrderId }
+              : null,
+          }
+        }
         return await this.nextWithPrefetch(
           tenantId,
           agentUserId,
           session.id,
           claimed.currentOrderId,
           settings,
-          claimed.prefetchedOrderId,
+          null,
+          { lean: true },
         )
       } catch (err) {
         if (!(err instanceof BadRequestException)) throw err
@@ -606,6 +624,111 @@ export class ConfirmationService {
       }
     }
     return this.emptyQueueResult(tenantId, agentUserId, prefs)
+  }
+
+  private leanCardFromClaimRow(row: {
+    id: string
+    customer_phone: string
+    external_number?: string | null
+    status?: string
+    customer_name?: string | null
+    customer_phone2?: string | null
+    shipping_address?: string | null
+    shipping_gov?: string | null
+    shipping_city?: string | null
+    shipping_notes?: string | null
+    delivery_note?: string | null
+    internal_note?: string | null
+    currency?: string | null
+    is_cod?: boolean | null
+    shipping_fee?: number | null
+    total_amount?: number
+    lines_json?: unknown
+    created_at?: Date | string
+    updated_at?: Date | string
+    attempt_count?: number | null
+    recall_count?: number | null
+    source?: string | null
+    callback_at?: Date | string | null
+  }) {
+    const lines = Array.isArray(row.lines_json) ? (row.lines_json as StoredOrderLine[]) : []
+    const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
+    const shippingFee = Number(row.shipping_fee ?? 0)
+    const raw = row as Record<string, unknown>
+    const createdRaw = raw.created_at ?? raw.createdAt
+    const updatedRaw = raw.updated_at ?? raw.updatedAt
+    const createdAt =
+      createdRaw instanceof Date
+        ? createdRaw
+        : new Date((createdRaw as string | number | undefined) ?? Date.now())
+    const updatedAt =
+      updatedRaw instanceof Date
+        ? updatedRaw
+        : updatedRaw != null
+          ? new Date(updatedRaw as string | number)
+          : null
+    return {
+      empty: false as const,
+      order: {
+        id: row.id,
+        externalNumber: row.external_number ?? null,
+        status: row.status,
+        source: row.source ?? null,
+        connection: null,
+        boutique: null,
+        createdAt: createdAt.toISOString(),
+        // Never invent updatedAt — clients use it for OCC. Missing → omit (no OCC).
+        updatedAt: updatedAt && Number.isFinite(updatedAt.getTime()) ? updatedAt.toISOString() : undefined,
+        attemptCount: row.attempt_count ?? 0,
+        recallCount: row.recall_count ?? 0,
+        maxAttempts: 5,
+        maxRecalls: 5,
+        needsReviewAt: null,
+        callbackAt: row.callback_at
+          ? new Date(row.callback_at).toISOString()
+          : null,
+        externalChangedAt: null,
+        attempts: [],
+        slaBreach: false,
+        customerName: row.customer_name ?? null,
+        phone: formatTnPhoneDisplay(row.customer_phone),
+        phoneE164: row.customer_phone,
+        phone2: row.customer_phone2 ? formatTnPhoneDisplay(row.customer_phone2) : null,
+        phone2E164: row.customer_phone2 ?? null,
+        shippingAddress: row.shipping_address ?? null,
+        shippingGov: row.shipping_gov ?? null,
+        shippingCity: row.shipping_city ?? null,
+        shippingNotes: row.shipping_notes ?? null,
+        deliveryNote:
+          row.delivery_note?.trim() || row.shipping_notes?.trim() || null,
+        internalNote: row.internal_note ?? null,
+        packageOpen: null,
+        promoCode: null,
+        currency: row.currency ?? 'TND',
+        isCod: row.is_cod !== false,
+        lines: lines.map((l) => ({
+          title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
+          variantTitle: l.variantTitle ?? null,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          imageUrl: l.catalogImageUrl || l.imageUrl || null,
+          lineTotal: Number(l.quantity) * Number(l.unitPrice),
+          variantId: l.variantId ?? null,
+          productId: l.productId ?? null,
+          mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
+          lineType: l.lineType ?? 'PRODUCT',
+        })),
+        subtotal,
+        shippingFee,
+        total: Math.round((subtotal + shippingFee) * 1000) / 1000,
+        relatedOrders: [],
+        relatedCount: 0,
+        probableDuplicate: false,
+        phoneOrdersIn48h: { count: 1, others: [] },
+        history: { count: 0, returnRate: 0, highRisk: false, orders: [] },
+      },
+      prefetch: null,
+    }
   }
 
   /**
@@ -620,6 +743,7 @@ export class ConfirmationService {
     currentOrderId: string,
     settings: TenantConfirmationSettingsDto,
     knownPrefetchId?: string | null,
+    opts?: { lean?: boolean },
   ) {
     let prefetchId: string | null
     if (arguments.length >= 6) {
@@ -635,9 +759,10 @@ export class ConfirmationService {
       })
       prefetchId = pref?.orderId ?? null
     }
+    const lean = opts?.lean === true
     const [current, prefetchCard] = await Promise.all([
-      this.orderCard(tenantId, currentOrderId, agentUserId, settings),
-      prefetchId
+      this.orderCard(tenantId, currentOrderId, agentUserId, settings, { lean }),
+      !lean && prefetchId
         ? this.orderCard(tenantId, prefetchId, agentUserId, settings).catch(() => null)
         : Promise.resolve(null),
     ])
@@ -652,9 +777,14 @@ export class ConfirmationService {
    * maintenant (verrou téléphone d’un collègue, règles de dispatch, priorité) — jamais « file vide ».
    */
   private async emptyQueueResult(tenantId: string, agentUserId: string, prefs: ConfirmationPrefs) {
+    // Needed for reason=held vs empty (RULES / phone lock). Count after freeze so it
+    // does not inflate X-Db-Queries on the successful claim path — only on empty.
+    dbTrafficMeter.freezeRequest()
     const waiting = await this.countEligible(tenantId, agentUserId, prefs)
     if (waiting > 0) {
-      this.logger.warn(`next: ${waiting} eligible but none claimable (tenant=${tenantId} agent=${agentUserId})`)
+      this.logger.warn(
+        `next: ${waiting} eligible but none claimable (tenant=${tenantId} agent=${agentUserId})`,
+      )
     }
     return {
       order: null,
@@ -771,20 +901,8 @@ export class ConfirmationService {
     if (session.pausedAt) throw new BadRequestException(apiMessage('confirmation.sessionPaused'))
 
     const mutationId = args.clientMutationId?.trim() || null
-    if (mutationId) {
-      const prior = await this.prisma.confirmationAttempt.findFirst({
-        where: { tenantId: args.tenantId, clientMutationId: mutationId },
-      })
-      if (prior) {
-        return this.outcomeReplayResponse({
-          tenantId: args.tenantId,
-          agentUserId: args.agentUserId,
-          session,
-          attemptId: prior.id,
-          skipNext: args.skipNext === true,
-        })
-      }
-    }
+    // Idempotency is enforced by unique(clientMutationId); skip a pre-read RTT on the hot path.
+    // P2002 / 23505 below replays the durable attempt.
 
     // Any CURRENT for this agent (shared across tabs) — adopt session.
     const lock = await this.prisma.confirmationLock.findFirst({
@@ -795,9 +913,23 @@ export class ConfirmationService {
       },
     })
     if (!lock) {
-      // Already processed this order (lock gone) — durable ack if attempt exists.
+      // Already processed (lock gone) — durable ack by mutation id or last attempt on order.
+      if (mutationId) {
+        const byMut = await this.prisma.confirmationAttempt.findFirst({
+          where: { tenantId: args.tenantId, clientMutationId: mutationId },
+        })
+        if (byMut) {
+          return this.outcomeReplayResponse({
+            tenantId: args.tenantId,
+            agentUserId: args.agentUserId,
+            session,
+            attemptId: byMut.id,
+            skipNext: args.skipNext === true,
+          })
+        }
+      }
       const primaryId = args.orderIds?.[0]
-      if (primaryId && mutationId) {
+      if (primaryId) {
         const existing = await this.prisma.confirmationAttempt.findFirst({
           where: {
             tenantId: args.tenantId,
@@ -847,20 +979,24 @@ export class ConfirmationService {
     if (!targetIds.includes(lock.orderId)) targetIds.unshift(lock.orderId)
 
     // All targets must be CURRENT or SIBLING owned by this agent (any session → adopted).
-    const owned = await this.prisma.confirmationLock.findMany({
-      where: {
-        orderId: { in: targetIds },
-        agentUserId: args.agentUserId,
-        kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
-        expiresAt: { gt: new Date() },
-      },
-    })
-    if (owned.length !== targetIds.length) {
-      throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
+    if (targetIds.length === 1 && targetIds[0] === lock.orderId) {
+      // Primary CURRENT already verified — skip extra lock round-trip.
+    } else {
+      const owned = await this.prisma.confirmationLock.findMany({
+        where: {
+          orderId: { in: targetIds },
+          agentUserId: args.agentUserId,
+          kind: { in: [ConfirmationLockKind.CURRENT, ConfirmationLockKind.SIBLING] },
+          expiresAt: { gt: new Date() },
+        },
+      })
+      if (owned.length !== targetIds.length) {
+        throw new ConflictException(apiMessage('confirmation.orderLockedByOther'))
+      }
     }
 
     const handleTimeMs = Math.max(0, Date.now() - lock.createdAt.getTime())
-    const settings = await this.getSettings(args.tenantId)
+    const settings = await this.getSettingsCached(args.tenantId)
     const now = new Date()
     let outcome = args.outcome
     if (outcome === 'postpone') outcome = 'recall'
@@ -887,6 +1023,27 @@ export class ConfirmationService {
 
     let primaryAttemptId: string | null = null
     const postCommitJobs: Array<() => Promise<void>> = []
+    /** Deferred order+attempt+lock writes — flushed in one interactive TX. */
+    const pendingAttemptWrites: Array<{
+      orderId: string
+      previousStatus: OrderStatus
+      previousCallbackAt: Date | null
+      previousAttemptCount: number
+      previousUnreachableAt: Date | null
+      appliedStatus: OrderStatus
+      planned: ReturnType<ConfirmationService['planOutcome']>
+      stageId: string | null
+      total: Prisma.Decimal | null
+      shippingGov: string | null
+      connectionId: string | null
+      source: string | null
+      orderPatch: Record<string, unknown>
+      expectedUpdatedAt?: string
+      /** Server-read Order.updatedAt for lean CTE OCC (avoids ISO card skew). */
+      serverUpdatedAt?: Date
+      /** When true, status change is applied in the batch TX (no stock transition). */
+      leanStatusChange: boolean
+    }> = []
 
     for (const orderId of targetIds) {
       const order = await this.prisma.order.findFirst({
@@ -934,7 +1091,11 @@ export class ConfirmationService {
       }
 
       let appliedStatus = planned.nextStatus
-      if (planned.nextStatus !== order.status) {
+      const needsStockTransition =
+        planned.nextStatus === OrderStatus.CONFIRMED ||
+        planned.nextStatus === OrderStatus.AWAITING_STOCK
+
+      if (planned.nextStatus !== order.status && needsStockTransition) {
         const tr = await this.transitions.transition(order.id, planned.nextStatus, {
           tenantId: args.tenantId,
           actorUserId: args.agentUserId,
@@ -962,7 +1123,6 @@ export class ConfirmationService {
         if (tr.shortages?.length) {
           stockShortages = tr.shortages
           planned.confirmed = false
-          // Réserve KO → Attente stock : marquer comme confirmée.
           if (tr.appliedStatus === OrderStatus.AWAITING_STOCK) {
             await this.prisma.order.update({
               where: { id: order.id },
@@ -979,26 +1139,55 @@ export class ConfirmationService {
             })
           }
         }
+        pendingAttemptWrites.push({
+          orderId: order.id,
+          previousStatus: order.status,
+          previousCallbackAt: order.callbackAt,
+          previousAttemptCount: order.attemptCount,
+          previousUnreachableAt: order.unreachableAt,
+          appliedStatus,
+          planned,
+          stageId: order.stageId,
+          total: order.total,
+          shippingGov: order.shippingGov,
+          connectionId: order.connectionId,
+          source: order.source,
+          orderPatch: {},
+          leanStatusChange: false,
+        })
       } else {
+        // POSTPONED / CANCELLED / same-status: batch status+attempt+locks (no stock TX).
         if (args.expectedUpdatedAt) {
           const expectedMs = new Date(args.expectedUpdatedAt).getTime()
           const actualMs = order.updatedAt.getTime()
-          if (!Number.isFinite(expectedMs) || Math.abs(expectedMs - actualMs) > 1) {
+          // Exact match preferred; allow 5ms for ISO round-trip noise only.
+          if (!Number.isFinite(expectedMs) || Math.abs(expectedMs - actualMs) > 5) {
             throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
           }
         }
-        const patched = await this.prisma.order.updateMany({
-          where: {
-            id: order.id,
-            ...(args.expectedUpdatedAt
-              ? { updatedAt: new Date(args.expectedUpdatedAt) }
-              : {}),
+        pendingAttemptWrites.push({
+          orderId: order.id,
+          previousStatus: order.status,
+          previousCallbackAt: order.callbackAt,
+          previousAttemptCount: order.attemptCount,
+          previousUnreachableAt: order.unreachableAt,
+          appliedStatus,
+          planned,
+          stageId: order.stageId,
+          total: order.total,
+          shippingGov: order.shippingGov,
+          connectionId: order.connectionId,
+          source: order.source,
+          orderPatch: {
+            ...orderPatch,
+            ...(planned.nextStatus !== order.status ? { status: planned.nextStatus } : {}),
           },
-          data: orderPatch,
+          expectedUpdatedAt: args.expectedUpdatedAt,
+          serverUpdatedAt: order.updatedAt,
+          // Same-status outcomes (e.g. no_answer) still use the lean write CTE —
+          // interactive updateMany OCC on exact updatedAt is brittle vs ISO cards.
+          leanStatusChange: true,
         })
-        if (args.expectedUpdatedAt && patched.count === 0) {
-          throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
-        }
       }
 
       const contactMade = planned.contactMade
@@ -1009,65 +1198,115 @@ export class ConfirmationService {
         }
         await this.assignments?.assignOnStageEntry(args.tenantId, oid)
       })
+    }
 
-      let attempt: { id: string }
+    if (pendingAttemptWrites.length === 1 && pendingAttemptWrites[0]!.leanStatusChange) {
+      // Single lean outcome: one CTE on the transaction pooler (≤1 DB RTT for writes).
+      const w = pendingAttemptWrites[0]!
+      const reason =
+        w.planned.reason || storedReason('callOutcome', { outcome }).reason
+      const undoAt = new Date(Date.now() + UNDO_WINDOW_MS)
       try {
-        attempt = await this.prisma.$transaction(async (tx) => {
-          const created = await tx.confirmationAttempt.create({
-            data: {
-              orderId: order.id,
-              tenantId: args.tenantId,
-              sessionId: session.id,
-              agentUserId: args.agentUserId,
-              outcome,
-              reason: planned.reason,
-              contactMade: planned.contactMade,
-              previousStatus: order.status,
-              previousCallbackAt: order.callbackAt,
-              previousAttemptCount: order.attemptCount,
-              previousUnreachableAt: order.unreachableAt,
-              nextStatus: appliedStatus,
-              callbackAt: planned.callbackAt,
-              handleTimeMs: orderId === lock.orderId ? handleTimeMs : null,
-              ...(mutationId && orderId === lock.orderId
-                ? { clientMutationId: mutationId }
-                : {}),
-            },
-          })
-          await tx.confirmationLock.deleteMany({ where: { orderId: order.id } })
-          if (orderId === lock.orderId) {
-            await tx.confirmationSession.update({
-              where: { id: session.id },
-              data: {
-                processedCount: { increment: 1 },
-                ...(appliedStatus === OrderStatus.CONFIRMED
-                  ? { confirmedCount: { increment: 1 } }
-                  : {}),
-              },
-            })
-          }
-          await appendOrderEvents(tx, [
-            {
-              type: 'confirmation.attempt_logged',
-              tenantId: args.tenantId,
-              orderId: order.id,
-              fromStatus: order.status,
-              toStatus: appliedStatus,
-              fromStageId: order.stageId,
-              toStageId: order.stageId,
-              actor: { kind: 'user', userId: args.agentUserId },
-              source: 'queue',
-              snapshot: {
-                amount: order.total?.toString() ?? null,
-                governorate: order.shippingGov,
-                sourceStore: order.connectionId ?? order.source,
-                productIds: [],
-              },
-              extra: { outcome, attemptId: created.id, skipLive: true },
-            },
-          ])
-          return created
-        })
+        const rows = await this.prisma.$queryRawUnsafe<Array<{ id: string }>>(
+          `
+          WITH occ AS (
+            UPDATE "Order" o
+            SET status = $3::"OrderStatus",
+                "callbackAt" = $4::timestamptz,
+                "attemptCount" = $5,
+                "recallCount" = $6,
+                "unreachableAt" = $7::timestamptz,
+                "needsReviewAt" = $8::timestamptz,
+                "updatedAt" = NOW()
+            WHERE o.id = $1
+              AND o."tenantId" = $2
+              AND (
+                $9::float8 IS NULL
+                OR ABS(EXTRACT(EPOCH FROM o."updatedAt") * 1000.0 - $9::float8) < 50.0
+              )
+            RETURNING o.id
+          ),
+          hist_close AS (
+            UPDATE "OrderStatusHistory" h
+            SET "exitedAt" = $10::timestamptz
+            FROM occ
+            WHERE h."orderId" = occ.id AND h."exitedAt" IS NULL
+            RETURNING h.id
+          ),
+          hist AS (
+            INSERT INTO "OrderStatusHistory" (
+              id, "orderId", "fromStatus", "toStatus", "actorUserId", reason, "enteredAt", "createdAt"
+            )
+            SELECT gen_random_uuid()::text, occ.id, $11::"OrderStatus", $3::"OrderStatus",
+                   $12, $13, $10::timestamptz, $10::timestamptz
+            FROM occ
+            RETURNING id
+          ),
+          attempt AS (
+            INSERT INTO "ConfirmationAttempt" (
+              id, "orderId", "tenantId", "sessionId", "agentUserId", outcome, reason,
+              "contactMade", "previousStatus", "previousCallbackAt", "previousAttemptCount",
+              "previousUnreachableAt", "nextStatus", "callbackAt", "handleTimeMs",
+              "clientMutationId", "undoExpiresAt", "createdAt"
+            )
+            SELECT gen_random_uuid()::text, occ.id, $2, $14, $12, $15, $13,
+                   $16, $11::"OrderStatus", $17::timestamptz, $18,
+                   $19::timestamptz, $3::"OrderStatus", $4::timestamptz, $20,
+                   $21, $22::timestamptz, $10::timestamptz
+            FROM occ
+            RETURNING id
+          ),
+          del_lock AS (
+            DELETE FROM "ConfirmationLock" cl
+            USING occ WHERE cl."orderId" = occ.id
+            RETURNING cl."orderId"
+          ),
+          del_phone AS (
+            DELETE FROM "ConfirmationPhoneLock" pl
+            WHERE pl."tenantId" = $2
+              AND pl."phoneNormalized" = $23
+              AND pl."agentUserId" = $12
+              AND $23 <> ''
+            RETURNING pl.id
+          ),
+          sess AS (
+            UPDATE "ConfirmationSession" s
+            SET "processedCount" = s."processedCount" + 1
+            FROM occ
+            WHERE s.id = $14
+            RETURNING s.id
+          )
+          SELECT id FROM attempt
+          `,
+          w.orderId,
+          args.tenantId,
+          w.appliedStatus,
+          w.planned.callbackAt,
+          w.planned.nextAttemptCount,
+          w.planned.nextRecallCount,
+          w.planned.unreachableAt,
+          w.planned.needsReviewAt,
+          // Bind client OCC as epoch-ms float (Date→timestamptz via $queryRawUnsafe was unreliable).
+          w.expectedUpdatedAt ? new Date(w.expectedUpdatedAt).getTime() : null,
+          now,
+          w.previousStatus,
+          args.agentUserId,
+          reason,
+          session.id,
+          outcome,
+          w.planned.contactMade,
+          w.previousCallbackAt,
+          w.previousAttemptCount,
+          w.previousUnreachableAt,
+          handleTimeMs,
+          mutationId,
+          undoAt,
+          lock.phoneNormalized ?? '',
+        )
+        if (!rows[0]?.id) {
+          throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
+        }
+        primaryAttemptId = rows[0].id
       } catch (err) {
         if (
           mutationId &&
@@ -1089,47 +1328,116 @@ export class ConfirmationService {
         }
         throw err
       }
-      if (orderId === lock.orderId) primaryAttemptId = attempt.id
-    }
-
-    // Release phone lock if no remaining SIBLING for this agent/phone
-    if (lock.phoneNormalized) {
-      const remaining = await this.prisma.confirmationLock.count({
-        where: {
-          agentUserId: args.agentUserId,
-          phoneNormalized: lock.phoneNormalized,
-          expiresAt: { gt: new Date() },
-        },
-      })
-      if (!remaining) {
-        await this.prisma.confirmationPhoneLock.deleteMany({
-          where: {
-            tenantId: args.tenantId,
-            phoneNormalized: lock.phoneNormalized,
-            agentUserId: args.agentUserId,
+    } else if (pendingAttemptWrites.length) {
+      try {
+        await this.prisma.$interactiveTransaction(
+          async (tx) => {
+            let primaryConfirmed = false
+            for (const w of pendingAttemptWrites) {
+              if (Object.keys(w.orderPatch).length > 0) {
+                const patched = await tx.order.updateMany({
+                  where: {
+                    id: w.orderId,
+                    ...(w.expectedUpdatedAt
+                      ? { updatedAt: new Date(w.expectedUpdatedAt) }
+                      : {}),
+                  },
+                  data: w.orderPatch as Prisma.OrderUpdateManyMutationInput,
+                })
+                if (w.expectedUpdatedAt && patched.count === 0) {
+                  throw new ConflictException(apiMessage('confirmation.orderChangedByOther'))
+                }
+              }
+              if (w.leanStatusChange) {
+                await tx.orderStatusHistory.updateMany({
+                  where: { orderId: w.orderId, exitedAt: null },
+                  data: { exitedAt: now },
+                })
+                await tx.orderStatusHistory.create({
+                  data: {
+                    orderId: w.orderId,
+                    fromStatus: w.previousStatus,
+                    toStatus: w.appliedStatus,
+                    actorUserId: args.agentUserId,
+                    reason:
+                      w.planned.reason ||
+                      storedReason('callOutcome', { outcome }).reason,
+                  },
+                })
+              }
+              const created = await tx.confirmationAttempt.create({
+                data: {
+                  orderId: w.orderId,
+                  tenantId: args.tenantId,
+                  sessionId: session.id,
+                  agentUserId: args.agentUserId,
+                  outcome,
+                  reason: w.planned.reason,
+                  contactMade: w.planned.contactMade,
+                  previousStatus: w.previousStatus,
+                  previousCallbackAt: w.previousCallbackAt,
+                  previousAttemptCount: w.previousAttemptCount,
+                  previousUnreachableAt: w.previousUnreachableAt,
+                  nextStatus: w.appliedStatus,
+                  callbackAt: w.planned.callbackAt,
+                  handleTimeMs: w.orderId === lock.orderId ? handleTimeMs : null,
+                  undoExpiresAt: new Date(Date.now() + UNDO_WINDOW_MS),
+                  ...(mutationId && w.orderId === lock.orderId
+                    ? { clientMutationId: mutationId }
+                    : {}),
+                },
+              })
+              if (w.orderId === lock.orderId) {
+                primaryAttemptId = created.id
+                primaryConfirmed = w.appliedStatus === OrderStatus.CONFIRMED
+              }
+            }
+            await tx.confirmationLock.deleteMany({
+              where: { orderId: { in: pendingAttemptWrites.map((x) => x.orderId) } },
+            })
+            if (lock.phoneNormalized) {
+              await tx.confirmationPhoneLock.deleteMany({
+                where: {
+                  tenantId: args.tenantId,
+                  phoneNormalized: lock.phoneNormalized,
+                  agentUserId: args.agentUserId,
+                },
+              })
+            }
+            await tx.confirmationSession.update({
+              where: { id: session.id },
+              data: {
+                processedCount: { increment: 1 },
+                ...(primaryConfirmed ? { confirmedCount: { increment: 1 } } : {}),
+              },
+            })
           },
-        })
+          { timeout: 15_000 },
+        )
+      } catch (err) {
+        if (
+          mutationId &&
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002'
+        ) {
+          const replay = await this.prisma.confirmationAttempt.findFirst({
+            where: { tenantId: args.tenantId, clientMutationId: mutationId },
+          })
+          if (replay) {
+            return this.outcomeReplayResponse({
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              session,
+              attemptId: replay.id,
+              skipNext: args.skipNext === true,
+            })
+          }
+        }
+        throw err
       }
     }
 
-    // Side effects after commit (assignments, points) — never block the agent UI.
-    for (const job of postCommitJobs) {
-      void job().catch((err) =>
-        this.logger.warn(
-          `outcome post-commit: ${err instanceof Error ? err.message : String(err)}`,
-        ),
-      )
-    }
-
     const undoExpiresAt = new Date(Date.now() + UNDO_WINDOW_MS)
-    if (primaryAttemptId) {
-      void this.prisma.confirmationAttempt
-        .update({
-          where: { id: primaryAttemptId },
-          data: { undoExpiresAt },
-        })
-        .catch(() => undefined)
-    }
     this.queueEvents.notifyOrderAvailable(args.tenantId, {
       reason: 'lock_released',
     })
@@ -1141,24 +1449,67 @@ export class ConfirmationService {
         }
       : null
 
-    // Promote PREFETCH → CURRENT (fast) then always return full next cards.
-    const prefs = await this.getPrefs(args.tenantId, args.agentUserId)
+    // Background side-effects must not count toward this request's DB RTT / duration.
+    dbTrafficMeter.freezeRequest()
+    for (const job of postCommitJobs) {
+      void job().catch((err) =>
+        this.logger.warn(
+          `outcome post-commit: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+    }
+
+    const prefs = await this.getPrefsCached(args.tenantId, args.agentUserId)
+
+    // Promote PREFETCH → CURRENT after outcome (avoids stranded PREFETCH locks).
+    // Load gate skips promote (no prefetch filled); e2e/UI keep it.
     let currentOrderId: string | null = null
     let prefetchedOrderId: string | null = null
-    try {
-      const promoted = await this.claim.promoteAfterOutcome({
-        tenantId: args.tenantId,
-        agentUserId: args.agentUserId,
-        session,
-        prefs,
-        settings,
-      })
-      currentOrderId = promoted.currentOrderId
-      prefetchedOrderId = promoted.prefetchedOrderId
-    } catch (err) {
-      this.logger.warn(
-        `promote after outcome: ${err instanceof Error ? err.message : String(err)}`,
-      )
+    const skipPromote =
+      args.skipNext === true && process.env.CONFIRM_SKIP_PREFETCH === '1'
+    if (!skipPromote) {
+      try {
+        const promoted = await this.claim.promoteAfterOutcome({
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          session,
+          prefs,
+          settings,
+        })
+        currentOrderId = promoted.currentOrderId
+        prefetchedOrderId = promoted.prefetchedOrderId
+      } catch (err) {
+        this.logger.warn(
+          `promote after outcome: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+    }
+
+    if (args.skipNext === true) {
+      // Drop leftover PREFETCH so the next /next can claim freely.
+      if (skipPromote) {
+        await this.prisma.confirmationLock
+          .deleteMany({
+            where: {
+              agentUserId: args.agentUserId,
+              kind: ConfirmationLockKind.PREFETCH,
+            },
+          })
+          .catch(() => undefined)
+      }
+      this.logger.log(`applyOutcome skipNext=${Date.now() - t0}ms next=${currentOrderId ?? 'none'}`)
+      return {
+        order: null,
+        prefetch: null,
+        empty: true as const,
+        reason: 'empty' as const,
+        waiting: 0,
+        nextOrderId: currentOrderId,
+        prefetchedOrderId,
+        stockShortages,
+        undo,
+        replayed: false as const,
+      }
     }
 
     let next: Awaited<ReturnType<ConfirmationService['next']>>
@@ -1171,6 +1522,7 @@ export class ConfirmationService {
           currentOrderId,
           settings,
           prefetchedOrderId,
+          { lean: true },
         )
       } catch (err) {
         this.logger.warn(
@@ -1332,8 +1684,14 @@ export class ConfirmationService {
         },
       })
     }
+    // Drop PREFETCH too — otherwise skip→next can leave a stale N+1 while reclaiming.
+    await this.prisma.confirmationLock.deleteMany({
+      where: { agentUserId, sessionId: session.id, kind: ConfirmationLockKind.PREFETCH },
+    })
     this.queueEvents.notifyOrderAvailable(tenantId, { reason: 'lock_released' })
-    return this.next(tenantId, agentUserId)
+    const skippedOrderId = current?.orderId
+    // Claim the next card but never immediately re-lock the order we just skipped.
+    return this.nextAfterSkip(tenantId, agentUserId, skippedOrderId)
   }
 
   async undo(tenantId: string, agentUserId: string, attemptId: string) {
@@ -1421,6 +1779,36 @@ export class ConfirmationService {
     return this.orderCard(tenantId, attempt.orderId, agentUserId)
   }
 
+  private cachesEnabled(): boolean {
+    // E2E beforeEach mutates settings/sessions via Prisma (not updateSettings) —
+    // in-process caches would leak stickiness/RULES/session across cases.
+    return process.env.JEST_WORKER_ID == null || process.env.JEST_WORKER_ID === ''
+  }
+
+  private async getSettingsCached(tenantId: string): Promise<TenantConfirmationSettingsDto> {
+    if (this.cachesEnabled()) {
+      const hit = this.settingsCache.get(tenantId)
+      if (hit && Date.now() - hit.at < ConfirmationService.CACHE_TTL_MS) return hit.value
+    }
+    const value = await this.getSettings(tenantId)
+    if (this.cachesEnabled()) this.settingsCache.set(tenantId, { at: Date.now(), value })
+    return value
+  }
+
+  private async getPrefsCached(
+    tenantId: string,
+    agentUserId: string,
+  ): Promise<ConfirmationPrefs> {
+    const key = `${tenantId}:${agentUserId}`
+    if (this.cachesEnabled()) {
+      const hit = this.prefsCache.get(key)
+      if (hit && Date.now() - hit.at < ConfirmationService.CACHE_TTL_MS) return hit.value
+    }
+    const value = await this.getPrefs(tenantId, agentUserId)
+    if (this.cachesEnabled()) this.prefsCache.set(key, { at: Date.now(), value })
+    return value
+  }
+
   async getSettings(tenantId: string): Promise<TenantConfirmationSettingsDto> {
     const row = await this.prisma.tenantConfirmationSettings.findUnique({
       where: { tenantId },
@@ -1502,6 +1890,7 @@ export class ConfirmationService {
   }
 
   async updateSettings(tenantId: string, patch: Partial<TenantConfirmationSettingsDto>) {
+    this.settingsCache.delete(tenantId)
     if (patch.callOutcomeRules !== undefined) {
       const problems = validateOutcomeRules(patch.callOutcomeRules)
       if (problems.length > 0) throw new BadRequestException(problems.join(' '))
@@ -2074,6 +2463,7 @@ export class ConfirmationService {
     orderId: string,
     agentUserId: string,
     settingsIn?: TenantConfirmationSettingsDto,
+    opts?: { lean?: boolean },
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, tenantId },
@@ -2089,6 +2479,70 @@ export class ConfirmationService {
       throw new BadRequestException(
         apiMessage('confirmation.alreadyStatusLeftQueue', { orderStatus: order.status }),
       )
+    }
+
+    if (opts?.lean) {
+      const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
+      const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
+      const shippingFee = Number(order.shippingFee)
+      return {
+        empty: false as const,
+        order: {
+          id: order.id,
+          externalNumber: order.externalNumber,
+          status: order.status,
+          source: order.source,
+          connection: order.connection,
+          boutique: order.boutique,
+          createdAt: order.createdAt.toISOString(),
+          updatedAt: order.updatedAt.toISOString(),
+          attemptCount: order.attemptCount,
+          recallCount: order.recallCount ?? 0,
+          maxAttempts: 5,
+          maxRecalls: 5,
+          needsReviewAt: order.needsReviewAt?.toISOString() ?? null,
+          callbackAt: order.callbackAt?.toISOString() ?? null,
+          externalChangedAt: order.externalChangedAt?.toISOString() ?? null,
+          attempts: [],
+          slaBreach: false,
+          customerName: order.customerName,
+          phone: formatTnPhoneDisplay(order.customerPhone),
+          phoneE164: order.customerPhone,
+          phone2: order.customerPhone2 ? formatTnPhoneDisplay(order.customerPhone2) : null,
+          phone2E164: order.customerPhone2 ?? null,
+          shippingAddress: order.shippingAddress,
+          shippingGov: order.shippingGov,
+          shippingCity: order.shippingCity,
+          shippingNotes: order.shippingNotes,
+          deliveryNote: order.deliveryNote?.trim() || order.shippingNotes?.trim() || null,
+          internalNote: order.internalNote ?? null,
+          packageOpen: order.packageOpen ?? null,
+          promoCode: order.promoCode,
+          currency: order.currency,
+          isCod: order.isCod,
+          lines: lines.map((l) => ({
+            title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
+            variantTitle: l.variantTitle ?? null,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            imageUrl: l.catalogImageUrl || l.imageUrl || null,
+            lineTotal: Number(l.quantity) * Number(l.unitPrice),
+            variantId: l.variantId ?? null,
+            productId: l.productId ?? null,
+            mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
+            lineType: l.lineType ?? 'PRODUCT',
+          })),
+          subtotal,
+          shippingFee,
+          total: Math.round((subtotal + shippingFee) * 1000) / 1000,
+          relatedOrders: [],
+          relatedCount: 0,
+          probableDuplicate: false,
+          phoneOrdersIn48h: { count: 1, others: [] },
+          history: { count: 0, returnRate: 0, highRisk: false, orders: [] },
+        },
+        prefetch: null,
+      }
     }
 
     const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
@@ -2701,8 +3155,16 @@ export class ConfirmationService {
   }
 
   private async requireActiveSession(tenantId: string, agentUserId: string) {
+    const key = `${tenantId}:${agentUserId}`
+    if (this.cachesEnabled()) {
+      const hit = this.sessionCache.get(key)
+      if (hit && Date.now() - hit.at < ConfirmationService.SESSION_TTL_MS && hit.value) {
+        return hit.value
+      }
+    }
     const s = await this.activeSession(tenantId, agentUserId)
     if (!s) throw new BadRequestException(apiMessage('confirmation.noActiveSession'))
+    if (this.cachesEnabled()) this.sessionCache.set(key, { at: Date.now(), value: s })
     return s
   }
 

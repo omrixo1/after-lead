@@ -181,12 +181,11 @@ export class DashboardService {
     const { from, to } = filters
     const duration = to.getTime() - from.getTime()
     const prevFrom = new Date(from.getTime() - duration)
-    // Période courante (complète), précédente (compteurs seuls) et file « Needs attention » en parallèle.
-    const [period, previous, attention] = await Promise.all([
-      this.computePeriod(args.tenantId, filters, from, to),
-      this.computePeriod(args.tenantId, filters, prevFrom, from, true),
-      this.computeAttention(args.tenantId, filters),
-    ])
+    // Sequential periods: parallel computePeriod fan-out (6+ queries each × 2 + attention)
+    // exhausted Supabase session/txn pools (Accueil → pool timeout / EMAXCONNSESSION).
+    const period = await this.computePeriod(args.tenantId, filters, from, to)
+    const previous = await this.computePeriod(args.tenantId, filters, prevFrom, from, true)
+    const attention = await this.computeAttention(args.tenantId, filters)
 
     const kpi = (
       value: number,
@@ -606,8 +605,8 @@ export class DashboardService {
       }
     }
     const base = this.baseOrderWhere(tenantId, f)
-    // Requêtes indépendantes lancées en parallèle (commandes, historique, drapeaux, appels).
-    const ordersP = this.timed('orders', () =>
+    // Cap concurrency: do not open 6+ pool connections at once (Accueil pool timeout).
+    const orders = await this.timed('orders', () =>
       this.prisma.$queryRaw<OrderRow[]>(Prisma.sql`
         SELECT o."id", o."status", o."total"::float8 AS "total",
                o."codCollectedAmount"::float8 AS "codCollectedAmount",
@@ -623,20 +622,22 @@ export class DashboardService {
         LIMIT 20000
       `),
     )
-    const flagsP = this.timed('flagAttempts', () => this.fetchFlagIds(tenantId, f, from, to))
-    const historyP = this.timed('history', () =>
-      this.prisma.$queryRaw<
-        Array<{ orderId: string; toStatus: OrderStatus; enteredAt: Date; actorUserId: string | null }>
-      >(Prisma.sql`
-        SELECT h."orderId", h."toStatus", h."enteredAt", h."actorUserId"
-        FROM "OrderStatusHistory" h
-        JOIN "Order" o ON o."id" = h."orderId"
-        WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to}
-          AND o."tenantId" = ${tenantId}
-          ${this.filterSql(f)}
-        LIMIT 50000
-      `),
-    )
+    const [{ dupIds, testIds }, history] = await Promise.all([
+      this.timed('flagAttempts', () => this.fetchFlagIds(tenantId, f, from, to)),
+      this.timed('history', () =>
+        this.prisma.$queryRaw<
+          Array<{ orderId: string; toStatus: OrderStatus; enteredAt: Date; actorUserId: string | null }>
+        >(Prisma.sql`
+          SELECT h."orderId", h."toStatus", h."enteredAt", h."actorUserId"
+          FROM "OrderStatusHistory" h
+          JOIN "Order" o ON o."id" = h."orderId"
+          WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to}
+            AND o."tenantId" = ${tenantId}
+            ${this.filterSql(f)}
+          LIMIT 50000
+        `),
+      ),
+    ])
     const attemptsP = this.timed('attempts', () => this.prisma.confirmationAttempt.findMany({
       where: {
         tenantId,
@@ -680,10 +681,7 @@ export class DashboardService {
                ))::int AS "returning"
       `),
     )
-    const orders = await ordersP
-    const { dupIds, testIds } = await flagsP
-    // Historique des transitions de la période (base « date d’action »).
-    const history = await historyP
+
     const distinct = (statuses: OrderStatus[]) => {
       const set = new Set<string>()
       for (const h of history) if (statuses.includes(h.toStatus)) set.add(h.orderId)

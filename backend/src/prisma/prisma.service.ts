@@ -38,8 +38,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
       assertTestDatabaseName(url)
     }
+    // Jest: skip query metering/$extends unless DB_TRAFFIC_METER=1 — wrapping every
+    // operation inside interactive TXs pushed stock e2e past the 30s TX timeout.
+    const inJest = process.env.JEST_WORKER_ID != null && process.env.JEST_WORKER_ID !== ''
     const meterOn =
-      dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled()
+      (!inJest || dbTrafficMeter.enabled()) &&
+      (dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled())
     const transactionOptions = devTransactionOptions(process.env.NODE_ENV, process.env.PRISMA_TX_TIMEOUT_MS)
     super({
       ...(url ? { datasources: { db: { url } } } : {}),
@@ -52,11 +56,34 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     })
 
     if (meterOn) {
-      // Response payload size is not in the event; estimate from SQL text + fixed overhead.
-      this.$on('query' as never, (e: Prisma.QueryEvent) => {
-        dbTrafficMeter.recordQuery(e.query)
-        perfRecordQuery(e.duration, e.query)
-      })
+      // $extends keeps AsyncLocalStorage for per-request counts. Object.assign alone
+      // misses prototype $queryRaw(Unsafe) — bind those explicitly from the extended client.
+      const extended = this.$extends({
+        query: {
+          $allOperations: async ({ args, query, model, operation }) => {
+            const t0 = Date.now()
+            try {
+              return await query(args)
+            } finally {
+              const label = `${model ?? 'raw'}.${operation}`
+              dbTrafficMeter.recordQuery(label, Date.now() - t0, label)
+              perfRecordQuery(Date.now() - t0, label)
+            }
+          },
+        },
+      }) as unknown as PrismaClient & Record<string, unknown>
+      Object.assign(this, extended)
+      for (const key of [
+        '$queryRaw',
+        '$queryRawUnsafe',
+        '$executeRaw',
+        '$executeRawUnsafe',
+      ] as const) {
+        const fn = extended[key]
+        if (typeof fn === 'function') {
+          ;(this as unknown as Record<string, unknown>)[key] = fn.bind(extended)
+        }
+      }
     }
   }
 
@@ -94,13 +121,28 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       this.logger.log(
         'Interactive transactions → DIRECT_URL (session pooler); runtime stays on transaction pooler',
       )
-      this.sessionClient = new PrismaClient({
+      const meterOn =
+        dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled()
+      let client: PrismaClient = new PrismaClient({
         datasources: { db: { url: direct } },
-        ...(perfEnabled() ? { log: [{ emit: 'event', level: 'query' } as const] } : {}),
       })
-      if (perfEnabled()) {
-        this.sessionClient.$on('query' as never, (e: Prisma.QueryEvent) => perfRecordQuery(e.duration, e.query))
+      if (meterOn) {
+        client = client.$extends({
+          query: {
+            $allOperations: async ({ args, query, model, operation }) => {
+              const t0 = Date.now()
+              try {
+                return await query(args)
+              } finally {
+                const label = `${model ?? 'raw'}.${operation}`
+                dbTrafficMeter.recordQuery(label, Date.now() - t0, label)
+                perfRecordQuery(Date.now() - t0, label)
+              }
+            },
+          },
+        }) as unknown as PrismaClient
       }
+      this.sessionClient = client
     }
     return this.sessionClient
   }

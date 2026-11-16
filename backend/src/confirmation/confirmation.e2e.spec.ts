@@ -305,7 +305,8 @@ describe('Confirmation queue', () => {
       '/confirmation/outcome',
       {
         outcome: 'no_answer',
-        skipNext: true,
+        // Embed path promotes PREFETCH → next card in the response.
+        skipNext: false,
         clientMutationId: `e2e-${Date.now()}`,
         expectedUpdatedAt: currentCard!.updatedAt,
       },

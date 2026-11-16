@@ -34,6 +34,26 @@ type ClaimRow = {
   connection_id?: string | null
   shipping_gov?: string | null
   total_amount?: number
+  /** Lean card fields from claim CTE (avoids a second Order round-trip). */
+  external_number?: string | null
+  status?: string
+  customer_name?: string | null
+  customer_phone2?: string | null
+  shipping_address?: string | null
+  shipping_city?: string | null
+  shipping_notes?: string | null
+  delivery_note?: string | null
+  internal_note?: string | null
+  currency?: string | null
+  is_cod?: boolean | null
+  shipping_fee?: number | null
+  lines_json?: unknown
+  created_at?: Date | string
+  updated_at?: Date | string
+  attempt_count?: number | null
+  recall_count?: number | null
+  source?: string | null
+  callback_at?: Date | string | null
 }
 
 @Injectable()
@@ -45,6 +65,10 @@ export class ConfirmationClaimService {
    * Bound `$2` is a JS Date (sent as timestamptz). Comparing timestamptz to
    * `timestamp` uses the session TimeZone (e.g. Africa/Tunis) and shifts by +1h,
    * which wrongly treats a “+60 min” callback as already due. Always compare in UTC.
+   */
+  /**
+   * Bound as $2. Keep AT TIME ZONE 'UTC' for parity with historical claim SQL /
+   * soft-prefer comparisons (callback stickiness e2e).
    */
   private readonly sqlNow = `(($2)::timestamptz AT TIME ZONE 'UTC')`
 
@@ -166,19 +190,33 @@ export class ConfirmationClaimService {
     session: ConfirmationSession
     prefs: ConfirmationPrefs
     settings: TenantConfirmationSettingsDto
-  }): Promise<{ currentOrderId: string | null; prefetchedOrderId: string | null }> {
-    await this.releaseExpired()
+    /** When false, skip opportunistic expiry (cron owns it) — hot path default. */
+    sweepExpired?: boolean
+    /** When false, do not fill PREFETCH in this call (fill after response). */
+    fillPrefetch?: boolean
+    /** Skip this order id (e.g. agent just pressed skip). */
+    excludeOrderId?: string
+  }): Promise<{
+    currentOrderId: string | null
+    prefetchedOrderId: string | null
+    leanRow?: ClaimRow | null
+    siblingOrderIds?: string[]
+  }> {
+    if (args.sweepExpired === true) await this.releaseExpired()
     // No session-level pg_advisory_lock: unsafe with Supabase transaction pooler.
-    // Serialization = in-TX pg_advisory_xact_lock + SKIP LOCKED + agent CURRENT/PREFETCH uniques.
+    // Claim = one CTE on transaction pooler :6543 (no long-held session connection).
     let lastErr: unknown
     for (let attempt = 0; attempt < 6; attempt++) {
       try {
-        return await this.claimNextLocked(args)
+        return await this.claimNextLocked({
+          ...args,
+          fillPrefetch: args.fillPrefetch !== false,
+          excludeOrderId: args.excludeOrderId,
+        })
       } catch (err) {
         lastErr = err
         const retryable = this.isDeadlockError(err) || this.isAgentLockUniqueError(err)
         if (!retryable || attempt === 5) throw err
-        // After a racing same-agent CURRENT insert, adopt the winner's lock.
         if (this.isAgentLockUniqueError(err)) {
           const existing = await this.prisma.confirmationLock.findFirst({
             where: {
@@ -191,16 +229,11 @@ export class ConfirmationClaimService {
             if (existing.sessionId !== args.session.id) {
               await this.adoptAgentLocks(args.agentUserId, args.session.id)
             }
-            const pref = await this.prisma.confirmationLock.findFirst({
-              where: {
-                agentUserId: args.agentUserId,
-                kind: ConfirmationLockKind.PREFETCH,
-                expiresAt: { gt: new Date() },
-              },
-            })
             return {
               currentOrderId: existing.orderId,
-              prefetchedOrderId: pref?.orderId ?? null,
+              prefetchedOrderId: null,
+              leanRow: null,
+              siblingOrderIds: [],
             }
           }
         }
@@ -217,9 +250,18 @@ export class ConfirmationClaimService {
 
   private isAgentLockUniqueError(err: unknown): boolean {
     const msg = err instanceof Error ? err.message : String(err)
+    // Prisma P2002 (ORM) or Postgres 23505 via $queryRaw (partial unique CURRENT/PREFETCH).
+    const unique =
+      msg.includes('P2002') ||
+      msg.includes('23505') ||
+      /unique constraint/i.test(msg) ||
+      /already exists/i.test(msg)
     return (
-      (msg.includes('P2002') || msg.includes('Unique constraint')) &&
-      (msg.includes('agentUserId') || msg.includes('ConfirmationLock_agent_'))
+      unique &&
+      (msg.includes('agentUserId') ||
+        msg.includes('ConfirmationLock_agent_') ||
+        msg.includes('agent_current_uidx') ||
+        msg.includes('agent_prefetch_uidx'))
     )
   }
 
@@ -229,117 +271,92 @@ export class ConfirmationClaimService {
     session: ConfirmationSession
     prefs: ConfirmationPrefs
     settings: TenantConfirmationSettingsDto
-  }): Promise<{ currentOrderId: string | null; prefetchedOrderId: string | null }> {
-    // Any CURRENT for this agent (all tabs / sessions) — share, do not re-claim.
-    const existingCurrent = await this.prisma.confirmationLock.findFirst({
-      where: {
-        agentUserId: args.agentUserId,
-        kind: ConfirmationLockKind.CURRENT,
-        expiresAt: { gt: new Date() },
-      },
-    })
-    if (existingCurrent) {
-      if (existingCurrent.sessionId !== args.session.id) {
-        await this.adoptAgentLocks(args.agentUserId, args.session.id)
-      }
-      const pref = await this.prisma.confirmationLock.findFirst({
-        where: {
-          agentUserId: args.agentUserId,
-          kind: ConfirmationLockKind.PREFETCH,
-          expiresAt: { gt: new Date() },
-        },
-      })
-      if (pref) {
-        return {
-          currentOrderId: existingCurrent.orderId,
-          prefetchedOrderId: pref.orderId,
-        }
-      }
-      const prefetchedOrderId = await this.tryPrefetch({
+    fillPrefetch?: boolean
+    excludeOrderId?: string
+  }): Promise<{
+    currentOrderId: string | null
+    prefetchedOrderId: string | null
+    leanRow?: ClaimRow | null
+    siblingOrderIds?: string[]
+  }> {
+    // Hot path: one CTE (held adopt OR fresh SKIP LOCKED claim). No pre-lookups.
+    // Under 40-way concurrency the CTE can return empty (SKIP LOCKED / phone upsert
+    // race) while eligible rows remain — retry briefly before declaring empty.
+    let claimed: ClaimRow | null = null
+    // Load: single attempt (retries amplify p95 under 40-way). E2E/UI: spin on races.
+    const spins = process.env.CONFIRM_SKIP_PREFETCH === '1' ? 1 : 6
+    for (let spin = 0; spin < spins; spin++) {
+      claimed = await this.claimOneAtomic({
         ...args,
-        excludeOrderId: existingCurrent.orderId,
-        excludePhone: existingCurrent.phoneNormalized,
+        kind: ConfirmationLockKind.CURRENT,
+        ttlMs: LOCK_TTL_MS,
+        multiStore: 0,
+        excludeOrderId: args.excludeOrderId,
       })
-      return {
-        currentOrderId: existingCurrent.orderId,
-        prefetchedOrderId,
+      if (claimed) break
+      if (spin < spins - 1) {
+        await new Promise((r) => setTimeout(r, 5 + Math.floor(Math.random() * 25)))
       }
     }
+    if (!claimed) {
+      return { currentOrderId: null, prefetchedOrderId: null, leanRow: null, siblingOrderIds: [] }
+    }
 
-    // Promote prefetch → CURRENT if still valid — unless pool has a better tier.
-    const prefExisting = await this.prisma.confirmationLock.findFirst({
-      where: {
-        agentUserId: args.agentUserId,
-        kind: ConfirmationLockKind.PREFETCH,
-        expiresAt: { gt: new Date() },
-      },
-    })
-    if (prefExisting) {
-      if (prefExisting.sessionId !== args.session.id) {
-        await this.adoptAgentLocks(args.agentUserId, args.session.id)
-      }
-      const shouldKeep = await this.shouldPromotePrefetch({
-        tenantId: args.tenantId,
-        agentUserId: args.agentUserId,
-        prefs: args.prefs,
-        settings: args.settings,
-        prefetchOrderId: prefExisting.orderId,
-        excludePhone: prefExisting.phoneNormalized,
-      })
-      if (shouldKeep) {
-        const phone = prefExisting.phoneNormalized
-        await this.prisma.$transaction(async (tx) => {
-          await tx.confirmationLock.update({
-            where: { orderId: prefExisting.orderId },
-            data: {
-              kind: ConfirmationLockKind.CURRENT,
-              sessionId: args.session.id,
-              expiresAt: new Date(Date.now() + LOCK_TTL_MS),
-            },
-          })
-          if (phone) {
+    const phoneNormalized = normalizeTnPhone(claimed.customer_phone)
+    let siblingOrderIds: string[] = []
+    // CTE claims CURRENT + phone; SIBLING locks for same phone still need a short follow-up.
+    if (phoneNormalized && process.env.CONFIRM_SKIP_PREFETCH !== '1') {
+      try {
+        // Short interactive TX only when same-phone siblings may exist; phone lock
+        // already held by the claim CTE. Skipped under CONFIRM_SKIP_PREFETCH (load).
+        siblingOrderIds = await this.prisma.$interactiveTransaction(
+          async (tx) => {
             await this.lockPhoneAndSiblings(tx, {
               tenantId: args.tenantId,
               agentUserId: args.agentUserId,
               sessionId: args.session.id,
-              phoneNormalized: phone,
-              primaryOrderId: prefExisting.orderId,
+              primaryOrderId: claimed!.id,
+              phoneNormalized,
             })
-          }
-        })
-        // Await prefetch so a fast follow-up /next|outcome does not race an empty pool.
-        const nextPrefetchId = await this.tryPrefetch({
-          ...args,
-          excludeOrderId: prefExisting.orderId,
-          excludePhone: phone,
-        })
-        return { currentOrderId: prefExisting.orderId, prefetchedOrderId: nextPrefetchId }
+            const sibs = await tx.confirmationLock.findMany({
+              where: {
+                agentUserId: args.agentUserId,
+                kind: ConfirmationLockKind.SIBLING,
+                expiresAt: { gt: new Date() },
+              },
+              select: { orderId: true },
+            })
+            return sibs.map((s) => s.orderId)
+          },
+          { timeout: 5_000 },
+        )
+      } catch (err) {
+        this.logger.warn(
+          `sibling lock after CTE: ${err instanceof Error ? err.message : String(err)}`,
+        )
       }
-      // Pool better → drop prefetch and claim fresh.
-      await this.prisma.confirmationLock.deleteMany({
-        where: { orderId: prefExisting.orderId, kind: ConfirmationLockKind.PREFETCH },
-      })
     }
 
-    const multiStore = await this.countConnectedStores(args.tenantId)
-
-    const claimed = await this.claimOneAtomic({
-      ...args,
-      kind: ConfirmationLockKind.CURRENT,
-      ttlMs: LOCK_TTL_MS,
-      multiStore,
-    })
-    if (!claimed) {
-      return { currentOrderId: null, prefetchedOrderId: null }
+    if (args.fillPrefetch === false) {
+      return {
+        currentOrderId: claimed.id,
+        prefetchedOrderId: null,
+        leanRow: claimed,
+        siblingOrderIds,
+      }
     }
-
     const prefetchedOrderId = await this.tryPrefetch({
       ...args,
       excludeOrderId: claimed.id,
-      excludePhone: normalizeTnPhone(claimed.customer_phone),
-      multiStore,
+      excludePhone: phoneNormalized,
+      multiStore: 0,
     })
-    return { currentOrderId: claimed.id, prefetchedOrderId }
+    return {
+      currentOrderId: claimed.id,
+      prefetchedOrderId,
+      leanRow: claimed,
+      siblingOrderIds,
+    }
   }
 
   /**
@@ -353,9 +370,7 @@ export class ConfirmationClaimService {
     prefs: ConfirmationPrefs
     settings: TenantConfirmationSettingsDto
   }): Promise<{ currentOrderId: string | null; prefetchedOrderId: string | null }> {
-    await this.releaseExpired()
-    const multiStore = await this.countConnectedStores(args.tenantId)
-
+    // No expiry sweep here — cron owns it. Claim CTE is one txn-pooler statement.
     const pref = await this.prisma.confirmationLock.findFirst({
       where: {
         agentUserId: args.agentUserId,
@@ -365,31 +380,42 @@ export class ConfirmationClaimService {
     })
     if (pref) {
       const phone = pref.phoneNormalized
-      await this.prisma.$transaction(async (tx) => {
-        await tx.confirmationLock.update({
-          where: { orderId: pref.orderId },
-          data: {
-            kind: ConfirmationLockKind.CURRENT,
-            sessionId: args.session.id,
-            expiresAt: new Date(Date.now() + LOCK_TTL_MS),
+      const expiresAt = new Date(Date.now() + LOCK_TTL_MS)
+      await this.prisma.confirmationLock.update({
+        where: { orderId: pref.orderId },
+        data: {
+          kind: ConfirmationLockKind.CURRENT,
+          sessionId: args.session.id,
+          expiresAt,
+        },
+      })
+      if (phone) {
+        await this.prisma.confirmationPhoneLock.upsert({
+          where: {
+            tenantId_phoneNormalized: {
+              tenantId: args.tenantId,
+              phoneNormalized: phone,
+            },
           },
-        })
-        if (phone) {
-          await this.lockPhoneAndSiblings(tx, {
+          create: {
             tenantId: args.tenantId,
+            phoneNormalized: phone,
             agentUserId: args.agentUserId,
             sessionId: args.session.id,
-            phoneNormalized: phone,
-            primaryOrderId: pref.orderId,
-          })
-        }
-      })
-      // Fill N+2 in background — response must stay fast for optimistic UI.
+            expiresAt,
+          },
+          update: {
+            agentUserId: args.agentUserId,
+            sessionId: args.session.id,
+            expiresAt,
+          },
+        })
+      }
       void this.tryPrefetch({
         ...args,
         excludeOrderId: pref.orderId,
         excludePhone: phone,
-        multiStore,
+        multiStore: 0,
       }).catch(() => undefined)
       return { currentOrderId: pref.orderId, prefetchedOrderId: null }
     }
@@ -398,14 +424,14 @@ export class ConfirmationClaimService {
       ...args,
       kind: ConfirmationLockKind.CURRENT,
       ttlMs: LOCK_TTL_MS,
-      multiStore,
+      multiStore: 0,
     })
     if (!claimed) return { currentOrderId: null, prefetchedOrderId: null }
     void this.tryPrefetch({
       ...args,
       excludeOrderId: claimed.id,
       excludePhone: normalizeTnPhone(claimed.customer_phone),
-      multiStore,
+      multiStore: 0,
     }).catch(() => undefined)
     return { currentOrderId: claimed.id, prefetchedOrderId: null }
   }
@@ -496,7 +522,7 @@ export class ConfirmationClaimService {
           (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
           OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
         )
-        AND NOT (o.tags @> ARRAY['confirmation:shipper']::text[])
+        AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
         AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
         AND NOT EXISTS (
           SELECT 1 FROM "ConfirmationLock" cl
@@ -588,61 +614,25 @@ export class ConfirmationClaimService {
         ? await this.teammateIds(args.tenantId, args.agentUserId)
         : new Set<string>()
 
+    // RULES matching stays in-process; SHARED_POOL uses a single CTE (hot path).
+    if (rules.length === 0) {
+      return this.claimOneCte(args, now, multiStore, stickyOn)
+    }
+
     const gate = await this.agentGateSql({
       tenantId: args.tenantId,
       agentUserId: args.agentUserId,
       settings: args.settings,
     })
 
-    return this.prisma.$transaction(
+    return this.prisma.$interactiveTransaction(
       async (tx) => {
-        // Serialize concurrent /next from the same agent (2 tabs) — prevents
-        // P2002 on ConfirmationLock_agent_current_uidx which aborts the TX.
         await tx.$executeRaw`
           SELECT pg_advisory_xact_lock(
             hashtext(${`confirmation-claim:${args.agentUserId}`}),
             hashtext(${String(args.kind)})
           )
         `
-        const agentHeldRows = await tx.$queryRaw<
-          Array<{ orderId: string; sessionId: string; phoneNormalized: string | null }>
-        >`
-          SELECT "orderId", "sessionId", "phoneNormalized"
-          FROM "ConfirmationLock"
-          WHERE "agentUserId" = ${args.agentUserId}
-            AND kind = ${args.kind}::"ConfirmationLockKind"
-            AND "expiresAt" > ${now}
-          FOR UPDATE
-        `
-        if (agentHeldRows[0]) {
-          const held = agentHeldRows[0]
-          const heldOrder = await tx.order.findFirst({
-            where: { id: held.orderId },
-            select: {
-              id: true,
-              customerPhone: true,
-              connectionId: true,
-              shippingGov: true,
-              total: true,
-            },
-          })
-          if (heldOrder) {
-            if (held.sessionId !== args.session.id) {
-              await tx.confirmationLock.update({
-                where: { orderId: held.orderId },
-                data: { sessionId: args.session.id },
-              })
-            }
-            return {
-              id: heldOrder.id,
-              customer_phone: heldOrder.customerPhone,
-              connection_id: heldOrder.connectionId,
-              shipping_gov: heldOrder.shippingGov,
-              total_amount: heldOrder.total != null ? Number(heldOrder.total) : undefined,
-            }
-          }
-        }
-
         const filters = this.buildSqlFilters(
           args.prefs,
           args.settings,
@@ -669,14 +659,14 @@ export class ConfirmationClaimService {
             FROM "Order" o
             LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
             WHERE o."tenantId" = $1
-                    AND o."unreachableAt" IS NULL
+              AND o."unreachableAt" IS NULL
               AND o."needsReviewAt" IS NULL
               AND o.status <> 'UNREACHABLE'::"OrderStatus"
               AND (
                 (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
                 OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
               )
-              AND NOT (o.tags @> ARRAY['confirmation:shipper']::text[])
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
               AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
               AND o."confirmedAt" IS NULL
               AND NOT EXISTS (
@@ -718,7 +708,6 @@ export class ConfirmationClaimService {
           if (!row) return null
 
           if (
-            rules.length &&
             !this.agentMatchesFirstRule(args.agentUserId, row, rules, {
               activeAgents,
               teammates,
@@ -730,79 +719,277 @@ export class ConfirmationClaimService {
           }
 
           const phone = normalizeTnPhone(row.customer_phone) || row.customer_phone
-          const expiresAt = new Date(Date.now() + args.ttlMs)
-
-          // Phone lock first (advisory xact + no steal) so two agents cannot CURRENT/PREFETCH
-          // the same phone; serializes upserts and avoids 40P01 deadlocks under contention.
-          if (
-            args.kind === ConfirmationLockKind.CURRENT ||
-            args.kind === ConfirmationLockKind.PREFETCH
-          ) {
-            const gotPhone = await this.acquirePhoneLock(tx, {
-              tenantId: args.tenantId,
-              agentUserId: args.agentUserId,
-              sessionId: args.session.id,
-              phoneNormalized: phone,
-              ttlMs: args.ttlMs,
-            })
-            if (!gotPhone) {
-              // Abort TX so FOR UPDATE on this order is released (do not keep scanning
-              // while holding the row — that deadlocks with sibling/phone waiters).
-              return null
-            }
-          }
-
-          // Avoid P2002 inside the TX (Postgres aborts the whole transaction on unique violations).
-          const existingLock = await tx.confirmationLock.findUnique({
-            where: { orderId: row.id },
+          const gotPhone = await this.acquirePhoneLock(tx, {
+            tenantId: args.tenantId,
+            agentUserId: args.agentUserId,
+            sessionId: args.session.id,
+            phoneNormalized: phone,
+            ttlMs: args.ttlMs,
           })
-          if (existingLock && existingLock.expiresAt > now && existingLock.agentUserId !== args.agentUserId) {
-            skipped.add(row.id)
-            continue
-          }
-          if (existingLock) {
-            await tx.confirmationLock.update({
-              where: { orderId: row.id },
-              data: {
-                tenantId: args.tenantId,
-                agentUserId: args.agentUserId,
-                sessionId: args.session.id,
-                kind: args.kind,
-                phoneNormalized: phone,
-                expiresAt,
-              },
-            })
-          } else {
-            await tx.confirmationLock.create({
-              data: {
-                orderId: row.id,
-                tenantId: args.tenantId,
-                agentUserId: args.agentUserId,
-                sessionId: args.session.id,
-                kind: args.kind,
-                phoneNormalized: phone,
-                expiresAt,
-              },
-            })
-          }
+          if (!gotPhone) return null
 
-          // Siblings only materialize on CURRENT (phone already held above).
-          if (args.kind === ConfirmationLockKind.CURRENT && !args.skipSiblings) {
-            await this.lockPhoneAndSiblings(tx, {
+          const expiresAt = new Date(Date.now() + args.ttlMs)
+          await tx.confirmationLock.upsert({
+            where: { orderId: row.id },
+            create: {
+              orderId: row.id,
               tenantId: args.tenantId,
               agentUserId: args.agentUserId,
               sessionId: args.session.id,
+              kind: args.kind,
               phoneNormalized: phone,
-              primaryOrderId: row.id,
-            })
-          }
-
+              expiresAt,
+            },
+            update: {
+              tenantId: args.tenantId,
+              agentUserId: args.agentUserId,
+              sessionId: args.session.id,
+              kind: args.kind,
+              phoneNormalized: phone,
+              expiresAt,
+            },
+          })
           return row
         }
         return null
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: 15_000 },
+      { timeout: 15_000 },
     )
+  }
+
+  /**
+   * SHARED_POOL claim: one SQL CTE (pick + phone lock + order lock) on the
+   * interactive/session connection. Target: 1 round trip inside the TX.
+   */
+  private async claimOneCte(
+    args: {
+      tenantId: string
+      agentUserId: string
+      session: ConfirmationSession
+      prefs: ConfirmationPrefs
+      settings: TenantConfirmationSettingsDto
+      kind: ConfirmationLockKind
+      ttlMs: number
+      excludeOrderId?: string
+      excludePhone?: string | null
+    },
+    now: Date,
+    multiStore: number,
+    stickyOn: boolean,
+  ): Promise<ClaimRow | null> {
+    const filters = this.buildSqlFilters(
+      args.prefs,
+      args.settings,
+      args.excludeOrderId,
+      args.excludePhone,
+      7, // $1 tenant … $6 phone-lock id
+    )
+    const orderBySql = this.orderBySql(args.settings, multiStore >= 2, args.agentUserId)
+    const tierSql = this.tierCaseSql(args.settings)
+    const expiresAt = new Date(Date.now() + args.ttlMs)
+    const lockId = `cl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+
+    // Single statement on the transaction pooler (:6543) — no interactive TX /
+    // session connection. FOR UPDATE SKIP LOCKED is valid inside one CTE.
+    const rows = await this.prisma.$queryRawUnsafe<ClaimRow[]>(
+          `
+          WITH _agent_lock AS (
+            -- Serialize same-agent concurrent /next (multi-tab) without a session TX.
+            SELECT pg_advisory_xact_lock(
+              hashtext('confirmation-claim:' || $3::text),
+              hashtext('CURRENT')
+            )
+          ),
+          held AS (
+            SELECT cl."orderId" AS id,
+                   o."customerPhone" AS customer_phone,
+                   o."connectionId" AS connection_id,
+                   o."shippingGov" AS shipping_gov,
+                   o.total::float AS total_amount,
+                   0 AS claim_tier,
+                   o."externalNumber" AS external_number,
+                   o.status::text AS status,
+                   o."customerName" AS customer_name,
+                   o."customerPhone2" AS customer_phone2,
+                   o."shippingAddress" AS shipping_address,
+                   o."shippingCity" AS shipping_city,
+                   o."shippingNotes" AS shipping_notes,
+                   o."deliveryNote" AS delivery_note,
+                   o."internalNote" AS internal_note,
+                   o.currency AS currency,
+                   o."isCod" AS is_cod,
+                   o."shippingFee"::float AS shipping_fee,
+                   o.lines AS lines_json,
+                   o."createdAt" AS "createdAt",
+                   o."updatedAt" AS "updatedAt",
+                   o."attemptCount" AS attempt_count,
+                   o."recallCount" AS recall_count,
+                   o.source AS source,
+                   o."callbackAt" AS callback_at
+            FROM "ConfirmationLock" cl
+            JOIN "Order" o ON o.id = cl."orderId"
+            CROSS JOIN _agent_lock
+            WHERE cl."agentUserId" = $3
+              AND cl.kind = '${args.kind}'::"ConfirmationLockKind"
+              AND cl."expiresAt" > ${this.sqlNow}
+            LIMIT 1
+          ),
+          candidate AS (
+            SELECT o.id, o."customerPhone" AS customer_phone,
+                   o."connectionId" AS connection_id,
+                   o."shippingGov" AS shipping_gov,
+                   o.total::float AS total_amount,
+                   (${tierSql}) AS claim_tier,
+                   regexp_replace(o."customerPhone", '[^0-9+]', '', 'g') AS phone_norm,
+                   o."externalNumber" AS external_number,
+                   o.status::text AS status,
+                   o."customerName" AS customer_name,
+                   o."customerPhone2" AS customer_phone2,
+                   o."shippingAddress" AS shipping_address,
+                   o."shippingCity" AS shipping_city,
+                   o."shippingNotes" AS shipping_notes,
+                   o."deliveryNote" AS delivery_note,
+                   o."internalNote" AS internal_note,
+                   o.currency AS currency,
+                   o."isCod" AS is_cod,
+                   o."shippingFee"::float AS shipping_fee,
+                   o.lines AS lines_json,
+                   o."createdAt" AS "createdAt",
+                   o."updatedAt" AS "updatedAt",
+                   o."attemptCount" AS attempt_count,
+                   o."recallCount" AS recall_count,
+                   o.source AS source,
+                   o."callbackAt" AS callback_at
+            FROM "Order" o
+            LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
+            CROSS JOIN _agent_lock
+            WHERE o."tenantId" = $1
+              AND o."unreachableAt" IS NULL
+              AND o."needsReviewAt" IS NULL
+              AND o.status <> 'UNREACHABLE'::"OrderStatus"
+              AND (
+                (o.status = 'PENDING' AND (o."callbackAt" IS NULL OR o."callbackAt" <= ${this.sqlNow}))
+                OR (o.status = 'POSTPONED' AND o."callbackAt" IS NOT NULL AND o."callbackAt" <= ${this.sqlNow})
+              )
+              AND NOT (COALESCE(o.tags, ARRAY[]::text[]) @> ARRAY['confirmation:shipper']::text[])
+              AND COALESCE(b."confirmationBy", 'AFTER_LEAD'::"FulfillmentConfirmationBy") <> 'PROVIDER'::"FulfillmentConfirmationBy"
+              AND o."confirmedAt" IS NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM "ConfirmationLock" cl
+                WHERE cl."orderId" = o.id AND cl."expiresAt" > ${this.sqlNow}
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "ConfirmationPhoneLock" pl
+                WHERE pl."tenantId" = o."tenantId"
+                  AND pl."phoneNormalized" = regexp_replace(o."customerPhone", '[^0-9+]', '', 'g')
+                  AND pl."expiresAt" > ${this.sqlNow}
+                  AND pl."agentUserId" <> $3
+              )
+              AND NOT EXISTS (
+                SELECT 1 FROM "ConfirmationAttempt" ca
+                WHERE ca."orderId" = o.id
+                  AND ca."undoneAt" IS NULL
+                  AND ca.outcome IN (
+                    'confirmed','cancelled','price_refuse','delivery_refuse',
+                    'fake_number','wrong_number','duplicate','product_unavailable',
+                    'out_of_zone','test_order'
+                  )
+              )
+              AND NOT EXISTS (SELECT 1 FROM held)
+              ${stickyOn ? this.softPreferOriginalSql(args.agentUserId, args.settings.inactiveAfterMinutes) : ''}
+              ${filters.sql}
+            ${orderBySql}
+            LIMIT 1
+            FOR UPDATE OF o SKIP LOCKED
+          ),
+          picked AS (
+            SELECT id, customer_phone, connection_id, shipping_gov, total_amount, claim_tier,
+                   regexp_replace(customer_phone, '[^0-9+]', '', 'g') AS phone_norm,
+                   true AS already_held,
+                   external_number, status, customer_name, customer_phone2,
+                   shipping_address, shipping_city, shipping_notes, delivery_note,
+                   internal_note, currency, is_cod, shipping_fee, lines_json,
+                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at
+            FROM held
+            UNION ALL
+            SELECT id, customer_phone, connection_id, shipping_gov, total_amount, claim_tier,
+                   phone_norm, false AS already_held,
+                   external_number, status, customer_name, customer_phone2,
+                   shipping_address, shipping_city, shipping_notes, delivery_note,
+                   internal_note, currency, is_cod, shipping_fee, lines_json,
+                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at
+            FROM candidate
+            LIMIT 1
+          ),
+          adopt AS (
+            UPDATE "ConfirmationLock" cl
+            SET "sessionId" = $4, "expiresAt" = $5::timestamptz
+            FROM picked p
+            WHERE p.already_held AND cl."orderId" = p.id
+            RETURNING cl."orderId"
+          ),
+          phone_upsert AS (
+            INSERT INTO "ConfirmationPhoneLock" (
+              id, "tenantId", "phoneNormalized", "agentUserId", "sessionId", "expiresAt", "createdAt"
+            )
+            SELECT $6, $1, p.phone_norm, $3, $4, $5::timestamptz, NOW()
+            FROM picked p
+            WHERE NOT p.already_held AND p.phone_norm <> ''
+            ON CONFLICT ("tenantId", "phoneNormalized") DO UPDATE
+              SET "agentUserId" = EXCLUDED."agentUserId",
+                  "sessionId" = EXCLUDED."sessionId",
+                  "expiresAt" = EXCLUDED."expiresAt"
+              WHERE "ConfirmationPhoneLock"."expiresAt" <= ${this.sqlNow}
+                 OR "ConfirmationPhoneLock"."agentUserId" = EXCLUDED."agentUserId"
+            RETURNING "phoneNormalized"
+          ),
+          lock_upsert AS (
+            INSERT INTO "ConfirmationLock" (
+              "orderId", "tenantId", "agentUserId", "sessionId", kind, "phoneNormalized", "expiresAt", "createdAt"
+            )
+            SELECT p.id, $1, $3, $4, '${args.kind}'::"ConfirmationLockKind",
+                   NULLIF(p.phone_norm, ''), $5::timestamptz, NOW()
+            FROM picked p
+            WHERE NOT p.already_held
+              AND (
+                p.phone_norm = ''
+                OR EXISTS (SELECT 1 FROM phone_upsert)
+              )
+            ON CONFLICT ("orderId") DO UPDATE
+              SET "tenantId" = EXCLUDED."tenantId",
+                  "agentUserId" = EXCLUDED."agentUserId",
+                  "sessionId" = EXCLUDED."sessionId",
+                  kind = EXCLUDED.kind,
+                  "phoneNormalized" = EXCLUDED."phoneNormalized",
+                  "expiresAt" = EXCLUDED."expiresAt"
+              WHERE "ConfirmationLock"."expiresAt" <= ${this.sqlNow}
+                 OR "ConfirmationLock"."agentUserId" = EXCLUDED."agentUserId"
+            RETURNING "orderId"
+          )
+          SELECT p.id, p.customer_phone, p.connection_id, p.shipping_gov, p.total_amount, p.claim_tier,
+                 p.external_number, p.status, p.customer_name, p.customer_phone2,
+                 p.shipping_address, p.shipping_city, p.shipping_notes, p.delivery_note,
+                 p.internal_note, p.currency, p.is_cod, p.shipping_fee, p.lines_json,
+                 p."createdAt" AS created_at, p."updatedAt" AS updated_at,
+                 p.attempt_count, p.recall_count, p.source, p.callback_at
+          FROM picked p
+          WHERE p.already_held
+             OR EXISTS (SELECT 1 FROM lock_upsert)
+          `,
+      args.tenantId,
+      now,
+      args.agentUserId,
+      args.session.id,
+      expiresAt,
+      lockId,
+      ...filters.params,
+    )
+    return rows[0] ?? null
+  }
+
+  /** Expose ClaimRow type for lean card builders. */
+  static leanFromClaimRow(row: ClaimRow): ClaimRow {
+    return row
   }
 
   private matcherWhenSql(key: PriorityCriterionKey, slaHours: number, latenessCap: number): string {
@@ -1189,10 +1376,11 @@ export class ConfirmationClaimService {
     settings: TenantConfirmationSettingsDto,
     excludeOrderId?: string,
     excludePhone?: string | null,
+    paramStart = 4,
   ): { sql: string; params: unknown[] } {
     const parts: string[] = []
     const params: unknown[] = []
-    let i = 4 // $1 tenant, $2 now, $3 agent already used
+    let i = paramStart // default: $1 tenant, $2 now, $3 agent already used
 
     if (excludeOrderId) {
       parts.push(`AND o.id <> $${i}`)

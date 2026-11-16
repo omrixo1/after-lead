@@ -3,7 +3,15 @@ import { AsyncLocalStorage } from 'async_hooks'
 import { Logger } from '@nestjs/common'
 
 type Bucket = { queries: number; bytes: number }
-type Store = { route?: string; job?: string; requestQueries?: number }
+type Store = {
+  route?: string
+  job?: string
+  requestQueries?: number
+  requestQueryMs?: number
+  queryTimings?: Array<{ ms: number; sql: string }>
+  /** When true, further queries are background work — do not count on the request. */
+  frozen?: boolean
+}
 
 /**
  * Lightweight query counter (per route + per job).
@@ -51,33 +59,83 @@ class DbTrafficMeter {
   }
 
   runWithRoute<T>(label: string, fn: () => T): T {
-    return this.als.run({ ...this.als.getStore(), route: label }, fn)
+    return this.als.run(
+      {
+        route: label,
+        requestQueries: 0,
+        requestQueryMs: 0,
+        queryTimings: [],
+      },
+      fn,
+    )
   }
 
   /** Bind route for the rest of the async request (Express middleware). */
   enterRoute(label: string): void {
-    this.als.enterWith({ ...this.als.getStore(), route: label, requestQueries: 0 })
+    this.als.enterWith({
+      ...this.als.getStore(),
+      route: label,
+      requestQueries: 0,
+      requestQueryMs: 0,
+      queryTimings: [],
+    })
+  }
+
+  currentStore(): Store | undefined {
+    return this.als.getStore()
   }
 
   requestQueryCount(): number {
     return this.als.getStore()?.requestQueries ?? 0
   }
 
+  requestQueryMs(): number {
+    return this.als.getStore()?.requestQueryMs ?? 0
+  }
+
   logRequestSummary(label: string, durationMs: number): void {
     if (!this.perRequestLogEnabled()) return
-    const n = this.requestQueryCount()
-    this.logger.log(`${label} → ${n} queries in ${Math.round(durationMs)}ms`)
+    const store = this.als.getStore()
+    const n = store?.requestQueries ?? 0
+    const dbMs = Math.round(store?.requestQueryMs ?? 0)
+    const isConfirm = /\/confirmation\/(next|outcome)/i.test(label)
+    if (isConfirm && store?.queryTimings?.length) {
+      const detail = store.queryTimings
+        .map((t, i) => `#${i + 1} ${Math.round(t.ms)}ms ${t.sql.slice(0, 80).replace(/\s+/g, ' ')}`)
+        .join(' | ')
+      this.logger.log(
+        `${label} → ${n} queries (db=${dbMs}ms) wall=${Math.round(durationMs)}ms :: ${detail}`,
+      )
+      return
+    }
+    this.logger.log(
+      `${label} → ${n} queries (db=${dbMs}ms) in ${Math.round(durationMs)}ms`,
+    )
   }
 
   async runWithJob<T>(label: string, fn: () => Promise<T>): Promise<T> {
     return this.als.run({ ...this.als.getStore(), job: label }, fn)
   }
 
-  recordQuery(result?: unknown): void {
-    // Always count when ALS has a route and per-request log is on (even if aggregate meter off).
+  /** Stop attributing further queries to this HTTP request (background side-effects). */
+  freezeRequest(): void {
     const store = this.als.getStore()
-    if (store) {
+    if (store) store.frozen = true
+  }
+
+  recordQuery(result?: unknown, durationMs?: number, sql?: string): void {
+    const store = this.als.getStore()
+    if (store && !store.frozen) {
       store.requestQueries = (store.requestQueries ?? 0) + 1
+      if (typeof durationMs === 'number' && Number.isFinite(durationMs)) {
+        store.requestQueryMs = (store.requestQueryMs ?? 0) + durationMs
+        if (sql) {
+          store.queryTimings = store.queryTimings ?? []
+          if (store.queryTimings.length < 40) {
+            store.queryTimings.push({ ms: durationMs, sql })
+          }
+        }
+      }
     }
     if (!this.enabled()) return
     const bytes = estimateBytes(result)

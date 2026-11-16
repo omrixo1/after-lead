@@ -66,21 +66,36 @@ function normText(raw?: string | null): string | null {
   return t ? t : null
 }
 
+/** Table not migrated yet (P2021) — resolve falls through to legacy carrier pick. */
+function isMissingAssignmentTable(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code: string }).code === 'P2021'
+  )
+}
+
 @Injectable()
 export class CarrierAssignmentService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(tenantId: string): Promise<CarrierAssignmentRuleView[]> {
-    const rows = await this.prisma.carrierAssignmentRule.findMany({
-      where: { tenantId },
-      orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
-      include: {
-        warehouse: { select: { id: true, name: true } },
-        boutique: { select: { id: true, name: true } },
-        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
-      },
-    })
-    return rows.map((r) => this.toView(r))
+    try {
+      const rows = await this.prisma.carrierAssignmentRule.findMany({
+        where: { tenantId },
+        orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
+        include: {
+          warehouse: { select: { id: true, name: true } },
+          boutique: { select: { id: true, name: true } },
+          carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+        },
+      })
+      return rows.map((r) => this.toView(r))
+    } catch (err) {
+      if (isMissingAssignmentTable(err)) return []
+      throw err
+    }
   }
 
   async create(
@@ -89,6 +104,7 @@ export class CarrierAssignmentService {
     body: RuleInput,
   ): Promise<CarrierAssignmentRuleView> {
     this.assertManager(role)
+    await this.assertTableReady()
     const data = await this.normalizeInput(tenantId, body, true)
     if (data.priority == null) {
       const max = await this.prisma.carrierAssignmentRule.aggregate({
@@ -125,6 +141,7 @@ export class CarrierAssignmentService {
     body: RuleInput,
   ): Promise<CarrierAssignmentRuleView> {
     this.assertManager(role)
+    await this.assertTableReady()
     const existing = await this.prisma.carrierAssignmentRule.findFirst({
       where: { id, tenantId },
     })
@@ -153,6 +170,7 @@ export class CarrierAssignmentService {
 
   async remove(tenantId: string, id: string, role: MembershipRole): Promise<{ ok: true }> {
     this.assertManager(role)
+    await this.assertTableReady()
     const existing = await this.prisma.carrierAssignmentRule.findFirst({
       where: { id, tenantId },
     })
@@ -167,6 +185,7 @@ export class CarrierAssignmentService {
     orderedIds: string[],
   ): Promise<CarrierAssignmentRuleView[]> {
     this.assertManager(role)
+    await this.assertTableReady()
     const ids = [...new Set(orderedIds.filter(Boolean))]
     if (!ids.length) throw new BadRequestException(apiMessage('shipping.assignmentRuleReorderEmpty'))
     const existing = await this.prisma.carrierAssignmentRule.findMany({
@@ -195,11 +214,17 @@ export class CarrierAssignmentService {
     tenantId: string,
     match: CarrierResolveMatch,
   ): Promise<CarrierAssignmentResolve | null> {
-    const rules = await this.prisma.carrierAssignmentRule.findMany({
-      where: { tenantId, active: true },
-      orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
-      include: { carrierAccount: true },
-    })
+    let rules: Array<CarrierAssignmentRule & { carrierAccount: CarrierAccount | null }>
+    try {
+      rules = await this.prisma.carrierAssignmentRule.findMany({
+        where: { tenantId, active: true },
+        orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
+        include: { carrierAccount: true },
+      })
+    } catch (err) {
+      if (isMissingAssignmentTable(err)) return null
+      throw err
+    }
     const orderGov =
       mapTnGovernorate(match.shippingGov) ??
       normText(match.shippingGov)?.toLowerCase() ??
@@ -398,6 +423,18 @@ export class CarrierAssignmentService {
   private assertManager(role: MembershipRole) {
     if (!MANAGERS.has(role)) {
       throw new ForbiddenException(apiMessage('shipping.adminOnly'))
+    }
+  }
+
+  /** Mutations fail closed until 20261115200000 is applied. */
+  private async assertTableReady() {
+    try {
+      await this.prisma.carrierAssignmentRule.findFirst({ select: { id: true } })
+    } catch (err) {
+      if (isMissingAssignmentTable(err)) {
+        throw new BadRequestException(apiMessage('shipping.assignmentRuleNotReady'))
+      }
+      throw err
     }
   }
 }

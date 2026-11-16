@@ -495,6 +495,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Assignment rule not found',
     ar: 'قاعدة التعيين غير موجودة',
   },
+  'shipping.assignmentRuleNotReady': {
+    fr: 'Règles d’affectation indisponibles (migration en attente)',
+    en: 'Assignment rules unavailable (migration pending)',
+    ar: 'قواعد التعيين غير متاحة (ترحيل معلّق)',
+  },
   'shipping.assignmentRuleMatchRequired': {
     fr: 'Indiquez au moins un critère (gouvernorat, délégation, entrepôt ou marque)',
     en: 'Set at least one criterion (governorate, delegation, warehouse, or brand)',
