@@ -50,6 +50,17 @@ export type InventorySettingsView = {
   wmsFefo: boolean
   /** SHELF = classic InventoryLevel reserve; PARCEL_ONLY = ready parcels only. */
   reservationMode: ReservationMode
+  /** Async switch progress (null when idle / never switched this way). */
+  reservationModeJob: {
+    id: string
+    to: 'SHELF' | 'PARCEL_ONLY'
+    status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'
+    done: number
+    total: number
+    error: string | null
+    startedAt: string
+    finishedAt: string | null
+  } | null
   /** Call-centre → warehouse handoff timing. */
   warehouseReleaseMode: WarehouseReleaseMode
   /** Africa/Tunis HH:mm slots when mode is BATCH_SCHEDULE. */
@@ -146,6 +157,9 @@ export class InventorySettingsService {
         'reservationMode' in s && (s as { reservationMode?: string }).reservationMode === 'PARCEL_ONLY'
           ? ReservationMode.PARCEL_ONLY
           : ReservationMode.SHELF,
+      reservationModeJob: parseReservationModeJob(
+        'reservationModeJob' in s ? (s as { reservationModeJob?: unknown }).reservationModeJob : null,
+      ),
       warehouseReleaseMode: parseWarehouseReleaseMode(
         'warehouseReleaseMode' in s
           ? (s as { warehouseReleaseMode?: string }).warehouseReleaseMode
@@ -513,6 +527,29 @@ export class InventorySettingsService {
 }
 
 const HH_MM = /^([01]\d|2[0-3]):([0-5]\d)$/
+
+function parseReservationModeJob(
+  raw: unknown,
+): InventorySettingsView['reservationModeJob'] {
+  if (!raw || typeof raw !== 'object') return null
+  const j = raw as Record<string, unknown>
+  const to = j.to === 'PARCEL_ONLY' || j.to === 'SHELF' ? j.to : null
+  const status =
+    j.status === 'PENDING' || j.status === 'RUNNING' || j.status === 'DONE' || j.status === 'FAILED'
+      ? j.status
+      : null
+  if (!to || !status || typeof j.id !== 'string' || typeof j.startedAt !== 'string') return null
+  return {
+    id: j.id,
+    to,
+    status,
+    done: typeof j.done === 'number' ? j.done : 0,
+    total: typeof j.total === 'number' ? j.total : 0,
+    error: typeof j.error === 'string' ? j.error : null,
+    startedAt: j.startedAt,
+    finishedAt: typeof j.finishedAt === 'string' ? j.finishedAt : null,
+  }
+}
 
 function parseWarehouseReleaseMode(raw: string | undefined | null): WarehouseReleaseMode {
   if (raw === 'AUTO_ON_CONFIRM') return WarehouseReleaseMode.AUTO_ON_CONFIRM

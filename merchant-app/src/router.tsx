@@ -792,6 +792,10 @@ const router = createBrowserRouter([
                 element: <RedirectToTab to="/app/products/inventory" tab="emplacements" />,
               },
               {
+                path: 'wms',
+                element: <Navigate to="/app/wms/preparation" replace />,
+              },
+              {
                 path: 'wms/structure',
                 element: <Navigate to="/app/settings/inventaire/entrepot" replace />,
               },

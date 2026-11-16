@@ -2364,6 +2364,8 @@ model TenantInventorySettings {
   wmsWaveLabelOnlyCap   Int @default(1000)
   /// Réservation commandes : rayon (classique) ou colis prêts uniquement.
   reservationMode       ReservationMode @default(SHELF)
+  /// Async reservation-mode switch progress (JSON: id, to, status, done, total, error, …).
+  reservationModeJob    Json?
   /// Transmission à l’entrepôt : auto à la confirmation / lots horaires / manuelle.
   /// New rows: AUTO_ON_CONFIRM. Migration backfills existing tenants to MANUAL.
   warehouseReleaseMode  WarehouseReleaseMode @default(AUTO_ON_CONFIRM)

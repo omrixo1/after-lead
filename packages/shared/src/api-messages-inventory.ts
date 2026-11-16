@@ -840,6 +840,36 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Enable WMS before switching to “Ready parcels only” mode',
     ar: 'فعّل نظام المستودع قبل التبديل إلى وضع «الطرود الجاهزة فقط»',
   },
+  'inventory.reservationModeJobBusy': {
+    fr: 'Un basculement de mode est déjà en cours. Réessayez quand il sera terminé.',
+    en: 'A mode switch is already running. Retry when it finishes.',
+    ar: 'تبديل الوضع جارٍ بالفعل. أعد المحاولة عند انتهائه.',
+  },
+  'inventory.reservationFate.shelfToParcel': {
+    fr: 'Les commandes avec stock rayon réservé : on libère la réservation rayon, puis on réserve des colis prêts. Sans colis libre → statut « Attente colis » (le stock rayon n’est plus bloqué).',
+    en: 'Orders with shelf stock reserved: shelf holds are released, then ready parcels are reserved. If none are free → “Awaiting parcel” (shelf stock is no longer held).',
+    ar: 'الطلبات بمحجوز رف: يُحرَّر حجز الرف ثم يُحجز طرد جاهز. إن لم يتوفر → «بانتظار طرد» (المخزون على الرف لم يعد محجوزًا).',
+  },
+  'inventory.reservationFate.parcelToShelf': {
+    fr: 'Les commandes avec colis réservés : on libère les colis, puis on réserve à nouveau sur le rayon. Sans stock → « Attente stock ».',
+    en: 'Orders with reserved parcels: parcels are released, then shelf stock is reserved again. If short → “Awaiting stock”.',
+    ar: 'الطلبات بطرود محجوزة: تُحرَّر الطرود ثم يُحجز مخزون الرف. إن نقص → «بانتظار مخزون».',
+  },
+  'inventory.reservationFate.picksCancel': {
+    fr: 'Les tâches de picking ouvertes seront annulées : en mode colis prêts on ne prépare plus commande par commande.',
+    en: 'Open pick tasks will be cancelled: ready-parcel mode no longer picks per order.',
+    ar: 'ستُلغى مهام التحضير المفتوحة: وضع الطرود الجاهزة لا يجهّز طلبًا بطلب.',
+  },
+  'inventory.reservationFate.picksKeep': {
+    fr: 'Les tâches de picking restent ; le flux classique reprend.',
+    en: 'Pick tasks stay; classic flow resumes.',
+    ar: 'تبقى مهام التحضير؛ يعود المسار الكلاسيكي.',
+  },
+  'inventory.reservationFate.missingTemplates': {
+    fr: 'Sans modèle de colis, ces produits/packs ne peuvent pas être réservés en « colis prêts ». Créez les modèles avant ou après le basculement (les commandes concernées iront en Attente colis).',
+    en: 'Without a parcel template, these products/packs cannot be reserved as ready parcels. Create templates before or after the switch (affected orders go to Awaiting parcel).',
+    ar: 'بدون نموذج طرد لا يمكن حجز هذه المنتجات/الباقات كطرود جاهزة. أنشئ النماذج قبل أو بعد التبديل (الطلبات المعنية تذهب إلى بانتظار طرد).',
+  },
   'inventory.missingPackTemplate': {
     fr: 'Aucun modèle de colis pour ce produit',
     en: 'No parcel template for this product',

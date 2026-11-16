@@ -1,13 +1,15 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 import {
+  fetchReservationModeJob,
   previewReservationMode,
   switchReservationMode,
   type ReservationMode,
+  type ReservationModeJob,
   type ReservationModePreview,
 } from '@/lib/inventory-api'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
@@ -25,6 +27,69 @@ export function SettingsWmsPage() {
   const { canManage, saving, patchDraft, token, applySettings, toast } = form
   const [modeBusy, setModeBusy] = useState(false)
   const [modePreview, setModePreview] = useState<ReservationModePreview | null>(null)
+  const [job, setJob] = useState<ReservationModeJob | null>(null)
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (pollRef.current) clearInterval(pollRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    const existing = form.settings?.reservationModeJob
+    if (
+      existing &&
+      (existing.status === 'PENDING' || existing.status === 'RUNNING') &&
+      !pollRef.current
+    ) {
+      setJob(existing)
+      startPoll(existing.id)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- resume poll once when settings load
+  }, [form.settings?.reservationModeJob?.id, form.settings?.reservationModeJob?.status])
+
+  function stopPoll() {
+    if (pollRef.current) {
+      clearInterval(pollRef.current)
+      pollRef.current = null
+    }
+  }
+
+  function startPoll(expectedId?: string) {
+    stopPoll()
+    if (!token) return
+    pollRef.current = setInterval(() => {
+      void (async () => {
+        try {
+          const res = await fetchReservationModeJob(token)
+          const next = res.job
+          if (!next) return
+          if (expectedId && next.id !== expectedId) return
+          setJob(next)
+          if (next.status === 'DONE') {
+            stopPoll()
+            toast.showSuccess(
+              t('settings.inv.wms.reservationModeDone', {
+                done: String(next.done),
+                total: String(next.total),
+              }),
+            )
+          } else if (next.status === 'FAILED') {
+            stopPoll()
+            toast.showError(
+              t('settings.inv.wms.reservationModeFailed', {
+                error: next.error ?? t('common.error'),
+              }),
+            )
+          }
+        } catch (err) {
+          stopPoll()
+          toast.showError(err instanceof Error ? err.message : t('common.error'))
+        }
+      })()
+    }, 1500)
+  }
 
   async function chooseReservationMode(next: ReservationMode) {
     if (!token || !canManage || !form.settings) return
@@ -54,8 +119,18 @@ export function SettingsWmsPage() {
     try {
       const res = await switchReservationMode(token, modePreview.to)
       applySettings(res.settings)
+      setJob(res.job)
       setModePreview(null)
       toast.showSuccess(t('settings.inv.wms.reservationModeSaved'))
+      if (res.job.status === 'PENDING' || res.job.status === 'RUNNING') {
+        startPoll(res.job.id)
+      } else if (res.job.status === 'FAILED') {
+        toast.showError(
+          t('settings.inv.wms.reservationModeFailed', {
+            error: res.job.error ?? t('common.error'),
+          }),
+        )
+      }
     } catch (err) {
       toast.showError(err instanceof Error ? err.message : t('common.error'))
     } finally {
@@ -68,6 +143,12 @@ export function SettingsWmsPage() {
       {({ settings, draft }) => {
         const channelMode = settings.stockSourceMode === 'CHANNEL'
         const reservationMode = settings.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
+        const activeJob =
+          job ??
+          (settings.reservationModeJob?.status === 'PENDING' ||
+          settings.reservationModeJob?.status === 'RUNNING'
+            ? settings.reservationModeJob
+            : null)
         return (
           <>
             <SettingsSection
@@ -78,7 +159,7 @@ export function SettingsWmsPage() {
                 <SettingsChoiceCard
                   selected={reservationMode === 'SHELF'}
                   onSelect={() => {
-                    if (!canManage || modeBusy || saving) return
+                    if (!canManage || modeBusy || saving || activeJob) return
                     void chooseReservationMode('SHELF')
                   }}
                   title={t('settings.inv.wms.reservationShelf')}
@@ -87,13 +168,23 @@ export function SettingsWmsPage() {
                 <SettingsChoiceCard
                   selected={reservationMode === 'PARCEL_ONLY'}
                   onSelect={() => {
-                    if (!canManage || modeBusy || saving || !draft.wmsEnabled) return
+                    if (!canManage || modeBusy || saving || activeJob || !draft.wmsEnabled) return
                     void chooseReservationMode('PARCEL_ONLY')
                   }}
                   title={t('settings.inv.wms.reservationParcel')}
                   description={t('settings.inv.wms.reservationParcelHint')}
                 />
               </div>
+              {activeJob ? (
+                <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-[13px] dark:border-white/[0.08]">
+                  <p className="font-medium">
+                    {t('settings.inv.wms.reservationProgress', {
+                      done: String(activeJob.done),
+                      total: String(activeJob.total || '…'),
+                    })}
+                  </p>
+                </div>
+              ) : null}
               {modePreview ? (
                 <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-[13px] dark:border-white/[0.08]">
                   <p>
@@ -104,22 +195,40 @@ export function SettingsWmsPage() {
                       missing: String(modePreview.missingTemplates.length),
                     })}
                   </p>
+                  {modePreview.shelfOrdersFate ? (
+                    <p className="mt-2 text-neutral-600 dark:text-neutral-300">{modePreview.shelfOrdersFate}</p>
+                  ) : null}
+                  {modePreview.pickTasksFate ? (
+                    <p className="mt-1 text-neutral-600 dark:text-neutral-300">{modePreview.pickTasksFate}</p>
+                  ) : null}
+                  {modePreview.missingTemplatesFate && modePreview.missingTemplates.length ? (
+                    <p className="mt-1 text-amber-800 dark:text-amber-200">{modePreview.missingTemplatesFate}</p>
+                  ) : null}
                   {modePreview.missingTemplates.length ? (
-                    <ul className="mt-2 list-disc pl-5 text-amber-800 dark:text-amber-200">
-                      {modePreview.missingTemplates.slice(0, 8).map((m) => (
-                        <li key={m.variantId}>
-                          {m.title}
-                          {m.sku ? ` (${m.sku})` : ''}
-                        </li>
-                      ))}
-                    </ul>
+                    <>
+                      <ul className="mt-2 list-disc pl-5 text-amber-800 dark:text-amber-200">
+                        {modePreview.missingTemplates.slice(0, 8).map((m) => (
+                          <li key={m.variantId}>
+                            {m.title}
+                            {m.sku ? ` (${m.sku})` : ''}
+                          </li>
+                        ))}
+                      </ul>
+                      <Link
+                        to="/app/wms/preparation?tab=colis-prets"
+                        className={`${linkButtonClass} mt-2`}
+                      >
+                        {t('settings.inv.wms.reservationCreateTemplates')}
+                        <ArrowRight className="size-4 rtl:-scale-x-100" />
+                      </Link>
+                    </>
                   ) : null}
                   {modePreview.canApply ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       <Button
                         type="button"
                         size="sm"
-                        disabled={modeBusy}
+                        disabled={modeBusy || Boolean(activeJob)}
                         onClick={() => void confirmReservationMode()}
                       >
                         {t('settings.inv.wms.reservationApply')}

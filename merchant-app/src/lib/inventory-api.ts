@@ -129,6 +129,7 @@ export type InventorySettings = {
   wmsFefo?: boolean
   /** SHELF = classic; PARCEL_ONLY = reserve ready parcels only. */
   reservationMode?: 'SHELF' | 'PARCEL_ONLY'
+  reservationModeJob?: ReservationModeJob | null
   /** Call-centre → warehouse handoff timing. */
   warehouseReleaseMode?: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
   /** Africa/Tunis HH:mm slots when mode is BATCH_SCHEDULE. */
@@ -168,6 +169,17 @@ export type WarehouseRow = {
 
 export type ReservationMode = 'SHELF' | 'PARCEL_ONLY'
 
+export type ReservationModeJob = {
+  id: string
+  to: ReservationMode
+  status: 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'
+  done: number
+  total: number
+  error: string | null
+  startedAt: string
+  finishedAt: string | null
+}
+
 export type ReservationModePreview = {
   from: ReservationMode
   to: ReservationMode
@@ -177,6 +189,9 @@ export type ReservationModePreview = {
   openPickTasks: number
   canApply: boolean
   blockers: string[]
+  shelfOrdersFate: string
+  pickTasksFate: string
+  missingTemplatesFate: string
 }
 
 export function fetchInventorySettings(token: string) {
@@ -191,10 +206,14 @@ export function previewReservationMode(token: string, to: ReservationMode) {
 }
 
 export function switchReservationMode(token: string, to: ReservationMode) {
-  return apiFetch<{ settings: InventorySettings; preview: ReservationModePreview }>(
+  return apiFetch<{ settings: InventorySettings; preview: ReservationModePreview; job: ReservationModeJob }>(
     '/inventory/settings/reservation-mode',
     { method: 'POST', token, body: JSON.stringify({ to }) },
   )
+}
+
+export function fetchReservationModeJob(token: string) {
+  return apiFetch<{ job: ReservationModeJob | null }>('/inventory/settings/reservation-mode/job', { token })
 }
 
 export function patchInventorySettings(

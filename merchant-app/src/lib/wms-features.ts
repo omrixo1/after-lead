@@ -5,4 +5,5 @@
 export const WMS_VISUAL_DESIGNER = import.meta.env.VITE_WMS_VISUAL_DESIGNER === 'true'
 
 /** Landing page of the Warehouse sidebar group. */
-export const WMS_HOME_PATH = WMS_VISUAL_DESIGNER ? '/app/wms/map' : '/app/wms/structure'
+/** Default WMS landing — Préparation (not Accueil / structure). */
+export const WMS_HOME_PATH = '/app/wms/preparation'

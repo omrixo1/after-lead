@@ -108,10 +108,14 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationParcel': 'Colis prêts uniquement',
     'settings.inv.wms.reservationParcelHint':
       'On emballe le stock à l’avance (dotations), jamais une commande. À la confirmation on réserve un colis prêt ; l’équipe Étiquetage colle le bordereau.',
-    'settings.inv.wms.reservationModeSaved': 'Mode de réservation mis à jour',
+    'settings.inv.wms.reservationModeSaved': 'Mode enregistré — reprise des commandes en cours…',
+    'settings.inv.wms.reservationModeFailed': 'Basculement échoué : {error}',
+    'settings.inv.wms.reservationModeDone': 'Basculement terminé ({done}/{total} commandes)',
+    'settings.inv.wms.reservationProgress': 'Reprise en arrière-plan : {done}/{total} commandes',
     'settings.inv.wms.reservationPreview':
       'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans modèle',
     'settings.inv.wms.reservationApply': 'Appliquer le basculement pour ce workspace',
+    'settings.inv.wms.reservationCreateTemplates': 'Créer les modèles manquants',
 
     'settings.inv.codes.wmsOff': 'Activez le WMS pour définir le format des codes d’emplacement.',
     'settings.inv.codes.openWms': 'Ouvrir Entrepôt (WMS)',
@@ -220,10 +224,14 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationParcel': 'Ready parcels only',
     'settings.inv.wms.reservationParcelHint':
       'Pack stock ahead (handouts)—never an order. Confirmation reserves a ready parcel; Labelling sticks the carrier label.',
-    'settings.inv.wms.reservationModeSaved': 'Reservation mode updated',
+    'settings.inv.wms.reservationModeSaved': 'Mode saved — re-reserving open orders…',
+    'settings.inv.wms.reservationModeFailed': 'Switch failed: {error}',
+    'settings.inv.wms.reservationModeDone': 'Switch finished ({done}/{total} orders)',
+    'settings.inv.wms.reservationProgress': 'Background progress: {done}/{total} orders',
     'settings.inv.wms.reservationPreview':
       'Check: {shelf} shelf-reserved orders · {parcels} parcel orders · {picks} pick tasks · {missing} without template',
     'settings.inv.wms.reservationApply': 'Apply switch for this workspace',
+    'settings.inv.wms.reservationCreateTemplates': 'Create missing templates',
 
     'settings.inv.codes.wmsOff': 'Enable WMS to set the location code format.',
     'settings.inv.codes.openWms': 'Open Warehouse (WMS)',
@@ -332,10 +340,14 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationParcel': 'الطرود الجاهزة فقط',
     'settings.inv.wms.reservationParcelHint':
       'يُغلَّف المخزون مسبقًا (العُهد) وليس الطلب. عند التأكيد يُحجز طرد جاهز؛ فريق التوسيم يلصق البوليصة.',
-    'settings.inv.wms.reservationModeSaved': 'تم تحديث وضع الحجز',
+    'settings.inv.wms.reservationModeSaved': 'تم حفظ الوضع — جارٍ إعادة حجز الطلبات…',
+    'settings.inv.wms.reservationModeFailed': 'فشل التبديل: {error}',
+    'settings.inv.wms.reservationModeDone': 'اكتمل التبديل ({done}/{total} طلبات)',
+    'settings.inv.wms.reservationProgress': 'التقدّم في الخلفية: {done}/{total} طلبات',
     'settings.inv.wms.reservationPreview':
       'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات طرود · {picks} مهام تحضير · {missing} بلا نموذج',
     'settings.inv.wms.reservationApply': 'تطبيق التبديل لهذا مساحة العمل',
+    'settings.inv.wms.reservationCreateTemplates': 'إنشاء النماذج الناقصة',
 
     'settings.inv.codes.wmsOff': 'فعّل WMS لتحديد صيغة رموز المواقع.',
     'settings.inv.codes.openWms': 'فتح المستودع (WMS)',

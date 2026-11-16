@@ -1985,6 +1985,14 @@ export class InventoryController {
   }
 
   @RequirePermission('products.settings')
+  @Get('settings/reservation-mode/job')
+  @TenantRoles(...ALL)
+  async reservationModeJob(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { job: await this.reservationMode.getJob(tenantId) }
+  }
+
+  @RequirePermission('products.settings')
   @Post('settings/switch-source')
   @TenantRoles(...ALL)
   async switchSource(

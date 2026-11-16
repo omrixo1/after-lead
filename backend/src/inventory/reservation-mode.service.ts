@@ -14,6 +14,7 @@ import {
   ReservationMode,
   WmsPrepackAllocationStatus,
 } from '@prisma/client'
+import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
@@ -26,6 +27,20 @@ import { InventorySettingsService } from './inventory-settings.service'
 import { StockService } from './stock.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
+export type ReservationModeJobStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'FAILED'
+
+export type ReservationModeJob = {
+  id: string
+  to: ReservationMode
+  status: ReservationModeJobStatus
+  done: number
+  total: number
+  error: string | null
+  startedAt: string
+  finishedAt: string | null
+  actorUserId: string
+}
+
 export type ReservationModePreview = {
   from: ReservationMode
   to: ReservationMode
@@ -35,6 +50,12 @@ export type ReservationModePreview = {
   openPickTasks: number
   canApply: boolean
   blockers: string[]
+  /** Explains what the switch does to shelf-reserved open orders. */
+  shelfOrdersFate: string
+  /** Explains what happens to open pick tasks. */
+  pickTasksFate: string
+  /** Explains missing pack templates for the merchant. */
+  missingTemplatesFate: string
 }
 
 const OPEN_FULFILL_STATUSES: OrderStatus[] = [
@@ -46,9 +67,33 @@ const OPEN_FULFILL_STATUSES: OrderStatus[] = [
   OrderStatus.STORE_PICKUP,
 ]
 
+function newJobId() {
+  return `rmj_${randomBytes(10).toString('hex')}`
+}
+
+function parseJob(raw: unknown): ReservationModeJob | null {
+  if (!raw || typeof raw !== 'object') return null
+  const j = raw as Partial<ReservationModeJob>
+  if (!j.id || (j.to !== 'SHELF' && j.to !== 'PARCEL_ONLY')) return null
+  if (!j.status || !j.startedAt || typeof j.done !== 'number' || typeof j.total !== 'number') return null
+  return {
+    id: String(j.id),
+    to: j.to,
+    status: j.status,
+    done: j.done,
+    total: j.total,
+    error: j.error ?? null,
+    startedAt: String(j.startedAt),
+    finishedAt: j.finishedAt ?? null,
+    actorUserId: String(j.actorUserId ?? ''),
+  }
+}
+
 @Injectable()
 export class ReservationModeService {
   private readonly logger = new Logger(ReservationModeService.name)
+  /** In-process workers — one per tenant. Survives client abort; cancelled on new job. */
+  private readonly workers = new Map<string, { jobId: string; abort: AbortController }>()
 
   constructor(
     private readonly prisma: PrismaService,
@@ -76,14 +121,16 @@ export class ReservationModeService {
 
     const [shelfReservedOrders, parcelReservedOrders, openPickTasks] = await Promise.all([
       this.countShelfReservedOrders(tenantId),
-      this.prisma.wmsPrepackAllocation.groupBy({
-        by: ['orderId'],
-        where: {
-          tenantId,
-          status: { in: [WmsPrepackAllocationStatus.RESERVED, WmsPrepackAllocationStatus.USED] },
-          order: { status: { in: OPEN_FULFILL_STATUSES } },
-        },
-      }).then((rows) => rows.length),
+      this.prisma.wmsPrepackAllocation
+        .groupBy({
+          by: ['orderId'],
+          where: {
+            tenantId,
+            status: { in: [WmsPrepackAllocationStatus.RESERVED, WmsPrepackAllocationStatus.USED] },
+            order: { status: { in: OPEN_FULFILL_STATUSES } },
+          },
+        })
+        .then((rows) => rows.length),
       this.prisma.$queryRaw<Array<{ c: bigint }>>`
         SELECT COUNT(*)::bigint AS c
         FROM "PickTask" t
@@ -94,6 +141,19 @@ export class ReservationModeService {
       `.then((rows) => Number(rows[0]?.c ?? 0)),
     ])
 
+    const shelfOrdersFate =
+      to === ReservationMode.PARCEL_ONLY
+        ? apiMessage('inventory.reservationFate.shelfToParcel').message
+        : apiMessage('inventory.reservationFate.parcelToShelf').message
+    const pickTasksFate =
+      to === ReservationMode.PARCEL_ONLY
+        ? apiMessage('inventory.reservationFate.picksCancel').message
+        : apiMessage('inventory.reservationFate.picksKeep').message
+    const missingTemplatesFate =
+      to === ReservationMode.PARCEL_ONLY
+        ? apiMessage('inventory.reservationFate.missingTemplates').message
+        : ''
+
     return {
       from,
       to,
@@ -103,36 +163,352 @@ export class ReservationModeService {
       openPickTasks,
       canApply: blockers.length === 0 && from !== to,
       blockers,
+      shelfOrdersFate,
+      pickTasksFate,
+      missingTemplatesFate,
     }
   }
 
+  /**
+   * Fast path: flip the setting + enqueue background re-reserve.
+   * Idempotent: retry / double-click while a job for the same target is active returns that job.
+   */
   async apply(args: {
     tenantId: string
     to: ReservationMode
     role?: MembershipRole | null
     actorUserId: string
-  }): Promise<{ settings: Awaited<ReturnType<InventorySettingsService['getSettings']>>; preview: ReservationModePreview }> {
+  }): Promise<{
+    settings: Awaited<ReturnType<InventorySettingsService['getSettings']>>
+    preview: ReservationModePreview
+    job: ReservationModeJob
+  }> {
     this.inventorySettings.assertManage(args.role)
     const preview = await this.preview(args.tenantId, args.to)
+
+    const existing = await this.readJob(args.tenantId)
+    if (existing && (existing.status === 'PENDING' || existing.status === 'RUNNING')) {
+      if (existing.to === args.to) {
+        return {
+          settings: await this.inventorySettings.getSettings(args.tenantId),
+          preview: { ...preview, from: args.to, canApply: false },
+          job: existing,
+        }
+      }
+      throw new BadRequestException(apiMessage('inventory.reservationModeJobBusy'))
+    }
+
     if (!preview.canApply) {
+      // Already on target: if a prior FAILED job left work unfinished, re-enqueue reconcile.
+      const settingsNow = await this.inventorySettings.getSettings(args.tenantId)
+      if (settingsNow.reservationMode === args.to) {
+        const job = await this.enqueueJob({
+          tenantId: args.tenantId,
+          to: args.to,
+          actorUserId: args.actorUserId,
+          flipSetting: false,
+        })
+        return {
+          settings: await this.inventorySettings.getSettings(args.tenantId),
+          preview: { ...preview, canApply: false },
+          job,
+        }
+      }
       throw new BadRequestException(
         preview.blockers[0] ?? apiMessage('inventory.reservationModeInvalid'),
       )
     }
 
-    if (args.to === ReservationMode.PARCEL_ONLY) {
-      await this.switchToParcelOnly(args.tenantId, args.actorUserId)
-    } else {
-      await this.switchToShelf(args.tenantId, args.actorUserId)
+    const job = await this.enqueueJob({
+      tenantId: args.tenantId,
+      to: args.to,
+      actorUserId: args.actorUserId,
+      flipSetting: true,
+    })
+
+    return {
+      settings: await this.inventorySettings.getSettings(args.tenantId),
+      preview: { ...preview, from: args.to, canApply: false },
+      job,
+    }
+  }
+
+  async getJob(tenantId: string): Promise<ReservationModeJob | null> {
+    return this.readJob(tenantId)
+  }
+
+  private async enqueueJob(args: {
+    tenantId: string
+    to: ReservationMode
+    actorUserId: string
+    flipSetting: boolean
+  }): Promise<ReservationModeJob> {
+    const prev = this.workers.get(args.tenantId)
+    if (prev) prev.abort.abort()
+
+    const job: ReservationModeJob = {
+      id: newJobId(),
+      to: args.to,
+      status: 'PENDING',
+      done: 0,
+      total: 0,
+      error: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      actorUserId: args.actorUserId,
     }
 
     await this.prisma.tenantInventorySettings.upsert({
       where: { tenantId: args.tenantId },
-      create: { tenantId: args.tenantId, reservationMode: args.to },
-      update: { reservationMode: args.to },
+      create: {
+        tenantId: args.tenantId,
+        reservationMode: args.to,
+        reservationModeJob: job as never,
+      },
+      update: {
+        ...(args.flipSetting ? { reservationMode: args.to } : {}),
+        reservationModeJob: job as never,
+      },
     })
     this.metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(args.tenantId))
-    return { settings: await this.inventorySettings.getSettings(args.tenantId), preview }
+
+    if (args.to === ReservationMode.PARCEL_ONLY) {
+      await seedOrderStages(this.prisma, args.tenantId)
+    }
+
+    const abort = new AbortController()
+    this.workers.set(args.tenantId, { jobId: job.id, abort })
+    // User-triggered — run even when DISABLE_BACKGROUND_JOBS (same pattern as prepare queue kick).
+    setImmediate(() => {
+      void this.runJob(args.tenantId, job.id, args.to, args.actorUserId, abort.signal)
+    })
+    return job
+  }
+
+  private async runJob(
+    tenantId: string,
+    jobId: string,
+    to: ReservationMode,
+    actorUserId: string,
+    signal: AbortSignal,
+  ) {
+    try {
+      const orders = await this.prisma.order.findMany({
+        where: {
+          tenantId,
+          OR: [
+            {
+              status: {
+                in: [
+                  OrderStatus.CONFIRMED,
+                  OrderStatus.PACKING,
+                  OrderStatus.READY_TO_SHIP,
+                  OrderStatus.STORE_PICKUP,
+                ],
+              },
+            },
+            { status: OrderStatus.AWAITING_STOCK, confirmedAt: { not: null } },
+            { status: OrderStatus.AWAITING_PARCEL },
+          ],
+        },
+        select: { id: true, lines: true, warehouseId: true, status: true },
+        orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
+      })
+
+      if (signal.aborted) return
+      await this.writeJob(tenantId, jobId, {
+        status: 'RUNNING',
+        total: orders.length,
+        done: 0,
+      })
+
+      let done = 0
+      for (const order of orders) {
+        if (signal.aborted) return
+        if (to === ReservationMode.PARCEL_ONLY) {
+          await this.reReserveOrderParcel(tenantId, order, actorUserId)
+        } else {
+          await this.reReserveOrderShelf(tenantId, order, actorUserId)
+        }
+        done += 1
+        if (done === orders.length || done % 3 === 0) {
+          await this.writeJob(tenantId, jobId, { done })
+        }
+      }
+
+      if (signal.aborted) return
+
+      if (to === ReservationMode.PARCEL_ONLY && orders.length) {
+        const openOrderIds = orders.map((o) => o.id)
+        await this.prisma.pickTask.updateMany({
+          where: {
+            tenantId,
+            orderId: { in: openOrderIds },
+            status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS] },
+          },
+          data: { status: PickTaskStatus.CANCELLED, completedAt: new Date() },
+        })
+        await this.prisma.pickWave.updateMany({
+          where: {
+            tenantId,
+            kind: { in: [PickWaveKind.MONO, PickWaveKind.MULTI] },
+            status: { in: ['OPEN', 'PICKING'] },
+          },
+          data: { status: 'CANCELLED', completedAt: new Date() },
+        })
+      }
+
+      await this.writeJob(tenantId, jobId, {
+        status: 'DONE',
+        done: orders.length,
+        total: orders.length,
+        finishedAt: new Date().toISOString(),
+        error: null,
+      })
+      this.logger.log(`Tenant ${tenantId}: reservation mode job ${jobId} → ${to} (${orders.length} orders)`)
+    } catch (err) {
+      if (signal.aborted) return
+      const message = err instanceof Error ? err.message : String(err)
+      this.logger.error(`Tenant ${tenantId}: reservation mode job ${jobId} failed: ${message}`)
+      await this.writeJob(tenantId, jobId, {
+        status: 'FAILED',
+        error: message.slice(0, 500),
+        finishedAt: new Date().toISOString(),
+      })
+    } finally {
+      const cur = this.workers.get(tenantId)
+      if (cur?.jobId === jobId) this.workers.delete(tenantId)
+    }
+  }
+
+  private async reReserveOrderParcel(
+    tenantId: string,
+    order: { id: string; lines: unknown; warehouseId: string | null; status: OrderStatus },
+    actorUserId: string,
+  ) {
+    const lines = order.lines as StoredOrderLine[]
+    await this.stock.releaseOrder({ tenantId, orderId: order.id, lines, actorUserId })
+    await this.prepack.releaseForOrder(tenantId, order.id)
+
+    const reserved = await this.prepack.tryReserveAtConfirm({
+      tenantId,
+      orderId: order.id,
+      lines,
+      preferredWarehouseId: order.warehouseId,
+      actorUserId,
+    })
+    if (reserved.ok) {
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          warehouseId: reserved.warehouseId,
+          parcelWaitJson: Prisma.DbNull,
+          confirmedAt: new Date(),
+        },
+      })
+      if (
+        order.status !== OrderStatus.CONFIRMED &&
+        order.status !== OrderStatus.PACKING &&
+        order.status !== OrderStatus.READY_TO_SHIP &&
+        order.status !== OrderStatus.STORE_PICKUP
+      ) {
+        await this.transitions.transition(order.id, OrderStatus.CONFIRMED, {
+          tenantId,
+          actorUserId,
+          reason: storedReason('reReserveAfterEdit').reason,
+          source: 'system',
+        })
+      }
+    } else {
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          warehouseId: reserved.warehouseId ?? order.warehouseId,
+          parcelWaitJson: reserved.missing as never,
+          confirmedAt: new Date(),
+        },
+      })
+      if (order.status !== OrderStatus.AWAITING_PARCEL) {
+        await this.transitions.transition(order.id, OrderStatus.AWAITING_PARCEL, {
+          tenantId,
+          actorUserId,
+          reason: storedReason('reReserveAfterEdit').reason,
+          source: 'system',
+        })
+      }
+    }
+  }
+
+  private async reReserveOrderShelf(
+    tenantId: string,
+    order: { id: string; lines: unknown; warehouseId: string | null; status: OrderStatus },
+    actorUserId: string,
+  ) {
+    const lines = order.lines as StoredOrderLine[]
+    await this.prepack.releaseForOrder(tenantId, order.id)
+    const reserve = await this.stock.tryReserveOrder({
+      tenantId,
+      orderId: order.id,
+      lines,
+      actorUserId,
+      preferredWarehouseId: order.warehouseId,
+    })
+    if (reserve.ok) {
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          warehouseId: reserve.warehouseId,
+          parcelWaitJson: Prisma.DbNull,
+        },
+      })
+      if (order.status === OrderStatus.AWAITING_PARCEL || order.status === OrderStatus.AWAITING_STOCK) {
+        await this.transitions.transition(order.id, OrderStatus.CONFIRMED, {
+          tenantId,
+          actorUserId,
+          reason: storedReason('reReserveAfterEdit').reason,
+          source: 'system',
+        })
+      }
+    } else {
+      await this.prisma.order.update({
+        where: { id: order.id },
+        data: {
+          parcelWaitJson: Prisma.DbNull,
+          confirmedAt: new Date(),
+        },
+      })
+      if (order.status !== OrderStatus.AWAITING_STOCK) {
+        await this.transitions.transition(order.id, OrderStatus.AWAITING_STOCK, {
+          tenantId,
+          actorUserId,
+          reason: storedReason('reReserveAfterEdit').reason,
+          source: 'system',
+        })
+      }
+    }
+  }
+
+  private async readJob(tenantId: string): Promise<ReservationModeJob | null> {
+    const row = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { reservationModeJob: true },
+    })
+    return parseJob(row?.reservationModeJob)
+  }
+
+  private async writeJob(
+    tenantId: string,
+    jobId: string,
+    patch: Partial<ReservationModeJob>,
+  ) {
+    const cur = (await this.readJob(tenantId)) ?? null
+    if (!cur || cur.id !== jobId) return
+    const next: ReservationModeJob = { ...cur, ...patch }
+    await this.prisma.tenantInventorySettings.update({
+      where: { tenantId },
+      data: { reservationModeJob: next as never },
+    })
+    this.metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(tenantId))
   }
 
   private async countShelfReservedOrders(tenantId: string): Promise<number> {
@@ -156,166 +532,5 @@ export class ReservationModeService {
         )
     `
     return Number(rows[0]?.c ?? 0)
-  }
-
-  /** 4a–4c for one tenant only. */
-  private async switchToParcelOnly(tenantId: string, actorUserId: string) {
-    // Ensure Attente colis appears as a visible orders tab for this tenant.
-    await seedOrderStages(this.prisma, tenantId)
-
-    const orders = await this.prisma.order.findMany({
-      where: {
-        tenantId,
-        OR: [
-          { status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.STORE_PICKUP] } },
-          { status: OrderStatus.AWAITING_STOCK, confirmedAt: { not: null } },
-          { status: OrderStatus.AWAITING_PARCEL },
-        ],
-      },
-      select: { id: true, lines: true, warehouseId: true, status: true },
-      orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
-    })
-
-    for (const order of orders) {
-      const lines = order.lines as StoredOrderLine[]
-      await this.stock.releaseOrder({
-        tenantId,
-        orderId: order.id,
-        lines,
-        actorUserId,
-      })
-      await this.prepack.releaseForOrder(tenantId, order.id)
-
-      const reserved = await this.prepack.tryReserveAtConfirm({
-        tenantId,
-        orderId: order.id,
-        lines,
-        preferredWarehouseId: order.warehouseId,
-        actorUserId,
-      })
-      if (reserved.ok) {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            warehouseId: reserved.warehouseId,
-            parcelWaitJson: Prisma.DbNull,
-            confirmedAt: new Date(),
-          },
-        })
-        if (
-          order.status !== OrderStatus.CONFIRMED &&
-          order.status !== OrderStatus.PACKING &&
-          order.status !== OrderStatus.READY_TO_SHIP &&
-          order.status !== OrderStatus.STORE_PICKUP
-        ) {
-          await this.transitions.transition(order.id, OrderStatus.CONFIRMED, {
-            tenantId,
-            actorUserId,
-            reason: storedReason('reReserveAfterEdit').reason,
-            source: 'system',
-          })
-        }
-      } else {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            warehouseId: reserved.warehouseId ?? order.warehouseId,
-            parcelWaitJson: reserved.missing as never,
-            confirmedAt: new Date(),
-          },
-        })
-        if (order.status !== OrderStatus.AWAITING_PARCEL) {
-          await this.transitions.transition(order.id, OrderStatus.AWAITING_PARCEL, {
-            tenantId,
-            actorUserId,
-            reason: storedReason('reReserveAfterEdit').reason,
-            source: 'system',
-          })
-        }
-      }
-    }
-
-    const openOrderIds = orders.map((o) => o.id)
-    if (openOrderIds.length) {
-      await this.prisma.pickTask.updateMany({
-        where: {
-          tenantId,
-          orderId: { in: openOrderIds },
-          status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS] },
-        },
-        data: { status: PickTaskStatus.CANCELLED, completedAt: new Date() },
-      })
-    }
-
-    await this.prisma.pickWave.updateMany({
-      where: {
-        tenantId,
-        kind: { in: [PickWaveKind.MONO, PickWaveKind.MULTI] },
-        status: { in: ['OPEN', 'PICKING'] },
-      },
-      data: { status: 'CANCELLED', completedAt: new Date() },
-    })
-    this.logger.log(`Tenant ${tenantId}: switched to PARCEL_ONLY (${orders.length} orders re-reserved)`)
-  }
-
-  private async switchToShelf(tenantId: string, actorUserId: string) {
-    const orders = await this.prisma.order.findMany({
-      where: {
-        tenantId,
-        OR: [
-          { status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING, OrderStatus.READY_TO_SHIP, OrderStatus.STORE_PICKUP] } },
-          { status: OrderStatus.AWAITING_PARCEL },
-          { status: OrderStatus.AWAITING_STOCK, confirmedAt: { not: null } },
-        ],
-      },
-      select: { id: true, lines: true, warehouseId: true, status: true },
-      orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
-    })
-
-    for (const order of orders) {
-      const lines = order.lines as StoredOrderLine[]
-      await this.prepack.releaseForOrder(tenantId, order.id)
-      const reserve = await this.stock.tryReserveOrder({
-        tenantId,
-        orderId: order.id,
-        lines,
-        actorUserId,
-        preferredWarehouseId: order.warehouseId,
-      })
-      if (reserve.ok) {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            warehouseId: reserve.warehouseId,
-            parcelWaitJson: Prisma.DbNull,
-          },
-        })
-        if (order.status === OrderStatus.AWAITING_PARCEL || order.status === OrderStatus.AWAITING_STOCK) {
-          await this.transitions.transition(order.id, OrderStatus.CONFIRMED, {
-            tenantId,
-            actorUserId,
-            reason: storedReason('reReserveAfterEdit').reason,
-            source: 'system',
-          })
-        }
-      } else {
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            parcelWaitJson: Prisma.DbNull,
-            confirmedAt: new Date(),
-          },
-        })
-        if (order.status !== OrderStatus.AWAITING_STOCK) {
-          await this.transitions.transition(order.id, OrderStatus.AWAITING_STOCK, {
-            tenantId,
-            actorUserId,
-            reason: storedReason('reReserveAfterEdit').reason,
-            source: 'system',
-          })
-        }
-      }
-    }
-    this.logger.log(`Tenant ${tenantId}: switched to SHELF (${orders.length} orders re-reserved)`)
   }
 }
