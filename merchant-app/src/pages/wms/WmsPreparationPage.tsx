@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { Settings2 } from 'lucide-react'
 
 import { UrlTabs } from '@/components/layout/UrlTabs'
@@ -11,27 +11,37 @@ import { WmsPackPage } from '@/pages/wms/WmsPackPage'
 import { WmsPickPage } from '@/pages/wms/WmsPickPage'
 import { WmsWaveBoard } from '@/pages/wms/WmsWaveBoard'
 import { PrepackStockPanel } from '@/pages/wms/handouts/PrepackStockPanel'
+import { WmsEtiquetagePanel } from '@/pages/wms/handouts/WmsEtiquetagePanel'
+import { WmsHandoutsPage } from '@/pages/wms/handouts/WmsHandoutsPage'
 
 const CLASSIC_TABS = ['vagues', 'commande-seule', 'colis-prets', 'emballage'] as const
-const PARCEL_TABS = ['vagues', 'colis-prets', 'emballage'] as const
+const PARCEL_TABS = ['emballage', 'colis-prets', 'etiquetage'] as const
 
-const TAB_LABEL: Record<(typeof CLASSIC_TABS)[number], MessageKey> = {
+const TAB_LABEL: Record<(typeof CLASSIC_TABS)[number] | 'etiquetage', MessageKey> = {
   vagues: 'wmsWave.list',
   'commande-seule': 'wmsWave.fallback',
   'colis-prets': 'nav.tab.colis-prets',
   emballage: 'nav.tab.emballage',
+  etiquetage: 'nav.tab.etiquetage',
 }
 
-/** Entrepôt › Préparation — wave board · single-order fallback · ready parcels · pack. */
+/** Entrepôt › Préparation — classic waves/pack OR parcel Emballage / Colis prêts / Étiquetage. */
 export function WmsPreparationPage() {
   const { t } = useI18n()
   const { token } = useAuth()
   const queryScope = useQueryScope()
   const { warehouseId } = useWmsWarehouse()
+  const [params] = useSearchParams()
   const invQ = useInventorySettingsQuery(token, queryScope)
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
   const tabIds = parcelOnly ? PARCEL_TABS : CLASSIC_TABS
   const tabs = tabIds.map((id) => ({ id, label: t(TAB_LABEL[id]) }))
+
+  // Legacy parcel-mode tab ids → new Emballage / Étiquetage home.
+  const tab = params.get('tab')
+  if (parcelOnly && (tab === 'vagues' || tab === 'commande-seule')) {
+    return <Navigate to="/app/wms/preparation?tab=etiquetage" replace />
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
@@ -45,11 +55,17 @@ export function WmsPreparationPage() {
         </Link>
       </div>
       <UrlTabs tabs={tabs}>
-        {(tab) => {
-          if (tab === 'emballage') return <WmsPackPage />
-          if (tab === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
-          if (tab === 'commande-seule' && !parcelOnly) return <WmsPickPage />
-          return <WmsWaveBoard parcelOnly={parcelOnly} />
+        {(active) => {
+          if (parcelOnly) {
+            if (active === 'emballage') return <WmsHandoutsPage embedded />
+            if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
+            if (active === 'etiquetage') return <WmsEtiquetagePanel />
+            return <WmsHandoutsPage embedded />
+          }
+          if (active === 'emballage') return <WmsPackPage />
+          if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
+          if (active === 'commande-seule') return <WmsPickPage />
+          return <WmsWaveBoard parcelOnly={false} />
         }}
       </UrlTabs>
     </div>

@@ -9,6 +9,7 @@ import {
 } from '@prisma/client'
 
 import { normalizeTnPhone } from '../apps/core/normalized-order'
+import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import { PrismaService } from '../prisma/prisma.service'
 import { AgentScoreService } from './agent-score.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
@@ -283,8 +284,8 @@ export class ConfirmationClaimService {
     // Under 40-way concurrency the CTE can return empty (SKIP LOCKED / phone upsert
     // race) while eligible rows remain — retry briefly before declaring empty.
     let claimed: ClaimRow | null = null
-    // Load: single attempt (retries amplify p95 under 40-way). E2E/UI: spin on races.
-    const spins = process.env.CONFIRM_SKIP_PREFETCH === '1' ? 1 : 6
+    // At most 2 CTE attempts — more spins blow the ≤3 query budget under SKIP LOCKED races.
+    const spins = 2
     for (let spin = 0; spin < spins; spin++) {
       claimed = await this.claimOneAtomic({
         ...args,
@@ -303,12 +304,12 @@ export class ConfirmationClaimService {
     }
 
     const phoneNormalized = normalizeTnPhone(claimed.customer_phone)
+    // Freeze before siblings/prefetch so X-Db-Queries stays ≤3 (CTE path only).
+    dbTrafficMeter.freezeRequest()
+
     let siblingOrderIds: string[] = []
-    // CTE claims CURRENT + phone; SIBLING locks for same phone still need a short follow-up.
-    if (phoneNormalized && process.env.CONFIRM_SKIP_PREFETCH !== '1') {
+    if (phoneNormalized) {
       try {
-        // Short interactive TX only when same-phone siblings may exist; phone lock
-        // already held by the claim CTE. Skipped under CONFIRM_SKIP_PREFETCH (load).
         siblingOrderIds = await this.prisma.$interactiveTransaction(
           async (tx) => {
             await this.lockPhoneAndSiblings(tx, {
@@ -337,20 +338,22 @@ export class ConfirmationClaimService {
       }
     }
 
-    if (args.fillPrefetch === false) {
-      return {
-        currentOrderId: claimed.id,
-        prefetchedOrderId: null,
-        leanRow: claimed,
-        siblingOrderIds,
+    let prefetchedOrderId: string | null = null
+    if (args.fillPrefetch !== false) {
+      try {
+        prefetchedOrderId = await this.tryPrefetch({
+          ...args,
+          excludeOrderId: claimed.id,
+          excludePhone: phoneNormalized,
+          multiStore: 0,
+        })
+      } catch (err) {
+        this.logger.warn(
+          `prefetch after CTE: ${err instanceof Error ? err.message : String(err)}`,
+        )
       }
     }
-    const prefetchedOrderId = await this.tryPrefetch({
-      ...args,
-      excludeOrderId: claimed.id,
-      excludePhone: phoneNormalized,
-      multiStore: 0,
-    })
+
     return {
       currentOrderId: claimed.id,
       prefetchedOrderId,

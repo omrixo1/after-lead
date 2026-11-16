@@ -960,6 +960,70 @@ export class WmsPrepackService implements OnModuleInit {
   }
 
   /**
+   * Étiquetage / label scan: mark every RESERVED allocation USED and move units
+   * COLIS-PRETS → staging (same stock effect as scanning each template code).
+   */
+  async consumeAllReservedForOrder(
+    tenantId: string,
+    orderId: string,
+    actorUserId?: string | null,
+  ): Promise<{ used: number; remainingReserved: number }> {
+    const reserved = await this.prisma.wmsPrepackAllocation.findMany({
+      where: { orderId, tenantId, status: WmsPrepackAllocationStatus.RESERVED },
+      include: { template: { include: { lines: true } } },
+      orderBy: { reservedAt: 'asc' },
+    })
+    if (!reserved.length) return { used: 0, remainingReserved: 0 }
+
+    let used = 0
+    for (const alloc of reserved) {
+      const whId = alloc.warehouseId
+      const tpl = alloc.template
+      const [from, staging] = await Promise.all([
+        this.prepackLocation(tenantId, whId),
+        this.stagingLocation(tenantId, whId),
+      ])
+      const reason = storedReason('prepackUse', { code: tpl.code })
+      const result = await this.prisma.$transaction(async (tx) => {
+        const claimed = await tx.$executeRaw`
+          UPDATE "WmsPrepackAllocation"
+          SET status = 'USED'::"WmsPrepackAllocationStatus", "usedAt" = CURRENT_TIMESTAMP,
+              "usedByUserId" = ${actorUserId ?? null}, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE id = ${alloc.id} AND status = 'RESERVED'
+        `
+        if (!claimed) return false
+        await tx.$executeRaw`
+          UPDATE "WmsPrepackStock"
+          SET "qtyParcels" = "qtyParcels" - 1, "qtyReserved" = "qtyReserved" - 1, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "warehouseId" = ${whId} AND "templateId" = ${tpl.id}
+        `
+        for (const l of tpl.lines) {
+          await this.moveUnits(tx, {
+            tenantId,
+            warehouseId: whId,
+            variantId: l.variantId,
+            fromLocationId: from.id,
+            toLocationId: staging.id,
+            qty: l.qty,
+            reason,
+            actorUserId,
+            orderId,
+          })
+        }
+        return true
+      })
+      if (result) {
+        used += 1
+        this.notify(tenantId, whId)
+      }
+    }
+    const remainingReserved = await this.prisma.wmsPrepackAllocation.count({
+      where: { orderId, status: WmsPrepackAllocationStatus.RESERVED },
+    })
+    return { used, remainingReserved }
+  }
+
+  /**
    * Parcel-mode confirm: resolve each order line to a pack template and reserve
    * one allocation per unit. Partial OK → missing list for Attente colis.
    */

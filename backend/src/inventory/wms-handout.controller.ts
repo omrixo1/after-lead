@@ -228,6 +228,23 @@ export class WmsHandoutController {
     return { items: Object.fromEntries(map) }
   }
 
+  // ——— Packer day metrics (Emballage) ———
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE, 'wms.pack', 'wms.view')
+  @TenantRoles(...WMS_OPS)
+  @Get('packer-stats')
+  async packerStats(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('date') date?: string,
+  ) {
+    const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
+    return this.handouts.packerStats(tenantId, warehouseIds, { date })
+  }
+
   // ——— Handouts ———
 
   @SkipTenantCheck()

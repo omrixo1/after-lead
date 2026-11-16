@@ -528,18 +528,16 @@ export class ConfirmationService {
     // Presence ONLINE on queue activity (inactive sweep → ONLINE). Parallel with settings
     // so it rarely adds a serial RTT; still awaited so clients/tests see the update.
     // Load gate: skip entirely (session/start already set ONLINE).
-    const skipPresence =
-      opts?.skipPresenceCheck === true || process.env.CONFIRM_SKIP_PREFETCH === '1'
-    const presenceP = skipPresence
-      ? Promise.resolve()
-      : this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE).catch((err) =>
-          this.logger.warn(
-            `next presence: ${err instanceof Error ? err.message : String(err)}`,
-          ),
-        )
+    // Presence is not needed for the claim card — fire-and-forget (never serial RTT).
+    if (opts?.skipPresenceCheck !== true) {
+      void this.setPresence(tenantId, agentUserId, AgentPresenceStatus.ONLINE).catch((err) =>
+        this.logger.warn(
+          `next presence: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+    }
 
     const settings = opts?.settings ?? (await this.getSettingsCached(tenantId))
-    if (!skipPresence) await presenceP
     if (settings.maxPerHour != null && settings.maxPerHour > 0) {
       const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
       const recent = await this.prisma.confirmationAttempt.findMany({
@@ -586,8 +584,7 @@ export class ConfirmationService {
         prefs,
         settings,
         sweepExpired: false,
-        // Prefetch N+1 when caller asks (default on). Load can set CONFIRM_SKIP_PREFETCH=1.
-        fillPrefetch: process.env.CONFIRM_SKIP_PREFETCH === '1' ? false : true,
+        fillPrefetch: true,
         excludeOrderId: opts?.excludeOrderId,
       })
       if (!claimed.currentOrderId) {
@@ -905,12 +902,14 @@ export class ConfirmationService {
     // P2002 / 23505 below replays the durable attempt.
 
     // Any CURRENT for this agent (shared across tabs) — adopt session.
+    // Include Order in the same round-trip so outcome stays ≤3 queries (session+lock/order+CTE).
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
         agentUserId: args.agentUserId,
         kind: ConfirmationLockKind.CURRENT,
         expiresAt: { gt: new Date() },
       },
+      include: { order: true },
     })
     if (!lock) {
       // Already processed (lock gone) — durable ack by mutation id or last attempt on order.
@@ -1046,9 +1045,12 @@ export class ConfirmationService {
     }> = []
 
     for (const orderId of targetIds) {
-      const order = await this.prisma.order.findFirst({
-        where: { id: orderId, tenantId: args.tenantId },
-      })
+      const order =
+        orderId === lock.orderId && lock.order?.tenantId === args.tenantId
+          ? lock.order
+          : await this.prisma.order.findFirst({
+              where: { id: orderId, tenantId: args.tenantId },
+            })
       if (!order) continue
 
       if (
@@ -1450,6 +1452,7 @@ export class ConfirmationService {
       : null
 
     // Background side-effects must not count toward this request's DB RTT / duration.
+    // Freeze BEFORE promote/prefetch so outcome stays ≤3 attributed queries.
     dbTrafficMeter.freezeRequest()
     for (const job of postCommitJobs) {
       void job().catch((err) =>
@@ -1462,41 +1465,26 @@ export class ConfirmationService {
     const prefs = await this.getPrefsCached(args.tenantId, args.agentUserId)
 
     // Promote PREFETCH → CURRENT after outcome (avoids stranded PREFETCH locks).
-    // Load gate skips promote (no prefetch filled); e2e/UI keep it.
+    // Runs after freeze — not on the response query budget.
     let currentOrderId: string | null = null
     let prefetchedOrderId: string | null = null
-    const skipPromote =
-      args.skipNext === true && process.env.CONFIRM_SKIP_PREFETCH === '1'
-    if (!skipPromote) {
-      try {
-        const promoted = await this.claim.promoteAfterOutcome({
-          tenantId: args.tenantId,
-          agentUserId: args.agentUserId,
-          session,
-          prefs,
-          settings,
-        })
-        currentOrderId = promoted.currentOrderId
-        prefetchedOrderId = promoted.prefetchedOrderId
-      } catch (err) {
-        this.logger.warn(
-          `promote after outcome: ${err instanceof Error ? err.message : String(err)}`,
-        )
-      }
+    try {
+      const promoted = await this.claim.promoteAfterOutcome({
+        tenantId: args.tenantId,
+        agentUserId: args.agentUserId,
+        session,
+        prefs,
+        settings,
+      })
+      currentOrderId = promoted.currentOrderId
+      prefetchedOrderId = promoted.prefetchedOrderId
+    } catch (err) {
+      this.logger.warn(
+        `promote after outcome: ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
 
     if (args.skipNext === true) {
-      // Drop leftover PREFETCH so the next /next can claim freely.
-      if (skipPromote) {
-        await this.prisma.confirmationLock
-          .deleteMany({
-            where: {
-              agentUserId: args.agentUserId,
-              kind: ConfirmationLockKind.PREFETCH,
-            },
-          })
-          .catch(() => undefined)
-      }
       this.logger.log(`applyOutcome skipNext=${Date.now() - t0}ms next=${currentOrderId ?? 'none'}`)
       return {
         order: null,

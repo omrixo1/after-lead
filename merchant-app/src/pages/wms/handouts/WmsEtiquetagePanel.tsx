@@ -1,0 +1,222 @@
+import { useMemo, useState } from 'react'
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Printer, ScanBarcode, Tag } from 'lucide-react'
+import {
+  Button,
+  Checkbox,
+  EmptyState,
+  FilterSelect,
+  FilterSelectItem,
+  Input,
+  toast,
+} from '@afterlead/ui'
+
+import { useAuth } from '@/auth/auth-context'
+import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
+import { useI18n } from '@/lib/i18n'
+import { useOrdersSse } from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
+import { printLabelsFromClick } from '@/lib/shipping-api'
+import { useQueryScope } from '@/lib/use-query-scope'
+import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
+import { cn } from '@/lib/utils'
+import {
+  etiquetageBatchPrint,
+  etiquetageScan,
+  fetchEtiquetageQueue,
+} from '@/lib/wms-handout-api'
+
+const FILTER_CLASS = 'h-9 min-w-[11rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
+
+/** Team 2 — Étiquetage: reserved orders by carrier, batch print, label scan. */
+export function WmsEtiquetagePanel() {
+  const { token } = useAuth()
+  const { t } = useI18n()
+  const scope = useQueryScope()
+  const qc = useQueryClient()
+  const { warehouseId, loading: whLoading } = useWmsWarehouse()
+  const [carrierId, setCarrierId] = useState<string>('')
+  const [selected, setSelected] = useState<Set<string>>(() => new Set())
+  const [scan, setScan] = useState('')
+  const [busy, setBusy] = useState(false)
+  useOrdersSse(token, scope)
+
+  const q = useQuery({
+    queryKey: scope
+      ? queryKeys.orders.wmsHandouts(scope, 'etiquetage', { warehouseId })
+      : ['orders', 'etiquetage', 'off'],
+    queryFn: () => fetchEtiquetageQueue(token!, { warehouseId, carrierAccountId: null }),
+    enabled: Boolean(token && scope && !whLoading),
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
+  })
+
+  const carriers = q.data?.carriers ?? []
+  const items = useMemo(() => {
+    const all = q.data?.items ?? []
+    if (!carrierId) return all
+    if (carrierId === '__none__') return all.filter((i) => !i.carrier)
+    return all.filter((i) => i.carrier?.id === carrierId)
+  }, [q.data?.items, carrierId])
+  const allSelected = items.length > 0 && items.every((i) => selected.has(i.orderId))
+
+  const toggleAll = () => {
+    if (allSelected) setSelected(new Set())
+    else setSelected(new Set(items.map((i) => i.orderId)))
+  }
+
+  const selectedIds = useMemo(() => [...selected].filter((id) => items.some((i) => i.orderId === id)), [selected, items])
+
+  async function onPrint() {
+    if (!token || !selectedIds.length) return
+    setBusy(true)
+    try {
+      const { orderIds } = await etiquetageBatchPrint(token, selectedIds)
+      await printLabelsFromClick(token, orderIds)
+      toast.success(t('wmsEtiquetage.printSelected', { n: orderIds.length }))
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('wmsEtiquetage.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function onScanSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!token || !scan.trim()) return
+    setBusy(true)
+    try {
+      await etiquetageScan(token, { labelBarcode: scan.trim(), warehouseId })
+      toast.success(t('wmsEtiquetage.scanDone'))
+      setScan('')
+      setSelected(new Set())
+      if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.wmsHandouts(scope, 'etiquetage') })
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t('wmsEtiquetage.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (whLoading || (!q.data && q.isLoading)) return <TablePageSkeleton />
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-foreground">{t('wmsEtiquetage.title')}</h2>
+          <p className="text-sm text-neutral-500">{t('wmsEtiquetage.subtitle')}</p>
+        </div>
+        <form onSubmit={onScanSubmit} className="flex flex-wrap items-center gap-2">
+          <Input
+            value={scan}
+            onChange={(e) => setScan(e.target.value)}
+            placeholder={t('wmsEtiquetage.scanPlaceholder')}
+            aria-label={t('wmsEtiquetage.scanLabel')}
+            className="h-9 w-56 font-mono text-sm"
+            disabled={busy}
+          />
+          <Button type="submit" size="sm" disabled={busy || !scan.trim()}>
+            <ScanBarcode className="size-4" />
+            {t('wmsEtiquetage.scanLabel')}
+          </Button>
+        </form>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterSelect
+          className={FILTER_CLASS}
+          value={carrierId || '__all__'}
+          aria-label={t('wmsEtiquetage.col.carrier')}
+          onValueChange={(v) => setCarrierId(!v || v === '__all__' ? '' : v)}
+        >
+          <FilterSelectItem value="__all__">{t('wmsEtiquetage.carrierAll')}</FilterSelectItem>
+          {carriers.map((c) => (
+            <FilterSelectItem key={c.id ?? '__none__'} value={c.id ?? '__none__'}>
+              {c.id ? c.name : t('wmsEtiquetage.carrierNone')} ({c.count})
+            </FilterSelectItem>
+          ))}
+        </FilterSelect>
+        <Button size="sm" variant="secondary" disabled={busy || !selectedIds.length} onClick={() => void onPrint()}>
+          <Printer className="size-4" />
+          {t('wmsEtiquetage.printSelected', { n: selectedIds.length })}
+        </Button>
+      </div>
+
+      {q.isError && !q.data ? (
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-200"
+        >
+          {t('wmsEtiquetage.error')}
+          <Button size="sm" variant="secondary" onClick={() => void q.refetch()}>
+            {t('wmsEtiquetage.retry')}
+          </Button>
+        </div>
+      ) : items.length === 0 ? (
+        <EmptyState icon={Tag} title={t('wmsEtiquetage.empty')} />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+              <tr>
+                <th className="px-3 py-2 text-start">
+                  <Checkbox
+                    checked={allSelected}
+                    onCheckedChange={() => toggleAll()}
+                    aria-label={t('wmsEtiquetage.col.order')}
+                  />
+                </th>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsEtiquetage.col.order')}</th>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsEtiquetage.col.customer')}</th>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsEtiquetage.col.carrier')}</th>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsEtiquetage.col.bags')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((row) => {
+                const checked = selected.has(row.orderId)
+                return (
+                  <tr
+                    key={row.orderId}
+                    className={cn(
+                      'border-t border-neutral-100 dark:border-white/[0.06]',
+                      checked && 'bg-neutral-50 dark:bg-white/[0.03]',
+                    )}
+                  >
+                    <td className="px-3 py-2">
+                      <Checkbox
+                        checked={checked}
+                        onCheckedChange={() => {
+                          setSelected((prev) => {
+                            const next = new Set(prev)
+                            if (next.has(row.orderId)) next.delete(row.orderId)
+                            else next.add(row.orderId)
+                            return next
+                          })
+                        }}
+                        aria-label={row.externalNumber ?? row.orderId}
+                      />
+                    </td>
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {row.externalNumber || row.trackingNumber || row.orderId.slice(0, 10)}
+                    </td>
+                    <td className="px-3 py-2">{row.customerName ?? '—'}</td>
+                    <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
+                      {row.carrier?.name ?? t('wmsEtiquetage.carrierNone')}
+                    </td>
+                    <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">
+                      {row.bags
+                        .map((b) => t('wmsEtiquetage.bagsDetail', { count: b.qty, code: b.code }))
+                        .join(' · ')}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  )
+}

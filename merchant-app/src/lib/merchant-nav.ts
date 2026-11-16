@@ -59,7 +59,7 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     id: 'warehouse.preparation',
     to: '/app/wms/preparation',
     labelKey: 'nav.wms.preparation',
-    viewPermission: ['wms.pick', 'wms.pack'],
+    viewPermission: ['wms.pick', 'wms.pack', 'wms.handouts.manage'],
     requireWms: true,
   },
   {

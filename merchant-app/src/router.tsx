@@ -5,6 +5,8 @@ import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AuthProvider } from '@/auth/auth-provider'
 import { RequireAuth } from '@/auth/RequireAuth'
+import { useInventorySettingsQuery } from '@/lib/config-queries'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
 import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
@@ -434,6 +436,32 @@ function RedirectToTab({ to, tab }: { to: string; tab: string }) {
   return <Navigate to={`${to}${q ? `?${q}` : ''}${hash}`} replace />
 }
 
+/** PARCEL_ONLY: labels/pick → Étiquetage; classic → Vagues. Dotations → Emballage. */
+function ParcelAwarePrepRedirect({ classicTab, parcelTab }: { classicTab: string; parcelTab: string }) {
+  const { token } = useAuth()
+  const queryScope = useQueryScope()
+  const invQ = useInventorySettingsQuery(token, queryScope)
+  const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
+  return <RedirectToTab to="/app/wms/preparation" tab={parcelOnly ? parcelTab : classicTab} />
+}
+
+function DotationsRedirect() {
+  const { token } = useAuth()
+  const queryScope = useQueryScope()
+  const invQ = useInventorySettingsQuery(token, queryScope)
+  if (invQ.isLoading) return null
+  if (invQ.data?.reservationMode === 'PARCEL_ONLY') {
+    return <Navigate to="/app/wms/preparation?tab=emballage" replace />
+  }
+  return (
+    <PermissionGate anyOf={['wms.handouts.manage']}>
+      <LazyOutlet fallback={<WmsHandoutsSkeleton />}>
+        <WmsHandoutsPage />
+      </LazyOutlet>
+    </PermissionGate>
+  )
+}
+
 function AnalyticsReportPathRedirect() {
   const { reportPath = 'commandes' } = useParams()
   return <RedirectToTab to="/app/analytics" tab={reportPath} />
@@ -794,8 +822,10 @@ const router = createBrowserRouter([
               {
                 path: 'wms/preparation',
                 element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={4} body="station" />}>
+                  <PermissionGate
+                    anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack', 'wms.handouts.manage']}
+                  >
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="station" />}>
                       <WmsPreparationPage />
                     </LazyOutlet>
                   </PermissionGate>
@@ -813,7 +843,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/pick',
-                element: <RedirectToTab to="/app/wms/preparation" tab="vagues" />,
+                element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
               },
               {
                 path: 'wms/pick/wave/:waveId/sort',
@@ -855,13 +885,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/dotations',
-                element: (
-                  <PermissionGate anyOf={['wms.handouts.manage']}>
-                    <LazyOutlet fallback={<WmsHandoutsSkeleton />}>
-                      <WmsHandoutsPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <DotationsRedirect />,
               },
               // Équipe entrepôt (performance) moved to Analytique.
               {
@@ -898,7 +922,7 @@ const router = createBrowserRouter([
               },
               {
                 path: 'wms/labels',
-                element: <RedirectToTab to="/app/wms/preparation" tab="vagues" />,
+                element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
               },
               {
                 path: 'wms/counts',

@@ -22,7 +22,7 @@ Remote (Supabase) anatomy of that queue:
 
 So p50 ≈ 9 s was **pool queueing + RTT**, not “slow SQL”. Headers: `X-Db-Pool-Limit`, `X-Db-Pool-Wait-Ms`, `X-Non-Db-Ms`.
 
-**Fix:** claim is one CTE on the **transaction** pooler (`:6543`) — no long-held session connection. Outcome lean path is one write CTE + freeze background work. Local load gate uses `connection_limit≥40` (we use 50). Never hold a pool connection across think-time / HTTP / non-DB work.
+**Fix:** claim is one CTE on the **transaction** pooler (`:6543`) — no long-held session connection. Outcome lean path is one write CTE + freeze background work. Raise Prisma `connection_limit` (via `DEV_API_CONNECTION_LIMIT`) toward concurrent agent count. Never hold a pool connection across think-time / HTTP / non-DB work.
 
 ## What 40 agents cost
 

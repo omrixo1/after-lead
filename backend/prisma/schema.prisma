@@ -2717,7 +2717,7 @@ enum WmsPrepackAllocationStatus {
   RELEASED
 }
 
-/// Colis prêt réservé / utilisé pour une commande. Une seule allocation vivante par commande (index partiel SQL).
+/// Colis prêt réservé / utilisé pour une commande (N rows = N bags; one per reserved unit).
 model WmsPrepackAllocation {
   id           String                     @id @default(cuid())
   tenantId     String

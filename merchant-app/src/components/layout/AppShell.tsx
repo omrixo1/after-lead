@@ -330,7 +330,13 @@ export function AppShell() {
     () => (isPreparateur ? [] : filterMerchant(PRODUCTS_NAV)),
     [filterMerchant, isPreparateur],
   )
-  const warehouseChildren = useMemo(() => filterMerchant(WAREHOUSE_NAV), [filterMerchant])
+  const parcelOnlyNav = invSettingsQ.data?.reservationMode === 'PARCEL_ONLY'
+  const warehouseChildren = useMemo(() => {
+    const items = filterMerchant(WAREHOUSE_NAV)
+    // PARCEL_ONLY: Dotations live under Préparation › Emballage — hide duplicate nav.
+    if (parcelOnlyNav) return items.filter((i) => i.id !== 'warehouse.handouts')
+    return items
+  }, [filterMerchant, parcelOnlyNav])
   const analyticsChildren = useMemo(() => {
     // Preparers only see Analytique when explicitly granted analytics.view (wms.* is for stations).
     if (

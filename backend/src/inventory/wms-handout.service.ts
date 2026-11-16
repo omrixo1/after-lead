@@ -256,6 +256,80 @@ export class WmsHandoutService {
     }
   }
 
+  /** Per-packer day metrics for Emballage (taken / packed / returned / damaged / rate). */
+  async packerStats(tenantId: string, warehouseIds: string[] | null, q: { date?: string }) {
+    const { day } = await this.shiftNow(tenantId)
+    const date = q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date) ? q.date : day
+    const rows = await this.prisma.wmsHandout.findMany({
+      where: {
+        tenantId,
+        ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+        OR: [{ shiftDate: new Date(`${date}T00:00:00Z`) }, { status: WmsHandoutStatus.OPEN }],
+      },
+      include: { lines: true },
+    })
+    const byWorker = new Map<
+      string,
+      {
+        workerUserId: string
+        taken: number
+        packed: number
+        returned: number
+        damaged: number
+        lost: number
+        openHandouts: number
+        closedHandouts: number
+      }
+    >()
+    for (const h of rows) {
+      let row = byWorker.get(h.workerUserId)
+      if (!row) {
+        row = {
+          workerUserId: h.workerUserId,
+          taken: 0,
+          packed: 0,
+          returned: 0,
+          damaged: 0,
+          lost: 0,
+          openHandouts: 0,
+          closedHandouts: 0,
+        }
+        byWorker.set(h.workerUserId, row)
+      }
+      if (h.status === WmsHandoutStatus.OPEN) row.openHandouts += 1
+      else row.closedHandouts += 1
+      for (const l of h.lines) {
+        row.taken += l.qtyTaken
+        row.packed += l.qtyPrepacked
+        row.returned += l.qtyReturnedGood
+        row.damaged += l.qtyReturnedDamaged
+        row.lost += l.qtyLost
+      }
+    }
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...byWorker.keys()] } },
+      select: { id: true, fullName: true, email: true },
+    })
+    const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email]))
+    return {
+      date,
+      items: [...byWorker.values()]
+        .map((r) => ({
+          workerUserId: r.workerUserId,
+          name: names.get(r.workerUserId) ?? r.workerUserId,
+          taken: r.taken,
+          packed: r.packed,
+          returned: r.returned,
+          damaged: r.damaged,
+          lost: r.lost,
+          openHandouts: r.openHandouts,
+          closedHandouts: r.closedHandouts,
+          rate: r.taken > 0 ? Math.round((r.packed / r.taken) * 1000) / 10 : 0,
+        }))
+        .sort((a, b) => b.packed - a.packed || a.name.localeCompare(b.name)),
+    }
+  }
+
   /** The worker's own open handout (« Chez toi ») + templates he can pack from it. */
   async mine(tenantId: string, userId: string) {
     const h = await this.prisma.wmsHandout.findFirst({

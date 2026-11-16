@@ -22,7 +22,12 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
-import { fetchHandouts, type HandoutDetail, type HandoutListItem } from '@/lib/wms-handout-api'
+import {
+  fetchHandouts,
+  fetchPackerStats,
+  type HandoutDetail,
+  type HandoutListItem,
+} from '@/lib/wms-handout-api'
 
 import { HandoutCloseDialog } from './HandoutCloseDialog'
 import { HandoutDeclareDialog } from './HandoutDeclareDialog'
@@ -41,8 +46,8 @@ type Dialogs =
   | { kind: 'close'; handout: HandoutDetail }
   | null
 
-/** Entrepôt › Dotations: morning handouts only (parcels → Préparation, templates → Catalogue). */
-export function WmsHandoutsPage() {
+/** Entrepôt › Dotations / Préparation › Emballage (PARCEL_ONLY). No order Colisage. */
+export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   const { token } = useAuth()
   const scope = useQueryScope()
   const qc = useQueryClient()
@@ -53,10 +58,10 @@ export function WmsHandoutsPage() {
   useOrdersSse(token, scope)
 
   const legacyTab = params.get('tab')
-  if (legacyTab === 'parcels') {
+  if (!embedded && legacyTab === 'parcels') {
     return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
   }
-  if (legacyTab === 'templates') {
+  if (!embedded && legacyTab === 'templates') {
     return <Navigate to="/app/products?tab=modeles" replace />
   }
 
@@ -83,6 +88,15 @@ export function WmsHandoutsPage() {
     staleTime: 15_000,
   })
 
+  const statsQ = useQuery({
+    queryKey: scope
+      ? queryKeys.orders.wmsHandouts(scope, 'packerStats', { warehouseId, date })
+      : ['orders', 'handouts', 'packerStats', 'off'],
+    queryFn: () => fetchPackerStats(token!, { warehouseId, date: date || undefined }),
+    enabled: Boolean(token && scope && !whLoading && embedded),
+    staleTime: 15_000,
+  })
+
   function refreshed(h: HandoutDetail) {
     if (!scope) return
     qc.setQueryData(queryKeys.orders.wmsHandouts(scope, 'detail', h.id), h)
@@ -94,20 +108,69 @@ export function WmsHandoutsPage() {
 
   if (whLoading || (!listQ.data && listQ.isLoading)) return <WmsHandoutsSkeleton />
   const items = listQ.data?.items ?? []
+  const packers = statsQ.data?.items ?? []
 
   return (
-    <section className="flex min-h-0 flex-col gap-3 overflow-auto bg-surface-1 p-3 sm:p-4">
-      <PageHeader
-        title={t('wmsHandout.title')}
-        help={t('wmsHandout.subtitle')}
-        className="mb-0"
-        primaryAction={
+    <section
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col gap-3 overflow-auto'
+          : 'flex min-h-0 flex-col gap-3 overflow-auto bg-surface-1 p-3 sm:p-4'
+      }
+    >
+      {!embedded ? (
+        <PageHeader
+          title={t('wmsHandout.title')}
+          help={t('wmsHandout.subtitle')}
+          className="mb-0"
+          primaryAction={
+            <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
+              <Plus className="size-4" />
+              {t('wmsHandout.new')}
+            </Button>
+          }
+        />
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-foreground">{t('wmsHandout.title')}</h2>
           <Button size="sm" onClick={() => setDialog({ kind: 'open' })} disabled={!warehouseId}>
             <Plus className="size-4" />
             {t('wmsHandout.new')}
           </Button>
-        }
-      />
+        </div>
+      )}
+
+      {embedded && packers.length > 0 ? (
+        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <p className="border-b border-surface-border px-3 py-2 text-xs font-medium uppercase tracking-[0.04em] text-neutral-500">
+            {t('wmsHandout.packerStats.title')}
+          </p>
+          <table className="w-full min-w-[640px] text-sm">
+            <thead className="text-xs text-neutral-500">
+              <tr>
+                <th className="px-3 py-1.5 text-start font-medium">{t('wmsHandout.col.worker')}</th>
+                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.taken')}</th>
+                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.packed')}</th>
+                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.returned')}</th>
+                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.damaged')}</th>
+                <th className="px-3 py-1.5 text-end font-medium">{t('wmsHandout.packerStats.rate')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {packers.map((p) => (
+                <tr key={p.workerUserId} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                  <td className="px-3 py-1.5 font-medium">{p.name}</td>
+                  <td className="px-3 py-1.5 text-end tabular-nums">{p.taken}</td>
+                  <td className="px-3 py-1.5 text-end tabular-nums">{p.packed}</td>
+                  <td className="px-3 py-1.5 text-end tabular-nums">{p.returned}</td>
+                  <td className="px-3 py-1.5 text-end tabular-nums">{p.damaged}</td>
+                  <td className="px-3 py-1.5 text-end tabular-nums">{p.rate}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         {warehouses.length > 1 ? (
@@ -182,7 +245,8 @@ export function WmsHandoutsPage() {
         onDone={(h) => {
           refreshed(h)
           set({ h: h.id })
-          void printHandoutSlip(t, h, locale)
+          // Team 1 Emballage (embedded): no print/labels. Classic Dotations keep the slip.
+          if (!embedded) void printHandoutSlip(t, h, locale)
         }}
       />
       <HandoutDeclareDialog

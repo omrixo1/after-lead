@@ -32,6 +32,8 @@ import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
 import { WmsHandoutController } from './wms-handout.controller'
 import { WmsHandoutService } from './wms-handout.service'
+import { WmsEtiquetageController } from './wms-etiquetage.controller'
+import { WmsEtiquetageService } from './wms-etiquetage.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { WmsPrepackService } from './wms-prepack.service'
 import { WmsTeamController } from './wms-team.controller'
@@ -54,7 +56,13 @@ import { PdfModule } from '../shipping/pdf.module'
     ActivityModule,
     PdfModule,
   ],
-  controllers: [InventoryController, WmsStructureController, WmsTeamController, WmsHandoutController],
+  controllers: [
+    InventoryController,
+    WmsStructureController,
+    WmsTeamController,
+    WmsHandoutController,
+    WmsEtiquetageController,
+  ],
   providers: [
     WarehouseService,
     WarehouseSelectionService,
@@ -75,6 +83,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsTeamService,
     WmsPrepackService,
     WmsHandoutService,
+    WmsEtiquetageService,
     WmsPhotoStorageService,
     WmsLayerInvariantCron,
     CatalogSyncService,

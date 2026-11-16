@@ -8,7 +8,7 @@
  *     Accueil (many parallel queries) + 40-agent confirmation load.
  *   - DIRECT_URL (:5432) stays for migrate/backup and PrismaService interactive txs only.
  *   - connection_limit on DATABASE_URL (default 10); PRISMA_USE_DIRECT_URL=0.
- * A local Postgres keeps backend/.env untouched. Prints host:port only.
+ * Prints host:port only (never secrets).
  */
 const path = require('node:path')
 const { spawn } = require('node:child_process')

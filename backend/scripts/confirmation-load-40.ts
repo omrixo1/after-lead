@@ -29,11 +29,15 @@ import {
 
 dotenv.config({ path: path.join(__dirname, '../.env') })
 
-/** Prefer wms-demo; local load DB seeds this slug. */
+/** Prefer wms-demo (demo tenant only — never seed real merchants). */
 const SLUG = process.env.CONFIRM_LOAD_SLUG || 'wms-demo'
 const API_BASE = (process.env.API_BASE || 'http://127.0.0.1:5001').replace(/\/$/, '')
 
-function assertLocalLoadDb(): void {
+/**
+ * Safety gate: full seed+burst load against remote Supabase needs an explicit opt-in.
+ * Query/pool metering on Supabase uses CONFIRM_LOAD_ALLOW_REMOTE=1 + wms-demo only.
+ */
+function assertLoadDbAllowed(): void {
   const raw = process.env.DATABASE_URL || process.env.DIRECT_URL || ''
   const allowRemote = process.env.CONFIRM_LOAD_ALLOW_REMOTE === '1'
   if (allowRemote) return
@@ -47,14 +51,13 @@ function assertLocalLoadDb(): void {
       host === 'postgres'
     if (!local || /supabase/i.test(host)) {
       throw new Error(
-        `Load test refused: DATABASE_URL host=${host} (must be local Postgres). ` +
-          `Never run confirmation-load-40 against production Supabase. ` +
-          `Set DATABASE_URL/DIRECT_URL to the Docker load DB (e.g. 127.0.0.1:5433).`,
+        `Load test refused: DATABASE_URL host=${host}. ` +
+          `Set CONFIRM_LOAD_ALLOW_REMOTE=1 to run against Supabase (wms-demo only).`,
       )
     }
   } catch (err) {
     if (err instanceof Error && err.message.startsWith('Load test refused')) throw err
-    throw new Error('Load test refused: DATABASE_URL/DIRECT_URL missing or invalid for local load.')
+    throw new Error('Load test refused: DATABASE_URL/DIRECT_URL missing or invalid.')
   }
 }
 const N_ORDERS = Math.max(50, Number(process.env.CONFIRM_LOAD_ORDERS || 2000))
@@ -247,7 +250,7 @@ async function issueToken(
 }
 
 async function main() {
-  assertLocalLoadDb()
+  assertLoadDbAllowed()
   let tenant =
     (await prisma.tenant.findFirst({ where: { slug: SLUG } })) ||
     (SLUG === 'wms-demo'
