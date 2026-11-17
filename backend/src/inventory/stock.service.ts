@@ -307,15 +307,28 @@ export class StockService {
       FOR UPDATE
     `
     if (rows[0]) return rows[0]
-    await tx.inventoryLevel.create({
-      data: { variantId, warehouseId, locationId, onHand: 0, reserved: 0 },
-    })
+    // ON CONFLICT DO NOTHING — never catch P2002 inside a TX (aborts the whole TX on pooler).
+    const id = `il_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+    await tx.$executeRaw`
+      INSERT INTO "InventoryLevel" (
+        id, "variantId", "warehouseId", "locationId",
+        "onHand", "reserved", "qualityControl", "damaged", "safetyStock", "incoming",
+        "reorderPoint", "updatedAt"
+      ) VALUES (
+        ${id}, ${variantId}, ${warehouseId}, ${locationId},
+        0, 0, 0, 0, 0, 0, 0, CURRENT_TIMESTAMP
+      )
+      ON CONFLICT ("variantId", "locationId") DO NOTHING
+    `
     const again = await tx.$queryRaw<InventoryLevel[]>`
       SELECT * FROM "InventoryLevel"
       WHERE "variantId" = ${variantId} AND "locationId" = ${locationId}
       FOR UPDATE
     `
-    return again[0]!
+    if (!again[0]) {
+      throw new BadRequestException(apiMessage('inventory.stockShort', { available: 0 }))
+    }
+    return again[0]
   }
 
   /**
@@ -335,30 +348,50 @@ export class StockService {
       onShort?: (available: number) => Error
     },
   ): Promise<{ fromLevelId: string; toLevelId: string }> {
-    const locationIds = [...new Set([args.fromLocationId, args.toLocationId])]
-    const lockBoth = () => tx.$queryRaw<InventoryLevel[]>`
+    if (!args.fromLocationId || !args.toLocationId) {
+      throw new BadRequestException(apiMessage('inventory.stockShort', { available: 0 }))
+    }
+    // Fast path: one FOR UPDATE when both levels already exist (pick/pack hot path).
+    // Missing levels (e.g. first move into CHEZ-*) use lockOrCreate — createMany+IN find
+    // left toLevel undefined on the pooler and 500'd handout open.
+    const locationIds = [...new Set([args.fromLocationId, args.toLocationId])].sort()
+    const levels = await tx.$queryRaw<InventoryLevel[]>`
       SELECT * FROM "InventoryLevel"
       WHERE "variantId" = ${args.variantId} AND "locationId" IN (${Prisma.join(locationIds)})
       ORDER BY id
       FOR UPDATE
     `
-    let levels = await lockBoth()
-    const missing = locationIds.filter((id) => !levels.some((l) => l.locationId === id))
-    if (missing.length) {
-      await tx.inventoryLevel.createMany({
-        data: missing.map((locationId) => ({
-          variantId: args.variantId,
-          warehouseId: args.warehouseId,
-          locationId,
-          onHand: 0,
-          reserved: 0,
-        })),
-        skipDuplicates: true,
-      })
-      levels = await lockBoth()
+    const byLoc = new Map(levels.map((l) => [l.locationId, l]))
+    for (const locationId of locationIds) {
+      if (byLoc.has(locationId)) continue
+      // Already know it's missing from the batch lock — skip the empty SELECT inside lockLevelAtLocation.
+      const id = `il_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`
+      await tx.$executeRaw`
+        INSERT INTO "InventoryLevel" (
+          id, "variantId", "warehouseId", "locationId",
+          "onHand", "reserved", "qualityControl", "damaged", "safetyStock", "incoming",
+          "reorderPoint", "updatedAt"
+        ) VALUES (
+          ${id}, ${args.variantId}, ${args.warehouseId}, ${locationId},
+          0, 0, 0, 0, 0, 0, 0, CURRENT_TIMESTAMP
+        )
+        ON CONFLICT ("variantId", "locationId") DO NOTHING
+      `
+      const created = await tx.$queryRaw<InventoryLevel[]>`
+        SELECT * FROM "InventoryLevel"
+        WHERE "variantId" = ${args.variantId} AND "locationId" = ${locationId}
+        FOR UPDATE
+      `
+      if (!created[0]) {
+        throw new BadRequestException(apiMessage('inventory.stockShort', { available: 0 }))
+      }
+      byLoc.set(locationId, created[0])
     }
-    const fromLevel = levels.find((l) => l.locationId === args.fromLocationId)!
-    const toLevel = levels.find((l) => l.locationId === args.toLocationId)!
+    const fromLevel = byLoc.get(args.fromLocationId)
+    const toLevel = byLoc.get(args.toLocationId)
+    if (!fromLevel?.id || !toLevel?.id) {
+      throw new BadRequestException(apiMessage('inventory.stockShort', { available: 0 }))
+    }
     const available =
       args.check === 'physical'
         ? fromLevel.onHand - fromLevel.qualityControl - fromLevel.damaged
@@ -780,6 +813,81 @@ export class StockService {
 
     if (args.tx) return run(args.tx)
     return this.prisma.$transaction((tx) => run(tx))
+  }
+
+  /**
+   * Set-based RELEASE for many orders (reservation-mode switch). One statement for
+   * movements + one for InventoryLevel.reserved on each warehouse default location.
+   */
+  async releaseOrdersBatch(tenantId: string, orderIds: string[], actorUserId?: string | null) {
+    if (!orderIds.length) return
+    const ids = Prisma.join(orderIds)
+    await this.prisma.$executeRaw`
+      WITH nets AS (
+        SELECT
+          m."orderId",
+          m."variantId",
+          m."warehouseId",
+          COALESCE(m."reserveCycle", 0) AS cycle,
+          (
+            SUM(CASE WHEN m.type = 'RESERVE'::"InventoryMovementType" THEN m.qty ELSE 0 END)
+            - SUM(CASE WHEN m.type = 'RELEASE'::"InventoryMovementType" THEN m.qty ELSE 0 END)
+          )::int AS net
+        FROM "InventoryMovement" m
+        WHERE m."tenantId" = ${tenantId}
+          AND m."orderId" IN (${ids})
+          AND m.type IN ('RESERVE'::"InventoryMovementType", 'RELEASE'::"InventoryMovementType")
+        GROUP BY m."orderId", m."variantId", m."warehouseId", COALESCE(m."reserveCycle", 0)
+        HAVING (
+          SUM(CASE WHEN m.type = 'RESERVE'::"InventoryMovementType" THEN m.qty ELSE 0 END)
+          - SUM(CASE WHEN m.type = 'RELEASE'::"InventoryMovementType" THEN m.qty ELSE 0 END)
+        ) > 0
+      ),
+      ins AS (
+        INSERT INTO "InventoryMovement" (
+          id, "tenantId", "variantId", "warehouseId", type, qty, "orderId", "reserveCycle",
+          "fromBucket", "toBucket", "actorUserId", "reasonCode", "createdAt"
+        )
+        SELECT
+          'im_' || substr(md5(random()::text || n."orderId" || n."variantId" || n.cycle::text), 1, 22),
+          ${tenantId},
+          n."variantId",
+          n."warehouseId",
+          'RELEASE'::"InventoryMovementType",
+          n.net,
+          n."orderId",
+          n.cycle,
+          'ENGAGE',
+          'DISPONIBLE',
+          ${actorUserId ?? null},
+          'reReserveAfterEdit',
+          NOW()
+        FROM nets n
+        ON CONFLICT ("orderId", "type", "variantId", "reserveCycle")
+          WHERE "orderId" IS NOT NULL AND "type" NOT IN ('PICK', 'MOVE')
+        DO NOTHING
+        RETURNING "variantId", "warehouseId", qty
+      ),
+      by_level AS (
+        SELECT
+          i."variantId",
+          i."warehouseId",
+          SUM(i.qty)::int AS qty,
+          (
+            SELECT wl.id FROM "WarehouseLocation" wl
+            WHERE wl."warehouseId" = i."warehouseId" AND wl."isDefault" = true
+            LIMIT 1
+          ) AS "locationId"
+        FROM ins i
+        GROUP BY i."variantId", i."warehouseId"
+      )
+      UPDATE "InventoryLevel" lv
+      SET reserved = GREATEST(0, lv.reserved - b.qty), "updatedAt" = NOW()
+      FROM by_level b
+      WHERE b."locationId" IS NOT NULL
+        AND lv."variantId" = b."variantId"
+        AND lv."locationId" = b."locationId"
+    `
   }
 
   async shipOrder(args: {

@@ -202,7 +202,15 @@ describe('Dotations + colis prêts', () => {
     await prisma.product.deleteMany({ where: { tenantId } })
     await prisma.workTeam.deleteMany({ where: { tenantId } })
     await prisma.membership.deleteMany({ where: { tenantId } })
-    await prisma.user.deleteMany({ where: { email: { in: [ownerEmail, workerEmail] } } })
+    await prisma.user.deleteMany({
+      where: {
+        OR: [
+          { email: { in: [ownerEmail, workerEmail] } },
+          { tenantId },
+          { email: { endsWith: '@packer.staff.afterlead.local' } },
+        ],
+      },
+    })
     await prisma.tenant.deleteMany({ where: { id: tenantId } })
     await app.close()
     await prisma.$disconnect()
@@ -267,9 +275,11 @@ describe('Dotations + colis prêts', () => {
     expect(mine.status).toBe(200)
     expect((mine.body.handout as Body).id).toBe(handoutId)
     const usable = (mine.body.templates as Body[]).map((t) => [t.code, t.maxParcels])
+    // Handout auto-creates 1×B (PK-000003) alongside the fixtures 1×A and A+B.
     expect(usable).toEqual([
       ['PK-000001', 25],
       ['PK-000002', 5],
+      ['PK-000003', 5],
     ])
 
     const tooMany = await worker('POST', `/inventory/wms/handouts/${handoutId}/prepack`, { templateId: tplA.id, parcels: 30 })
@@ -412,5 +422,71 @@ describe('Dotations + colis prêts', () => {
     expect(await totalOnHand(variantB)).toBe(46)
     const again = await owner('POST', `/inventory/wms/handouts/${handoutId}/close`, { note: 'x' })
     expect(again.status).toBe(400)
+  })
+
+  it('PARCEL_ONLY: handout creates a 1× parcel model when the product had none; staff packer without app login', async () => {
+    await prisma.tenantInventorySettings.update({
+      where: { tenantId },
+      data: { reservationMode: 'PARCEL_ONLY' },
+    })
+    const product = await prisma.product.create({ data: { tenantId, title: 'Snowboard HO' } })
+    const variantC = (
+      await prisma.variant.create({
+        data: {
+          tenantId,
+          productId: product.id,
+          title: 'Default',
+          sku: `HO-C-${stamp}`,
+          barcode: `HOC${stamp}`,
+        },
+      })
+    ).id
+    await prisma.inventoryLevel.create({
+      data: { variantId: variantC, warehouseId, locationId: defaultLocId, onHand: 50, reserved: 0 },
+    })
+    await prisma.stockLayer.create({
+      data: {
+        tenantId,
+        variantId: variantC,
+        warehouseId,
+        locationId: defaultLocId,
+        receivedAt: new Date('2026-10-01T08:00:00Z'),
+        sourceType: StockLayerSourceType.MIGRATION,
+        qtyReceived: 50,
+        qtyRemaining: 50,
+      },
+    })
+    expect(
+      await prisma.wmsPackTemplate.findFirst({
+        where: { tenantId, signature: `${variantC}:1` },
+      }),
+    ).toBeNull()
+
+    const packer = await owner('POST', '/inventory/wms/handouts/workers', {
+      name: 'Floor Packer',
+      phone: '+21620000000',
+    })
+    expect(packer.status).toBe(201)
+    expect(packer.body).toMatchObject({ name: 'Floor Packer', phone: '+21620000000', staffOnly: true })
+    const workers = await owner('GET', '/inventory/wms/handouts/workers')
+    expect((workers.body as unknown as Array<{ userId: string }>).some((w) => w.userId === packer.body.userId)).toBe(
+      true,
+    )
+
+    const opened = await owner('POST', '/inventory/wms/handouts', {
+      warehouseId,
+      workerUserId: String(packer.body.userId),
+      lines: [{ variantId: variantC, qty: 10, fromLocationId: defaultLocId }],
+    })
+    expect(opened.status).toBe(201)
+    expect(opened.body.status).toBe('OPEN')
+    expect((opened.body.lines as Body[]).some((l) => l.variantId === variantC && l.taken === 10)).toBe(true)
+    const tpl = await prisma.wmsPackTemplate.findFirst({
+      where: { tenantId, signature: `${variantC}:1` },
+      include: { lines: true },
+    })
+    expect(tpl).toMatchObject({ active: true })
+    expect(tpl!.lines).toEqual([expect.objectContaining({ variantId: variantC, qty: 1 })])
+    expect((await onHand(variantC, 'STOCK-GENERAL')).onHand).toBe(40)
   })
 })

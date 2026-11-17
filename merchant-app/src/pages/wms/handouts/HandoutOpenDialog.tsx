@@ -20,6 +20,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
   addHandoutLines,
+  createHandoutWorker,
   fetchHandoutSources,
   fetchHandoutWorkers,
   openHandout,
@@ -59,7 +60,7 @@ export function HandoutOpenDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={props.open} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-2xl bg-surface-2">
+      <DialogContent className="max-w-4xl bg-surface-2 sm:max-w-4xl">
         {props.open ? <OpenBody key={props.topUp?.id ?? 'new'} {...props} busy={busy} setBusy={setBusy} /> : null}
       </DialogContent>
     </Dialog>
@@ -83,6 +84,10 @@ function OpenBody({
   const [workerId, setWorkerId] = useState(topUp?.worker.userId ?? '')
   const [lines, setLines] = useState<Draft[]>([])
   const [error, setError] = useState<string | null>(null)
+  const [addingPacker, setAddingPacker] = useState(false)
+  const [packerName, setPackerName] = useState('')
+  const [packerPhone, setPackerPhone] = useState('')
+  const [packerBusy, setPackerBusy] = useState(false)
 
   const workersQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'list', 'workers') : ['orders', 'handouts', 'workers', 'off'],
@@ -92,6 +97,24 @@ function OpenBody({
   })
   const workers = workersQ.data ?? []
   const existing = !topUp && workerId ? openHandouts.find((h) => h.worker.userId === workerId && h.status === 'OPEN') : null
+
+  async function savePacker() {
+    if (!token || !packerName.trim()) return
+    setPackerBusy(true)
+    try {
+      const w = await createHandoutWorker(token, { name: packerName.trim(), phone: packerPhone.trim() || null })
+      await workersQ.refetch()
+      setWorkerId(w.userId)
+      setPackerName('')
+      setPackerPhone('')
+      setAddingPacker(false)
+      toast.success(t('wmsHandout.open.packerAdded', { name: w.name }))
+    } catch (e) {
+      setError(errText(e, t('common.error')))
+    } finally {
+      setPackerBusy(false)
+    }
+  }
 
   async function addHit(hit: VariantSearchHit) {
     if (!token || !warehouseId) return
@@ -160,7 +183,7 @@ function OpenBody({
                 <optgroup label={t('wmsHandout.open.worker')}>
                   {workers.filter((w) => w.worker).map((w) => (
                     <option key={w.userId} value={w.userId}>
-                      {w.name}
+                      {w.phone ? `${w.name} · ${w.phone}` : w.name}
                     </option>
                   ))}
                 </optgroup>
@@ -175,6 +198,40 @@ function OpenBody({
                 </optgroup>
               ) : null}
             </select>
+            {!addingPacker ? (
+              <button
+                type="button"
+                className="mt-1.5 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
+                onClick={() => setAddingPacker(true)}
+              >
+                {t('wmsHandout.open.addPacker')}
+              </button>
+            ) : (
+              <div className="mt-2 grid gap-2 rounded-lg border border-surface-border p-2">
+                <input
+                  className={control}
+                  value={packerName}
+                  placeholder={t('wmsHandout.open.packerName')}
+                  aria-label={t('wmsHandout.open.packerName')}
+                  onChange={(e) => setPackerName(e.target.value)}
+                />
+                <input
+                  className={control}
+                  value={packerPhone}
+                  placeholder={t('wmsHandout.open.packerPhone')}
+                  aria-label={t('wmsHandout.open.packerPhone')}
+                  onChange={(e) => setPackerPhone(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <Button type="button" size="sm" loading={packerBusy} disabled={packerBusy || !packerName.trim()} onClick={() => void savePacker()}>
+                    {t('wmsHandout.open.packerSave')}
+                  </Button>
+                  <Button type="button" size="sm" variant="secondary" disabled={packerBusy} onClick={() => setAddingPacker(false)}>
+                    {t('common.cancel')}
+                  </Button>
+                </div>
+              </div>
+            )}
           </Field>
           {warehouses.length > 1 ? (
             <Field label={t('wmsHandout.open.warehouse')}>
@@ -200,7 +257,12 @@ function OpenBody({
         </p>
       ) : null}
 
-      <VariantPicker warehouseId={warehouseId} onPick={(h) => void addHit(h)} autoFocus={Boolean(topUp)} />
+      <VariantPicker
+        warehouseId={warehouseId}
+        onPick={(h) => void addHit(h)}
+        autoFocus={Boolean(topUp)}
+        inlineResults
+      />
 
       {lines.length > 0 ? (
         <ul className="divide-y divide-surface-border rounded-lg border border-surface-border">

@@ -43,7 +43,11 @@ export class TeamService {
   async list(tenantId: string) {
     const [members, invitations] = await Promise.all([
       this.prisma.membership.findMany({
-        where: { tenantId },
+        where: {
+          tenantId,
+          // Floor packers (no app account) stay on the dotation list only.
+          user: { status: { not: 'DISABLED' } },
+        },
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,

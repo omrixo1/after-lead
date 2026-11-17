@@ -13,10 +13,13 @@ export function VariantPicker({
   warehouseId,
   onPick,
   autoFocus,
+  /** Inline list (dialogs): avoids clipping by DialogContent overflow-hidden. */
+  inlineResults,
 }: {
   warehouseId?: string | null
   onPick: (hit: VariantSearchHit) => void
   autoFocus?: boolean
+  inlineResults?: boolean
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
@@ -93,7 +96,13 @@ export function VariantPicker({
         }}
       />
       {open ? (
-        <ul className="absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg">
+        <ul
+          className={
+            inlineResults
+              ? 'relative z-10 mt-1 max-h-72 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
+              : 'absolute inset-x-0 top-full z-50 mt-1 max-h-64 overflow-y-auto rounded-lg border border-surface-border bg-popover p-1 shadow-lg'
+          }
+        >
           {hits.length === 0 ? (
             <li className="px-2 py-1.5 text-sm text-muted-foreground">{t('wmsHandout.open.noHit')}</li>
           ) : (

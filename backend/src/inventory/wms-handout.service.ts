@@ -10,11 +10,14 @@ import {
   InventoryMovementType,
   MembershipRole,
   Prisma,
+  UserStatus,
   WmsDamageSource,
   WmsHandoutStatus,
   type WmsHandout,
   type WmsHandoutLine,
 } from '@prisma/client'
+import * as bcrypt from 'bcrypt'
+import { randomBytes } from 'crypto'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
@@ -74,6 +77,31 @@ export class WmsHandoutService {
     })
     if (!m) throw new BadRequestException(apiMessage('handout.workerNotFound'))
     return m.user.fullName?.trim() || m.user.email
+  }
+
+  /** Staff packers: name + phone, no app login (User.status = DISABLED). */
+  static readonly STAFF_PACKER_EMAIL_DOMAIN = 'packer.staff.afterlead.local'
+
+  async createStaffPacker(tenantId: string, body: { name?: string; phone?: string | null }) {
+    const name = String(body?.name ?? '').trim().slice(0, 80)
+    if (!name) throw new BadRequestException(apiMessage('handout.workerNotFound'))
+    const phone = String(body?.phone ?? '').trim().slice(0, 40) || null
+    const email = `packer.${randomBytes(8).toString('hex')}@${WmsHandoutService.STAFF_PACKER_EMAIL_DOMAIN}`
+    const passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 4)
+    const user = await this.prisma.user.create({
+      data: {
+        email,
+        passwordHash,
+        fullName: name,
+        phone,
+        status: UserStatus.DISABLED,
+        tenantId,
+      },
+    })
+    await this.prisma.membership.create({
+      data: { tenantId, userId: user.id, role: MembershipRole.PREPARATEUR },
+    })
+    return { userId: user.id, name, phone, worker: true, staffOnly: true as const }
   }
 
   private async shiftNow(tenantId: string) {
@@ -368,6 +396,7 @@ export class WmsHandoutService {
       throw new BadRequestException(apiMessage('handout.otherWarehouse', { worker }))
     }
     let handoutId = existing?.id
+    let weCreated = false
     if (!handoutId) {
       const loc = await this.prepack.workerLocation(tenantId, wh.id, body.workerUserId, worker)
       const { shiftDate, shift } = await this.shiftNow(tenantId)
@@ -385,6 +414,7 @@ export class WmsHandoutService {
             },
           })
         ).id
+        weCreated = true
       } catch (err) {
         if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err
         const winner = await this.prisma.wmsHandout.findFirst({
@@ -394,7 +424,23 @@ export class WmsHandoutService {
         handoutId = winner.id
       }
     }
-    if (body.lines?.length) await this.addLines(tenantId, actorUserId, handoutId, body.lines)
+    if (body.lines?.length) {
+      try {
+        await this.addLines(tenantId, actorUserId, handoutId, body.lines)
+      } catch (err) {
+        // Handout row is committed before lines; drop an empty fresh OPEN so retries stay clean.
+        if (weCreated && handoutId) {
+          const orphan = await this.prisma.wmsHandout.findFirst({
+            where: { id: handoutId, tenantId, status: WmsHandoutStatus.OPEN },
+            include: { _count: { select: { lines: true } } },
+          })
+          if (orphan && orphan._count.lines === 0) {
+            await this.prisma.wmsHandout.delete({ where: { id: handoutId } }).catch(() => undefined)
+          }
+        }
+        throw err
+      }
+    }
     return this.detail(tenantId, handoutId)
   }
 
@@ -413,6 +459,10 @@ export class WmsHandoutService {
     const sku = new Map(variants.map((v) => [v.id, v.sku || v.id.slice(-6)]))
     if (sku.size !== new Set(lines.map((l) => l.variantId)).size) {
       throw new BadRequestException(apiMessage('inventory.variantNotFound'))
+    }
+    // First dotation for a product/bundle auto-creates the 1× parcel model (PARCEL_ONLY).
+    for (const variantId of sku.keys()) {
+      await this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)
     }
     const sources = new Map<string, { id: string; code: string }>()
     for (const l of lines) {
@@ -733,11 +783,31 @@ export class WmsHandoutService {
         disabledAt: null,
         role: { in: [MembershipRole.PREPARATEUR, MembershipRole.AGENT, MembershipRole.TENANT_ADMIN, MembershipRole.OWNER] },
       },
-      select: { userId: true, role: true, user: { select: { fullName: true, email: true } } },
+      select: {
+        userId: true,
+        role: true,
+        user: { select: { fullName: true, email: true, phone: true, status: true } },
+      },
     })
     return rows
-      .map((m) => ({ userId: m.userId, name: m.user.fullName?.trim() || m.user.email, worker: m.role === MembershipRole.PREPARATEUR }))
-      .sort((a, b) => Number(b.worker) - Number(a.worker) || a.name.localeCompare(b.name))
+      .map((m) => {
+        const staffOnly =
+          m.user.status === UserStatus.DISABLED ||
+          m.user.email.endsWith(`@${WmsHandoutService.STAFF_PACKER_EMAIL_DOMAIN}`)
+        return {
+          userId: m.userId,
+          name: m.user.fullName?.trim() || m.user.email,
+          phone: m.user.phone,
+          worker: m.role === MembershipRole.PREPARATEUR || staffOnly,
+          staffOnly,
+        }
+      })
+      .sort(
+        (a, b) =>
+          Number(b.worker) - Number(a.worker) ||
+          Number(b.staffOnly) - Number(a.staffOnly) ||
+          a.name.localeCompare(b.name),
+      )
   }
 
   /** Stock locations a handout can be taken from / returned to (with the product quantities). */

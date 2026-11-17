@@ -391,6 +391,77 @@ export class WmsPrepackService implements OnModuleInit {
     return { templateId: tpl.id, signature }
   }
 
+  /**
+   * 1 product (or synced bundle) = 1 packed bag. Creates the model on first use
+   * so missing templates never block dotation / PARCEL_ONLY reservation.
+   */
+  async ensureUnitTemplate(
+    tenantId: string,
+    variantId: string,
+    actorUserId?: string | null,
+  ): Promise<{ id: string; code: string; name: string; active: boolean } | null> {
+    const v = await this.prisma.variant.findFirst({
+      where: { id: variantId, tenantId },
+      select: {
+        id: true,
+        sku: true,
+        title: true,
+        isBundle: true,
+        packTemplateId: true,
+        packTemplate: { select: { id: true, code: true, name: true, active: true } },
+        product: { select: { title: true } },
+        bundleComponents: { select: { componentVariantId: true, qty: true }, take: 1 },
+      },
+    })
+    if (!v) return null
+    if (v.packTemplate?.active) {
+      return { id: v.packTemplate.id, code: v.packTemplate.code, name: v.packTemplate.name, active: true }
+    }
+    if (v.isBundle || v.bundleComponents.length) {
+      const synced = await this.upsertTemplateForBundle(tenantId, variantId, { actorUserId })
+      if (!synced.templateId) return null
+      const tpl = await this.prisma.wmsPackTemplate.findUnique({
+        where: { id: synced.templateId },
+        select: { id: true, code: true, name: true, active: true },
+      })
+      return tpl
+    }
+    const signature = prepackSignature([{ variantId: v.id, qty: 1 }])
+    const existing = await this.prisma.wmsPackTemplate.findUnique({
+      where: { tenantId_signature: { tenantId, signature } },
+    })
+    if (existing) {
+      if (!existing.active) {
+        await this.prisma.wmsPackTemplate.update({ where: { id: existing.id }, data: { active: true } })
+      }
+      if (v.packTemplateId !== existing.id) {
+        await this.prisma.variant.update({ where: { id: v.id }, data: { packTemplateId: existing.id } })
+      }
+      return { id: existing.id, code: existing.code, name: existing.name, active: true }
+    }
+    const name = displayProductTitle(v.product.title, v.title)
+    const created = await this.createTemplate(tenantId, actorUserId ?? null, {
+      name,
+      lines: [{ variantId: v.id, qty: 1 }],
+    })
+    await this.prisma.variant.update({
+      where: { id: v.id },
+      data: { packTemplateId: created.id },
+    })
+    return { id: created.id, code: created.code, name: created.name, active: created.active }
+  }
+
+  async ensureMissingTemplates(tenantId: string, actorUserId?: string | null) {
+    const missing = await this.listVariantsMissingTemplate(tenantId)
+    let created = 0
+    for (const m of missing) {
+      const tpl = await this.ensureUnitTemplate(tenantId, m.variantId, actorUserId)
+      if (tpl) created += 1
+    }
+    const remaining = await this.listVariantsMissingTemplate(tenantId)
+    return { created, remaining }
+  }
+
   async createTemplate(
     tenantId: string,
     actorUserId: string | null,
@@ -705,22 +776,34 @@ export class WmsPrepackService implements OnModuleInit {
   }
 
   async releaseForOrder(tenantId: string, orderId: string) {
-    await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ warehouseId: string; templateId: string }>>`
+    await this.releaseForOrdersBatch(tenantId, [orderId])
+  }
+
+  /** Set-based release of RESERVED parcel allocations for many orders. */
+  async releaseForOrdersBatch(tenantId: string, orderIds: string[]) {
+    if (!orderIds.length) return
+    const ids = Prisma.join(orderIds)
+    await this.prisma.$executeRaw`
+      WITH released AS (
         UPDATE "WmsPrepackAllocation"
-        SET status = 'RELEASED'::"WmsPrepackAllocationStatus", "releasedAt" = CURRENT_TIMESTAMP,
+        SET status = 'RELEASED'::"WmsPrepackAllocationStatus",
+            "releasedAt" = CURRENT_TIMESTAMP,
             "updatedAt" = CURRENT_TIMESTAMP
-        WHERE "tenantId" = ${tenantId} AND "orderId" = ${orderId} AND status = 'RESERVED'
+        WHERE "tenantId" = ${tenantId}
+          AND "orderId" IN (${ids})
+          AND status = 'RESERVED'::"WmsPrepackAllocationStatus"
         RETURNING "warehouseId", "templateId"
-      `
-      for (const r of rows) {
-        await tx.$executeRaw`
-          UPDATE "WmsPrepackStock"
-          SET "qtyReserved" = GREATEST("qtyReserved" - 1, 0), "updatedAt" = CURRENT_TIMESTAMP
-          WHERE "warehouseId" = ${r.warehouseId} AND "templateId" = ${r.templateId}
-        `
-      }
-    })
+      ),
+      agg AS (
+        SELECT "warehouseId", "templateId", COUNT(*)::int AS n
+        FROM released
+        GROUP BY "warehouseId", "templateId"
+      )
+      UPDATE "WmsPrepackStock" s
+      SET "qtyReserved" = GREATEST(s."qtyReserved" - a.n, 0), "updatedAt" = CURRENT_TIMESTAMP
+      FROM agg a
+      WHERE s."warehouseId" = a."warehouseId" AND s."templateId" = a."templateId"
+    `
   }
 
   /** Per order: the reserved / used parcel, or a matching template with free parcels. */
@@ -1199,6 +1282,10 @@ export class WmsPrepackService implements OnModuleInit {
           where: { tenantId, signature: sig, active: true },
           select: { id: true, name: true, code: true, active: true },
         })
+      }
+      if (!template) {
+        const ensured = await this.ensureUnitTemplate(tenantId, v.id)
+        template = ensured
       }
       if (!template) {
         missingTemplates.push({

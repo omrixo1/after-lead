@@ -133,6 +133,17 @@ export class WmsHandoutController {
   @UseGuards(TenantRoleGuard)
   @RequirePermission(MANAGE)
   @TenantRoles(...WMS_OPS)
+  @Post('templates/ensure-missing')
+  async ensureMissingTemplates(@Req() req: AuthedRequest) {
+    const { tenantId, userId } = await this.ctx(req)
+    return this.prepack.ensureMissingTemplates(tenantId, userId)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE)
+  @TenantRoles(...WMS_OPS)
   @Post('templates')
   async createTemplate(
     @Req() req: AuthedRequest,
@@ -272,6 +283,18 @@ export class WmsHandoutController {
   async workers(@Req() req: AuthedRequest) {
     const { tenantId } = await this.ctx(req)
     return this.handouts.workers(tenantId)
+  }
+
+  /** Floor packer (name + phone) without an app login — appears in the dotation worker list. */
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE)
+  @TenantRoles(...WMS_OPS)
+  @Post('workers')
+  async createWorker(@Req() req: AuthedRequest, @Body() body: { name?: string; phone?: string | null }) {
+    const { tenantId } = await this.ctx(req)
+    return this.handouts.createStaffPacker(tenantId, body ?? {})
   }
 
   @SkipTenantCheck()

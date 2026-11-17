@@ -12,6 +12,7 @@ import {
   type ReservationModeJob,
   type ReservationModePreview,
 } from '@/lib/inventory-api'
+import { ensureMissingPackTemplates } from '@/lib/wms-handout-api'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { InventorySettingsShell } from '@/pages/settings/inventory/InventorySettingsShell'
 import { useInventorySettingsForm } from '@/pages/settings/inventory/use-inventory-settings-form'
@@ -26,6 +27,7 @@ export function SettingsWmsPage() {
   const form = useInventorySettingsForm()
   const { canManage, saving, patchDraft, token, applySettings, toast } = form
   const [modeBusy, setModeBusy] = useState(false)
+  const [templatesBusy, setTemplatesBusy] = useState(false)
   const [modePreview, setModePreview] = useState<ReservationModePreview | null>(null)
   const [job, setJob] = useState<ReservationModeJob | null>(null)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -214,13 +216,33 @@ export function SettingsWmsPage() {
                           </li>
                         ))}
                       </ul>
-                      <Link
-                        to="/app/wms/preparation?tab=colis-prets"
-                        className={`${linkButtonClass} mt-2`}
+                      <Button
+                        type="button"
+                        size="sm"
+                        className="mt-2"
+                        disabled={templatesBusy || !token}
+                        loading={templatesBusy}
+                        onClick={() => {
+                          if (!token) return
+                          setTemplatesBusy(true)
+                          void ensureMissingPackTemplates(token)
+                            .then(async (res) => {
+                              toast.showSuccess(
+                                t('settings.inv.wms.reservationTemplatesCreated', {
+                                  n: String(res.created),
+                                }),
+                              )
+                              const next = await previewReservationMode(token, modePreview.to)
+                              setModePreview(next)
+                            })
+                            .catch((err) =>
+                              toast.showError(err instanceof Error ? err.message : t('common.error')),
+                            )
+                            .finally(() => setTemplatesBusy(false))
+                        }}
                       >
                         {t('settings.inv.wms.reservationCreateTemplates')}
-                        <ArrowRight className="size-4 rtl:-scale-x-100" />
-                      </Link>
+                      </Button>
                     </>
                   ) : null}
                   {modePreview.canApply ? (

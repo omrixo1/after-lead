@@ -116,6 +116,7 @@ export const SETTINGS_INVENTORY_I18N = {
       'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans modèle',
     'settings.inv.wms.reservationApply': 'Appliquer le basculement pour ce workspace',
     'settings.inv.wms.reservationCreateTemplates': 'Créer les modèles manquants',
+    'settings.inv.wms.reservationTemplatesCreated': '{n} modèle(s) créé(s)',
 
     'settings.inv.codes.wmsOff': 'Activez le WMS pour définir le format des codes d’emplacement.',
     'settings.inv.codes.openWms': 'Ouvrir Entrepôt (WMS)',
@@ -232,6 +233,7 @@ export const SETTINGS_INVENTORY_I18N = {
       'Check: {shelf} shelf-reserved orders · {parcels} parcel orders · {picks} pick tasks · {missing} without template',
     'settings.inv.wms.reservationApply': 'Apply switch for this workspace',
     'settings.inv.wms.reservationCreateTemplates': 'Create missing templates',
+    'settings.inv.wms.reservationTemplatesCreated': '{n} template(s) created',
 
     'settings.inv.codes.wmsOff': 'Enable WMS to set the location code format.',
     'settings.inv.codes.openWms': 'Open Warehouse (WMS)',
@@ -348,6 +350,7 @@ export const SETTINGS_INVENTORY_I18N = {
       'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات طرود · {picks} مهام تحضير · {missing} بلا نموذج',
     'settings.inv.wms.reservationApply': 'تطبيق التبديل لهذا مساحة العمل',
     'settings.inv.wms.reservationCreateTemplates': 'إنشاء النماذج الناقصة',
+    'settings.inv.wms.reservationTemplatesCreated': 'تم إنشاء {n} نموذجًا',
 
     'settings.inv.codes.wmsOff': 'فعّل WMS لتحديد صيغة رموز المواقع.',
     'settings.inv.codes.openWms': 'فتح المستودع (WMS)',

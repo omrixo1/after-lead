@@ -866,9 +866,9 @@ export const INVENTORY_API_MESSAGES = {
     ar: 'تبقى مهام التحضير؛ يعود المسار الكلاسيكي.',
   },
   'inventory.reservationFate.missingTemplates': {
-    fr: 'Sans modèle de colis, ces produits/packs ne peuvent pas être réservés en « colis prêts ». Créez les modèles avant ou après le basculement (les commandes concernées iront en Attente colis).',
-    en: 'Without a parcel template, these products/packs cannot be reserved as ready parcels. Create templates before or after the switch (affected orders go to Awaiting parcel).',
-    ar: 'بدون نموذج طرد لا يمكن حجز هذه المنتجات/الباقات كطرود جاهزة. أنشئ النماذج قبل أو بعد التبديل (الطلبات المعنية تذهب إلى بانتظار طرد).',
+    fr: 'Les modèles manquants se créent automatiquement à la 1ʳᵉ dotation (1 produit = 1 sac). Vous pouvez aussi les créer tous d’un clic ci-dessous — le basculement n’est pas bloqué.',
+    en: 'Missing models are created automatically on the first handout (1 product = 1 bag). You can also create them all in one click below — the switch is not blocked.',
+    ar: 'تُنشأ النماذج الناقصة تلقائيًا عند أول تسليم (منتج واحد = كيس واحد). يمكنك أيضًا إنشاؤها كلها بنقرة واحدة أدناه — التبديل غير محظور.',
   },
   'inventory.missingPackTemplate': {
     fr: 'Aucun modèle de colis pour ce produit',

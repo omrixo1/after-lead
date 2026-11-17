@@ -285,6 +285,8 @@ export class ReservationModeService {
     return job
   }
 
+  private static readonly JOB_CHUNK = 200
+
   private async runJob(
     tenantId: string,
     jobId: string,
@@ -293,7 +295,7 @@ export class ReservationModeService {
     signal: AbortSignal,
   ) {
     try {
-      const orders = await this.prisma.order.findMany({
+      const orderRows = await this.prisma.order.findMany({
         where: {
           tenantId,
           OR: [
@@ -311,39 +313,24 @@ export class ReservationModeService {
             { status: OrderStatus.AWAITING_PARCEL },
           ],
         },
-        select: { id: true, lines: true, warehouseId: true, status: true },
+        select: { id: true },
         orderBy: [{ confirmedAt: 'asc' }, { createdAt: 'asc' }],
       })
+      const allIds = orderRows.map((o) => o.id)
 
       if (signal.aborted) return
       await this.writeJob(tenantId, jobId, {
         status: 'RUNNING',
-        total: orders.length,
+        total: allIds.length,
         done: 0,
       })
 
-      let done = 0
-      for (const order of orders) {
-        if (signal.aborted) return
-        if (to === ReservationMode.PARCEL_ONLY) {
-          await this.reReserveOrderParcel(tenantId, order, actorUserId)
-        } else {
-          await this.reReserveOrderShelf(tenantId, order, actorUserId)
-        }
-        done += 1
-        if (done === orders.length || done % 3 === 0) {
-          await this.writeJob(tenantId, jobId, { done })
-        }
-      }
-
-      if (signal.aborted) return
-
-      if (to === ReservationMode.PARCEL_ONLY && orders.length) {
-        const openOrderIds = orders.map((o) => o.id)
+      if (to === ReservationMode.PARCEL_ONLY && allIds.length) {
+        // Cancel picks once up-front (set-based), not per order.
         await this.prisma.pickTask.updateMany({
           where: {
             tenantId,
-            orderId: { in: openOrderIds },
+            orderId: { in: allIds },
             status: { in: [PickTaskStatus.OPEN, PickTaskStatus.IN_PROGRESS] },
           },
           data: { status: PickTaskStatus.CANCELLED, completedAt: new Date() },
@@ -358,14 +345,33 @@ export class ReservationModeService {
         })
       }
 
+      let done = 0
+      for (let i = 0; i < allIds.length; i += ReservationModeService.JOB_CHUNK) {
+        if (signal.aborted) return
+        const chunkIds = allIds.slice(i, i + ReservationModeService.JOB_CHUNK)
+        const orders = await this.prisma.order.findMany({
+          where: { id: { in: chunkIds } },
+          select: { id: true, lines: true, warehouseId: true, status: true },
+        })
+        if (to === ReservationMode.PARCEL_ONLY) {
+          await this.reReserveChunkParcel(tenantId, orders, actorUserId)
+        } else {
+          await this.reReserveChunkShelf(tenantId, orders, actorUserId)
+        }
+        done += chunkIds.length
+        await this.writeJob(tenantId, jobId, { done })
+      }
+
+      if (signal.aborted) return
+
       await this.writeJob(tenantId, jobId, {
         status: 'DONE',
-        done: orders.length,
-        total: orders.length,
+        done: allIds.length,
+        total: allIds.length,
         finishedAt: new Date().toISOString(),
         error: null,
       })
-      this.logger.log(`Tenant ${tenantId}: reservation mode job ${jobId} → ${to} (${orders.length} orders)`)
+      this.logger.log(`Tenant ${tenantId}: reservation mode job ${jobId} → ${to} (${allIds.length} orders)`)
     } catch (err) {
       if (signal.aborted) return
       const message = err instanceof Error ? err.message : String(err)
@@ -378,6 +384,87 @@ export class ReservationModeService {
     } finally {
       const cur = this.workers.get(tenantId)
       if (cur?.jobId === jobId) this.workers.delete(tenantId)
+    }
+  }
+
+  /** Chunk: set-based shelf + prepack RELEASE, then bulk AWAITING_PARCEL (or tryReserve if free parcels). */
+  private async reReserveChunkParcel(
+    tenantId: string,
+    orders: Array<{ id: string; lines: unknown; warehouseId: string | null; status: OrderStatus }>,
+    actorUserId: string,
+  ) {
+    const ids = orders.map((o) => o.id)
+    await this.stock.releaseOrdersBatch(tenantId, ids, actorUserId)
+    await this.prepack.releaseForOrdersBatch(tenantId, ids)
+
+    const variantIds = new Set<string>()
+    for (const o of orders) {
+      for (const l of o.lines as StoredOrderLine[]) {
+        if (l.variantId && l.requiresShipping !== false && l.lineType !== 'CUSTOM') {
+          variantIds.add(l.variantId)
+        }
+      }
+    }
+    for (const variantId of variantIds) {
+      await this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)
+    }
+
+    const freeRows = await this.prisma.$queryRaw<Array<{ c: bigint }>>`
+      SELECT COUNT(*)::bigint AS c
+      FROM "WmsPrepackStock" s
+      JOIN "Warehouse" w ON w.id = s."warehouseId"
+      WHERE w."tenantId" = ${tenantId} AND s."qtyParcels" > s."qtyReserved"
+    `
+    const hasFreeParcels = Number(freeRows[0]?.c ?? 0) > 0
+
+    if (!hasFreeParcels) {
+      // Fast path for mode switch: no packed stock yet → all wait for parcels (set-based).
+      const reason = storedReason('reReserveAfterEdit').reason
+      await this.prisma.$executeRaw`
+        UPDATE "Order"
+        SET
+          status = 'AWAITING_PARCEL'::"OrderStatus",
+          "parcelWaitJson" = '[]'::jsonb,
+          "confirmedAt" = COALESCE("confirmedAt", NOW()),
+          "updatedAt" = NOW()
+        WHERE id IN (${Prisma.join(ids)})
+          AND status <> 'AWAITING_PARCEL'::"OrderStatus"
+      `
+      const needHistory = orders.filter((o) => o.status !== OrderStatus.AWAITING_PARCEL)
+      if (needHistory.length) {
+        const histIds = needHistory.map((o) => o.id)
+        await this.prisma.orderStatusHistory.updateMany({
+          where: { orderId: { in: histIds }, exitedAt: null },
+          data: { exitedAt: new Date() },
+        })
+        await this.prisma.orderStatusHistory.createMany({
+          data: needHistory.map((o) => ({
+            orderId: o.id,
+            fromStatus: o.status,
+            toStatus: OrderStatus.AWAITING_PARCEL,
+            reason,
+            reasonCode: 'reReserveAfterEdit',
+            actorUserId,
+          })),
+        })
+      }
+      return
+    }
+
+    for (const order of orders) {
+      await this.reReserveOrderParcel(tenantId, order, actorUserId)
+    }
+  }
+
+  private async reReserveChunkShelf(
+    tenantId: string,
+    orders: Array<{ id: string; lines: unknown; warehouseId: string | null; status: OrderStatus }>,
+    actorUserId: string,
+  ) {
+    const ids = orders.map((o) => o.id)
+    await this.prepack.releaseForOrdersBatch(tenantId, ids)
+    for (const order of orders) {
+      await this.reReserveOrderShelf(tenantId, order, actorUserId)
     }
   }
 

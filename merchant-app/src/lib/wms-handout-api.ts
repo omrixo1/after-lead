@@ -255,8 +255,27 @@ export function closeHandout(token: string, id: string, note: string | null) {
   return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/close`, { note })
 }
 
+export type HandoutWorker = {
+  userId: string
+  name: string
+  phone?: string | null
+  worker: boolean
+  staffOnly?: boolean
+}
+
 export function fetchHandoutWorkers(token: string) {
-  return apiFetch<Array<{ userId: string; name: string; worker: boolean }>>(`${BASE}/workers`, { token })
+  return apiFetch<HandoutWorker[]>(`${BASE}/workers`, { token })
+}
+
+export function createHandoutWorker(token: string, body: { name: string; phone?: string | null }) {
+  return post<HandoutWorker>(token, '/workers', body)
+}
+
+export function ensureMissingPackTemplates(token: string) {
+  return post<{
+    created: number
+    remaining: Array<{ variantId: string; title: string; sku: string | null; isBundle: boolean }>
+  }>(token, '/templates/ensure-missing', {})
 }
 
 export function fetchHandoutSources(token: string, warehouseId: string, variantId: string) {
