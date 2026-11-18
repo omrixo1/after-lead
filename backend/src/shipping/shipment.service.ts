@@ -1551,21 +1551,31 @@ export class ShipmentService {
 
   /** Label rows for the shared template: browser print and server-side PDF use the same payload. */
   private async buildLabelsPayload(tenantId: string, orders: LabelOrder[]): Promise<PrintLabelsPayload> {
-    const whId = orders.find((o) => o.warehouseId)?.warehouseId ?? null
-    // Bordereau groupé : identité de la boutique si toutes les commandes
-    // du lot partagent la même, sinon l’Entreprise.
-    const boutiqueIds = new Set(orders.map((o) => o.boutiqueId).filter(Boolean))
-    const sharedBoutiqueId = boutiqueIds.size === 1 ? [...boutiqueIds][0]! : null
-    const [settings, tenant, sender, documentLocale, tokens] = await Promise.all([
+    // Multi-brand: resolve sender per order boutique (+ warehouse), not a single company name.
+    const senderCache = new Map<string, Awaited<ReturnType<TenantCompanyService['resolveSender']>>>()
+    const resolveOrderSender = async (o: LabelOrder) => {
+      const key = `${o.warehouseId ?? ''}|${o.boutiqueId ?? ''}`
+      let s = senderCache.get(key)
+      if (!s) {
+        s = await this.company.resolveSender(tenantId, o.warehouseId, o.boutiqueId)
+        senderCache.set(key, s)
+      }
+      return s
+    }
+
+    const [settings, tenant, documentLocale, tokens, firstSender] = await Promise.all([
       this.settings.getSettings(tenantId),
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
-      this.company.resolveSender(tenantId, whId, sharedBoutiqueId),
       this.company.documentLocale(tenantId),
       perfStep('labels.scanToken', () =>
         this.scanTokens.ensureForPrintMany(tenantId, orders.map((o) => o.id)),
       ),
+      orders[0] ? resolveOrderSender(orders[0]) : this.company.resolveSender(tenantId, null, null),
     ])
-    this.company.assertSenderReady(sender)
+    this.company.assertSenderReady(firstSender)
+    for (const o of orders.slice(1)) {
+      this.company.assertSenderReady(await resolveOrderSender(o))
+    }
 
     const firstCarrier = orders[0]?.carrier?.trim() || ''
     const carrierName =
@@ -1573,16 +1583,13 @@ export class ShipmentService {
       (firstCarrier && firstCarrier !== CARRIER_NONE && firstCarrier !== 'internal'
         ? firstCarrier
         : '—')
-    const storeName = sender.name || tenant?.name?.trim() || 'Boutique'
-    const vatRate = sender.vatRate || 19
+    const storeName = firstSender.name || tenant?.name?.trim() || 'Boutique'
     const decimals = settings.labelDecimals === 2 ? 2 : 3
-    const senderName = sender.name
-    const senderPhone = sender.phone
-    const senderAddress = sender.address
-    const senderMf = sender.mf
     const maxLines = 8
 
     const labels: PrintLabelRow[] = await mapLimit(orders, REQUEST_DB_CONCURRENCY, async (o) => {
+      const sender = await resolveOrderSender(o)
+      const vatRate = sender.vatRate || 19
       const tracking = await perfStep('labels.tracking', () => this.ensureCode128Tracking(tenantId, o))
       const issued = tokens.get(o.id) ?? (await this.scanTokens.ensureForPrint(tenantId, o.id))
       const parsed = this.parsePrintLines(o.lines)
@@ -1622,6 +1629,13 @@ export class ShipmentService {
         shippingNotes: o.shippingNotes,
         remark,
         warehouseName: o.warehouse?.name ?? null,
+        sender: {
+          name: sender.name,
+          phone: sender.phone,
+          address: sender.address,
+          mf: sender.mf,
+        },
+        storeName: sender.name || tenant?.name?.trim() || 'Boutique',
         packageOpen,
         isCod: o.isCod,
         currency: o.currency || 'TND',
@@ -1648,10 +1662,10 @@ export class ShipmentService {
       showHtVat: settings.showHtVat,
       decimals,
       sender: {
-        name: senderName,
-        phone: senderPhone,
-        address: senderAddress,
-        mf: senderMf,
+        name: firstSender.name,
+        phone: firstSender.phone,
+        address: firstSender.address,
+        mf: firstSender.mf,
       },
       labels,
       createdAt: new Date().toISOString(),

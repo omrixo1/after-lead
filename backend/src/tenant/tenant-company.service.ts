@@ -160,10 +160,20 @@ export class TenantCompanyService {
     if (boutiqueId) {
       const boutique = await this.prisma.boutique.findFirst({
         where: { id: boutiqueId, tenantId },
-        select: { labelName: true, senderPhone: true, senderAddress: true, senderMf: true, logo: true },
+        select: {
+          name: true,
+          labelName: true,
+          senderPhone: true,
+          senderAddress: true,
+          senderMf: true,
+          logo: true,
+        },
       })
       if (boutique) {
-        if (boutique.labelName?.trim()) name = boutique.labelName.trim()
+        // Multi-brand: labelName first, else boutique name (never leave company tradeName
+        // like « Naturea » on a Vea order whose boutique has no labelName override).
+        const brand = boutique.labelName?.trim() || boutique.name?.trim()
+        if (brand) name = brand
         if (boutique.senderPhone?.trim()) phone = boutique.senderPhone.trim()
         if (boutique.senderAddress?.trim()) {
           address = boutique.senderAddress.trim()

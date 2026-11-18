@@ -208,6 +208,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) => docText(loc, key, vars)
   const money = (n: number, decimals: number) => docLtr(formatMoney(n, decimals, loc))
   const phone = formatLabelPhone(label.customerPhone)
+  const sender = label.sender ?? data.sender
   const clientAddr = [docGovernorate(loc, label.shippingGov), label.shippingCity, label.shippingAddress]
     .map((x) => x?.trim())
     .filter(Boolean)
@@ -287,11 +288,11 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       <thead><tr><th>${escapeHtml(tx('printDoc.label.sender'))}</th><th>${escapeHtml(tx('printDoc.col.client'))}</th></tr></thead>
       <tbody><tr>
         <td class="party-cell">
-          ${bidi(escapeHtml(data.sender.name), 'div', 'party-name')}
+          ${bidi(escapeHtml(sender.name), 'div', 'party-name')}
           ${label.warehouseName?.trim() ? bidi(escapeHtml(tx('printDoc.warehouse', { name: label.warehouseName.trim() })), 'div', 'addr-sm') : ''}
-          ${bidi(escapeHtml(tx('printDoc.label.address', { address: data.sender.address })), 'div', 'addr-sm')}
-          ${data.sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: docLtr(data.sender.mf.trim()) }))}</div>` : ''}
-          <div>${escapeHtml(tx('printDoc.label.phone', { phone: docLtr(formatLabelPhone(data.sender.phone)) }))}</div>
+          ${bidi(escapeHtml(tx('printDoc.label.address', { address: sender.address })), 'div', 'addr-sm')}
+          ${sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: docLtr(sender.mf.trim()) }))}</div>` : ''}
+          <div>${escapeHtml(tx('printDoc.label.phone', { phone: docLtr(formatLabelPhone(sender.phone)) }))}</div>
         </td>
         <td class="party-cell">
           ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}

@@ -23,6 +23,15 @@ export type PrintLabelRow = {
   shippingNotes: string | null
   remark: string | null
   warehouseName?: string | null
+  /** Per-order brand sender (multi-boutique); falls back to payload.sender. */
+  sender?: {
+    name: string
+    phone: string
+    address: string
+    mf: string
+  }
+  /** Per-order store name on the label; falls back to payload.storeName. */
+  storeName?: string
   packageOpen: boolean
   isCod: boolean
   currency: string
