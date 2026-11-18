@@ -36,8 +36,8 @@ describe('uiCategoryOf', () => {
       uiCategoryOf(meta({ key: 'first_delivery', category: 'carrier', group: 'carrier', section: 'fulfillment' })),
     ).toBe('livraison')
     expect(
-      uiCategoryOf(meta({ key: 'shipper', category: 'fulfillment', section: 'fulfillment' })),
-    ).toBe('fulfillment')
+      uiCategoryOf(meta({ key: 'shipper', category: 'carrier', group: 'carrier', section: 'fulfillment' })),
+    ).toBe('livraison')
     expect(uiCategoryOf(meta({ key: 'google_sheets', category: 'sheet' }))).toBe('outils')
   })
 })

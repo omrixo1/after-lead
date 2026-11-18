@@ -31,7 +31,7 @@ const ENTRIES: IntegrationCatalogEntry[] = [
   entry('woocommerce', 'boutiques', 0, 'WooCommerce'),
   entry('custom_api', 'boutiques', 0, 'API personnalisée'),
   entry('first_delivery', 'livraison', 1, 'First Delivery'),
-  entry('shipper', 'fulfillment', 0, 'Shipper'),
+  entry('shipper', 'livraison', 0, 'Shipper'),
   entry('internal', 'fulfillment', 0, 'Livraison interne'),
   entry('whatsapp', 'messagerie', 0, 'WhatsApp'),
   entry('google_sheets', 'outils', 0, 'Google Sheets'),
