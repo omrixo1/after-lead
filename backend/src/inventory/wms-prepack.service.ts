@@ -775,15 +775,24 @@ export class WmsPrepackService implements OnModuleInit {
     return covered
   }
 
-  async releaseForOrder(tenantId: string, orderId: string) {
-    await this.releaseForOrdersBatch(tenantId, [orderId])
+  async releaseForOrder(
+    tenantId: string,
+    orderId: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    await this.releaseForOrdersBatch(tenantId, [orderId], tx)
   }
 
   /** Set-based release of RESERVED parcel allocations for many orders. */
-  async releaseForOrdersBatch(tenantId: string, orderIds: string[]) {
+  async releaseForOrdersBatch(
+    tenantId: string,
+    orderIds: string[],
+    tx?: Prisma.TransactionClient,
+  ) {
     if (!orderIds.length) return
     const ids = Prisma.join(orderIds)
-    await this.prisma.$executeRaw`
+    const db = tx ?? this.prisma
+    await db.$executeRaw`
       WITH released AS (
         UPDATE "WmsPrepackAllocation"
         SET status = 'RELEASED'::"WmsPrepackAllocationStatus",
@@ -1116,6 +1125,8 @@ export class WmsPrepackService implements OnModuleInit {
     lines: import('./inventory.types').StoredOrderLine[]
     preferredWarehouseId?: string | null
     actorUserId?: string
+    /** Same client as the caller’s transaction — never open a nested connection while Order is locked. */
+    tx?: Prisma.TransactionClient
   }): Promise<
     | { ok: true; warehouseId: string }
     | {
@@ -1126,7 +1137,8 @@ export class WmsPrepackService implements OnModuleInit {
         message?: string
       }
   > {
-    await this.releaseForOrder(args.tenantId, args.orderId)
+    const db = args.tx ?? this.prisma
+    await this.releaseForOrder(args.tenantId, args.orderId, args.tx)
     const demand = await this.resolveParcelDemand(args.tenantId, args.lines)
     if (demand.missingTemplates.length) {
       return {
@@ -1156,7 +1168,7 @@ export class WmsPrepackService implements OnModuleInit {
     const settings = await this.inventorySettings.getSettings(args.tenantId)
     const warehouseId =
       args.preferredWarehouseId ??
-      (await this.prisma.order.findFirst({
+      (await db.order.findFirst({
         where: { id: args.orderId, tenantId: args.tenantId },
         select: { warehouseId: true },
       }))?.warehouseId ??
@@ -1165,38 +1177,43 @@ export class WmsPrepackService implements OnModuleInit {
       throw new BadRequestException(apiMessage('inventory.warehouseNotFound'))
     }
 
+    const reserveOne = async (client: Prisma.TransactionClient, templateId: string, want: number) => {
+      const locked = await client.$queryRaw<Array<{ qtyParcels: number; qtyReserved: number }>>`
+        SELECT "qtyParcels", "qtyReserved"
+        FROM "WmsPrepackStock"
+        WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${templateId}
+        FOR UPDATE
+      `
+      const row = locked[0]
+      if (!row) return 0
+      const free = Math.max(0, Number(row.qtyParcels) - Number(row.qtyReserved))
+      const take = Math.min(want, free)
+      if (take <= 0) return 0
+      await client.$executeRaw`
+        UPDATE "WmsPrepackStock"
+        SET "qtyReserved" = "qtyReserved" + ${take}::int, "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${templateId}
+      `
+      await client.wmsPrepackAllocation.createMany({
+        data: Array.from({ length: take }, () => ({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          warehouseId,
+          templateId,
+        })),
+      })
+      return take
+    }
+
     const missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string }> = []
     let reservedAny = false
     for (const need of demand.needs) {
       const want = Math.trunc(need.qty)
       if (want <= 0) continue
-      const got = await this.prisma.$transaction(async (tx) => {
-        const locked = await tx.$queryRaw<Array<{ qtyParcels: number; qtyReserved: number }>>`
-          SELECT "qtyParcels", "qtyReserved"
-          FROM "WmsPrepackStock"
-          WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${need.templateId}
-          FOR UPDATE
-        `
-        const row = locked[0]
-        if (!row) return 0
-        const free = Math.max(0, Number(row.qtyParcels) - Number(row.qtyReserved))
-        const take = Math.min(want, free)
-        if (take <= 0) return 0
-        await tx.$executeRaw`
-          UPDATE "WmsPrepackStock"
-          SET "qtyReserved" = "qtyReserved" + ${take}::int, "updatedAt" = CURRENT_TIMESTAMP
-          WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${need.templateId}
-        `
-        await tx.wmsPrepackAllocation.createMany({
-          data: Array.from({ length: take }, () => ({
-            tenantId: args.tenantId,
-            orderId: args.orderId,
-            warehouseId,
-            templateId: need.templateId,
-          })),
-        })
-        return take
-      })
+      // Reuse the caller's tx when present — nested $transaction deadlocks on Order/PrepackStock.
+      const got = args.tx
+        ? await reserveOne(args.tx, need.templateId, want)
+        : await this.prisma.$transaction((tx) => reserveOne(tx, need.templateId, want))
       if (got > 0) reservedAny = true
       const left = want - got
       if (left > 0) {
@@ -1204,7 +1221,7 @@ export class WmsPrepackService implements OnModuleInit {
       }
     }
 
-    await this.prisma.order.update({
+    await db.order.update({
       where: { id: args.orderId },
       data: {
         warehouseId,

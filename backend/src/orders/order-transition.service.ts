@@ -964,6 +964,7 @@ export class OrderTransitionService implements OnModuleInit {
         orderId: args.orderId,
         lines: args.lines,
         actorUserId: args.actorUserId,
+        tx: args.tx,
       })
       if (!reserve.ok) {
         return {

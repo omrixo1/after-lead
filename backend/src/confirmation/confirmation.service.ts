@@ -584,6 +584,7 @@ export class ConfirmationService {
         prefs,
         settings,
         sweepExpired: false,
+        // Prefetch fills in background inside claimNext — never block first card.
         fillPrefetch: true,
         excludeOrderId: opts?.excludeOrderId,
       })

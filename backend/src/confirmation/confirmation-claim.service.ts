@@ -307,10 +307,12 @@ export class ConfirmationClaimService {
     // Freeze before siblings/prefetch so X-Db-Queries stays ≤3 (CTE path only).
     dbTrafficMeter.freezeRequest()
 
+    // Use a normal $transaction (not $interactiveTransaction): interactive sessions on
+    // the Supabase pooler routinely took 10–30 s and blocked /confirmation/next.
     let siblingOrderIds: string[] = []
     if (phoneNormalized) {
       try {
-        siblingOrderIds = await this.prisma.$interactiveTransaction(
+        siblingOrderIds = await this.prisma.$transaction(
           async (tx) => {
             await this.lockPhoneAndSiblings(tx, {
               tenantId: args.tenantId,
