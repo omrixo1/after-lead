@@ -1930,6 +1930,7 @@ export function OrdersRichPage() {
       stages: workflowStages,
       stageLabel,
       statusLabel: (status) => t(orderStatusLabelKey(status)),
+      reservationMode,
     })
   }
 

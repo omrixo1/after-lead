@@ -292,6 +292,7 @@ export function OrderDrawer({
                     stages: workflowQ.data?.stages ?? [],
                     stageLabel,
                     statusLabel: (status) => t(orderStatusLabelKey(status)),
+                    reservationMode,
                   }).filter((entry) => entry.kind === 'action')}
                   onSelect={(entry) => {
                     if (entry.kind === 'action') onAction(entry.action, order.internalId)

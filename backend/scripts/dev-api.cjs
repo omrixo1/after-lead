@@ -96,11 +96,12 @@ databaseUrl.searchParams.set('pool_timeout', env.DEV_API_POOL_TIMEOUT || '20')
 env.DATABASE_URL = databaseUrl.toString()
 env.PRISMA_USE_DIRECT_URL = '0'
 env.PRISMA_TX_TIMEOUT_MS = env.PRISMA_TX_TIMEOUT_MS || '15000'
-// Always disable background jobs when the local API talks to Supabase.
-env.DISABLE_BACKGROUND_JOBS = 'true'
+// Respect backend/.env — do not force DISABLE_BACKGROUND_JOBS (that was leaving jobs off forever).
+const jobsFlag = (env.DISABLE_BACKGROUND_JOBS ?? 'false').trim().toLowerCase()
+const jobsOn = !(jobsFlag === 'true' || jobsFlag === '1' || jobsFlag === 'yes')
 
 console.log(
-  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432`,
+  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432; backgroundJobs=${jobsOn ? 'on' : 'off'}`,
 )
 
 const child = spawn('npx', ['nest', 'start', '--watch'], {

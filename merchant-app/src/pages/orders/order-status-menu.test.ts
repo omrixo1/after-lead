@@ -57,6 +57,19 @@ describe('buildNextStatuses', () => {
     expect(entries[0]?.color).toBe('#123456')
   })
 
+  it('uses parcel hint for Confirmée when reservationMode is PARCEL_ONLY', () => {
+    const entries = buildNextStatuses({
+      current: 'PENDING',
+      currentStageId: 'pending',
+      actions: [confirm],
+      stages,
+      stageLabel: (s) => `stage:${s.name}`,
+      statusLabel: (s) => `status:${s}`,
+      reservationMode: 'PARCEL_ONLY',
+    })
+    expect(entries[0]?.hint).toBe('ordersUi.next.hint.confirmParcel')
+  })
+
   it('drops actions whose target is not in the workflow graph', () => {
     const shipped: OrderAction = { id: 'mark_delivered', label: 'Delivered', icon: 'check', toStatus: 'DELIVERED' }
     expect(build('PENDING', 'pending', [shipped])).toEqual([

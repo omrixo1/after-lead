@@ -138,6 +138,7 @@ export class OrderTransitionService implements OnModuleInit {
         result.fromStatus,
         result.appliedStatus,
       )
+      void this.ensureCarrierOnConfirm(ctx.tenantId, orderId, result.appliedStatus)
     }
 
     return {
@@ -148,6 +149,52 @@ export class OrderTransitionService implements OnModuleInit {
       appliedStatus: result.appliedStatus,
       shortages: result.shortages,
       lines: result.lines,
+    }
+  }
+
+  /** Apply assignment rules / default carrier when confirmation enters reserve-like statuses. */
+  private async ensureCarrierOnConfirm(
+    tenantId: string,
+    orderId: string,
+    appliedStatus: OrderStatus,
+  ) {
+    if (
+      appliedStatus !== OrderStatus.CONFIRMED &&
+      appliedStatus !== OrderStatus.AWAITING_PARCEL &&
+      appliedStatus !== OrderStatus.AWAITING_STOCK
+    ) {
+      return
+    }
+    try {
+      const { CarrierAccountsService } = await import('../shipping/carrier-accounts.service')
+      const carriers = this.moduleRef.get(CarrierAccountsService, { strict: false })
+      if (!carriers) return
+      const order = await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: {
+          carrierAccountId: true,
+          warehouseId: true,
+          shippingGov: true,
+          shippingCity: true,
+          boutiqueId: true,
+        },
+      })
+      if (!order || order.carrierAccountId) return
+      const account = await carriers.resolveForOrder(tenantId, order.warehouseId, null, {
+        shippingGov: order.shippingGov,
+        shippingCity: order.shippingCity,
+        warehouseId: order.warehouseId,
+        boutiqueId: order.boutiqueId,
+      })
+      if (!account) return
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: { carrierAccountId: account.id },
+      })
+    } catch (err) {
+      this.logger.warn(
+        `carrier assign on confirm: ${err instanceof Error ? err.message : String(err)}`,
+      )
     }
   }
 

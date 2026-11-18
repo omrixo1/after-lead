@@ -174,8 +174,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       )
     }
     if (info.mode !== 'local' && nodeEnv !== 'production') {
+      const jobsOff = ['true', '1', 'yes'].includes(
+        (process.env.DISABLE_BACKGROUND_JOBS ?? '').trim().toLowerCase(),
+      )
       this.logger.warn(
-        'DB distante en non-production (ALLOW_REMOTE_DB=1). DISABLE_BACKGROUND_JOBS should be true; no local webhook registration.',
+        jobsOff
+          ? 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs disabled; no local webhook registration.'
+          : 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs ON (DISABLE_BACKGROUND_JOBS=false); external webhooks still guarded.',
       )
     }
     dbTrafficMeter.start()

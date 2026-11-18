@@ -60,6 +60,7 @@ export function buildNextStatuses({
   stages,
   stageLabel,
   statusLabel,
+  reservationMode,
 }: {
   current: OrderStatusApi | undefined
   currentStageId: string | null | undefined
@@ -67,6 +68,7 @@ export function buildNextStatuses({
   stages: WorkflowStage[]
   stageLabel: (stage: WorkflowStage) => string
   statusLabel: (status: OrderStatusApi) => string
+  reservationMode?: 'SHELF' | 'PARCEL_ONLY'
 }): NextStatusEntry[] {
   const graph = new Set(current ? ALLOWED_TRANSITIONS_API[current] ?? [] : [])
   const enabled = stages.filter((s) => s.enabled)
@@ -77,7 +79,10 @@ export function buildNextStatuses({
   const targets = new Set<OrderStatusApi>()
   for (const action of actions) {
     const target = actionTarget(action)
-    const hint = NEXT_STATUS_HINT[action.id]
+    const hint =
+      action.id === 'confirm' && reservationMode === 'PARCEL_ONLY'
+        ? ('ordersUi.next.hint.confirmParcel' as MessageKey)
+        : NEXT_STATUS_HINT[action.id]
     if (!target || !hint || target === current) continue
     if (action.toStatus && current && !graph.has(target)) continue
     if (targets.has(target)) continue

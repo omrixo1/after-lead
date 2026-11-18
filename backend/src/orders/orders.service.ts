@@ -837,10 +837,13 @@ export class OrdersService {
 
     const created = await this.prisma.$transaction(async (tx) => {
       // Réglages « Création de commande » : étape initiale + frais par défaut.
-      const creationSettings = await tx.tenantInventorySettings.findUnique({
+      const creationSettings = await tx.tenantInventorySettings.upsert({
         where: { tenantId },
-        select: { manualOrderStageId: true, manualOrderShippingFee: true },
+        create: { tenantId, manualOrderSeq: 1 },
+        update: { manualOrderSeq: { increment: 1 } },
+        select: { manualOrderStageId: true, manualOrderShippingFee: true, manualOrderSeq: true },
       })
+      const manualSeq = creationSettings.manualOrderSeq
       let stageId = await firstEnabledStageId(tx, tenantId, OrderStatus.PENDING)
       if (creationSettings?.manualOrderStageId) {
         const wanted = await tx.orderStage.findFirst({
@@ -859,6 +862,10 @@ export class OrdersService {
       const channelRef = this.salesChannels
         ? await this.salesChannels.resolveForManualOrder(tx, tenantId, body.salesChannelId)
         : null
+      const shippingFee = new Prisma.Decimal(
+        body.shippingFee ??
+          (body.shippingGov?.trim() ? Number(creationSettings?.manualOrderShippingFee ?? 0) : 0),
+      )
       const row = await tx.order.create({
         data: {
           tenantId,
@@ -867,15 +874,12 @@ export class OrdersService {
           boutiqueId: channelRef?.boutiqueId ?? null,
           source: 'manual',
           externalId: null,
-          externalNumber: null,
+          externalNumber: `#M${manualSeq}`,
           status: 'PENDING',
           stageId,
           currency: body.currency?.trim() || 'TND',
           total: new Prisma.Decimal(total),
-          shippingFee: new Prisma.Decimal(
-            body.shippingFee ??
-              (body.shippingGov?.trim() ? Number(creationSettings?.manualOrderShippingFee ?? 0) : 0),
-          ),
+          shippingFee,
           isCod: true,
           paymentMethod: body.paymentMethod ?? 'COD',
           customerName: name,
