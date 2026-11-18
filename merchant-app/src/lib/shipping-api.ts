@@ -9,7 +9,11 @@ import {
   type SkippedOrder,
 } from '@/lib/skipped-orders'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
-import { NO_SHIPMENT_LABEL_FRAGMENT, NO_SHIPMENT_LABEL_MESSAGE } from '@/lib/shipping-error-patterns'
+import {
+  NO_SHIPMENT_LABEL_FRAGMENT,
+  NO_SHIPMENT_LABEL_MESSAGE,
+  NO_SHIPMENT_LABEL_PARCEL_FRAGMENT,
+} from '@/lib/shipping-error-patterns'
 import {
   buildLabelsPrintHtml,
   openPrintPreview,
@@ -18,14 +22,22 @@ import {
   printPickingPayload,
   showPrintToast,
 } from '@/print/run-print'
+import type { PrintLabelsPayload, PrintPickingPayload } from '@afterlead/shared'
 
 const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 
 /** Erreur backend « pas de bordereau » (message FR côté API). */
 export function isNoShipmentLabelError(raw: string): boolean {
-  return raw.includes(NO_SHIPMENT_LABEL_FRAGMENT) || raw.includes(NO_SHIPMENT_LABEL_MESSAGE)
+  return (
+    raw.includes(NO_SHIPMENT_LABEL_FRAGMENT) ||
+    raw.includes(NO_SHIPMENT_LABEL_MESSAGE) ||
+    raw.includes(NO_SHIPMENT_LABEL_PARCEL_FRAGMENT)
+  )
 }
-import type { PrintLabelsPayload, PrintPickingPayload } from '@afterlead/shared'
+
+export function isNoShipmentLabelParcelError(raw: string): boolean {
+  return raw.includes(NO_SHIPMENT_LABEL_PARCEL_FRAGMENT) || /Could not create the shipping label/i.test(raw)
+}
 
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
 export type PrintMode = 'BROWSER' | 'PDF'

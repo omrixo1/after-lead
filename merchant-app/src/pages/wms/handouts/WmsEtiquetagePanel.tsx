@@ -39,7 +39,9 @@ export function WmsEtiquetagePanel() {
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [scan, setScan] = useState('')
   const [busy, setBusy] = useState(false)
-  useOrdersSse(token, scope)
+  // Only invalidate Étiquetage / handouts — never blanket /orders/:id + counts.
+  // Query keys live under `wmsTeam` / handouts — never soft-refresh all /orders/:id.
+  useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
 
   const q = useQuery({
     queryKey: scope
@@ -48,7 +50,8 @@ export function WmsEtiquetagePanel() {
     queryFn: () => fetchEtiquetageQueue(token!, { warehouseId, carrierAccountId: null }),
     enabled: Boolean(token && scope && !whLoading),
     placeholderData: keepPreviousData,
-    staleTime: 10_000,
+    staleTime: 30_000,
+    refetchOnWindowFocus: false,
   })
 
   const carriers = q.data?.carriers ?? []

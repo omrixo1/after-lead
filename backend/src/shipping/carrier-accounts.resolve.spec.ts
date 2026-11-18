@@ -81,6 +81,22 @@ describe('CarrierAccountsService.resolveForOrder + rules', () => {
     expect(prisma.tenantShippingSettings.findUnique).toHaveBeenCalled()
   })
 
+  it('explicit Aucun default → null (After Lead), even if accounts exist', async () => {
+    const { svc, prisma } = build(async () => null)
+    ;(prisma.tenantShippingSettings.findUnique as jest.Mock).mockResolvedValue({
+      defaultCarrierAccountId: null as string | null,
+    })
+    const acc = await svc.resolveForOrder(tenantId, null, undefined, {
+      shippingGov: 'Tunis',
+    })
+    expect(acc).toBeNull()
+    expect(prisma.carrierAccount.findFirst).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ tenantId, active: true }),
+      }),
+    )
+  })
+
   // silence unused import
   void MembershipRole
 })

@@ -1060,9 +1060,13 @@ export function OrdersRichPage() {
       .catch((err) => {
         const raw = err instanceof Error ? err.message : ''
         if (isNoShipmentLabelError(raw)) {
-          setBulkNotice(t('ordersUi.noShipmentLabel'), ids, 'prepare')
+          setBulkNotice(
+            t(parcelOnly ? 'ordersUi.noShipmentLabelParcel' : 'ordersUi.noShipmentLabel'),
+            parcelOnly ? ids : ids,
+            parcelOnly ? undefined : 'prepare',
+          )
         } else {
-          setBulkNotice(t('ordersUi.labelGenerateFailed'), ids)
+          setBulkNotice(raw || t('ordersUi.labelGenerateFailed'), ids)
         }
       })
       .finally(() => setShipBusy(false))
@@ -2994,12 +2998,16 @@ export function OrdersRichPage() {
           const raw = outcome.labelsError
           if (raw === undefined) return
           if (isNoShipmentLabelError(raw)) {
-            setBulkNotice(t('ordersUi.noShipmentLabel'), printedIds, 'prepare')
+            setBulkNotice(
+              t(parcelOnly ? 'ordersUi.noShipmentLabelParcel' : 'ordersUi.noShipmentLabel'),
+              printedIds,
+              parcelOnly ? undefined : 'prepare',
+            )
           } else {
             const friendly = /bordereau|code-barres|QR/i.test(raw)
               ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
               : ''
-            setBulkNotice(friendly || t('ordersUi.labelGenerateFailed'), printedIds)
+            setBulkNotice(friendly || raw || t('ordersUi.labelGenerateFailed'), printedIds)
           }
         })
       }
@@ -3060,15 +3068,16 @@ export function OrdersRichPage() {
       if (skipped.length) {
         reportSkipped(skipped)
       } else if (isNoShipmentLabelError(raw)) {
-        setBulkNotice(t('ordersUi.noShipmentLabel'), ids, 'prepare')
+        setBulkNotice(
+          t(parcelOnly ? 'ordersUi.noShipmentLabelParcel' : 'ordersUi.noShipmentLabel'),
+          ids,
+          parcelOnly ? undefined : 'prepare',
+        )
       } else {
         const friendly = /bordereau|code-barres|QR/i.test(raw)
           ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
           : ''
-        setBulkNotice(
-          friendly || t('ordersUi.labelGenerateFailed'),
-          ids,
-        )
+        setBulkNotice(friendly || raw || t('ordersUi.labelGenerateFailed'), ids)
       }
     } finally {
       window.clearTimeout(busyWatch)

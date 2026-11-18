@@ -259,6 +259,11 @@ export class CarrierAccountsService {
       })
       if (def) return def
     }
+    // Explicit « Aucun » (settings row with null default): After Lead bordereau —
+    // never fall through to a random connected account (e.g. Shipper).
+    if (settings && settings.defaultCarrierAccountId == null) {
+      return null
+    }
     const fallback = await this.prisma.carrierAccount.findFirst({
       where: { tenantId, active: true, ...notInternal },
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],

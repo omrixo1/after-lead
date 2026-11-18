@@ -32,7 +32,7 @@ import { CarrierAccountsService } from './carrier-accounts.service'
 import { orderCod } from './cod-amount'
 import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoService } from './intigo/intigo.service'
-import { NO_SHIPMENT_LABEL_MESSAGE } from './label-errors'
+import { NO_SHIPMENT_LABEL_MESSAGE, NO_SHIPMENT_LABEL_PARCEL_MESSAGE } from './label-errors'
 import { LabelPdfService } from './label-pdf.service'
 import type {
   PrintLabelRow,
@@ -1453,20 +1453,41 @@ export class ShipmentService {
     const ids = [...new Set(orderIds.filter(Boolean))]
     if (!ids.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
 
-    const requested = await this.prisma.order.findMany({
+    let requested = await this.prisma.order.findMany({
       where: { tenantId, id: { in: ids } },
       include: LABEL_ORDER_INCLUDE,
     })
     if (!requested.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
-    const missingShipment = requested.filter(
-      (o) => !o.shipmentSyncedAt || !o.trackingNumber,
-    )
-    if (missingShipment.length === requested.length) {
-      throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
+
+    const missingShipment = requested.filter((o) => !o.shipmentSyncedAt || !o.trackingNumber)
+    const parcelOnly = missingShipment.length ? await this.isParcelOnly(tenantId) : false
+    if (missingShipment.length && parcelOnly) {
+      // PARCEL_ONLY / Étiquetage: create After Lead (or carrier) bordereau on demand —
+      // do not send the agent back to « Confirmées ».
+      await this.ensureBordereauxForPrint(tenantId, missingShipment.map((o) => o.id))
+      requested = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: ids } },
+        include: LABEL_ORDER_INCLUDE,
+      })
+    }
+
+    const stillMissing = requested.filter((o) => !o.shipmentSyncedAt || !o.trackingNumber)
+    if (stillMissing.length === requested.length) {
+      throw new BadRequestException(
+        parcelOnly || (await this.isParcelOnly(tenantId))
+          ? NO_SHIPMENT_LABEL_PARCEL_MESSAGE
+          : NO_SHIPMENT_LABEL_MESSAGE,
+      )
     }
 
     const orders = requested.filter((o) => o.shipmentSyncedAt != null)
-    if (!orders.length) throw new BadRequestException(NO_SHIPMENT_LABEL_MESSAGE)
+    if (!orders.length) {
+      throw new BadRequestException(
+        parcelOnly || (await this.isParcelOnly(tenantId))
+          ? NO_SHIPMENT_LABEL_PARCEL_MESSAGE
+          : NO_SHIPMENT_LABEL_MESSAGE,
+      )
+    }
 
     // Intigo (mode « Bordereau Intigo ») : HTML signé récupéré côté serveur,
     // imprimé via le flux iframe — la clé API n’est jamais exposée.
@@ -1910,6 +1931,50 @@ export class ShipmentService {
       take: 2000,
     })
     return rows.map((o) => o.id)
+  }
+
+  private async isParcelOnly(tenantId: string): Promise<boolean> {
+    try {
+      const inv = await this.stock.getSettings(tenantId)
+      return inv.reservationMode === 'PARCEL_ONLY'
+    } catch {
+      return false
+    }
+  }
+
+  /**
+   * Étiquetage / print: create tracking + shipmentSyncedAt for confirmed parcel orders
+   * that never went through classic « préparation » handoff.
+   */
+  private async ensureBordereauxForPrint(tenantId: string, orderIds: string[]) {
+    if (!orderIds.length) return
+    const settings = await this.settings.getSettings(tenantId)
+    const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
+    const allowStatuses: OrderStatus[] = [
+      OrderStatus.CONFIRMED,
+      OrderStatus.PACKING,
+      OrderStatus.READY_TO_SHIP,
+      OrderStatus.AWAITING_PARCEL,
+      OrderStatus.AWAITING_STOCK,
+    ]
+    const errors: string[] = []
+    for (const orderId of orderIds) {
+      try {
+        await this.syncOne(tenantId, orderId, {
+          pickupDate,
+          settings,
+          allowStatuses,
+        })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        this.logger.warn(`ensureBordereau print ${orderId}: ${msg}`)
+        errors.push(msg)
+      }
+    }
+    // Surface the first sync failure so Étiquetage never fails silently.
+    if (errors.length === orderIds.length) {
+      throw new BadRequestException(errors[0] ?? NO_SHIPMENT_LABEL_PARCEL_MESSAGE)
+    }
   }
 
   private async syncOne(

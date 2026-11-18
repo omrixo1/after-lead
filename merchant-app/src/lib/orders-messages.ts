@@ -9,6 +9,8 @@ export const ORDERS_UI_I18N = {
     'ordersUi.labelReady': 'Bordereau prêt',
     'ordersUi.labelsCount': '{count} bordereau(x)',
     'ordersUi.noShipmentLabel': 'Cette commande n’a pas de bordereau — renvoyez-la en préparation depuis Confirmées',
+    'ordersUi.noShipmentLabelParcel':
+      'Impossible de créer le bordereau — vérifiez le transporteur ou réessayez',
     'ordersUi.labelGenerateFailed': 'Impossible de générer le bordereau. Réessayez.',
     'ordersUi.manifestCreateFailed': 'Impossible de créer un manifeste',
     'ordersUi.pickupScanFailed': 'Scan enlèvement impossible',
@@ -299,6 +301,8 @@ export const ORDERS_UI_I18N = {
     'ordersUi.labelReady': 'Label ready',
     'ordersUi.labelsCount': '{count} label(s)',
     'ordersUi.noShipmentLabel': 'This order has no shipping label — send it back to preparation from Confirmed',
+    'ordersUi.noShipmentLabelParcel':
+      'Could not create the shipping label — check the carrier or try again',
     'ordersUi.labelGenerateFailed': 'Could not generate the label. Try again.',
     'ordersUi.manifestCreateFailed': 'Could not create a manifest',
     'ordersUi.pickupScanFailed': 'Pickup scan unavailable',
@@ -589,6 +593,8 @@ export const ORDERS_UI_I18N = {
     'ordersUi.labelReady': 'البوليصة جاهزة',
     'ordersUi.labelsCount': '{count} بوليصة',
     'ordersUi.noShipmentLabel': 'هذا الطلب ليس له بوليصة شحن — أعِده إلى التحضير من «المؤكدة»',
+    'ordersUi.noShipmentLabelParcel':
+      'تعذّر إنشاء بوليصة الشحن — تحقق من الناقل أو أعد المحاولة',
     'ordersUi.labelGenerateFailed': 'تعذّر إنشاء البوليصة. حاول مرة أخرى.',
     'ordersUi.manifestCreateFailed': 'تعذّر إنشاء البيان',
     'ordersUi.pickupScanFailed': 'تعذّر مسح الاستلام',
