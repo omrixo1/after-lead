@@ -16,7 +16,13 @@ import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { declareParcels, fetchPackTemplates, type HandoutDetail } from '@/lib/wms-handout-api'
+import { ApiError } from '@/lib/api'
+import {
+  declareParcels,
+  fetchHandout,
+  fetchPackTemplates,
+  type HandoutDetail,
+} from '@/lib/wms-handout-api'
 
 import { printTemplateLabels } from './handout-print'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
@@ -77,6 +83,7 @@ function DeclareBody({
     if (!token || !selected) return
     setBusy(true)
     setError(null)
+    const beforePrepacked = handout.totals.prepacked
     try {
       const res = await declareParcels(token, handout.id, { templateId: selected.id, parcels })
       toast.success(t('wmsHandout.declare.done', { parcels, code: res.label.code }))
@@ -87,6 +94,27 @@ function DeclareBody({
       }
       setLabel({ templateId: selected.id, code: res.label.code, name: res.label.name, count: res.label.parcels })
     } catch (e) {
+      // Timeout/network after a slow write: never tell the user to retry blindly — re-fetch.
+      if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
+        try {
+          const fresh = await fetchHandout(token, handout.id)
+          onDone(fresh)
+          if (fresh.totals.prepacked > beforePrepacked) {
+            toast.success(
+              t('wmsHandout.declare.done', {
+                parcels: fresh.totals.prepacked - beforePrepacked,
+                code: selected.code,
+              }),
+            )
+            if (noLabels) onClose()
+            return
+          }
+          setError(t('wmsHandout.mutate.unconfirmed'))
+          return
+        } catch {
+          /* fall through */
+        }
+      }
       setError(errText(e, t('common.error')))
     } finally {
       setBusy(false)

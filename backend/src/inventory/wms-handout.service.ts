@@ -385,8 +385,18 @@ export class WmsHandoutService {
   async open(
     tenantId: string,
     actorUserId: string,
-    body: { warehouseId: string; workerUserId: string; lines: HandoutLineInput[] },
+    body: {
+      warehouseId: string
+      workerUserId: string
+      lines: HandoutLineInput[]
+      clientMutationId?: string
+    },
   ) {
+    const mutationId = body.clientMutationId?.trim() || null
+    if (mutationId) {
+      const cached = await this.readIdempotent(tenantId, actorUserId, `handout:open:${mutationId}`)
+      if (cached) return cached as unknown as Awaited<ReturnType<WmsHandoutService['detail']>>
+    }
     const wh = await this.assertWarehouse(tenantId, body.warehouseId)
     const worker = await this.workerName(tenantId, body.workerUserId)
     const existing = await this.prisma.wmsHandout.findFirst({
@@ -441,7 +451,11 @@ export class WmsHandoutService {
         throw err
       }
     }
-    return this.detail(tenantId, handoutId)
+    const detail = await this.detail(tenantId, handoutId)
+    if (mutationId) {
+      await this.writeIdempotent(tenantId, actorUserId, `handout:open:${mutationId}`, 'POST', '/inventory/wms/handouts', detail)
+    }
+    return detail
   }
 
   async addLines(tenantId: string, actorUserId: string, handoutId: string, input: HandoutLineInput[]) {
@@ -461,9 +475,9 @@ export class WmsHandoutService {
       throw new BadRequestException(apiMessage('inventory.variantNotFound'))
     }
     // First dotation for a product/bundle auto-creates the 1× parcel model (PARCEL_ONLY).
-    for (const variantId of sku.keys()) {
-      await this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)
-    }
+    await Promise.all(
+      [...sku.keys()].map((variantId) => this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)),
+    )
     const sources = new Map<string, { id: string; code: string }>()
     for (const l of lines) {
       const key = l.fromLocationId ?? ''
@@ -512,8 +526,27 @@ export class WmsHandoutService {
     actorUserId: string,
     canManage: boolean,
     handoutId: string,
-    body: { templateId: string; parcels: number },
+    body: { templateId: string; parcels: number; clientMutationId?: string },
   ) {
+    const mutationId = body.clientMutationId?.trim() || null
+    if (mutationId) {
+      const cached = await this.readIdempotent(
+        tenantId,
+        actorUserId,
+        `handout:prepack:${handoutId}:${mutationId}`,
+      )
+      if (cached) {
+        return cached as unknown as {
+          handout: Awaited<ReturnType<WmsHandoutService['detail']>>
+          label: {
+            code: string
+            name: string
+            parcels: number
+            lines: Array<{ qty: number; title: string; sku: string | null }>
+          }
+        }
+      }
+    }
     const parcels = positiveInt(body?.parcels)
     if (!parcels) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     await this.inventorySettings.assertStockMutationsAllowed(tenantId)
@@ -587,19 +620,76 @@ export class WmsHandoutService {
       })
     })
     this.prepack.notify(tenantId, h.warehouseId)
-    const settings = await this.inventorySettings.getSettings(tenantId)
-    if (settings.reservationMode === 'PARCEL_ONLY') {
-      await this.prepack.promoteAwaitingParcelFifo(tenantId, h.warehouseId).catch(() => undefined)
-    }
-    return {
+    // Promote FIFO off the request path — declare must stay <1s even with a long AWAITING_PARCEL queue.
+    void this.inventorySettings
+      .getSettings(tenantId)
+      .then((settings) =>
+        settings.reservationMode === 'PARCEL_ONLY'
+          ? this.prepack.promoteAwaitingParcelFifo(tenantId, h.warehouseId)
+          : undefined,
+      )
+      .catch(() => undefined)
+    const result = {
       handout: await this.detail(tenantId, h.id),
       label: {
         code: tpl.code,
         name: tpl.name,
         parcels,
-        lines: tpl.lines.map((l) => ({ qty: l.qty, title: labels.get(l.variantId)?.title ?? '', sku: labels.get(l.variantId)?.sku ?? null })),
+        lines: tpl.lines.map((l) => ({
+          qty: l.qty,
+          title: labels.get(l.variantId)?.title ?? '',
+          sku: labels.get(l.variantId)?.sku ?? null,
+        })),
       },
     }
+    if (mutationId) {
+      await this.writeIdempotent(
+        tenantId,
+        actorUserId,
+        `handout:prepack:${handoutId}:${mutationId}`,
+        'POST',
+        `/inventory/wms/handouts/${handoutId}/prepack`,
+        result,
+      )
+    }
+    return result
+  }
+
+  private async readIdempotent(tenantId: string, userId: string, key: string) {
+    const row = await this.prisma.apiIdempotencyRecord.findUnique({
+      where: { tenantId_userId_key: { tenantId, userId, key } },
+    })
+    if (!row || row.expiresAt.getTime() < Date.now()) return null
+    return row.responseJson
+  }
+
+  private async writeIdempotent(
+    tenantId: string,
+    userId: string,
+    key: string,
+    method: string,
+    path: string,
+    responseJson: unknown,
+  ) {
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000)
+    await this.prisma.apiIdempotencyRecord.upsert({
+      where: { tenantId_userId_key: { tenantId, userId, key } },
+      create: {
+        tenantId,
+        userId,
+        key,
+        method,
+        path,
+        statusCode: 200,
+        responseJson: responseJson as object,
+        expiresAt,
+      },
+      update: {
+        statusCode: 200,
+        responseJson: responseJson as object,
+        expiresAt,
+      },
+    })
   }
 
   // ——— Evening return ———

@@ -18,11 +18,14 @@ import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { ApiError } from '@/lib/api'
 import {
   addHandoutLines,
   createHandoutWorker,
+  fetchHandout,
   fetchHandoutSources,
   fetchHandoutWorkers,
+  fetchHandouts,
   openHandout,
   type HandoutDetail,
   type HandoutListItem,
@@ -159,6 +162,33 @@ function OpenBody({
       onDone(h)
       onClose()
     } catch (e) {
+      if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
+        try {
+          if (topUp) {
+            const fresh = await fetchHandout(token, topUp.id)
+            onDone(fresh)
+            toast.success(t('wmsHandout.open.done', { n: units, name: fresh.worker.name }))
+            onClose()
+            return
+          } else {
+            const list = await fetchHandouts(token, { warehouseId })
+            const found = list.items.find(
+              (row) => row.status === 'OPEN' && row.worker.userId === workerId && row.totals.taken > 0,
+            )
+            if (found) {
+              const fresh = await fetchHandout(token, found.id)
+              toast.success(t('wmsHandout.open.done', { n: fresh.totals.taken, name: fresh.worker.name }))
+              onDone(fresh)
+              onClose()
+              return
+            }
+          }
+          setError(t('wmsHandout.mutate.unconfirmed'))
+          return
+        } catch {
+          /* fall through */
+        }
+      }
       setError(errText(e, t('common.error')))
     } finally {
       setBusy(false)

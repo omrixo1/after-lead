@@ -143,8 +143,18 @@ export type HandoutReturnLine = {
 
 const BASE = '/inventory/wms/handouts'
 
-function post<T>(token: string, path: string, body: unknown) {
-  return apiFetch<T>(`${BASE}${path}`, { method: 'POST', token, body: JSON.stringify(body) })
+function post<T>(token: string, path: string, body: unknown, timeoutMs = 60_000) {
+  return apiFetch<T>(`${BASE}${path}`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+    timeoutMs,
+  })
+}
+
+function newClientMutationId() {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID()
+  return `mut_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
 }
 
 export function fetchHandouts(token: string, opts: { warehouseId?: string | null; date?: string }) {
@@ -232,19 +242,32 @@ export function fetchMyHandout(token: string) {
   return apiFetch<{ handout: HandoutDetail | null; templates: MineTemplate[] }>(`${BASE}/mine`, { token })
 }
 
-export function openHandout(token: string, body: { warehouseId: string; workerUserId: string; lines: HandoutLineInput[] }) {
-  return post<HandoutDetail>(token, '', body)
+export function openHandout(
+  token: string,
+  body: { warehouseId: string; workerUserId: string; lines: HandoutLineInput[]; clientMutationId?: string },
+) {
+  return post<HandoutDetail>(token, '', {
+    ...body,
+    clientMutationId: body.clientMutationId ?? newClientMutationId(),
+  })
 }
 
 export function addHandoutLines(token: string, id: string, lines: HandoutLineInput[]) {
   return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/lines`, { lines })
 }
 
-export function declareParcels(token: string, id: string, body: { templateId: string; parcels: number }) {
+export function declareParcels(
+  token: string,
+  id: string,
+  body: { templateId: string; parcels: number; clientMutationId?: string },
+) {
   return post<{
     handout: HandoutDetail
     label: { code: string; name: string; parcels: number; lines: Array<{ qty: number; title: string; sku: string | null }> }
-  }>(token, `/${encodeURIComponent(id)}/prepack`, body)
+  }>(token, `/${encodeURIComponent(id)}/prepack`, {
+    ...body,
+    clientMutationId: body.clientMutationId ?? newClientMutationId(),
+  })
 }
 
 export function returnHandoutLines(token: string, id: string, lines: HandoutReturnLine[]) {

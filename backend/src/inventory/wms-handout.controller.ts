@@ -332,6 +332,7 @@ export class WmsHandoutController {
       warehouseId: string
       workerUserId: string
       lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null }>
+      clientMutationId?: string
     },
   ) {
     const { tenantId, userId, who } = await this.ctx(req)
@@ -374,7 +375,7 @@ export class WmsHandoutController {
   async declare(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { templateId: string; parcels: number },
+    @Body() body: { templateId: string; parcels: number; clientMutationId?: string },
   ) {
     const { tenantId, userId, canManage } = await this.access(req, id)
     return this.handouts.declare(tenantId, userId, canManage, id, body)

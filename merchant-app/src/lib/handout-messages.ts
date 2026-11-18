@@ -92,6 +92,8 @@ export const HANDOUT_I18N = {
     'wmsHandout.declare.none': 'Aucun modèle réalisable avec le stock confié.',
     'wmsHandout.declare.submit': 'Déclarer',
     'wmsHandout.declare.done': '{parcels} colis {code} ajoutés au stock « Colis prêts »',
+    'wmsHandout.mutate.unconfirmed':
+      'La requête a mis du temps — l’état a été rechargé. Vérifiez les quantités avant de réessayer.',
     'wmsHandout.declare.labels': 'Étiquettes à imprimer',
     'wmsHandout.declare.printLabels': 'Imprimer {n} étiquette(s)',
     'wmsHandout.declare.skipLabels': 'Plus tard',
@@ -285,6 +287,8 @@ export const HANDOUT_I18N = {
     'wmsHandout.declare.none': 'No template can be made with the handed stock.',
     'wmsHandout.declare.submit': 'Declare',
     'wmsHandout.declare.done': '{parcels} × {code} added to pre-packed stock',
+    'wmsHandout.mutate.unconfirmed':
+      'The request took too long — state was reloaded. Check quantities before retrying.',
     'wmsHandout.declare.labels': 'Labels to print',
     'wmsHandout.declare.printLabels': 'Print {n} label(s)',
     'wmsHandout.declare.skipLabels': 'Later',
@@ -477,6 +481,8 @@ export const HANDOUT_I18N = {
     'wmsHandout.declare.none': 'لا يمكن تجهيز أي نموذج بالمخزون المسلَّم.',
     'wmsHandout.declare.submit': 'تصريح',
     'wmsHandout.declare.done': 'أُضيف {parcels} × {code} إلى مخزون الطرود الجاهزة',
+    'wmsHandout.mutate.unconfirmed':
+      'استغرق الطلب وقتًا طويلًا — أُعيد تحميل الحالة. تحقق من الكميات قبل إعادة المحاولة.',
     'wmsHandout.declare.labels': 'ملصقات للطباعة',
     'wmsHandout.declare.printLabels': 'طباعة {n} ملصق',
     'wmsHandout.declare.skipLabels': 'لاحقًا',

@@ -1168,33 +1168,37 @@ export class WmsPrepackService implements OnModuleInit {
     const missing: Array<{ templateId: string | null; name: string; qty: number; reason?: string }> = []
     let reservedAny = false
     for (const need of demand.needs) {
-      let left = need.qty
-      for (let i = 0; i < need.qty; i += 1) {
-        const ok = await this.prisma.$transaction(async (tx) => {
-          const n = await tx.$executeRaw`
-            UPDATE "WmsPrepackStock"
-            SET "qtyReserved" = "qtyReserved" + 1, "updatedAt" = CURRENT_TIMESTAMP
-            WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${need.templateId}
-              AND "qtyReserved" < "qtyParcels"
-          `
-          if (!n) return false
-          await tx.wmsPrepackAllocation.create({
-            data: {
-              tenantId: args.tenantId,
-              orderId: args.orderId,
-              warehouseId,
-              templateId: need.templateId,
-            },
-          })
-          return true
+      const want = Math.trunc(need.qty)
+      if (want <= 0) continue
+      const got = await this.prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<Array<{ qtyParcels: number; qtyReserved: number }>>`
+          SELECT "qtyParcels", "qtyReserved"
+          FROM "WmsPrepackStock"
+          WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${need.templateId}
+          FOR UPDATE
+        `
+        const row = locked[0]
+        if (!row) return 0
+        const free = Math.max(0, Number(row.qtyParcels) - Number(row.qtyReserved))
+        const take = Math.min(want, free)
+        if (take <= 0) return 0
+        await tx.$executeRaw`
+          UPDATE "WmsPrepackStock"
+          SET "qtyReserved" = "qtyReserved" + ${take}::int, "updatedAt" = CURRENT_TIMESTAMP
+          WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${need.templateId}
+        `
+        await tx.wmsPrepackAllocation.createMany({
+          data: Array.from({ length: take }, () => ({
+            tenantId: args.tenantId,
+            orderId: args.orderId,
+            warehouseId,
+            templateId: need.templateId,
+          })),
         })
-        if (ok) {
-          left -= 1
-          reservedAny = true
-        } else {
-          break
-        }
-      }
+        return take
+      })
+      if (got > 0) reservedAny = true
+      const left = want - got
       if (left > 0) {
         missing.push({ templateId: need.templateId, name: need.name, qty: left, reason: 'NO_FREE' })
       }

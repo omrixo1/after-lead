@@ -204,7 +204,9 @@ export async function apiFetch<T>(
       await sleep(1200)
       return apiFetch<T>(path, { ...options, _transientRetried: true })
     }
-    throw new ApiError(NETWORK_ERROR_STATUS, userMessage, undefined)
+    throw new ApiError(NETWORK_ERROR_STATUS, userMessage, undefined, {
+      code: isTimeout ? 'TIMEOUT' : 'NETWORK',
+    })
   } finally {
     if (detachUpstreamAbort) detachUpstreamAbort()
     clearTimeout(timeoutId)
