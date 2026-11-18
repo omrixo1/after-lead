@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Printer, ScanBarcode, Tag } from 'lucide-react'
+import { Check, Printer, ScanBarcode, Tag, X } from 'lucide-react'
 import {
   Button,
   Checkbox,
@@ -16,6 +16,7 @@ import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n } from '@/lib/i18n'
 import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
+import { scanBeep } from '@/lib/scan-sounds'
 import { printLabelsFromClick } from '@/lib/shipping-api'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
@@ -28,6 +29,11 @@ import {
 
 const FILTER_CLASS = 'h-9 min-w-[11rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
 
+type ScanFlash =
+  | { tone: 'ok'; text: string }
+  | { tone: 'err'; text: string }
+  | null
+
 /** Team 2 — Étiquetage: reserved orders by carrier, batch print, label scan. */
 export function WmsEtiquetagePanel() {
   const { token } = useAuth()
@@ -39,9 +45,29 @@ export function WmsEtiquetagePanel() {
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [scan, setScan] = useState('')
   const [busy, setBusy] = useState(false)
-  // Only invalidate Étiquetage / handouts — never blanket /orders/:id + counts.
+  const [flash, setFlash] = useState<ScanFlash>(null)
+  const scanRef = useRef<HTMLInputElement>(null)
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
   // Query keys live under `wmsTeam` / handouts — never soft-refresh all /orders/:id.
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
+
+  useEffect(() => {
+    scanRef.current?.focus()
+    return () => {
+      if (flashTimer.current) clearTimeout(flashTimer.current)
+    }
+  }, [])
+
+  function showFlash(next: Exclude<ScanFlash, null>) {
+    setFlash(next)
+    if (flashTimer.current) clearTimeout(flashTimer.current)
+    flashTimer.current = setTimeout(() => setFlash(null), 4_000)
+  }
+
+  function refocusScan() {
+    window.requestAnimationFrame(() => scanRef.current?.focus())
+  }
 
   const q = useQuery({
     queryKey: scope
@@ -68,7 +94,10 @@ export function WmsEtiquetagePanel() {
     else setSelected(new Set(items.map((i) => i.orderId)))
   }
 
-  const selectedIds = useMemo(() => [...selected].filter((id) => items.some((i) => i.orderId === id)), [selected, items])
+  const selectedIds = useMemo(
+    () => [...selected].filter((id) => items.some((i) => i.orderId === id)),
+    [selected, items],
+  )
 
   async function onPrint() {
     if (!token || !selectedIds.length) return
@@ -81,23 +110,31 @@ export function WmsEtiquetagePanel() {
       toast.error(err instanceof Error ? err.message : t('wmsEtiquetage.error'))
     } finally {
       setBusy(false)
+      refocusScan()
     }
   }
 
   async function onScanSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!token || !scan.trim()) return
+    if (!token || !scan.trim() || busy) return
+    const raw = scan.trim()
     setBusy(true)
     try {
-      await etiquetageScan(token, { labelBarcode: scan.trim(), warehouseId })
-      toast.success(t('wmsEtiquetage.scanDone'))
+      const res = await etiquetageScan(token, { labelBarcode: raw, warehouseId })
+      const ref = res.externalNumber?.trim() || res.trackingNumber?.trim() || res.orderId.slice(0, 10)
+      scanBeep('ok')
+      showFlash({ tone: 'ok', text: t('wmsEtiquetage.scanOk', { ref }) })
       setScan('')
       setSelected(new Set())
       if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.wmsHandouts(scope, 'etiquetage') })
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('wmsEtiquetage.error'))
+      const msg = err instanceof Error ? err.message : t('wmsEtiquetage.error')
+      scanBeep('err')
+      showFlash({ tone: 'err', text: msg })
+      setScan('')
     } finally {
       setBusy(false)
+      refocusScan()
     }
   }
 
@@ -112,12 +149,14 @@ export function WmsEtiquetagePanel() {
         </div>
         <form onSubmit={onScanSubmit} className="flex flex-wrap items-center gap-2">
           <Input
+            ref={scanRef}
             value={scan}
             onChange={(e) => setScan(e.target.value)}
             placeholder={t('wmsEtiquetage.scanPlaceholder')}
             aria-label={t('wmsEtiquetage.scanLabel')}
             className="h-9 w-56 font-mono text-sm"
-            disabled={busy}
+            autoComplete="off"
+            // Keep enabled so USB scanners can keep typing + Enter while a request finishes.
           />
           <Button type="submit" size="sm" disabled={busy || !scan.trim()}>
             <ScanBarcode className="size-4" />
@@ -125,6 +164,21 @@ export function WmsEtiquetagePanel() {
           </Button>
         </form>
       </div>
+
+      {flash ? (
+        <div
+          role="status"
+          className={cn(
+            'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold',
+            flash.tone === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-100'
+              : 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-100',
+          )}
+        >
+          {flash.tone === 'ok' ? <Check className="size-5 shrink-0" /> : <X className="size-5 shrink-0" />}
+          <span>{flash.text}</span>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <FilterSelect

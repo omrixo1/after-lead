@@ -192,9 +192,18 @@ export class WmsEtiquetageService {
         OR: [{ trackingNumber: label }, { externalNumber: label }, { id: label }],
         ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
       },
-      select: { id: true, status: true, warehouseId: true },
+      select: {
+        id: true,
+        status: true,
+        warehouseId: true,
+        externalNumber: true,
+        trackingNumber: true,
+      },
     })
-    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    if (!order) {
+      throw new NotFoundException(apiMessage('etiquetage.unknownLabel', { label }))
+    }
+    const ref = order.externalNumber?.trim() || order.trackingNumber?.trim() || order.id.slice(0, 10)
 
     const reserved = await this.prisma.wmsPrepackAllocation.count({
       where: {
@@ -203,7 +212,14 @@ export class WmsEtiquetageService {
       },
     })
     if (!reserved) {
-      throw new BadRequestException(apiMessage('prepack.notEnoughParcels', { free: 0, code: label }))
+      if (
+        order.status === OrderStatus.READY_TO_SHIP ||
+        order.status === OrderStatus.OUT_FOR_DELIVERY ||
+        order.status === OrderStatus.DELIVERED
+      ) {
+        throw new BadRequestException(apiMessage('etiquetage.alreadyReady', { ref }))
+      }
+      throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
     }
 
     const consumed = await this.prepack.consumeAllReservedForOrder(
@@ -228,6 +244,8 @@ export class WmsEtiquetageService {
     return {
       ok: true as const,
       orderId: order.id,
+      externalNumber: order.externalNumber,
+      trackingNumber: order.trackingNumber,
       bagsUsed: consumed.used,
       remainingReserved: consumed.remainingReserved,
     }

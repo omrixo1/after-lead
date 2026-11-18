@@ -815,6 +815,21 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Only {free} free pre-packed parcels for {code}',
     ar: '{free} طرود جاهزة متاحة فقط لـ {code}',
   },
+  'etiquetage.unknownLabel': {
+    fr: 'Étiquette inconnue : {label}',
+    en: 'Unknown label: {label}',
+    ar: 'ملصق غير معروف: {label}',
+  },
+  'etiquetage.alreadyReady': {
+    fr: '{ref} est déjà prête à expédier',
+    en: '{ref} is already ready to ship',
+    ar: '{ref} جاهز للشحن مسبقًا',
+  },
+  'etiquetage.noReservedBags': {
+    fr: 'Aucun sac réservé pour {ref} — rien à scanner',
+    en: 'No reserved bags for {ref} — nothing to scan',
+    ar: 'لا أكياس محجوزة لـ {ref} — لا شيء للمسح',
+  },
   'prepack.wrongParcel': {
     fr: 'Ce colis ({scanned}) ne correspond pas à la commande (attendu {expected})',
     en: 'This parcel ({scanned}) does not match the order (expected {expected})',

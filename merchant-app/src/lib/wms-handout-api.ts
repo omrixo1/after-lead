@@ -227,7 +227,14 @@ export function etiquetageBatchPrint(token: string, orderIds: string[]) {
 }
 
 export function etiquetageScan(token: string, body: { labelBarcode: string; warehouseId?: string | null }) {
-  return apiFetch<{ ok: true; orderId: string; bagsUsed: number; remainingReserved: number }>(`${ETIQ}/scan`, {
+  return apiFetch<{
+    ok: true
+    orderId: string
+    externalNumber: string | null
+    trackingNumber: string | null
+    bagsUsed: number
+    remainingReserved: number
+  }>(`${ETIQ}/scan`, {
     method: 'POST',
     token,
     body: JSON.stringify(body),

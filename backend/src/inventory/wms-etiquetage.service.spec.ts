@@ -46,6 +46,8 @@ describe('WmsEtiquetageService', () => {
       id: 'o1',
       status: OrderStatus.CONFIRMED,
       warehouseId: 'w1',
+      externalNumber: '#M1',
+      trackingNumber: 'AL1',
     })
     prisma.wmsPrepackAllocation.count.mockResolvedValue(2)
     prepack.consumeAllReservedForOrder.mockResolvedValue({ used: 2, remainingReserved: 0 })
@@ -57,7 +59,7 @@ describe('WmsEtiquetageService', () => {
       actorUserId: 'u1',
     })
 
-    expect(out).toEqual({ ok: true, orderId: 'o1', bagsUsed: 2, remainingReserved: 0 })
+    expect(out).toMatchObject({ ok: true, orderId: 'o1', bagsUsed: 2, remainingReserved: 0 })
     expect(prepack.consumeAllReservedForOrder).toHaveBeenCalledWith('t1', 'o1', 'u1')
     expect(transitions.transition).toHaveBeenCalledWith(
       'o1',
