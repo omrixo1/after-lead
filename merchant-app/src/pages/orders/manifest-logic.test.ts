@@ -31,26 +31,57 @@ function manifest(partial: Partial<ShippingManifestListItem>): ShippingManifestL
 }
 
 describe('pickManifestForOrder', () => {
+  const today = '2026-11-18T12:00:00+01:00'
+  const now = new Date(today)
+
   it('joins an open manifest of the same carrier, never another carrier', () => {
-    const list = [manifest({ id: 'shipper', carrierAccount: shipper }), manifest({ id: 'intigo' })]
-    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh })?.id).toBe('intigo')
-    expect(pickManifestForOrder(list, { carrierAccount: null, warehouse: wh })).toBeNull()
+    const list = [
+      manifest({ id: 'shipper', carrierAccount: shipper, createdAt: today }),
+      manifest({ id: 'intigo', createdAt: today }),
+    ]
+    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh }, null, now)?.id).toBe(
+      'intigo',
+    )
+    expect(pickManifestForOrder(list, { carrierAccount: null, warehouse: wh }, null, now)).toBeNull()
   })
 
   it('skips locked / validated manifests and prefers the active one', () => {
     const list = [
-      manifest({ id: 'locked', locked: true }),
-      manifest({ id: 'a' }),
-      manifest({ id: 'b' }),
+      manifest({ id: 'locked', locked: true, createdAt: today }),
+      manifest({ id: 'a', createdAt: today }),
+      manifest({ id: 'b', createdAt: today }),
     ]
-    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh }, 'b')?.id).toBe('b')
-    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh })?.id).toBe('a')
+    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh }, 'b', now)?.id).toBe('b')
+    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh }, null, now)?.id).toBe('a')
   })
 
   it('no carrier joins a no-carrier manifest; other warehouse is refused', () => {
-    const list = [manifest({ id: 'none', carrierAccount: null }), manifest({ id: 'other-wh', warehouse: { id: 'wh2', name: 'Sfax' } })]
-    expect(pickManifestForOrder(list, { carrierAccount: null, warehouse: wh })?.id).toBe('none')
-    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh })).toBeNull()
+    const list = [
+      manifest({ id: 'none', carrierAccount: null, createdAt: today }),
+      manifest({ id: 'other-wh', warehouse: { id: 'wh2', name: 'Sfax' }, createdAt: today }),
+    ]
+    expect(pickManifestForOrder(list, { carrierAccount: null, warehouse: wh }, null, now)?.id).toBe(
+      'none',
+    )
+    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh }, null, now)).toBeNull()
+  })
+
+  it('ignores open manifests from a previous day (creates a new sheet)', () => {
+    const list = [
+      manifest({ id: 'old', createdAt: '2026-11-01T10:00:00+01:00' }),
+      manifest({ id: 'today', createdAt: today }),
+    ]
+    expect(pickManifestForOrder(list, { carrierAccount: intigo, warehouse: wh }, null, now)?.id).toBe(
+      'today',
+    )
+    expect(
+      pickManifestForOrder(
+        [manifest({ id: 'old', createdAt: '2026-11-01T10:00:00+01:00' })],
+        { carrierAccount: intigo, warehouse: wh },
+        null,
+        now,
+      ),
+    ).toBeNull()
   })
 })
 
@@ -91,10 +122,11 @@ describe('addOrdersToManifests', () => {
   it('reuses a fitting manifest, creates one per carrier otherwise, reports failures', async () => {
     const adds: Array<[string, string]> = []
     let n = 0
+    const today = new Date().toISOString()
     const res = await addOrdersToManifests(
       [pending('o1', intigo), pending('o2', shipper), pending('o3', shipper), pending('bad', intigo)],
       {
-        manifests: [manifest({ id: 'open-intigo' })],
+        manifests: [manifest({ id: 'open-intigo', createdAt: today })],
         create: async () => `new-${++n}`,
         add: async (manifestId, orderId) => {
           if (orderId === 'bad') throw new Error('locked')

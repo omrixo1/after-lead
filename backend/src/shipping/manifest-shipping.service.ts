@@ -79,9 +79,61 @@ export class ManifestShippingService {
       pickupDate?: Date | null
     },
   ) {
+    // One OPEN manifest per Tunis calendar day + carrier + warehouse.
+    const existingToday = await this.findOpenToday(tenantId, {
+      warehouseId: opts.warehouseId ?? null,
+      carrierAccountId: opts.carrierAccountId ?? null,
+    })
+    const manifestId = existingToday?.id ?? (await this.createFresh(tenantId, opts)).id
+
+    if (opts.orderIds?.length) {
+      for (const orderId of opts.orderIds) {
+        await this.addOrder({ tenantId, manifestId, orderId })
+      }
+    }
+    return this.get(tenantId, manifestId)
+  }
+
+  /** Africa/Tunis calendar bounds for “today’s” handover sheet (UTC+1, no DST). */
+  private tunisDayBounds(now = new Date()): { start: Date; end: Date } {
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(now)
+    const start = new Date(`${day}T00:00:00+01:00`)
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
+    return { start, end }
+  }
+
+  private async findOpenToday(
+    tenantId: string,
+    opts: { warehouseId: string | null; carrierAccountId: string | null },
+  ) {
+    const { start, end } = this.tunisDayBounds()
+    return this.prisma.shippingManifest.findFirst({
+      where: {
+        tenantId,
+        status: ShippingManifestStatus.OPEN,
+        locked: false,
+        createdAt: { gte: start, lt: end },
+        warehouseId: opts.warehouseId,
+        carrierAccountId: opts.carrierAccountId,
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true },
+    })
+  }
+
+  private async createFresh(
+    tenantId: string,
+    opts: {
+      warehouseId?: string | null
+      carrierAccountId?: string | null
+      note?: string
+      courierLabel?: string | null
+      pickupDate?: Date | null
+    },
+  ) {
     const code = await this.nextCode(tenantId)
     const scanRaw = randomBytes(18).toString('base64url')
-    const manifest = await this.prisma.shippingManifest.create({
+    return this.prisma.shippingManifest.create({
       data: {
         tenantId,
         code,
@@ -93,13 +145,6 @@ export class ManifestShippingService {
         scanTokenHash: this.tokens.hashToken(scanRaw),
       },
     })
-
-    if (opts.orderIds?.length) {
-      for (const orderId of opts.orderIds) {
-        await this.addOrder({ tenantId, manifestId: manifest.id, orderId })
-      }
-    }
-    return this.get(tenantId, manifest.id)
   }
 
   async patch(

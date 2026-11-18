@@ -1,3 +1,4 @@
+// i18n-ignore-file — pure logic (carrier keys, Tunis day bounds); no UI copy.
 import type { ShippingManifestListItem, UnmanifestedOrder } from '@/lib/shipping-api'
 
 /** Filter value: every carrier. */
@@ -27,19 +28,32 @@ export function matchesCarrierFilter(account: { id: string } | null | undefined,
   return filter === MANIFEST_CARRIER_ALL || carrierFilterKey(account) === filter
 }
 
+/** Calendar day in Africa/Tunis (en-CA → YYYY-MM-DD). */
+export function tunisDayKey(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(d)
+}
+
+export function isSameTunisDay(iso: string, now = new Date()): boolean {
+  return tunisDayKey(iso) === tunisDayKey(now)
+}
+
 /**
- * Open manifest an order can join: same carrier account (or both none) and compatible
- * warehouse. A manifest is one carrier handover, so carriers are never mixed.
+ * Open manifest an order can join: same carrier account (or both none), compatible
+ * warehouse, and **created today** (Africa/Tunis). One handover sheet per day —
+ * never reuse yesterday’s OPEN manifest.
  */
 export function pickManifestForOrder(
   manifests: ShippingManifestListItem[],
   order: Pick<UnmanifestedOrder, 'carrierAccount' | 'warehouse'>,
   preferredId?: string | null,
+  now = new Date(),
 ): ShippingManifestListItem | null {
   const fits = manifests.filter(
     (m) =>
       !m.locked &&
       m.status === 'OPEN' &&
+      isSameTunisDay(m.createdAt, now) &&
       carrierFilterKey(m.carrierAccount) === carrierFilterKey(order.carrierAccount) &&
       (!m.warehouse || !order.warehouse || m.warehouse.id === order.warehouse.id),
   )
