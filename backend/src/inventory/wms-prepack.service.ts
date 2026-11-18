@@ -1054,6 +1054,7 @@ export class WmsPrepackService implements OnModuleInit {
   /**
    * Étiquetage / label scan: mark every RESERVED allocation USED and move units
    * COLIS-PRETS → staging (same stock effect as scanning each template code).
+   * One location lookup per warehouse + one transaction for all bags (lean scan).
    */
   async consumeAllReservedForOrder(
     tenantId: string,
@@ -1067,51 +1068,67 @@ export class WmsPrepackService implements OnModuleInit {
     })
     if (!reserved.length) return { used: 0, remainingReserved: 0 }
 
-    let used = 0
-    for (const alloc of reserved) {
-      const whId = alloc.warehouseId
-      const tpl = alloc.template
-      const [from, staging] = await Promise.all([
-        this.prepackLocation(tenantId, whId),
-        this.stagingLocation(tenantId, whId),
-      ])
-      const reason = storedReason('prepackUse', { code: tpl.code })
-      const result = await this.prisma.$transaction(async (tx) => {
-        const claimed = await tx.$executeRaw`
-          UPDATE "WmsPrepackAllocation"
-          SET status = 'USED'::"WmsPrepackAllocationStatus", "usedAt" = CURRENT_TIMESTAMP,
-              "usedByUserId" = ${actorUserId ?? null}, "updatedAt" = CURRENT_TIMESTAMP
-          WHERE id = ${alloc.id} AND status = 'RESERVED'
-        `
-        if (!claimed) return false
-        await tx.$executeRaw`
-          UPDATE "WmsPrepackStock"
-          SET "qtyParcels" = "qtyParcels" - 1, "qtyReserved" = "qtyReserved" - 1, "updatedAt" = CURRENT_TIMESTAMP
-          WHERE "warehouseId" = ${whId} AND "templateId" = ${tpl.id}
-        `
-        for (const l of tpl.lines) {
-          await this.moveUnits(tx, {
-            tenantId,
-            warehouseId: whId,
-            variantId: l.variantId,
-            fromLocationId: from.id,
-            toLocationId: staging.id,
-            qty: l.qty,
-            reason,
-            actorUserId,
-            orderId,
-          })
+    const whIds = [...new Set(reserved.map((a) => a.warehouseId))]
+    const locByWh = new Map<string, { fromId: string; stagingId: string }>()
+    await Promise.all(
+      whIds.map(async (whId) => {
+        const [from, staging] = await Promise.all([
+          this.prepackLocation(tenantId, whId),
+          this.stagingLocation(tenantId, whId),
+        ])
+        locByWh.set(whId, { fromId: from.id, stagingId: staging.id })
+      }),
+    )
+
+    const used = await this.prisma.$transaction(
+      async (tx) => {
+        let n = 0
+        for (const alloc of reserved) {
+          const whId = alloc.warehouseId
+          const tpl = alloc.template
+          const locs = locByWh.get(whId)
+          if (!locs) continue
+          const reason = storedReason('prepackUse', { code: tpl.code })
+          const claimed = await tx.$executeRaw`
+            UPDATE "WmsPrepackAllocation"
+            SET status = 'USED'::"WmsPrepackAllocationStatus", "usedAt" = CURRENT_TIMESTAMP,
+                "usedByUserId" = ${actorUserId ?? null}, "updatedAt" = CURRENT_TIMESTAMP
+            WHERE id = ${alloc.id} AND status = 'RESERVED'
+          `
+          if (!claimed) continue
+          await tx.$executeRaw`
+            UPDATE "WmsPrepackStock"
+            SET "qtyParcels" = "qtyParcels" - 1, "qtyReserved" = "qtyReserved" - 1, "updatedAt" = CURRENT_TIMESTAMP
+            WHERE "warehouseId" = ${whId} AND "templateId" = ${tpl.id}
+          `
+          for (const l of tpl.lines) {
+            await this.moveUnits(tx, {
+              tenantId,
+              warehouseId: whId,
+              variantId: l.variantId,
+              fromLocationId: locs.fromId,
+              toLocationId: locs.stagingId,
+              qty: l.qty,
+              reason,
+              actorUserId,
+              orderId,
+            })
+          }
+          n += 1
         }
-        return true
-      })
-      if (result) {
-        used += 1
-        this.notify(tenantId, whId)
-      }
-    }
-    const remainingReserved = await this.prisma.wmsPrepackAllocation.count({
-      where: { orderId, status: WmsPrepackAllocationStatus.RESERVED },
-    })
+        return n
+      },
+      { timeout: 30_000, maxWait: 15_000 },
+    )
+
+    for (const whId of whIds) this.notify(tenantId, whId)
+
+    const remainingReserved =
+      used >= reserved.length
+        ? 0
+        : await this.prisma.wmsPrepackAllocation.count({
+            where: { orderId, status: WmsPrepackAllocationStatus.RESERVED },
+          })
     return { used, remainingReserved }
   }
 

@@ -48,8 +48,8 @@ describe('WmsEtiquetageService', () => {
       warehouseId: 'w1',
       externalNumber: '#M1',
       trackingNumber: 'AL1',
+      prepackAllocations: [{ id: 'a1' }],
     })
-    prisma.wmsPrepackAllocation.count.mockResolvedValue(2)
     prepack.consumeAllReservedForOrder.mockResolvedValue({ used: 2, remainingReserved: 0 })
     transitions.transition.mockResolvedValue({})
 
@@ -64,7 +64,12 @@ describe('WmsEtiquetageService', () => {
     expect(transitions.transition).toHaveBeenCalledWith(
       'o1',
       OrderStatus.READY_TO_SHIP,
-      expect.objectContaining({ tenantId: 't1', actorUserId: 'u1' }),
+      expect.objectContaining({
+        tenantId: 't1',
+        actorUserId: 'u1',
+        skipStockEffects: true,
+        stockSettings: expect.objectContaining({ reservationMode: 'PARCEL_ONLY' }),
+      }),
     )
   })
 

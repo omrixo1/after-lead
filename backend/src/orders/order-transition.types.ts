@@ -70,6 +70,11 @@ export type TransitionContext = {
     allowConfirmUnmapped: boolean
     reservationMode?: 'SHELF' | 'PARCEL_ONLY'
   }
+  /**
+   * Skip RESERVE/DEDUCT/RESTOCK/… in this transition. Étiquetage already moved
+   * COLIS-PRETS → staging via consume; status flip must stay lean.
+   */
+  skipStockEffects?: boolean
   /** Étape personnalisée souhaitée. Ignorée si son statut global ≠ statut appliqué. */
   targetStageId?: string | null
   cancelReason?: OrderCancelReason | null

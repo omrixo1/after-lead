@@ -177,12 +177,13 @@ export class WmsEtiquetageService {
 
   /**
    * Scan order label (tracking / external # / id) → consume all RESERVED bags → READY_TO_SHIP.
+   * Lean path: one order lookup (+ reserved count), batched consume, status flip without stock rules.
    */
   async scan(
     tenantId: string,
     args: { labelBarcode: string; warehouseId?: string | null; actorUserId: string },
   ) {
-    await this.assertParcelOnly(tenantId)
+    const settings = await this.assertParcelOnly(tenantId)
     const label = args.labelBarcode.trim()
     if (!label) throw new BadRequestException(apiMessage('common.required', { field: 'labelBarcode' }))
 
@@ -198,6 +199,12 @@ export class WmsEtiquetageService {
         warehouseId: true,
         externalNumber: true,
         trackingNumber: true,
+        // Existence only — consume loads the full bag list in one TX.
+        prepackAllocations: {
+          where: { status: WmsPrepackAllocationStatus.RESERVED },
+          select: { id: true },
+          take: 1,
+        },
       },
     })
     if (!order) {
@@ -205,13 +212,7 @@ export class WmsEtiquetageService {
     }
     const ref = order.externalNumber?.trim() || order.trackingNumber?.trim() || order.id.slice(0, 10)
 
-    const reserved = await this.prisma.wmsPrepackAllocation.count({
-      where: {
-        orderId: order.id,
-        status: WmsPrepackAllocationStatus.RESERVED,
-      },
-    })
-    if (!reserved) {
+    if (!order.prepackAllocations.length) {
       if (
         order.status === OrderStatus.READY_TO_SHIP ||
         order.status === OrderStatus.OUT_FOR_DELIVERY ||
@@ -237,6 +238,9 @@ export class WmsEtiquetageService {
           actorUserId: args.actorUserId,
           reason: storedReason('packVerified').reason,
           source: 'scan',
+          stockSettings: settings,
+          // Bags already moved COLIS-PRETS → staging in consume — skip DEDUCT/SHIP.
+          skipStockEffects: true,
         })
       }
     }

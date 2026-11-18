@@ -404,7 +404,11 @@ export class OrderTransitionService implements OnModuleInit {
     let ruleApplied = false
     let targetStageRows: StageRow[] | undefined
     const involvesHold = appliedStatus === OrderStatus.ON_HOLD || fromStatus === OrderStatus.ON_HOLD
-    if (!involvesHold && !ctx.partialDelivery && this.stockRuleService) {
+    if (ctx.skipStockEffects) {
+      // Status + history + SSE only — stock already applied by the caller.
+      ruleApplied = true
+      stockEffect = 'NONE'
+    } else if (!involvesHold && !ctx.partialDelivery && this.stockRuleService) {
       const versionedRules = await this.stockRuleService.rulesForOrderVersion(
         tx,
         ctx.tenantId,
