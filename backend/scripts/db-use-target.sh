@@ -20,16 +20,15 @@ if [[ "$TARGET" != "local" && "$TARGET" != "supabase" && "$TARGET" != "supabase-
   exit 1
 fi
 
-ensure_postgres_app() {
-  export PATH="/Applications/Postgres.app/Contents/Versions/latest/bin:${PATH:-}"
-  if ! command -v psql >/dev/null 2>&1; then
-    echo "WARN: psql not on PATH — install Postgres.app" >&2
-    return 0
-  fi
-  if ! psql -h 127.0.0.1 -d postgres -c 'SELECT 1' >/dev/null 2>&1; then
-    echo "WARN: Postgres not listening on 127.0.0.1:5432 — open Postgres.app" >&2
-  fi
-}
+# Dev API always uses Supabase. Local Postgres is for Jest (afterlead_test) only —
+# never rewrite backend/.env to 127.0.0.1 (that used to strand npm run dev:api on local).
+if [[ "$TARGET" == "local" ]]; then
+  echo "REFUS: db:use-local is disabled." >&2
+  echo "  • Dev API → Supabase only (backend/.env :6543 / :5432, ALLOW_REMOTE_DB=1)." >&2
+  echo "  • Tests → backend/.env.test / Jest setup (afterlead_test on 127.0.0.1) — never touch backend/.env." >&2
+  echo "  • To point at Supabase: npm run db:use-supabase -w erp-backend" >&2
+  exit 1
+fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
   echo "ERREUR : $ENV_FILE introuvable" >&2
@@ -86,11 +85,6 @@ normalize_session_url() {
     process.stdout.write(u.toString());
   " "$1"
 }
-
-LOCAL_URL="$(read_kv "$ENV_FILE" LOCAL_DATABASE_URL)"
-LOCAL_DIRECT="$(read_kv "$ENV_FILE" LOCAL_DIRECT_URL)"
-[[ -n "$LOCAL_URL" ]] || LOCAL_URL='postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'
-[[ -n "$LOCAL_DIRECT" ]] || LOCAL_DIRECT="$LOCAL_URL"
 
 upsert_env() {
   local file="$1" key="$2" value="$3"
@@ -152,20 +146,7 @@ apply_supabase() {
   echo "Also verify APP_CREDENTIALS_ENCRYPTION_KEY + OAUTH_STATE_SECRET match the target project."
 }
 
-if [[ "$TARGET" == "local" ]]; then
-  ensure_postgres_app
-  upsert_env "$ENV_FILE" DATABASE_URL "$LOCAL_URL"
-  upsert_env "$ENV_FILE" DIRECT_URL "$LOCAL_DIRECT"
-  upsert_env "$ENV_FILE" LOCAL_DATABASE_URL "$LOCAL_URL"
-  upsert_env "$ENV_FILE" LOCAL_DIRECT_URL "$LOCAL_DIRECT"
-  upsert_env "$ENV_FILE" PRISMA_USE_DIRECT_URL "1"
-  upsert_env "$ENV_FILE" ALLOW_REMOTE_DB "0"
-  upsert_env "$ENV_FILE" DISABLE_BACKGROUND_JOBS "false"
-  upsert_env "$ENV_FILE" SUPABASE_ACTIVE_TARGET "local"
-  echo "→ DB locale Postgres.app"
-  print_host "  DATABASE_URL" "$LOCAL_URL"
-  echo "→ DISABLE_BACKGROUND_JOBS=false · ALLOW_REMOTE_DB=0"
-elif [[ "$TARGET" == "supabase-dev" ]]; then
+if [[ "$TARGET" == "supabase-dev" ]]; then
   DEV_DB="$(read_kv "$ENV_LOCAL" SUPABASE_DEV_DATABASE_URL)"
   DEV_DIRECT="$(read_kv "$ENV_LOCAL" SUPABASE_DEV_DIRECT_URL)"
   # Fallback: same keys in .env if someone put them there

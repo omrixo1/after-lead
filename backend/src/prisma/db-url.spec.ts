@@ -1,4 +1,5 @@
 import {
+  assertDevApiRejectsLocalDb,
   assertDevDatabaseAllowed,
   assertTestDatabaseName,
   describeDatabaseMode,
@@ -27,7 +28,7 @@ describe('devTransactionOptions', () => {
 })
 
 describe('db-url guards', () => {
-  const keys = ['NODE_ENV', 'ALLOW_REMOTE_DB'] as const
+  const keys = ['NODE_ENV', 'ALLOW_REMOTE_DB', 'JEST_WORKER_ID'] as const
   const prev: Record<string, string | undefined> = {}
 
   beforeEach(() => {
@@ -76,6 +77,24 @@ describe('db-url guards', () => {
         'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres',
       ),
     ).not.toThrow()
+  })
+
+  it('assertDevApiRejectsLocalDb blocks localhost outside Jest', () => {
+    process.env.NODE_ENV = 'development'
+    delete process.env.JEST_WORKER_ID
+    expect(() =>
+      assertDevApiRejectsLocalDb('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead'),
+    ).toThrow(/DB locale/)
+    expect(() =>
+      assertDevApiRejectsLocalDb(
+        'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?pgbouncer=true',
+      ),
+    ).not.toThrow()
+    process.env.JEST_WORKER_ID = '1'
+    expect(() =>
+      assertDevApiRejectsLocalDb('postgresql://afterlead:afterlead@127.0.0.1:5432/afterlead_test'),
+    ).not.toThrow()
+    delete process.env.JEST_WORKER_ID
   })
 
   it('assertTestDatabaseName exige un nom se terminant par _test', () => {

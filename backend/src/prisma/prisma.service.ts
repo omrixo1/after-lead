@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Prisma, PrismaClient } from '@prisma/client'
 
 import {
+  assertDevApiRejectsLocalDb,
   assertDevDatabaseAllowed,
   assertTestDatabaseName,
   describeDatabaseMode,
@@ -37,6 +38,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     // Sous Jest : même si .env pointe vers Supabase, refus si pas *_test local.
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
       assertTestDatabaseName(url)
+    } else {
+      // Long-lived API (dev:api): never attach to Postgres.app / Docker local.
+      assertDevApiRejectsLocalDb(url)
     }
     // Jest: skip query metering/$extends unless DB_TRAFFIC_METER=1 — wrapping every
     // operation inside interactive TXs pushed stock e2e past the 30s TX timeout.

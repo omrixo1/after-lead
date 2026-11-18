@@ -142,6 +142,26 @@ export function assertDevDatabaseAllowed(url: string | undefined): void {
   }
 }
 
+/**
+ * Long-lived `npm run dev:api` must never attach to Postgres.app / Docker local.
+ * Jest (`JEST_WORKER_ID` / NODE_ENV=test) keeps afterlead_test on 127.0.0.1.
+ */
+export function assertDevApiRejectsLocalDb(url: string | undefined): void {
+  if (process.env.JEST_WORKER_ID) return
+  const nodeEnv = (process.env.NODE_ENV || 'development').toLowerCase()
+  if (nodeEnv === 'test' || nodeEnv === 'production') return
+
+  const info = describeDatabaseMode(url)
+  if (isLocalDbHost(info.host)) {
+    throw new Error(
+      `Refus de démarrer l’API de dev sur une DB locale (host="${info.host}", db="${info.database}"). ` +
+        `backend/.env doit pointer vers Supabase (DATABASE_URL transaction pooler :6543, DIRECT_URL :5432, ALLOW_REMOTE_DB=1). ` +
+        `Cause fréquente : DATABASE_URL exporté dans le shell après Jest — unset DATABASE_URL DIRECT_URL puis relancer npm run dev:api. ` +
+        `Les tests utilisent afterlead_test uniquement dans le process Jest (.env.test / jest.setup-env), jamais backend/.env.`,
+    )
+  }
+}
+
 /** Jest / écritures test : host local ET nom de base se terminant par `_test`. */
 export function assertTestDatabaseName(url: string | undefined): void {
   const info = describeDatabaseMode(url)
