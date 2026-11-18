@@ -2443,6 +2443,9 @@ export class StockService {
     opts?: { shippingGov?: string | null },
   ) {
     const settings = await this.getSettings(tenantId)
+    if (settings.reservationMode === 'PARCEL_ONLY') {
+      return this.previewParcelOrderLines(tenantId, lines, settings)
+    }
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
     const fullDemand = await this.expandDemand(tenantId, lines)
     // Preview confirmation : stock physique (Confirmées = toujours réservé).
@@ -2611,6 +2614,179 @@ export class StockService {
       warehouseId: pickedWhId,
       warehouseName: pick.ok ? pick.warehouse.name : null,
       allowConfirmUnmapped: settings.allowConfirmUnmapped,
+      reservationMode: 'SHELF' as const,
+    }
+  }
+
+  /** PARCEL_ONLY confirmation preview: free packed bags, not shelf qty. */
+  private async previewParcelOrderLines(
+    tenantId: string,
+    lines: StoredOrderLine[],
+    settings: Awaited<ReturnType<StockService['getSettings']>>,
+  ) {
+    const linePreviews: Array<{
+      index: number
+      variantId: string | null
+      mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN'
+      tone: 'green' | 'orange' | 'red'
+      available: number | null
+      need: number
+      reorderPoint: number | null
+      label: string
+      warehouseId: string | null
+      byWarehouse: Array<{ warehouseId: string; warehouseName: string; available: number }>
+    }> = []
+    let willAwaitStock = false
+    let hasUnmappedBlocking = false
+    const shortages: StockShortage[] = []
+    const defaultWh = settings.defaultWarehouse?.id ?? null
+
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index]!
+      if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') {
+        linePreviews.push({
+          index,
+          variantId: null,
+          mappingStatus: 'UNMAPPED',
+          tone: 'orange',
+          available: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Custom',
+          warehouseId: defaultWh,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const mappingStatus: 'MAPPED' | 'UNMAPPED' | 'UNKNOWN' =
+        line.mappingStatus === 'MAPPED'
+          ? 'MAPPED'
+          : line.mappingStatus === 'UNMAPPED' || !line.variantId
+            ? 'UNMAPPED'
+            : 'UNKNOWN'
+      if (mappingStatus === 'UNMAPPED') {
+        hasUnmappedBlocking = !settings.allowConfirmUnmapped
+        linePreviews.push({
+          index,
+          variantId: line.variantId ?? null,
+          mappingStatus,
+          tone: 'red',
+          available: null,
+          need: line.quantity,
+          reorderPoint: null,
+          label: 'Non lié',
+          warehouseId: defaultWh,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const need = Math.trunc(Number(line.quantity) || 0)
+      const variantId = line.variantId!
+      const variant = await this.prisma.variant.findFirst({
+        where: { id: variantId, tenantId },
+        select: {
+          id: true,
+          packTemplateId: true,
+          packTemplate: { select: { id: true, active: true } },
+        },
+      })
+      let templateId =
+        variant?.packTemplate?.active ? variant.packTemplate.id : variant?.packTemplateId ?? null
+      if (!templateId) {
+        const unit = await this.prisma.wmsPackTemplate.findFirst({
+          where: {
+            tenantId,
+            active: true,
+            lines: { every: { variantId }, some: { variantId } },
+          },
+          select: { id: true, _count: { select: { lines: true } } },
+        })
+        if (unit && unit._count.lines === 1) templateId = unit.id
+      }
+      if (!templateId) {
+        willAwaitStock = true
+        shortages.push({
+          variantId,
+          title: line.title || variantId,
+          sku: null,
+          need,
+          available: 0,
+        })
+        linePreviews.push({
+          index,
+          variantId,
+          mappingStatus: 'MAPPED',
+          tone: 'red',
+          available: 0,
+          need,
+          reorderPoint: null,
+          label: 'Sans modèle',
+          warehouseId: defaultWh,
+          byWarehouse: [],
+        })
+        continue
+      }
+      const stocks = await this.prisma.wmsPrepackStock.findMany({
+        where: { tenantId, templateId },
+        select: {
+          warehouseId: true,
+          qtyParcels: true,
+          qtyReserved: true,
+          warehouse: { select: { name: true } },
+        },
+      })
+      const byWarehouse = stocks.map((s) => ({
+        warehouseId: s.warehouseId,
+        warehouseName: s.warehouse?.name ?? s.warehouseId,
+        available: Math.max(0, s.qtyParcels - s.qtyReserved),
+      }))
+      const free = byWarehouse.reduce((n, w) => n + w.available, 0)
+      if (free < need) {
+        willAwaitStock = true
+        shortages.push({
+          variantId,
+          title: line.title || variantId,
+          sku: null,
+          need,
+          available: free,
+        })
+        linePreviews.push({
+          index,
+          variantId,
+          mappingStatus: 'MAPPED',
+          tone: 'red',
+          available: free,
+          need,
+          reorderPoint: null,
+          label: 'Colis prêts',
+          warehouseId: defaultWh,
+          byWarehouse,
+        })
+      } else {
+        linePreviews.push({
+          index,
+          variantId,
+          mappingStatus: 'MAPPED',
+          tone: 'green',
+          available: free,
+          need,
+          reorderPoint: null,
+          label: 'Colis prêts',
+          warehouseId: defaultWh,
+          byWarehouse,
+        })
+      }
+    }
+    if (hasUnmappedBlocking) willAwaitStock = true
+    return {
+      lines: linePreviews,
+      willAwaitStock,
+      shortages,
+      holdReason: shortages.length ? formatStockHoldReason(shortages) : null,
+      warehouseId: defaultWh,
+      warehouseName: settings.defaultWarehouse?.name ?? null,
+      allowConfirmUnmapped: settings.allowConfirmUnmapped,
+      reservationMode: 'PARCEL_ONLY' as const,
     }
   }
 

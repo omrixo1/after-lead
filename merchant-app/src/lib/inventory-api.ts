@@ -98,6 +98,8 @@ export type StockPreviewResult = {
   warehouseId?: string | null
   warehouseName?: string | null
   allowConfirmUnmapped: boolean
+  /** PARCEL_ONLY → show packed bags, not shelf qty. */
+  reservationMode?: 'SHELF' | 'PARCEL_ONLY'
 }
 
 export type WarehouseSelectionMode = 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'

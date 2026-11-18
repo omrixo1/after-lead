@@ -498,8 +498,8 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
 
 /**
  * Panneau d’appel et de décision (colonne droite desktop, feuille basse
- * mobile). « Confirmer » est un seul bouton qui ouvre un menu déroulant
- * des statuts (comme « Rappeler » : C/Entrée puis 1–3 au clavier) ;
+ * mobile). « Confirmer » confirme en un clic (Confirmée / Attente stock) ;
+ * le chevron ouvre le menu des autres statuts (1–3 au clavier).
  * l’annulation garde ses motifs en puces inline sous la grille.
  */
 function DecisionPanel(props: {
@@ -608,22 +608,31 @@ function DecisionPanel(props: {
           {t('confirmationQueue.callResult')}
         </p>
 
-        <DropdownMenu open={props.statusMenuOpen} onOpenChange={props.onStatusMenuChange}>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={t('confirmationQueue.confirmAria')}
-              className={cn(
-                'inline-flex h-16 w-full items-center justify-center gap-1.5 rounded-lg px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
-                willAwaitStock ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700',
-                props.statusMenuOpen &&
-                  (willAwaitStock
-                    ? 'ring-2 ring-amber-300 ring-offset-1 dark:ring-offset-neutral-900'
-                    : 'ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-neutral-900'),
-              )}
-              title={willAwaitStock ? t('confirmationQueue.insufficientToAwait') : t('confirmationQueue.confirmHint')}
-            >
+        <div
+          className={cn(
+            'flex h-16 w-full overflow-hidden rounded-lg',
+            willAwaitStock ? 'bg-amber-600' : 'bg-emerald-600',
+            props.statusMenuOpen &&
+              (willAwaitStock
+                ? 'ring-2 ring-amber-300 ring-offset-1 dark:ring-offset-neutral-900'
+                : 'ring-2 ring-emerald-300 ring-offset-1 dark:ring-offset-neutral-900'),
+          )}
+        >
+          <button
+            type="button"
+            disabled={disabled}
+            aria-label={t('confirmationQueue.confirmAria')}
+            className={cn(
+              'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
+              willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700',
+            )}
+            title={willAwaitStock ? t('confirmationQueue.insufficientToAwait') : t('confirmationQueue.confirmHint')}
+            onClick={() =>
+              onOutcome('confirmed', {
+                confirmStatus: willAwaitStock ? 'AWAITING_STOCK' : 'CONFIRMED',
+              })
+            }
+          >
               {props.okFlash ? (
                 <motion.span
                   key="outcome-ok"
@@ -642,10 +651,22 @@ function DecisionPanel(props: {
                   ? t('confirmationQueue.saved')
                   : `${t('confirmationQueue.confirm')}${willAwaitStock ? t('confirmationQueue.confirmAwaitSuffix') : ''}`}
               </span>
-              <ChevronDown className="size-5 shrink-0 opacity-80" />
               <OutcomeHint dark>C</OutcomeHint>
-            </button>
-          </DropdownMenuTrigger>
+          </button>
+          <DropdownMenu open={props.statusMenuOpen} onOpenChange={props.onStatusMenuChange}>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={t('confirmationQueue.confirmTo')}
+                className={cn(
+                  'inline-flex w-12 shrink-0 items-center justify-center border-s border-white/25 text-white transition-colors disabled:opacity-50',
+                  willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700',
+                )}
+              >
+                <ChevronDown className="size-5 opacity-90" />
+              </button>
+            </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"
             sideOffset={6}
@@ -702,6 +723,7 @@ function DecisionPanel(props: {
             })}
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
 
         <div className="grid grid-cols-2 gap-2">
           <DropdownMenu open={props.recallMenuOpen} onOpenChange={props.onRecallMenuChange}>
@@ -2838,11 +2860,15 @@ export function ConfirmationQueuePage() {
                               >
                                 {isUnmappedStockLine(stock)
                                   ? t('confirmationQueue.stock.unlinked')
-                                  : stock.tone === 'red'
-                                    ? t('confirmationQueue.stock.unavailable')
-                                    : stock.available != null
-                                      ? t('confirmationQueue.stock.available', { count: stock.available })
-                                      : t('confirmationQueue.stock.availableNoCount')}
+                                  : stockPreview?.reservationMode === 'PARCEL_ONLY'
+                                    ? stock.available != null
+                                      ? t('confirmationQueue.stock.parcels', { count: stock.available })
+                                      : t('confirmationQueue.stock.parcelsNone')
+                                    : stock.tone === 'red'
+                                      ? t('confirmationQueue.stock.unavailable')
+                                      : stock.available != null
+                                        ? t('confirmationQueue.stock.available', { count: stock.available })
+                                        : t('confirmationQueue.stock.availableNoCount')}
                               </span>
                             ) : null}
                           </p>
