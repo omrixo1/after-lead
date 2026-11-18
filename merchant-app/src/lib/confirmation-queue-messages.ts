@@ -13,6 +13,8 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.maxPerHour.desc': 'Prochaine commande à {time}.',
     'confirmationQueue.held.title': 'En attente de la prochaine commande',
     'confirmationQueue.held.desc': '{count} en file, mais aucune ne vous est attribuable pour l’instant (règles de répartition ou priorité). Nouvel essai automatique.',
+    'confirmationQueue.held.withAgent':
+      '{count} commande en cours chez {agent}, libération dans {minutes} min',
     'confirmationQueue.searching.title': 'Recherche de la prochaine commande…',
     'confirmationQueue.retryFailed': 'Serveur injoignable — nouvel essai automatique.',
     'confirmationQueue.claimError': 'Impossible de charger la prochaine commande. Réessayez.',
@@ -206,6 +208,8 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.maxPerHour.desc': 'Next order at {time}.',
     'confirmationQueue.held.title': 'Waiting for the next order',
     'confirmationQueue.held.desc': '{count} in the queue, but none can be assigned to you right now (dispatch rules or priority). Retrying automatically.',
+    'confirmationQueue.held.withAgent':
+      '{count} order in progress with {agent}, releases in {minutes} min',
     'confirmationQueue.searching.title': 'Finding your next order…',
     'confirmationQueue.retryFailed': 'Can’t reach the server — retrying automatically.',
     'confirmationQueue.claimError': 'Couldn’t load the next order. Try again.',
@@ -399,6 +403,8 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.maxPerHour.desc': 'الطلب التالي على الساعة {time}.',
     'confirmationQueue.held.title': 'في انتظار الطلب التالي',
     'confirmationQueue.held.desc': '{count} في قائمة الانتظار، لكن لا يمكن إسناد أي منها إليك الآن (قواعد التوزيع أو الأولوية). إعادة المحاولة تلقائيًا.',
+    'confirmationQueue.held.withAgent':
+      '{count} طلب قيد المعالجة لدى {agent}، التحرير خلال {minutes} د',
     'confirmationQueue.searching.title': 'جارٍ البحث عن الطلب التالي…',
     'confirmationQueue.retryFailed': 'تعذّر الوصول إلى الخادم — إعادة المحاولة تلقائيًا.',
     'confirmationQueue.claimError': 'تعذّر تحميل الطلب التالي. أعد المحاولة.',

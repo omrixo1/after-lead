@@ -377,6 +377,12 @@ export type ConfirmationNextResponse = {
   retryAt?: string
   /** held / empty : commandes éligibles restantes. */
   waiting?: number
+  /** held : autre agent qui tient encore un verrou CURRENT. */
+  heldBy?: {
+    agentName: string
+    orderCount: number
+    releasesAt: string
+  } | null
 }
 
 export type OutcomeResponse = ConfirmationNextResponse & {

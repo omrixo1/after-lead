@@ -38,6 +38,7 @@ import {
   Target,
   Trash2,
   Truck,
+  Users,
   Volume2,
   VolumeX,
   XCircle,
@@ -367,11 +368,17 @@ function formatOpeningTime(iso: string | null | undefined): string | null {
   }
 }
 
-type QueueIdle = Pick<ConfirmationNextResponse, 'reason' | 'nextOpenAt' | 'retryAt'>
+type QueueIdle = Pick<ConfirmationNextResponse, 'reason' | 'nextOpenAt' | 'retryAt' | 'heldBy' | 'waiting'>
 
 function idleFrom(res: ConfirmationNextResponse): QueueIdle | null {
   if (!res.empty && res.order) return null
-  return { reason: res.reason ?? 'empty', nextOpenAt: res.nextOpenAt ?? null, retryAt: res.retryAt }
+  return {
+    reason: res.reason ?? 'empty',
+    nextOpenAt: res.nextOpenAt ?? null,
+    retryAt: res.retryAt,
+    waiting: res.waiting,
+    heldBy: res.heldBy,
+  }
 }
 
 /** Relance ciblée de /next quand des commandes attendent mais qu’aucun événement SSE n’arrive. */
@@ -2689,7 +2696,7 @@ export function ConfirmationQueuePage() {
                     >
                       {t('confirmationQueue.customer.returning', {
                         orders: order.history.count,
-                        returns: order.history.items.filter((h) => h.status === 'RETURNED').length,
+                        returns: (order.history.items ?? []).filter((h) => h.status === 'RETURNED').length,
                       })}
                       {order.history.highRisk
                         ? t('confirmationQueue.customer.returnRate', { rate: order.history.returnRate })
@@ -2775,7 +2782,7 @@ export function ConfirmationQueuePage() {
                   {t('orderDrawer.products')}
                 </h3>
                 <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-                  {order.lines.map((line, i) => {
+                  {(order.lines ?? []).map((line, i) => {
                     const stock = stockPreview?.lines.find((l) => l.index === i)
                     return (
                       <li key={`${line.title}-${i}`} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -3160,7 +3167,7 @@ export function ConfirmationQueuePage() {
                             {order.history.count}
                           </span>
                         </h4>
-                        {order.history.items.length === 0 ? (
+                        {(order.history.items ?? []).length === 0 ? (
                           <div className="flex flex-col items-center gap-1 rounded-lg border border-dashed border-neutral-200 px-3 py-4 text-center dark:border-white/10">
                             <ShoppingBag className="size-5 text-neutral-300 dark:text-neutral-500" />
                             <p className={cn('text-[13px] font-medium', dt.primary)}>{t('confirmationQueue.history.noPrevious')}</p>
@@ -3170,7 +3177,7 @@ export function ConfirmationQueuePage() {
                           </div>
                         ) : (
                           <ul className="max-h-44 space-y-1 overflow-auto pe-1">
-                            {order.history.items.map((h) => {
+                            {(order.history.items ?? []).map((h) => {
                               const bad = h.status === 'RETURNED' || h.status === 'CANCELLED'
                               return (
                                 <li
@@ -3763,11 +3770,25 @@ function QueueIdlePanel({
     )
   }
   if (reason === 'held') {
+    const held = idle.heldBy
+    const releaseMs = held?.releasesAt ? Math.max(0, new Date(held.releasesAt).getTime() - Date.now()) : null
+    const releaseMin =
+      releaseMs != null ? Math.max(1, Math.ceil(releaseMs / 60_000)) : null
     return (
       <div className={shell}>
-        <Spinner className="mb-3 size-8 text-neutral-400" />
+        <Users className="mb-3 size-8 text-amber-500" />
         <p className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.held.title')}</p>
-        <p className={cn(desc, dt.nums)}>{t('confirmationQueue.held.desc', { count: waiting })}</p>
+        {held && releaseMin != null ? (
+          <p className={cn(desc, dt.nums)}>
+            {t('confirmationQueue.held.withAgent', {
+              count: held.orderCount,
+              agent: held.agentName,
+              minutes: releaseMin,
+            })}
+          </p>
+        ) : (
+          <p className={cn(desc, dt.nums)}>{t('confirmationQueue.held.desc', { count: waiting })}</p>
+        )}
         {retryButton}
       </div>
     )

@@ -253,6 +253,68 @@ describe('Confirmation queue', () => {
     }
   })
 
+  it('manual order (no connection) /next card exposes history.items and confirms', async () => {
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        source: 'manual',
+        connectionId: null,
+        externalId: null,
+        externalNumber: null,
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 100,
+        shippingFee: 0,
+        isCod: true,
+        customerName: 'Manual Client',
+        customerPhone: `+2169${String(88000000 + orderIds.length).padStart(8, '0')}`,
+        shippingCity: 'Tunis',
+        shippingAddress: '1 rue manual',
+        shippingGov: 'Tunis',
+        lines: [
+          {
+            title: 'Manual item',
+            quantity: 1,
+            unitPrice: 100,
+            mappingStatus: 'CUSTOM',
+            lineType: 'CUSTOM',
+          },
+        ],
+      },
+    })
+    orderIds.push(order.id)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    expect(next.status).toBe(200)
+    const card = next.body.order as {
+      id: string
+      source: string
+      connection: unknown
+      history?: { items?: unknown }
+      updatedAt?: string
+    } | null
+    expect(card?.id).toBe(order.id)
+    expect(card?.source).toBe('manual')
+    expect(card?.connection).toBeNull()
+    expect(Array.isArray(card?.history?.items)).toBe(true)
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      {
+        outcome: 'confirmed',
+        expectedUpdatedAt: card?.updatedAt,
+        clientMutationId: `manual-${stamp}`,
+      },
+      agentAToken,
+    )
+    expect(out.status).toBeLessThan(300)
+    const after = await prisma.order.findUnique({
+      where: { id: order.id },
+      select: { status: true },
+    })
+    expect(after?.status).not.toBe(OrderStatus.PENDING)
+  })
+
   it('two agents /next never lock the same order', async () => {
     await seedOrder(tenantId)
     await seedOrder(tenantId)

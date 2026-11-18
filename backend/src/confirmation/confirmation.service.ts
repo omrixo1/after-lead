@@ -722,7 +722,7 @@ export class ConfirmationService {
         relatedCount: 0,
         probableDuplicate: false,
         phoneOrdersIn48h: { count: 1, others: [] },
-        history: { count: 0, returnRate: 0, highRisk: false, orders: [] },
+        history: { count: 0, returnRate: 0, highRisk: false, items: [] },
       },
       prefetch: null,
     }
@@ -783,12 +783,57 @@ export class ConfirmationService {
         `next: ${waiting} eligible but none claimable (tenant=${tenantId} agent=${agentUserId})`,
       )
     }
+    let heldBy: {
+      agentName: string
+      orderCount: number
+      releasesAt: string
+    } | null = null
+    if (waiting > 0) {
+      const locks = await this.prisma.confirmationLock.findMany({
+        where: {
+          tenantId,
+          kind: ConfirmationLockKind.CURRENT,
+          expiresAt: { gt: new Date() },
+          agentUserId: { not: agentUserId },
+        },
+        orderBy: { expiresAt: 'asc' },
+        take: 20,
+        select: { agentUserId: true, expiresAt: true },
+      })
+      if (locks.length) {
+        const byAgent = new Map<string, { count: number; releasesAt: Date }>()
+        for (const lock of locks) {
+          const cur = byAgent.get(lock.agentUserId)
+          if (!cur || lock.expiresAt < cur.releasesAt) {
+            byAgent.set(lock.agentUserId, {
+              count: (cur?.count ?? 0) + 1,
+              releasesAt: lock.expiresAt,
+            })
+          } else {
+            cur.count += 1
+          }
+        }
+        const top = [...byAgent.entries()].sort((a, b) => b[1].count - a[1].count)[0]
+        if (top) {
+          const user = await this.prisma.user.findUnique({
+            where: { id: top[0] },
+            select: { fullName: true, email: true },
+          })
+          heldBy = {
+            agentName: user?.fullName?.trim() || user?.email?.split('@')[0] || 'Agent',
+            orderCount: top[1].count,
+            releasesAt: top[1].releasesAt.toISOString(),
+          }
+        }
+      }
+    }
     return {
       order: null,
       prefetch: null,
       empty: true as const,
       reason: waiting > 0 ? ('held' as const) : ('empty' as const),
       waiting,
+      ...(heldBy ? { heldBy } : {}),
     }
   }
 
@@ -2471,8 +2516,7 @@ export class ConfirmationService {
 
     if (opts?.lean) {
       const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
-      const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
-      const shippingFee = Number(order.shippingFee)
+      const money = await this.ensureOrderShippingTotals(tenantId, order, lines)
       return {
         empty: false as const,
         order: {
@@ -2520,46 +2564,27 @@ export class ConfirmationService {
             mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
             lineType: l.lineType ?? 'PRODUCT',
           })),
-          subtotal,
-          shippingFee,
-          total: Math.round((subtotal + shippingFee) * 1000) / 1000,
+          subtotal: money.subtotal,
+          shippingFee: money.shippingFee,
+          total: money.total,
           relatedOrders: [],
           relatedCount: 0,
           probableDuplicate: false,
           phoneOrdersIn48h: { count: 1, others: [] },
-          history: { count: 0, returnRate: 0, highRisk: false, orders: [] },
+          history: { count: 0, returnRate: 0, highRisk: false, items: [] },
         },
         prefetch: null,
       }
     }
 
     const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
-    const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
-    let shippingFee = Number(order.shippingFee)
-    // Canal sans frais (ex. GraphQL shopMoney mal lu) → défaut Création de commande.
-    // Sans gouvernorat, pas de frais par défaut : l’adresse doit d’abord être complétée.
-    if ((!Number.isFinite(shippingFee) || shippingFee <= 0) && order.shippingGov?.trim()) {
-      const inv = await this.prisma.tenantInventorySettings.findUnique({
-        where: { tenantId },
-        select: { manualOrderShippingFee: true },
-      })
-      const fallback = Number(inv?.manualOrderShippingFee ?? 0)
-      if (fallback > 0) {
-        shippingFee = fallback
-        const nextTotal = Math.round((subtotal + shippingFee) * 1000) / 1000
-        const feeUpdated = await this.prisma.order.update({
-          where: { id: orderId },
-          data: {
-            shippingFee: new Prisma.Decimal(shippingFee),
-            total: new Prisma.Decimal(nextTotal),
-          },
-          select: { updatedAt: true, shippingFee: true, total: true },
-        })
-        ;(order as { shippingFee: Prisma.Decimal; total: Prisma.Decimal }).shippingFee =
-          feeUpdated.shippingFee
-        ;(order as { total: Prisma.Decimal }).total = feeUpdated.total
-        ;(order as { updatedAt: Date }).updatedAt = feeUpdated.updatedAt
-      }
+    const money = await this.ensureOrderShippingTotals(tenantId, order, lines)
+    const subtotal = money.subtotal
+    const shippingFee = money.shippingFee
+    if (money.wrote) {
+      ;(order as { shippingFee: Prisma.Decimal; total: Prisma.Decimal }).shippingFee =
+        new Prisma.Decimal(shippingFee)
+      ;(order as { total: Prisma.Decimal }).total = new Prisma.Decimal(money.total)
     }
     const ageMs = Date.now() - order.createdAt.getTime()
 
@@ -2857,9 +2882,9 @@ export class ConfirmationService {
               : {}),
           }
         }),
-        subtotal,
-        shippingFee,
-        total: Math.round((subtotal + shippingFee) * 1000) / 1000,
+        subtotal: money.subtotal,
+        shippingFee: money.shippingFee,
+        total: money.total,
         relatedOrders: relatedOrders.map((r) => ({
           id: r.id,
           externalNumber: r.externalNumber,
@@ -2891,6 +2916,53 @@ export class ConfirmationService {
         lockedByMe: true,
         agentUserId,
       },
+    }
+  }
+
+  /**
+   * Persist missing shipping fee (Création de commande default) and return the
+   * DB-backed money fields — one source of truth for queue card + order list.
+   */
+  private async ensureOrderShippingTotals(
+    tenantId: string,
+    order: {
+      id: string
+      shippingFee: Prisma.Decimal | number
+      shippingGov: string | null
+      total: Prisma.Decimal | number
+    },
+    lines: StoredOrderLine[],
+  ): Promise<{ subtotal: number; shippingFee: number; total: number; wrote: boolean }> {
+    const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
+    let shippingFee = Number(order.shippingFee)
+    let total = Number(order.total)
+    let wrote = false
+    if ((!Number.isFinite(shippingFee) || shippingFee <= 0) && order.shippingGov?.trim()) {
+      const inv = await this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { manualOrderShippingFee: true },
+      })
+      const fallback = Number(inv?.manualOrderShippingFee ?? 0)
+      if (fallback > 0) {
+        shippingFee = fallback
+        total = Math.round((subtotal + shippingFee) * 1000) / 1000
+        await this.prisma.order.update({
+          where: { id: order.id },
+          data: {
+            shippingFee: new Prisma.Decimal(shippingFee),
+            total: new Prisma.Decimal(total),
+          },
+        })
+        wrote = true
+      }
+    }
+    if (!Number.isFinite(shippingFee) || shippingFee < 0) shippingFee = 0
+    if (!Number.isFinite(total)) total = Math.round((subtotal + shippingFee) * 1000) / 1000
+    return {
+      subtotal: Math.round(subtotal * 1000) / 1000,
+      shippingFee: Math.round(shippingFee * 1000) / 1000,
+      total: Math.round(total * 1000) / 1000,
+      wrote,
     }
   }
 
