@@ -13,6 +13,8 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
+import { ApiError } from '@/lib/api'
+import { apiMessageText } from '@/lib/api-text'
 import { useI18n } from '@/lib/i18n'
 import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
@@ -25,6 +27,7 @@ import {
   etiquetageBatchPrint,
   etiquetageScan,
   fetchEtiquetageQueue,
+  type EtiquetageQueue,
 } from '@/lib/wms-handout-api'
 
 const FILTER_CLASS = 'h-9 min-w-[11rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
@@ -37,7 +40,7 @@ type ScanFlash =
 /** Team 2 — Étiquetage: reserved orders by carrier, batch print, label scan. */
 export function WmsEtiquetagePanel() {
   const { token } = useAuth()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const scope = useQueryScope()
   const qc = useQueryClient()
   const { warehouseId, loading: whLoading } = useWmsWarehouse()
@@ -47,32 +50,24 @@ export function WmsEtiquetagePanel() {
   const [busy, setBusy] = useState(false)
   const [flash, setFlash] = useState<ScanFlash>(null)
   const scanRef = useRef<HTMLInputElement>(null)
-  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Query keys live under `wmsTeam` / handouts — never soft-refresh all /orders/:id.
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
 
   useEffect(() => {
     scanRef.current?.focus()
-    return () => {
-      if (flashTimer.current) clearTimeout(flashTimer.current)
-    }
   }, [])
-
-  function showFlash(next: Exclude<ScanFlash, null>) {
-    setFlash(next)
-    if (flashTimer.current) clearTimeout(flashTimer.current)
-    flashTimer.current = setTimeout(() => setFlash(null), 4_000)
-  }
 
   function refocusScan() {
     window.requestAnimationFrame(() => scanRef.current?.focus())
   }
 
+  const queueKey = scope
+    ? queryKeys.orders.wmsHandouts(scope, 'etiquetage', { warehouseId })
+    : (['orders', 'etiquetage', 'off'] as const)
+
   const q = useQuery({
-    queryKey: scope
-      ? queryKeys.orders.wmsHandouts(scope, 'etiquetage', { warehouseId })
-      : ['orders', 'etiquetage', 'off'],
+    queryKey: queueKey,
     queryFn: () => fetchEtiquetageQueue(token!, { warehouseId, carrierAccountId: null }),
     enabled: Boolean(token && scope && !whLoading),
     placeholderData: keepPreviousData,
@@ -99,6 +94,31 @@ export function WmsEtiquetagePanel() {
     [selected, items],
   )
 
+  /** Drop a scanned order from the cached queue immediately; carriers recount locally. */
+  function removeOrderFromCache(orderId: string) {
+    qc.setQueryData<EtiquetageQueue>(queueKey, (prev) => {
+      if (!prev) return prev
+      const itemsNext = prev.items.filter((i) => i.orderId !== orderId)
+      if (itemsNext.length === prev.items.length) return prev
+      const counts = new Map<string, { id: string | null; name: string; count: number }>()
+      for (const it of itemsNext) {
+        const key = it.carrier?.id ?? '__none__'
+        const cur = counts.get(key) ?? {
+          id: it.carrier?.id ?? null,
+          name: it.carrier?.name ?? t('wmsEtiquetage.carrierNone'),
+          count: 0,
+        }
+        cur.count += 1
+        counts.set(key, cur)
+      }
+      return {
+        items: itemsNext,
+        carriers: [...counts.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        total: itemsNext.length,
+      }
+    })
+  }
+
   async function onPrint() {
     if (!token || !selectedIds.length) return
     setBusy(true)
@@ -118,20 +138,38 @@ export function WmsEtiquetagePanel() {
     e.preventDefault()
     if (!token || !scan.trim() || busy) return
     const raw = scan.trim()
+    // New scan clears previous flash (ok or err stays until then).
+    setFlash(null)
     setBusy(true)
+    setScan('')
     try {
       const res = await etiquetageScan(token, { labelBarcode: raw, warehouseId })
       const ref = res.externalNumber?.trim() || res.trackingNumber?.trim() || res.orderId.slice(0, 10)
+      // Local row update first — show result without waiting for a full queue reload.
+      removeOrderFromCache(res.orderId)
+      setSelected((prev) => {
+        if (!prev.has(res.orderId)) return prev
+        const next = new Set(prev)
+        next.delete(res.orderId)
+        return next
+      })
       scanBeep('ok')
-      showFlash({ tone: 'ok', text: t('wmsEtiquetage.scanOk', { ref }) })
-      setScan('')
-      setSelected(new Set())
-      if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.wmsHandouts(scope, 'etiquetage') })
+      setFlash({ tone: 'ok', text: t('wmsEtiquetage.scanOk', { ref }) })
+      if (scope) {
+        void qc.invalidateQueries({
+          queryKey: queryKeys.orders.wmsHandouts(scope, 'etiquetage'),
+        })
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : t('wmsEtiquetage.error')
+      const msg =
+        err instanceof ApiError
+          ? apiMessageText(err.body as { message?: string; messageCode?: string; messageParams?: Record<string, string | number> } | null, locale, t, err.message)
+          : err instanceof Error
+            ? err.message
+            : t('wmsEtiquetage.error')
+      const text = t('wmsEtiquetage.scanErr', { message: msg || t('wmsEtiquetage.error') })
       scanBeep('err')
-      showFlash({ tone: 'err', text: msg })
-      setScan('')
+      setFlash({ tone: 'err', text })
     } finally {
       setBusy(false)
       refocusScan()
@@ -167,12 +205,12 @@ export function WmsEtiquetagePanel() {
 
       {flash ? (
         <div
-          role="status"
+          role={flash.tone === 'err' ? 'alert' : 'status'}
           className={cn(
-            'flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold',
+            'sticky top-0 z-20 flex items-center gap-2 rounded-xl border px-3 py-3 text-sm font-semibold shadow-sm',
             flash.tone === 'ok'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900/40 dark:bg-emerald-950/40 dark:text-emerald-100'
-              : 'border-red-200 bg-red-50 text-red-900 dark:border-red-900/40 dark:bg-red-950/40 dark:text-red-100',
+              : 'border-red-300 bg-red-100 text-red-950 dark:border-red-800/60 dark:bg-red-950/60 dark:text-red-50',
           )}
         >
           {flash.tone === 'ok' ? <Check className="size-5 shrink-0" /> : <X className="size-5 shrink-0" />}
