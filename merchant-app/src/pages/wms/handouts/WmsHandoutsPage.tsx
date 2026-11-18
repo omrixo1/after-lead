@@ -55,7 +55,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
   const [params, setParams] = useSearchParams()
   const { warehouseId, warehouses, loading: whLoading, select } = useWmsWarehouse()
   const [dialog, setDialog] = useState<Dialogs>(null)
-  useOrdersSse(token, scope)
+  useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
 
   const legacyTab = params.get('tab')
   if (!embedded && legacyTab === 'parcels') {

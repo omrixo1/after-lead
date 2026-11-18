@@ -169,16 +169,26 @@ export async function patchOrderInListCaches(
     void queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'active' })
   }
 
-  // Counts may shift on status changes — refresh in background (no toast).
-  void queryClient.invalidateQueries({
-    queryKey: [...queryKeys.orders.all(scope), 'counts'],
-    refetchType: 'active',
-  })
+  scheduleCountsRefresh(queryClient, scope)
   scheduleWmsTeamRefresh(queryClient, scope)
 }
 
 const WMS_TEAM_REFRESH_MS = 10_000
 let wmsTeamRefreshTimer: ReturnType<typeof setTimeout> | null = null
+const COUNTS_REFRESH_MS = 5_000
+let countsRefreshTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Dedupe /orders/counts: at most one refetch per 5 s across SSE bursts. */
+function scheduleCountsRefresh(queryClient: QueryClient, scope: QueryScope) {
+  if (countsRefreshTimer) return
+  countsRefreshTimer = setTimeout(() => {
+    countsRefreshTimer = null
+    void queryClient.invalidateQueries({
+      queryKey: [...queryKeys.orders.all(scope), 'counts'],
+      refetchType: 'active',
+    })
+  }, COUNTS_REFRESH_MS)
+}
 
 /** « Équipe entrepôt » aggregates: at most one background refetch per 10 s while order events arrive. */
 function scheduleWmsTeamRefresh(queryClient: QueryClient, scope: QueryScope) {
@@ -232,10 +242,15 @@ export function useWmsPickBoardQuery(
 export function useOrdersSse(
   token: string | null,
   scope: QueryScope | null,
-  opts?: { pollMs?: number },
+  opts?: {
+    pollMs?: number
+    /** When set, soft-refresh only these query suffixes under orders (avoids Étiquetage storms). */
+    softKeys?: string[]
+  },
 ) {
   const queryClient = useQueryClient()
   const pollMs = opts?.pollMs ?? 90_000
+  const softKeys = opts?.softKeys
   const scopeRef = useRef(scope)
   scopeRef.current = scope
 
@@ -248,15 +263,39 @@ export function useOrdersSse(
     let failStreak = 0
     let unsubReach: (() => void) | null = null
 
+    let softKeysTimer: ReturnType<typeof setTimeout> | null = null
     const softRefresh = () => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       if (isApiDown()) return
       const s = scopeRef.current
       if (!s) return
+      if (softKeys?.length) {
+        // Coalesce SSE bursts: one handouts/etiquetage refetch per 2 s max.
+        if (softKeysTimer) return
+        softKeysTimer = setTimeout(() => {
+          softKeysTimer = null
+          const scopeNow = scopeRef.current
+          if (!scopeNow) return
+          for (const key of softKeys) {
+            void queryClient.invalidateQueries({
+              queryKey: [...queryKeys.orders.all(scopeNow), key],
+              refetchType: 'active',
+            })
+          }
+        }, 2_000)
+        return
+      }
+      // Full soft refresh: lists + WMS stations, but never blanket-refetch counts
+      // (counts are debounced via scheduleCountsRefresh on row patches).
       void queryClient.invalidateQueries({
         queryKey: queryKeys.orders.all(s),
         refetchType: 'active',
+        predicate: (q) => {
+          const path = q.queryKey
+          return !(Array.isArray(path) && path.includes('counts'))
+        },
       })
+      scheduleCountsRefresh(queryClient, s)
     }
 
     const startPoll = () => {
@@ -293,7 +332,17 @@ export function useOrdersSse(
             failStreak = 0
             stopPoll()
             const s = scopeRef.current
-            if (!s || !orderId) {
+            if (!s) {
+              softRefresh()
+              return
+            }
+            // Station pages (Étiquetage / handouts): never GET /orders/:id per event —
+            // that was the 7k-request storm. Invalidate only the softKeys suffix.
+            if (softKeys?.length) {
+              softRefresh()
+              return
+            }
+            if (!orderId) {
               softRefresh()
               return
             }
@@ -342,6 +391,7 @@ export function useOrdersSse(
       stopped = true
       ac.abort()
       stopPoll()
+      if (softKeysTimer) clearTimeout(softKeysTimer)
       if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
       unsubReach?.()
       document.removeEventListener('visibilitychange', onVis)
