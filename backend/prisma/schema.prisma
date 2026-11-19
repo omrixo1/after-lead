@@ -1076,6 +1076,8 @@ model Order {
   @@index([fulfillmentAccountId])
   @@index([fulfillmentExternalId])
   @@index([tenantId, trackingNumber])
+  /// Étiquetage / label scan by bordereau external # (OR with trackingNumber).
+  @@index([tenantId, externalNumber])
   @@index([tenantId, costDiscrepancy])
   @@index([tariffVersionId])
 }

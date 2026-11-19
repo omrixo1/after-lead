@@ -234,6 +234,9 @@ export function etiquetageScan(token: string, body: { labelBarcode: string; ware
     trackingNumber: string | null
     bagsUsed: number
     remainingReserved: number
+    /** Critical-path server time (lookup + commit); deferred work excluded. */
+    serverMs?: number
+    criticalQueries?: number
   }>(`${ETIQ}/scan`, {
     method: 'POST',
     token,

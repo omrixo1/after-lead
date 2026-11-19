@@ -1054,7 +1054,7 @@ export class WmsPrepackService implements OnModuleInit {
   /**
    * Étiquetage / label scan: mark every RESERVED allocation USED and move units
    * COLIS-PRETS → staging (same stock effect as scanning each template code).
-   * One location lookup per warehouse + one transaction for all bags (lean scan).
+   * Prefer `WmsEtiquetageService.scan` lean path; this remains for non-scan callers.
    */
   async consumeAllReservedForOrder(
     tenantId: string,
@@ -1130,6 +1130,65 @@ export class WmsPrepackService implements OnModuleInit {
             where: { orderId, status: WmsPrepackAllocationStatus.RESERVED },
           })
     return { used, remainingReserved }
+  }
+
+  /**
+   * Post-scan finalize: bags already USED + parcel counters already decremented.
+   * Move units COLIS-PRETS → staging only (deferred off the HTTP critical path).
+   */
+  async moveUnitsForClaimedAllocations(
+    tenantId: string,
+    orderId: string,
+    allocationIds: string[],
+    actorUserId?: string | null,
+  ): Promise<void> {
+    if (!allocationIds.length) return
+    const allocs = await this.prisma.wmsPrepackAllocation.findMany({
+      where: {
+        id: { in: allocationIds },
+        tenantId,
+        orderId,
+        status: WmsPrepackAllocationStatus.USED,
+      },
+      include: { template: { include: { lines: true } } },
+    })
+    if (!allocs.length) return
+
+    const whIds = [...new Set(allocs.map((a) => a.warehouseId))]
+    const locByWh = new Map<string, { fromId: string; stagingId: string }>()
+    await Promise.all(
+      whIds.map(async (whId) => {
+        const [from, staging] = await Promise.all([
+          this.prepackLocation(tenantId, whId),
+          this.stagingLocation(tenantId, whId),
+        ])
+        locByWh.set(whId, { fromId: from.id, stagingId: staging.id })
+      }),
+    )
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        for (const alloc of allocs) {
+          const locs = locByWh.get(alloc.warehouseId)
+          if (!locs) continue
+          const reason = storedReason('prepackUse', { code: alloc.template.code })
+          for (const l of alloc.template.lines) {
+            await this.moveUnits(tx, {
+              tenantId,
+              warehouseId: alloc.warehouseId,
+              variantId: l.variantId,
+              fromLocationId: locs.fromId,
+              toLocationId: locs.stagingId,
+              qty: l.qty,
+              reason,
+              actorUserId,
+              orderId,
+            })
+          }
+        }
+      },
+      { timeout: 30_000, maxWait: 15_000 },
+    )
   }
 
   /**

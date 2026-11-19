@@ -9,11 +9,18 @@ describe('WmsEtiquetageService', () => {
   }
   const prepack = {
     consumeAllReservedForOrder: jest.fn(),
+    moveUnitsForClaimedAllocations: jest.fn().mockResolvedValue(undefined),
+    notify: jest.fn(),
   }
-  const transitions = {
-    transition: jest.fn(),
-  }
-  const prisma = {
+  const prisma: {
+    wmsPrepackAllocation: { findMany: jest.Mock; groupBy: jest.Mock; count: jest.Mock }
+    order: { findFirst: jest.Mock; update: jest.Mock }
+    orderStatusHistory: { updateMany: jest.Mock; create: jest.Mock }
+    orderEvent: { create: jest.Mock }
+    orderStage: { findFirst: jest.Mock; findMany: jest.Mock; count: jest.Mock; createMany: jest.Mock }
+    $queryRaw: jest.Mock
+    $transaction: jest.Mock
+  } = {
     wmsPrepackAllocation: {
       findMany: jest.fn(),
       groupBy: jest.fn(),
@@ -21,19 +28,42 @@ describe('WmsEtiquetageService', () => {
     },
     order: {
       findFirst: jest.fn(),
+      update: jest.fn(),
     },
+    orderStatusHistory: {
+      updateMany: jest.fn(),
+      create: jest.fn(),
+    },
+    orderEvent: {
+      create: jest.fn(),
+    },
+    orderStage: {
+      findFirst: jest.fn().mockResolvedValue({ id: 'stage-ready' }),
+      findMany: jest.fn().mockResolvedValue([{ globalStatus: OrderStatus.READY_TO_SHIP }]),
+      count: jest.fn().mockResolvedValue(1),
+      createMany: jest.fn(),
+    },
+    $queryRaw: jest.fn(),
+    $transaction: jest.fn(),
   }
+  prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => Promise<unknown>) =>
+    fn(prisma),
+  )
 
   const service = new WmsEtiquetageService(
     prisma as never,
     inventorySettings as never,
     prepack as never,
-    transitions as never,
   )
 
   beforeEach(() => {
     jest.clearAllMocks()
     inventorySettings.getSettings.mockResolvedValue({ reservationMode: 'PARCEL_ONLY' })
+    prepack.moveUnitsForClaimedAllocations.mockResolvedValue(undefined)
+    prisma.$transaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn(prisma),
+    )
+    prisma.orderStage.findFirst.mockResolvedValue({ id: 'stage-ready' })
   })
 
   it('rejects queue when not PARCEL_ONLY', async () => {
@@ -41,36 +71,73 @@ describe('WmsEtiquetageService', () => {
     await expect(service.queue('t1', null)).rejects.toBeInstanceOf(BadRequestException)
   })
 
-  it('scan consumes reserved bags and marks READY_TO_SHIP', async () => {
-    prisma.order.findFirst.mockResolvedValue({
-      id: 'o1',
-      status: OrderStatus.CONFIRMED,
-      warehouseId: 'w1',
-      externalNumber: '#M1',
-      trackingNumber: 'AL1',
-      prepackAllocations: [{ id: 'a1' }],
-    })
-    prepack.consumeAllReservedForOrder.mockResolvedValue({ used: 2, remainingReserved: 0 })
-    transitions.transition.mockResolvedValue({})
+  it('scan claims bags + flips status in one commit query (≤2 critical queries)', async () => {
+    prisma.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: 'o1',
+          status: OrderStatus.CONFIRMED,
+          warehouseId: 'w1',
+          externalNumber: '#M1',
+          trackingNumber: 'AL1',
+          stageId: 'stage-confirmed',
+          hasReserved: true,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          bagsUsed: 2,
+          claimed: [
+            { id: 'a1', warehouseId: 'w1', templateId: 'tpl1' },
+            { id: 'a2', warehouseId: 'w1', templateId: 'tpl1' },
+          ],
+          statusFlipped: true,
+        },
+      ])
 
     const out = await service.scan('t1', {
-      labelBarcode: 'EXT-1',
+      labelBarcode: 'AL1',
       warehouseId: 'w1',
       actorUserId: 'u1',
     })
 
-    expect(out).toMatchObject({ ok: true, orderId: 'o1', bagsUsed: 2, remainingReserved: 0 })
-    expect(prepack.consumeAllReservedForOrder).toHaveBeenCalledWith('t1', 'o1', 'u1')
-    expect(transitions.transition).toHaveBeenCalledWith(
+    expect(out).toMatchObject({
+      ok: true,
+      orderId: 'o1',
+      bagsUsed: 2,
+      remainingReserved: 0,
+      criticalQueries: 2,
+    })
+    expect(typeof out.serverMs).toBe('number')
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2)
+    expect(prepack.consumeAllReservedForOrder).not.toHaveBeenCalled()
+
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(prepack.moveUnitsForClaimedAllocations).toHaveBeenCalledWith(
+      't1',
       'o1',
-      OrderStatus.READY_TO_SHIP,
-      expect.objectContaining({
-        tenantId: 't1',
-        actorUserId: 'u1',
-        skipStockEffects: true,
-        stockSettings: expect.objectContaining({ reservationMode: 'PARCEL_ONLY' }),
-      }),
+      ['a1', 'a2'],
+      'u1',
     )
+  })
+
+  it('scan rejects already-ready without a commit query', async () => {
+    prisma.$queryRaw.mockResolvedValueOnce([
+      {
+        id: 'o1',
+        status: OrderStatus.READY_TO_SHIP,
+        warehouseId: 'w1',
+        externalNumber: '#M1',
+        trackingNumber: 'AL1',
+        stageId: null,
+        hasReserved: false,
+      },
+    ])
+
+    await expect(
+      service.scan('t1', { labelBarcode: 'AL1', warehouseId: 'w1', actorUserId: 'u1' }),
+    ).rejects.toBeInstanceOf(BadRequestException)
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
   })
 
   it('batchPrintOrderIds requires reserved allocations', async () => {

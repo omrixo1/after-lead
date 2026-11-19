@@ -28,6 +28,7 @@ import {
   etiquetageScan,
   fetchEtiquetageQueue,
   type EtiquetageQueue,
+  type EtiquetageQueueItem,
 } from '@/lib/wms-handout-api'
 
 const FILTER_CLASS = 'h-9 min-w-[11rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
@@ -36,6 +37,17 @@ type ScanFlash =
   | { tone: 'ok'; text: string }
   | { tone: 'err'; text: string }
   | null
+
+function matchQueueRow(items: EtiquetageQueueItem[], raw: string): EtiquetageQueueItem | undefined {
+  const label = raw.trim()
+  if (!label) return undefined
+  return items.find(
+    (i) =>
+      i.trackingNumber === label ||
+      i.externalNumber === label ||
+      i.orderId === label,
+  )
+}
 
 /** Team 2 — Étiquetage: reserved orders by carrier, batch print, label scan. */
 export function WmsEtiquetagePanel() {
@@ -47,9 +59,11 @@ export function WmsEtiquetagePanel() {
   const [carrierId, setCarrierId] = useState<string>('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [scan, setScan] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [printBusy, setPrintBusy] = useState(false)
   const [flash, setFlash] = useState<ScanFlash>(null)
   const scanRef = useRef<HTMLInputElement>(null)
+  /** Codes currently confirming with the server — never blocks other scans. */
+  const inflightCodes = useRef(new Set<string>())
 
   // Query keys live under `wmsTeam` / handouts — never soft-refresh all /orders/:id.
   useOrdersSse(token, scope, { softKeys: ['wmsTeam'], pollMs: 120_000 })
@@ -75,13 +89,13 @@ export function WmsEtiquetagePanel() {
     refetchOnWindowFocus: false,
   })
 
+  const allItems = q.data?.items ?? []
   const carriers = q.data?.carriers ?? []
   const items = useMemo(() => {
-    const all = q.data?.items ?? []
-    if (!carrierId) return all
-    if (carrierId === '__none__') return all.filter((i) => !i.carrier)
-    return all.filter((i) => i.carrier?.id === carrierId)
-  }, [q.data?.items, carrierId])
+    if (!carrierId) return allItems
+    if (carrierId === '__none__') return allItems.filter((i) => !i.carrier)
+    return allItems.filter((i) => i.carrier?.id === carrierId)
+  }, [allItems, carrierId])
   const allSelected = items.length > 0 && items.every((i) => selected.has(i.orderId))
 
   const toggleAll = () => {
@@ -94,34 +108,70 @@ export function WmsEtiquetagePanel() {
     [selected, items],
   )
 
+  function recountCarriers(itemsNext: EtiquetageQueueItem[]) {
+    const counts = new Map<string, { id: string | null; name: string; count: number }>()
+    for (const it of itemsNext) {
+      const key = it.carrier?.id ?? '__none__'
+      const cur = counts.get(key) ?? {
+        id: it.carrier?.id ?? null,
+        name: it.carrier?.name ?? t('wmsEtiquetage.carrierNone'),
+        count: 0,
+      }
+      cur.count += 1
+      counts.set(key, cur)
+    }
+    return [...counts.values()].sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   /** Drop a scanned order from the cached queue immediately; carriers recount locally. */
   function removeOrderFromCache(orderId: string) {
     qc.setQueryData<EtiquetageQueue>(queueKey, (prev) => {
       if (!prev) return prev
       const itemsNext = prev.items.filter((i) => i.orderId !== orderId)
       if (itemsNext.length === prev.items.length) return prev
-      const counts = new Map<string, { id: string | null; name: string; count: number }>()
-      for (const it of itemsNext) {
-        const key = it.carrier?.id ?? '__none__'
-        const cur = counts.get(key) ?? {
-          id: it.carrier?.id ?? null,
-          name: it.carrier?.name ?? t('wmsEtiquetage.carrierNone'),
-          count: 0,
-        }
-        cur.count += 1
-        counts.set(key, cur)
-      }
       return {
         items: itemsNext,
-        carriers: [...counts.values()].sort((a, b) => a.name.localeCompare(b.name)),
+        carriers: recountCarriers(itemsNext),
         total: itemsNext.length,
       }
     })
   }
 
+  function restoreOrderToCache(row: EtiquetageQueueItem) {
+    qc.setQueryData<EtiquetageQueue>(queueKey, (prev) => {
+      if (!prev) return prev
+      if (prev.items.some((i) => i.orderId === row.orderId)) return prev
+      const itemsNext = [...prev.items, row]
+      return {
+        items: itemsNext,
+        carriers: recountCarriers(itemsNext),
+        total: itemsNext.length,
+      }
+    })
+  }
+
+  function scanErrorText(err: unknown): string {
+    const msg =
+      err instanceof ApiError
+        ? apiMessageText(
+            err.body as {
+              message?: string
+              messageCode?: string
+              messageParams?: Record<string, string | number>
+            } | null,
+            locale,
+            t,
+            err.message,
+          )
+        : err instanceof Error
+          ? err.message
+          : t('wmsEtiquetage.error')
+    return t('wmsEtiquetage.scanErr', { message: msg || t('wmsEtiquetage.error') })
+  }
+
   async function onPrint() {
     if (!token || !selectedIds.length) return
-    setBusy(true)
+    setPrintBusy(true)
     try {
       const { orderIds } = await etiquetageBatchPrint(token, selectedIds)
       await printLabelsFromClick(token, orderIds)
@@ -129,51 +179,84 @@ export function WmsEtiquetagePanel() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t('wmsEtiquetage.error'))
     } finally {
-      setBusy(false)
+      setPrintBusy(false)
       refocusScan()
     }
   }
 
-  async function onScanSubmit(e: React.FormEvent) {
+  function confirmScanInBackground(raw: string, optimistic: EtiquetageQueueItem | null) {
+    if (!token) return
+    if (inflightCodes.current.has(raw)) return
+    inflightCodes.current.add(raw)
+
+    void etiquetageScan(token, { labelBarcode: raw, warehouseId })
+      .then((res) => {
+        // Server OK — ensure row gone (optimistic may have already removed it).
+        removeOrderFromCache(res.orderId)
+        setSelected((prev) => {
+          if (!prev.has(res.orderId)) return prev
+          const next = new Set(prev)
+          next.delete(res.orderId)
+          return next
+        })
+        if (!optimistic) {
+          const ref =
+            res.externalNumber?.trim() || res.trackingNumber?.trim() || res.orderId.slice(0, 10)
+          scanBeep('ok')
+          setFlash({ tone: 'ok', text: t('wmsEtiquetage.scanOk', { ref }) })
+        }
+        if (scope) {
+          void qc.invalidateQueries({
+            queryKey: queryKeys.orders.wmsHandouts(scope, 'etiquetage'),
+          })
+        }
+      })
+      .catch((err) => {
+        if (optimistic) restoreOrderToCache(optimistic)
+        scanBeep('err')
+        setFlash({ tone: 'err', text: scanErrorText(err) })
+      })
+      .finally(() => {
+        inflightCodes.current.delete(raw)
+        refocusScan()
+      })
+  }
+
+  function onScanSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!token || !scan.trim() || busy) return
+    if (!token || !scan.trim()) return
     const raw = scan.trim()
+    if (inflightCodes.current.has(raw)) {
+      setScan('')
+      refocusScan()
+      return
+    }
+
     // New scan clears previous flash (ok or err stays until then).
     setFlash(null)
-    setBusy(true)
     setScan('')
-    try {
-      const res = await etiquetageScan(token, { labelBarcode: raw, warehouseId })
-      const ref = res.externalNumber?.trim() || res.trackingNumber?.trim() || res.orderId.slice(0, 10)
-      // Local row update first — show result without waiting for a full queue reload.
-      removeOrderFromCache(res.orderId)
+
+    const hit = matchQueueRow(allItems, raw)
+    if (hit) {
+      // Optimistic: ✓ + remove row immediately (<300 ms UI), confirm with server in background.
+      const ref = hit.externalNumber?.trim() || hit.trackingNumber?.trim() || hit.orderId.slice(0, 10)
+      removeOrderFromCache(hit.orderId)
       setSelected((prev) => {
-        if (!prev.has(res.orderId)) return prev
+        if (!prev.has(hit.orderId)) return prev
         const next = new Set(prev)
-        next.delete(res.orderId)
+        next.delete(hit.orderId)
         return next
       })
       scanBeep('ok')
       setFlash({ tone: 'ok', text: t('wmsEtiquetage.scanOk', { ref }) })
-      if (scope) {
-        void qc.invalidateQueries({
-          queryKey: queryKeys.orders.wmsHandouts(scope, 'etiquetage'),
-        })
-      }
-    } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? apiMessageText(err.body as { message?: string; messageCode?: string; messageParams?: Record<string, string | number> } | null, locale, t, err.message)
-          : err instanceof Error
-            ? err.message
-            : t('wmsEtiquetage.error')
-      const text = t('wmsEtiquetage.scanErr', { message: msg || t('wmsEtiquetage.error') })
-      scanBeep('err')
-      setFlash({ tone: 'err', text })
-    } finally {
-      setBusy(false)
       refocusScan()
+      confirmScanInBackground(raw, hit)
+      return
     }
+
+    // Code not in loaded queue — wait for server (unknown / already ready / filtered out).
+    confirmScanInBackground(raw, null)
+    refocusScan()
   }
 
   if (whLoading || (!q.data && q.isLoading)) return <TablePageSkeleton />
@@ -194,9 +277,8 @@ export function WmsEtiquetagePanel() {
             aria-label={t('wmsEtiquetage.scanLabel')}
             className="h-9 w-56 font-mono text-sm"
             autoComplete="off"
-            // Keep enabled so USB scanners can keep typing + Enter while a request finishes.
           />
-          <Button type="submit" size="sm" disabled={busy || !scan.trim()}>
+          <Button type="submit" size="sm" disabled={!scan.trim()}>
             <ScanBarcode className="size-4" />
             {t('wmsEtiquetage.scanLabel')}
           </Button>
@@ -232,7 +314,12 @@ export function WmsEtiquetagePanel() {
             </FilterSelectItem>
           ))}
         </FilterSelect>
-        <Button size="sm" variant="secondary" disabled={busy || !selectedIds.length} onClick={() => void onPrint()}>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={printBusy || !selectedIds.length}
+          onClick={() => void onPrint()}
+        >
           <Printer className="size-4" />
           {t('wmsEtiquetage.printSelected', { n: selectedIds.length })}
         </Button>

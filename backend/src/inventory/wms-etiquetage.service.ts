@@ -1,20 +1,43 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common'
 import {
   OrderStatus,
+  Prisma,
   WmsPrepackAllocationStatus,
 } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
-import { storedReason } from '../common/stored-reason'
-import { OrderTransitionService } from '../orders/order-transition.service'
+import { reasonWithCode, storedReason } from '../common/stored-reason'
+import { appendOrderEvents, eventsForTransition } from '../orders/order-domain-events'
+import { OrderChangeHooks } from '../orders/order-change-hooks.service'
+import { OrderOutboxService } from '../orders/order-outbox.service'
+import { firstEnabledStageId } from '../orders/order-stages'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsPrepackService } from './wms-prepack.service'
+
+type ScanLookupRow = {
+  id: string
+  status: OrderStatus
+  warehouseId: string | null
+  externalNumber: string | null
+  trackingNumber: string | null
+  stageId: string | null
+  hasReserved: boolean
+}
+
+type ClaimedBag = { id: string; warehouseId: string; templateId: string }
+
+type ScanCommitRow = {
+  bagsUsed: number
+  claimed: ClaimedBag[] | string | null
+  statusFlipped: boolean
+}
 
 /**
  * Team 2 — Étiquetage (PARCEL_ONLY): queue of reserved ready parcels by carrier,
@@ -23,11 +46,14 @@ import { WmsPrepackService } from './wms-prepack.service'
  */
 @Injectable()
 export class WmsEtiquetageService {
+  private readonly logger = new Logger(WmsEtiquetageService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventorySettings: InventorySettingsService,
     private readonly prepack: WmsPrepackService,
-    @Optional() private readonly transitions?: OrderTransitionService,
+    @Optional() private readonly changeHooks?: OrderChangeHooks,
+    @Optional() private readonly outbox?: OrderOutboxService,
   ) {}
 
   private async assertParcelOnly(tenantId: string) {
@@ -176,43 +202,45 @@ export class WmsEtiquetageService {
   }
 
   /**
-   * Scan order label (tracking / external # / id) → consume all RESERVED bags → READY_TO_SHIP.
-   * Lean path: one order lookup (+ reserved count), batched consume, status flip without stock rules.
+   * Scan order label → claim RESERVED bags + READY_TO_SHIP in ≤2 DB round-trips,
+   * then finalize stock moves / history / SSE after the HTTP response.
    */
   async scan(
     tenantId: string,
     args: { labelBarcode: string; warehouseId?: string | null; actorUserId: string },
   ) {
-    const settings = await this.assertParcelOnly(tenantId)
+    const t0 = performance.now()
+    await this.assertParcelOnly(tenantId) // cached settings → 0 RTT when warm
     const label = args.labelBarcode.trim()
     if (!label) throw new BadRequestException(apiMessage('common.required', { field: 'labelBarcode' }))
 
-    const order = await this.prisma.order.findFirst({
-      where: {
-        tenantId,
-        OR: [{ trackingNumber: label }, { externalNumber: label }, { id: label }],
-        ...(args.warehouseId ? { warehouseId: args.warehouseId } : {}),
-      },
-      select: {
-        id: true,
-        status: true,
-        warehouseId: true,
-        externalNumber: true,
-        trackingNumber: true,
-        // Existence only — consume loads the full bag list in one TX.
-        prepackAllocations: {
-          where: { status: WmsPrepackAllocationStatus.RESERVED },
-          select: { id: true },
-          take: 1,
-        },
-      },
-    })
+    const warehouseId = args.warehouseId?.trim() || null
+
+    // Q1 — indexed lookup (trackingNumber index today; externalNumber index via pending migration)
+    const found = await this.prisma.$queryRaw<ScanLookupRow[]>`
+      SELECT o.id, o.status, o."warehouseId", o."externalNumber", o."trackingNumber", o."stageId",
+             EXISTS (
+               SELECT 1 FROM "WmsPrepackAllocation" a
+               WHERE a."orderId" = o.id
+                 AND a.status = 'RESERVED'::"WmsPrepackAllocationStatus"
+             ) AS "hasReserved"
+      FROM "Order" o
+      WHERE o."tenantId" = ${tenantId}
+        AND (
+          o."trackingNumber" = ${label}
+          OR o."externalNumber" = ${label}
+          OR o.id = ${label}
+        )
+        ${warehouseId ? Prisma.sql`AND o."warehouseId" = ${warehouseId}` : Prisma.empty}
+      LIMIT 1
+    `
+    const order = found[0]
     if (!order) {
       throw new NotFoundException(apiMessage('etiquetage.unknownLabel', { label }))
     }
     const ref = order.externalNumber?.trim() || order.trackingNumber?.trim() || order.id.slice(0, 10)
 
-    if (!order.prepackAllocations.length) {
+    if (!order.hasReserved) {
       if (
         order.status === OrderStatus.READY_TO_SHIP ||
         order.status === OrderStatus.OUT_FOR_DELIVERY ||
@@ -223,35 +251,190 @@ export class WmsEtiquetageService {
       throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
     }
 
-    const consumed = await this.prepack.consumeAllReservedForOrder(
-      tenantId,
-      order.id,
-      args.actorUserId,
+    // Q2 — one short TX: claim bags + parcel stock counters + status flip
+    const committed = await this.prisma.$queryRaw<ScanCommitRow[]>`
+      WITH claimed AS (
+        UPDATE "WmsPrepackAllocation"
+        SET status = 'USED'::"WmsPrepackAllocationStatus",
+            "usedAt" = CURRENT_TIMESTAMP,
+            "usedByUserId" = ${args.actorUserId},
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE "orderId" = ${order.id}
+          AND "tenantId" = ${tenantId}
+          AND status = 'RESERVED'::"WmsPrepackAllocationStatus"
+        RETURNING id, "warehouseId", "templateId"
+      ),
+      stock AS (
+        UPDATE "WmsPrepackStock" s
+        SET "qtyParcels" = "qtyParcels" - c.n,
+            "qtyReserved" = GREATEST("qtyReserved" - c.n, 0),
+            "updatedAt" = CURRENT_TIMESTAMP
+        FROM (
+          SELECT "warehouseId", "templateId", COUNT(*)::int AS n
+          FROM claimed
+          GROUP BY 1, 2
+        ) c
+        WHERE s."warehouseId" = c."warehouseId" AND s."templateId" = c."templateId"
+        RETURNING s.id
+      ),
+      ord AS (
+        UPDATE "Order"
+        SET status = 'READY_TO_SHIP'::"OrderStatus",
+            "updatedAt" = CURRENT_TIMESTAMP
+        WHERE id = ${order.id}
+          AND "tenantId" = ${tenantId}
+          AND status IN ('CONFIRMED'::"OrderStatus", 'PACKING'::"OrderStatus")
+          AND EXISTS (SELECT 1 FROM claimed)
+        RETURNING id
+      )
+      SELECT
+        (SELECT COUNT(*)::int FROM claimed) AS "bagsUsed",
+        COALESCE(
+          (SELECT json_agg(json_build_object(
+             'id', id,
+             'warehouseId', "warehouseId",
+             'templateId', "templateId"
+           )) FROM claimed),
+          '[]'::json
+        ) AS claimed,
+        EXISTS (SELECT 1 FROM ord) AS "statusFlipped"
+    `
+    const row = committed[0]
+    const bagsUsed = Number(row?.bagsUsed ?? 0)
+    if (!bagsUsed) {
+      if (
+        order.status === OrderStatus.READY_TO_SHIP ||
+        order.status === OrderStatus.OUT_FOR_DELIVERY ||
+        order.status === OrderStatus.DELIVERED
+      ) {
+        throw new BadRequestException(apiMessage('etiquetage.alreadyReady', { ref }))
+      }
+      throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
+    }
+
+    const claimed = parseClaimed(row?.claimed)
+    const serverMs = Math.round(performance.now() - t0)
+    this.logger.log(
+      `etiquetage.scan ok order=${order.id} bags=${bagsUsed} criticalQueries=2 serverMs=${serverMs}`,
     )
 
-    if (this.transitions) {
-      const fromOk =
-        order.status === OrderStatus.PACKING || order.status === OrderStatus.CONFIRMED
-      if (fromOk) {
-        await this.transitions.transition(order.id, OrderStatus.READY_TO_SHIP, {
-          tenantId,
-          actorUserId: args.actorUserId,
-          reason: storedReason('packVerified').reason,
-          source: 'scan',
-          stockSettings: settings,
-          // Bags already moved COLIS-PRETS → staging in consume — skip DEDUCT/SHIP.
-          skipStockEffects: true,
-        })
-      }
-    }
+    // After response: location moves, history, stage, events, SSE.
+    setImmediate(() => {
+      void this.finalizeScan({
+        tenantId,
+        orderId: order.id,
+        actorUserId: args.actorUserId,
+        fromStatus: order.status,
+        fromStageId: order.stageId,
+        claimed,
+      }).catch((err) =>
+        this.logger.error(
+          `etiquetage.scan finalize ${order.id}: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+    })
 
     return {
       ok: true as const,
       orderId: order.id,
       externalNumber: order.externalNumber,
       trackingNumber: order.trackingNumber,
-      bagsUsed: consumed.used,
-      remainingReserved: consumed.remainingReserved,
+      bagsUsed,
+      remainingReserved: 0,
+      /** Critical-path timing (lookup + commit). Deferred work excluded. */
+      serverMs,
+      criticalQueries: 2 as const,
     }
   }
+
+  /** Stock location moves + audit/SSE — never on the scan critical path. */
+  private async finalizeScan(args: {
+    tenantId: string
+    orderId: string
+    actorUserId: string
+    fromStatus: OrderStatus
+    fromStageId: string | null
+    claimed: ClaimedBag[]
+  }) {
+    const whIds = [...new Set(args.claimed.map((c) => c.warehouseId))]
+    await this.prepack.moveUnitsForClaimedAllocations(
+      args.tenantId,
+      args.orderId,
+      args.claimed.map((c) => c.id),
+      args.actorUserId,
+    )
+
+    const stageId = await firstEnabledStageId(this.prisma, args.tenantId, OrderStatus.READY_TO_SHIP)
+    const reason = storedReason('packVerified').reason
+    await this.prisma.$transaction(async (tx) => {
+      if (stageId) {
+        await tx.order.update({
+          where: { id: args.orderId },
+          data: { stage: { connect: { id: stageId } } },
+        })
+      }
+      const enteredAt = new Date()
+      await tx.orderStatusHistory.updateMany({
+        where: { orderId: args.orderId, exitedAt: null },
+        data: { exitedAt: enteredAt },
+      })
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId: args.orderId,
+          fromStatus: args.fromStatus,
+          toStatus: OrderStatus.READY_TO_SHIP,
+          actorUserId: args.actorUserId,
+          enteredAt,
+          ...reasonWithCode(reason),
+        },
+      })
+      await appendOrderEvents(
+        tx,
+        eventsForTransition({
+          tenantId: args.tenantId,
+          orderId: args.orderId,
+          fromStatus: args.fromStatus,
+          toStatus: OrderStatus.READY_TO_SHIP,
+          fromStageId: args.fromStageId,
+          toStageId: stageId ?? args.fromStageId,
+          source: 'scan',
+          actorUserId: args.actorUserId,
+          stockEffect: 'NONE',
+          snapshot: {
+            amount: null,
+            governorate: null,
+            sourceStore: null,
+            productIds: [],
+          },
+        }),
+      )
+    })
+
+    this.changeHooks?.emit({
+      tenantId: args.tenantId,
+      orderId: args.orderId,
+      fromStatus: args.fromStatus,
+      toStatus: OrderStatus.READY_TO_SHIP,
+      fromStageId: args.fromStageId,
+      toStageId: stageId ?? args.fromStageId,
+      actorUserId: args.actorUserId,
+      source: 'scan',
+    })
+    for (const whId of whIds) this.prepack.notify(args.tenantId, whId)
+    void this.outbox?.dispatchBatch(25)
+  }
+}
+
+function parseClaimed(raw: ScanCommitRow['claimed']): ClaimedBag[] {
+  if (!raw) return []
+  const value = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : raw
+  if (!Array.isArray(value)) return []
+  return value.filter(
+    (row): row is ClaimedBag =>
+      !!row &&
+      typeof row === 'object' &&
+      typeof (row as ClaimedBag).id === 'string' &&
+      typeof (row as ClaimedBag).warehouseId === 'string' &&
+      typeof (row as ClaimedBag).templateId === 'string',
+  )
 }
