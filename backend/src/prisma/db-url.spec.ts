@@ -6,8 +6,43 @@ import {
   devTransactionOptions,
   extractSupabaseProjectRef,
   isLocalDbHost,
+  isPrismaPoolTimeoutError,
+  readConnectionLimit,
   shouldWarnProdRuntimeOnSessionPort,
+  withPrismaPoolParams,
 } from './db-url'
+
+describe('withPrismaPoolParams', () => {
+  it('sets connection_limit, pool_timeout, pgbouncer, application_name', () => {
+    const out = withPrismaPoolParams(
+      'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres',
+      {
+        connectionLimit: 10,
+        poolTimeoutSec: 10,
+        pgbouncer: true,
+        applicationName: 'afterlead-api-dev',
+      },
+    )
+    const u = new URL(out)
+    expect(u.searchParams.get('connection_limit')).toBe('10')
+    expect(u.searchParams.get('pool_timeout')).toBe('10')
+    expect(u.searchParams.get('pgbouncer')).toBe('true')
+    expect(u.searchParams.get('application_name')).toBe('afterlead-api-dev')
+  })
+
+  it('readConnectionLimit + isPrismaPoolTimeoutError', () => {
+    expect(
+      readConnectionLimit(
+        'postgresql://u:p@h:6543/postgres?connection_limit=7&pgbouncer=true',
+      ),
+    ).toBe(7)
+    expect(isPrismaPoolTimeoutError(new Error('Timed out fetching a new connection from the connection pool'))).toBe(
+      true,
+    )
+    expect(isPrismaPoolTimeoutError({ code: 'P2024', message: 'x' })).toBe(true)
+    expect(isPrismaPoolTimeoutError(new Error('other'))).toBe(false)
+  })
+})
 
 describe('devTransactionOptions', () => {
   it('production always keeps the Prisma default', () => {

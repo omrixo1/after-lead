@@ -9,12 +9,18 @@
  * Runtime: DATABASE_URL transaction pooler :6543 (pgbouncer=true).
  * DIRECT_URL :5432 for migrations / interactive txs only.
  * Prints host:port only (never secrets).
+ *
+ * Single-instance: refuses if :5001 is taken; kills orphaned dist/main
+ * from this repo that still hold Prisma pool slots without listening.
  */
 const path = require('node:path')
-const { spawn } = require('node:child_process')
+const { spawn, execSync } = require('node:child_process')
+const fs = require('node:fs')
 
 const backend = path.resolve(__dirname, '..')
+const repoRoot = path.resolve(backend, '..')
 const envPath = path.join(backend, '.env')
+const PID_FILE = path.join(backend, '.dev-api.pid')
 
 // override:true — file wins over shell. Jest must never export into the parent shell.
 require(path.join(backend, 'node_modules', 'dotenv')).config({
@@ -89,11 +95,124 @@ if (direct.port !== '5432') {
   process.exit(1)
 }
 
-const connLimit = Math.max(1, Number(env.DEV_API_CONNECTION_LIMIT || 10))
+const port = Number(env.PORT || 5001)
+
+function pidsListeningOn(p) {
+  try {
+    const out = execSync(`lsof -nP -iTCP:${p} -sTCP:LISTEN -t`, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    return out
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+function pgrepOrphans(pattern) {
+  try {
+    const out = execSync(`pgrep -f ${JSON.stringify(pattern)}`, {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    return out
+      .split(/\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+  } catch {
+    return []
+  }
+}
+
+function killPids(pids, label) {
+  const list = [...new Set(pids)].filter((p) => p && String(process.pid) !== p)
+  if (!list.length) return
+  console.warn(`[dev-api] Killing ${label}: ${list.join(', ')}`)
+  for (const p of list) {
+    try {
+      process.kill(Number(p), 'SIGTERM')
+    } catch {
+      /* gone */
+    }
+  }
+  const deadline = Date.now() + 2000
+  while (Date.now() < deadline) {
+    const alive = list.filter((p) => {
+      try {
+        process.kill(Number(p), 0)
+        return true
+      } catch {
+        return false
+      }
+    })
+    if (!alive.length) return
+    try {
+      execSync('sleep 0.1')
+    } catch {
+      /* ignore */
+    }
+  }
+  for (const p of list) {
+    try {
+      process.kill(Number(p), 'SIGKILL')
+    } catch {
+      /* gone */
+    }
+  }
+}
+
+// 1) Healthy API already up → refuse (never kill the listener).
+const listeners = pidsListeningOn(port)
+if (listeners.length) {
+  console.error(
+    `[dev-api] Port ${port} already in use by PID(s) ${listeners.join(', ')}. ` +
+      `Only one local API is allowed (each opens connection_limit slots on the Supabase pooler). ` +
+      `Stop it: kill ${listeners.join(' ')}   or   lsof -nP -iTCP:${port} -sTCP:LISTEN`,
+  )
+  process.exit(1)
+}
+
+// 2) Port free but orphans still hold Prisma pools (prior agent shells / failed restarts).
+const listenSet = new Set(listeners)
+const mainPattern = `${repoRoot}/backend/dist/main`.replace(/'/g, '')
+killPids(
+  pgrepOrphans(mainPattern).filter((p) => !listenSet.has(p)),
+  'orphaned dist/main (not listening)',
+)
+killPids(
+  [
+    ...pgrepOrphans(`${repoRoot}/backend/scripts/dev-api.cjs`),
+    ...pgrepOrphans('erp-backend/node_modules/.bin/nest start --watch'),
+  ].filter((p) => p !== String(process.pid) && !listenSet.has(p)),
+  'stale nest/dev-api trees',
+)
+
+// Re-check after orphan cleanup (race with another starter).
+const listenersAfter = pidsListeningOn(port)
+if (listenersAfter.length) {
+  console.error(
+    `[dev-api] Port ${port} became busy during startup (PID ${listenersAfter.join(', ')}). Abort.`,
+  )
+  process.exit(1)
+}
+
+const connLimit = Math.max(1, Math.min(Number(env.DEV_API_CONNECTION_LIMIT || 10), 20))
+const poolTimeout = env.DEV_API_POOL_TIMEOUT || '10'
 databaseUrl.searchParams.set('pgbouncer', 'true')
 databaseUrl.searchParams.set('connection_limit', String(connLimit))
-databaseUrl.searchParams.set('pool_timeout', env.DEV_API_POOL_TIMEOUT || '20')
+databaseUrl.searchParams.set('pool_timeout', String(poolTimeout))
+databaseUrl.searchParams.set('application_name', 'afterlead-api-dev')
 env.DATABASE_URL = databaseUrl.toString()
+
+// Session pooler for interactive txs — tiny pool (never default numCPUs*2+1).
+direct.searchParams.set('connection_limit', env.DEV_API_SESSION_CONNECTION_LIMIT || '3')
+direct.searchParams.set('pool_timeout', poolTimeout)
+direct.searchParams.set('application_name', 'afterlead-api-dev-session')
+env.DIRECT_URL = direct.toString()
+
 env.PRISMA_USE_DIRECT_URL = '0'
 env.PRISMA_TX_TIMEOUT_MS = env.PRISMA_TX_TIMEOUT_MS || '15000'
 // Respect backend/.env — do not force DISABLE_BACKGROUND_JOBS (that was leaving jobs off forever).
@@ -101,8 +220,14 @@ const jobsFlag = (env.DISABLE_BACKGROUND_JOBS ?? 'false').trim().toLowerCase()
 const jobsOn = !(jobsFlag === 'true' || jobsFlag === '1' || jobsFlag === 'yes')
 
 console.log(
-  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432; backgroundJobs=${jobsOn ? 'on' : 'off'}`,
+  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pool_timeout=${poolTimeout}s, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432 (connection_limit=${direct.searchParams.get('connection_limit')}); backgroundJobs=${jobsOn ? 'on' : 'off'}`,
 )
+
+try {
+  fs.writeFileSync(PID_FILE, String(process.pid))
+} catch {
+  /* non-fatal */
+}
 
 const child = spawn('npx', ['nest', 'start', '--watch'], {
   cwd: backend,
@@ -110,6 +235,20 @@ const child = spawn('npx', ['nest', 'start', '--watch'], {
   stdio: 'inherit',
 })
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-  process.on(sig, () => child.kill(sig))
+  process.on(sig, () => {
+    child.kill(sig)
+    try {
+      fs.unlinkSync(PID_FILE)
+    } catch {
+      /* ignore */
+    }
+  })
 }
-child.on('exit', (code, signal) => process.exit(signal ? 1 : (code ?? 0)))
+child.on('exit', (code, signal) => {
+  try {
+    fs.unlinkSync(PID_FILE)
+  } catch {
+    /* ignore */
+  }
+  process.exit(signal ? 1 : (code ?? 0))
+})

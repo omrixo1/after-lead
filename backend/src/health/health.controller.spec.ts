@@ -11,10 +11,12 @@ import { HealthController } from './health.controller'
 describe('HealthController', () => {
   const prisma = {
     $queryRaw: jest.fn(),
+    logPoolTimeout: jest.fn(),
   }
 
   beforeEach(() => {
     prisma.$queryRaw.mockReset()
+    prisma.logPoolTimeout.mockReset()
   })
 
   it('returns ok when AuthSession query succeeds', async () => {

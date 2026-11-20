@@ -8,9 +8,12 @@ import {
   describeDatabaseMode,
   devTransactionOptions,
   extractSupabaseProjectRef,
+  isPrismaPoolTimeoutError,
+  readConnectionLimit,
   resolveRuntimeDatabaseUrl,
   resolveSupabaseActiveTarget,
   shouldWarnProdRuntimeOnSessionPort,
+  withPrismaPoolParams,
 } from './db-url'
 import { dbTrafficMeter } from './db-traffic-meter'
 import { perfEnabled, perfRecordQuery } from '../common/perf-trace'
@@ -33,7 +36,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
   private sessionClient: PrismaClient | null = null
 
   constructor() {
-    const url = resolveRuntimeDatabaseUrl()
+    const rawUrl = resolveRuntimeDatabaseUrl()
+    const url = rawUrl ? ensurePoolParams(rawUrl, 'runtime') : undefined
     assertDevDatabaseAllowed(url)
     // Sous Jest : même si .env pointe vers Supabase, refus si pas *_test local.
     if (process.env.JEST_WORKER_ID || process.env.NODE_ENV === 'test') {
@@ -127,8 +131,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       )
       const meterOn =
         dbTrafficMeter.enabled() || dbTrafficMeter.perRequestLogEnabled() || perfEnabled()
+      const sessionUrl = ensurePoolParams(direct!, 'session')
       let client: PrismaClient = new PrismaClient({
-        datasources: { db: { url: direct } },
+        datasources: { db: { url: sessionUrl } },
       })
       if (meterOn) {
         client = client.$extends({
@@ -151,12 +156,25 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     return this.sessionClient
   }
 
+  /** Log pool exhaustion with limit + hint (never secrets). */
+  logPoolTimeout(err: unknown, context: string) {
+    if (!isPrismaPoolTimeoutError(err)) return
+    const url = resolveRuntimeDatabaseUrl()
+    const limit = readConnectionLimit(url) ?? '(unset)'
+    this.logger.error(
+      `Prisma pool timeout (${context}): connection_limit=${limit}. ` +
+        `Usually too many local API processes (each opens a full client pool). ` +
+        `Keep one npm run dev:api; check: pgrep -fl 'backend/dist/main|dev-api.cjs'`,
+    )
+  }
+
   onModuleInit() {
     const url = resolveRuntimeDatabaseUrl()
     const info = describeDatabaseMode(url)
     const nodeEnv = (process.env.NODE_ENV || 'development').toLowerCase()
+    const limit = readConnectionLimit(url)
     this.logger.log(
-      `DB host=${info.host} port=${info.port} database=${info.database} mode=${info.mode} pgbouncer=${info.pgbouncer}`,
+      `DB host=${info.host} port=${info.port} database=${info.database} mode=${info.mode} pgbouncer=${info.pgbouncer} connection_limit=${limit ?? '(default)'}`,
     )
     if (info.mode !== 'local') {
       const ref = extractSupabaseProjectRef(url)
@@ -194,4 +212,26 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
     }
     await this.$disconnect()
   }
+}
+
+/**
+ * Cap Prisma's client-side pool. Without connection_limit, Prisma defaults to
+ * num_cpus*2+1 per process — lethal when several orphan Nest processes share Supabase.
+ */
+function ensurePoolParams(url: string, kind: 'runtime' | 'session'): string {
+  const info = describeDatabaseMode(url)
+  if (info.mode === 'local') return url
+  const defaultLimit =
+    kind === 'session'
+      ? Math.max(1, Number(process.env.DEV_API_SESSION_CONNECTION_LIMIT || 3))
+      : Math.max(1, Number(process.env.DEV_API_CONNECTION_LIMIT || 10))
+  const existing = readConnectionLimit(url)
+  const limit = existing ?? defaultLimit
+  const timeout = Math.max(1, Number(process.env.DEV_API_POOL_TIMEOUT || 10))
+  return withPrismaPoolParams(url, {
+    connectionLimit: limit,
+    poolTimeoutSec: timeout,
+    pgbouncer: info.mode === 'supabase_transaction' || info.pgbouncer,
+    applicationName: kind === 'session' ? 'afterlead-api-session' : 'afterlead-api',
+  })
 }

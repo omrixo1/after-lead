@@ -123,6 +123,54 @@ export function shouldWarnProdRuntimeOnSessionPort(
   return parseDatabaseUrl(runtimeUrl).port === '5432'
 }
 
+export type PrismaPoolParams = {
+  /** Prisma client pool size against PgBouncer (keep small; default 10). */
+  connectionLimit: number
+  /** Seconds to wait for a free Prisma pool slot (default 10). */
+  poolTimeoutSec: number
+  /** Shown in pg_stat_activity.application_name. */
+  applicationName?: string
+  /** Force pgbouncer=true (transaction pooler). */
+  pgbouncer?: boolean
+}
+
+/**
+ * Ensure Prisma URL carries pooler-safe params. Idempotent — overwrites limit/timeout.
+ * Never logs the URL (may contain credentials).
+ */
+export function withPrismaPoolParams(url: string, params: PrismaPoolParams): string {
+  const u = new URL(url)
+  const limit = Math.max(1, Math.min(Math.floor(params.connectionLimit), 30))
+  const timeout = Math.max(1, Math.min(Math.floor(params.poolTimeoutSec), 60))
+  u.searchParams.set('connection_limit', String(limit))
+  u.searchParams.set('pool_timeout', String(timeout))
+  if (params.pgbouncer) u.searchParams.set('pgbouncer', 'true')
+  if (params.applicationName?.trim()) {
+    u.searchParams.set('application_name', params.applicationName.trim().slice(0, 63))
+  }
+  return u.toString()
+}
+
+export function readConnectionLimit(url: string | undefined): number | null {
+  if (!url) return null
+  try {
+    const n = Number(new URL(url).searchParams.get('connection_limit'))
+    return Number.isFinite(n) && n > 0 ? n : null
+  } catch {
+    return null
+  }
+}
+
+/** Prisma P2024 / driver message when the client pool is exhausted. */
+export function isPrismaPoolTimeoutError(err: unknown): boolean {
+  if (!err) return false
+  const code =
+    typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : ''
+  if (code === 'P2024') return true
+  const msg = err instanceof Error ? err.message : String(err)
+  return /Timed out fetching a new connection from the connection pool/i.test(msg)
+}
+
 /**
  * Dev/test : refuse une DB distante sauf ALLOW_REMOTE_DB=1.
  * Production : autorise (Supabase VPS).

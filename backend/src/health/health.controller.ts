@@ -10,6 +10,8 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import {
   describeDatabaseMode,
   isLocalDbHost,
+  isPrismaPoolTimeoutError,
+  readConnectionLimit,
   resolveRuntimeDatabaseUrl,
 } from '../prisma/db-url'
 import { PrismaService } from '../prisma/prisma.service'
@@ -37,18 +39,21 @@ export class HealthController {
     const url = resolveRuntimeDatabaseUrl()
     const info = describeDatabaseMode(url)
     const remoteDb = !isLocalDbHost(info.host)
+    const connectionLimit = readConnectionLimit(url)
 
     try {
       // Tiny schema probe (LIMIT 1). Docker/compose healthcheck interval must stay ≥ 30s.
       await this.prisma.$queryRaw`SELECT 1 FROM "AuthSession" LIMIT 1`
     } catch (err) {
+      if (isPrismaPoolTimeoutError(err)) this.prisma.logPoolTimeout(err, 'GET /health')
       const message = err instanceof Error ? err.message : String(err)
       throw new ServiceUnavailableException({
         ok: false,
         remoteDb,
         dbMode: info.mode,
         backgroundJobsDisabled: isBackgroundJobsDisabled(),
-        db: 'unreachable_or_schema_mismatch',
+        db: isPrismaPoolTimeoutError(err) ? 'pool_timeout' : 'unreachable_or_schema_mismatch',
+        connectionLimit,
         error: message.slice(0, 200),
       })
     }
@@ -58,6 +63,7 @@ export class HealthController {
       remoteDb,
       dbMode: info.mode,
       backgroundJobsDisabled: isBackgroundJobsDisabled(),
+      connectionLimit,
       db: 'ok',
     }
   }

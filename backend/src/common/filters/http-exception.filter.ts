@@ -131,8 +131,15 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
 
     // Full server-side log (stack, paths, raw messages OK here)
     const errObj = exception instanceof Error ? exception : new Error(String(exception))
+    const poolTimeout = /Timed out fetching a new connection from the connection pool/i.test(
+      errObj.message,
+    )
+    const poolLimit = process.env.DATABASE_URL?.match(/connection_limit=(\d+)/i)?.[1]
     this.logger.error(
-      `[${requestId}] ${request.method} ${request.url} → ${status} ${code}: ${errObj.message}`,
+      `[${requestId}] ${request.method} ${request.url} → ${status} ${code}: ${errObj.message}` +
+        (poolTimeout
+          ? ` | prisma_pool_timeout connection_limit=${poolLimit ?? '(unset)'} (check for multiple local API processes)`
+          : ''),
       errObj.stack,
     )
 
