@@ -66,7 +66,7 @@ export function SettingsConfirmationResultatsPage() {
       <div className="space-y-5">
         <SettingsSection
           title={t('settings.outcomes.title')}
-          description={t('settings.outcomes.description')}
+          tip={t('settings.outcomes.description')}
         >
           <p className="mb-3 text-[13px] text-neutral-500 dark:text-neutral-400">
             {t('settings.outcomes.horairesHintPrefix')}{' '}
@@ -115,7 +115,7 @@ export function SettingsConfirmationResultatsPage() {
 
         <SettingsSection
           title={t('settings.confirmation.unreachable.title')}
-          description={t('settings.confirmation.unreachable.desc')}
+          tip={t('settings.confirmation.unreachable.desc')}
         >
           {unreachable.length === 0 ? (
             <p className="text-[13px] text-[var(--settings-body,#525252)]">

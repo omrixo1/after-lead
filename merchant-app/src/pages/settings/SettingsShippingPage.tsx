@@ -192,7 +192,7 @@ export function SettingsShippingPage() {
       ) : null}
       <SettingsPageHeader
         title={t('settings.nav.shipping')}
-        description={t('shippingUi.settings.description')}
+        tip={t('shippingUi.settings.description')}
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
@@ -214,11 +214,11 @@ export function SettingsShippingPage() {
       <div className="space-y-5">
         <SettingsSection
           title={t('shippingUi.settings.cutoffSection')}
-          description={t('shippingUi.settings.cutoffSectionHelp')}
+          tip={t('shippingUi.settings.cutoffSectionHelp')}
         >
           <SettingsField
             label={t('shippingUi.settings.cutoff')}
-            help={t('shippingUi.settings.cutoffHelp', { time: settings.dailyCutoffTime })}
+            tip={t('shippingUi.settings.cutoffHelp', { time: settings.dailyCutoffTime })}
           >
             <Time24Input
               className={sx.control}
@@ -231,7 +231,7 @@ export function SettingsShippingPage() {
           </SettingsField>
           <SettingsField
             label={t('shippingUi.settings.labelFormat')}
-            help={t('shippingUi.settings.labelFormatHelp')}
+            tip={t('shippingUi.settings.labelFormatHelp')}
           >
             <select
               className={sx.control}
@@ -252,7 +252,7 @@ export function SettingsShippingPage() {
           </SettingsField>
           <SettingsField
             label={t('shippingUi.settings.printMode')}
-            help={t('shippingUi.settings.printModeHelp')}
+            tip={t('shippingUi.settings.printModeHelp')}
           >
             <select
               className={sx.control}
@@ -272,7 +272,7 @@ export function SettingsShippingPage() {
 
         <SettingsSection
           title={t('shippingUi.settings.sender')}
-          description={t('shippingUi.settings.senderHelp')}
+          tip={t('shippingUi.settings.senderHelp')}
         >
           <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3.5 py-3 dark:border-neutral-700 dark:bg-neutral-950/60">
             <p className="text-[13px] text-neutral-800 dark:text-neutral-100">
@@ -307,11 +307,11 @@ export function SettingsShippingPage() {
 
         <SettingsSection
           title={t('shippingUi.settings.labelOptions')}
-          description={t('shippingUi.settings.labelOptionsHelp')}
+          tip={t('shippingUi.settings.labelOptionsHelp')}
         >
           <SettingsToggleRow
             label={t('shippingUi.settings.showHtVat')}
-            help={t('shippingUi.settings.showHtVatHelp')}
+            tip={t('shippingUi.settings.showHtVatHelp')}
             checked={settings.showHtVat !== false}
             disabled={!canManage}
             onCheckedChange={(v) =>
@@ -320,7 +320,7 @@ export function SettingsShippingPage() {
           />
           <SettingsField
             label={t('shippingUi.settings.packageOpen')}
-            help={t('shippingUi.settings.packageOpenHelp')}
+            tip={t('shippingUi.settings.packageOpenHelp')}
           >
             <select
               className={sx.control}
@@ -353,7 +353,7 @@ export function SettingsShippingPage() {
           </SettingsField>
           <SettingsField
             label={t('settings.shipping.tariff.discrepancyThreshold')}
-            help={t('settings.shipping.tariff.discrepancyThresholdHelp')}
+            tip={t('settings.shipping.tariff.discrepancyThresholdHelp')}
           >
             <input
               className={sx.control}
@@ -380,11 +380,11 @@ export function SettingsShippingPage() {
 
         <SettingsSection
           title={t('lots.settingsTitle')}
-          description={t('lots.settingsHelp')}
+          tip={t('lots.settingsHelp')}
         >
           <SettingsToggleRow
             label={t('lots.settingsEnabled')}
-            help={t('lots.settingsEnabledHelp')}
+            tip={t('lots.settingsEnabledHelp')}
             checked={settings.lotsEnabled === true}
             disabled={!canManage}
             onCheckedChange={(v) =>
@@ -393,7 +393,7 @@ export function SettingsShippingPage() {
           />
           <SettingsToggleRow
             label={t('lots.settingsCapacityLimited')}
-            help={t('lots.settingsCapacityLimitedHelp')}
+            tip={t('lots.settingsCapacityLimitedHelp')}
             checked={settings.lotsCapacityLimited !== false}
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>
@@ -401,7 +401,7 @@ export function SettingsShippingPage() {
             }
           />
           {settings.lotsCapacityLimited !== false ? (
-            <SettingsField label={t('lots.settingsCapacity')} help={t('lots.settingsCapacityHelp')}>
+            <SettingsField label={t('lots.settingsCapacity')} tip={t('lots.settingsCapacityHelp')}>
               <input
                 className={sx.control}
                 disabled={!canManage || !settings.lotsEnabled}
@@ -425,7 +425,7 @@ export function SettingsShippingPage() {
           ) : null}
           <SettingsToggleRow
             label={t('lots.settingsGroupByGov')}
-            help={t('lots.settingsGroupByGovHelp')}
+            tip={t('lots.settingsGroupByGovHelp')}
             checked={settings.lotsGroupByGovernorate === true}
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>
@@ -434,7 +434,7 @@ export function SettingsShippingPage() {
           />
           <SettingsToggleRow
             label={t('lots.settingsAutoPrint')}
-            help={t('lots.settingsAutoPrintHelp')}
+            tip={t('lots.settingsAutoPrintHelp')}
             checked={settings.lotsAutoPrintOnClose !== false}
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>
@@ -443,7 +443,7 @@ export function SettingsShippingPage() {
           />
           <SettingsToggleRow
             label={t('lots.settingsVerifyRequired')}
-            help={t('lots.settingsVerifyRequiredHelp')}
+            tip={t('lots.settingsVerifyRequiredHelp')}
             checked={settings.lotsVerifyRequiredOnPickup === true}
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>
@@ -452,7 +452,7 @@ export function SettingsShippingPage() {
           />
           <SettingsToggleRow
             label={t('lots.settingsAllowManualAgents')}
-            help={t('lots.settingsAllowManualAgentsHelp')}
+            tip={t('lots.settingsAllowManualAgentsHelp')}
             checked={settings.lotsAllowManualAttachForAgents === true}
             disabled={!canManage || !settings.lotsEnabled}
             onCheckedChange={(v) =>

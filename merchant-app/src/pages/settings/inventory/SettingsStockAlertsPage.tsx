@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
+import { InfoTip } from '@afterlead/ui'
+
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { InventorySettingsShell } from '@/pages/settings/inventory/InventorySettingsShell'
@@ -20,10 +22,10 @@ export function SettingsStockAlertsPage() {
     <InventorySettingsShell form={form} sections={2}>
       {({ draft }) => (
         <>
-          <SettingsSection title={t('settings.inv.alerts.lowTitle')} description={t('settings.inv.alerts.lowDesc')}>
+          <SettingsSection title={t('settings.inv.alerts.lowTitle')} tip={t('settings.inv.alerts.lowDesc')}>
             <SettingsToggleRow
               label={t('settings.inv.alerts.notify')}
-              help={t('settings.inv.alerts.notifyHelp')}
+              tip={t('settings.inv.alerts.notifyHelp')}
               checked={draft.lowStockNotify}
               disabled={!canManage}
               onCheckedChange={(v) => patchDraft({ lowStockNotify: v })}
@@ -45,7 +47,7 @@ export function SettingsStockAlertsPage() {
             </div>
           </SettingsSection>
 
-          <SettingsSection title={t('settings.inv.alerts.qcTitle')} description={t('settings.inv.alerts.qcDesc')}>
+          <SettingsSection title={t('settings.inv.alerts.qcTitle')} tip={t('settings.inv.alerts.qcDesc')}>
             <NumberRow
               label={t('settings.inventory.qcAlertHours')}
               help={t('settings.inventory.qcAlertHoursHelp')}
@@ -85,8 +87,10 @@ function NumberRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 py-3">
       <div className="min-w-0 flex-1">
-        <p className={sx.label}>{label}</p>
-        <p className={sx.help}>{help}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={sx.label}>{label}</span>
+          <InfoTip text={help} />
+        </div>
       </div>
       <span className="relative block w-[150px] shrink-0">
         <input

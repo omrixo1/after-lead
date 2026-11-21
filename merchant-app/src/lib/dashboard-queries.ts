@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 
 import {
+  fetchDashboardAttention,
   fetchDashboardOverview,
   type DashboardOverview,
   type DashboardQuery,
@@ -8,6 +9,31 @@ import {
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
 
 export const DASHBOARD_STALE_MS = 30_000
+
+/** Fast Accueil cards — does not wait on overview period aggregates. */
+export function useDashboardAttentionQuery(
+  token: string | null,
+  scope: QueryScope | null,
+  filters: DashboardQuery,
+) {
+  const attentionFilters = {
+    memberIds: filters.memberIds,
+    connectionId: filters.connectionId,
+    provider: filters.provider,
+  }
+  return useQuery({
+    queryKey: scope
+      ? queryKeys.dashboard.attention(scope, attentionFilters)
+      : ['dashboard', 'attention', 'disabled'],
+    queryFn: () => fetchDashboardAttention(token!, filters),
+    enabled: Boolean(token && scope),
+    staleTime: DASHBOARD_STALE_MS,
+    gcTime: 30 * 60_000,
+    placeholderData: keepPreviousData,
+    refetchOnMount: true,
+    refetchOnWindowFocus: false,
+  })
+}
 
 export function useDashboardOverviewQuery(
   token: string | null,

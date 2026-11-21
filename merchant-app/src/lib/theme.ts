@@ -1,6 +1,24 @@
-export type ThemeMode = 'light' | 'dark'
+// i18n-ignore-file — matchMedia query string + theme API; no user-visible copy.
+/**
+ * Theme API for the topbar toggle.
+ *
+ * Single source of truth = appearance preference (`light` | `dark` | `system`)
+ * in `erp_appearance_v1` / server prefs. This module never invents a second
+ * theme store — it only reads/writes through appearance.
+ *
+ * AI, drawers, dialogs, Scanner must NOT call these writers.
+ */
+import {
+  applyAppearance,
+  cachedAppearance,
+  mergeAppearance,
+  persistAppearanceCache,
+  readAppearanceCache,
+  resolveTheme,
+  type AppearanceTheme,
+} from '@/lib/appearance'
 
-const STORAGE_KEY = 'erp_theme_v1'
+export type ThemeMode = 'light' | 'dark'
 
 const listeners = new Set<() => void>()
 
@@ -13,49 +31,61 @@ export function subscribeTheme(listener: () => void) {
   return () => void listeners.delete(listener)
 }
 
-function normalizeStored(raw: string | null): ThemeMode {
-  if (raw === 'light' || raw === 'dark') return raw
-  // « Système » (Réglages → Apparence) : résolu via l’OS, sans écraser le choix.
-  if (raw === 'system' && typeof window !== 'undefined') {
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-  }
-  return 'light'
+function systemDarkNow(): boolean {
+  if (typeof window === 'undefined') return false
+  return window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
+/** Stored preference (may be `system`). */
+export function getThemePreference(): AppearanceTheme {
+  return cachedAppearance().theme
+}
+
+/** Resolved light/dark for UI (sun/moon) and `html.dark`. */
 export function getThemeMode(): ThemeMode {
-  if (typeof window === 'undefined') return 'light'
-  try {
-    return normalizeStored(window.localStorage.getItem(STORAGE_KEY))
-  } catch {
-    return 'light'
-  }
+  return resolveTheme(getThemePreference(), systemDarkNow())
 }
 
-/** Apply theme to `<html>` (class `dark` + `color-scheme`). */
+/** Apply current appearance cache to `<html>` (idempotent). */
 export function applyThemeFromStorage() {
-  if (typeof document === 'undefined') return
-  const mode = getThemeMode()
-  document.documentElement.classList.toggle('dark', mode === 'dark')
-  document.documentElement.style.colorScheme = mode === 'dark' ? 'dark' : 'light'
-}
-
-export function setThemeMode(mode: ThemeMode) {
-  if (typeof window === 'undefined') return
-  try {
-    window.localStorage.setItem(STORAGE_KEY, mode)
-  } catch {
-    // ignore
-  }
-  applyThemeFromStorage()
+  applyAppearance(cachedAppearance())
   emit()
 }
 
-export function toggleTheme() {
-  setThemeMode(getThemeMode() === 'dark' ? 'light' : 'dark')
+/**
+ * Set the user theme preference and apply immediately.
+ * Updates local appearance cache so ensureAppearanceLoaded cannot
+ * overwrite with a stale “system” until the server round-trip completes.
+ */
+export function setThemePreference(theme: AppearanceTheme) {
+  if (typeof window === 'undefined') return
+  const cache = readAppearanceCache()
+  const user = { ...cache.user, theme }
+  persistAppearanceCache({ workspace: cache.workspace, user })
+  applyAppearance(mergeAppearance(cache.workspace, user))
+  emit()
 }
 
-/** Call once on app boot. */
+/** @deprecated Prefer setThemePreference — kept for binary callers. */
+export function setThemeMode(mode: ThemeMode) {
+  setThemePreference(mode)
+}
+
+/** Toggle between resolved light and dark (writes an explicit preference). */
+export function toggleTheme() {
+  setThemePreference(getThemeMode() === 'dark' ? 'light' : 'dark')
+}
+
+/** Call once on app boot (main already calls applyAppearance). */
 export function initTheme() {
   if (typeof window === 'undefined') return
   applyThemeFromStorage()
+  // Keep “system” in sync when OS preference changes.
+  const mq = window.matchMedia('(prefers-color-scheme: dark)')
+  const onChange = () => {
+    if (getThemePreference() !== 'system') return
+    applyThemeFromStorage()
+  }
+  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange)
+  else mq.addListener(onChange)
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeftRight, ArrowRight, Check, ShoppingBag } from 'lucide-react'
 
-import { Button } from '@afterlead/ui'
+import { Button, InfoTip } from '@afterlead/ui'
 import { AfterLeadLogo } from '@/components/layout/after-lead-logo'
 import { Dialog } from '@/components/ui/dialog'
 import { currentAppDateLocale } from '@/lib/date-format'
@@ -136,7 +136,7 @@ export function SettingsStockSourcePage() {
       <InventorySettingsShell form={form} skeleton="inventory" sections={3}>
         {({ settings: s, draft }) => (
           <>
-            <SettingsSection title={t('settings.inv.source.title')} description={t('settings.inv.source.desc')}>
+            <SettingsSection title={t('settings.inv.source.title')} tip={t('settings.inv.source.desc')}>
               <div className="grid auto-rows-fr gap-3 sm:grid-cols-2">
                 <SourceCard
                   selected={s.stockSourceMode === 'AFTER_LEAD'}
@@ -224,7 +224,7 @@ export function SettingsStockSourcePage() {
 
             <SettingsSection
               title={t('settings.inv.warehouse.title')}
-              description={t('settings.inv.warehouse.desc')}
+              tip={t('settings.inv.warehouse.desc')}
             >
               <SettingsField label={t('settings.inv.warehouse.rule')}>
                 <select
@@ -253,11 +253,11 @@ export function SettingsStockSourcePage() {
 
             <SettingsSection
               title={t('settings.inv.unmapped.title')}
-              description={t('settings.inv.unmapped.desc')}
+              tip={t('settings.inv.unmapped.desc')}
             >
               <SettingsToggleRow
                 label={t('settings.inv.unmapped.label')}
-                help={t('settings.inv.unmapped.help')}
+                tip={t('settings.inv.unmapped.help')}
                 checked={draft.allowConfirmUnmapped}
                 disabled={!canManage}
                 onCheckedChange={(v) => patchDraft({ allowConfirmUnmapped: v })}
@@ -306,14 +306,14 @@ export function SettingsStockSourcePage() {
                   selected={afterLeadSeed === 'copy'}
                   onSelect={() => setAfterLeadSeed('copy')}
                   title={t('settings.inv.switch.copyTitle')}
-                  description={t('settings.inv.switch.copyDesc', { store: storeName })}
+                  tip={t('settings.inv.switch.copyDesc', { store: storeName })}
                 />
                 <SettingsChoiceCard
                   selected={afterLeadSeed === 'zero'}
                   onSelect={() => setAfterLeadSeed('zero')}
                   tone="danger"
                   title={t('settings.inv.switch.zeroTitle')}
-                  description={t('settings.inv.switch.zeroDesc')}
+                  tip={t('settings.inv.switch.zeroDesc')}
                 />
               </div>
             )}
@@ -401,13 +401,13 @@ function SourceCard({
             <span className="text-[14px] font-semibold leading-5 text-neutral-900 dark:text-neutral-50">
               {title}
             </span>
+            <InfoTip text={description} />
             {recommended ? (
               <span className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary dark:bg-primary/20">
                 {t('settings.inv.source.recommended')}
               </span>
             ) : null}
           </div>
-          <p className="mt-1 text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">{description}</p>
         </div>
       </div>
       {children}

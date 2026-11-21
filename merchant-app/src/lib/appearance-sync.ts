@@ -2,6 +2,7 @@ import {
   applyAppearance,
   mergeAppearance,
   persistAppearanceCache,
+  readAppearanceCache,
   sanitizeAppearance,
 } from '@/lib/appearance'
 import { setAppLocale } from '@/lib/i18n'
@@ -32,6 +33,17 @@ export function ensureAppearanceLoaded(token: string): Promise<void> {
       const ws = sanitizeAppearance(workspace.appearance)
       // La langue n’est pas un défaut d’équipe — elle reste personnelle.
       delete ws.locale
+      // Prefer an explicit local theme (set by ThemeToggle) over a stale
+      // “system” from the server until the PATCH has landed — avoids AI /
+      // overlay remounts flipping light → dark when OS prefers dark.
+      const localTheme = readAppearanceCache().user.theme
+      if (
+        (localTheme === 'light' || localTheme === 'dark') &&
+        user.theme !== localTheme &&
+        (user.theme == null || user.theme === 'system')
+      ) {
+        user.theme = localTheme
+      }
       persistAppearanceCache({ workspace: ws, user })
       applyAppearance(mergeAppearance(ws, user))
     } catch {

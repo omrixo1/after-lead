@@ -290,13 +290,13 @@ export function SettingsActivityPage() {
     <div className="space-y-4">
       <SettingsPageHeader
         title={t('settings.nav.activity')}
-        description={
+        tip={
           isAgent ? t('activity.pageDescAgent') : t('activity.pageDesc')
         }
       />
 
       {isOwner && retention != null ? (
-        <SettingsSection title={t('activity.retention')} description={t('activity.retentionHelp')}>
+        <SettingsSection title={t('activity.retention')} tip={t('activity.retentionHelp')}>
           <SettingsField label={t('activity.retentionMonths')}>
             <select
               className={sx.control}

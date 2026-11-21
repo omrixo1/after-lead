@@ -14,7 +14,7 @@ import {
   Warehouse,
   type LucideIcon,
 } from 'lucide-react'
-import { Skeleton } from '@afterlead/ui'
+import { InfoTip, Skeleton } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { AnalyticsHubSkeleton } from '@/components/skeletons/page-skeletons'
@@ -212,8 +212,10 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
-        <h1 className="text-[20px] font-semibold tracking-tight">{t('analyticsHub.title')}</h1>
-        <p className="text-[13px] text-neutral-500">{t('analyticsHub.subtitle')}</p>
+        <h1 className="flex flex-wrap items-center gap-1.5 text-[20px] font-semibold tracking-tight">
+          {t('analyticsHub.title')}
+          <InfoTip text={t('analyticsHub.subtitle')} />
+        </h1>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">{body}</div>
     </div>

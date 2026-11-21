@@ -5,7 +5,6 @@ import { ChevronRight, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'luc
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
-import { Switch } from '@/components/ui/switch'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -193,15 +192,6 @@ function ShipperConnectPanel() {
                         </dd>
                       </div>
                     </dl>
-                    <div className="space-y-3 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
-                      <SettingRow
-                        title={t('shippingUi.app.preferStock')}
-                        detail={t('shippingUi.app.preferStockHint')}
-                        checked={Boolean(account.preferWhenStock)}
-                        disabled={!canManage}
-                        onChange={(checked) => saveSetting({ preferWhenStock: checked })}
-                      />
-                    </div>
                     {token ? (
                       <ShipperSettingsSection
                         token={token}
@@ -209,6 +199,10 @@ function ShipperConnectPanel() {
                         canManage={canManage}
                         saving={settingsSaving}
                         onSave={saveSetting}
+                        preferStock={Boolean(account.preferWhenStock)}
+                        onPreferStockChange={(checked) => {
+                          void saveSetting({ preferWhenStock: checked })
+                        }}
                       />
                     ) : null}
                     <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
@@ -317,30 +311,6 @@ function ShipperConnectPanel() {
         )}
       </div>
     </section>
-  )
-}
-
-function SettingRow({
-  title,
-  detail,
-  checked,
-  disabled,
-  onChange,
-}: {
-  title: string
-  detail: string
-  checked: boolean
-  disabled?: boolean
-  onChange: (checked: boolean) => void
-}) {
-  return (
-    <label className="flex items-start justify-between gap-4">
-      <span>
-        <span className="block text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{title}</span>
-        <span className="mt-0.5 block text-[12px] leading-4 text-neutral-500">{detail}</span>
-      </span>
-      <Switch checked={checked} disabled={disabled} onCheckedChange={onChange} />
-    </label>
   )
 }
 

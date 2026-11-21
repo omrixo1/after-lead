@@ -13,6 +13,7 @@ import {
 import { useStageLabel } from '@/lib/stage-label'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import {
+  SettingsAdvanced,
   SettingsChoiceCard,
   SettingsField,
   SettingsToggleRow,
@@ -44,6 +45,8 @@ export function ShipperSettingsSection({
   canManage,
   saving,
   onSave,
+  preferStock,
+  onPreferStockChange,
 }: {
   token: string
   account: ShipperAccount
@@ -51,6 +54,8 @@ export function ShipperSettingsSection({
   /** Parent in-flight guard — disables controls while any Shipper PATCH runs. */
   saving?: boolean
   onSave: (patch: Partial<ShipperSettings>) => Promise<void>
+  preferStock: boolean
+  onPreferStockChange: (checked: boolean) => void
 }) {
   const { t } = useI18n()
   const label = useStageLabel()
@@ -65,7 +70,6 @@ export function ShipperSettingsSection({
   const confirmationBy = account.confirmationBy ?? 'AFTER_LEAD'
   const deliveryOnly = serviceMode === 'DELIVERY_ONLY'
   const locked = !canManage || saving || deliveryBusy
-  /** After a failed activate, mode may still be Fulfillment — still offer UUID + retry under Livraison seule. */
   const needManualUuid =
     Boolean(deliveryError) || (deliveryOnly && !account.deliveryProductExternalId)
 
@@ -92,7 +96,6 @@ export function ShipperSettingsSection({
   async function chooseTrigger(next: ShipperSendTrigger) {
     if (locked) return
     setTrigger(next)
-    // ON_STAGE is saved once a stage is picked (the API requires one).
     if (next !== 'ON_STAGE') await onSave({ sendTrigger: next })
     else if (account.sendStageId) await onSave({ sendTrigger: next, sendStageId: account.sendStageId })
   }
@@ -173,28 +176,17 @@ export function ShipperSettingsSection({
       <h3 className={sx.label}>{t('shippingUi.app.settingsTitle')}</h3>
 
       <div className="space-y-2">
-        <p className={sx.label}>{t('shippingUi.app.serviceMode')}</p>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <SettingsChoiceCard
-            selected={serviceMode === 'FULFILLMENT'}
-            onSelect={() => {
-              if (locked || serviceMode === 'FULFILLMENT') return
-              setDeliveryError(null)
-              setDeliveryErrorCode(null)
-              void onSave({ serviceMode: 'FULFILLMENT' })
-            }}
-            title={t('shippingUi.app.modeFulfillment')}
-            description={t('shippingUi.app.modeFulfillmentHint')}
-          />
-          <SettingsChoiceCard
-            selected={deliveryOnly}
-            onSelect={() => {
-              void activateDeliveryOnly()
-            }}
-            title={t('shippingUi.app.modeDelivery')}
-            description={t('shippingUi.app.modeDeliveryHint')}
-          />
-        </div>
+        <p className="flex flex-wrap items-center gap-1.5">
+          <span className={sx.label}>{t('shippingUi.app.serviceMode')}</span>
+        </p>
+        <SettingsChoiceCard
+          selected={deliveryOnly}
+          onSelect={() => {
+            void activateDeliveryOnly()
+          }}
+          title={t('shippingUi.app.modeDelivery')}
+          tip={t('shippingUi.app.modeDeliveryHint')}
+        />
 
         {deliveryError ? (
           <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
@@ -235,7 +227,7 @@ export function ShipperSettingsSection({
         {deliveryOnly && needManualUuid ? (
           <SettingsField
             label={t('shippingUi.app.deliveryProductId')}
-            help={t('shippingUi.app.deliveryProductIdHint')}
+            tip={t('shippingUi.app.deliveryProductIdHint')}
           >
             <input
               className={sx.control}
@@ -268,7 +260,7 @@ export function ShipperSettingsSection({
               void onSave({ confirmationBy: 'AFTER_LEAD' })
             }}
             title={t('shippingUi.app.confirmAfterLead')}
-            description={t('shippingUi.app.confirmAfterLeadHint')}
+            tip={t('shippingUi.app.confirmAfterLeadHint')}
           />
           <SettingsChoiceCard
             selected={confirmationBy === 'PROVIDER'}
@@ -277,13 +269,16 @@ export function ShipperSettingsSection({
               void onSave({ confirmationBy: 'PROVIDER' })
             }}
             title={t('shippingUi.app.confirmShipper')}
-            description={t('shippingUi.app.confirmShipperHint')}
+            tip={t('shippingUi.app.confirmShipperHint')}
           />
         </div>
       </div>
 
       <div>
-        <SettingsField label={t('shippingUi.app.sendTrigger')} help={t('shippingUi.app.sendTriggerHint')}>
+        <SettingsField
+          label={t('shippingUi.app.sendTrigger')}
+          tip={t('shippingUi.app.sendTriggerHint')}
+        >
           <select
             className={sx.control}
             value={trigger}
@@ -300,7 +295,7 @@ export function ShipperSettingsSection({
         {trigger === 'ON_STAGE' && !deliveryOnly ? (
           <SettingsField
             label={t('shippingUi.app.sendStage')}
-            help={stages.length ? t('shippingUi.app.sendStageHint') : t('shippingUi.app.noConfirmedStage')}
+            tip={stages.length ? t('shippingUi.app.sendStageHint') : t('shippingUi.app.noConfirmedStage')}
           >
             <select
               className={sx.control}
@@ -319,7 +314,7 @@ export function ShipperSettingsSection({
             </select>
           </SettingsField>
         ) : null}
-        <SettingsField label={t('shippingUi.app.storeName')} help={t('shippingUi.app.storeNameHint')}>
+        <SettingsField label={t('shippingUi.app.storeName')} tip={t('shippingUi.app.storeNameHint')}>
           <input
             className={sx.control}
             value={storeName}
@@ -337,15 +332,37 @@ export function ShipperSettingsSection({
         </SettingsField>
       </div>
 
-      <SettingsToggleRow
-        label={t('shippingUi.app.autoFulfill')}
-        help={t('shippingUi.app.autoFulfillHint')}
-        checked={deliveryOnly ? false : (account.autoFulfill ?? true)}
-        disabled={locked || deliveryOnly}
-        onCheckedChange={(checked) => {
-          void onSave({ autoFulfill: checked })
-        }}
-      />
+      <SettingsAdvanced>
+        <div className="space-y-3">
+          <SettingsChoiceCard
+            selected={!deliveryOnly}
+            onSelect={() => {
+              if (locked || serviceMode === 'FULFILLMENT') return
+              setDeliveryError(null)
+              setDeliveryErrorCode(null)
+              void onSave({ serviceMode: 'FULFILLMENT' })
+            }}
+            title={t('shippingUi.app.modeFulfillment')}
+            tip={t('shippingUi.app.modeFulfillmentHint')}
+          />
+          <SettingsToggleRow
+            label={t('shippingUi.app.autoFulfill')}
+            tip={t('shippingUi.app.autoFulfillHint')}
+            checked={deliveryOnly ? false : (account.autoFulfill ?? true)}
+            disabled={locked || deliveryOnly}
+            onCheckedChange={(checked) => {
+              void onSave({ autoFulfill: checked })
+            }}
+          />
+          <SettingsToggleRow
+            label={t('shippingUi.app.preferStock')}
+            tip={t('shippingUi.app.preferStockHint')}
+            checked={preferStock}
+            disabled={!canManage || saving}
+            onCheckedChange={onPreferStockChange}
+          />
+        </div>
+      </SettingsAdvanced>
     </div>
   )
 }

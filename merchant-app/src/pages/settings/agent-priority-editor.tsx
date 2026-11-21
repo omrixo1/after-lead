@@ -299,7 +299,7 @@ export function AgentPriorityEditor({
             <p className="text-[13px] font-medium">{t('settings.agentPriority.rulesTitle')}</p>
             <SettingsToggleRow
               label={t('settings.agentPriority.highValue')}
-              help={t('settings.agentPriority.highValueHelp')}
+              tip={t('settings.agentPriority.highValueHelp')}
               checked={value.highValueEnabled}
               disabled={readOnly}
               onCheckedChange={(highValueEnabled) => patch({ highValueEnabled })}
@@ -317,7 +317,7 @@ export function AgentPriorityEditor({
             ) : null}
             <SettingsToggleRow
               label={t('settings.agentPriority.fresh')}
-              help={t('settings.agentPriority.freshHelp')}
+              tip={t('settings.agentPriority.freshHelp')}
               checked={value.freshEnabled}
               disabled={readOnly}
               onCheckedChange={(freshEnabled) => patch({ freshEnabled })}
@@ -335,7 +335,7 @@ export function AgentPriorityEditor({
             ) : null}
             <SettingsToggleRow
               label={t('settings.agentPriority.channels')}
-              help={t('settings.agentPriority.channelsHelp')}
+              tip={t('settings.agentPriority.channelsHelp')}
               checked={value.channelsEnabled}
               disabled={readOnly}
               onCheckedChange={(channelsEnabled) => patch({ channelsEnabled })}

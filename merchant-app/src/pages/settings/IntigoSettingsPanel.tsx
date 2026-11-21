@@ -367,7 +367,7 @@ export function IntigoSettingsPanel() {
           </SettingsField>
           <SettingsToggleRow
             label={t('settings.integrations.intigo.allowHighCod')}
-            help={t('settings.integrations.intigo.allowHighCodHelp')}
+            tip={t('settings.integrations.intigo.allowHighCodHelp')}
             checked={settings.allowHighCod}
             onCheckedChange={(v) => setSettings({ ...settings, allowHighCod: v })}
           />

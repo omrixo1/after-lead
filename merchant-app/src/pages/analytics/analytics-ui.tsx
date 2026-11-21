@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowUpRight, Download } from 'lucide-react'
-import { KpiCard, ORDER_STATUS_TONE, StatusBadge, Skeleton, SkeletonKpi } from '@afterlead/ui'
+import { InfoTip, KpiCard, ORDER_STATUS_TONE, StatusBadge, Skeleton, SkeletonKpi } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -101,27 +101,29 @@ export function AnalyticsKpi({
 
 export function AnalyticsSection({
   title,
+  tip,
+  /** @deprecated Prefer `tip`. */
   description,
   onExport,
   children,
   actions,
 }: {
   title: string
+  tip?: string
   description?: string
   onExport?: () => void
   children: ReactNode
   actions?: ReactNode
 }) {
+  const hint = tip ?? description
   return (
     <section className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-2 border-b border-neutral-100 px-4 py-3 dark:border-neutral-800">
-        <div className="min-w-0">
+        <div className="min-w-0 flex flex-wrap items-center gap-1.5">
           <h2 className="text-[14px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-50">
             {title}
           </h2>
-          {description ? (
-            <p className="mt-0.5 text-[12px] text-neutral-500 dark:text-neutral-400">{description}</p>
-          ) : null}
+          {hint ? <InfoTip text={hint} /> : null}
         </div>
         <div className="flex items-center gap-2">
           {actions}

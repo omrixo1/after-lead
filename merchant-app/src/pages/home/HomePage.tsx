@@ -39,7 +39,7 @@ import {
   type DashboardPreset,
   type DashboardSeriesPoint,
 } from '@/lib/dashboard-api'
-import { useDashboardOverviewQuery } from '@/lib/dashboard-queries'
+import { useDashboardAttentionQuery, useDashboardOverviewQuery } from '@/lib/dashboard-queries'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { formatRelativeAgo } from '@/lib/relative-ago'
@@ -159,13 +159,21 @@ export function HomePage() {
     [preset, customFrom, customTo, dateBase, memberIds, shopId, channel],
   )
   const skipDashboard = roleLanding === 'packer' || roleLanding === 'agent' || Boolean(roleLanding)
+  const attentionQ = useDashboardAttentionQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const dashQ = useDashboardOverviewQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const invQ = useInventorySettingsQuery(skipDashboard ? null : token, queryScope)
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
   const data: DashboardOverview | null = dashQ.data ?? null
-  const loading = dashQ.isPending && !dashQ.data
-  const error = dashQ.isError ? t('home.error') : null
-  const refreshing = dashQ.isFetching && !!dashQ.data
+  const attention = attentionQ.data?.attention ?? data?.attention ?? null
+  const cardsLoading = attentionQ.isPending && !attention
+  const chartLoading = dashQ.isPending && !dashQ.data
+  const error =
+    attentionQ.isError && !attention
+      ? t('home.error')
+      : dashQ.isError && !data
+        ? t('home.error')
+        : null
+  const refreshing = (attentionQ.isFetching || dashQ.isFetching) && Boolean(attention || data)
 
   const numFmt = useMemo(() => new Intl.NumberFormat(locale), [locale])
 
@@ -174,15 +182,14 @@ export function HomePage() {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
-  const updatedLabel = data
-    ? formatRelativeAgo(new Date(data.generatedAt).getTime(), locale, nowMs)
-    : ''
+  const stamp = attentionQ.data?.generatedAt ?? data?.generatedAt
+  const updatedLabel = stamp ? formatRelativeAgo(new Date(stamp).getTime(), locale, nowMs) : ''
 
   const series = data?.series ?? []
   const filterCount =
     (shopId ? 1 : 0) + (channel ? 1 : 0) + (memberIds.length ? 1 : 0) + (preset === 'custom' ? 1 : 0)
-  const noOrders = (data?.kpis.orders.value ?? 0) === 0
-  const restricted = data?.restricted ?? false
+  const noOrders = data ? (data.kpis.orders.value ?? 0) === 0 : false
+  const restricted = attentionQ.data?.restricted ?? data?.restricted ?? false
 
   const attentionTiles: Array<{
     key: AttentionKey
@@ -359,13 +366,16 @@ export function HomePage() {
             variant="secondary"
             className="shrink-0"
             aria-label={t('home.refresh')}
-            onClick={() => void dashQ.refetch()}
-            disabled={loading || refreshing}
+            onClick={() => {
+              void attentionQ.refetch()
+              void dashQ.refetch()
+            }}
+            disabled={cardsLoading || refreshing}
           >
-            <RefreshIcon spinning={loading || refreshing} />
+            <RefreshIcon spinning={cardsLoading || refreshing} />
           </Button>
 
-          {data ? (
+          {stamp ? (
             <p className="ms-auto shrink-0 text-[12px] tabular-nums text-neutral-400">
               {t('home.updatedAgo', { ago: updatedLabel })}
             </p>
@@ -383,9 +393,9 @@ export function HomePage() {
 
       {error ? <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p> : null}
 
-      {loading && !data ? (
+      {cardsLoading ? (
         <HomePageSkeleton />
-      ) : data ? (
+      ) : attention ? (
         <div className="flex flex-col gap-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300">
           <div>
             <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
@@ -393,7 +403,7 @@ export function HomePage() {
             </h2>
             <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
               {attentionTiles.map((tile) => {
-                const row = data.attention?.[tile.key] ?? { count: 0, oldestAgeHours: null }
+                const row = attention[tile.key] ?? { count: 0, oldestAgeHours: null }
                 const muted = row.count === 0
                 const age = ageLabel(row.oldestAgeHours, t)
                 return (
@@ -427,7 +437,11 @@ export function HomePage() {
             </div>
           </div>
 
-          {noOrders ? (
+          {chartLoading ? (
+            <div className={CARD}>
+              <div className="h-[240px] animate-pulse rounded-lg bg-neutral-100 dark:bg-neutral-800/60" />
+            </div>
+          ) : noOrders ? (
             <div className={CARD}>
               <EmptyState
                 icon={ShoppingCart}
@@ -440,7 +454,7 @@ export function HomePage() {
                 }
               />
             </div>
-          ) : (
+          ) : data ? (
             <div className={CARD}>
               <h2 className="mb-3 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
                 {t('home.chart.ordersTitle')}
@@ -455,7 +469,7 @@ export function HomePage() {
                 }}
               />
             </div>
-          )}
+          ) : null}
 
           <p className="text-[12px] text-neutral-500 dark:text-neutral-400">
             <Link

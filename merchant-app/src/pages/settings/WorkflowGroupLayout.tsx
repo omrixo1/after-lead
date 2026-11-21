@@ -16,7 +16,7 @@ export function WorkflowGroupLayout() {
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.nav.workflow')}
-        description={t('settings.workflowGroup.desc')}
+        tip={t('settings.workflowGroup.desc')}
       />
       <AnimatedTabs
         variant="underline"

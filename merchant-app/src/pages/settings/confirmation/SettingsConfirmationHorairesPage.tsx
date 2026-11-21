@@ -122,7 +122,7 @@ export function SettingsConfirmationHorairesPage() {
       <div className="space-y-5">
         <SettingsSection
           title={t('settings.confirmationGroup.tab.horaires')}
-          description={t('settings.confirmation.horaires.desc')}
+          tip={t('settings.confirmation.horaires.desc')}
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <SettingsField label={t('settings.confirmation.horaires.mode')} className="py-0 sm:col-span-2">
@@ -179,7 +179,7 @@ export function SettingsConfirmationHorairesPage() {
               <>
                 <SettingsField
                   label={t('settings.confirmation.horaires.start')}
-                  help={t('settings.confirmation.horaires.timeHelp')}
+                  tip={t('settings.confirmation.horaires.timeHelp')}
                   className="py-0"
                 >
                   <Time24Input
@@ -190,7 +190,7 @@ export function SettingsConfirmationHorairesPage() {
                 </SettingsField>
                 <SettingsField
                   label={t('settings.confirmation.horaires.end')}
-                  help={t('settings.confirmation.horaires.timeHelp')}
+                  tip={t('settings.confirmation.horaires.timeHelp')}
                   className="py-0"
                 >
                   <Time24Input
@@ -243,7 +243,7 @@ export function SettingsConfirmationHorairesPage() {
 
         <SettingsSection
           title={t('settings.confirmation.horaires.daysTitle')}
-          description={t('settings.confirmation.horaires.daysDesc')}
+          tip={t('settings.confirmation.horaires.daysDesc')}
         >
           <div className="flex flex-wrap gap-2">
             {WEEKDAYS.map((day) => {
@@ -270,7 +270,7 @@ export function SettingsConfirmationHorairesPage() {
 
         <SettingsSection
           title={t('settings.confirmation.horaires.closedTitle')}
-          description={t('settings.confirmation.horaires.closedDesc')}
+          tip={t('settings.confirmation.horaires.closedDesc')}
         >
           <div className="flex flex-wrap items-end gap-2">
             <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">
@@ -311,7 +311,7 @@ export function SettingsConfirmationHorairesPage() {
 
         <SettingsSection
           title={t('settings.confirmation.horaires.exceptionTitle')}
-          description={t('settings.confirmation.horaires.exceptionDesc')}
+          tip={t('settings.confirmation.horaires.exceptionDesc')}
         >
           <div className="grid gap-2 sm:grid-cols-4 sm:items-end">
             <SettingsField label={t('settings.confirmation.horaires.closedDate')} className="py-0">

@@ -121,26 +121,26 @@ export function SettingsWarehouseReleasePage() {
 
       <SettingsSection
         title={t('settings.warehouseRelease.title')}
-        description={t('settings.warehouseRelease.help')}
+        tip={t('settings.warehouseRelease.help')}
       >
         <div className="grid gap-2">
           <SettingsChoiceCard
             selected={mode === 'AUTO_ON_CONFIRM'}
             onSelect={() => canManage && setMode('AUTO_ON_CONFIRM')}
             title={t('settings.warehouseRelease.mode.auto')}
-            description={t('settings.warehouseRelease.mode.autoHelp')}
+            tip={t('settings.warehouseRelease.mode.autoHelp')}
           />
           <SettingsChoiceCard
             selected={mode === 'BATCH_SCHEDULE'}
             onSelect={() => canManage && setMode('BATCH_SCHEDULE')}
             title={t('settings.warehouseRelease.mode.batch')}
-            description={t('settings.warehouseRelease.mode.batchHelp')}
+            tip={t('settings.warehouseRelease.mode.batchHelp')}
           />
           <SettingsChoiceCard
             selected={mode === 'MANUAL'}
             onSelect={() => canManage && setMode('MANUAL')}
             title={t('settings.warehouseRelease.mode.manual')}
-            description={t('settings.warehouseRelease.mode.manualHelp')}
+            tip={t('settings.warehouseRelease.mode.manualHelp')}
           />
         </div>
       </SettingsSection>
@@ -148,7 +148,7 @@ export function SettingsWarehouseReleasePage() {
       {mode === 'BATCH_SCHEDULE' ? (
         <SettingsSection
           title={t('settings.warehouseRelease.timesTitle')}
-          description={t('settings.warehouseRelease.timesHelp')}
+          tip={t('settings.warehouseRelease.timesHelp')}
         >
           <ul className="mb-3 space-y-1.5">
             {sortedTimes.map((hm) => (

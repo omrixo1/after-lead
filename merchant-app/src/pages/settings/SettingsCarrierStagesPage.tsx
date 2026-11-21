@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Truck } from 'lucide-react'
 
-import { Button } from '@afterlead/ui'
+import { Button, InfoTip } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -85,12 +85,10 @@ export function SettingsCarrierStagesPage() {
               <Truck className="size-4.5" />
             </span>
             <div>
-              <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
+              <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
                 {t('settings.carrierStages.noCarrier')}
+                <InfoTip text={t('settings.carrierStages.noCarrierHelp')} />
               </h2>
-              <p className="mt-1 max-w-xl text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-                {t('settings.carrierStages.noCarrierHelp')}
-              </p>
               <Button
                 type="button"
                 size="sm"

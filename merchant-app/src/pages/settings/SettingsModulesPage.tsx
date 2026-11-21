@@ -131,14 +131,14 @@ export function SettingsModulesPage() {
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.modules.title')}
-        description={t('settings.modules.desc')}
+        tip={t('settings.modules.desc')}
       />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
       <SettingsSection
         title={t('settings.modules.sectionTitle')}
-        description={t('settings.modules.sectionDesc')}
+        tip={t('settings.modules.sectionDesc')}
       >
         <p className={sx.help}>{t('settings.modules.alwaysOn')}</p>
         <ul className="mt-4 divide-y divide-neutral-200 dark:divide-neutral-700">

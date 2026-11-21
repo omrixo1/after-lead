@@ -158,14 +158,14 @@ export function ShippingTariffPanel({
   return (
     <SettingsSection
       title={title ?? t('settings.shipping.tariff.title')}
-      description={t('settings.shipping.tariff.lead')}
+      tip={t('settings.shipping.tariff.lead')}
     >
       {error ? (
         <p className="mb-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>
       ) : null}
       <SettingsField
         label={t('settings.shipping.tariff.baseFee')}
-        help={t('settings.shipping.tariff.baseFeeHelp')}
+        tip={t('settings.shipping.tariff.baseFeeHelp')}
       >
         <input
           className={sx.control}
@@ -264,7 +264,7 @@ export function ShippingTariffPanel({
 
       <SettingsToggleRow
         label={t('settings.shipping.tariff.returnSame')}
-        help={t('settings.shipping.tariff.returnSameHelp')}
+        tip={t('settings.shipping.tariff.returnSameHelp')}
         checked={draft.returnFeeSameAsDelivery}
         disabled={!canManage}
         onCheckedChange={(v) => setDraft((d) => ({ ...d, returnFeeSameAsDelivery: v }))}
@@ -284,7 +284,7 @@ export function ShippingTariffPanel({
       <div className="grid grid-cols-2 gap-3">
         <SettingsField
           label={t('settings.shipping.tariff.relanceFree')}
-          help={t('settings.shipping.tariff.relanceFreeHelp')}
+          tip={t('settings.shipping.tariff.relanceFreeHelp')}
         >
           <input
             className={sx.control}
@@ -307,7 +307,7 @@ export function ShippingTariffPanel({
 
       <SettingsField
         label={t('settings.shipping.tariff.validFrom')}
-        help={t('settings.shipping.tariff.validFromHelp')}
+        tip={t('settings.shipping.tariff.validFromHelp')}
       >
         <input
           type="datetime-local"

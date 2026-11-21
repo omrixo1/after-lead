@@ -9,8 +9,10 @@ import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import {
+  SettingsField,
   SettingsPageSkeleton,
   SettingsReadonlyBanner,
+  SettingsSection,
   SettingsToast,
   sx,
   useSettingsToast,
@@ -110,19 +112,11 @@ export function SettingsOrderCreationPage() {
         </p>
       ) : null}
 
-      <section className={sx.card}>
-        <h2 className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-          {t('settings.orderCreation.title')}
-        </h2>
-        <p className="mt-1 max-w-2xl text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-          {t('settings.orderCreation.help')}
-        </p>
-
-        <div className="mt-5 grid gap-5 md:grid-cols-2">
-          <label className="block">
-            <span className={sx.label}>{t('settings.orderCreation.startStage')}</span>
+      <SettingsSection title={t('settings.orderCreation.title')} tip={t('settings.orderCreation.help')}>
+        <div className="grid gap-5 md:grid-cols-2">
+          <SettingsField label={t('settings.orderCreation.startStage')} tip={t('settings.orderCreation.startStageHelp')}>
             <select
-              className={cn(sx.control, 'mt-1.5')}
+              className={sx.control}
               disabled={!canManage}
               value={stageId}
               onChange={(e) => setStageId(e.target.value)}
@@ -134,14 +128,10 @@ export function SettingsOrderCreationPage() {
                 </option>
               ))}
             </select>
-            <span className="mt-1 block text-[12px] text-neutral-500">
-              {t('settings.orderCreation.startStageHelp')}
-            </span>
-          </label>
+          </SettingsField>
 
-          <label className="block">
-            <span className={sx.label}>{t('settings.orderCreation.shippingFee')}</span>
-            <span className="relative mt-1.5 block max-w-[220px]">
+          <SettingsField label={t('settings.orderCreation.shippingFee')} tip={t('settings.orderCreation.feeHelp')}>
+            <span className="relative block max-w-[220px]">
               <input
                 type="number"
                 min={0}
@@ -155,10 +145,7 @@ export function SettingsOrderCreationPage() {
                 TND
               </span>
             </span>
-            <span className="mt-1 block text-[12px] text-neutral-500">
-              {t('settings.orderCreation.feeHelp')}
-            </span>
-          </label>
+          </SettingsField>
         </div>
 
         <div className="mt-6 flex justify-end">
@@ -169,7 +156,7 @@ export function SettingsOrderCreationPage() {
             {saving ? t('common.saving') : t('common.save')}
           </Button>
         </div>
-      </section>
+      </SettingsSection>
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>

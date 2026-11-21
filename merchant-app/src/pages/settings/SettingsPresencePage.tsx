@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
 import { fetchPresenceSettings, savePresenceSettings } from '@/lib/team-api'
 import { useMyAccess } from '@/lib/use-my-access'
+import { InfoTip } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import {
   SettingsPageHeader,
@@ -44,7 +45,7 @@ export function SettingsPresencePage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title={t('settings.presence.title')} description={t('settings.presence.readonlyDesc')} />
+        <SettingsPageHeader title={t('settings.presence.title')} tip={t('settings.presence.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
@@ -55,19 +56,19 @@ export function SettingsPresencePage() {
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.presence.title')}
-        description={t('settings.presence.desc')}
+        tip={t('settings.presence.desc')}
       />
 
       <SettingsSection
         title={t('settings.presence.autoAbsent')}
-        description={t('settings.presence.autoAbsentDesc')}
+        tip={t('settings.presence.autoAbsentDesc')}
       >
         <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3.5 dark:border-neutral-700">
           <div className="min-w-0">
-            <div className={sx.label}>{t('settings.presence.autoAbsentIdle')}</div>
-            <p className={sx.help}>
-              {t('settings.presence.autoAbsentIdleHelp')}
-            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className={sx.label}>{t('settings.presence.autoAbsentIdle')}</span>
+              <InfoTip text={t('settings.presence.autoAbsentIdleHelp')} />
+            </div>
           </div>
           <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={t('settings.presence.autoAbsentIdle')} />
         </div>

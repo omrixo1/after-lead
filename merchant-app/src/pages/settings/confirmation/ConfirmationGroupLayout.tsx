@@ -16,7 +16,7 @@ export function ConfirmationGroupLayout() {
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.nav.confirmation')}
-        description={t('settings.confirmationGroup.desc')}
+        tip={t('settings.confirmationGroup.desc')}
       />
       <AnimatedTabs
         variant="underline"

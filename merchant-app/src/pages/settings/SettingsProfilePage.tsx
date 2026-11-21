@@ -317,7 +317,7 @@ export function SettingsProfilePage() {
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
       <div className="mb-5 space-y-5">
-        <SettingsSection title={t('settings.account.profileTitle')} description={t('settings.account.profileDesc')}>
+        <SettingsSection title={t('settings.account.profileTitle')} tip={t('settings.account.profileDesc')}>
           <div className="flex items-center gap-4 py-3">
             {account.avatarDataUrl ? (
               <img
@@ -374,7 +374,7 @@ export function SettingsProfilePage() {
               autoComplete="name"
             />
           </SettingsField>
-          <SettingsField label={t('settings.account.phone')} help={t('settings.account.phoneHelp')}>
+          <SettingsField label={t('settings.account.phone')} tip={t('settings.account.phoneHelp')}>
             <input
               className={cn(sx.control, phoneError && 'border-red-400')}
               value={phone}
@@ -409,7 +409,7 @@ export function SettingsProfilePage() {
           </SettingsField>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.emailTitle')} description={t('settings.account.emailDesc')}>
+        <SettingsSection title={t('settings.account.emailTitle')} tip={t('settings.account.emailDesc')}>
           <SettingsField label={t('settings.account.currentEmail')}>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[14px] font-medium text-neutral-900 dark:text-neutral-50">{account.email}</span>
@@ -477,7 +477,7 @@ export function SettingsProfilePage() {
           ) : null}
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.passwordTitle')} description={t('settings.account.passwordDesc')}>
+        <SettingsSection title={t('settings.account.passwordTitle')} tip={t('settings.account.passwordDesc')}>
           <SettingsField label={t('settings.account.currentPassword')}>
             <input
               className={sx.control}
@@ -572,7 +572,7 @@ export function SettingsProfilePage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.roleTitle')} description={t('settings.account.roleDesc')}>
+        <SettingsSection title={t('settings.account.roleTitle')} tip={t('settings.account.roleDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2">
             <SettingsField label={t('settings.account.roleLabel')}>
               <span className="inline-flex items-center rounded-full bg-primary/10 px-2.5 py-1 text-[12px] font-medium text-primary">
@@ -622,7 +622,7 @@ export function SettingsProfilePage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.account.dangerTitle')} description={t('settings.account.leaveHelp')}>
+        <SettingsSection title={t('settings.account.dangerTitle')} tip={t('settings.account.leaveHelp')}>
           {leaveError ? (
             <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-[13px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
               {leaveError}

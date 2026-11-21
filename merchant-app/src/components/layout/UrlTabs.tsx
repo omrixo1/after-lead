@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
 import { AnimatedTabs, MOTION_TRANSITION, useMotionEnabled } from '@afterlead/ui'
@@ -13,6 +13,8 @@ export type UrlTabDef = {
 /** URL-driven page tabs (`?tab=`) — underline bar + sliding indicator (Livraison style). */
 export function UrlTabs({
   tabs,
+  /** Valid `?tab=` values not shown in the tab bar (e.g. advanced sub-pages). */
+  extraTabIds,
   param = 'tab',
   className,
   listClassName,
@@ -20,6 +22,7 @@ export function UrlTabs({
   children,
 }: {
   tabs: readonly UrlTabDef[]
+  extraTabIds?: readonly string[]
   param?: string
   className?: string
   listClassName?: string
@@ -29,7 +32,12 @@ export function UrlTabs({
   const [params, setParams] = useSearchParams()
   const motionEnabled = useMotionEnabled()
   const raw = params.get(param)
-  const active = tabs.some((t) => t.id === raw) ? (raw as string) : tabs[0]!.id
+  const validIds = useMemo(
+    () => new Set([...tabs.map((t) => t.id), ...(extraTabIds ?? [])]),
+    [tabs, extraTabIds],
+  )
+  const active = raw && validIds.has(raw) ? raw : tabs[0]!.id
+  const tabBarValue = tabs.some((t) => t.id === active) ? active : tabs[0]!.id
 
   function setTab(id: string) {
     setParams(
@@ -50,7 +58,7 @@ export function UrlTabs({
         ariaLabel={ariaLabel}
         className={cn('mb-0 shrink-0', listClassName)}
         items={tabs.map((t) => ({ id: t.id, label: t.label, count: t.count }))}
-        value={active}
+        value={tabBarValue}
         onChange={setTab}
       />
       <AnimatePresence mode="wait" initial={false}>

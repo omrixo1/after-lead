@@ -89,17 +89,20 @@ export function SettingsReadonlyBanner() {
 
 export function SettingsPageHeader({
   title,
+  tip,
   action,
 }: {
   title: string
-  /** Conservé pour compat appelants — non affiché. */
+  tip?: string
+  /** @deprecated Prefer `tip`. Non affiché. */
   description?: string
   action?: ReactNode
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 flex flex-wrap items-center gap-1.5">
         <h1 className={sx.title}>{title}</h1>
+        {tip ? <InfoTip text={tip} /> : null}
       </div>
       {action}
     </div>
@@ -163,20 +166,26 @@ export function SettingsAdvanced({
 export function SettingsField({
   label,
   help,
+  tip,
   children,
   className,
 }: {
   label: string
+  /** @deprecated Prefer `tip`. */
   help?: string
+  tip?: string
   children: ReactNode
   className?: string
 }) {
   return (
     <div className={cn('py-3 first:pt-0 last:pb-0', className)}>
       <label className="block">
-        <span className={sx.label}>{label}</span>
+        <span className="inline-flex flex-wrap items-center gap-1.5">
+          <span className={sx.label}>{label}</span>
+          {tip ? <InfoTip text={tip} /> : null}
+        </span>
         <div className="mt-1.5">{children}</div>
-        {help ? <p className={sx.help}>{help}</p> : null}
+        {!tip && help ? <p className={sx.help}>{help}</p> : null}
       </label>
     </div>
   )
@@ -528,12 +537,14 @@ export function SettingsChoiceCard({
   onSelect,
   title,
   description,
+  tip,
   tone = 'default',
 }: {
   selected: boolean
   onSelect: () => void
   title: string
-  description: string
+  description?: string
+  tip?: string
   tone?: 'default' | 'danger'
 }) {
   return (
@@ -567,24 +578,37 @@ export function SettingsChoiceCard({
       <span className="min-w-0">
         <span
           className={cn(
-            'block text-[13px] font-semibold',
+            'inline-flex flex-wrap items-center gap-1.5 text-[13px] font-semibold',
             tone === 'danger' && selected
               ? 'text-red-800 dark:text-red-200'
               : 'text-neutral-900 dark:text-neutral-50',
           )}
         >
-          {title}
+          <span>{title}</span>
+          {tip ? (
+            <span
+              onClick={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <InfoTip text={tip} />
+            </span>
+          ) : null}
         </span>
-        <span
-          className={cn(
-            'mt-0.5 block text-[12px] leading-4',
-            tone === 'danger'
-              ? 'text-red-700/80 dark:text-red-300/80'
-              : 'text-neutral-600 dark:text-neutral-300',
-          )}
-        >
-          {description}
-        </span>
+        {description ? (
+          <span
+            className={cn(
+              'mt-0.5 block text-[12px] leading-4',
+              tone === 'danger'
+                ? 'text-red-700/80 dark:text-red-300/80'
+                : 'text-neutral-600 dark:text-neutral-300',
+            )}
+          >
+            {description}
+          </span>
+        ) : null}
       </span>
     </Button>
   )

@@ -164,6 +164,24 @@ export class DashboardService {
     return out
   }
 
+  /**
+   * Fast Accueil KPI tiles only (no period aggregates / series).
+   * Home paints these first; overview loads the chart afterward.
+   */
+  async getAttention(args: {
+    tenantId: string
+    filters: DashboardFilters
+    actorUserId: string
+    actorRole: string | null
+  }) {
+    const restricted = args.actorRole === 'AGENT'
+    const filters = restricted
+      ? { ...args.filters, memberIds: [args.actorUserId] }
+      : args.filters
+    const attention = await this.computeAttention(args.tenantId, filters)
+    return { attention, generatedAt: new Date().toISOString(), restricted }
+  }
+
   async getOverview(args: {
     tenantId: string
     filters: DashboardFilters
@@ -183,6 +201,7 @@ export class DashboardService {
     const prevFrom = new Date(from.getTime() - duration)
     // Sequential periods: parallel computePeriod fan-out (6+ queries each × 2 + attention)
     // exhausted Supabase session/txn pools (Accueil → pool timeout / EMAXCONNSESSION).
+    // Attention is also available via GET /dashboard/attention for fast Accueil cards.
     const period = await this.computePeriod(args.tenantId, filters, from, to)
     const previous = await this.computePeriod(args.tenantId, filters, prevFrom, from, true)
     const attention = await this.computeAttention(args.tenantId, filters)

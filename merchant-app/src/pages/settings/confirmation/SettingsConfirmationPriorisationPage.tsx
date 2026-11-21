@@ -58,7 +58,7 @@ export function SettingsConfirmationPriorisationPage() {
       <div className="space-y-5">
         <SettingsSection
           title={t('settings.confirmation.priority.queueTitle')}
-          description={t('settings.confirmation.priority.queueDesc')}
+          tip={t('settings.confirmation.priority.queueDesc')}
         >
           <SettingsField label={t('settings.confirmation.priority.queueOrder')}>
             <select
@@ -128,7 +128,7 @@ export function SettingsConfirmationPriorisationPage() {
           <div className="mt-4 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
             <SettingsToggleRow
               label={t('settings.confirmation.priority.agentFilters')}
-              help={t('settings.confirmation.priority.agentFiltersHelp')}
+              tip={t('settings.confirmation.priority.agentFiltersHelp')}
               checked={settings.allowAgentFilters === true}
               disabled={!canManage}
               onCheckedChange={(v) =>
@@ -140,11 +140,11 @@ export function SettingsConfirmationPriorisationPage() {
 
         <SettingsSection
           title={t('settings.confirmation.priority.inactiveTitle')}
-          description={t('settings.confirmation.priority.inactiveDesc')}
+          tip={t('settings.confirmation.priority.inactiveDesc')}
         >
           <SettingsField
             label={t('settings.confirmation.priority.inactiveMinutes')}
-            help={t('settings.confirmation.priority.inactiveMinutesHelp')}
+            tip={t('settings.confirmation.priority.inactiveMinutesHelp')}
           >
             <input
               type="number"
@@ -162,7 +162,7 @@ export function SettingsConfirmationPriorisationPage() {
           </SettingsField>
           <SettingsField
             label={t('settings.confirmation.priority.inactiveFallback')}
-            help={t('settings.confirmation.priority.inactiveFallbackHelp')}
+            tip={t('settings.confirmation.priority.inactiveFallbackHelp')}
           >
             <select
               className={sx.control}
@@ -190,7 +190,7 @@ export function SettingsConfirmationPriorisationPage() {
         {canManage ? (
           <SettingsSection
             title={t('settings.agentPriority.title')}
-            description={t('settings.agentPriority.description')}
+            tip={t('settings.agentPriority.description')}
           >
             <AgentPriorityEditor
               value={settings.agentPriority ?? defaultAgentPriority}

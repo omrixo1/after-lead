@@ -97,6 +97,8 @@ export const queryKeys = {
   dashboard: {
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['dashboard', ...scopePrefix(scope), 'overview', filters] as const,
+    attention: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['dashboard', ...scopePrefix(scope), 'attention', filters] as const,
   },
   stock: {
     list: (scope: QueryScope, filters: Record<string, unknown>) =>

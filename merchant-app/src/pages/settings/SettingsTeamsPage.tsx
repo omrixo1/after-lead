@@ -124,7 +124,7 @@ export function SettingsTeamsPage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title={t('settings.teams.title')} description={t('settings.teams.readonlyDesc')} />
+        <SettingsPageHeader title={t('settings.teams.title')} tip={t('settings.teams.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
@@ -135,7 +135,7 @@ export function SettingsTeamsPage() {
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.teams.title')}
-        description={t('settings.teams.desc')}
+        tip={t('settings.teams.desc')}
         action={
           <Button variant="primary" type="button" onClick={() => setDraft(emptyDraft())}>
             <Plus className="size-4" />

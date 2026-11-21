@@ -231,7 +231,7 @@ export function SettingsAiAccessPage() {
 
       <SettingsSection
         title={t('assistant.access.rolesTitle')}
-        description={t('assistant.access.rolesDesc')}
+        tip={t('assistant.access.rolesDesc')}
       >
         <div className="mb-4 flex flex-wrap gap-2">
           {(Object.keys(ROLE_LABELS) as RoleKey[]).map((r) => (
@@ -276,7 +276,7 @@ export function SettingsAiAccessPage() {
 
       <SettingsSection
         title={t('assistant.access.overridesTitle')}
-        description={t('assistant.access.overridesDesc')}
+        tip={t('assistant.access.overridesDesc')}
       >
         <div className="grid gap-4 sm:grid-cols-2">
           <SettingsField label={t('assistant.access.team')}>

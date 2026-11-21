@@ -206,7 +206,7 @@ export function SettingsCompanyPage() {
       ) : null}
       <SettingsPageHeader
         title={t('settings.nav.company')}
-        description={t('settings.companyPage.desc')}
+        tip={t('settings.companyPage.desc')}
       />
       {!canManage ? <SettingsReadonlyBanner /> : null}
 
@@ -231,7 +231,7 @@ export function SettingsCompanyPage() {
       ) : null}
 
       <div className="space-y-5">
-        <SettingsSection title={t('settings.companyPage.identity')} description={t('settings.companyPage.identityDesc')}>
+        <SettingsSection title={t('settings.companyPage.identity')} tip={t('settings.companyPage.identityDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
             <SettingsField label={t('settings.companyPage.legalName')}>
               <Input
@@ -319,7 +319,7 @@ export function SettingsCompanyPage() {
           </SettingsField>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.company.section.contact')} description={t('settings.companyPage.contactDesc')}>
+        <SettingsSection title={t('settings.company.section.contact')} tip={t('settings.companyPage.contactDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
             <SettingsField label={t('settings.companyPage.phoneRequired')}>
               <Input
@@ -357,7 +357,7 @@ export function SettingsCompanyPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.company.address')} description={t('settings.companyPage.addressDesc')}>
+        <SettingsSection title={t('settings.company.address')} tip={t('settings.companyPage.addressDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
             <SettingsField label={t('settings.companyPage.addressRequired')} className="md:col-span-2 xl:col-span-3">
               <Input
@@ -413,7 +413,7 @@ export function SettingsCompanyPage() {
           </div>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.company.section.tax')} description={t('settings.companyPage.taxDesc')}>
+        <SettingsSection title={t('settings.company.section.tax')} tip={t('settings.companyPage.taxDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
           <SettingsField label={t('settings.companyPage.defaultVat')}>
             <Input
@@ -435,7 +435,7 @@ export function SettingsCompanyPage() {
           </p>
         </SettingsSection>
 
-        <SettingsSection title={t('settings.companyPage.documents')} description={t('settings.companyPage.documentsDesc')}>
+        <SettingsSection title={t('settings.companyPage.documents')} tip={t('settings.companyPage.documentsDesc')}>
           <div className="grid gap-x-3 md:grid-cols-2 xl:grid-cols-3">
             <SettingsField label={t('settings.companyPage.documentLocale')}>
               <select

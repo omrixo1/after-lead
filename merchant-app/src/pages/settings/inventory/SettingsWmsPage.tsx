@@ -328,25 +328,25 @@ export function SettingsWmsPage() {
               </Link>
             </SettingsSection>
 
-            <SettingsSection title={t('settings.inv.wms.opsTitle')} description={t('settings.inv.wms.opsDesc')}>
-              <SettingsToggleRow
-                label={t('settings.inv.wms.packVerify')}
-                help={t('settings.inv.wms.packVerifyHelp')}
-                checked={draft.wmsPackVerify}
-                disabled={!canManage || !draft.wmsEnabled}
-                onCheckedChange={(v) => patchDraft({ wmsPackVerify: v })}
-              />
-              <SettingsToggleRow
-                label={t('settings.inv.wms.waves')}
-                help={
-                  reservationMode === 'PARCEL_ONLY'
-                    ? t('settings.inv.wms.wavesHelpParcel')
-                    : t('settings.inv.wms.wavesHelp')
-                }
-                checked={draft.wmsWavePicking}
-                disabled={!canManage || !draft.wmsEnabled}
-                onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
-              />
+            <SettingsSection title={t('settings.inv.wms.opsTitle')} tip={t('settings.inv.wms.opsDesc')}>
+              {reservationMode !== 'PARCEL_ONLY' ? (
+                <>
+                  <SettingsToggleRow
+                    label={t('settings.inv.wms.packVerify')}
+                    tip={t('settings.inv.wms.packVerifyHelp')}
+                    checked={draft.wmsPackVerify}
+                    disabled={!canManage || !draft.wmsEnabled}
+                    onCheckedChange={(v) => patchDraft({ wmsPackVerify: v })}
+                  />
+                  <SettingsToggleRow
+                    label={t('settings.inv.wms.waves')}
+                    tip={t('settings.inv.wms.wavesHelp')}
+                    checked={draft.wmsWavePicking}
+                    disabled={!canManage || !draft.wmsEnabled}
+                    onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
+                  />
+                </>
+              ) : null}
               <SettingsField label={t('settings.inv.wms.issueRule')}>
                 <select
                   className={sx.control}

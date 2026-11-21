@@ -26,6 +26,7 @@ import { isDefaultStageName, STAGE_STATUS_LABELS, type AppLocale, type StageName
 import { translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { stageLabel as resolveStageLabel, useStageLabel } from '@/lib/stage-label'
 import { useAuth } from '@/auth/auth-context'
+import { InfoTip } from '@afterlead/ui'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
@@ -779,9 +780,9 @@ function ToggleCard({
 }) {
   return (
     <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
-      <div className="min-w-0">
+      <div className="min-w-0 flex flex-wrap items-center gap-1.5">
         <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{label}</p>
-        <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">{help}</p>
+        <InfoTip text={help} />
       </div>
       <Switch checked={checked} onCheckedChange={onCheckedChange} aria-label={label} />
     </div>

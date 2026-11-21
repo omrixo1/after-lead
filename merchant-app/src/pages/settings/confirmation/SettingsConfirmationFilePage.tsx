@@ -66,7 +66,7 @@ export function SettingsConfirmationFilePage() {
       <div className="space-y-5">
         <SettingsSection
           title={t('settings.confirmationGroup.tab.file')}
-          description={t('settings.confirmation.file.desc')}
+          tip={t('settings.confirmation.file.desc')}
         >
           <div className="grid gap-4 sm:grid-cols-2">
             <SettingsField label={t('settings.confirmation.file.assignmentMode')}>
@@ -162,7 +162,7 @@ export function SettingsConfirmationFilePage() {
             </SettingsField>
             <SettingsField
               label={t('settings.confirmation.file.sla')}
-              help={t('settings.confirmation.file.slaHelp')}
+              tip={t('settings.confirmation.file.slaHelp')}
             >
               <input
                 type="number"
@@ -229,7 +229,7 @@ export function SettingsConfirmationFilePage() {
           <div className="mt-4 space-y-3">
             <SettingsToggleRow
               label={t('settings.confirmation.file.showPool')}
-              help={t('settings.confirmation.file.showPoolHelp')}
+              tip={t('settings.confirmation.file.showPoolHelp')}
               checked={settings.assignmentShowPool === true}
               disabled={!canManage || !push}
               onCheckedChange={(checked) =>
@@ -238,7 +238,7 @@ export function SettingsConfirmationFilePage() {
             />
             <SettingsToggleRow
               label={t('settings.confirmation.file.stickiness')}
-              help={t('settings.confirmation.file.stickinessHelp')}
+              tip={t('settings.confirmation.file.stickinessHelp')}
               checked={settings.callbackStickiness === true}
               disabled={!canManage}
               onCheckedChange={(checked) =>
@@ -247,7 +247,7 @@ export function SettingsConfirmationFilePage() {
             />
             <SettingsToggleRow
               label={t('settings.confirmation.file.reassign')}
-              help={t('settings.confirmation.file.reassignHelp')}
+              tip={t('settings.confirmation.file.reassignHelp')}
               checked={settings.reassignAfterNoAnswer === true}
               disabled={!canManage}
               onCheckedChange={(checked) =>
@@ -256,7 +256,7 @@ export function SettingsConfirmationFilePage() {
             />
             <SettingsToggleRow
               label={t('settings.confirmation.file.recording')}
-              help={t('settings.confirmation.file.recordingHelp')}
+              tip={t('settings.confirmation.file.recordingHelp')}
               checked={false}
               disabled
               onCheckedChange={() => undefined}
@@ -297,7 +297,7 @@ export function SettingsConfirmationFilePage() {
 
         <SettingsSection
           title={t('settings.confirmation.file.routingTitle')}
-          description={t('settings.confirmation.file.routingDesc')}
+          tip={t('settings.confirmation.file.routingDesc')}
         >
           <ul className="space-y-2">
             {routing.map((rule, i) => (

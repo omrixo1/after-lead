@@ -220,7 +220,7 @@ export function SettingsSecurityPage() {
 
   return (
     <div className={sx.page}>
-      <SettingsPageHeader title={t('settings.security.title')} description={t('settings.security.desc')} />
+      <SettingsPageHeader title={t('settings.security.title')} tip={t('settings.security.desc')} />
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
 
       {mustEnroll ? (
@@ -230,7 +230,7 @@ export function SettingsSecurityPage() {
       ) : null}
 
       <div className="space-y-5">
-        <SettingsSection title={t('settings.security.totpTitle')} description={t('settings.security.totpDesc')}>
+        <SettingsSection title={t('settings.security.totpTitle')} tip={t('settings.security.totpDesc')}>
           <div className="flex items-center gap-3 py-3">
             {status.enabled ? (
               <ShieldCheck className="size-5 text-emerald-600 dark:text-emerald-400" />
@@ -390,20 +390,20 @@ export function SettingsSecurityPage() {
           <SettingsSection title={t('settings.security.workspaceTitle')}>
             <SettingsToggleRow
               label={t('settings.security.requireTotp')}
-              help={t('settings.security.requireTotpHelp')}
+              tip={t('settings.security.requireTotpHelp')}
               checked={workspace.requireTwoFactorForAdmins}
               onCheckedChange={(v) => updateWorkspace({ requireTwoFactorForAdmins: v })}
             />
             <SettingsToggleRow
               label={t('settings.security.singleSession')}
-              help={t('settings.security.singleSessionHelp')}
+              tip={t('settings.security.singleSessionHelp')}
               checked={workspace.singleSessionPerUser}
               onCheckedChange={(v) => updateWorkspace({ singleSessionPerUser: v })}
             />
           </SettingsSection>
         ) : null}
 
-        <SettingsSection title={t('settings.security.sessionsTitle')} description={t('settings.security.sessionsDesc')}>
+        <SettingsSection title={t('settings.security.sessionsTitle')} tip={t('settings.security.sessionsDesc')}>
           {sessions && sessions.length > 0 ? (
             <>
               <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">
@@ -458,7 +458,7 @@ export function SettingsSecurityPage() {
           )}
         </SettingsSection>
 
-        <SettingsSection title={t('settings.security.historyTitle')} description={t('settings.security.historyDesc')}>
+        <SettingsSection title={t('settings.security.historyTitle')} tip={t('settings.security.historyDesc')}>
           {history && history.length > 0 ? (
             <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">
               {history.map((h) => (

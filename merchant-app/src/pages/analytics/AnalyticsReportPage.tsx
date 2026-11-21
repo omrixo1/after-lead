@@ -269,7 +269,7 @@ function OrdersReport({
 
       <AnalyticsSection
         title={t('analytics.section.statuses')}
-        description={t('analytics.section.statuses.desc')}
+        tip={t('analytics.section.statuses.desc')}
         onExport={() => onExport('statusBreakdown')}
       >
         <HorizontalBarList items={statuses} />
@@ -278,7 +278,7 @@ function OrdersReport({
       <div className="grid gap-4 xl:grid-cols-2">
         <AnalyticsSection
           title={t('analytics.section.channels')}
-          description={t('analytics.section.channels.desc')}
+          tip={t('analytics.section.channels.desc')}
           onExport={() => onExport('byChannel')}
         >
           <RatioTabs
@@ -307,7 +307,7 @@ function OrdersReport({
 
         <AnalyticsSection
           title={t('analytics.section.governorates')}
-          description={t('analytics.section.governorates.desc')}
+          tip={t('analytics.section.governorates.desc')}
           onExport={() => onExport('byGovernorate')}
         >
           <RatioTabs
@@ -399,7 +399,7 @@ function ProductsReport({
         <AnalyticsKpi label={t('analytics.kpi.avgBasket')} value={basket.value} delta={basket.delta} kind="money" />
       </div>
 
-      <AnalyticsSection title={t('analytics.section.funnel')} description={t('analytics.section.funnel.desc')}>
+      <AnalyticsSection title={t('analytics.section.funnel')} tip={t('analytics.section.funnel.desc')}>
         <FunnelChart
           steps={[
             { label: t('analytics.funnel.created'), value: funnel?.created ?? 0 },
@@ -424,7 +424,7 @@ function ProductsReport({
 
       <AnalyticsSection
         title={t('analytics.section.profitability')}
-        description={t('analytics.section.profitability.desc')}
+        tip={t('analytics.section.profitability.desc')}
         onExport={() => onExport('profitability')}
       >
         <SortableTable

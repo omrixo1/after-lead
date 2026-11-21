@@ -33,6 +33,40 @@ export class DashboardController {
   ) {}
 
   /**
+   * Accueil — 4 cartes « À traiter » uniquement (rapide).
+   * AGENT : limité à ses propres commandes.
+   */
+  @RequirePermission('orders.view')
+  @Get('attention')
+  @TenantRoles(...ALL)
+  async attention(
+    @Req() req: AuthedRequest,
+    @Query('connectionId') connectionId?: string,
+    @Query('provider') provider?: string,
+    @Query('members') membersRaw?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const now = new Date()
+    return this.dashboard.getAttention({
+      tenantId,
+      filters: {
+        preset: '30d',
+        from: now,
+        to: now,
+        dateBase: 'created',
+        memberIds: (membersRaw ?? '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        connectionId: connectionId || null,
+        provider: provider || null,
+      },
+      actorUserId: req.user.sub,
+      actorRole: req.user.membershipRole ?? null,
+    })
+  }
+
+  /**
    * Vue Accueil : KPI + séries + appels + logistique + tops.
    * Définitions : docs/METRICS.md (une seule source, côté serveur).
    * AGENT : limité à ses propres statistiques.

@@ -398,7 +398,7 @@ export function SettingsAppearancePage() {
       <SettingsToast message={toast?.message ?? ''} tone={toast?.tone} onDismiss={dismiss} />
       <SettingsPageHeader
         title={t('settings.appearance.title')}
-        description={t('settings.appearance.desc')}
+        tip={t('settings.appearance.desc')}
       />
 
       {isAdmin ? (
@@ -419,7 +419,7 @@ export function SettingsAppearancePage() {
         <div className="space-y-5">
           <SettingsSection
             title={t('settings.appearance.theme')}
-            description={t('settings.appearance.themeHelp')}
+            tip={t('settings.appearance.themeHelp')}
           >
             <ThemeCards
               value={wsTheme}
@@ -430,7 +430,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.textSize')}
-            description={t('settings.appearance.textSizeHelp')}
+            tip={t('settings.appearance.textSizeHelp')}
           >
             <TextSizeCards
               value={wsTextSize === 'large' || wsTextSize === 'xlarge' ? 'large' : 'normal'}
@@ -441,7 +441,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.density')}
-            description={t('settings.appearance.densityHelp')}
+            tip={t('settings.appearance.densityHelp')}
           >
             <DensityCards
               value={wsDensity === 'compact' ? 'compact' : 'comfortable'}
@@ -452,7 +452,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.motion')}
-            description={t('settings.appearance.motionHelp')}
+            tip={t('settings.appearance.motionHelp')}
           >
             <div className="flex min-h-10 items-center justify-between gap-4">
               <span className={sx.label}>{t('settings.appearance.motionReduce')}</span>
@@ -478,7 +478,7 @@ export function SettingsAppearancePage() {
         <div className="space-y-5">
           <SettingsSection
             title={t('settings.appearance.theme')}
-            description={t('settings.appearance.themeHelp')}
+            tip={t('settings.appearance.themeHelp')}
           >
             <ThemeCards
               value={displayTheme}
@@ -489,7 +489,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.textSize')}
-            description={t('settings.appearance.textSizeHelp')}
+            tip={t('settings.appearance.textSizeHelp')}
           >
             <TextSizeCards
               value={displayTextSize === 'large' || displayTextSize === 'xlarge' ? 'large' : 'normal'}
@@ -500,7 +500,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.density')}
-            description={t('settings.appearance.densityHelp')}
+            tip={t('settings.appearance.densityHelp')}
           >
             <DensityCards
               value={displayDensity === 'compact' ? 'compact' : 'comfortable'}
@@ -511,7 +511,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.motion')}
-            description={t('settings.appearance.motionHelp')}
+            tip={t('settings.appearance.motionHelp')}
           >
             <div className="flex min-h-10 items-center justify-between gap-4">
               <span className={sx.label}>{t('settings.appearance.motionReduce')}</span>
@@ -524,7 +524,7 @@ export function SettingsAppearancePage() {
 
           <SettingsSection
             title={t('settings.appearance.groupLanguage')}
-            description={t('settings.appearance.languageHelp')}
+            tip={t('settings.appearance.languageHelp')}
           >
             <div className="space-y-1">
               <label className="block py-2.5">

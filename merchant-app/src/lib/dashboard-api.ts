@@ -130,7 +130,13 @@ export type DashboardOverview = {
   generatedAt: string
 }
 
-export function fetchDashboardOverview(token: string, query: DashboardQuery) {
+export type DashboardAttentionResponse = {
+  attention: DashboardAttention
+  generatedAt: string
+  restricted: boolean
+}
+
+function dashboardFilterParams(query: DashboardQuery) {
   const params = new URLSearchParams()
   params.set('preset', query.preset)
   if (query.preset === 'custom') {
@@ -141,5 +147,21 @@ export function fetchDashboardOverview(token: string, query: DashboardQuery) {
   if (query.memberIds.length) params.set('members', query.memberIds.join(','))
   if (query.connectionId) params.set('connectionId', query.connectionId)
   if (query.provider) params.set('provider', query.provider)
-  return apiFetch<DashboardOverview>(`/dashboard/overview?${params.toString()}`, { token })
+  return params
+}
+
+/** Fast Accueil KPI tiles (no period aggregates). */
+export function fetchDashboardAttention(token: string, query: DashboardQuery) {
+  const params = new URLSearchParams()
+  if (query.memberIds.length) params.set('members', query.memberIds.join(','))
+  if (query.connectionId) params.set('connectionId', query.connectionId)
+  if (query.provider) params.set('provider', query.provider)
+  const q = params.toString()
+  return apiFetch<DashboardAttentionResponse>(`/dashboard/attention${q ? `?${q}` : ''}`, { token })
+}
+
+export function fetchDashboardOverview(token: string, query: DashboardQuery) {
+  return apiFetch<DashboardOverview>(`/dashboard/overview?${dashboardFilterParams(query).toString()}`, {
+    token,
+  })
 }

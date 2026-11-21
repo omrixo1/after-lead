@@ -229,7 +229,7 @@ export function SettingsUsersPage() {
   if (!manage) {
     return (
       <div className={sx.page}>
-        <SettingsPageHeader title={t('settings.users.title')} description={t('settings.users.readonlyDesc')} />
+        <SettingsPageHeader title={t('settings.users.title')} tip={t('settings.users.readonlyDesc')} />
         <SettingsReadonlyBanner />
       </div>
     )
@@ -240,7 +240,7 @@ export function SettingsUsersPage() {
     <div className={sx.page}>
       <SettingsPageHeader
         title={t('settings.users.title')}
-        description={t('settings.users.desc')}
+        tip={t('settings.users.desc')}
         action={
           <Button variant="primary" type="button" onClick={() => setDrawer({ mode: 'invite' })}>
             <Plus className="size-4" />

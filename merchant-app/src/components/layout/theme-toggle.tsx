@@ -1,14 +1,48 @@
 import { Moon, Sun } from 'lucide-react'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 
+import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/lib/i18n'
-import { getThemeMode, subscribeTheme, toggleTheme, type ThemeMode } from '@/lib/theme'
+import { patchPreferences } from '@/lib/me-api'
+import {
+  getThemeMode,
+  getThemePreference,
+  setThemePreference,
+  subscribeTheme,
+  type ThemeMode,
+} from '@/lib/theme'
 import { cn } from '@/lib/utils'
 
+/**
+ * Sole UI control that may change the theme preference.
+ * Persists to user appearance on the server so ensureAppearanceLoaded
+ * cannot silently revert to “system” / OS dark after overlays remount.
+ */
 export function ThemeToggle({ className }: { className?: string }) {
   const mode = useSyncExternalStore(subscribeTheme, getThemeMode, (): ThemeMode => 'light')
   const { t } = useI18n()
+  const { token } = useAuth()
+  const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(
+    () => () => {
+      if (persistTimer.current) clearTimeout(persistTimer.current)
+    },
+    [],
+  )
+
+  function onToggle() {
+    const next = getThemeMode() === 'dark' ? 'light' : 'dark'
+    setThemePreference(next)
+    if (!token) return
+    if (persistTimer.current) clearTimeout(persistTimer.current)
+    persistTimer.current = setTimeout(() => {
+      void patchPreferences(token, { appearance: { theme: next } }).catch(() => {
+        /* offline: cache already applied; next successful sync will retry from UI */
+      })
+    }, 200)
+  }
 
   return (
     <Button
@@ -21,7 +55,8 @@ export function ThemeToggle({ className }: { className?: string }) {
       )}
       aria-label={mode === 'dark' ? t('theme.toLight') : t('theme.toDark')}
       aria-pressed={mode === 'dark'}
-      onClick={() => toggleTheme()}
+      data-theme-preference={getThemePreference()}
+      onClick={onToggle}
     >
       {mode === 'dark' ? (
         <Moon className="size-[18px]" aria-hidden />
