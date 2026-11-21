@@ -43,7 +43,7 @@ function HelpTooltip({
           <CircleHelp className="size-3.5" strokeWidth={2} />
         </button>
       </TooltipTrigger>
-      <TooltipContent side={side} sideOffset={4} className="max-w-xs text-[12px] leading-[18px]">
+      <TooltipContent side={side} sideOffset={4} className="max-w-[240px] text-[12px] leading-[18px]">
         {text}
       </TooltipContent>
     </Tooltip>

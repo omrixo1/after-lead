@@ -36,7 +36,7 @@ export function PageHeaderSkeleton({ actions = 2 }: { actions?: number }) {
   )
 }
 
-/** Accueil : filtres + attention + KPI 5 + secondaire + funnel + 2 graphiques. */
+/** Accueil : filtres + 4 KPI + 1 graphique. */
 export function HomePageSkeleton() {
   return (
     <div aria-busy="true" className="space-y-4">
@@ -47,22 +47,12 @@ export function HomePageSkeleton() {
         <Skeleton className="size-8 shrink-0 rounded-lg" />
         <Skeleton className="ms-auto h-3 w-28 shrink-0" />
       </div>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, i) => (
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-24 rounded-xl" />
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <SkeletonKpi key={i} className="h-28" />
-        ))}
-      </div>
-      <Skeleton className="h-10 w-full rounded-xl" />
-      <Skeleton className="h-28 w-full rounded-xl" />
-      <div className="grid gap-3 lg:grid-cols-2">
-        <Skeleton className="h-65 rounded-xl" />
-        <Skeleton className="h-65 rounded-xl" />
-      </div>
+      <Skeleton className="h-65 w-full rounded-xl" />
     </div>
   )
 }

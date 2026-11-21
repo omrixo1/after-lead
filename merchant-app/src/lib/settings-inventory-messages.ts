@@ -102,19 +102,20 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationMode': 'Mode de réservation',
     'settings.inv.wms.reservationModeHelp':
       'Ce qui est réservé à la confirmation. Les autres workspaces ne sont pas affectés.',
-    'settings.inv.wms.reservationShelf': 'Stock en rayon (classique)',
-    'settings.inv.wms.reservationShelfHint':
-      'Comportement actuel : la confirmation réserve les unités en rayon (composants pour les packs).',
-    'settings.inv.wms.reservationParcel': 'Colis prêts uniquement',
-    'settings.inv.wms.reservationParcelHint':
-      'On emballe le stock à l’avance (dotations), jamais une commande. À la confirmation on réserve un colis prêt ; l’équipe Étiquetage colle le bordereau.',
+    'settings.inv.wms.reservationModeTip':
+      'À la confirmation : soit des unités en rayon (classique), soit un colis déjà emballé. Les autres workspaces ne changent pas. Un basculement reprend les commandes ouvertes.',
+    'settings.inv.wms.reservationShelf': 'Stock en rayon',
+    'settings.inv.wms.reservationShelfHint': 'La confirmation réserve les unités en rayon.',
+    'settings.inv.wms.reservationParcel': 'Colis prêts',
+    'settings.inv.wms.reservationParcelHint': 'La confirmation réserve un colis déjà emballé.',
     'settings.inv.wms.reservationModeSaved': 'Mode enregistré — reprise des commandes en cours…',
     'settings.inv.wms.reservationModeFailed': 'Basculement échoué : {error}',
     'settings.inv.wms.reservationModeDone': 'Basculement terminé ({done}/{total} commandes)',
     'settings.inv.wms.reservationProgress': 'Reprise en arrière-plan : {done}/{total} commandes',
     'settings.inv.wms.reservationPreview':
       'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans modèle',
-    'settings.inv.wms.reservationApply': 'Appliquer le basculement pour ce workspace',
+    'settings.inv.wms.reservationPreviewShort': '{shelf} rayon · {parcels} colis · {picks} picks',
+    'settings.inv.wms.reservationApply': 'Appliquer',
     'settings.inv.wms.reservationCreateTemplates': 'Créer les modèles manquants',
     'settings.inv.wms.reservationTemplatesCreated': '{n} modèle(s) créé(s)',
 
@@ -219,19 +220,20 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationMode': 'Reservation mode',
     'settings.inv.wms.reservationModeHelp':
       'What is reserved at confirmation. Other workspaces are not affected.',
-    'settings.inv.wms.reservationShelf': 'Shelf stock (classic)',
-    'settings.inv.wms.reservationShelfHint':
-      'Current behaviour: confirmation reserves shelf units (components for packs).',
-    'settings.inv.wms.reservationParcel': 'Ready parcels only',
-    'settings.inv.wms.reservationParcelHint':
-      'Pack stock ahead (handouts)—never an order. Confirmation reserves a ready parcel; Labelling sticks the carrier label.',
+    'settings.inv.wms.reservationModeTip':
+      'At confirmation: either shelf units (classic) or a parcel already packed. Other workspaces stay unchanged. Switching re-reserves open orders.',
+    'settings.inv.wms.reservationShelf': 'Shelf stock',
+    'settings.inv.wms.reservationShelfHint': 'Confirmation reserves shelf units.',
+    'settings.inv.wms.reservationParcel': 'Ready parcels',
+    'settings.inv.wms.reservationParcelHint': 'Confirmation reserves a parcel already packed.',
     'settings.inv.wms.reservationModeSaved': 'Mode saved — re-reserving open orders…',
     'settings.inv.wms.reservationModeFailed': 'Switch failed: {error}',
     'settings.inv.wms.reservationModeDone': 'Switch finished ({done}/{total} orders)',
     'settings.inv.wms.reservationProgress': 'Background progress: {done}/{total} orders',
     'settings.inv.wms.reservationPreview':
       'Check: {shelf} shelf-reserved orders · {parcels} parcel orders · {picks} pick tasks · {missing} without template',
-    'settings.inv.wms.reservationApply': 'Apply switch for this workspace',
+    'settings.inv.wms.reservationPreviewShort': '{shelf} shelf · {parcels} parcels · {picks} picks',
+    'settings.inv.wms.reservationApply': 'Apply',
     'settings.inv.wms.reservationCreateTemplates': 'Create missing templates',
     'settings.inv.wms.reservationTemplatesCreated': '{n} template(s) created',
 
@@ -336,19 +338,20 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationMode': 'وضع الحجز',
     'settings.inv.wms.reservationModeHelp':
       'ما يُحجز عند التأكيد. لا تتأثر مساحات العمل الأخرى.',
-    'settings.inv.wms.reservationShelf': 'مخزون الرف (كلاسيكي)',
-    'settings.inv.wms.reservationShelfHint':
-      'السلوك الحالي: التأكيد يحجز وحدات الرف (مكونات الباقات).',
-    'settings.inv.wms.reservationParcel': 'الطرود الجاهزة فقط',
-    'settings.inv.wms.reservationParcelHint':
-      'يُغلَّف المخزون مسبقًا (العُهد) وليس الطلب. عند التأكيد يُحجز طرد جاهز؛ فريق التوسيم يلصق البوليصة.',
+    'settings.inv.wms.reservationModeTip':
+      'عند التأكيد: إمّا وحدات الرف (كلاسيكي) أو طرد جاهز مسبقًا. مساحات العمل الأخرى لا تتغير. التبديل يعيد حجز الطلبات المفتوحة.',
+    'settings.inv.wms.reservationShelf': 'مخزون الرف',
+    'settings.inv.wms.reservationShelfHint': 'التأكيد يحجز وحدات الرف.',
+    'settings.inv.wms.reservationParcel': 'الطرود الجاهزة',
+    'settings.inv.wms.reservationParcelHint': 'التأكيد يحجز طردًا جاهزًا مسبقًا.',
     'settings.inv.wms.reservationModeSaved': 'تم حفظ الوضع — جارٍ إعادة حجز الطلبات…',
     'settings.inv.wms.reservationModeFailed': 'فشل التبديل: {error}',
     'settings.inv.wms.reservationModeDone': 'اكتمل التبديل ({done}/{total} طلبات)',
     'settings.inv.wms.reservationProgress': 'التقدّم في الخلفية: {done}/{total} طلبات',
     'settings.inv.wms.reservationPreview':
       'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات طرود · {picks} مهام تحضير · {missing} بلا نموذج',
-    'settings.inv.wms.reservationApply': 'تطبيق التبديل لهذا مساحة العمل',
+    'settings.inv.wms.reservationPreviewShort': '{shelf} رف · {parcels} طرود · {picks} تحضير',
+    'settings.inv.wms.reservationApply': 'تطبيق',
     'settings.inv.wms.reservationCreateTemplates': 'إنشاء النماذج الناقصة',
     'settings.inv.wms.reservationTemplatesCreated': 'تم إنشاء {n} نموذجًا',
 

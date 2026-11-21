@@ -195,6 +195,8 @@ export const SHIPPING_UI_I18N = {
     'shippingUi.app.testConnect': 'Tester et connecter',
     'shippingUi.app.ownerOnly': 'Connexion réservée au propriétaire.',
     'shippingUi.app.howItWorks': 'Comment ça marche',
+    'shippingUi.app.howItWorksTip':
+      '1) Créez une clé dans le tableau de bord Shipper et collez-la ici. 2) After Lead crée l’entrepôt et importe produits et délégations. 3) Les commandes confirmées partent chez Shipper — pas de bordereau ni de scan. Documentation : https://shipper.network/tn/en/documentation/api/',
     'shippingUi.app.step1': 'Créez une clé dans le tableau de bord Shipper, puis collez-la ici.',
     'shippingUi.app.step2': 'After Lead crée l’entrepôt Shipper, importe les produits et les délégations.',
     'shippingUi.app.step3': 'Les commandes confirmées s’envoient à Shipper. Pas de bordereau, pas de scan.',
@@ -412,6 +414,8 @@ export const SHIPPING_UI_I18N = {
     'shippingUi.app.testConnect': 'Test and connect',
     'shippingUi.app.ownerOnly': 'Only the owner can connect.',
     'shippingUi.app.howItWorks': 'How it works',
+    'shippingUi.app.howItWorksTip':
+      '1) Create a key in the Shipper dashboard and paste it here. 2) After Lead creates the warehouse and imports products and delegations. 3) Confirmed orders go to Shipper — no label, no scan. Docs: https://shipper.network/tn/en/documentation/api/',
     'shippingUi.app.step1': 'Create a key in the Shipper dashboard, then paste it here.',
     'shippingUi.app.step2': 'After Lead creates the Shipper warehouse and imports products and delegations.',
     'shippingUi.app.step3': 'Confirmed orders are sent to Shipper. No label, no scanning.',
@@ -629,6 +633,8 @@ export const SHIPPING_UI_I18N = {
     'shippingUi.app.testConnect': 'اختبار وربط',
     'shippingUi.app.ownerOnly': 'الربط متاح للمالك فقط.',
     'shippingUi.app.howItWorks': 'كيف يعمل',
+    'shippingUi.app.howItWorksTip':
+      '1) أنشئ مفتاحًا في لوحة Shipper والصقه هنا. 2) ينشئ After Lead المستودع ويستورد المنتجات والمعتمديات. 3) تُرسل الطلبات المؤكدة إلى Shipper — بلا بوليصة ولا مسح. التوثيق: https://shipper.network/tn/en/documentation/api/',
     'shippingUi.app.step1': 'أنشئ مفتاحًا في لوحة تحكم Shipper، ثم الصقه هنا.',
     'shippingUi.app.step2': 'ينشئ After Lead مستودع Shipper ويستورد المنتجات والمعتمديات.',
     'shippingUi.app.step3': 'تُرسل الطلبات المؤكدة إلى Shipper. بلا بوليصة ولا مسح.',

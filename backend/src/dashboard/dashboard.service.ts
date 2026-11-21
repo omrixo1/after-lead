@@ -495,7 +495,10 @@ export class DashboardService {
         _min: { callbackAt: true },
       }),
       this.prisma.order.aggregate({
-        where: { ...base, status: OrderStatus.AWAITING_STOCK },
+        where: {
+          ...base,
+          status: { in: [OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL] },
+        },
         _count: { _all: true },
         _min: { createdAt: true },
       }),

@@ -18,7 +18,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Button, toast as toastApi } from '@afterlead/ui'
+import { Button, InfoTip, toast as toastApi } from '@afterlead/ui'
+import { ChevronDown } from 'lucide-react'
 
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
@@ -32,6 +33,7 @@ export { SettingsPageSkeleton } from './settings-page-skeleton'
  */
 export const sx = {
   // Largeur gérée par le layout Réglages (max-w-[1600px] centré).
+  // Checkpoint pages can wrap content in max-w-[720px] themselves.
   page: 'w-full pb-8',
   title: 'text-[20px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50',
   pageDesc: 'mt-1 text-[14px] leading-5 text-neutral-600 dark:text-neutral-300',
@@ -40,6 +42,7 @@ export const sx = {
   label: 'text-[13px] font-medium text-neutral-800 dark:text-neutral-100',
   help: 'mt-1 text-[12px] font-normal leading-4 text-neutral-600 dark:text-neutral-300',
   card: 'rounded-xl border border-surface-border bg-surface-2 p-5 shadow-card sm:p-6',
+  helperLine: 'mt-1 text-[12px] leading-4 text-neutral-500 dark:text-neutral-400',
   control: cn(
     'h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none',
     'placeholder:text-neutral-400',
@@ -103,28 +106,57 @@ export function SettingsPageHeader({
   )
 }
 
-/** Two-column settings section card (≥1024px). */
+/** Settings card: title + optional InfoTip + controls (one column). */
 export function SettingsSection({
   title,
+  tip,
+  /** @deprecated Prefer `tip` (InfoTip). Kept for gradual migration. */
   description,
+  helper,
   children,
   className,
 }: {
   title: string
+  tip?: string
   description?: string
+  /** Optional ≤8-word helper under the title (only when it prevents a mistake). */
+  helper?: string
   children: ReactNode
   className?: string
 }) {
   return (
     <section className={cn(sx.card, className)}>
-      <div className="flex flex-col gap-5 lg:flex-row lg:gap-8">
-        <div className="w-full shrink-0 lg:w-[280px]">
-          <h2 className={sx.sectionTitle}>{title}</h2>
-          {description ? <p className={sx.sectionDesc}>{description}</p> : null}
-        </div>
-        <div className="min-w-0 flex-1 space-y-0">{children}</div>
+      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+        <h2 className={sx.sectionTitle}>{title}</h2>
+        {tip ? <InfoTip text={tip} /> : null}
       </div>
+      {!tip && description ? <p className={cn(sx.sectionDesc, 'mb-4')}>{description}</p> : null}
+      {helper ? <p className={cn(sx.helperLine, 'mb-3')}>{helper}</p> : null}
+      <div className="min-w-0 space-y-0">{children}</div>
     </section>
+  )
+}
+
+/** Alias used by the simplification pass. */
+export const SettingsCard = SettingsSection
+
+/** Collapsed “Avancé” block for rare options. */
+export function SettingsAdvanced({
+  children,
+  title,
+}: {
+  children: ReactNode
+  title?: string
+}) {
+  const { t } = useI18n()
+  return (
+    <details className="group rounded-xl border border-dashed border-neutral-300 bg-surface-2/60 open:border-solid open:border-surface-border dark:border-neutral-600">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-[13px] font-medium text-neutral-700 marker:content-none dark:text-neutral-200 [&::-webkit-details-marker]:hidden">
+        <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden />
+        {title ?? t('settings.common.advanced')}
+      </summary>
+      <div className="space-y-3 border-t border-neutral-200 px-4 py-3 dark:border-neutral-700">{children}</div>
+    </details>
   )
 }
 
@@ -153,12 +185,15 @@ export function SettingsField({
 export function SettingsToggleRow({
   label,
   help,
+  tip,
   checked,
   onCheckedChange,
   disabled,
 }: {
   label: string
-  help: string
+  /** @deprecated Prefer `tip`. */
+  help?: string
+  tip?: string
   checked: boolean
   onCheckedChange: (v: boolean) => void
   disabled?: boolean
@@ -166,8 +201,11 @@ export function SettingsToggleRow({
   return (
     <div className="flex items-center justify-between gap-4 border-b border-neutral-200 py-3.5 last:border-b-0 dark:border-neutral-700">
       <div className="min-w-0">
-        <div className={sx.label}>{label}</div>
-        <p className={sx.help}>{help}</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className={sx.label}>{label}</span>
+          {tip ? <InfoTip text={tip} /> : null}
+        </div>
+        {!tip && help ? <p className={sx.help}>{help}</p> : null}
       </div>
       <Switch
         checked={checked}

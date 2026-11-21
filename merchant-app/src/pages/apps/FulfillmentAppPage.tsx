@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, ExternalLink, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
+import { ChevronRight, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -27,8 +27,8 @@ import {
   type ShipperSettings,
 } from '@/lib/shipper-api'
 import { AppSettingsPanelsSkeleton } from '@/components/skeletons/page-skeletons'
-import { CarrierStageMappingSection } from './CarrierStageMappingSection'
 import { ShipperSettingsSection } from './ShipperSettingsSection'
+import { InfoTip } from '@afterlead/ui'
 import {
   createCarrierAccount,
   fetchCarrierAccounts,
@@ -38,6 +38,7 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
+  SettingsAdvanced,
   SettingsField,
   SettingsModalBody,
   SettingsModalContent,
@@ -139,6 +140,7 @@ function ShipperConnectPanel() {
               <h1 className="text-[18px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
                 Shipper
               </h1>
+              <InfoTip text={t('shippingUi.app.howItWorksTip')} />
               <span
                 className={cn(
                   'rounded-md px-1.5 py-0.5 text-[11px] font-medium',
@@ -167,7 +169,7 @@ function ShipperConnectPanel() {
         {loading ? (
           <AppSettingsPanelsSkeleton />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+          <div className="space-y-4">
             <div className="overflow-hidden rounded-2xl border border-surface-border bg-surface-2 shadow-card">
               <div className="border-b border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
                 <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
@@ -303,52 +305,18 @@ function ShipperConnectPanel() {
               </div>
             </div>
 
-            <aside className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-              <h2 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">{t('shippingUi.app.howItWorks')}</h2>
-              <ol className="mt-4 space-y-3 text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-                <li className="flex gap-2.5">
-                  <Step n={1} />
-                  {t('shippingUi.app.step1')}
-                </li>
-                <li className="flex gap-2.5">
-                  <Step n={2} />
-                  {t('shippingUi.app.step2')}
-                </li>
-                <li className="flex gap-2.5">
-                  <Step n={3} />
-                  {t('shippingUi.app.step3')}
-                </li>
-              </ol>
-              <a
-                href="https://shipper.network/tn/en/documentation/api/"
-                target="_blank"
-                rel="noreferrer"
-                className="mt-5 inline-flex items-center gap-1.5 text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
+            <SettingsAdvanced>
+              <Link
+                to="/app/settings/workflow/transporteurs"
+                className="text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
               >
-                {t('shippingUi.app.documentation')}
-                <ExternalLink className="size-3.5" />
-              </a>
-            </aside>
+                {t('settings.carrierStages.customizeLink')}
+              </Link>
+            </SettingsAdvanced>
           </div>
         )}
-
-        {account?.connected && account.accountId && token ? (
-          <CarrierStageMappingSection
-            token={token}
-            accounts={[{ id: account.accountId, label: 'Shipper' }]}
-            canManage={canManage}
-          />
-        ) : null}
       </div>
     </section>
-  )
-}
-
-function Step({ n }: { n: number }) {
-  return (
-    <span className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[#7ddb40] text-[11px] font-semibold text-[#163300]">
-      {n}
-    </span>
   )
 }
 
@@ -530,6 +498,15 @@ export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
               {t('shippingUi.app.connect')}
             </button>
           ) : null}
+
+          <SettingsAdvanced>
+            <Link
+              to="/app/settings/workflow/transporteurs"
+              className="text-[13px] font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-100"
+            >
+              {t('settings.carrierStages.customizeLink')}
+            </Link>
+          </SettingsAdvanced>
         </div>
       )}
 

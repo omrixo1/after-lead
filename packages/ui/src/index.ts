@@ -19,6 +19,7 @@ export { Button, IconButton, ButtonKbd, buttonVariants, type ButtonProps } from 
 export { Checkbox } from './components/checkbox'
 export { PageHeader } from './components/page-header'
 export { HelpTooltip } from './components/help-tooltip'
+export { InfoTip } from './components/info-tip'
 export { UiStringsProvider, useUiStrings, type UiStrings } from './components/ui-strings'
 export { EmptyState } from './components/empty-state'
 export { Avatar, AvatarGroup, type AvatarPresence } from './components/avatar'

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 
-import { Button } from '@afterlead/ui'
+import { Button, InfoTip } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 import {
   fetchReservationModeJob,
@@ -16,7 +16,13 @@ import { ensureMissingPackTemplates } from '@/lib/wms-handout-api'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
 import { InventorySettingsShell } from '@/pages/settings/inventory/InventorySettingsShell'
 import { useInventorySettingsForm } from '@/pages/settings/inventory/use-inventory-settings-form'
-import { SettingsChoiceCard, SettingsField, SettingsSection, SettingsToggleRow, sx } from '@/pages/settings/settings-ui'
+import {
+  SettingsChoiceCard,
+  SettingsField,
+  SettingsSection,
+  SettingsToggleRow,
+  sx,
+} from '@/pages/settings/settings-ui'
 
 const linkButtonClass =
   'mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800'
@@ -155,7 +161,7 @@ export function SettingsWmsPage() {
           <>
             <SettingsSection
               title={t('settings.inv.wms.reservationMode')}
-              description={t('settings.inv.wms.reservationModeHelp')}
+              tip={t('settings.inv.wms.reservationModeTip')}
             >
               <div className="grid gap-2 sm:grid-cols-2">
                 <SettingsChoiceCard
@@ -189,23 +195,30 @@ export function SettingsWmsPage() {
               ) : null}
               {modePreview ? (
                 <div className="mt-3 rounded-xl border border-neutral-200 bg-surface-2 p-3 text-[13px] dark:border-white/[0.08]">
-                  <p>
-                    {t('settings.inv.wms.reservationPreview', {
-                      shelf: String(modePreview.shelfReservedOrders),
-                      parcels: String(modePreview.parcelReservedOrders),
-                      picks: String(modePreview.openPickTasks),
-                      missing: String(modePreview.missingTemplates.length),
-                    })}
+                  <p className="flex flex-wrap items-center gap-1.5 font-medium tabular-nums">
+                    <span>
+                      {t('settings.inv.wms.reservationPreviewShort', {
+                        shelf: String(modePreview.shelfReservedOrders),
+                        parcels: String(modePreview.parcelReservedOrders),
+                        picks: String(modePreview.openPickTasks),
+                      })}
+                    </span>
+                    <InfoTip
+                      text={[
+                        modePreview.shelfOrdersFate,
+                        modePreview.pickTasksFate,
+                        modePreview.missingTemplatesFate,
+                        t('settings.inv.wms.reservationPreview', {
+                          shelf: String(modePreview.shelfReservedOrders),
+                          parcels: String(modePreview.parcelReservedOrders),
+                          picks: String(modePreview.openPickTasks),
+                          missing: String(modePreview.missingTemplates.length),
+                        }),
+                      ]
+                        .filter(Boolean)
+                        .join(' ')}
+                    />
                   </p>
-                  {modePreview.shelfOrdersFate ? (
-                    <p className="mt-2 text-neutral-600 dark:text-neutral-300">{modePreview.shelfOrdersFate}</p>
-                  ) : null}
-                  {modePreview.pickTasksFate ? (
-                    <p className="mt-1 text-neutral-600 dark:text-neutral-300">{modePreview.pickTasksFate}</p>
-                  ) : null}
-                  {modePreview.missingTemplatesFate && modePreview.missingTemplates.length ? (
-                    <p className="mt-1 text-amber-800 dark:text-amber-200">{modePreview.missingTemplatesFate}</p>
-                  ) : null}
                   {modePreview.missingTemplates.length ? (
                     <>
                       <ul className="mt-2 list-disc pl-5 text-amber-800 dark:text-amber-200">
