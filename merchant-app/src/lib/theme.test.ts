@@ -53,4 +53,14 @@ describe('theme preference (single source of truth)', () => {
     setThemePreference('light')
     expect(window.localStorage.getItem('erp_theme_v1')).toBe('light')
   })
+
+  it('re-applying cached appearance after overlay remount keeps light', () => {
+    setThemePreference('light')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    // Simulate LanguageMenu / ensureAppearanceLoaded applying cache again
+    applyAppearance(mergeAppearance({}, { theme: getThemePreference() }))
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(getThemePreference()).toBe('light')
+  })
 })
+

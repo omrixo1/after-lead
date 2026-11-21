@@ -54,8 +54,8 @@ export function applyThemeFromStorage() {
 
 /**
  * Set the user theme preference and apply immediately.
- * Updates local appearance cache so ensureAppearanceLoaded cannot
- * overwrite with a stale “system” until the server round-trip completes.
+ * Writers: ThemeToggle + Réglages → Apparence only. AI/drawers must not call this.
+ * Local cache is the live SoT; ensureAppearanceLoaded prefers this over server.
  */
 export function setThemePreference(theme: AppearanceTheme) {
   if (typeof window === 'undefined') return

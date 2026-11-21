@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 
+import { resetAppearanceSync } from '@/lib/appearance-sync'
 import { getAppVersion } from '@/lib/app-version'
 import { clearAllPosCarts, clearLegacyPosCart } from '@/lib/pos-cart-storage'
 import { clearPersistedQueryClient } from '@/lib/query-persist'
@@ -17,6 +18,7 @@ export function wipeClientCaches(queryClient: QueryClient) {
   sessionCacheClearAll()
   clearAllPosCarts()
   clearLegacyPosCart()
+  resetAppearanceSync()
   try {
     sessionStorage.removeItem(SCOPE_KEY)
   } catch {

@@ -15,9 +15,10 @@ import {
 import { cn } from '@/lib/utils'
 
 /**
- * Sole UI control that may change the theme preference.
- * Persists to user appearance on the server so ensureAppearanceLoaded
- * cannot silently revert to “system” / OS dark after overlays remount.
+ * Sole chrome control that may change the theme preference (Réglages →
+ * Apparence is the other intentional writer). AI / drawers / Scanner must
+ * never call setThemePreference. Local cache is applied immediately; server
+ * PATCH is best-effort and merged on the API.
  */
 export function ThemeToggle({ className }: { className?: string }) {
   const mode = useSyncExternalStore(subscribeTheme, getThemeMode, (): ThemeMode => 'light')
@@ -39,7 +40,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     if (persistTimer.current) clearTimeout(persistTimer.current)
     persistTimer.current = setTimeout(() => {
       void patchPreferences(token, { appearance: { theme: next } }).catch(() => {
-        /* offline: cache already applied; next successful sync will retry from UI */
+        /* offline: cache already applied; preferLocalTheme keeps it on sync */
       })
     }, 200)
   }

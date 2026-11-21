@@ -120,6 +120,21 @@ export class UsersService {
   }
 
   async updatePreferences(userId: string, dto: UpdatePreferencesDto) {
+    // Appearance is a partial object: ThemeToggle may PATCH only `{ theme }`.
+    // Merge with the stored JSON so other keys are not wiped.
+    let appearanceUpdate: Prisma.InputJsonValue | undefined
+    if (dto.appearance !== undefined) {
+      const existing = await this.prisma.userPreference.findUnique({
+        where: { userId },
+        select: { appearance: true },
+      })
+      const merged = {
+        ...sanitizeAppearance(existing?.appearance),
+        ...sanitizeAppearance(dto.appearance),
+      }
+      appearanceUpdate = merged as Prisma.InputJsonValue
+    }
+
     const row = await this.prisma.userPreference.upsert({
       where: { userId },
       create: {
@@ -132,9 +147,7 @@ export class UsersService {
         cardDensity: dto.cardDensity ?? 'comfortable',
         sidebarSize: dto.sidebarSize ?? 'normal',
         contentWidth: dto.contentWidth ?? 'wide',
-        ...(dto.appearance !== undefined && {
-          appearance: sanitizeAppearance(dto.appearance) as Prisma.InputJsonValue,
-        }),
+        ...(appearanceUpdate !== undefined && { appearance: appearanceUpdate }),
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
@@ -151,9 +164,7 @@ export class UsersService {
         ...(dto.cardDensity !== undefined && { cardDensity: dto.cardDensity }),
         ...(dto.sidebarSize !== undefined && { sidebarSize: dto.sidebarSize }),
         ...(dto.contentWidth !== undefined && { contentWidth: dto.contentWidth }),
-        ...(dto.appearance !== undefined && {
-          appearance: sanitizeAppearance(dto.appearance) as Prisma.InputJsonValue,
-        }),
+        ...(appearanceUpdate !== undefined && { appearance: appearanceUpdate }),
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),

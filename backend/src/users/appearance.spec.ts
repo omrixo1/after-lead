@@ -43,6 +43,39 @@ describe('sanitizeAppearance', () => {
   })
 })
 
+describe('UsersService.updatePreferences (appearance merge)', () => {
+  it('fusionne un PATCH partiel (theme) sans effacer les autres clés', async () => {
+    const prisma = {
+      userPreference: {
+        findUnique: jest.fn(async () => ({
+          appearance: { theme: 'system', density: 'compact', textSize: 'large' },
+        })),
+        upsert: jest.fn(async ({ update }: { update: { appearance?: unknown } }) => ({
+          weeklyDigest: true,
+          securityAlerts: true,
+          locale: 'fr',
+          timezone: 'Europe/Paris',
+          fontScale: 'normal',
+          cardDensity: 'comfortable',
+          sidebarSize: 'normal',
+          contentWidth: 'wide',
+          appearance: update.appearance,
+          navState: {},
+          selectedBoutiqueId: null,
+        })),
+      },
+    }
+    const svc = new UsersService(prisma as never, {} as never, {} as never)
+    const res = await svc.updatePreferences('u1', { appearance: { theme: 'light' } })
+    expect(res.appearance).toEqual({
+      theme: 'light',
+      density: 'compact',
+      textSize: 'large',
+    })
+    expect(prisma.userPreference.upsert).toHaveBeenCalled()
+  })
+})
+
 describe('UsersService.updateWorkspaceAppearance (garde de rôle)', () => {
   function makeService() {
     const prisma = {
