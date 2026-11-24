@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/auth/auth-context'
 import { useBoutiquesQuery } from '@/lib/config-queries'
 import {
-  getPreferences,
+  fetchPreferences,
   patchPreferences,
   userPreferencesQueryKey,
   USER_PREFERENCES_STALE_MS,
@@ -18,7 +18,7 @@ export function useBrandFilter() {
   const boutiquesQ = useBoutiquesQuery(token, scope)
   const prefsQ = useQuery({
     queryKey: userPreferencesQueryKey,
-    queryFn: () => getPreferences(token!),
+    queryFn: () => fetchPreferences(token!),
     enabled: Boolean(token),
     staleTime: USER_PREFERENCES_STALE_MS,
   })

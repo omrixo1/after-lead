@@ -1,7 +1,8 @@
 import type { AuthUser } from '@/auth/types'
 import { apiFetch } from '@/lib/api'
 
-export const USER_PREFERENCES_STALE_MS = 5 * 60 * 1000
+/** One shared copy of the user's preferences (locale, appearance, nav groups, brand filter). */
+export const USER_PREFERENCES_STALE_MS = 10 * 60 * 1000
 
 export const userPreferencesQueryKey = ['users', 'me', 'preferences'] as const
 
@@ -34,16 +35,31 @@ export type SessionRow = {
   lastSeenAt: string | null
 }
 
-export function getPreferences(token: string) {
+/** Raw request: only for a `useQuery` queryFn on `userPreferencesQueryKey` (never nest `getPreferences` in it). */
+export function fetchPreferences(token: string) {
   return apiFetch<UserPreferences>('/users/me/preferences', { token })
 }
 
-export function patchPreferences(token: string, patch: Partial<UserPreferences>) {
-  return apiFetch<UserPreferences>('/users/me/preferences', {
+/** Concurrent callers share one request; later ones reuse it for 10 min (memory only, wiped on logout). */
+export async function getPreferences(token: string) {
+  // Resolved at call time: query-client → cache-lifecycle → appearance-sync → me-api would cycle.
+  const { queryClient } = await import('@/lib/query-client')
+  return queryClient.fetchQuery({
+    queryKey: userPreferencesQueryKey,
+    queryFn: () => fetchPreferences(token),
+    staleTime: USER_PREFERENCES_STALE_MS,
+  })
+}
+
+export async function patchPreferences(token: string, patch: Partial<UserPreferences>) {
+  const next = await apiFetch<UserPreferences>('/users/me/preferences', {
     method: 'PATCH',
     body: JSON.stringify(patch),
     token,
   })
+  const { queryClient } = await import('@/lib/query-client')
+  queryClient.setQueryData(userPreferencesQueryKey, next)
+  return next
 }
 
 export function getWorkspaceAppearance(token: string) {
