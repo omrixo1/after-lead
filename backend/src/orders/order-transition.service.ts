@@ -893,9 +893,20 @@ export class OrderTransitionService implements OnModuleInit {
         decisions.find((d) => d.lineIndex === i) ||
         decisions.find((d) => d.variantId && d.variantId === line.variantId)
       const mode = decision?.mode ?? 'RETURN_IN'
+      // Lines saved before the variant became a quantity offer carry no snapshot: offers hold no stock,
+      // so their return must go to the base item through the catalog component.
+      const isOfferNow =
+        !line.bundleComponents?.length && !line.isBundle
+          ? Boolean(
+              await tx.variant.findFirst({
+                where: { id: line.variantId, tenantId: args.tenantId, isQuantityOffer: true },
+                select: { id: true },
+              }),
+            )
+          : false
       const comps = line.bundleComponents?.length
         ? line.bundleComponents
-        : line.isBundle
+        : line.isBundle || isOfferNow
           ? (
               await tx.bundleComponent.findMany({
                 where: { bundleVariantId: line.variantId },

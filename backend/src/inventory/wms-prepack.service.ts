@@ -25,6 +25,7 @@ import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
+import { loadOfferInfo } from './quantity-offers'
 import { StockEventsService } from './stock-events.service'
 import { StockLayerService } from './stock-layer.service'
 import { StockService } from './stock.service'
@@ -73,6 +74,15 @@ export type VariantLabel = {
  * Colis prêts : modèles (1×A, 2×A, A+B), stock de colis par entrepôt (emplacement COLIS-PRETS),
  * réservation à « Envoyer en préparation », utilisation au colisage, défaire des colis.
  */
+/** One line of parcel demand: `qty` bags of a template; with a fallback, the bags it can't cover become `perUnit` fallback bags each. */
+export type ParcelNeed = {
+  templateId: string
+  name: string
+  code: string
+  qty: number
+  fallback?: { templateId: string; name: string; code: string; perUnit: number }
+}
+
 @Injectable()
 export class WmsPrepackService implements OnModuleInit {
   constructor(
@@ -343,6 +353,12 @@ export class WmsPrepackService implements OnModuleInit {
     bundleVariantId: string,
     opts?: { name?: string | null; actorUserId?: string | null },
   ): Promise<{ templateId: string | null; signature: string | null }> {
+    // Quantity offers never own a template: the base's 1× bag (or a dedicated N× model matched by signature).
+    const isOffer = await this.prisma.variant.findFirst({
+      where: { id: bundleVariantId, tenantId, isQuantityOffer: true },
+      select: { id: true },
+    })
+    if (isOffer) return { templateId: null, signature: null }
     const components = await this.prisma.bundleComponent.findMany({
       where: { bundleVariantId },
       select: { componentVariantId: true, qty: true },
@@ -408,12 +424,18 @@ export class WmsPrepackService implements OnModuleInit {
         title: true,
         isBundle: true,
         packTemplateId: true,
+        isQuantityOffer: true,
         packTemplate: { select: { id: true, code: true, name: true, active: true } },
         product: { select: { title: true } },
         bundleComponents: { select: { componentVariantId: true, qty: true }, take: 1 },
       },
     })
     if (!v) return null
+    // « 2 pièces » is not a physical item: it packs as N bags of its base (default model).
+    if (v.isQuantityOffer) {
+      const comp = v.bundleComponents[0]
+      return comp ? this.ensureUnitTemplate(tenantId, comp.componentVariantId, actorUserId) : null
+    }
     if (v.packTemplate?.active) {
       return { id: v.packTemplate.id, code: v.packTemplate.code, name: v.packTemplate.name, active: true }
     }
@@ -547,8 +569,13 @@ export class WmsPrepackService implements OnModuleInit {
     ])
     const taken = new Set(templates.map((t) => t.signature))
     const counts = new Map<string, number>()
+    // « 2 pièces » lines are 2 units of their base: suggest models of the physical item, not of the offer.
+    const lineVariantIds = orders.flatMap((o) =>
+      (Array.isArray(o.lines) ? (o.lines as Array<{ variantId?: string | null }>) : []).map((l) => l?.variantId ?? ''),
+    )
+    const offers = await loadOfferInfo(this.prisma, lineVariantIds)
     for (const o of orders) {
-      const sig = orderPrepackSignature(o.lines)
+      const sig = orderPrepackSignature(o.lines, offers)
       if (!sig || taken.has(sig)) continue
       counts.set(sig, (counts.get(sig) ?? 0) + 1)
     }
@@ -1292,7 +1319,18 @@ export class WmsPrepackService implements OnModuleInit {
         : await this.prisma.$transaction((tx) => reserveOne(tx, need.templateId, want))
       if (got > 0) reservedAny = true
       const left = want - got
-      if (left > 0) {
+      if (left > 0 && need.fallback) {
+        // Dedicated "N× base" bags ran out: every remaining offer takes N single bags of the base.
+        const fb = need.fallback
+        const wantSingles = left * fb.perUnit
+        const gotSingles = args.tx
+          ? await reserveOne(args.tx, fb.templateId, wantSingles)
+          : await this.prisma.$transaction((tx) => reserveOne(tx, fb.templateId, wantSingles))
+        if (gotSingles > 0) reservedAny = true
+        if (gotSingles < wantSingles) {
+          missing.push({ templateId: fb.templateId, name: fb.name, qty: wantSingles - gotSingles, reason: 'NO_FREE' })
+        }
+      } else if (left > 0) {
         missing.push({ templateId: need.templateId, name: need.name, qty: left, reason: 'NO_FREE' })
       }
     }
@@ -1330,10 +1368,10 @@ export class WmsPrepackService implements OnModuleInit {
     tenantId: string,
     lines: import('./inventory.types').StoredOrderLine[],
   ): Promise<{
-    needs: Array<{ templateId: string; name: string; code: string; qty: number }>
+    needs: ParcelNeed[]
     missingTemplates: Array<{ variantId: string; title: string; sku: string | null; qty: number; isBundle: boolean }>
   }> {
-    const needsMap = new Map<string, { templateId: string; name: string; code: string; qty: number }>()
+    const needsMap = new Map<string, ParcelNeed>()
     const missingTemplates: Array<{
       variantId: string
       title: string
@@ -1342,15 +1380,18 @@ export class WmsPrepackService implements OnModuleInit {
       isBundle: boolean
     }> = []
 
-    const variantIds = [
+    const lineVariantIds = [
       ...new Set(
         lines
           .filter((l) => l.variantId && l.requiresShipping !== false && l.lineType !== 'CUSTOM')
           .map((l) => l.variantId as string),
       ),
     ]
-    if (!variantIds.length) return { needs: [], missingTemplates: [] }
+    if (!lineVariantIds.length) return { needs: [], missingTemplates: [] }
 
+    // Quantity offers ("2 pièces"): packed as N bags of their base item.
+    const offers = await loadOfferInfo(this.prisma, lineVariantIds)
+    const variantIds = [...new Set([...lineVariantIds, ...[...offers.values()].map((o) => o.baseVariantId)])]
     const variants = await this.prisma.variant.findMany({
       where: { tenantId, id: { in: variantIds } },
       select: {
@@ -1358,6 +1399,7 @@ export class WmsPrepackService implements OnModuleInit {
         sku: true,
         title: true,
         isBundle: true,
+        offerDedicatedPack: true,
         packTemplateId: true,
         packTemplate: { select: { id: true, name: true, code: true, active: true } },
         product: { select: { title: true } },
@@ -1365,13 +1407,7 @@ export class WmsPrepackService implements OnModuleInit {
     })
     const byId = new Map(variants.map((v) => [v.id, v]))
 
-    for (const line of lines) {
-      if (!line.variantId || line.requiresShipping === false || line.lineType === 'CUSTOM') continue
-      const qty = Math.trunc(Number(line.quantity) || 0)
-      if (qty <= 0) continue
-      const v = byId.get(line.variantId)
-      if (!v) continue
-      const title = displayProductTitle(v.product.title, v.title)
+    const templateFor = async (v: (typeof variants)[number]) => {
       let template = v.packTemplate?.active ? v.packTemplate : null
       if (!template) {
         const sig = prepackSignature([{ variantId: v.id, qty: 1 }])
@@ -1380,25 +1416,87 @@ export class WmsPrepackService implements OnModuleInit {
           select: { id: true, name: true, code: true, active: true },
         })
       }
-      if (!template) {
-        const ensured = await this.ensureUnitTemplate(tenantId, v.id)
-        template = ensured
+      if (!template) template = await this.ensureUnitTemplate(tenantId, v.id)
+      return template
+    }
+    const addNeed = (need: ParcelNeed) => {
+      const key = need.fallback ? `${need.templateId}>${need.fallback.templateId}` : need.templateId
+      const cur = needsMap.get(key)
+      if (cur) cur.qty += need.qty
+      else needsMap.set(key, need)
+    }
+
+    for (const line of lines) {
+      if (!line.variantId || line.requiresShipping === false || line.lineType === 'CUSTOM') continue
+      const qty = Math.trunc(Number(line.quantity) || 0)
+      if (qty <= 0) continue
+      const v = byId.get(line.variantId)
+      if (!v) continue
+
+      const offer = offers.get(line.variantId)
+      if (offer) {
+        const base = byId.get(offer.baseVariantId)
+        if (!base) continue
+        const baseTpl = await templateFor(base)
+        if (!baseTpl) {
+          missingTemplates.push({
+            variantId: base.id,
+            title: displayProductTitle(base.product.title, base.title),
+            sku: base.sku,
+            qty: qty * offer.qty,
+            isBundle: false,
+          })
+          continue
+        }
+        // Optional dedicated "N× base" model: free bags first, then N single bags per remaining offer.
+        const dedicated = v.offerDedicatedPack && offer.qty > 1 ? await this.activeDedicatedTemplate(tenantId, base, offer.qty) : null
+        if (dedicated) {
+          addNeed({
+            templateId: dedicated.id,
+            name: dedicated.name,
+            code: dedicated.code,
+            qty,
+            fallback: { templateId: baseTpl.id, name: baseTpl.name, code: baseTpl.code, perUnit: offer.qty },
+          })
+        } else {
+          addNeed({ templateId: baseTpl.id, name: baseTpl.name, code: baseTpl.code, qty: qty * offer.qty })
+        }
+        continue
       }
+
+      const template = await templateFor(v)
       if (!template) {
         missingTemplates.push({
           variantId: v.id,
-          title,
+          title: displayProductTitle(v.product.title, v.title),
           sku: v.sku,
           qty,
           isBundle: v.isBundle,
         })
         continue
       }
-      const cur = needsMap.get(template.id)
-      if (cur) cur.qty += qty
-      else needsMap.set(template.id, { templateId: template.id, name: template.name, code: template.code, qty })
+      addNeed({ templateId: template.id, name: template.name, code: template.code, qty })
     }
     return { needs: [...needsMap.values()], missingTemplates }
+  }
+
+  /** Active "N× base" model of an offer (created on first use; a model the merchant deactivated is respected). */
+  async activeDedicatedTemplate(
+    tenantId: string,
+    base: { id: string; title: string; product: { title: string } },
+    n: number,
+  ): Promise<{ id: string; name: string; code: string } | null> {
+    const signature = prepackSignature(normalizePrepackLines([{ variantId: base.id, qty: n }]))
+    const existing = await this.prisma.wmsPackTemplate.findUnique({
+      where: { tenantId_signature: { tenantId, signature } },
+      select: { id: true, name: true, code: true, active: true },
+    })
+    if (existing) return existing.active ? existing : null
+    const created = await this.createTemplate(tenantId, null, {
+      name: `${displayProductTitle(base.product.title, base.title)} × ${n}`.slice(0, 120),
+      lines: [{ variantId: base.id, qty: n }],
+    })
+    return { id: created.id, name: created.name, code: created.code }
   }
 
   async listVariantsMissingTemplate(tenantId: string) {
@@ -1406,6 +1504,7 @@ export class WmsPrepackService implements OnModuleInit {
       where: {
         tenantId,
         requiresShipping: true,
+        isQuantityOffer: false,
         OR: [{ packTemplateId: null }, { packTemplate: { active: false } }],
       },
       select: {

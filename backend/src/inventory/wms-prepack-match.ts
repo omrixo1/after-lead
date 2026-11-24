@@ -24,7 +24,11 @@ export function prepackSignature(lines: PrepackLine[]): string {
  * Signature of an order's physical demand (the same lines the pick task uses).
  * null when a line has no product mapping: the parcel would not cover the whole order.
  */
-export function orderPrepackSignature(lines: unknown): string | null {
+export function orderPrepackSignature(
+  lines: unknown,
+  /** Quantity offers: a line of "2 pièces" ×1 counts as 2 units of its base item. */
+  offers?: ReadonlyMap<string, { baseVariantId: string; qty: number }>,
+): string | null {
   if (!Array.isArray(lines) || lines.length === 0) return null
   const out: PrepackLine[] = []
   for (const raw of lines) {
@@ -32,7 +36,8 @@ export function orderPrepackSignature(lines: unknown): string | null {
     const qty = Number(l?.quantity ?? 0)
     if (!Number.isFinite(qty) || qty <= 0) continue
     if (!l.variantId) return null
-    out.push({ variantId: l.variantId, qty })
+    const offer = offers?.get(l.variantId)
+    out.push(offer ? { variantId: offer.baseVariantId, qty: qty * offer.qty } : { variantId: l.variantId, qty })
   }
   if (!out.length) return null
   return prepackSignature(out)

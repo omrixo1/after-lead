@@ -1,0 +1,502 @@
+process.env.E2E_SKIP_WEBHOOK_BOOT = '1'
+
+import { INestApplication, ValidationPipe } from '@nestjs/common'
+import { Test } from '@nestjs/testing'
+import {
+  MembershipRole,
+  OrderStatus,
+  PrismaClient,
+  StockLayerSourceType,
+  UserStatus,
+} from '@prisma/client'
+import * as bcrypt from 'bcrypt'
+
+import { AppModule } from '../app.module'
+import { TurnstileService } from '../auth/turnstile.service'
+import { OrderTransitionService } from '../orders/order-transition.service'
+import { StockService } from './stock.service'
+import { WmsLocationService } from './wms-location.service'
+
+jest.setTimeout(180_000)
+
+const prisma = new PrismaClient()
+const stamp = `${Date.now()}`
+const password = 'QtyOffers!2026Aa'
+
+type Body = Record<string, unknown>
+type Ctx = {
+  mode: 'SHELF' | 'PARCEL_ONLY'
+  tenantId: string
+  warehouseId: string
+  locationId: string
+  ownerId: string
+  email: string
+  token: string
+  productId: string
+  baseId: string
+  offer2Id: string
+  offer3Id: string
+}
+
+/**
+ * Quantity offers ("1 pièce / 2 pièces / 3 pièces" = variants of ONE physical item):
+ * setup helper + merge, availability, reservation/release/shipping/returns expansion,
+ * stock screens listing only stockable items, and Colis prêts bags (default + dedicated first).
+ */
+describe('Quantity offers', () => {
+  let app: INestApplication
+  let base = ''
+  const ctxs: Ctx[] = []
+
+  async function call(token: string, method: string, path: string, body?: unknown) {
+    const response = await fetch(`${base}${path}`, {
+      method,
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    const text = await response.text()
+    let parsed: Body = {}
+    try {
+      parsed = text ? (JSON.parse(text) as Body) : {}
+    } catch {
+      parsed = { raw: text }
+    }
+    return { status: response.status, body: parsed, text }
+  }
+
+  async function setup(mode: 'SHELF' | 'PARCEL_ONLY'): Promise<Ctx> {
+    const tag = `${mode === 'SHELF' ? 'qs' : 'qp'}${stamp}`
+    const tenantId = (await prisma.tenant.create({ data: { name: `QO ${tag}`, slug: `qo-${tag}` } })).id
+    await prisma.tenantInventorySettings.create({
+      data: {
+        tenantId,
+        wmsEnabled: true,
+        wmsPackVerify: true,
+        reservationMode: mode,
+        warehouseReleaseMode: 'AUTO_ON_CONFIRM',
+      },
+    })
+    await prisma.tenantCompany.create({
+      data: {
+        tenantId,
+        tradeName: 'QO Test SARL',
+        phone: '+21671123456',
+        address: '1 rue Test',
+        city: 'Tunis',
+        governorate: 'Tunis',
+        taxId: '1234567/A/M/000',
+      },
+    })
+    await prisma.tenantShippingSettings.create({ data: { tenantId, defaultCarrierAccountId: null } })
+    const email = `qo.owner.${tag}@example.com`
+    const user = await prisma.user.create({
+      data: {
+        email,
+        passwordHash: await bcrypt.hash(password, 4),
+        status: UserStatus.ACTIVE,
+        tenantId,
+        fullName: 'QO Owner',
+      },
+    })
+    await prisma.membership.create({ data: { userId: user.id, tenantId, role: MembershipRole.OWNER } })
+    const warehouseId = (
+      await prisma.warehouse.create({
+        data: { tenantId, name: 'Entrepôt QO', code: `QO-${tag}`, isDefault: true },
+      })
+    ).id
+    await app.get(WmsLocationService).seedWarehouse(tenantId, warehouseId)
+    const locationId = await app.get(WmsLocationService).defaultLocationId(tenantId, warehouseId)
+
+    const product = await prisma.product.create({ data: { tenantId, title: 'Ski Wax' } })
+    const mk = async (title: string, onHand: number) => {
+      const v = await prisma.variant.create({
+        data: { tenantId, productId: product.id, title, sku: `QO-${tag}-${title.charAt(0)}`, barcode: `QO${tag}${title.charAt(0)}` },
+      })
+      await prisma.inventoryLevel.create({ data: { variantId: v.id, warehouseId, locationId, onHand, reserved: 0 } })
+      await prisma.stockLayer.create({
+        data: {
+          tenantId,
+          variantId: v.id,
+          warehouseId,
+          locationId,
+          receivedAt: new Date('2026-10-01T08:00:00Z'),
+          sourceType: StockLayerSourceType.MIGRATION,
+          qtyReceived: onHand,
+          qtyRemaining: onHand,
+        },
+      })
+      return v.id
+    }
+    // Same physical item sold three ways, each Shopify variant carrying its own (wrong) stock.
+    const baseId = await mk('1 pièce', 50)
+    const offer2Id = await mk('2 pièces', 10)
+    const offer3Id = await mk('3 pièces', 10)
+
+    const login = await call('', 'POST', '/auth/login', { email, password, cfTurnstileToken: 'test' })
+    expect(login.status).toBeLessThan(400)
+    const ctx: Ctx = {
+      mode,
+      tenantId,
+      warehouseId,
+      locationId,
+      ownerId: user.id,
+      email,
+      token: String(login.body.access_token),
+      productId: product.id,
+      baseId,
+      offer2Id,
+      offer3Id,
+    }
+    ctxs.push(ctx)
+    return ctx
+  }
+
+  const as = (c: Ctx, method: string, path: string, body?: unknown) => call(c.token, method, path, body)
+
+  async function makeOrder(c: Ctx, key: string, lines: Array<{ variantId: string; quantity: number; title: string }>) {
+    return prisma.order.create({
+      data: {
+        tenantId: c.tenantId,
+        warehouseId: c.warehouseId,
+        source: 'manual',
+        externalId: `qo-${key}-${stamp}`,
+        externalNumber: `#QO${key}`,
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 27,
+        shippingFee: 7,
+        isCod: true,
+        customerName: 'Client QO',
+        customerPhone: '+21690111222',
+        shippingCity: 'Tunis',
+        shippingAddress: '10 rue QO',
+        shippingGov: 'Tunis',
+        lines: lines.map((l) => ({ ...l, unitPrice: 10 })),
+      },
+    })
+  }
+  const confirm = (c: Ctx, orderId: string) =>
+    app.get(OrderTransitionService).transition(orderId, OrderStatus.CONFIRMED, {
+      tenantId: c.tenantId,
+      actorUserId: c.ownerId,
+      source: 'system',
+    })
+  /** Totals across the warehouse's locations (returns land in their own compartment/location). */
+  const level = async (variantId: string, warehouseId: string) => {
+    const rows = await prisma.inventoryLevel.findMany({ where: { variantId, warehouseId } })
+    return {
+      onHand: rows.reduce((n, r) => n + r.onHand, 0),
+      reserved: rows.reduce((n, r) => n + r.reserved, 0),
+    }
+  }
+
+  beforeAll(async () => {
+    const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(TurnstileService)
+      .useValue({ verifyTurnstileToken: async () => true })
+      .compile()
+    app = moduleRef.createNestApplication()
+    app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }))
+    await app.init()
+    await app.listen(0)
+    const address = app.getHttpServer().address()
+    if (!address || typeof address === 'string') throw new Error('Port de test introuvable')
+    base = `http://127.0.0.1:${address.port}`
+  })
+
+  afterAll(async () => {
+    for (const c of ctxs) {
+      const t = c.tenantId
+      await prisma.shippingManifestItem.deleteMany({ where: { manifest: { tenantId: t } } })
+      await prisma.shippingManifest.deleteMany({ where: { tenantId: t } })
+      await prisma.wmsPrepackAllocation.deleteMany({ where: { tenantId: t } })
+      await prisma.wmsPrepackBatch.deleteMany({ where: { tenantId: t } })
+      await prisma.wmsPrepackStock.deleteMany({ where: { tenantId: t } })
+      await prisma.inventoryMovement.deleteMany({ where: { tenantId: t } })
+      await prisma.wmsHandout.deleteMany({ where: { tenantId: t } })
+      await prisma.wmsPackTemplate.deleteMany({ where: { tenantId: t } })
+      await prisma.orderStatusHistory.deleteMany({ where: { order: { tenantId: t } } })
+      await prisma.orderScanToken.deleteMany({ where: { tenantId: t } }).catch(() => undefined)
+      await prisma.order.deleteMany({ where: { tenantId: t } })
+      await prisma.stockLayer.deleteMany({ where: { tenantId: t } })
+      await prisma.inventoryLevel.deleteMany({ where: { warehouseId: c.warehouseId } })
+      await prisma.warehouseLocation.deleteMany({ where: { tenantId: t } })
+      await prisma.warehouseZone.deleteMany({ where: { tenantId: t } })
+      await prisma.warehouse.deleteMany({ where: { tenantId: t } })
+      await prisma.bundleComponent.deleteMany({ where: { bundleVariant: { tenantId: t } } })
+      await prisma.variant.deleteMany({ where: { tenantId: t } })
+      await prisma.product.deleteMany({ where: { tenantId: t } })
+      await prisma.tenantShippingSettings.deleteMany({ where: { tenantId: t } })
+      await prisma.tenantCompany.deleteMany({ where: { tenantId: t } })
+      await prisma.tenantInventorySettings.deleteMany({ where: { tenantId: t } })
+      await prisma.membership.deleteMany({ where: { tenantId: t } })
+      await prisma.user.deleteMany({
+        where: { OR: [{ email: c.email }, { tenantId: t }, { email: { endsWith: '@packer.staff.afterlead.local' } }] },
+      })
+      await prisma.tenant.deleteMany({ where: { id: t } })
+    }
+    await app.close()
+    await prisma.$disconnect()
+  })
+
+  describe('shelf mode', () => {
+    let c: Ctx
+    let orderId = ''
+
+    beforeAll(async () => {
+      c = await setup('SHELF')
+    })
+
+    it('proposes base + N from the variant names without applying anything', async () => {
+      const res = await as(c, 'GET', `/inventory/products/${c.productId}/quantity-offers`)
+      expect(res.status).toBe(200)
+      const proposal = res.body.proposal as { detected: boolean; items: Array<{ variantId: string; qty: number | null; baseVariantId: string | null; role: string }> }
+      expect(proposal.detected).toBe(true)
+      const by = new Map(proposal.items.map((i) => [i.variantId, i]))
+      expect(by.get(c.baseId)).toMatchObject({ role: 'base' })
+      expect(by.get(c.offer2Id)).toMatchObject({ role: 'offer', qty: 2, baseVariantId: c.baseId })
+      expect(by.get(c.offer3Id)).toMatchObject({ role: 'offer', qty: 3, baseVariantId: c.baseId })
+      expect((await prisma.variant.findUniqueOrThrow({ where: { id: c.offer2Id } })).isQuantityOffer).toBe(false)
+    })
+
+    it('rejects an invalid base or quantity', async () => {
+      const selfBase = await as(c, 'POST', `/inventory/products/${c.productId}/quantity-offers`, {
+        offers: [{ variantId: c.offer2Id, baseVariantId: c.offer2Id, qty: 2 }],
+      })
+      expect(selfBase.status).toBe(400)
+      const zero = await as(c, 'POST', `/inventory/products/${c.productId}/quantity-offers`, {
+        offers: [{ variantId: c.offer2Id, baseVariantId: c.baseId, qty: 0 }],
+      })
+      expect(zero.status).toBe(400)
+    })
+
+    it('applies the offers and merges their stock into the base with a history entry', async () => {
+      const res = await as(c, 'POST', `/inventory/products/${c.productId}/quantity-offers`, {
+        offers: [
+          { variantId: c.offer2Id, baseVariantId: c.baseId, qty: 2 },
+          { variantId: c.offer3Id, baseVariantId: c.baseId, qty: 3 },
+        ],
+        mergeStock: true,
+        multiplyByQuantity: true,
+      })
+      expect(res.status).toBeLessThan(300)
+      // 50 + 10 × 2 + 10 × 3
+      expect((await level(c.baseId, c.warehouseId)).onHand).toBe(100)
+      expect((await level(c.offer2Id, c.warehouseId)).onHand).toBe(0)
+      expect((await level(c.offer3Id, c.warehouseId)).onHand).toBe(0)
+      const moves = await prisma.inventoryMovement.findMany({
+        where: { tenantId: c.tenantId, type: 'ADJUST', variantId: { in: [c.baseId, c.offer2Id, c.offer3Id] } },
+      })
+      expect(moves.some((m) => m.variantId === c.baseId && m.qty === 20)).toBe(true)
+      expect(moves.some((m) => m.variantId === c.offer2Id)).toBe(true)
+      const comp = await prisma.bundleComponent.findFirstOrThrow({ where: { bundleVariantId: c.offer3Id } })
+      expect(comp).toMatchObject({ componentVariantId: c.baseId, qty: 3 })
+    })
+
+    it('computes the available quantity per offer from the base (read-only)', async () => {
+      const res = await as(c, 'GET', `/inventory/products/${c.productId}`)
+      expect(res.status).toBe(200)
+      const variants = res.body.variants as Array<{ id: string; available: number; onHand: number | null; offer?: { qty: number } | null }>
+      const by = new Map(variants.map((v) => [v.id, v]))
+      expect(by.get(c.baseId)!.available).toBe(100)
+      expect(by.get(c.offer2Id)).toMatchObject({ available: 50, onHand: null, offer: { qty: 2 } })
+      expect(by.get(c.offer3Id)).toMatchObject({ available: 33, onHand: null, offer: { qty: 3 } })
+    })
+
+    it('refuses to give an offer stock of its own', async () => {
+      const res = await as(c, 'POST', '/inventory/adjust', {
+        lines: [{ variantId: c.offer2Id, qty: 5 }],
+        warehouseId: c.warehouseId,
+        reason: 'test',
+      })
+      expect(res.status).toBeGreaterThanOrEqual(400)
+      expect((await level(c.offer2Id, c.warehouseId)).onHand).toBe(0)
+    })
+
+    it('reserves N × quantity base units for an offer line and shows the right availability', async () => {
+      const order = await makeOrder(c, 'S1', [{ variantId: c.offer2Id, quantity: 2, title: 'Ski Wax - 2 pièces' }])
+      orderId = order.id
+      await confirm(c, orderId)
+      expect((await level(c.baseId, c.warehouseId)).reserved).toBe(4)
+      expect((await level(c.offer2Id, c.warehouseId)).reserved).toBe(0)
+      const res = await as(c, 'GET', `/inventory/products/${c.productId}`)
+      const variants = res.body.variants as Array<{ id: string; available: number }>
+      // (100 − 4) / 2
+      expect(variants.find((v) => v.id === c.offer2Id)!.available).toBe(48)
+      // The order keeps showing the offer name.
+      const stored = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
+      expect(JSON.stringify(stored.lines)).toContain('2 pièces')
+    })
+
+    it('debits N × quantity base units when the order ships', async () => {
+      const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
+      await app.get(StockService).shipOrder({
+        tenantId: c.tenantId,
+        orderId,
+        lines: order.lines as never,
+        actorUserId: c.ownerId,
+        skipLocal: false,
+      })
+      const after = await level(c.baseId, c.warehouseId)
+      expect(after.onHand).toBe(96)
+      expect(after.reserved).toBe(0)
+    })
+
+    it('puts N × quantity base units back on return, even for lines saved before the conversion', async () => {
+      await prisma.order.update({ where: { id: orderId }, data: { status: OrderStatus.RETURN_IN_TRANSIT } })
+      await app.get(OrderTransitionService).transition(orderId, OrderStatus.RETURNED, {
+        tenantId: c.tenantId,
+        actorUserId: c.ownerId,
+        source: 'system',
+      })
+      const after = await level(c.baseId, c.warehouseId)
+      expect(after.onHand).toBe(100)
+      expect((await level(c.offer2Id, c.warehouseId)).onHand).toBe(0)
+    })
+
+    it('releases the base units when an order with an offer line is cancelled', async () => {
+      const order = await makeOrder(c, 'S2', [{ variantId: c.offer3Id, quantity: 1, title: 'Ski Wax - 3 pièces' }])
+      await confirm(c, order.id)
+      expect((await level(c.baseId, c.warehouseId)).reserved).toBe(3)
+      await app.get(OrderTransitionService).transition(order.id, OrderStatus.CANCELLED, {
+        tenantId: c.tenantId,
+        actorUserId: c.ownerId,
+        source: 'system',
+        cancelReason: 'OTHER',
+      })
+      expect((await level(c.baseId, c.warehouseId)).reserved).toBe(0)
+    })
+
+    it('lists only stockable base items on stock screens, dotations and receiving search', async () => {
+      const list = await as(c, 'GET', '/inventory/stock/variants')
+      expect(list.status).toBe(200)
+      const ids = JSON.stringify(list.body)
+      expect(ids).toContain(c.baseId)
+      expect(ids).not.toContain(c.offer2Id)
+      expect(ids).not.toContain(c.offer3Id)
+
+      const stockable = await as(c, 'GET', '/inventory/variants/search?q=pi%C3%A8ce&stockable=1')
+      expect(stockable.status).toBe(200)
+      const stockableIds = (stockable.body as unknown as Array<{ id: string }>).map((v) => v.id)
+      expect(stockableIds).toContain(c.baseId)
+      expect(stockableIds).not.toContain(c.offer2Id)
+
+      // Order carts still find the offers, with their derived availability.
+      const cart = await as(c, 'GET', '/inventory/variants/search?q=pi%C3%A8ce')
+      const found = (cart.body as unknown as Array<{ id: string; available?: number }>).find((v) => v.id === c.offer2Id)
+      expect(found).toBeTruthy()
+      expect(found!.available).toBe(50)
+    })
+
+    it('refuses to hand an offer out in a dotation', async () => {
+      const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep QO', phone: '+21620001111' })
+      expect(worker.status).toBe(201)
+      const res = await as(c, 'POST', '/inventory/wms/handouts', {
+        warehouseId: c.warehouseId,
+        workerUserId: String(worker.body.userId),
+        lines: [{ variantId: c.offer2Id, qty: 1, fromLocationId: c.locationId }],
+      })
+      expect(res.status).toBe(400)
+    })
+
+    it('blocks a conversion change while an open order uses the variant', async () => {
+      const order = await makeOrder(c, 'S3', [{ variantId: c.offer2Id, quantity: 1, title: 'Ski Wax - 2 pièces' }])
+      await confirm(c, order.id)
+      const res = await as(c, 'POST', `/inventory/products/${c.productId}/quantity-offers`, {
+        offers: [{ variantId: c.offer2Id, baseVariantId: c.baseId, qty: 4 }],
+      })
+      expect(res.status).toBe(400)
+      expect((await prisma.bundleComponent.findFirstOrThrow({ where: { bundleVariantId: c.offer2Id } })).qty).toBe(2)
+    })
+  })
+
+  describe('Colis prêts mode', () => {
+    let c: Ctx
+    let handoutId = ''
+    let baseTemplateId = ''
+    let baseTemplateCode = ''
+
+    beforeAll(async () => {
+      c = await setup('PARCEL_ONLY')
+      const applied = await as(c, 'POST', `/inventory/products/${c.productId}/quantity-offers`, {
+        offers: [
+          { variantId: c.offer2Id, baseVariantId: c.baseId, qty: 2 },
+          { variantId: c.offer3Id, baseVariantId: c.baseId, qty: 3 },
+        ],
+      })
+      expect(applied.status).toBeLessThan(300)
+      const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep QP', phone: '+21620002222' })
+      expect(worker.status).toBe(201)
+      const opened = await as(c, 'POST', '/inventory/wms/handouts', {
+        warehouseId: c.warehouseId,
+        workerUserId: String(worker.body.userId),
+        lines: [{ variantId: c.baseId, qty: 20, fromLocationId: c.locationId }],
+      })
+      expect(opened.status).toBe(201)
+      handoutId = String(opened.body.id)
+      const tpl = await prisma.wmsPackTemplate.findFirstOrThrow({
+        where: { tenantId: c.tenantId, signature: `${c.baseId}:1` },
+      })
+      baseTemplateId = tpl.id
+      baseTemplateCode = tpl.code
+      const declared = await as(c, 'POST', `/inventory/wms/handouts/${handoutId}/prepack`, {
+        templateId: baseTemplateId,
+        parcels: 8,
+      })
+      expect(declared.status).toBe(201)
+    })
+
+    it('never gives an offer its own ready-parcel model', async () => {
+      const missing = await prisma.wmsPackTemplate.count({
+        where: { tenantId: c.tenantId, signature: { in: [`${c.offer2Id}:1`, `${c.offer3Id}:1`] } },
+      })
+      expect(missing).toBe(0)
+    })
+
+    it('reserves N single bags of the base for an offer ×N by default', async () => {
+      const order = await makeOrder(c, 'P1', [{ variantId: c.offer2Id, quantity: 1, title: 'Ski Wax - 2 pièces' }])
+      await confirm(c, order.id)
+      const allocations = await prisma.wmsPrepackAllocation.findMany({ where: { orderId: order.id, status: 'RESERVED' } })
+      expect(allocations).toHaveLength(2)
+      expect(allocations.every((a) => a.templateId === baseTemplateId)).toBe(true)
+
+      const queue = await as(c, 'GET', `/inventory/wms/etiquetage/queue?warehouseId=${c.warehouseId}`)
+      expect(queue.status).toBe(200)
+      const item = ((queue.body.items as Array<{ orderId: string; bags?: Array<{ code: string; qty: number }> }>) ?? []).find(
+        (i) => i.orderId === order.id,
+      )
+      // « prendre 2 sacs PK-xxx »
+      expect(item?.bags).toEqual(expect.arrayContaining([expect.objectContaining({ code: baseTemplateCode, qty: 2 })]))
+    })
+
+    it('uses free dedicated "N× base" bags first, then falls back to single bags', async () => {
+      const toggled = await as(c, 'PATCH', `/inventory/variants/${c.offer2Id}/quantity-offer`, { dedicatedPack: true })
+      expect(toggled.status).toBeLessThan(300)
+      const dedicated = await prisma.wmsPackTemplate.findFirstOrThrow({
+        where: { tenantId: c.tenantId, signature: `${c.baseId}:2` },
+      })
+      const declared = await as(c, 'POST', `/inventory/wms/handouts/${handoutId}/prepack`, {
+        templateId: dedicated.id,
+        parcels: 2,
+      })
+      expect(declared.status).toBe(201)
+
+      // 3 × "2 pièces": 2 dedicated bags + 1 offer × 2 single bags.
+      const order = await makeOrder(c, 'P2', [{ variantId: c.offer2Id, quantity: 3, title: 'Ski Wax - 2 pièces' }])
+      await confirm(c, order.id)
+      const allocations = await prisma.wmsPrepackAllocation.findMany({ where: { orderId: order.id, status: 'RESERVED' } })
+      expect(allocations.filter((a) => a.templateId === dedicated.id)).toHaveLength(2)
+      expect(allocations.filter((a) => a.templateId === baseTemplateId)).toHaveLength(2)
+    })
+
+    it('switches back to single bags when the dedicated option is turned off', async () => {
+      const off = await as(c, 'PATCH', `/inventory/variants/${c.offer2Id}/quantity-offer`, { dedicatedPack: false })
+      expect(off.status).toBeLessThan(300)
+      const order = await makeOrder(c, 'P3', [{ variantId: c.offer2Id, quantity: 1, title: 'Ski Wax - 2 pièces' }])
+      await confirm(c, order.id)
+      const allocations = await prisma.wmsPrepackAllocation.findMany({ where: { orderId: order.id, status: 'RESERVED' } })
+      expect(allocations).toHaveLength(2)
+      expect(allocations.every((a) => a.templateId === baseTemplateId)).toBe(true)
+    })
+  })
+})
