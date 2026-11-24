@@ -36,3 +36,19 @@ export function assertTestDatabase(
       `(ex. afterlead_test). Jamais Supabase / afterlead prod.`,
   )
 }
+
+/**
+ * Seeds that write workspace settings (wmsEnabled, reservationMode, …) of a *named* tenant:
+ * refuse unless the database host is local. Never Supabase / prod.
+ */
+export function assertLocalDatabaseHost(
+  label: string,
+  databaseUrl = process.env.DIRECT_URL ?? process.env.DATABASE_URL ?? '',
+): void {
+  const info = parseDb(databaseUrl)
+  if (isLocalHost(info.host)) return
+  throw new Error(
+    `REFUS (${label}) : host=${info.host}. Ce script écrit les paramètres d'un tenant nommé ` +
+      `et ne tourne que sur une base locale. Jamais Supabase / prod.`,
+  )
+}

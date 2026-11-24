@@ -4,6 +4,10 @@
  */
 import { PrismaClient, OrderStatus, StockSourceMode } from '@prisma/client'
 
+import { assertLocalDatabaseHost } from './lib/assert-test-db'
+
+assertLocalDatabaseHost('seed-wave-volume')
+
 const SLUG = 'wms-demo'
 const TARGET = 5000
 

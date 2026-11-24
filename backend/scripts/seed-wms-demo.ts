@@ -17,6 +17,9 @@ import {
 import * as bcrypt from 'bcrypt'
 
 import { WmsLocationService } from '../src/inventory/wms-location.service'
+import { assertLocalDatabaseHost } from './lib/assert-test-db'
+
+assertLocalDatabaseHost('seed-wms-demo')
 
 const prisma = new PrismaClient()
 
