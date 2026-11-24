@@ -48,9 +48,22 @@ function draftsEqual(a: InventoryDraft, b: InventoryDraft) {
   return (Object.keys(a) as Array<keyof InventoryDraft>).every((k) => a[k] === b[k])
 }
 
+/** Fields of `full` whose draft value differs from the loaded baseline. */
+export function changedInventoryFields(
+  full: Partial<Record<keyof InventoryDraft, unknown>>,
+  draft: InventoryDraft,
+  baseline: InventoryDraft | null,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(full) as Array<keyof InventoryDraft>) {
+    if (!baseline || draft[key] !== baseline[key]) out[key] = full[key]
+  }
+  return out
+}
+
 /**
  * Load / edit / save `InventorySettings` for one Inventory & WMS sub-page.
- * Every sub-page saves the full draft (same PATCH body as before the split).
+ * Saves only the fields that changed since load.
  */
 export function useInventorySettingsForm() {
   const { token, user } = useAuth()
@@ -116,11 +129,13 @@ export function useInventorySettingsForm() {
   )
 
   const save = useCallback(async () => {
-    if (!token || !draft || !canManage) return
+    if (!token || !draft || !baseline || !settings || !canManage) return
     setSaving(true)
     setError(null)
     try {
-      const s = await patchInventorySettings(token, {
+      // Send ONLY what this form changed: a stale draft must never overwrite a setting
+      // (e.g. wmsEnabled) that was changed elsewhere since the page was loaded.
+      const full: Partial<Record<keyof InventoryDraft, unknown>> = {
         allowConfirmUnmapped: draft.allowConfirmUnmapped,
         lowStockNotify: draft.lowStockNotify,
         defaultReorderPoint: Math.max(0, Math.floor(draft.defaultReorderPoint || 0)),
@@ -131,7 +146,9 @@ export function useInventorySettingsForm() {
         wmsPackVerify: draft.wmsPackVerify,
         wmsWavePicking: draft.wmsWavePicking,
         wmsIssueRule: draft.wmsIssueRule,
-      })
+      }
+      const patch = changedInventoryFields(full, draft, baseline)
+      const s = Object.keys(patch).length ? await patchInventorySettings(token, patch) : settings
       applySettings(s)
       showSuccess(t('settings.inv.saved'))
     } catch (err) {
@@ -141,7 +158,7 @@ export function useInventorySettingsForm() {
     } finally {
       setSaving(false)
     }
-  }, [token, draft, canManage, applySettings, showSuccess, showError, t])
+  }, [token, draft, baseline, settings, canManage, applySettings, showSuccess, showError, t])
 
   const cancel = useCallback(() => {
     if (baseline) setDraft({ ...baseline })

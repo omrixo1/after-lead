@@ -26,4 +26,22 @@ describe('wmsRouteAccess', () => {
       expect(wmsRouteAccess(p, { wmsEnabled: false, reservationMode: 'SHELF' })).toBe('disabled')
     }
   })
+
+  it('WMS off + parcel mode: Preparation / Packing / Labelling / Dotations stay open; warehouse-only routes stay closed', () => {
+    const settings = { wmsEnabled: false, reservationMode: 'PARCEL_ONLY' } as const
+    for (const p of [
+      '/app/wms',
+      '/app/wms/preparation',
+      '/app/wms/preparation/',
+      '/app/wms/dotations',
+      '/app/wms/pack',
+      '/app/wms/labels',
+      '/app/wms/pick',
+    ]) {
+      expect(wmsRouteAccess(p, settings), p).toBe('allow')
+    }
+    for (const p of ['/app/wms/pick/t1', '/app/wms/putaway', '/app/wms/locations', '/app/wms/reception', '/app/wms/counts', '/app/wms/layout']) {
+      expect(wmsRouteAccess(p, settings), p).toBe('disabled')
+    }
+  })
 })

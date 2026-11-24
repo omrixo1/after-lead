@@ -151,6 +151,8 @@ export function SettingsWmsPage() {
       {({ settings, draft }) => {
         const channelMode = settings.stockSourceMode === 'CHANNEL'
         const reservationMode = settings.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
+        // Parcel preparation does not need WMS, but WMS cannot be switched off while parcel mode is on.
+        const parcelLocksWms = reservationMode === 'PARCEL_ONLY' && draft.wmsEnabled
         const activeJob =
           job ??
           (settings.reservationModeJob?.status === 'PENDING' ||
@@ -176,7 +178,7 @@ export function SettingsWmsPage() {
                 <SettingsChoiceCard
                   selected={reservationMode === 'PARCEL_ONLY'}
                   onSelect={() => {
-                    if (!canManage || modeBusy || saving || activeJob || !draft.wmsEnabled) return
+                    if (!canManage || modeBusy || saving || activeJob) return
                     void chooseReservationMode('PARCEL_ONLY')
                   }}
                   title={t('settings.inv.wms.reservationParcel')}
@@ -314,9 +316,11 @@ export function SettingsWmsPage() {
               ) : null}
               <SettingsToggleRow
                 label={t('settings.inv.wms.toggle')}
-                help={t('settings.inv.wms.toggleHelp')}
+                help={
+                  parcelLocksWms ? t('settings.inv.wms.toggleLockedParcel') : t('settings.inv.wms.toggleHelp')
+                }
                 checked={draft.wmsEnabled}
-                disabled={!canManage || channelMode}
+                disabled={!canManage || channelMode || parcelLocksWms}
                 onCheckedChange={(v) => patchDraft({ wmsEnabled: v })}
               />
               <Link

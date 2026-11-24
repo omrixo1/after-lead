@@ -284,6 +284,20 @@ describe('merchant-nav', () => {
     ).toBe(true)
   })
 
+  it('PARCEL_ONLY shows Préparation even when WMS is off (and nothing else of the warehouse)', () => {
+    const warehouse = ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items
+    const ids = (flags: { wmsEnabled: boolean; parcelOnly?: boolean }) =>
+      filterNavByFlags([...warehouse], { lotsEnabled: false, ...flags }).map((i) => i.id)
+    expect(ids({ wmsEnabled: false, parcelOnly: true })).toEqual(['warehouse.preparation'])
+    expect(ids({ wmsEnabled: false, parcelOnly: false })).toEqual([])
+    expect(ids({ wmsEnabled: true, parcelOnly: true })).toEqual([
+      'warehouse.preparation',
+      'warehouse.handouts',
+      'warehouse.reception',
+      'warehouse.counts',
+    ])
+  })
+
   it('plain-language labels (FR / EN / AR)', () => {
     const label = (key: MessageKey) => (['fr', 'en', 'ar'] as const).map((l) => translate(l, key))
     expect(label('nav.wms.preparation')).toEqual(['Préparation', 'Preparation', 'التحضير'])

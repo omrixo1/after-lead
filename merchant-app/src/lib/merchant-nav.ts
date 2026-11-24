@@ -21,6 +21,11 @@ export type MerchantNavItem = {
    * undefined → always (subject to permission / lots / module)
    */
   requireWms?: boolean
+  /**
+   * With `requireWms: true`: also shown when WMS is off but « Colis prêts uniquement » (PARCEL_ONLY) is on.
+   * Parcel preparation (packing, ready parcels, labelling) depends on PARCEL_ONLY, not on `wmsEnabled`.
+   */
+  showInParcelMode?: boolean
   /** true → only if lotsEnabled */
   requireLots?: boolean
   /** @deprecated Plus/Moins removed — kept optional for type compat during transition. */
@@ -61,6 +66,7 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     labelKey: 'nav.wms.preparation',
     viewPermission: ['wms.pick', 'wms.pack', 'wms.handouts.manage'],
     requireWms: true,
+    showInParcelMode: true,
   },
   {
     id: 'warehouse.handouts',
@@ -170,6 +176,8 @@ export const MERCHANT_TOP_NAV: MerchantNavItem[] = [
 export type NavFlagFilter = {
   wmsEnabled: boolean
   lotsEnabled: boolean
+  /** reservationMode === 'PARCEL_ONLY' (independent of wmsEnabled). */
+  parcelOnly?: boolean
 }
 
 export function filterNavByFlags(
@@ -177,7 +185,10 @@ export function filterNavByFlags(
   flags: NavFlagFilter,
 ): MerchantNavItem[] {
   return items.filter((item) => {
-    if (item.requireWms !== undefined && item.requireWms !== flags.wmsEnabled) return false
+    if (item.requireWms !== undefined && item.requireWms !== flags.wmsEnabled) {
+      const parcelVisible = item.requireWms === true && item.showInParcelMode === true && flags.parcelOnly === true
+      if (!parcelVisible) return false
+    }
     if (item.requireLots === true && !flags.lotsEnabled) return false
     return true
   })

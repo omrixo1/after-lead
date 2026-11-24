@@ -213,6 +213,7 @@ export function AppShell() {
   const invSettingsQ = useInventorySettingsQuery(token, queryScope)
   const shipSettingsQ = useShippingSettingsQuery(token, queryScope)
   const wmsEnabled = Boolean(invSettingsQ.data?.wmsEnabled)
+  const parcelOnly = invSettingsQ.data?.reservationMode === 'PARCEL_ONLY'
   const lotsEnabled = shipSettingsQ.data?.lotsEnabled === true
 
   const path = location.pathname
@@ -300,7 +301,7 @@ export function AppShell() {
 
   const filterMerchant = useCallback(
     (items: readonly MerchantNavItem[]) =>
-      filterNavByFlags(items, { wmsEnabled: effectiveWms, lotsEnabled })
+      filterNavByFlags(items, { wmsEnabled: effectiveWms, lotsEnabled, parcelOnly })
         .filter((item) => !item.managersOnly || canSupervise)
         .filter((item) => !item.module || moduleEnabled(item.module))
         .filter((item) =>
@@ -309,7 +310,7 @@ export function AppShell() {
             : item.viewPermission.some((key) => canSee(key)),
         ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [access, effectiveWms, lotsEnabled, canSupervise, user?.membershipRole, sidebarModules],
+    [access, effectiveWms, parcelOnly, lotsEnabled, canSupervise, user?.membershipRole, sidebarModules],
   )
 
   const ordersChildren = useMemo(
@@ -351,7 +352,6 @@ export function AppShell() {
   )
 
   const countsQ = useOrderCountsQuery(token, queryScope, {}, canSee('orders.view'))
-  const parcelOnly = invSettingsQ.data?.reservationMode === 'PARCEL_ONLY'
   const flowBadges = useMemo(() => {
     const step = (s: OrderFlowStep, key: MessageKey) => {
       const n = flowStepCount(countsQ.data, s)
@@ -597,7 +597,7 @@ export function AppShell() {
           </>
         }
       >
-        <ShellTopbar wmsEnabled={wmsEnabled} />
+        <ShellTopbar wmsEnabled={wmsEnabled || parcelOnly} />
         <ApiDownBanner />
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
         {wmsEnabled && location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}

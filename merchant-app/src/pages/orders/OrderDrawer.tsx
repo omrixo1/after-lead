@@ -327,7 +327,7 @@ export function OrderDrawer({
                     {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
                   </span>
                 ) : null}
-                {wmsEnabled && parcelOnly && PREPACK_STATUSES.has(order.status) ? (
+                {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
                   <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
                 ) : null}
               </SheetDescription>
