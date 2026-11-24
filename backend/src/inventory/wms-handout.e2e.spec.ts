@@ -478,7 +478,7 @@ describe('Dotations + colis prêts', () => {
       workerUserId: String(packer.body.userId),
       lines: [{ variantId: variantC, qty: 10, fromLocationId: defaultLocId }],
     })
-    expect(opened.status).toBe(201)
+    expect({ status: opened.status, body: opened.body }).toMatchObject({ status: 201 })
     expect(opened.body.status).toBe('OPEN')
     expect((opened.body.lines as Body[]).some((l) => l.variantId === variantC && l.taken === 10)).toBe(true)
     const tpl = await prisma.wmsPackTemplate.findFirst({
