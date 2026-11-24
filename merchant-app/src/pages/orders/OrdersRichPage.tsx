@@ -45,6 +45,7 @@ import {
 
 import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { FloatingBar } from '@/components/layout/FloatingBar'
 import { TabBarActions } from '@/components/layout/UrlTabs'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
@@ -4835,6 +4836,7 @@ export function OrdersRichPage() {
             </PagerBtn>
           </div>
         </div>
+        <FloatingBar>
         <AnimatePresence>
           {selected.size > 0 ? (
             <motion.div
@@ -4845,7 +4847,7 @@ export function OrdersRichPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={motionEnabled ? { opacity: 0, y: 24 } : { opacity: 0 }}
               transition={motionEnabled ? MOTION_SPRING.snappy : { duration: 0 }}
-              className="pointer-events-auto absolute inset-x-0 bottom-14 z-30 mx-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-3 p-1.5 shadow-pop"
+              className="pointer-events-auto flex w-fit max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-3 p-1.5 shadow-pop"
             >
             <span
               className={cn(
@@ -5005,6 +5007,7 @@ export function OrdersRichPage() {
             </motion.div>
           ) : null}
         </AnimatePresence>
+        </FloatingBar>
       </SurfaceCard>
 
       <Dialog
