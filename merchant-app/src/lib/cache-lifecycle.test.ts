@@ -36,6 +36,18 @@ describe('cache lifecycle (phase 4 / tests 13–14)', () => {
     expect(sessionStorage.getItem('erp_cache_active_scope')).toBe('tenant-b:u1')
   })
 
+  it('a different user after a browser restart still wipes the previous persisted cache', () => {
+    const qc = new QueryClient()
+    const scopeA = { userId: 'u1', tenantId: 't1' }
+    const scopeB = { userId: 'u2', tenantId: 't1' }
+    ensureCacheScope(qc, scopeA)
+    qc.setQueryData(queryKeys.orders.list(scopeA, { page: 1 }), { items: [{ id: 'secret' }] })
+    sessionStorage.clear() // new browser session: only localStorage survives
+    expect(ensureCacheScope(qc, scopeB)).toBe(true)
+    expect(qc.getQueryData(queryKeys.orders.list(scopeA, { page: 1 }))).toBeUndefined()
+    expect(ensureCacheScope(qc, scopeB)).toBe(false)
+  })
+
   it('14. logout wipe clears RQ + persisted blob', () => {
     const qc = new QueryClient()
     const scope = { userId: 'u1', tenantId: 't1' }

@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { resetAppearanceSync } from '@/lib/appearance-sync'
 import { getAppVersion } from '@/lib/app-version'
 import { clearAllPosCarts, clearLegacyPosCart } from '@/lib/pos-cart-storage'
-import { clearPersistedQueryClient } from '@/lib/query-persist'
+import { clearPersistedQueryClient, setPersistScope } from '@/lib/query-persist'
 import { sessionCacheClearAll } from '@/lib/session-data-cache'
 
 const VERSION_KEY = 'erp_cache_app_version'
@@ -21,6 +21,7 @@ export function wipeClientCaches(queryClient: QueryClient) {
   resetAppearanceSync()
   try {
     sessionStorage.removeItem(SCOPE_KEY)
+    localStorage.removeItem(SCOPE_KEY)
   } catch {
     /* ignore */
   }
@@ -32,32 +33,29 @@ export function onLogoutWipe(queryClient: QueryClient) {
 }
 
 /**
- * When tenant or user changes, wipe so no cross-tenant/user data remains.
+ * When tenant or user changes, wipe so no cross-tenant/user data remains (memory AND disk).
+ * The last scope is kept in localStorage so a different user logging in after a browser
+ * restart still triggers the wipe of the previous user's persisted cache.
  * Returns true if a wipe ran.
  */
 export function ensureCacheScope(queryClient: QueryClient, scope: CacheScope): boolean {
   const next = `${scope.tenantId}:${scope.userId}`
   let prev: string | null = null
   try {
-    prev = sessionStorage.getItem(SCOPE_KEY)
+    prev = localStorage.getItem(SCOPE_KEY) ?? sessionStorage.getItem(SCOPE_KEY)
   } catch {
     prev = null
   }
-  if (prev && prev !== next) {
-    wipeClientCaches(queryClient)
-    try {
-      sessionStorage.setItem(SCOPE_KEY, next)
-    } catch {
-      /* ignore */
-    }
-    return true
-  }
+  const wiped = Boolean(prev && prev !== next)
+  if (wiped) wipeClientCaches(queryClient)
   try {
+    localStorage.setItem(SCOPE_KEY, next)
     sessionStorage.setItem(SCOPE_KEY, next)
   } catch {
     /* ignore */
   }
-  return false
+  setPersistScope({ tenantId: scope.tenantId, userId: scope.userId })
+  return wiped
 }
 
 /** Wipe persisted/config caches when the app version changes (deploy). */

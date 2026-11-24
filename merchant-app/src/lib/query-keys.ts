@@ -101,6 +101,8 @@ export const queryKeys = {
       ['dashboard', ...scopePrefix(scope), 'attention', filters] as const,
   },
   stock: {
+    unmappedCount: (scope: QueryScope) =>
+      ['stock', ...scopePrefix(scope), 'unmappedCount'] as const,
     list: (scope: QueryScope, filters: Record<string, unknown>) =>
       ['stock', ...scopePrefix(scope), 'list', filters] as const,
   },
@@ -129,9 +131,23 @@ export const queryKeys = {
   },
 } as const
 
-/** Domains allowed in persistQueryClient (no PII). */
-export const PERSISTABLE_QUERY_ROOTS = new Set(['config'])
+/**
+ * Domains written to IndexedDB so pages paint instantly on the next visit, then revalidate.
+ * Never: `integrations` (live connection state), `auth`, `confirmation` (live call claims).
+ */
+export const PERSISTABLE_QUERY_ROOTS = new Set(['config', 'dashboard', 'stock', 'manifests', 'reports'])
+
+/** `orders` is persisted per list view only: details and live pack queues stay in memory. */
+const PERSISTABLE_ORDER_VIEWS = new Set(['list', 'counts', 'pickBoard'])
 
 export function isPersistableQueryKey(queryKey: readonly unknown[]): boolean {
-  return typeof queryKey[0] === 'string' && PERSISTABLE_QUERY_ROOTS.has(queryKey[0])
+  const root = queryKey[0]
+  if (typeof root !== 'string') return false
+  if (root === 'orders') return PERSISTABLE_ORDER_VIEWS.has(queryKey[4] as string)
+  return PERSISTABLE_QUERY_ROOTS.has(root)
+}
+
+/** True when the key was built for exactly this tenant + user (see `scopePrefix`). */
+export function isQueryKeyInScope(queryKey: readonly unknown[], scope: QueryScope): boolean {
+  return queryKey[1] === scope.tenantId && queryKey[2] === scope.userId
 }

@@ -12,7 +12,8 @@ describe('queryKeys', () => {
     expect(key).toContain('t1')
     expect(key).toContain('u1')
     expect(key).toContain(getAppVersion())
-    expect(isPersistableQueryKey(key)).toBe(false)
+    // Order lists are persisted (SWR) but only for this exact tenant + user: see query-persist.test.ts.
+    expect(isPersistableQueryKey(key)).toBe(true)
   })
 
   it('marks config keys as persistable', () => {
