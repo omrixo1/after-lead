@@ -8,6 +8,7 @@
  *
  * Runtime: DATABASE_URL transaction pooler :6543 (pgbouncer=true).
  * DIRECT_URL :5432 for migrations / interactive txs only.
+ * Local opt-in: DEV_API_DB_MODE=session (backend/.env) runs the API on the session pooler :5432.
  * Prints host:port only (never secrets).
  *
  * Single-instance: refuses if :5001 is taken; kills orphaned dist/main
@@ -207,13 +208,20 @@ databaseUrl.searchParams.set('pool_timeout', String(poolTimeout))
 databaseUrl.searchParams.set('application_name', 'afterlead-api-dev')
 env.DATABASE_URL = databaseUrl.toString()
 
-// Session pooler for interactive txs — tiny pool (never default numCPUs*2+1).
-direct.searchParams.set('connection_limit', env.DEV_API_SESSION_CONNECTION_LIMIT || '3')
+// Opt-in (backend/.env, local only): DEV_API_DB_MODE=session → the whole API runs on the
+// session pooler :5432 (no pgbouncer statement wrapping, fewer round trips per query).
+// Default stays the transaction pooler :6543 with a tiny session pool for interactive txs.
+const sessionMode = String(env.DEV_API_DB_MODE || '').toLowerCase() === 'session'
+
+direct.searchParams.set(
+  'connection_limit',
+  sessionMode ? String(connLimit) : env.DEV_API_SESSION_CONNECTION_LIMIT || '3',
+)
 direct.searchParams.set('pool_timeout', poolTimeout)
-direct.searchParams.set('application_name', 'afterlead-api-dev-session')
+direct.searchParams.set('application_name', sessionMode ? 'afterlead-api-dev' : 'afterlead-api-dev-session')
 env.DIRECT_URL = direct.toString()
 
-env.PRISMA_USE_DIRECT_URL = '0'
+env.PRISMA_USE_DIRECT_URL = sessionMode ? '1' : '0'
 env.PRISMA_TX_TIMEOUT_MS = env.PRISMA_TX_TIMEOUT_MS || '15000'
 // Background jobs on this dev API → remote DB (mirrors backend/src/common/background-jobs.ts):
 //   JOBS_TENANT_ALLOWLIST=vea,wms-demo-test → jobs run ONLY for those tenant slugs
@@ -228,7 +236,9 @@ const jobsLabel = jobsAllowlist.length
   : 'off'
 
 console.log(
-  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pool_timeout=${poolTimeout}s, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432 (connection_limit=${direct.searchParams.get('connection_limit')}); backgroundJobs=${jobsLabel}`,
+  sessionMode
+    ? `[dev-api] remote DB ${direct.hostname}:${direct.port} (SESSION pooler, connection_limit=${connLimit}, pool_timeout=${poolTimeout}s, connect_timeout=${env.PRISMA_CONNECT_TIMEOUT_SEC || 'default'}s); backgroundJobs=${jobsLabel}`
+    : `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pool_timeout=${poolTimeout}s, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432 (connection_limit=${direct.searchParams.get('connection_limit')}); backgroundJobs=${jobsLabel}`,
 )
 
 try {

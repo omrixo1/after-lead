@@ -26,6 +26,16 @@ describe('withPrismaPoolParams', () => {
     ).toBeNull()
   })
 
+  it('adds connect_timeout only when asked; keeps an explicit one', () => {
+    const base = 'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:5432/postgres'
+    const params = { connectionLimit: 10, poolTimeoutSec: 10 }
+    expect(new URL(withPrismaPoolParams(base, { ...params, connectTimeoutSec: 15 })).searchParams.get('connect_timeout')).toBe('15')
+    expect(
+      new URL(withPrismaPoolParams(`${base}?connect_timeout=30`, { ...params, connectTimeoutSec: 15 })).searchParams.get('connect_timeout'),
+    ).toBe('30')
+    expect(new URL(withPrismaPoolParams(base, params)).searchParams.get('connect_timeout')).toBeNull()
+  })
+
   it('sets connection_limit, pool_timeout, pgbouncer, application_name', () => {
     const out = withPrismaPoolParams(
       'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres',

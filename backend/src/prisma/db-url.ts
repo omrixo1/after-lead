@@ -138,6 +138,12 @@ export type PrismaPoolParams = {
    * the slot → the whole pool times out (P2024). Kept unless the URL sets one.
    */
   socketTimeoutSec?: number
+  /**
+   * Seconds to wait when opening a new connection (Prisma default 5). A dead pooler route
+   * (laptop wake, NAT change) otherwise fails with "Can't reach database server" too fast;
+   * kept unless the URL sets one.
+   */
+  connectTimeoutSec?: number
 }
 
 /**
@@ -153,6 +159,9 @@ export function withPrismaPoolParams(url: string, params: PrismaPoolParams): str
   if (params.pgbouncer) u.searchParams.set('pgbouncer', 'true')
   if (params.socketTimeoutSec && !u.searchParams.get('socket_timeout')) {
     u.searchParams.set('socket_timeout', String(Math.max(5, Math.min(Math.floor(params.socketTimeoutSec), 600))))
+  }
+  if (params.connectTimeoutSec && !u.searchParams.get('connect_timeout')) {
+    u.searchParams.set('connect_timeout', String(Math.max(1, Math.min(Math.floor(params.connectTimeoutSec), 120))))
   }
   if (params.applicationName?.trim()) {
     u.searchParams.set('application_name', params.applicationName.trim().slice(0, 63))

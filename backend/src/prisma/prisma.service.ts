@@ -253,6 +253,7 @@ function ensurePoolParams(url: string, kind: 'runtime' | 'session'): string {
     connectionLimit: limit,
     poolTimeoutSec: timeout,
     socketTimeoutSec: Math.max(5, Number(process.env.PRISMA_SOCKET_TIMEOUT_SEC || 60)),
+    connectTimeoutSec: Number(process.env.PRISMA_CONNECT_TIMEOUT_SEC) || undefined,
     pgbouncer: info.mode === 'supabase_transaction' || info.pgbouncer,
     applicationName: kind === 'session' ? 'afterlead-api-session' : 'afterlead-api',
   })
