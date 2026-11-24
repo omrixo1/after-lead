@@ -10,6 +10,7 @@ import {
   readConnectionLimit,
   shouldWarnProdRuntimeOnSessionPort,
   withPrismaPoolParams,
+  isDbUnavailableError,
 } from './db-url'
 
 describe('withPrismaPoolParams', () => {
@@ -184,5 +185,21 @@ describe('db-url guards', () => {
       extractSupabaseProjectRef('postgresql://postgres:secret@db.xyz789.supabase.co:5432/postgres'),
     ).toBe('xyz789')
     expect(extractSupabaseProjectRef('postgresql://afterlead:x@127.0.0.1:5432/afterlead')).toBeNull()
+  })
+})
+
+describe('isDbUnavailableError', () => {
+  const { Prisma } = jest.requireActual('@prisma/client')
+  it('connection problems are « unavailable »', () => {
+    expect(isDbUnavailableError(new Prisma.PrismaClientInitializationError("Can't reach database server", '6', 'P1001'))).toBe(true)
+    for (const code of ['P1001', 'P1002', 'P1008', 'P1017', 'P2024']) {
+      expect(isDbUnavailableError(new Prisma.PrismaClientKnownRequestError('x', { code, clientVersion: '6' }))).toBe(true)
+    }
+    expect(isDbUnavailableError(new Prisma.PrismaClientUnknownRequestError('Error: socket timeout', { clientVersion: '6' }))).toBe(true)
+  })
+  it('query errors and app errors are not', () => {
+    expect(isDbUnavailableError(new Prisma.PrismaClientKnownRequestError('Unique', { code: 'P2002', clientVersion: '6' }))).toBe(false)
+    expect(isDbUnavailableError(new Error('ECONNRESET from Shopify'))).toBe(false)
+    expect(isDbUnavailableError(null)).toBe(false)
   })
 })

@@ -14,7 +14,8 @@ import type { RequestWithId } from '../request-id'
 function mockHost(req: Partial<RequestWithId> = {}, opts?: { headersSent?: boolean }) {
   const json = jest.fn()
   const status = jest.fn().mockReturnValue({ json })
-  const response = { status, headersSent: opts?.headersSent ?? false }
+  const setHeader = jest.fn()
+  const response = { status, setHeader, headersSent: opts?.headersSent ?? false }
   const request = {
     method: 'GET',
     url: '/test',
@@ -32,6 +33,7 @@ function mockHost(req: Partial<RequestWithId> = {}, opts?: { headersSent?: boole
     } as never,
     json,
     status,
+    setHeader,
   }
 }
 
@@ -52,6 +54,37 @@ describe('GlobalHttpExceptionFilter', () => {
         messageCode: 'print.unavailable',
       })
     }
+  })
+
+  it('database unreachable → 503 « Serveur momentanément indisponible » + Retry-After, never 500/401', () => {
+    const { Prisma } = jest.requireActual('@prisma/client')
+    for (const err of [
+      new Prisma.PrismaClientInitializationError("Can't reach database server at `pooler:6543`", '6.19.3', 'P1001'),
+      new Prisma.PrismaClientKnownRequestError('Timed out fetching a new connection from the connection pool', {
+        code: 'P2024',
+        clientVersion: '6.19.3',
+      }),
+      new Prisma.PrismaClientKnownRequestError('Server has closed the connection.', { code: 'P1017', clientVersion: '6.19.3' }),
+    ]) {
+      const { host, json, status, setHeader } = mockHost()
+      filter.catch(err, host)
+      expect(status).toHaveBeenCalledWith(HttpStatus.SERVICE_UNAVAILABLE)
+      expect(setHeader).toHaveBeenCalledWith('Retry-After', '2')
+      expect(json.mock.calls[0][0]).toMatchObject({
+        code: 'SERVICE_UNAVAILABLE',
+        message: 'Serveur momentanément indisponible',
+      })
+    }
+  })
+
+  it('a query error that is not a connection problem stays a 500', () => {
+    const { Prisma } = jest.requireActual('@prisma/client')
+    const { host, status } = mockHost()
+    filter.catch(
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: '6.19.3' }),
+      host,
+    )
+    expect(status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR)
   })
 
   it('returns safe payload with requestId and no stack/paths', () => {

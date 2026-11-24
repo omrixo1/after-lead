@@ -10,6 +10,7 @@ import type { Response } from 'express'
 
 import { formatApiText, isApiMessageCode, type ApiMessageCode, type ApiMessageParams } from '@afterlead/shared'
 
+import { isDbUnavailableError } from '../../prisma/db-url'
 import {
   getRequestId,
   type RequestWithId,
@@ -61,6 +62,7 @@ function extractCode(
         'CONFLICT',
         'RATE_LIMITED',
         'NETWORK_ERROR',
+        'SERVICE_UNAVAILABLE',
         'AI_DISABLED',
         'AI_QUOTA_EXCEEDED',
         'AI_ACCESS_DENIED',
@@ -106,6 +108,9 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
           }
         }
       }
+    } else if (isDbUnavailableError(exception)) {
+      status = HttpStatus.SERVICE_UNAVAILABLE
+      retryAfter = 2
     } else if (exception instanceof Error) {
       rawMessage = exception.message
     }
@@ -169,6 +174,9 @@ export class GlobalHttpExceptionFilter implements ExceptionFilter {
         `[${requestId}] skip exception body — headers already sent (${status} ${code})`,
       )
       return
+    }
+    if (status === HttpStatus.SERVICE_UNAVAILABLE && retryAfter != null) {
+      response.setHeader('Retry-After', String(retryAfter))
     }
     response.status(status).json(payload)
   }

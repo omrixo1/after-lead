@@ -170,6 +170,28 @@ export function readConnectionLimit(url: string | undefined): number | null {
   }
 }
 
+const DB_UNAVAILABLE_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024'])
+const DB_UNAVAILABLE_MESSAGE =
+  /Can't reach database server|Server has closed the connection|Timed out fetching a new connection|Connection (terminated|reset|refused)|socket timeout|ECONNRESET|ECONNREFUSED|ETIMEDOUT/i
+
+/**
+ * The database could not be reached (down, pooler unreachable, pool exhausted,
+ * connection dropped). Not a bad query, not a missing row: the request may succeed
+ * on retry, so it maps to 503 — never to 401 / 404.
+ */
+export function isDbUnavailableError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false
+  const name = (err as { name?: unknown }).name
+  if (name === 'PrismaClientInitializationError') return true
+  const code = 'code' in err ? String((err as { code: unknown }).code) : ''
+  if (DB_UNAVAILABLE_CODES.has(code)) return true
+  const errorCode = 'errorCode' in err ? String((err as { errorCode: unknown }).errorCode) : ''
+  if (DB_UNAVAILABLE_CODES.has(errorCode)) return true
+  const prismaError = typeof name === 'string' && name.startsWith('PrismaClient')
+  const msg = err instanceof Error ? err.message : ''
+  return prismaError && DB_UNAVAILABLE_MESSAGE.test(msg)
+}
+
 /** Prisma P2024 / driver message when the client pool is exhausted. */
 export function isPrismaPoolTimeoutError(err: unknown): boolean {
   if (!err) return false

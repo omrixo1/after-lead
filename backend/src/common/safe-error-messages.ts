@@ -9,6 +9,7 @@ export type SafeErrorCode =
   | 'CONFLICT'
   | 'RATE_LIMITED'
   | 'NETWORK_ERROR'
+  | 'SERVICE_UNAVAILABLE'
   | 'AI_DISABLED'
   | 'AI_QUOTA_EXCEEDED'
   | 'AI_ACCESS_DENIED'
@@ -56,6 +57,11 @@ const MESSAGES: Record<SafeErrorCode, Record<AppLocale, string>> = {
     fr: 'Connexion indisponible. Vérifiez votre réseau.',
     en: 'Connection unavailable. Check your network.',
     ar: 'الاتصال غير متاح. تحقق من الشبكة.',
+  },
+  SERVICE_UNAVAILABLE: {
+    fr: 'Serveur momentanément indisponible',
+    en: 'Server temporarily unavailable',
+    ar: 'الخادم غير متاح مؤقتًا',
   },
   AI_DISABLED: {
     fr: 'L’assistant IA est temporairement désactivé.',
@@ -122,5 +128,6 @@ export function mapStatusToCode(status: number): SafeErrorCode {
   if (status === 404) return 'NOT_FOUND'
   if (status === 409) return 'CONFLICT'
   if (status === 429) return 'RATE_LIMITED'
+  if (status === 503) return 'SERVICE_UNAVAILABLE'
   return 'INTERNAL_ERROR'
 }

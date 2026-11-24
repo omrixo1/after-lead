@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config'
 import { Reflector } from '@nestjs/core'
 import { JwtService } from '@nestjs/jwt'
 
+import { apiMessage } from '../api-text'
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator'
 
 /**
@@ -55,6 +56,11 @@ export class ApiKeyGuard implements CanActivate {
       req.headers['X-API-KEY']
     const headerKey = Array.isArray(headerKeyRaw) ? headerKeyRaw[0] : headerKeyRaw
     if (headerKey !== expected) {
+      // A browser session token that is expired / invalid: say so (the app refreshes),
+      // not « API key » — that message misled users into thinking the server broke.
+      if (typeof auth === 'string' && auth.startsWith('Bearer ') && !headerKey) {
+        throw new UnauthorizedException(apiMessage('auth.tokenInvalidOrStale'))
+      }
       throw new UnauthorizedException('Invalid or missing API key')
     }
     return true

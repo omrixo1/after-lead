@@ -1,10 +1,11 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common'
+import { Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PassportStrategy } from '@nestjs/passport'
 import { MembershipRole, PlatformPermission, PlatformRole } from '@prisma/client'
 import { Strategy, ExtractJwt } from 'passport-jwt'
 
 import { apiMessage } from '../../common/api-text'
+import { isDbUnavailableError } from '../../prisma/db-url'
 import { PrismaService } from '../../prisma/prisma.service'
 import { JwtAuthCacheService } from '../jwt-auth-cache.service'
 import {
@@ -67,10 +68,20 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     const hit = this.authCache.get(cacheKey)
     if (hit) return hit
 
-    const result =
-      aud === TOKEN_AUDIENCE_ADMIN
-        ? await this.validateAdmin(payload, aud)
-        : await this.validateApp(payload, aud)
+    let result: JwtPayloadUser
+    try {
+      result =
+        aud === TOKEN_AUDIENCE_ADMIN
+          ? await this.validateAdmin(payload, aud)
+          : await this.validateApp(payload, aud)
+    } catch (e) {
+      // The session could not be checked (DB down): a valid token is not a 401 —
+      // a 401 makes the app refresh / log the user out.
+      if (isDbUnavailableError(e)) {
+        throw new ServiceUnavailableException({ code: 'SERVICE_UNAVAILABLE', message: 'Serveur momentanément indisponible' })
+      }
+      throw e
+    }
 
     this.authCache.set(cacheKey, result)
     return result
