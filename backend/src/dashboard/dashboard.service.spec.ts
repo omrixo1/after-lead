@@ -75,127 +75,95 @@ const ATTEMPTS = [
   { outcome: 'recall', agentUserId: 'a2', orderId: 'o3' },
 ]
 
+const SHIPPED = ['AT_FULFILLMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERY_FAILED', 'DELIVERED', 'PAID', 'PARTIALLY_DELIVERED', 'RETURN_IN_TRANSIT', 'RETURNED']
+const DELIVERED = ['DELIVERED', 'PAID', 'PARTIALLY_DELIVERED']
+const sumOf = (rows: typeof ORDERS, pick: (o: (typeof ORDERS)[number]) => number) => rows.reduce((s, o) => s + pick(o), 0)
+const iso = (d: Date | null) => (d ? d.toISOString() : null)
+
+// SQL aggregate row of the fixture (what the statements compute server-side).
+function aggregate() {
+  return {
+    pending: 3,
+    orders: ORDERS.length,
+    ordersAmount: sumOf(ORDERS, (o) => Number(o.total)),
+    confirmed: ORDERS.filter((o) => o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'].includes(o.status)).length,
+    shipped: ORDERS.filter((o) => SHIPPED.includes(o.status)).length,
+    delivered: ORDERS.filter((o) => DELIVERED.includes(o.status)).length,
+    returned: ORDERS.filter((o) => String(o.status) === 'RETURNED').length,
+    cancelled: ORDERS.filter((o) => String(o.status) === 'CANCELLED').length,
+    revenue: sumOf(ORDERS.filter((o) => DELIVERED.includes(o.status)), (o) => Number(o.total)),
+    collected: sumOf(ORDERS.filter((o) => String(o.status) === 'PAID'), (o) => Number(o.codCollectedAmount ?? o.total)),
+    toCollect: sumOf(ORDERS.filter((o) => ['DELIVERED', 'PARTIALLY_DELIVERED'].includes(o.status)), (o) => Number(o.total)),
+    deliveryCost: sumOf(ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null), (o) => Number(o.deliveryFee)),
+    deliveryCostKnown: ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null).length,
+    deliveryCostEstimated: ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null).length,
+  }
+}
+
+const FLAGS = [
+  { id: 'o4', kind: 'duplicate' },
+  { id: 'o5', kind: 'test' },
+]
+
+const USERS = [
+  { id: 'a1', fullName: 'Agent Un', email: 'a1@x.tn' },
+  { id: 'a2', fullName: 'Agent Deux', email: 'a2@x.tn' },
+]
+
 function makeService() {
   const prisma = {
+    // The overview runs on raw statements only; no model delegate is mocked on purpose (a stray
+    // Prisma call would fail the test).
     $queryRaw: jest.fn(async (query: unknown) => {
       const text = JSON.stringify(query)
-      if (text.includes('jsonb_array_elements')) return []
-      if (text.includes('COUNT(DISTINCT')) {
-        const byStatus = new Map<string, Set<string>>()
-        for (const h of HISTORY) {
-          if (!byStatus.has(h.toStatus)) byStatus.set(h.toStatus, new Set())
-          byStatus.get(h.toStatus)!.add(h.orderId)
-        }
-        return [...byStatus.entries()].map(([s, ids]) => ({ s, n: ids.size }))
-      }
-      if (text.includes('AS \\"kind\\"') || text.includes('"kind"')) {
-        return [
-          { id: 'o4', kind: 'duplicate' },
-          { id: 'o5', kind: 'test' },
-        ]
-      }
-      if (text.includes('ordersAmount')) {
-        const SHIPPED = ['AT_FULFILLMENT', 'SHIPPED', 'OUT_FOR_DELIVERY', 'DELIVERY_FAILED', 'DELIVERED', 'PAID', 'PARTIALLY_DELIVERED', 'RETURN_IN_TRANSIT', 'RETURNED']
-        const DELIVERED = ['DELIVERED', 'PAID', 'PARTIALLY_DELIVERED']
-        const sum = (rows: typeof ORDERS, pick: (o: (typeof ORDERS)[number]) => number) =>
-          rows.reduce((s, o) => s + pick(o), 0)
+      // 1 — current period bundle (orders, history, attempts, products, customers, names…).
+      if (text.includes('period_phones')) {
         return [
           {
-            pending: 3,
-            orders: ORDERS.length,
-            ordersAmount: sum(ORDERS, (o) => Number(o.total)),
-            confirmed: ORDERS.filter(
-              (o) => o.confirmedAt || SHIPPED.includes(o.status) || ['CONFIRMED', 'PACKING', 'READY_TO_SHIP'].includes(o.status),
-            ).length,
-            shipped: ORDERS.filter((o) => SHIPPED.includes(o.status)).length,
-            delivered: ORDERS.filter((o) => DELIVERED.includes(o.status)).length,
-            returned: ORDERS.filter((o) => String(o.status) === 'RETURNED').length,
-            cancelled: ORDERS.filter((o) => String(o.status) === 'CANCELLED').length,
-            revenue: sum(ORDERS.filter((o) => DELIVERED.includes(o.status)), (o) => Number(o.total)),
-            collected: sum(ORDERS.filter((o) => String(o.status) === 'PAID'), (o) => Number(o.codCollectedAmount ?? o.total)),
-            toCollect: sum(
-              ORDERS.filter((o) => ['DELIVERED', 'PARTIALLY_DELIVERED'].includes(o.status)),
-              (o) => Number(o.total),
-            ),
-            deliveryCost: sum(
-              ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null),
-              (o) => Number(o.deliveryFee),
-            ),
-            deliveryCostKnown: ORDERS.filter((o) => SHIPPED.includes(o.status) && o.deliveryFee != null).length,
-            deliveryCostEstimated: ORDERS.filter(
-              (o) => SHIPPED.includes(o.status) && o.deliveryFee != null,
-            ).length,
+            b: {
+              orders: ORDERS.map((o) => ({ ...o, createdAt: iso(o.createdAt), confirmedAt: iso(o.confirmedAt) })),
+              history: HISTORY.map((h) => ({ ...h, enteredAt: iso(h.enteredAt) })),
+              flags: FLAGS,
+              attempts: ATTEMPTS,
+              products: [],
+              customers: { total: 4, returning: 1 },
+              confirmedStatus: ORDERS.map((o) => ({ id: o.id, status: o.status })),
+              extra: [],
+              audit: [{ userId: 'a1', n: 12 }],
+              presence: [{ userId: 'a1', status: 'ONLINE' }],
+              names: USERS,
+              pending: 3,
+              connections: [{ id: 'c1', name: 'Boutique', provider: 'shopify' }],
+              members: [{ ...USERS[0], role: 'AGENT' }],
+            },
           },
         ]
       }
-      if (text.includes('"toConfirm"')) {
+      // 2 — attention queue + SLA settings + open stays.
+      if (text.includes('statusSlaHours')) {
         const q = (status: OrderStatus) => {
           const rows = ORDERS.filter((o) => o.status === status)
-          return { n: rows.length, oldest: rows[0]?.createdAt ?? null }
+          return { n: rows.length, oldest: iso(rows[0]?.createdAt ?? null) }
         }
         return [
           {
-            toConfirm: q(OrderStatus.PENDING),
-            rescheduled: { n: 0, oldest: null },
-            awaitingStock: { n: 0, oldest: null },
-            readyToShip: q(OrderStatus.READY_TO_SHIP),
-            failedDelivery: q(OrderStatus.DELIVERY_FAILED),
+            b: {
+              queue: {
+                toConfirm: q(OrderStatus.PENDING),
+                rescheduled: { n: 0, oldest: null },
+                awaitingStock: { n: 0, oldest: null },
+                readyToShip: q(OrderStatus.READY_TO_SHIP),
+                failedDelivery: q(OrderStatus.DELIVERY_FAILED),
+              },
+              sla: {},
+              open: [],
+            },
           },
         ]
       }
-      if (text.includes('period_phones')) return [{ total: 4, returning: 1 }]
-      if (text.includes('OrderStatusHistory')) return HISTORY
-      return ORDERS
+      // 3 — previous-period counts.
+      return [{ b: { agg: aggregate(), flags: FLAGS, sums: null } }]
     }),
-    order: {
-      findMany: jest.fn(async (args: { where: Record<string, unknown> }) => {
-        if (args.where.id) {
-          return ORDERS.filter((o) => (args.where.id as { in: string[] }).in.includes(o.id)).map(
-            (o) => ({ id: o.id, status: o.status }),
-          )
-        }
-        if (args.where.customerPhone) return [{ customerPhone: 'P1' }]
-        return ORDERS
-      }),
-      count: jest.fn(async () => 3),
-      aggregate: jest.fn(async (args: { where: { status?: OrderStatus } }) => {
-        const status = args.where?.status
-        const rows = status ? ORDERS.filter((o) => o.status === status) : ORDERS
-        return {
-          _count: { _all: rows.length },
-          _min: { createdAt: rows[0]?.createdAt ?? null, callbackAt: null },
-        }
-      }),
-    },
-    orderStatusHistory: {
-      findMany: jest.fn(async () => []),
-    },
-    tenantConfirmationSettings: {
-      findUnique: jest.fn(async () => ({ statusSlaHours: {} })),
-    },
-    confirmationAttempt: {
-      findMany: jest.fn(async (args: { where: Record<string, unknown> }) =>
-        args.where.outcome
-          ? [{ orderId: 'o5', outcome: 'test_order' }]
-          : ATTEMPTS,
-      ),
-    },
-    user: {
-      findMany: jest.fn(async () => [
-        { id: 'a1', fullName: 'Agent Un', email: 'a1@x.tn' },
-        { id: 'a2', fullName: 'Agent Deux', email: 'a2@x.tn' },
-      ]),
-    },
-    auditLog: { groupBy: jest.fn(async () => [{ userId: 'a1', _count: { _all: 12 } }]) },
-    agentPresence: { findMany: jest.fn(async () => [{ userId: 'a1', status: 'ONLINE' }]) },
-    appConnection: {
-      findMany: jest.fn(async () => [{ id: 'c1', name: 'Boutique', provider: 'shopify' }]),
-    },
-    membership: {
-      findMany: jest.fn(async () => [
-        { user: { id: 'a1', fullName: 'Agent Un', email: 'a1@x.tn' }, role: 'AGENT' },
-      ]),
-    },
   }
   return new DashboardService(prisma as never)
 }

@@ -146,6 +146,30 @@ type OrderRow = {
   confirmedAt: Date | null
 }
 
+/** Order row as it comes out of the JSON bundle (timestamps are ISO strings with an offset). */
+type OrderJson = Omit<OrderRow, 'createdAt' | 'confirmedAt'> & { createdAt: string; confirmedAt: string | null }
+
+function reviveOrder(o: OrderJson): OrderRow {
+  return { ...o, createdAt: new Date(o.createdAt), confirmedAt: o.confirmedAt ? new Date(o.confirmedAt) : null }
+}
+
+type PeriodBundle = {
+  orders: OrderJson[]
+  history: Array<{ orderId: string; toStatus: string; enteredAt: string; actorUserId: string | null }>
+  flags: Array<{ id: string; kind: string }>
+  attempts: Array<{ outcome: string; agentUserId: string; orderId: string }>
+  products: Array<{ title: string | null; sku: string | null; qty: number; revenue: number; orders: number; returnedOrders: number }>
+  customers: { total: number; returning: number }
+  confirmedStatus: Array<{ id: string; status: string }>
+  extra: OrderJson[]
+  audit: Array<{ userId: string | null; n: number }>
+  presence: Array<{ userId: string; status: string }>
+  names: Array<{ id: string; fullName: string | null; email: string }>
+  pending: number
+  connections: Array<{ id: string; name: string; provider: string }>
+  members: Array<{ id: string; fullName: string | null; email: string; role: string }>
+}
+
 const ATTENTION_REUSE_MS = 5_000
 
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v))
@@ -331,15 +355,10 @@ export class DashboardService {
     return Prisma.raw(`(${statuses.map((s) => `'${s}'`).join(', ')})`)
   }
 
-  /** Ids des commandes doublons / tests de la fenêtre (tag ou issue d'appel), en une requête jointe. */
-  private async fetchFlagIds(
-    tenantId: string,
-    f: DashboardFilters,
-    from: Date,
-    to: Date,
-  ): Promise<{ dupIds: Set<string>; testIds: Set<string> }> {
+  /** Doublons / tests de la fenêtre (tag ou issue d'appel) : fragment `id, kind`, réutilisé dans les CTE. */
+  private flagsSql(tenantId: string, f: DashboardFilters, from: Date, to: Date): Prisma.Sql {
     const window_ = Prisma.sql`o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}`
-    const rows = await this.prisma.$queryRaw<Array<{ id: string; kind: string }>>(Prisma.sql`
+    return Prisma.sql`
       SELECT o."id" AS "id", 'duplicate' AS "kind" FROM "Order" o
       WHERE ${window_} AND 'duplicate' = ANY(o."tags") ${this.filterSql(f)}
       UNION
@@ -351,15 +370,159 @@ export class DashboardService {
       JOIN "Order" o ON o."id" = a."orderId"
       WHERE a."tenantId" = ${tenantId} AND a."outcome" IN ('duplicate', 'test_order') AND a."undoneAt" IS NULL
         AND o."createdAt" >= ${from} AND o."createdAt" < ${to} ${this.filterSql(f)}
-    `)
-    const dupIds = new Set<string>()
-    const testIds = new Set<string>()
-    for (const r of rows) (r.kind === 'duplicate' ? dupIds : testIds).add(r.id)
-    return { dupIds, testIds }
+    `
   }
 
   /**
-   * Compteurs seuls (période précédente, pour les deltas) : tout est agrégé en SQL,
+   * Toute la période courante en UNE requête (JSON) : commandes, historique, appels, produits,
+   * clients, équipe, filtres. Chaque aller-retour coûte la latence du pooler (~0,2 s), donc on ne les enchaîne pas.
+   */
+  private async fetchPeriodBundle(
+    tenantId: string,
+    f: DashboardFilters,
+    from: Date,
+    to: Date,
+  ): Promise<PeriodBundle> {
+    const filter = this.filterSql(f)
+    const action = f.dateBase === 'action'
+    const pendingIn = this.statusIn(PENDING_STATUSES)
+    const actionIn = this.statusIn([
+      ...new Set([
+        OrderStatus.AT_FULFILLMENT,
+        OrderStatus.SHIPPED,
+        OrderStatus.OUT_FOR_DELIVERY,
+        ...DELIVERED_STATUSES,
+      ]),
+    ])
+    const memberFilter = f.memberIds.length
+      ? Prisma.sql`AND a."agentUserId" IN (${Prisma.join(f.memberIds)})`
+      : Prisma.empty
+    const orderCols = Prisma.sql`o."id", o."status", o."total"::float8 AS "total",
+               o."codCollectedAmount"::float8 AS "codCollectedAmount",
+               o."deliveryFee"::float8 AS "deliveryFee",
+               o."customerPhone", o."shippingGov", o."carrier", o."fulfillmentAccountId",
+               o."tags", (o."createdAt" AT TIME ZONE 'UTC') AS "createdAt", (o."confirmedAt" AT TIME ZONE 'UTC') AS "confirmedAt"`
+    const extraCte = action
+      ? Prisma.sql`, extra AS (
+          SELECT ${orderCols} FROM "Order" o
+          WHERE o."tenantId" = ${tenantId}
+            AND o."id" IN (SELECT "orderId" FROM hist WHERE "toStatus" IN ${actionIn})
+        )`
+      : Prisma.empty
+    const extraJson = action
+      ? Prisma.sql`(SELECT COALESCE(json_agg(extra), '[]'::json) FROM extra)`
+      : Prisma.sql`'[]'::json`
+
+    const rows = await this.prisma.$queryRaw<Array<{ b: PeriodBundle }>>(Prisma.sql`
+      WITH
+      ord AS (
+        SELECT ${orderCols}, o."shippingTotalCost"::float8 AS "shippingTotalCost",
+               o."deliveryFeeSource"::text AS "deliveryFeeSource"
+        FROM "Order" o
+        WHERE o."tenantId" = ${tenantId}
+          AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
+          ${filter}
+        LIMIT 20000
+      ),
+      hist AS (
+        SELECT h."orderId", h."toStatus"::text AS "toStatus", (h."enteredAt" AT TIME ZONE 'UTC') AS "enteredAt", h."actorUserId"
+        FROM "OrderStatusHistory" h
+        JOIN "Order" o ON o."id" = h."orderId"
+        WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to}
+          AND o."tenantId" = ${tenantId}
+          ${filter}
+        LIMIT 50000
+      ),
+      flags AS (${this.flagsSql(tenantId, f, from, to)}),
+      att AS (
+        SELECT a."outcome", a."agentUserId", a."orderId" FROM "ConfirmationAttempt" a
+        WHERE a."tenantId" = ${tenantId} AND a."createdAt" >= ${from} AND a."createdAt" < ${to}
+          AND a."undoneAt" IS NULL ${memberFilter}
+        LIMIT 50000
+      ),
+      prod AS (
+        SELECT elem->>'title' AS "title", elem->>'sku' AS "sku",
+               COALESCE(SUM((elem->>'quantity')::numeric), 0)::float8 AS "qty",
+               COALESCE(SUM((elem->>'quantity')::numeric * COALESCE((elem->>'unitPrice')::numeric, 0)), 0)::float8 AS "revenue",
+               COUNT(DISTINCT o."id")::int AS "orders",
+               COUNT(DISTINCT o."id") FILTER (WHERE o."status" = 'RETURNED')::int AS "returnedOrders"
+        FROM "Order" o,
+             jsonb_array_elements(CASE WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines" ELSE '[]'::jsonb END) AS elem
+        WHERE o."tenantId" = ${tenantId}
+          AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
+          AND o."status" <> 'CANCELLED'
+          ${filter}
+        GROUP BY 1, 2
+        ORDER BY "qty" DESC
+        LIMIT 8
+      ),
+      period_phones AS (
+        SELECT DISTINCT o."customerPhone" AS phone FROM "Order" o
+        WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
+          AND o."customerPhone" <> '' ${filter}
+      ),
+      cust AS (
+        SELECT (SELECT COUNT(*) FROM period_phones)::int AS "total",
+               (SELECT COUNT(*) FROM period_phones pp WHERE EXISTS (
+                  SELECT 1 FROM "Order" prev
+                  WHERE prev."tenantId" = ${tenantId} AND prev."customerPhone" = pp.phone
+                    AND prev."createdAt" < ${from}
+               ))::int AS "returning"
+      ),
+      cstat AS (
+        SELECT o."id", o."status"::text AS "status" FROM "Order" o
+        WHERE o."tenantId" = ${tenantId}
+          AND o."id" IN (SELECT "orderId" FROM hist WHERE "toStatus" = 'CONFIRMED' AND "actorUserId" IS NOT NULL)
+      ),
+      audit AS (
+        SELECT l."userId", COUNT(*)::int AS "n" FROM "AuditLog" l
+        WHERE l."tenantId" = ${tenantId} AND l."createdAt" >= ${from} AND l."createdAt" < ${to}
+        GROUP BY l."userId"
+      ),
+      presence AS (
+        SELECT p."userId", p."status"::text AS "status" FROM "AgentPresence" p WHERE p."tenantId" = ${tenantId}
+      ),
+      names AS (
+        SELECT u."id", u."fullName", u."email" FROM "User" u
+        WHERE u."id" IN (
+          SELECT "agentUserId" FROM att
+          UNION SELECT "actorUserId" FROM hist WHERE "toStatus" = 'CONFIRMED' AND "actorUserId" IS NOT NULL
+          UNION SELECT "userId" FROM audit WHERE "userId" IS NOT NULL
+        )
+      ),
+      conns AS (
+        SELECT c."id", c."name", c."provider" FROM "AppConnection" c
+        WHERE c."tenantId" = ${tenantId} ORDER BY c."createdAt" ASC
+      ),
+      members AS (
+        SELECT u."id", u."fullName", u."email", m."role"::text AS "role"
+        FROM "Membership" m JOIN "User" u ON u."id" = m."userId"
+        WHERE m."tenantId" = ${tenantId}
+      )
+      ${extraCte}
+      SELECT json_build_object(
+        'orders', (SELECT COALESCE(json_agg(ord), '[]'::json) FROM ord),
+        'history', (SELECT COALESCE(json_agg(hist), '[]'::json) FROM hist),
+        'flags', (SELECT COALESCE(json_agg(flags), '[]'::json) FROM flags),
+        'attempts', (SELECT COALESCE(json_agg(att), '[]'::json) FROM att),
+        'products', (SELECT COALESCE(json_agg(prod), '[]'::json) FROM prod),
+        'customers', (SELECT row_to_json(cust) FROM cust),
+        'confirmedStatus', (SELECT COALESCE(json_agg(cstat), '[]'::json) FROM cstat),
+        'extra', ${extraJson},
+        'audit', (SELECT COALESCE(json_agg(audit), '[]'::json) FROM audit),
+        'presence', (SELECT COALESCE(json_agg(presence), '[]'::json) FROM presence),
+        'names', (SELECT COALESCE(json_agg(names), '[]'::json) FROM names),
+        'pending', (SELECT COUNT(*)::int FROM "Order" o
+                    WHERE o."tenantId" = ${tenantId} AND o."status" IN ${pendingIn} ${filter}),
+        'connections', (SELECT COALESCE(json_agg(conns), '[]'::json) FROM conns),
+        'members', (SELECT COALESCE(json_agg(members), '[]'::json) FROM members)
+      ) AS "b"
+    `)
+    return rows[0]!.b
+  }
+
+  /**
+   * Compteurs seuls (période précédente, pour les deltas) : tout est agrégé en SQL en UN aller-retour,
    * aucune ligne de commande n'est rapatriée — c'est le chemin qui tient la cible perf.
    */
   private async computeCountsOnly(
@@ -371,15 +534,55 @@ export class DashboardService {
     const shippedIn = this.statusIn(SHIPPED_STATUSES)
     const deliveredIn = this.statusIn(DELIVERED_STATUSES)
     const toCollectIn = this.statusIn([...TO_COLLECT_STATUSES] as OrderStatus[])
+    const pendingIn = this.statusIn(PENDING_STATUSES)
+    const handedIn = this.statusIn([OrderStatus.AT_FULFILLMENT, OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY])
+    const action = f.dateBase === 'action'
     type Agg = {
       orders: number; ordersAmount: number; confirmed: number; shipped: number
       delivered: number; returned: number; cancelled: number; revenue: number
       collected: number; toCollect: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
       pending: number
     }
-    const pendingIn = this.statusIn(PENDING_STATUSES)
-    const [aggRows, { dupIds, testIds }] = await Promise.all([
-      this.prisma.$queryRaw<Agg[]>(Prisma.sql`
+    type ActionSums = {
+      grouped: Array<{ s: OrderStatus; n: number }>
+      revenue: number; collected: number; toCollect: number
+      deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
+    }
+    // Mode « action » : commandes ayant atteint un statut dans la fenêtre (historique), un CTE partagé.
+    const sumOver = (select: string, statuses: Prisma.Sql) =>
+      Prisma.sql`(SELECT ${Prisma.raw(select)} FROM "Order" o
+        WHERE o."id" IN (SELECT "orderId" FROM hs WHERE "toStatus" IN ${statuses}))`
+    const hsCte = action
+      ? Prisma.sql`, hs AS (
+          SELECT DISTINCT h."orderId", h."toStatus"::text AS "toStatus" FROM "OrderStatusHistory" h
+          JOIN "Order" o ON o."id" = h."orderId"
+          WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to} AND o."tenantId" = ${tenantId}
+            ${this.filterSql(f)}
+        )`
+      : Prisma.empty
+    const sumsJson = action
+      ? Prisma.sql`json_build_object(
+          'grouped', (SELECT COALESCE(json_agg(json_build_object('s', g."toStatus", 'n', g."n")), '[]'::json)
+                      FROM (SELECT "toStatus", COUNT(*)::int AS "n" FROM hs GROUP BY 1) g),
+          'revenue', ${sumOver('COALESCE(SUM(o."total"), 0)::float8', deliveredIn)},
+          'collected', ${sumOver(`COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")), 0)::float8`, this.statusIn([OrderStatus.PAID]))},
+          'toCollect', ${sumOver(
+            `COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${TO_COLLECT_STATUSES.map((st) => `'${st}'`).join(', ')})), 0)::float8`,
+            deliveredIn,
+          )},
+          'deliveryCost', ${sumOver(`COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")), 0)::float8`, handedIn)},
+          'deliveryCostKnown', ${sumOver(`COUNT(*) FILTER (WHERE COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::float8`, handedIn)},
+          'deliveryCostEstimated', ${sumOver(
+            `COUNT(*) FILTER (WHERE o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::float8`,
+            handedIn,
+          )}
+        )`
+      : Prisma.sql`NULL::json`
+
+    const [row] = await this.prisma.$queryRaw<
+      Array<{ b: { agg: Agg; flags: Array<{ id: string; kind: string }>; sums: ActionSums | null } }>
+    >(Prisma.sql`
+      WITH agg AS (
         SELECT COUNT(*)::int AS "orders",
           COALESCE(SUM(o."total"), 0)::float8 AS "ordersAmount",
           COUNT(*) FILTER (WHERE o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
@@ -399,68 +602,35 @@ export class DashboardService {
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
           ${this.filterSql(f)}
-      `),
-      this.fetchFlagIds(tenantId, f, from, to),
-    ])
-    const agg = aggRows[0]
+      ),
+      flags AS (${this.flagsSql(tenantId, f, from, to)})
+      ${hsCte}
+      SELECT json_build_object(
+        'agg', (SELECT row_to_json(agg) FROM agg),
+        'flags', (SELECT COALESCE(json_agg(flags), '[]'::json) FROM flags),
+        'sums', ${sumsJson}
+      ) AS "b"
+    `)
+    const { agg, flags, sums } = row!.b
+    const dupIds = new Set<string>()
+    const testIds = new Set<string>()
+    for (const r of flags) (r.kind === 'duplicate' ? dupIds : testIds).add(r.id)
 
     let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, toCollect, deliveryCost, deliveryCostKnown, deliveryCostEstimated } = agg
-    if (f.dateBase === 'action') {
-      const grouped = await this.prisma.$queryRaw<Array<{ s: OrderStatus; n: number }>>(Prisma.sql`
-        SELECT h."toStatus" AS "s", COUNT(DISTINCT h."orderId")::int AS "n"
-        FROM "OrderStatusHistory" h
-        JOIN "Order" o ON o."id" = h."orderId"
-        WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to} AND o."tenantId" = ${tenantId}
-          ${this.filterSql(f)}
-        GROUP BY 1
-      `)
+    if (action && sums) {
       const nOf = (ss: OrderStatus[]) =>
-        grouped.filter((g) => ss.includes(g.s)).reduce((sum, g) => sum + Number(g.n), 0)
+        sums.grouped.filter((g) => ss.includes(g.s)).reduce((sum, g) => sum + Number(g.n), 0)
       confirmed = nOf([OrderStatus.CONFIRMED])
       shipped = nOf([OrderStatus.AT_FULFILLMENT, OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY])
       delivered = nOf(DELIVERED_STATUSES)
       returned = nOf([OrderStatus.RETURNED])
       cancelled = nOf([OrderStatus.CANCELLED])
-      const handedIn = this.statusIn([OrderStatus.AT_FULFILLMENT, OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY])
-      const sumOver = async (select: string, statuses: Prisma.Sql) =>
-        Number(
-          (
-            await this.prisma.$queryRaw<Array<{ v: number }>>(Prisma.sql`
-              SELECT ${Prisma.raw(select)} AS "v" FROM "Order" o
-              WHERE o."id" IN (
-                SELECT DISTINCT h."orderId" FROM "OrderStatusHistory" h
-                JOIN "Order" oo ON oo."id" = h."orderId"
-                WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to} AND oo."tenantId" = ${tenantId}
-                  AND h."toStatus" IN ${statuses} ${this.filterSql(f, 'oo')}
-              )
-            `)
-          )[0]?.v ?? 0,
-        )
-      revenue = await sumOver('COALESCE(SUM(o."total"), 0)::float8', deliveredIn)
-      collected = await sumOver(
-        `COALESCE(SUM(COALESCE(o."codCollectedAmount", o."total")), 0)::float8`,
-        this.statusIn([OrderStatus.PAID]),
-      )
-      toCollect = await sumOver(
-        `COALESCE(SUM(o."total") FILTER (WHERE o."status" IN (${TO_COLLECT_STATUSES.map((st) => `'${st}'`).join(', ')})), 0)::float8`,
-        deliveredIn,
-      )
-      deliveryCost = await sumOver(
-        `COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")), 0)::float8`,
-        handedIn,
-      )
-      deliveryCostKnown = Math.round(
-        await sumOver(
-          `COUNT(*) FILTER (WHERE COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::float8`,
-          handedIn,
-        ),
-      )
-      deliveryCostEstimated = Math.round(
-        await sumOver(
-          `COUNT(*) FILTER (WHERE o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::float8`,
-          handedIn,
-        ),
-      )
+      revenue = Number(sums.revenue ?? 0)
+      collected = Number(sums.collected ?? 0)
+      toCollect = Number(sums.toCollect ?? 0)
+      deliveryCost = Number(sums.deliveryCost ?? 0)
+      deliveryCostKnown = Math.round(Number(sums.deliveryCostKnown ?? 0))
+      deliveryCostEstimated = Math.round(Number(sums.deliveryCostEstimated ?? 0))
     }
 
     const pending = Number(agg.pending ?? 0)
@@ -520,48 +690,57 @@ export class DashboardService {
     const ageHours = (oldest: Date | null | undefined) =>
       oldest ? Math.max(0, Math.round((now.getTime() - oldest.getTime()) / 3_600_000)) : null
 
-    const base = this.baseOrderWhere(tenantId, f)
-    type Queue = { n: number; oldest: Date | null }
+    type Queue = { n: number; oldest: string | null }
     type QueueRow = Record<'toConfirm' | 'rescheduled' | 'awaitingStock' | 'readyToShip' | 'failedDelivery', Queue>
 
-    // Queue counts in one grouped query; SLA settings and open histories alongside.
-    const [queueRows, confSettings, openHistories] = await Promise.all([
-      this.prisma.$queryRaw<QueueRow[]>(Prisma.sql`
-        SELECT
-          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'PENDING'),
-            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'PENDING')) AT TIME ZONE 'UTC') AS "toConfirm",
-          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday}),
-            'oldest', (MIN(o."callbackAt") FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday})) AT TIME ZONE 'UTC') AS "rescheduled",
-          json_build_object('n', COUNT(*) FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL')),
-            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL'))) AT TIME ZONE 'UTC') AS "awaitingStock",
-          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'READY_TO_SHIP'),
-            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'READY_TO_SHIP')) AT TIME ZONE 'UTC') AS "readyToShip",
-          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'DELIVERY_FAILED'),
-            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'DELIVERY_FAILED')) AT TIME ZONE 'UTC') AS "failedDelivery"
-        FROM "Order" o
-        WHERE o."tenantId" = ${tenantId}
-          AND o."status" IN ('PENDING', 'POSTPONED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'READY_TO_SHIP', 'DELIVERY_FAILED')
-          ${this.filterSql(f)}
-      `),
-      // Late = open status history past per-status SLA (tenant overrides → lifecycle defaults).
-      this.prisma.tenantConfirmationSettings.findUnique({
-        where: { tenantId },
-        select: { statusSlaHours: true },
-      }),
-      this.prisma.orderStatusHistory.findMany({
-        where: {
-          exitedAt: null,
-          order: { ...base },
-        },
-        select: {
-          enteredAt: true,
-          toStatus: true,
-          order: { select: { status: true } },
-        },
-        take: 5_000,
-        orderBy: { enteredAt: 'asc' },
-      }),
-    ])
+    // Queue counts, the SLA settings and the open status stays: one statement, one round trip.
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        b: {
+          queue: QueueRow | null
+          sla: unknown
+          open: Array<{ enteredAt: string; toStatus: string; orderStatus: string }>
+        }
+      }>
+    >(Prisma.sql`
+      SELECT json_build_object(
+        'queue', (SELECT row_to_json(q) FROM (
+          SELECT
+            json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'PENDING'),
+              'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'PENDING')) AT TIME ZONE 'UTC') AS "toConfirm",
+            json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday}),
+              'oldest', (MIN(o."callbackAt") FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday})) AT TIME ZONE 'UTC') AS "rescheduled",
+            json_build_object('n', COUNT(*) FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL')),
+              'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL'))) AT TIME ZONE 'UTC') AS "awaitingStock",
+            json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'READY_TO_SHIP'),
+              'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'READY_TO_SHIP')) AT TIME ZONE 'UTC') AS "readyToShip",
+            json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'DELIVERY_FAILED'),
+              'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'DELIVERY_FAILED')) AT TIME ZONE 'UTC') AS "failedDelivery"
+          FROM "Order" o
+          WHERE o."tenantId" = ${tenantId}
+            AND o."status" IN ('PENDING', 'POSTPONED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'READY_TO_SHIP', 'DELIVERY_FAILED')
+            ${this.filterSql(f)}
+        ) q),
+        -- Late = open status history past per-status SLA (tenant overrides → lifecycle defaults).
+        'sla', (SELECT s."statusSlaHours" FROM "TenantConfirmationSettings" s WHERE s."tenantId" = ${tenantId}),
+        'open', (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
+          SELECT (h."enteredAt" AT TIME ZONE 'UTC') AS "enteredAt", h."toStatus"::text AS "toStatus", o."status"::text AS "orderStatus"
+          FROM "OrderStatusHistory" h
+          JOIN "Order" o ON o."id" = h."orderId"
+          WHERE h."exitedAt" IS NULL AND o."tenantId" = ${tenantId}
+            ${this.filterSql(f)}
+          ORDER BY h."enteredAt" ASC
+          LIMIT 5000
+        ) x)
+      ) AS "b"
+    `)
+    const queueRows = row?.b.queue ? [row.b.queue] : []
+    const confSettings = { statusSlaHours: row?.b.sla ?? null }
+    const openHistories = (row?.b.open ?? []).map((h) => ({
+      enteredAt: new Date(h.enteredAt),
+      toStatus: h.toStatus as OrderStatus,
+      order: { status: h.orderStatus as OrderStatus },
+    }))
     const queue = (key: keyof QueueRow) => {
       const q = queueRows[0]?.[key]
       return { count: Number(q?.n ?? 0), oldest: q?.oldest ? new Date(q.oldest) : null }
@@ -631,83 +810,20 @@ export class DashboardService {
         filtersData: { shops: never[]; channels: never[]; members: never[] }
       }
     }
-    const base = this.baseOrderWhere(tenantId, f)
-    // Cap concurrency: do not open 6+ pool connections at once (Accueil pool timeout).
-    const orders = await this.timed('orders', () =>
-      this.prisma.$queryRaw<OrderRow[]>(Prisma.sql`
-        SELECT o."id", o."status", o."total"::float8 AS "total",
-               o."codCollectedAmount"::float8 AS "codCollectedAmount",
-               o."deliveryFee"::float8 AS "deliveryFee",
-               o."shippingTotalCost"::float8 AS "shippingTotalCost",
-               o."deliveryFeeSource"::text AS "deliveryFeeSource",
-               o."customerPhone", o."shippingGov", o."carrier", o."fulfillmentAccountId",
-               o."tags", o."createdAt", o."confirmedAt"
-        FROM "Order" o
-        WHERE o."tenantId" = ${tenantId}
-          AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
-          ${this.filterSql(f)}
-        LIMIT 20000
-      `),
-    )
-    const [{ dupIds, testIds }, history] = await Promise.all([
-      this.timed('flagAttempts', () => this.fetchFlagIds(tenantId, f, from, to)),
-      this.timed('history', () =>
-        this.prisma.$queryRaw<
-          Array<{ orderId: string; toStatus: OrderStatus; enteredAt: Date; actorUserId: string | null }>
-        >(Prisma.sql`
-          SELECT h."orderId", h."toStatus", h."enteredAt", h."actorUserId"
-          FROM "OrderStatusHistory" h
-          JOIN "Order" o ON o."id" = h."orderId"
-          WHERE h."enteredAt" >= ${from} AND h."enteredAt" < ${to}
-            AND o."tenantId" = ${tenantId}
-            ${this.filterSql(f)}
-          LIMIT 50000
-        `),
-      ),
-    ])
-    const attemptsP = this.timed('attempts', () => this.prisma.confirmationAttempt.findMany({
-      where: {
-        tenantId,
-        createdAt: { gte: from, lt: to },
-        undoneAt: null,
-        ...(f.memberIds.length ? { agentUserId: { in: f.memberIds } } : {}),
-      },
-      select: { outcome: true, agentUserId: true, orderId: true },
-      take: 50_000,
+    // Everything this period needs (rows, history, calls, products, customers, team, filters) comes
+    // back from ONE statement: each round trip costs the pooler latency, so queries are not chained.
+    const b = await this.timed('bundle', () => this.fetchPeriodBundle(tenantId, f, from, to))
+    const orders = b.orders.map(reviveOrder)
+    const history = b.history.map((h) => ({
+      orderId: h.orderId,
+      toStatus: h.toStatus as OrderStatus,
+      enteredAt: new Date(h.enteredAt),
+      actorUserId: h.actorUserId,
     }))
-    const productRowsP = this.prisma.$queryRaw<
-      Array<{ title: string | null; sku: string | null; qty: number; revenue: number; orders: number; returnedOrders: number }>
-    >(Prisma.sql`
-      SELECT elem->>'title' AS "title", elem->>'sku' AS "sku",
-             COALESCE(SUM((elem->>'quantity')::numeric), 0)::float8 AS "qty",
-             COALESCE(SUM((elem->>'quantity')::numeric * COALESCE((elem->>'unitPrice')::numeric, 0)), 0)::float8 AS "revenue",
-             COUNT(DISTINCT o."id")::int AS "orders",
-             COUNT(DISTINCT o."id") FILTER (WHERE o."status" = 'RETURNED')::int AS "returnedOrders"
-      FROM "Order" o,
-           jsonb_array_elements(CASE WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines" ELSE '[]'::jsonb END) AS elem
-      WHERE o."tenantId" = ${tenantId}
-        AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
-        AND o."status" <> 'CANCELLED'
-        ${this.filterSql(f)}
-      GROUP BY 1, 2
-      ORDER BY "qty" DESC
-      LIMIT 8
-    `)
-    const custRowsP = this.timed('customersBefore', () =>
-      this.prisma.$queryRaw<Array<{ total: number; returning: number }>>(Prisma.sql`
-        WITH period_phones AS (
-          SELECT DISTINCT o."customerPhone" AS phone FROM "Order" o
-          WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
-            AND o."customerPhone" <> '' ${this.filterSql(f)}
-        )
-        SELECT (SELECT COUNT(*) FROM period_phones)::int AS "total",
-               (SELECT COUNT(*) FROM period_phones pp WHERE EXISTS (
-                  SELECT 1 FROM "Order" prev
-                  WHERE prev."tenantId" = ${tenantId} AND prev."customerPhone" = pp.phone
-                    AND prev."createdAt" < ${from}
-               ))::int AS "returning"
-      `),
-    )
+    const dupIds = new Set<string>()
+    const testIds = new Set<string>()
+    for (const r of b.flags) (r.kind === 'duplicate' ? dupIds : testIds).add(r.id)
+    const attempts = b.attempts
 
     const distinct = (statuses: OrderStatus[]) => {
       const set = new Set<string>()
@@ -740,11 +856,7 @@ export class DashboardService {
       delivered = deliveredIds.size
       returned = returnedIds.size
       cancelled = cancelledIds.size
-      const extra = await this.fetchOrdersByIds(tenantId, [
-        ...deliveredIds,
-        ...shippedIds,
-        ...distinct([OrderStatus.PAID]),
-      ])
+      const extra = b.extra.map(reviveOrder)
       for (const o of extra) byId.set(o.id, o)
       deliveredOrders = [...deliveredIds].map((id) => byId.get(id)).filter(Boolean) as OrderRow[]
       shippedOrders = [...shippedIds].map((id) => byId.get(id)).filter(Boolean) as OrderRow[]
@@ -768,9 +880,7 @@ export class DashboardService {
         .reduce((sum, o) => sum + (num(o.codCollectedAmount) || num(o.total)), 0)
     }
 
-    const pending = await this.timed('pending', () => this.prisma.order.count({
-      where: { ...base, status: { in: PENDING_STATUSES } },
-    }))
+    const pending = b.pending
 
     const duplicates = orders.filter((o) => dupIds.has(o.id)).length
     const testOrders = orders.filter((o) => testIds.has(o.id) && !dupIds.has(o.id)).length
@@ -875,7 +985,6 @@ export class DashboardService {
     const series = [...days.values()]
 
     // Centre d’appels.
-    const attempts = await attemptsP
     const bucketOf = (outcome: string) => {
       if (outcome === 'confirmed') return 'confirmed'
       if (['cancelled', 'rejected', 'price_refuse', 'delivery_refuse', 'do_not_call'].includes(outcome)) return 'cancelled'
@@ -906,13 +1015,7 @@ export class DashboardService {
     }
     const allConfirmedIds = [...new Set([...confirmedByAgent.values()].flatMap((s) => [...s]))]
     const statusById = new Map<string, OrderStatus>()
-    if (allConfirmedIds.length) {
-      const rows = await this.prisma.order.findMany({
-        where: { tenantId, id: { in: allConfirmedIds } },
-        select: { id: true, status: true },
-      })
-      for (const r of rows) statusById.set(r.id, r.status)
-    }
+    for (const r of b.confirmedStatus) statusById.set(r.id, r.status as OrderStatus)
     const agentsMap = new Map<string, { calls: number; confirmed: number; cancelled: number; unreachable: number; recall: number }>()
     for (const a of attempts) {
       const row = agentsMap.get(a.agentUserId) ?? { calls: 0, confirmed: 0, cancelled: 0, unreachable: 0, recall: 0 }
@@ -924,7 +1027,7 @@ export class DashboardService {
       else if (b === 'recall') row.recall += 1
       agentsMap.set(a.agentUserId, row)
     }
-    const userNames = await this.namesFor([...agentIds, ...confirmedByAgent.keys()])
+    const userNames = new Map(b.names.map((u) => [u.id, u.fullName ?? u.email]))
     const agents = [...agentsMap.entries()].map(([userId, row]) => {
       const confirmedOrders = confirmedByAgent.get(userId) ?? new Set<string>()
       const deliveredCount = [...confirmedOrders].filter((id) =>
@@ -993,7 +1096,7 @@ export class DashboardService {
     })
 
     // Top produits : agrégat jsonb côté Postgres (évite de rapatrier les lignes des 50k commandes).
-    const productRows = await productRowsP
+    const productRows = b.products
     const topProducts = productRows.map((p) => ({
       title: p.title ?? '—',
       sku: p.sku,
@@ -1012,7 +1115,7 @@ export class DashboardService {
       .map(([name, count]) => ({ name, count, pct: orders.length ? Math.round((count / orders.length) * 1000) / 10 : 0 }))
 
     // Clients : nouveaux = aucun achat avant la période (tout le tenant), calculé en SQL.
-    const custRows = await custRowsP
+    const custRows = [b.customers]
     const custTotal = Number(custRows[0]?.total ?? 0)
     const custReturning = Number(custRows[0]?.returning ?? 0)
     const returnedPhones = new Set(
@@ -1026,18 +1129,9 @@ export class DashboardService {
     }
 
     // Équipe (activité + présence).
-    const audit = await this.timed('auditTeam', () => this.prisma.auditLog.groupBy({
-      by: ['userId'],
-      where: { tenantId, createdAt: { gte: from, lt: to } },
-      _count: { _all: true },
-    }))
-    const presences = await this.prisma.agentPresence.findMany({
-      where: { tenantId },
-      select: { userId: true, status: true },
-    })
-    const presenceByUser = new Map(presences.map((p) => [p.userId, p.status]))
-    const teamUserIds = audit.map((a) => a.userId).filter(Boolean) as string[]
-    const teamNames = await this.namesFor(teamUserIds)
+    const audit = b.audit.map((a) => ({ userId: a.userId, _count: { _all: a.n } }))
+    const presenceByUser = new Map(b.presence.map((p) => [p.userId, p.status]))
+    const teamNames = userNames
     const team = audit
       .filter((a) => a.userId)
       .map((a) => ({
@@ -1049,57 +1143,12 @@ export class DashboardService {
       .sort((a, b) => b.actions - a.actions)
       .slice(0, 10)
 
-    const filtersData = await this.filtersData(tenantId)
+    const filtersData = {
+      shops: b.connections.map((c) => ({ id: c.id, name: c.name, provider: c.provider })),
+      channels: [...new Set([...b.connections.map((c) => c.provider), 'manual', 'pos'])],
+      members: b.members.map((m) => ({ id: m.id, name: m.fullName ?? m.email, role: m.role })),
+    }
 
     return { counts, series, calls, agents, logistics, topProducts, topGovernorates, customers, team, filtersData }
-  }
-
-  private async fetchOrdersByIds(tenantId: string, ids: string[]): Promise<OrderRow[]> {
-    if (!ids.length) return []
-    return (await this.prisma.order.findMany({
-      where: { tenantId, id: { in: [...new Set(ids)] } },
-      select: {
-        id: true, status: true, total: true, codCollectedAmount: true, deliveryFee: true,
-        customerPhone: true, shippingGov: true, carrier: true, fulfillmentAccountId: true,
-        tags: true, createdAt: true, confirmedAt: true,
-      },
-    })) as OrderRow[]
-  }
-
-  private async namesFor(userIds: string[]): Promise<Map<string, string>> {
-    const map = new Map<string, string>()
-    const ids = [...new Set(userIds)].filter(Boolean)
-    if (!ids.length) return map
-    const users = await this.prisma.user.findMany({
-      where: { id: { in: ids } },
-      select: { id: true, fullName: true, email: true },
-    })
-    for (const u of users) map.set(u.id, u.fullName ?? u.email)
-    return map
-  }
-
-  private async filtersData(tenantId: string) {
-    const [connections, memberships] = await Promise.all([
-      this.prisma.appConnection.findMany({
-        where: { tenantId },
-        select: { id: true, name: true, provider: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-      this.prisma.membership.findMany({
-        where: { tenantId },
-        select: { user: { select: { id: true, fullName: true, email: true } }, role: true },
-      }),
-    ])
-    return {
-      shops: connections.map((c) => ({ id: c.id, name: c.name, provider: c.provider })),
-      channels: [
-        ...new Set([...connections.map((c) => c.provider), 'manual', 'pos']),
-      ],
-      members: memberships.map((m) => ({
-        id: m.user.id,
-        name: m.user.fullName ?? m.user.email,
-        role: m.role,
-      })),
-    }
   }
 }
