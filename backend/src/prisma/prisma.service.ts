@@ -16,6 +16,7 @@ import {
   withPrismaPoolParams,
 } from './db-url'
 import { dbTrafficMeter } from './db-traffic-meter'
+import { slowTxThresholdMs, transactionNameFromStack, watchTransaction } from './tx-watch'
 import { getJobsScope } from '../common/background-jobs'
 import { perfEnabled, perfRecordQuery } from '../common/perf-trace'
 
@@ -64,6 +65,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         : {}),
     })
 
+    let txTarget: PrismaClient = this
     if (meterOn) {
       // $extends keeps AsyncLocalStorage for per-request counts. Object.assign alone
       // misses prototype $queryRaw(Unsafe) — bind those explicitly from the extended client.
@@ -81,6 +83,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           },
         },
       }) as unknown as PrismaClient & Record<string, unknown>
+      txTarget = extended
       Object.assign(this, extended)
       for (const key of [
         '$queryRaw',
@@ -94,6 +97,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
         }
       }
     }
+    installTransactionWatch(this, txTarget, this.logger)
   }
 
   /**
@@ -152,6 +156,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
           },
         }) as unknown as PrismaClient
       }
+      installTransactionWatch(client, client, this.logger)
       this.sessionClient = client
     }
     return this.sessionClient
@@ -216,6 +221,21 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 }
 
 /**
+ * Every `$transaction` (batch or interactive) on `client` is named after its caller
+ * and logged when it stays open longer than PRISMA_SLOW_TX_MS (default 10 s).
+ */
+function installTransactionWatch(client: PrismaClient, target: PrismaClient, logger: Logger) {
+  const original = target.$transaction.bind(target) as (...args: unknown[]) => Promise<unknown>
+  const thresholdMs = slowTxThresholdMs(process.env.PRISMA_SLOW_TX_MS)
+  ;(client as unknown as Record<string, unknown>).$transaction = (...args: unknown[]) =>
+    watchTransaction(() => original(...args), {
+      name: transactionNameFromStack(new Error().stack),
+      thresholdMs,
+      warn: (msg) => logger.warn(msg),
+    })
+}
+
+/**
  * Cap Prisma's client-side pool. Without connection_limit, Prisma defaults to
  * num_cpus*2+1 per process — lethal when several orphan Nest processes share Supabase.
  */
@@ -232,6 +252,7 @@ function ensurePoolParams(url: string, kind: 'runtime' | 'session'): string {
   return withPrismaPoolParams(url, {
     connectionLimit: limit,
     poolTimeoutSec: timeout,
+    socketTimeoutSec: Math.max(5, Number(process.env.PRISMA_SOCKET_TIMEOUT_SEC || 60)),
     pgbouncer: info.mode === 'supabase_transaction' || info.pgbouncer,
     applicationName: kind === 'session' ? 'afterlead-api-session' : 'afterlead-api',
   })

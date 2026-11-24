@@ -13,6 +13,18 @@ import {
 } from './db-url'
 
 describe('withPrismaPoolParams', () => {
+  it('adds socket_timeout so a silently dead socket cannot hold a pool slot forever; keeps an explicit one', () => {
+    const base = 'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres'
+    const params = { connectionLimit: 10, poolTimeoutSec: 10, socketTimeoutSec: 60 }
+    expect(new URL(withPrismaPoolParams(base, params)).searchParams.get('socket_timeout')).toBe('60')
+    expect(
+      new URL(withPrismaPoolParams(`${base}?socket_timeout=120`, params)).searchParams.get('socket_timeout'),
+    ).toBe('120')
+    expect(
+      new URL(withPrismaPoolParams(base, { connectionLimit: 10, poolTimeoutSec: 10 })).searchParams.get('socket_timeout'),
+    ).toBeNull()
+  })
+
   it('sets connection_limit, pool_timeout, pgbouncer, application_name', () => {
     const out = withPrismaPoolParams(
       'postgresql://u:p@aws-0-eu-west-1.pooler.supabase.com:6543/postgres',

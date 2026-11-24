@@ -132,6 +132,12 @@ export type PrismaPoolParams = {
   applicationName?: string
   /** Force pgbouncer=true (transaction pooler). */
   pgbouncer?: boolean
+  /**
+   * Seconds a query may wait on its socket. Without it a socket that died silently
+   * (laptop sleep, NAT / pooler IP change) hangs its query forever and never returns
+   * the slot → the whole pool times out (P2024). Kept unless the URL sets one.
+   */
+  socketTimeoutSec?: number
 }
 
 /**
@@ -145,6 +151,9 @@ export function withPrismaPoolParams(url: string, params: PrismaPoolParams): str
   u.searchParams.set('connection_limit', String(limit))
   u.searchParams.set('pool_timeout', String(timeout))
   if (params.pgbouncer) u.searchParams.set('pgbouncer', 'true')
+  if (params.socketTimeoutSec && !u.searchParams.get('socket_timeout')) {
+    u.searchParams.set('socket_timeout', String(Math.max(5, Math.min(Math.floor(params.socketTimeoutSec), 600))))
+  }
   if (params.applicationName?.trim()) {
     u.searchParams.set('application_name', params.applicationName.trim().slice(0, 63))
   }
