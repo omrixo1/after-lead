@@ -82,7 +82,7 @@ function VariantCombobox({
       return
     }
     const id = window.setTimeout(() => {
-      void searchVariants(token, q.trim()).then(setHits)
+      void searchVariants(token, q.trim(), undefined, { stockable: true }).then(setHits)
     }, 200)
     return () => window.clearTimeout(id)
   }, [q, token])

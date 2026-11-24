@@ -713,12 +713,100 @@ export type VariantSearchHit = {
   }>
   exactMatch?: boolean
   isBundle?: boolean
+  /** Quantity offer ("2 pièces"): no stock of its own, availability derived from its base. */
+  isQuantityOffer?: boolean
   product: { id: string; title: string; imageUrl: string | null }
 }
 
-export function searchVariants(token: string, q: string, warehouseId?: string) {
+// ——— Quantity offers ("1 pièce / 2 pièces / 3 pièces" = variants of ONE physical item) ———
+
+export type QuantityOfferWarehouseFact = {
+  warehouseId: string
+  warehouseName: string
+  sellable: number
+  reserved: number
+}
+
+export type QuantityOfferVariant = {
+  id: string
+  title: string
+  sku: string | null
+  isPack: boolean
+  isQuantityOffer: boolean
+  offerDedicatedPack: boolean
+  baseVariantId: string | null
+  qty: number | null
+  sellable: number
+  warehouses: QuantityOfferWarehouseFact[]
+}
+
+export type QuantityOffersOverview = {
+  productId: string
+  productTitle: string
+  parcelOnly: boolean
+  maxQuantity: number
+  variants: QuantityOfferVariant[]
+  proposal: {
+    detected: boolean
+    items: Array<{
+      variantId: string
+      qty: number | null
+      baseVariantId: string | null
+      role: 'base' | 'offer' | 'unknown'
+    }>
+  }
+  /** Open orders using these variants: they block a conversion (their reservation uses the old catalog). */
+  openOrders: Array<{ id: string; externalNumber: string | null; status: string }>
+}
+
+export type ApplyQuantityOffersBody = {
+  offers: Array<{ variantId: string; baseVariantId: string; qty: number; dedicatedPack?: boolean }>
+  /** Move the offers' existing sellable stock into their base (explicit confirmation only). */
+  mergeStock?: boolean
+  /** 10 × "2 pièces" become 20 base units (default) — false adds the figures as they are. */
+  multiplyByQuantity?: boolean
+}
+
+export function fetchQuantityOffers(token: string, productId: string) {
+  return apiFetch<QuantityOffersOverview>(`/inventory/products/${productId}/quantity-offers`, { token })
+}
+
+export function applyQuantityOffers(token: string, productId: string, body: ApplyQuantityOffersBody) {
+  return apiFetch<{
+    applied: Array<{ variantId: string; baseVariantId: string; qty: number }>
+    merged: Array<{ variantId: string; baseVariantId: string; units: number; baseUnitsAdded: number }>
+  }>(`/inventory/products/${productId}/quantity-offers`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function removeQuantityOffer(token: string, variantId: string) {
+  return apiFetch<{ ok: true }>(`/inventory/variants/${variantId}/quantity-offer`, {
+    method: 'DELETE',
+    token,
+  })
+}
+
+export function setQuantityOfferDedicatedPack(token: string, variantId: string, dedicatedPack: boolean) {
+  return apiFetch<{ ok: true }>(`/inventory/variants/${variantId}/quantity-offer`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify({ dedicatedPack }),
+  })
+}
+
+/** `stockable`: stock screens (receiving, counts, dotations, pack components) never list quantity offers. */
+export function searchVariants(
+  token: string,
+  q: string,
+  warehouseId?: string,
+  opts?: { stockable?: boolean },
+) {
   const params = new URLSearchParams({ q })
   if (warehouseId) params.set('warehouseId', warehouseId)
+  if (opts?.stockable) params.set('stockable', '1')
   return apiFetch<VariantSearchHit[]>(`/inventory/variants/search?${params}`, { token })
 }
 

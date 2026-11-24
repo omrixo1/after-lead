@@ -115,7 +115,7 @@ export function PacksPage() {
       setHits([])
       return
     }
-    const res = await searchVariants(token, q.trim())
+    const res = await searchVariants(token, q.trim(), undefined, { stockable: true })
     setHits(res.filter((h) => !components.some((c) => c.componentVariantId === h.id)).slice(0, 8))
   }
 

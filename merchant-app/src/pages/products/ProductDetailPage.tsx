@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
 import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
+import { QuantityOffersDialog } from '@/pages/products/QuantityOffersDialog'
+
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
 import { canManageApps } from '@/auth/access'
@@ -58,6 +60,9 @@ type VariantRow = {
   price: unknown
   costPrice: unknown
   isBundle: boolean
+  /** « Offre ×N » of a base variant: no stock of its own, availability derived from the base. */
+  isQuantityOffer?: boolean
+  offer?: { baseVariantId: string; qty: number } | null
   onHand?: number
   reserved?: number
   available?: number
@@ -191,6 +196,7 @@ export function ProductDetailSheet({
   const canManage = canManageApps(user)
   const id = productId
   const [tab, setTab] = useState('stock')
+  const [offersOpen, setOffersOpen] = useState(false)
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
@@ -670,13 +676,36 @@ export function ProductDetailSheet({
                       <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
                         {multiVariant ? t('productsUi.detail.variants', { count: variants.length }) : t('productsUi.detail.stockDetail')}
                       </h3>
-                      <Link
-                        to="/app/products/inventory"
-                        className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
-                      >
-                        {t('productsUi.detail.adjustInInventory')}
-                      </Link>
+                      <div className="flex items-center gap-3">
+                        {canManage && token && id && variants.filter((x) => !x.isBundle || x.isQuantityOffer).length > 1 ? (
+                          <button
+                            type="button"
+                            onClick={() => setOffersOpen(true)}
+                            className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
+                          >
+                            {t('qoffers.open')}
+                          </button>
+                        ) : null}
+                        <Link
+                          to="/app/products/inventory"
+                          className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
+                        >
+                          {t('productsUi.detail.adjustInInventory')}
+                        </Link>
+                      </div>
                     </div>
+                    {token && id ? (
+                      <QuantityOffersDialog
+                        open={offersOpen}
+                        onClose={() => setOffersOpen(false)}
+                        token={token}
+                        productId={id}
+                        onApplied={async () => {
+                          await reload()
+                          onUpdated?.()
+                        }}
+                      />
+                    ) : null}
                   {countUnscannableVariants(variants) > 0 ? (
                     <p className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
@@ -707,7 +736,12 @@ export function ProductDetailSheet({
                           const reservedRaw =
                             v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
                           const reserved = channelLocked ? 0 : reservedRaw
-                          const available = channelLocked ? onHand : onHand - reserved
+                          // Quantity offers: floor(base available / N) comes from the server (read-only).
+                          const available = v.isQuantityOffer
+                            ? (v.available ?? 0)
+                            : channelLocked
+                              ? onHand
+                              : onHand - reserved
                           const reorder =
                             v.reorderPoint ??
                             v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ??
@@ -722,7 +756,14 @@ export function ProductDetailSheet({
                             >
                               <td className="px-3 py-2.5 font-medium">
                                 {label}
-                                {v.isBundle ? (
+                                {v.isQuantityOffer && v.offer ? (
+                                  <span
+                                    className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
+                                    title={t('qoffers.noOwnStock')}
+                                  >
+                                    {t('qoffers.badge', { n: v.offer.qty })}
+                                  </span>
+                                ) : v.isBundle ? (
                                   <span className="ms-1 text-[10px] font-medium text-neutral-500">
                                     {t('productsUi.detail.pack')}
                                   </span>
@@ -815,17 +856,22 @@ export function ProductDetailSheet({
                                       </span>
                                     </TooltipTrigger>
                                     <TooltipContent className="max-w-xs">
-                                      {channelLocked
-                                        ? t('productsUi.detail.managedByStore')
-                                        : warehouseBreakdownTitle(v.byWarehouse) ||
-                                          t('productsUi.detail.available')}
+                                      {v.isQuantityOffer && v.offer
+                                        ? t('qoffers.derivedTip', { n: v.offer.qty })
+                                        : channelLocked
+                                          ? t('productsUi.detail.managedByStore')
+                                          : warehouseBreakdownTitle(v.byWarehouse) ||
+                                            t('productsUi.detail.available')}
                                     </TooltipContent>
                                   </Tooltip>
                                 </TooltipProvider>
                               </td>
-                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{reserved}</td>
-                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{onHand}</td>
+                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{v.isQuantityOffer ? '—' : reserved}</td>
+                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{v.isQuantityOffer ? '—' : onHand}</td>
                               <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                                {v.isQuantityOffer ? (
+                                  <span className={dt.secondary}>—</span>
+                                ) : (
                                 <InlineNumber
                                   value={reorder}
                                   disabled={!canManage || channelLocked}
@@ -839,6 +885,7 @@ export function ProductDetailSheet({
                                     onUpdated?.()
                                   }}
                                 />
+                                )}
                               </td>
                             </tr>
                           )
@@ -1150,7 +1197,7 @@ export function ProductDetailSheet({
                           setBundleHits([])
                           return
                         }
-                        void searchVariants(token, q.trim()).then(setBundleHits)
+                        void searchVariants(token, q.trim(), undefined, { stockable: true }).then(setBundleHits)
                       }}
                       onSave={async (variantId, components) => {
                         if (!token) return

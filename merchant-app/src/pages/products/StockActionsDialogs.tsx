@@ -205,6 +205,7 @@ export function StockActionsDialogs({
                 token,
                 line.sku || line.productTitle,
                 fromId,
+                { stockable: true },
               )
               const hit = rows.find((r) => r.id === line.variantId)
               if (!hit) return line
@@ -293,7 +294,7 @@ export function StockActionsDialogs({
       return
     }
     searchTimer.current = window.setTimeout(() => {
-      void searchVariants(token, q.trim(), sourceWhId || undefined)
+      void searchVariants(token, q.trim(), sourceWhId || undefined, { stockable: true })
         .then((rows) => {
           setHits(rows)
           setSearchOpen(true)
@@ -311,7 +312,7 @@ export function StockActionsDialogs({
     const q = search.trim()
     if (!q) return
     try {
-      const rows = await searchVariants(token, q, sourceWhId || undefined)
+      const rows = await searchVariants(token, q, sourceWhId || undefined, { stockable: true })
       const exact =
         rows.find((r) => r.exactMatch) ||
         rows.find(
