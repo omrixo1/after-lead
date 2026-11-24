@@ -1,6 +1,6 @@
 import { getApiFetchBase } from '@/lib/api-base'
 import { clearSessionAndRedirectToLogin } from '@/auth/access'
-import { refreshAccessToken } from '@/lib/auth-refresh'
+import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
 import {
   isApiDown,
   isUnreachableStatus,
@@ -236,6 +236,11 @@ export async function apiFetch<T>(
     !urlPath.includes('/auth/refresh')
   ) {
     const newToken = await refreshAccessToken()
+    if (newToken === REFRESH_UNAVAILABLE) {
+      // Server / DB down while refreshing: keep the session, show the reconnect banner, retry later.
+      markApiUnreachable()
+      throw new ApiError(503, uiText('errors.apiDownBanner'), body, { code: 'SERVICE_UNAVAILABLE' })
+    }
     if (newToken) {
       return apiFetch<T>(path, { ...options, token: newToken, _transientRetried })
     }

@@ -1,6 +1,8 @@
 import { getApiFetchBase } from '@/lib/api-base'
 import { clearSessionAndRedirectToLogin } from '@/auth/access'
-import { refreshAccessToken } from '@/lib/auth-refresh'
+import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
+
+const SERVICE_UNAVAILABLE_MESSAGE = 'Service temporairement indisponible. Réessayez dans un instant.'
 
 /** Connexion / réseau impossible (pas de réponse HTTP). */
 export const NETWORK_ERROR_STATUS = 0
@@ -157,6 +159,10 @@ export async function apiFetch<T>(
     !urlPath.includes('/auth/refresh')
   ) {
     const newToken = await refreshAccessToken()
+    if (newToken === REFRESH_UNAVAILABLE) {
+      // Server / DB down while refreshing: keep the session; the caller retries.
+      throw new ApiError(503, SERVICE_UNAVAILABLE_MESSAGE, body)
+    }
     if (newToken) {
       return apiFetch<T>(path, { ...options, token: newToken })
     }
@@ -178,7 +184,7 @@ export async function apiFetch<T>(
       if (trivial502503) {
         msg = import.meta.env.DEV
           ? '502/503 — Proxy Vite : backend injoignable (Nest arrêté sur le port 5001). npm run dev:api à la racine du repo.'
-          : 'Service temporairement indisponible. Réessayez dans un instant.'
+          : SERVICE_UNAVAILABLE_MESSAGE
       }
     }
 
