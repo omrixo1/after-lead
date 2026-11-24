@@ -1146,6 +1146,9 @@ export class StockService {
     allowOfferStock?: boolean
   }): Promise<{ onHand: number; warehouseId: string } | null> {
     if (!args.delta) return null
+    if (!args.allowWhenChannelManaged) {
+      await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
+    }
     if (!args.allowOfferStock) {
       // An offer (« 2 pièces ») has no stock of its own: receipts / counts go to the base item.
       const offer = await (args.tx ?? this.prisma).variant.findFirst({
@@ -1153,9 +1156,6 @@ export class StockService {
         select: { title: true },
       })
       if (offer) throw new BadRequestException(apiMessage('inventory.offerHasNoStock', { title: offer.title || args.variantId }))
-    }
-    if (!args.allowWhenChannelManaged) {
-      await this.inventorySettings.assertStockMutationsAllowed(args.tenantId)
     }
     const type =
       args.type === 'RECEIVE' ? InventoryMovementType.RECEIVE : InventoryMovementType.ADJUST
