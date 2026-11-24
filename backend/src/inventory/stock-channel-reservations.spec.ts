@@ -19,6 +19,7 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
     const prisma: any = {
       inventoryLevel: {
         findUnique: jest.fn(async () => levelRow),
+        aggregate: jest.fn(async () => ({ _sum: { onHand: levelRow.onHand, reserved: levelRow.reserved } })),
         update: jest.fn(async ({ data }: { data: Record<string, number> }) => {
           Object.assign(levelRow, data)
           return levelRow

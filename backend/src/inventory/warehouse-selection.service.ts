@@ -183,10 +183,20 @@ export class WarehouseSelectionService {
         }
       }
       for (const [variantId, need] of demandEntries) {
-        const level =
-          args.tx && args.lockLevel
-            ? await args.lockLevel(args.tx, variantId, wh.id)
-            : levelsByVariant.get(variantId) ?? null
+        let level: { onHand: number; reserved: number } | null
+        if (args.tx && args.lockLevel) {
+          // The default-location row is the mutex that serialises reservations…
+          await args.lockLevel(args.tx, variantId, wh.id)
+          // …but stock put away in bins lives on other rows: availability is the
+          // whole warehouse (same sums as the non-tx path / the stock screens).
+          const agg = await args.tx.inventoryLevel.aggregate({
+            where: { variantId, warehouseId: wh.id },
+            _sum: { onHand: true, reserved: true },
+          })
+          level = { onHand: agg._sum.onHand ?? 0, reserved: agg._sum.reserved ?? 0 }
+        } else {
+          level = levelsByVariant.get(variantId) ?? null
+        }
         const available = availableOf(
           { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
           channelMode,

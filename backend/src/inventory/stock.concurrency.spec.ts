@@ -56,6 +56,7 @@ describe('StockService concurrency / bundles / idempotency', () => {
         return [level]
       }),
       inventoryLevel: {
+        aggregate: jest.fn(async () => ({ _sum: { onHand: level.onHand, reserved: level.reserved } })),
         create: jest.fn(),
         update: jest.fn(async ({ data }: { data: { reserved?: number; onHand?: number } }) => {
           level = {
@@ -250,6 +251,7 @@ describe('StockService concurrency / bundles / idempotency', () => {
         return [level]
       }),
       inventoryLevel: {
+        aggregate: jest.fn(async () => ({ _sum: { onHand: level.onHand, reserved: level.reserved } })),
         create: jest.fn(),
         update: jest.fn(async ({ data }: { data: { reserved: number } }) => {
           level = { ...level, reserved: data.reserved }

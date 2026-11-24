@@ -33,6 +33,7 @@ import {
 import { isGiftCardProduct, isPhysicalVariant } from './gift-card'
 import { InventorySettingsService } from './inventory-settings.service'
 import { providerWarehouseRole } from './provider-warehouse'
+import { planAllocation, type AllocPlan } from './stock-allocation'
 import { StockLayerService } from './stock-layer.service'
 import { WarehouseSelectionService, type DemandMap } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
@@ -293,6 +294,103 @@ export class StockService {
     if (levels.length === 1) return levels[0]!
     const sum = await this.wmsLocations.sumLevelsForWarehouse(variantId, warehouseId, db)
     return { ...levels[0]!, ...sum }
+  }
+
+  /**
+   * Compartiments agrégés de TOUS les emplacements d’un entrepôt pour une variante
+   * (stock rangé en casiers, RECV-IN, staging… — pas seulement STOCK-GENERAL).
+   */
+  async warehouseTotals(
+    tx: Tx,
+    variantId: string,
+    warehouseId: string,
+  ): Promise<{ onHand: number; reserved: number; qualityControl: number; damaged: number; safetyStock: number }> {
+    const agg = await tx.inventoryLevel.aggregate({
+      where: { variantId, warehouseId },
+      _sum: { onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
+    })
+    return {
+      onHand: agg._sum.onHand ?? 0,
+      reserved: agg._sum.reserved ?? 0,
+      qualityControl: agg._sum.qualityControl ?? 0,
+      damaged: agg._sum.damaged ?? 0,
+      safetyStock: agg._sum.safetyStock ?? 0,
+    }
+  }
+
+  /**
+   * Plan a physical debit of `qty` units across the locations of a warehouse
+   * (FIFO by layer age, see stock-allocation.ts). Locks every level of the variant
+   * in the warehouse in id order (same order as applyLocationMove → no deadlock).
+   * Call inside the transaction that will apply it with {@link applyDebit}.
+   */
+  async planDebit(
+    tx: Tx,
+    args: { tenantId: string; variantId: string; warehouseId: string; qty: number; issueRule?: 'FIFO' | 'FEFO' },
+  ): Promise<AllocPlan & { levelIdByLocation: Map<string, string> }> {
+    const levels = await tx.$queryRaw<
+      Array<{
+        id: string
+        locationId: string
+        onHand: number
+        code: string
+        pickable: boolean
+        active: boolean
+        sortOrder: number
+      }>
+    >`
+      SELECT il.id, il."locationId", il."onHand", wl.code, wl.pickable, wl.active, wl."sortOrder"
+      FROM "InventoryLevel" il
+      JOIN "WarehouseLocation" wl ON wl.id = il."locationId"
+      WHERE il."variantId" = ${args.variantId} AND il."warehouseId" = ${args.warehouseId}
+      ORDER BY il.id
+      FOR UPDATE OF il
+    `
+    const layers = await tx.stockLayer.findMany({
+      where: {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        locationId: { in: levels.map((l) => l.locationId) },
+        qtyRemaining: { gt: 0 },
+      },
+      select: { id: true, locationId: true, qtyRemaining: true, receivedAt: true, expiryDate: true },
+    })
+    const plan = planAllocation({
+      qty: args.qty,
+      levels,
+      layers,
+      rule: args.issueRule,
+    })
+    return { ...plan, levelIdByLocation: new Map(levels.map((l) => [l.locationId, l.id])) }
+  }
+
+  /**
+   * Apply a {@link planDebit}: decrement each location's onHand and consume its FIFO
+   * layers. What the warehouse could not give (`remainder`) goes negative on the
+   * default level — never blocks a shipment, same as before multi-location.
+   */
+  async applyDebit(
+    tx: Tx,
+    args: { tenantId: string; variantId: string; qty: number; issueRule?: 'FIFO' | 'FEFO' },
+    plan: AllocPlan & { levelIdByLocation: Map<string, string> },
+    defaultLevel: Pick<InventoryLevel, 'id' | 'locationId'>,
+  ): Promise<void> {
+    const debits = new Map(plan.slices.map((s) => [s.locationId, s.qty]))
+    if (plan.remainder > 0) {
+      debits.set(defaultLevel.locationId, (debits.get(defaultLevel.locationId) ?? 0) + plan.remainder)
+    }
+    for (const [locationId, qty] of debits) {
+      const levelId = locationId === defaultLevel.locationId ? defaultLevel.id : plan.levelIdByLocation.get(locationId)
+      if (!levelId || qty <= 0) continue
+      await tx.inventoryLevel.update({ where: { id: levelId }, data: { onHand: { decrement: qty } } })
+      await this.stockLayers.consumeAtLocation(tx, {
+        tenantId: args.tenantId,
+        variantId: args.variantId,
+        locationId,
+        qty,
+        issueRule: args.issueRule,
+      })
+    }
   }
 
   /** Verrouille / crée le niveau pour un emplacement précis. */
@@ -1002,18 +1100,21 @@ export class StockService {
           toBucket: 'RETIRE',
         })
         if (!wrote) continue
-        await tx.inventoryLevel.update({
-          where: { id: level.id },
-          data: {
-            onHand: level.onHand - need.qty,
-            reserved: Math.max(0, level.reserved - need.qty),
-          },
-        })
-        await this.stockLayers.consumeAtLocation(tx, {
+        // Expédition sans tâche de picking : les unités sortent des emplacements qui
+        // les détiennent (FIFO par ancienneté de couche), pas seulement de STOCK-GENERAL.
+        const issueRule = settings.wmsIssueRule === 'FEFO' ? 'FEFO' : undefined
+        const plan = await this.planDebit(tx, {
           tenantId: args.tenantId,
           variantId,
-          locationId: level.locationId,
+          warehouseId: wh.id,
           qty: need.qty,
+          issueRule,
+        })
+        await this.applyDebit(tx, { tenantId: args.tenantId, variantId, qty: need.qty, issueRule }, plan, level)
+        // L’engagé reste porté par l’emplacement défaut (voir lockLevel).
+        await tx.inventoryLevel.update({
+          where: { id: level.id },
+          data: { reserved: Math.max(0, level.reserved - need.qty) },
         })
       }
     }
@@ -1076,18 +1177,41 @@ export class StockService {
         reason: args.reason,
         actorUserId: args.actorUserId,
       })
-      const onHand = level.onHand + args.delta
-      if (onHand < 0 && type === InventoryMovementType.ADJUST) {
-        const variant = await tx.variant.findFirst({
-          where: { id: args.variantId, tenantId: args.tenantId },
-          include: { product: { select: { sellWithoutStock: true } } },
+      if (args.delta < 0) {
+        // Retrait : les unités partent des emplacements qui les détiennent (FIFO par
+        // couche), pas seulement de STOCK-GENERAL — le stock rangé en casiers compte.
+        const issueRule = settings.wmsIssueRule === 'FEFO' ? 'FEFO' : undefined
+        const plan = await this.planDebit(tx, {
+          tenantId: args.tenantId,
+          variantId: args.variantId,
+          warehouseId: wh.id,
+          qty: -args.delta,
+          issueRule,
         })
-        if (!variant?.product?.sellWithoutStock) {
-          throw new BadRequestException(
-            apiMessage('inventory.stockShortAt', { warehouse: wh.name, available: availableOf(level, false) }),
-          )
+        if (plan.remainder > 0 && type === InventoryMovementType.ADJUST) {
+          const variant = await tx.variant.findFirst({
+            where: { id: args.variantId, tenantId: args.tenantId },
+            include: { product: { select: { sellWithoutStock: true } } },
+          })
+          if (!variant?.product?.sellWithoutStock) {
+            throw new BadRequestException(
+              apiMessage('inventory.stockShortAt', {
+                warehouse: wh.name,
+                available: -args.delta - plan.remainder,
+              }),
+            )
+          }
         }
+        await this.applyDebit(
+          tx,
+          { tenantId: args.tenantId, variantId: args.variantId, qty: -args.delta, issueRule },
+          plan,
+          level,
+        )
+        const after = await this.warehouseTotals(tx, args.variantId, wh.id)
+        return { onHand: after.onHand, warehouseId: wh.id, inboundReceiving: useReceiving }
       }
+      const onHand = level.onHand + args.delta
       await tx.inventoryLevel.update({
         where: { id: level.id },
         data: { onHand },
@@ -1095,24 +1219,15 @@ export class StockService {
       // Couches FIFO : best-effort — ne bloque jamais le résultat stock
       // (tenants wmsEnabled=false inclus : écriture silencieuse).
       try {
-        if (args.delta > 0) {
-          await this.stockLayers.createInbound(tx, {
-            tenantId: args.tenantId,
-            variantId: args.variantId,
-            warehouseId: wh.id,
-            locationId: level.locationId,
-            qty: args.delta,
-            sourceType: type === InventoryMovementType.RECEIVE ? 'RECEPTION' : 'ADJUST',
-            sourceRef: args.reason,
-          })
-        } else {
-          await this.stockLayers.consumeAtLocation(tx, {
-            tenantId: args.tenantId,
-            variantId: args.variantId,
-            locationId: level.locationId,
-            qty: -args.delta,
-          })
-        }
+        await this.stockLayers.createInbound(tx, {
+          tenantId: args.tenantId,
+          variantId: args.variantId,
+          warehouseId: wh.id,
+          locationId: level.locationId,
+          qty: args.delta,
+          sourceType: type === InventoryMovementType.RECEIVE ? 'RECEPTION' : 'ADJUST',
+          sourceRef: args.reason,
+        })
       } catch (e) {
         this.logger.warn(`StockLayer sync skipped: ${String(e)}`)
       }
@@ -1779,6 +1894,7 @@ export class StockService {
     const lines = args.lines.filter((l) => l.qty > 0)
     if (!lines.length) throw new BadRequestException(apiMessage('common.required', { field: 'lines' }))
 
+    const settings = await this.inventorySettings.getSettings(args.tenantId)
     await this.prisma.$transaction(async (tx) => {
       const from = await this.resolveWarehouseId(args.tenantId, args.fromWarehouseId, tx)
       const to = await this.resolveWarehouseId(args.tenantId, args.toWarehouseId, tx)
@@ -1788,10 +1904,26 @@ export class StockService {
       for (const line of lines) {
         const qty = Math.trunc(line.qty)
         const fromLevel = await this.lockLevel(tx, line.variantId, from.id)
-        const available = this.availableOf(fromLevel)
+        // Disponible = tout l’entrepôt (casiers inclus), pas seulement STOCK-GENERAL.
+        const totals = await this.warehouseTotals(tx, line.variantId, from.id)
+        const available = availableOf(totals, false)
         if (available < qty) {
           throw new BadRequestException(
             apiMessage('inventory.stockShortTransfer', { warehouse: from.name, available, qty }),
+          )
+        }
+        const issueRule = settings.wmsIssueRule === 'FEFO' ? 'FEFO' : undefined
+        const plan = await this.planDebit(tx, {
+          tenantId: args.tenantId,
+          variantId: line.variantId,
+          warehouseId: from.id,
+          qty,
+          issueRule,
+        })
+        if (plan.remainder > 0) {
+          // Du stock existe mais pas à un emplacement transférable (staging, colis…).
+          throw new BadRequestException(
+            apiMessage('inventory.stockShortTransfer', { warehouse: from.name, available: qty - plan.remainder, qty }),
           )
         }
         await this.writeMovement(tx, {
@@ -1803,10 +1935,12 @@ export class StockService {
           reason: args.reason ?? `transfer→${to.code || to.name}`,
           actorUserId: args.actorUserId,
         })
-        await tx.inventoryLevel.update({
-          where: { id: fromLevel.id },
-          data: { onHand: fromLevel.onHand - qty },
-        })
+        for (const slice of plan.slices) {
+          const levelId = plan.levelIdByLocation.get(slice.locationId)
+          if (levelId) {
+            await tx.inventoryLevel.update({ where: { id: levelId }, data: { onHand: { decrement: slice.qty } } })
+          }
+        }
         const toLevel = await this.lockLevel(tx, line.variantId, to.id)
         await this.writeMovement(tx, {
           tenantId: args.tenantId,
@@ -1821,14 +1955,16 @@ export class StockService {
           where: { id: toLevel.id },
           data: { onHand: toLevel.onHand + qty },
         })
-        await this.stockLayers.splitMove(tx, {
-          tenantId: args.tenantId,
-          variantId: line.variantId,
-          fromLocationId: fromLevel.locationId,
-          toLocationId: toLevel.locationId,
-          toWarehouseId: to.id,
-          qty,
-        })
+        for (const slice of plan.slices) {
+          await this.stockLayers.splitMove(tx, {
+            tenantId: args.tenantId,
+            variantId: line.variantId,
+            fromLocationId: slice.locationId,
+            toLocationId: toLevel.locationId,
+            toWarehouseId: to.id,
+            qty: slice.qty,
+          })
+        }
       }
     })
     await this.promoteAwaitingStockFifo(args.tenantId)

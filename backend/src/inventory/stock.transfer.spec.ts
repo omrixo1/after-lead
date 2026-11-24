@@ -13,7 +13,22 @@ describe('StockService.transfer', () => {
     const movements: Array<{ type: string; qty: number; warehouseId: string }> = []
 
     const tx = {
-      $queryRaw: jest.fn(async (_strings: TemplateStringsArray, ...vals: unknown[]) => {
+      $queryRaw: jest.fn(async (strings: TemplateStringsArray, ...vals: unknown[]) => {
+        // planDebit : tous les niveaux (variante, entrepôt) joints à leur emplacement
+        if (strings.join('?').includes('JOIN "WarehouseLocation"')) {
+          const [variantId, warehouseId] = vals.map(String)
+          return Object.entries(levels)
+            .filter(([key]) => key === `${variantId}:${warehouseId}`)
+            .map(([, row]) => ({
+              id: row.id,
+              locationId: warehouseId,
+              onHand: row.onHand,
+              code: 'STOCK-GENERAL',
+              pickable: true,
+              active: true,
+              sortOrder: 0,
+            }))
+        }
         // lockLevel : variantId puis locationId (= warehouseId via mock WMS)
         const variantId = String(vals[0])
         const locationId = String(vals[1])
@@ -40,18 +55,21 @@ describe('StockService.transfer', () => {
             data,
           }: {
             where: { id: string }
-            data: { onHand?: number; reserved?: number }
+            data: { onHand?: number | { decrement: number }; reserved?: number }
           }) => {
             const entry = Object.entries(levels).find(([, v]) => v.id === where.id)
             if (!entry) return
             const [key, row] = entry
-            levels[key] = {
-              ...row,
-              onHand: data.onHand ?? row.onHand,
-              reserved: data.reserved ?? row.reserved,
-            }
+            const onHand =
+              typeof data.onHand === 'object' ? row.onHand - data.onHand.decrement : (data.onHand ?? row.onHand)
+            levels[key] = { ...row, onHand, reserved: data.reserved ?? row.reserved }
           },
         ),
+        // Somme des niveaux de l’entrepôt (ici : un seul niveau par entrepôt)
+        aggregate: jest.fn(async ({ where }: { where: { variantId: string; warehouseId: string } }) => {
+          const row = levels[`${where.variantId}:${where.warehouseId}`]
+          return { _sum: { onHand: row?.onHand ?? 0, reserved: row?.reserved ?? 0, qualityControl: 0, damaged: 0, safetyStock: 0 } }
+        }),
         findUnique: jest.fn(),
       },
       inventoryMovement: {
@@ -69,6 +87,7 @@ describe('StockService.transfer', () => {
           archivedAt: null,
         })),
       },
+      stockLayer: { findMany: jest.fn(async () => []) },
       order: { findMany: jest.fn(async () => []) },
     }
 
