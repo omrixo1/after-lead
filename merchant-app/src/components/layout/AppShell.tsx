@@ -10,6 +10,7 @@ import {
   Wallet,
   Warehouse,
 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import { NavLink, UNSAFE_LocationContext, useLocation, useNavigationType, useOutlet } from 'react-router-dom'
 
 import { MotionPage, useScrollRestoration } from '@afterlead/ui'
@@ -50,11 +51,12 @@ import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
-import { fetchProductStats } from '@/lib/inventory-api'
+import { fetchUnmappedCount } from '@/lib/inventory-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
 import { badgeCount, flowStepCount, preparationBadgeStep, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery } from '@/lib/orders-queries'
+import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
   ANALYTICS_NAV,
@@ -219,22 +221,15 @@ export function AppShell() {
   const ordersActive = under('/app/orders') && !shippingActive
   const warehouseActive = under('/app/wms')
   const productsActive = under('/app/products')
-  const [unmappedCount, setUnmappedCount] = useState(0)
-
-  useEffect(() => {
-    if (!token) return
-    let cancelled = false
-    void fetchProductStats(token)
-      .then((s) => {
-        if (!cancelled) setUnmappedCount(s.unmapped ?? 0)
-      })
-      .catch(() => {
-        if (!cancelled) setUnmappedCount(0)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [token, location.pathname])
+  const unmappedQ = useQuery({
+    queryKey: queryScope ? queryKeys.stock.unmappedCount(queryScope) : ['stock', 'unmappedCount', 'disabled'],
+    queryFn: () => fetchUnmappedCount(token!),
+    enabled: Boolean(token && queryScope),
+    staleTime: 5 * 60_000,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+  })
+  const unmappedCount = unmappedQ.data?.unmapped ?? 0
 
   const childLinkClass = navTreeChildDarkClass
   const childPillClass = navTreeChildDarkActiveClass

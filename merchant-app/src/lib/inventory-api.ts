@@ -513,6 +513,11 @@ export function fetchProducts(
   }>(`/inventory/products${s ? `?${s}` : ''}`, { token })
 }
 
+/** Sidebar badge: one COUNT, no catalogue stats. */
+export function fetchUnmappedCount(token: string) {
+  return apiFetch<{ unmapped: number }>('/inventory/products/unmapped-count', { token })
+}
+
 export function fetchProductStats(token: string) {
   return apiFetch<ProductStats>('/inventory/products/stats', { token })
 }

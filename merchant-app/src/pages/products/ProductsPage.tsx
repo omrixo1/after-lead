@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { formatMoney } from '@afterlead/shared'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   AlertTriangle,
@@ -22,6 +23,8 @@ import {
 import { SkeletonTable, RefreshIcon, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
+import { queryKeys } from '@/lib/query-keys'
+import { useQueryScope } from '@/lib/use-query-scope'
 import { useAuth } from '@/auth/auth-context'
 import { countUnscannableVariants } from '@/pages/products/products-shared'
 import {
@@ -161,6 +164,8 @@ export function ProductsPage() {
   const [pageSize, setPageSize] = useState(25)
   const [pageCount, setPageCount] = useState(1)
   const [stats, setStats] = useState<ProductStats | null>(null)
+  const queryClient = useQueryClient()
+  const queryScope = useQueryScope()
 
   const [qDraft, setQDraft] = useState('')
   const [q, setQ] = useState('')
@@ -241,7 +246,13 @@ export function ProductsPage() {
       setItems(list)
       setTotal(stockFilter === 'in' ? list.length : res.total)
       setPageCount(res.pageCount)
-      if (st) setStats(st)
+      if (st) {
+        setStats(st)
+        // The sidebar « à lier » badge reads the same number: keep it fresh without its own request.
+        if (queryScope) {
+          queryClient.setQueryData(queryKeys.stock.unmappedCount(queryScope), { unmapped: st.unmapped ?? 0 })
+        }
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : t('productsUi.error'))
     } finally {
