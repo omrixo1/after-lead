@@ -451,12 +451,22 @@ describe('WMS OFF — simple stock keeps working', () => {
   })
 
   describe('Étiquetage (PARCEL_ONLY, WMS off)', () => {
-    it('switching a WMS-off workspace TO parcel mode is refused by the preview (WMS required)', async () => {
-      // `shelf` is WMS off + SHELF: the switch must be blocked, not silently applied.
+    it('a WMS-off workspace may switch TO parcel mode (parcel screens depend on PARCEL_ONLY only)', async () => {
       const preview = await asShelf('GET', '/inventory/settings/reservation-mode/preview?to=PARCEL_ONLY')
       expect(preview.status).toBe(200)
-      expect(preview.body.canApply).toBe(false)
-      expect((preview.body.blockers as string[]).length).toBeGreaterThan(0)
+      expect(preview.body.canApply).toBe(true)
+      expect(preview.body.blockers as string[]).toEqual([])
+    })
+
+    it('dotations / colis prêts / étiquetage endpoints: refused for WMS off + classic, open for WMS off + PARCEL_ONLY', async () => {
+      const shelfPaths = [
+        '/inventory/wms/handouts/templates',
+        '/inventory/wms/handouts/prepack/stock',
+        `/inventory/wms/etiquetage/queue?warehouseId=${shelf.warehouseId}`,
+      ]
+      for (const path of shelfPaths) expect((await asShelf('GET', path)).status).toBe(400)
+      expect((await asParcel('GET', '/inventory/wms/handouts/templates')).status).toBe(200)
+      expect((await asParcel('GET', `/inventory/wms/etiquetage/queue?warehouseId=${parcel.warehouseId}`)).status).toBe(200)
     })
 
     it('reserve a parcel on confirm → print label → scan → READY_TO_SHIP → manifest', async () => {

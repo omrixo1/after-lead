@@ -4,9 +4,11 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   forwardRef,
 } from '@nestjs/common'
 import {
+  AuditSource,
   MembershipRole,
   Prisma,
   ReservationMode,
@@ -15,12 +17,33 @@ import {
   WarehouseSelectionMode,
 } from '@prisma/client'
 
+import { ActivityLogService } from '../activity/activity-log.service'
+import type { ChangeEntry } from '../activity/activity-masking'
 import { apiMessage } from '../common/api-text'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { parseStockRules, validateStockRules, type StockRulePreset } from '../orders/stock-rules'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
+
+/** Settings whose changes are written to the activity log (who / when / before → after). */
+const LOGGED_SETTING_KEYS = [
+  'wmsEnabled',
+  'wmsPackVerify',
+  'wmsWavePicking',
+  'wmsIssueRule',
+  'allowConfirmUnmapped',
+  'lowStockNotify',
+  'defaultReorderPoint',
+  'qcAlertHours',
+  'warehouseSelectionMode',
+  'warehouseReleaseMode',
+  'warehouseReleaseTimes',
+  'manualOrderStageId',
+  'manualOrderShippingFee',
+  'channelInventoryLocationId',
+  'stockRules',
+] as const
 
 export type InventorySettingsView = {
   stockSourceMode: StockSourceMode
@@ -85,6 +108,7 @@ export class InventorySettingsService {
     @Inject(forwardRef(() => StockService))
     private readonly stock: StockService,
     private readonly metaCache: TenantMetaCacheService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   /**
@@ -202,20 +226,25 @@ export class InventorySettingsService {
       warehouseReleaseTimes?: string[]
     }>,
     role?: MembershipRole | null,
+    actor?: { userId?: string | null; role?: MembershipRole | null } | null,
   ) {
     this.assertManage(role)
+    const before = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
     const data: Prisma.TenantInventorySettingsUpdateInput = {}
     if (patch.allowConfirmUnmapped != null) data.allowConfirmUnmapped = patch.allowConfirmUnmapped
     if (patch.lowStockNotify != null) data.lowStockNotify = patch.lowStockNotify
     if (patch.wmsEnabled != null) {
       if (patch.wmsEnabled) {
-        const cur = await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })
-        const mode = cur?.stockSourceMode ?? StockSourceMode.AFTER_LEAD
+        const mode = before?.stockSourceMode ?? StockSourceMode.AFTER_LEAD
         if (mode === StockSourceMode.CHANNEL) {
           throw new BadRequestException(
             apiMessage('inventory.wmsAfterLeadModeOnly'),
           )
         }
+      } else if (before?.wmsEnabled && before.reservationMode === ReservationMode.PARCEL_ONLY) {
+        // Turning WMS off while « Colis prêts uniquement » is on strands the warehouse screens:
+        // refuse until the advanced-warehouse switch consolidates stock on ON → OFF.
+        throw new BadRequestException(apiMessage('inventory.wmsOffWhileParcelOnly'))
       }
       data.wmsEnabled = patch.wmsEnabled
     }
@@ -308,7 +337,50 @@ export class InventorySettingsService {
       update: data,
     })
     this.metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(tenantId))
+    await this.logSettingsChange(tenantId, before, Object.keys(data), actor)
     return this.getSettings(tenantId)
+  }
+
+  /** Who changed which workspace setting, and when (Réglages › Journal d’activité). */
+  private async logSettingsChange(
+    tenantId: string,
+    before: Record<string, unknown> | null,
+    patchedKeys: string[],
+    actor?: { userId?: string | null; role?: MembershipRole | null } | null,
+  ) {
+    if (!this.activity) return
+    try {
+      const after = (await this.prisma.tenantInventorySettings.findUnique({ where: { tenantId } })) as Record<
+        string,
+        unknown
+      > | null
+      if (!after) return
+      const plain = (v: unknown) => (v != null && typeof v === 'object' && 'toNumber' in v ? Number(v) : v ?? null)
+      const changes: Record<string, ChangeEntry> = {}
+      for (const key of LOGGED_SETTING_KEYS) {
+        if (!patchedKeys.includes(key)) continue
+        const b = plain(before?.[key])
+        const a = plain(after[key])
+        if (JSON.stringify(b) !== JSON.stringify(a)) changes[key] = { before: b, after: a }
+      }
+      const fields = Object.keys(changes)
+      if (!fields.length) return
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId: actor?.userId ?? null,
+        actorRole: actor?.role ?? null,
+        action: 'settings.inventory.updated',
+        entityType: 'TenantInventorySettings',
+        entityId: tenantId,
+        summaryParams: { fields: fields.join(', ') },
+        description: `Inventory settings updated: ${fields.join(', ')}`,
+        changes,
+        source: AuditSource.WEB,
+        metadata: { module: 'inventory' },
+      })
+    } catch (err) {
+      this.logger.error(`settings audit failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   /**

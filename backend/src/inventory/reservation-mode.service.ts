@@ -3,9 +3,11 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   forwardRef,
 } from '@nestjs/common'
 import {
+  AuditSource,
   MembershipRole,
   OrderStatus,
   PickTaskStatus,
@@ -16,6 +18,7 @@ import {
 } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
+import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { storedReason } from '../common/stored-reason'
@@ -106,15 +109,13 @@ export class ReservationModeService {
     private readonly prepack: WmsPrepackService,
     @Inject(forwardRef(() => OrderTransitionService))
     private readonly transitions: OrderTransitionService,
+    @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
   async preview(tenantId: string, to: ReservationMode): Promise<ReservationModePreview> {
     const settings = await this.inventorySettings.getSettings(tenantId)
     const from = settings.reservationMode ?? ReservationMode.SHELF
     const blockers: string[] = []
-    if (to === ReservationMode.PARCEL_ONLY && !settings.wmsEnabled) {
-      blockers.push(apiMessage('inventory.reservationModeWmsRequired').message)
-    }
 
     const missingTemplates =
       to === ReservationMode.PARCEL_ONLY ? await this.prepack.listVariantsMissingTemplate(tenantId) : []
@@ -225,11 +226,40 @@ export class ReservationModeService {
       actorUserId: args.actorUserId,
       flipSetting: true,
     })
+    await this.logModeChange(args.tenantId, preview.from, args.to, args.actorUserId, args.role)
 
     return {
       settings: await this.inventorySettings.getSettings(args.tenantId),
       preview: { ...preview, from: args.to, canApply: false },
       job,
+    }
+  }
+
+  /** Who switched the reservation mode, and when (Réglages › Journal d’activité). */
+  private async logModeChange(
+    tenantId: string,
+    from: ReservationMode,
+    to: ReservationMode,
+    actorUserId: string,
+    role?: MembershipRole | null,
+  ) {
+    if (!this.activity) return
+    try {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId,
+        actorRole: role ?? null,
+        action: 'settings.reservation_mode.changed',
+        entityType: 'TenantInventorySettings',
+        entityId: tenantId,
+        summaryParams: { from, to },
+        description: `Reservation mode ${from} → ${to}`,
+        changes: { reservationMode: { before: from, after: to } },
+        source: AuditSource.WEB,
+        metadata: { module: 'inventory' },
+      })
+    } catch (err) {
+      this.logger.error(`reservation mode audit failed: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 

@@ -1953,7 +1953,10 @@ export class InventoryController {
     }>,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.stock.patchSettings(tenantId, body, req.user.membershipRole ?? undefined)
+    return this.stock.patchSettings(tenantId, body, req.user.membershipRole ?? undefined, {
+      userId: req.user.sub,
+      role: req.user.membershipRole ?? null,
+    })
   }
 
   /** Articles bloqués en contrôle qualité (variante × entrepôt, âge FIFO). */

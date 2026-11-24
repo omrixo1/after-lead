@@ -12,6 +12,7 @@ import { InventoryController } from './inventory.controller'
 import { InventorySettingsService } from './inventory-settings.service'
 import { ReservationModeService } from './reservation-mode.service'
 import { ProductCatalogWriteService } from './product-catalog-write.service'
+import { ParcelPrepGuard } from './parcel-prep.guard'
 import { ProductsService } from './products.service'
 import { QuantityOffersService } from './quantity-offers.service'
 import { QcStockService } from './qc-stock.service'
@@ -79,6 +80,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsStructureService,
     WmsPickService,
     WmsWavePlanningService,
+    ParcelPrepGuard,
     PacksService,
     QuantityOffersService,
     WmsPackService,

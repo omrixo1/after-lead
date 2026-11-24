@@ -93,8 +93,9 @@ export class StockService {
       warehouseReleaseTimes: string[]
     }>,
     role?: import('@prisma/client').MembershipRole | null,
+    actor?: { userId?: string | null; role?: import('@prisma/client').MembershipRole | null } | null,
   ) {
-    return this.inventorySettings.patchSettings(tenantId, patch, role)
+    return this.inventorySettings.patchSettings(tenantId, patch, role, actor)
   }
 
   private async resolveWarehouseId(

@@ -850,10 +850,15 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Invalid reservation mode',
     ar: 'وضع الحجز غير صالح',
   },
-  'inventory.reservationModeWmsRequired': {
-    fr: 'Activez le WMS avant de passer en mode « Colis prêts uniquement »',
-    en: 'Enable WMS before switching to “Ready parcels only” mode',
-    ar: 'فعّل نظام المستودع قبل التبديل إلى وضع «الطرود الجاهزة فقط»',
+  'inventory.wmsOffWhileParcelOnly': {
+    fr: 'Impossible de désactiver le WMS tant que le mode « Colis prêts uniquement » est actif. Repassez d’abord en mode classique.',
+    en: 'WMS cannot be turned off while “Ready parcels only” mode is on. Switch back to classic mode first.',
+    ar: 'لا يمكن إيقاف نظام المستودع ما دام وضع «الطرود الجاهزة فقط» مفعّلًا. عُد أولًا إلى الوضع الكلاسيكي.',
+  },
+  'wms.parcelPrepUnavailable': {
+    fr: 'Disponible uniquement avec le mode « Colis prêts uniquement » ou le WMS activé',
+    en: 'Only available with “Ready parcels only” mode or WMS turned on',
+    ar: 'متاح فقط مع وضع «الطرود الجاهزة فقط» أو عند تفعيل نظام المستودع',
   },
   'inventory.reservationModeJobBusy': {
     fr: 'Un basculement de mode est déjà en cours. Réessayez quand il sera terminé.',
