@@ -220,6 +220,12 @@ export class CatalogSyncService {
     warehouseId?: string | null
   }): Promise<boolean> {
     const { db, tenantId, variantId, tracked } = args
+    // A quantity offer has no stock of its own: the channel's figure for it is ours to push, never to import.
+    const isOffer = await db.variant.findFirst({
+      where: { id: variantId, tenantId, isQuantityOffer: true },
+      select: { id: true },
+    })
+    if (isOffer) return false
     if (!tracked) {
       await db.variant.update({
         where: { id: variantId },

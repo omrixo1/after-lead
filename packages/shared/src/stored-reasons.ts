@@ -103,6 +103,11 @@ export const STORED_REASONS = {
     ar: 'طرود جاهزة {code} × {parcels} — {worker}',
   },
   prepackUse: { fr: 'Colis prêt {code} utilisé', en: 'Pre-packed parcel {code} used', ar: 'استُخدم الطرد الجاهز {code}' },
+  quantityOfferMerge: {
+    fr: 'Offre de quantité : stock fusionné ({detail})',
+    en: 'Quantity offer: stock merged ({detail})',
+    ar: 'عرض كمية: تم دمج المخزون ({detail})',
+  },
   prepackUnpack: {
     fr: 'Colis prêts {code} défaits × {parcels}',
     en: 'Pre-packed parcels {code} unpacked × {parcels}',

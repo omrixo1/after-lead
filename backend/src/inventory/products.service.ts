@@ -18,6 +18,7 @@ import {
   type StoredOrderLine,
 } from './inventory.types'
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
+import { NOT_QUANTITY_OFFER, loadOfferInfo, offerAvailable } from './quantity-offers'
 import { WarehouseService } from './warehouse.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -189,6 +190,7 @@ export class ProductsService {
                   boutique: { select: { id: true, name: true, logo: true } },
                 },
               },
+              bundleComponents: { select: { componentVariantId: true, qty: true } },
             },
           },
         },
@@ -232,6 +234,8 @@ export class ProductsService {
       imageUrl: string | null
       inventoryTracked?: boolean
       requiresShipping?: boolean
+      isQuantityOffer?: boolean
+      bundleComponents?: Array<{ componentVariantId: string; qty: number }>
       levels: Array<{
         onHand: number
         reserved: number
@@ -267,7 +271,52 @@ export class ProductsService {
     let lowVariants = 0
     let untracked = 0
 
+    // Quantity offers: no stock of their own, sellable = floor(base available / N), read-only.
+    const availableByVariant = new Map(
+      p.variants.map((v) => {
+        const s = this.sumLevels(v.levels, channelMode)
+        return [v.id, channelMode ? s.onHand : s.onHand - s.reserved] as const
+      }),
+    )
+    let offers = 0
     const variants = p.variants.map((v) => {
+      if (v.isQuantityOffer) {
+        const comp = v.bundleComponents?.[0]
+        const baseAvail = comp ? availableByVariant.get(comp.componentVariantId) ?? 0 : 0
+        const vAvailable = comp ? offerAvailable(baseAvail, comp.qty) : 0
+        const listing = boutiqueId ? (v.brandListings ?? []).find((l) => l.boutiqueId === boutiqueId) : undefined
+        const displayPrice = listing ? Number(listing.price) : Number(v.price)
+        offers += 1
+        if (v.sku) skus.push(v.sku)
+        if (priceMin == null || displayPrice < priceMin) priceMin = displayPrice
+        if (priceMax == null || displayPrice > priceMax) priceMax = displayPrice
+        for (const m of v.mappings) {
+          if (m.connection && !seenConn.has(m.connection.id)) {
+            seenConn.add(m.connection.id)
+            channels.push(m.connection)
+          }
+        }
+        return {
+          id: v.id,
+          title: listing?.title ?? v.title,
+          sku: v.sku,
+          barcode: v.barcode,
+          price: displayPrice,
+          costPrice: v.costPrice != null ? Number(v.costPrice) : null,
+          imageUrl: listing?.imageUrl ?? v.imageUrl,
+          inventoryTracked: true,
+          isQuantityOffer: true,
+          offer: comp ? { baseVariantId: comp.componentVariantId, qty: comp.qty } : null,
+          onHand: null,
+          reserved: null,
+          available: vAvailable,
+          reorderPoint: 0,
+          byWarehouse: [],
+          lowStock: false,
+          outOfStock: vAvailable <= 0,
+          brands: (v.brandListings ?? []).map((l) => ({ id: l.boutique.id, name: l.boutique.name, logo: l.boutique.logo })),
+        }
+      }
       const summed = this.sumLevels(v.levels, channelMode)
       const vOnHand = summed.onHand
       const vReserved = summed.reserved
@@ -341,7 +390,7 @@ export class ProductsService {
       }
     })
 
-    const trackedCount = p.variants.length - untracked
+    const trackedCount = p.variants.length - untracked - offers
     // Pas de variante suivie → pas de qty produit (évite faux « Rupture » à 0).
     const available =
       trackedCount <= 0
@@ -415,6 +464,7 @@ export class ProductsService {
       title: string | null
       requiresShipping: boolean | null
       inventoryTracked: boolean | null
+      isQuantityOffer: boolean | null
       costPrice: number | null
       onHand: number
       reserved: number
@@ -448,7 +498,7 @@ export class ProductsService {
       ),
       r AS (
         SELECT p.id AS "productId", p.title AS "productTitle",
-               v.id AS "variantId", v.title, v."requiresShipping", v."inventoryTracked",
+               v.id AS "variantId", v.title, v."requiresShipping", v."inventoryTracked", v."isQuantityOffer",
                v."costPrice"::float8 AS "costPrice",
                COALESCE(lv."onHand", 0) AS "onHand",
                COALESCE(lv."reserved", 0) AS "reserved",
@@ -496,6 +546,7 @@ export class ProductsService {
       let low = false
       let trackedAny = false
       for (const v of p.variants) {
+        if (v.isQuantityOffer) continue
         if (!isPhysicalVariant({ requiresShipping: v.requiresShipping, title: v.title, productTitle: p.title })) continue
         const mappedToMaster = !channelMode || !masterConnectionId || v.mappedToMaster
         const inventoryTracked = isInventoryDisplayTracked({
@@ -682,8 +733,24 @@ export class ProductsService {
 
     const variantIds = product.variants.map((v) => v.id)
     const ordersSection = await this.ordersForVariants(tenantId, variantIds)
+    const summedById = new Map(product.variants.map((v) => [v.id, this.sumLevels(v.levels, channelMode)] as const))
+    const offerInfo = await loadOfferInfo(this.prisma, variantIds)
     const variants = product.variants.map((v) => {
-      const summed = this.sumLevels(v.levels, channelMode)
+      const summed = summedById.get(v.id)!
+      const offer = offerInfo.get(v.id)
+      if (offer) {
+        // Quantity offer: read-only, derived from the base (never its own levels).
+        const base = summedById.get(offer.baseVariantId)
+        return {
+          ...v,
+          offer: { baseVariantId: offer.baseVariantId, qty: offer.qty },
+          onHand: null,
+          reserved: null,
+          available: offerAvailable(base?.available ?? 0, offer.qty),
+          reorderPoint: 0,
+          byWarehouse: [],
+        }
+      }
       return {
         ...v,
         onHand: summed.onHand,
@@ -945,6 +1012,7 @@ export class ProductsService {
       where: {
         tenantId: args.tenantId,
         product: { status: ProductStatus.ACTIVE },
+        ...NOT_QUANTITY_OFFER,
         ...(args.includeNonPhysical ? {} : physicalVariantWhere()),
         ...(args.connectionId
           ? { mappings: { some: { active: true, connectionId: args.connectionId } } }
@@ -1160,6 +1228,7 @@ export class ProductsService {
       where: {
         tenantId,
         product: { status: ProductStatus.ACTIVE },
+        ...NOT_QUANTITY_OFFER,
         ...(opts?.includeNonPhysical ? {} : physicalVariantWhere()),
       },
       include: {
@@ -1567,7 +1636,8 @@ export class ProductsService {
   async searchVariants(
     tenantId: string,
     q: string,
-    opts?: { warehouseId?: string; includeNonPhysical?: boolean },
+    /** stockable: stock screens (receiving, handouts, counts) never list quantity offers. */
+    opts?: { warehouseId?: string; includeNonPhysical?: boolean; stockable?: boolean },
   ) {
         const invSettings = await this.prisma.tenantInventorySettings.findUnique({
       where: { tenantId },
@@ -1581,6 +1651,7 @@ export class ProductsService {
     const exact = await this.prisma.variant.findMany({
       where: {
         tenantId,
+        ...(opts?.stockable ? NOT_QUANTITY_OFFER : {}),
         requiresShipping: opts?.includeNonPhysical ? undefined : true,
         OR: [
           { sku: { equals: needle, mode: 'insensitive' } },
@@ -1599,6 +1670,7 @@ export class ProductsService {
         : await this.prisma.variant.findMany({
             where: {
               tenantId,
+              ...(opts?.stockable ? NOT_QUANTITY_OFFER : {}),
               requiresShipping: opts?.includeNonPhysical ? undefined : true,
               ...(exact.length
                 ? { id: { notIn: exact.map((v) => v.id) } }
@@ -1618,23 +1690,45 @@ export class ProductsService {
           })
     const rows = [...exact, ...fuzzy].slice(0, 30)
     const exactIds = new Set(exact.map((v) => v.id))
+
+    // Offers (order cart search): stock is the base's, divided by N.
+    const offerInfo = await loadOfferInfo(this.prisma, rows.filter((r) => r.isQuantityOffer).map((r) => r.id))
+    const baseLevels = new Map<string, typeof rows[number]['levels']>()
+    if (offerInfo.size) {
+      const baseIds = [...new Set([...offerInfo.values()].map((o) => o.baseVariantId))]
+      const found = await this.prisma.inventoryLevel.findMany({
+        where: { variantId: { in: baseIds }, warehouse: { archivedAt: null } },
+        include: { warehouse: { select: { id: true, name: true } } },
+      })
+      for (const l of found) baseLevels.set(l.variantId, [...(baseLevels.get(l.variantId) ?? []), l as never])
+    }
     return rows.map((v) => {
-      const byWarehouse = v.levels.map((l) => {
+      const offer = offerInfo.get(v.id)
+      const levels = offer ? baseLevels.get(offer.baseVariantId) ?? [] : v.levels
+      const byWarehouse = levels.map((l) => {
         const reserved = channelMode ? 0 : l.reserved
+        const baseAvail = availableOf({ onHand: l.onHand, reserved }, channelMode)
         return {
           warehouseId: l.warehouseId,
           warehouseName: l.warehouse?.name ?? 'Entrepôt',
-          onHand: l.onHand,
-          reserved,
-          available: availableOf({ onHand: l.onHand, reserved }, channelMode),
+          onHand: offer ? 0 : l.onHand,
+          reserved: offer ? 0 : reserved,
+          available: offer ? offerAvailable(baseAvail, offer.qty) : baseAvail,
         }
       })
       const scoped = opts?.warehouseId
         ? byWarehouse.filter((w) => w.warehouseId === opts.warehouseId)
         : byWarehouse
-      const onHand = scoped.reduce((s, l) => s + l.onHand, 0)
-      const reserved = scoped.reduce((s, l) => s + l.reserved, 0)
-      const available = availableOf({ onHand, reserved }, channelMode)
+      const onHand = scoped.reduce((s, l) => s + (l.onHand ?? 0), 0)
+      const reserved = scoped.reduce((s, l) => s + (l.reserved ?? 0), 0)
+      const available = offer
+        ? offerAvailable(
+            levels
+              .filter((l) => !opts?.warehouseId || l.warehouseId === opts.warehouseId)
+              .reduce((sum, l) => sum + availableOf({ onHand: l.onHand, reserved: channelMode ? 0 : l.reserved }, channelMode), 0),
+            offer.qty,
+          )
+        : availableOf({ onHand, reserved }, channelMode)
       return {
         id: v.id,
         title: v.title,
@@ -1647,6 +1741,7 @@ export class ProductsService {
         byWarehouse,
         exactMatch: exactIds.has(v.id),
         isBundle: v.isBundle,
+        isQuantityOffer: v.isQuantityOffer,
         product: {
           id: v.product.id,
           title: v.product.title,
@@ -1665,6 +1760,8 @@ export class ProductsService {
       where: { id: args.bundleVariantId, tenantId: args.tenantId },
     })
     if (!bundle) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
+    // A quantity offer is configured through its own endpoint (base + N), never as a free-form pack.
+    if (bundle.isQuantityOffer) throw new BadRequestException(apiMessage('inventory.offerEditViaOffers'))
 
     const cleaned = args.components
       .filter((c) => c.componentVariantId && c.qty > 0)
@@ -1681,6 +1778,9 @@ export class ProductsService {
         where: { id: c.componentVariantId, tenantId: args.tenantId },
       })
       if (!comp) throw new NotFoundException(apiMessage('inventory.componentNotFound', { id: c.componentVariantId }))
+      if (comp.isQuantityOffer) {
+        throw new BadRequestException(apiMessage('inventory.offerHasNoStock', { title: comp.title || comp.id }))
+      }
     }
 
     await this.prisma.$transaction(async (tx) => {

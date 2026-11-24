@@ -30,6 +30,8 @@ export class PacksService {
       where: {
         tenantId,
         isBundle: true,
+        // « 2 pièces » variants are bundles under the hood but not commercial packs.
+        isQuantityOffer: false,
         ...(opts?.boutiqueId
           ? { brandListings: { some: { boutiqueId: opts.boutiqueId } } }
           : {}),
@@ -234,7 +236,7 @@ export class PacksService {
     },
   ) {
     const variant = await this.prisma.variant.findFirst({
-      where: { id: variantId, tenantId, isBundle: true },
+      where: { id: variantId, tenantId, isBundle: true, isQuantityOffer: false },
       include: { brandListings: true, product: true },
     })
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))

@@ -895,4 +895,44 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Missing parcels: {detail}',
     ar: 'طرود ناقصة: {detail}',
   },
+  'inventory.offerBaseInvalid': {
+    fr: 'Base invalide : choisissez un article physique de ce même produit (ni une offre, ni un pack).',
+    en: 'Invalid base: pick a physical item of the same product (not an offer, not a pack).',
+    ar: 'أساس غير صالح: اختر قطعة فعلية من المنتج نفسه (ليست عرضاً ولا باقة).',
+  },
+  'inventory.offerQuantityInvalid': {
+    fr: 'Quantité invalide : entre 1 et {max}.',
+    en: 'Invalid quantity: between 1 and {max}.',
+    ar: 'كمية غير صالحة: بين 1 و{max}.',
+  },
+  'inventory.offerOpenOrders': {
+    fr: '{count} commande(s) en cours réservent ces variantes ({numbers}). Terminez-les ou annulez-les avant de changer les offres.',
+    en: '{count} open order(s) hold stock on these variants ({numbers}). Finish or cancel them before changing the offers.',
+    ar: '{count} طلب(ات) جارية تحجز مخزون هذه المتغيّرات ({numbers}). أنهِها أو ألغِها قبل تغيير العروض.',
+  },
+  'inventory.offerNotAnOffer': {
+    fr: 'Cette variante n’est pas une offre de quantité.',
+    en: 'This variant is not a quantity offer.',
+    ar: 'هذا المتغيّر ليس عرض كمية.',
+  },
+  'inventory.offerIsPack': {
+    fr: 'Cette variante est un pack commercial : elle ne peut pas devenir une offre de quantité.',
+    en: 'This variant is a commercial pack: it cannot become a quantity offer.',
+    ar: 'هذا المتغيّر باقة تجارية: لا يمكن أن يصبح عرض كمية.',
+  },
+  'inventory.offerPrepackStock': {
+    fr: 'Des colis prêts existent pour cette variante ({code}) : défaites-les avant de la convertir en offre.',
+    en: 'Ready parcels exist for this variant ({code}): unpack them before converting it to an offer.',
+    ar: 'توجد طرود جاهزة لهذا المتغيّر ({code}): فكّها قبل تحويله إلى عرض.',
+  },
+  'inventory.offerHasNoStock': {
+    fr: '« {title} » est une offre de quantité : elle n’a pas de stock propre. Utilisez l’article de base.',
+    en: '"{title}" is a quantity offer: it has no stock of its own. Use the base item.',
+    ar: '«{title}» عرض كمية: ليس له مخزون خاص. استخدم القطعة الأساسية.',
+  },
+  'inventory.offerEditViaOffers': {
+    fr: 'Cette variante est une offre de quantité : réglez sa base et sa quantité dans « Offres de quantité ».',
+    en: 'This variant is a quantity offer: set its base and quantity in "Quantity offers".',
+    ar: 'هذا المتغيّر عرض كمية: اضبط أساسه وكميته في «عروض الكمية».',
+  },
 } as const

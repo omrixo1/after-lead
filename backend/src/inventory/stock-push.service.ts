@@ -8,6 +8,7 @@ import { apiMessage } from '../common/api-text'
 import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
+import { loadOfferInfo, loadOffersOfBases, offerAvailable } from './quantity-offers'
 import {
   pushKey,
   pushScopeState,
@@ -74,20 +75,20 @@ export class StockPushService {
     })
     const connections = await this.prisma.appConnection.findMany({ where: { tenantId } })
     const total: PushSummary = { pushed: 0, skipped: 0, errors: 0 }
+    // A base item's stock change also moves every quantity offer built on it (floor(base / N)).
+    const offers = await loadOffersOfBases(this.prisma, [variantId])
+    const variantIds = [variantId, ...offers.map((o) => o.offerVariantId)]
     for (const connection of connections) {
       const config = readStockPushConfig(connection.settings)
       if (!config.enabled) continue
       if (connection.status !== 'CONNECTED') continue
       if (this.isMaster(tenantSettings, connection.id)) continue
-      const counts = await this.pushForConnection(
-        connection,
-        config,
-        variantId,
-        opts?.force ?? false,
-      )
-      total.pushed += counts.pushed
-      total.skipped += counts.skipped
-      total.errors += counts.errors
+      for (const id of variantIds) {
+        const counts = await this.pushForConnection(connection, config, id, opts?.force ?? false)
+        total.pushed += counts.pushed
+        total.skipped += counts.skipped
+        total.errors += counts.errors
+      }
       await this.persistConfig(connection, config)
     }
     return total
@@ -162,16 +163,18 @@ export class StockPushService {
       where: { connectionId: connection.id, variantId, active: true },
       select: { inventoryItemId: true, externalProductId: true, externalVariantId: true },
     })
+    // Quantity offer: no stock of its own; the channel gets floor(base available / N).
+    const offer = (await loadOfferInfo(this.prisma, [variantId])).get(variantId)
     for (const mapping of mappings) {
       if (!mapping.inventoryItemId) continue
       for (const [externalLocationId, warehouseId] of locationEntries) {
         const levels = await this.prisma.inventoryLevel.findMany({
-          where: { variantId, warehouseId },
+          where: { variantId: offer?.baseVariantId ?? variantId, warehouseId },
           select: { onHand: true, reserved: true },
         })
         const onHand = levels.reduce((s, l) => s + l.onHand, 0)
         const reserved = levels.reduce((s, l) => s + l.reserved, 0)
-        const available = onHand - reserved
+        const available = offer ? offerAvailable(onHand - reserved, offer.qty) : onHand - reserved
         const key = pushKey(mapping.inventoryItemId, externalLocationId)
         if (!force && config.lastPushed[key]?.quantity === available) {
           counts.skipped += 1

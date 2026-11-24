@@ -8,6 +8,7 @@ import { MembershipRole, Prisma } from '@prisma/client'
 
 import { DashboardService, resolvePeriod } from '../dashboard/dashboard.service'
 import { physicalVariantWhere } from '../inventory/gift-card'
+import { NOT_QUANTITY_OFFER } from '../inventory/quantity-offers'
 import { PrismaService } from '../prisma/prisma.service'
 import {
   AI_ACCESS_DENIED_MESSAGE,
@@ -413,6 +414,7 @@ export class AiToolsService {
     const variants = await this.prisma.variant.findMany({
       where: {
         tenantId: actor.tenantId,
+        ...NOT_QUANTITY_OFFER,
         ...physicalVariantWhere(),
         OR: [
           { sku: { contains: q, mode: 'insensitive' } },

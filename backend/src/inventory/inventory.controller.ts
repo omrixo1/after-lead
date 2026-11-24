@@ -39,6 +39,7 @@ import { ReservationModeService } from './reservation-mode.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductCatalogWriteService, type ImportProductRow } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
+import { QuantityOffersService, type ApplyOffersInput } from './quantity-offers.service'
 import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
@@ -86,6 +87,7 @@ const WMS_FLOOR = [
 export class InventoryController {
   constructor(
     private readonly products: ProductsService,
+    private readonly quantityOffers: QuantityOffersService,
     private readonly stock: StockService,
     private readonly warehouses: WarehouseService,
     private readonly shopifyCatalog: ShopifyCatalogSyncService,
@@ -1386,11 +1388,14 @@ export class InventoryController {
     @Req() req: AuthedRequest,
     @Query('q') q?: string,
     @Query('warehouseId') warehouseId?: string,
+    @Query('stockable') stockable?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!q?.trim()) return []
     return this.products.searchVariants(tenantId, q.trim(), {
       warehouseId: warehouseId || undefined,
+      // Receiving, dotations and counts only deal with physical items, never quantity offers.
+      stockable: stockable === '1' || stockable === 'true',
     })
   }
 
@@ -2290,6 +2295,49 @@ export class InventoryController {
       bundleVariantId: id,
       components: body.components,
     })
+  }
+
+  // ——— Quantity offers ("1 pièce / 2 pièces / 3 pièces" = variants of ONE physical item) ———
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('products/:id/quantity-offers')
+  @TenantRoles(...ALL)
+  async quantityOffersOverview(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.quantityOffers.overview(tenantId, id)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('products/:id/quantity-offers')
+  @TenantRoles(...ALL)
+  async applyQuantityOffers(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: ApplyOffersInput,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (!Array.isArray(body?.offers)) throw new BadRequestException(apiMessage('common.required', { field: 'offers' }))
+    return this.quantityOffers.apply(tenantId, req.user.sub, id, body)
+  }
+
+  @RequirePermission('products.manage')
+  @Delete('variants/:id/quantity-offer')
+  @TenantRoles(...ALL)
+  async removeQuantityOffer(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.quantityOffers.remove(tenantId, id)
+  }
+
+  @RequirePermission('products.manage')
+  @Patch('variants/:id/quantity-offer')
+  @TenantRoles(...ALL)
+  async patchQuantityOffer(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { dedicatedPack?: boolean },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.quantityOffers.setDedicatedPack(tenantId, req.user.sub, id, Boolean(body?.dedicatedPack))
   }
 
   @RequirePermission('products.view', 'inventory.view')

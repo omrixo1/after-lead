@@ -468,8 +468,11 @@ export class WmsHandoutService {
     if (!lines.length) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     const variants = await this.prisma.variant.findMany({
       where: { tenantId, id: { in: [...new Set(lines.map((l) => l.variantId))] } },
-      select: { id: true, sku: true },
+      select: { id: true, sku: true, title: true, isQuantityOffer: true },
     })
+    // Dotations hand out physical items: a quantity offer ("2 pièces") has no stock to hand out.
+    const offer = variants.find((v) => v.isQuantityOffer)
+    if (offer) throw new BadRequestException(apiMessage('inventory.offerHasNoStock', { title: offer.title || offer.id }))
     const sku = new Map(variants.map((v) => [v.id, v.sku || v.id.slice(-6)]))
     if (sku.size !== new Set(lines.map((l) => l.variantId)).size) {
       throw new BadRequestException(apiMessage('inventory.variantNotFound'))

@@ -23,6 +23,7 @@ import type { ShopifyCredentials } from '../apps/providers/shopify/shopify-verif
 import { isProviderAuthError } from '../apps/core/provider-auth-error'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
+import { loadOfferInfo, offerAvailable } from './quantity-offers'
 import { WarehouseService } from './warehouse.service'
 
 export type CatalogCompareRow = {
@@ -130,6 +131,21 @@ export class CatalogCompareService {
       },
     })
     const byExtVariant = new Map(mappings.map((m) => [m.externalVariantId, m]))
+    // Quantity offers hold no stock: compare Shopify against floor(base on hand / N).
+    const offerInfo = await loadOfferInfo(
+      this.prisma,
+      mappings.flatMap((m) => (m.variantId ? [m.variantId] : [])),
+    )
+    const offerBaseLevels = offerInfo.size
+      ? await this.prisma.inventoryLevel.findMany({
+          where: {
+            warehouseId: wh.id,
+            variantId: { in: [...new Set([...offerInfo.values()].map((o) => o.baseVariantId))] },
+          },
+          select: { variantId: true, onHand: true, reserved: true },
+        })
+      : []
+    const baseLevelById = new Map(offerBaseLevels.map((l) => [l.variantId, l]))
 
     const rows: CatalogCompareRow[] = []
     let mismatches = 0
@@ -139,8 +155,10 @@ export class CatalogCompareService {
     for (const sv of shopifyVariants) {
       const map = byExtVariant.get(sv.externalVariantId)
       const level = map?.variant?.levels[0]
-      const onHand = level?.onHand ?? null
-      const reserved = level?.reserved ?? null
+      const offer = map?.variantId ? offerInfo.get(map.variantId) : undefined
+      const baseLevel = offer ? baseLevelById.get(offer.baseVariantId) : undefined
+      const onHand = offer ? offerAvailable(baseLevel?.onHand ?? 0, offer.qty) : (level?.onHand ?? null)
+      const reserved = offer ? null : (level?.reserved ?? null)
       const shopifyAvailable = sv.inventoryTracked === false ? null : (sv.channelOnHand ?? null)
       const tracked = sv.inventoryTracked !== false
       if (!tracked) untracked += 1

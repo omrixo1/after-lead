@@ -13,6 +13,7 @@ import { InventorySettingsService } from './inventory-settings.service'
 import { ReservationModeService } from './reservation-mode.service'
 import { ProductCatalogWriteService } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
+import { QuantityOffersService } from './quantity-offers.service'
 import { QcStockService } from './qc-stock.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockRuleService } from './stock-rule.service'
@@ -79,6 +80,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsPickService,
     WmsWavePlanningService,
     PacksService,
+    QuantityOffersService,
     WmsPackService,
     WmsTeamService,
     WmsPrepackService,
@@ -127,6 +129,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsPickService,
     WmsWavePlanningService,
     PacksService,
+    QuantityOffersService,
     WmsPackService,
     WmsPrepackService,
     ShopifyCatalogSyncService,

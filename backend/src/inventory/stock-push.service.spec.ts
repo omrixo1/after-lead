@@ -30,6 +30,12 @@ function makeService(opts?: {
   connection?: Record<string, unknown>
   tenantSettings?: Record<string, unknown> | null
   writeImpl?: (args: { quantity: number }) => Promise<void>
+  /** Quantity offers: offer variant → its base and N (bundleComponent rows of isQuantityOffer variants). */
+  offers?: Array<{ offerVariantId: string; baseVariantId: string; qty: number }>
+  /** Per-variant levels (default: onHand 10, reserved 3 for any variant). */
+  levels?: Record<string, Array<{ onHand: number; reserved: number }>>
+  /** Shopify inventory item per ERP variant (default item-1 for any variant). */
+  itemByVariant?: Record<string, string>
 }) {
   const connection = makeConnection(opts?.connection)
   const writes: Array<{ inventoryItemId: string; externalLocationId: string; quantity: number }> = []
@@ -57,12 +63,22 @@ function makeService(opts?: {
         return connection
       },
     },
+    bundleComponent: {
+      findMany: async (args: { where: { bundleVariantId?: { in: string[] }; componentVariantId?: { in: string[] } } }) =>
+        (opts?.offers ?? [])
+          .filter((o) =>
+            args.where.bundleVariantId
+              ? args.where.bundleVariantId.in.includes(o.offerVariantId)
+              : args.where.componentVariantId?.in.includes(o.baseVariantId),
+          )
+          .map((o) => ({ bundleVariantId: o.offerVariantId, componentVariantId: o.baseVariantId, qty: o.qty })),
+    },
     productMapping: {
       findMany: async (args: { where: { variantId?: string } }) =>
         args.where.variantId
           ? [
               {
-                inventoryItemId: 'item-1',
+                inventoryItemId: opts?.itemByVariant?.[args.where.variantId] ?? 'item-1',
                 externalProductId: 'p1',
                 externalVariantId: 'v1',
                 variantId: args.where.variantId,
@@ -79,7 +95,8 @@ function makeService(opts?: {
     },
     inventoryLevel: {
       findUnique: async () => ({ onHand: 10, reserved: 3 }),
-      findMany: async () => [{ onHand: 10, reserved: 3 }],
+      findMany: async (args?: { where?: { variantId?: string } }) =>
+        opts?.levels?.[args?.where?.variantId ?? ''] ?? [{ onHand: 10, reserved: 3 }],
     },
     warehouse: {
       findFirst: async () => ({ id: 'wh1' }),
@@ -149,6 +166,47 @@ describe('StockPushService.pushVariantNow', () => {
     await new Promise((r) => setTimeout(r, 60))
     expect(spy).toHaveBeenCalledTimes(1)
     expect(writes).toHaveLength(1)
+  })
+})
+
+describe('StockPushService — offres de quantité', () => {
+  const offers = [
+    { offerVariantId: 'o2', baseVariantId: 'base', qty: 2 },
+    { offerVariantId: 'o3', baseVariantId: 'base', qty: 3 },
+  ]
+  const itemByVariant = { base: 'item-base', o2: 'item-o2', o3: 'item-o3' }
+
+  it('pousse floor(dispo base / N) pour chaque offre, et le dispo de la base', async () => {
+    // base: 11 on hand, 0 reserved → 11 available: ×2 → 5, ×3 → 3.
+    const { service, writes } = makeService({ offers, itemByVariant, levels: { base: [{ onHand: 11, reserved: 0 }] } })
+    const summary = await service.pushVariantNow('t1', 'base')
+    expect(summary).toEqual({ pushed: 3, skipped: 0, errors: 0 })
+    const byItem = Object.fromEntries(writes.map((w) => [w.inventoryItemId, w.quantity]))
+    expect(byItem).toEqual({ 'item-base': 11, 'item-o2': 5, 'item-o3': 3 })
+  })
+
+  it('pousse directement une offre : calculé depuis la base, jamais depuis ses propres niveaux', async () => {
+    const { service, writes } = makeService({
+      offers,
+      itemByVariant,
+      levels: { base: [{ onHand: 10, reserved: 3 }], o2: [{ onHand: 999, reserved: 0 }] },
+    })
+    await service.pushVariantNow('t1', 'o2')
+    expect(writes).toEqual([expect.objectContaining({ inventoryItemId: 'item-o2', quantity: 3 })]) // floor(7 / 2)
+  })
+
+  it('base en rupture ou en négatif : les offres tombent à 0, jamais négatif', async () => {
+    const { service, writes } = makeService({ offers, itemByVariant, levels: { base: [{ onHand: 2, reserved: 5 }] } })
+    await service.pushVariantNow('t1', 'base')
+    const byItem = Object.fromEntries(writes.map((w) => [w.inventoryItemId, w.quantity]))
+    expect(byItem['item-o2']).toBe(0)
+    expect(byItem['item-o3']).toBe(0)
+  })
+
+  it('une variante sans offre garde le comportement habituel', async () => {
+    const { service, writes } = makeService({ offers, itemByVariant, levels: { solo: [{ onHand: 8, reserved: 1 }] } })
+    await service.pushVariantNow('t1', 'solo')
+    expect(writes).toEqual([expect.objectContaining({ quantity: 7 })])
   })
 })
 

@@ -1840,6 +1840,13 @@ model Variant {
   imageUrl    String?
   weightGrams Int?
   isBundle    Boolean  @default(false)
+  /// Offre de quantité (« 2 pièces ») : variante vendue qui n'est PAS un article physique. Elle a exactement
+  /// un BundleComponent (variante de base × N) ; aucun stock propre, dispo = floor(dispo base / N).
+  /// Toujours isBundle = true aussi : réservation / picking / expédition / retours réutilisent les packs.
+  isQuantityOffer Boolean @default(false)
+  /// Mode colis prêts : modèle dédié « N× base » utilisé en premier s'il reste des sacs libres
+  /// (sinon N sacs unitaires de la base). Sans effet hors offre de quantité.
+  offerDedicatedPack Boolean @default(false)
   /// Colis prêt lié (1 signature = 1 template), sync à la sauvegarde du pack.
   packTemplateId String? @unique
   packTemplate   WmsPackTemplate? @relation("VariantPackTemplate", fields: [packTemplateId], references: [id], onDelete: SetNull)
