@@ -1418,7 +1418,11 @@ export function OrdersRichPage() {
       activeFlowTab,
     ],
   )
-  const listQ = useOrdersListQuery(token, queryScope, listFilters)
+  // The list filters depend on the stock mode (settings) and, for a custom stage, on the workflow:
+  // wait for them (instant when restored from the persisted cache) instead of fetching twice.
+  const listInputsReady =
+    !inventorySettingsQ.isPending && (!searchParams.get('stageId') || !workflowQ.isPending)
+  const listQ = useOrdersListQuery(token, queryScope, listFilters, listInputsReady)
   const countsQ = useOrderCountsQuery(token, queryScope, countFilters)
   useOrdersSse(token, queryScope, { pollMs: REFRESH_MS })
   usePrefetchOrdersNextPage(token, queryScope, listFilters, listQ.data?.pageCount ?? 1)

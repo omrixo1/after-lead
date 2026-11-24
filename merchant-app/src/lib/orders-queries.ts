@@ -23,13 +23,18 @@ export function useOrdersListQuery(
   token: string | null,
   scope: QueryScope | null,
   filters: OrdersQuery,
+  /**
+   * False while an input of `filters` is still loading (stock mode, workflow stage): fetching
+   * now would request the wrong list and then a second one once they resolve.
+   */
+  ready = true,
 ) {
   return useQuery({
     queryKey: scope
       ? queryKeys.orders.list(scope, filters as Record<string, unknown>)
       : ['orders', 'list', 'disabled'],
     queryFn: () => fetchOrders(token!, filters),
-    enabled: Boolean(token && scope),
+    enabled: Boolean(token && scope && ready),
     staleTime: ORDERS_LIST_STALE_MS,
     gcTime: 30 * 60_000,
     // Previous rows only while paging / sorting the same tab — never across tabs, filters or search.
