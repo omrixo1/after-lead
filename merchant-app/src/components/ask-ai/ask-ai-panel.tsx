@@ -89,8 +89,10 @@ export function AskAiPanel() {
   )
 
   useEffect(() => {
-    if (open) void session.reloadHistory()
-  }, [open, session.reloadHistory])
+    if (!open) return
+    void session.reloadHistory()
+    void session.reloadQuota()
+  }, [open, session.reloadHistory, session.reloadQuota])
 
   useEffect(() => {
     const el = scrollRef.current

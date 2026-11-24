@@ -85,6 +85,13 @@ export function AiFullscreenPage() {
     [user?.membershipRole, suggestSeed, excludeIds, status?.scopes],
   )
 
+  // The provider no longer prefetches: this page needs the history list and the quota meter.
+  useEffect(() => {
+    void session.reloadHistory()
+    void session.reloadQuota()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit
+  }, [])
+
   useEffect(() => {
     if (!assistantAvailable && status) {
       navigate('/app', { replace: true })

@@ -2,7 +2,6 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
@@ -88,31 +87,36 @@ export function AskAiSessionProvider({ children }: { children: ReactNode }) {
     user?.email?.split('@')[0] ||
     'là'
 
-  const reloadHistory = useCallback(async () => {
-    if (!token) return
-    try {
-      const rows = await listAiConversations(token)
-      setHistory(rows)
-    } catch {
-      /* ignore */
+  // Nothing is fetched on mount: the panel / full-screen page call these when they open.
+  // Concurrent calls (StrictMode, panel + page) share one request.
+  const historyInflight = useRef<Promise<void> | null>(null)
+  const quotaInflight = useRef<Promise<void> | null>(null)
+
+  const reloadHistory = useCallback(() => {
+    if (!token) return Promise.resolve()
+    if (!historyInflight.current) {
+      historyInflight.current = listAiConversations(token)
+        .then((rows) => setHistory(rows))
+        .catch(() => undefined)
+        .finally(() => {
+          historyInflight.current = null
+        })
     }
+    return historyInflight.current
   }, [token])
 
-  const reloadQuota = useCallback(async () => {
-    if (!token) return
-    try {
-      setQuota(await getAiQuota(token))
-    } catch {
-      /* ignore */
+  const reloadQuota = useCallback(() => {
+    if (!token) return Promise.resolve()
+    if (!quotaInflight.current) {
+      quotaInflight.current = getAiQuota(token)
+        .then((q) => setQuota(q))
+        .catch(() => undefined)
+        .finally(() => {
+          quotaInflight.current = null
+        })
     }
+    return quotaInflight.current
   }, [token])
-
-  useEffect(() => {
-    if (token) {
-      void reloadHistory()
-      void reloadQuota()
-    }
-  }, [token, reloadHistory, reloadQuota])
 
   const loadConversation = useCallback(
     async (id: string) => {

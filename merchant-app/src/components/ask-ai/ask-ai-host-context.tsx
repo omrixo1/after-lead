@@ -45,7 +45,17 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const location = useLocation()
   const queryScope = useQueryScope()
-  const aiStatusQ = useAiStatusQuery(token, queryScope)
+  const [open, setOpen] = useState(() => {
+    try {
+      return sessionStorage.getItem(STORAGE_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  // The assistant's availability is only requested once the user reaches for it (panel, ⌘J, /app/ai).
+  const [requested, setRequested] = useState(false)
+  const onFullscreenRoute = location.pathname.startsWith('/app/ai')
+  const aiStatusQ = useAiStatusQuery(token, queryScope, open || requested || onFullscreenRoute)
   const status: AiPublicStatus | null = token
     ? (aiStatusQ.data ??
       (aiStatusQ.isError
@@ -56,13 +66,6 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
           }
         : null))
     : null
-  const [open, setOpen] = useState(() => {
-    try {
-      return sessionStorage.getItem(STORAGE_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
   const [expanded, setExpanded] = useState(false)
   const returnPathRef = useRef('/app')
 
@@ -81,14 +84,17 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   )
   const assistantAvailable = platformAssistant && !accessDenied
   const scopeLabels = status?.scopeLabels ?? []
-  const onFullscreenRoute = location.pathname.startsWith('/app/ai')
+
+  // Status not loaded yet (never requested): the button still works, it triggers the request.
+  const statusUnknown = status === null
+  const canOpen = assistantAvailable || statusUnknown
 
   useEffect(() => {
-    if (!assistantAvailable && open) {
+    if (!statusUnknown && !assistantAvailable && open) {
       setOpen(false)
       setExpanded(false)
     }
-  }, [assistantAvailable, open])
+  }, [statusUnknown, assistantAvailable, open])
 
   useEffect(() => {
     try {
@@ -101,22 +107,24 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'j') return
-      if (!assistantAvailable) return
+      if (!canOpen) return
       if (onFullscreenRoute) return
       const tag = (e.target as HTMLElement | null)?.tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if ((e.target as HTMLElement | null)?.isContentEditable) return
       e.preventDefault()
+      setRequested(true)
       setOpen((v) => !v)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [assistantAvailable, onFullscreenRoute])
+  }, [canOpen, onFullscreenRoute])
 
   const openPanel = useCallback(() => {
-    if (!assistantAvailable || onFullscreenRoute) return
+    if (!canOpen || onFullscreenRoute) return
+    setRequested(true)
     setOpen(true)
-  }, [assistantAvailable, onFullscreenRoute])
+  }, [canOpen, onFullscreenRoute])
 
   const closePanel = useCallback(() => {
     setOpen(false)
@@ -124,9 +132,10 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const togglePanel = useCallback(() => {
-    if (!assistantAvailable || onFullscreenRoute) return
+    if (!canOpen || onFullscreenRoute) return
+    setRequested(true)
     setOpen((v) => !v)
-  }, [assistantAvailable, onFullscreenRoute])
+  }, [canOpen, onFullscreenRoute])
 
   const enterFullscreen = useCallback(
     (conversationId?: string | null) => {

@@ -140,12 +140,16 @@ export function useWarehousesQuery(
   })
 }
 
-export function useAiStatusQuery(token: string | null, scope: QueryScope | null) {
+/**
+ * Assistant availability. `wanted` = the user opened the panel / the /app/ai page: until then no
+ * request is made (a copy restored from the persisted cache is still returned).
+ */
+export function useAiStatusQuery(token: string | null, scope: QueryScope | null, wanted = true) {
   return useQuery({
     queryKey: scope ? queryKeys.config.aiStatus(scope) : ['config', 'aiStatus', 'disabled'],
     queryFn: () => getAiStatus(token!),
-    enabled: configEnabled(token, scope),
-    staleTime: 60_000,
+    enabled: configEnabled(token, scope) && wanted,
+    staleTime: 10 * 60_000,
     gcTime: CONFIG_GC_MS,
     refetchOnMount: true,
     refetchOnWindowFocus: false,
