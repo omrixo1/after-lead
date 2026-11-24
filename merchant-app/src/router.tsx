@@ -11,6 +11,7 @@ import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
 import { BugReportProvider } from '@/components/bug-report/BugReportProvider'
 import { RouteErrorFallback } from '@/components/RouteErrorFallback'
 import { AppShell } from '@/components/layout/AppShell'
+import { WmsRouteGuard } from '@/components/layout/WmsRouteGuard'
 import { PermissionGate } from '@/components/PermissionGate'
 import { ShellSkeleton } from '@/components/platform/platform-skeletons'
 import {
@@ -792,172 +793,177 @@ const router = createBrowserRouter([
                 element: <RedirectToTab to="/app/products/inventory" tab="emplacements" />,
               },
               {
-                path: 'wms',
-                element: <Navigate to="/app/wms/preparation" replace />,
-              },
-              {
-                path: 'wms/structure',
-                element: <Navigate to="/app/settings/inventaire/entrepot" replace />,
-              },
-              {
-                path: 'wms/map',
-                element: VISUAL_DESIGNER ? (
-                  <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                    <LazyOutlet fallback={warehouseLayoutFallback}>
-                      <WmsWarehouseRedirect mode="live" />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ) : (
-                  <Navigate to="/app/wms/structure" replace />
-                ),
-              },
-              {
-                path: 'wms/layout',
-                element: VISUAL_DESIGNER ? (
-                  <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
-                    <LazyOutlet fallback={warehouseLayoutFallback}>
-                      <WmsWarehouseRedirect mode="design" />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ) : (
-                  <Navigate to="/app/wms/structure" replace />
-                ),
-              },
-              {
-                path: 'wms/preparation',
-                element: (
-                  <PermissionGate
-                    anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack', 'wms.handouts.manage']}
-                  >
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="station" />}>
-                      <WmsPreparationPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/reception',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.putaway', 'procurement.view']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={2} body="station" />}>
-                      <WmsReceptionPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/pick',
-                element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
-              },
-              {
-                path: 'wms/pick/wave/:waveId/sort',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
-                      <WmsWavePage mode="sort" />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/pick/wave/:waveId',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
-                      <WmsWavePage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/pick/:taskId',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
-                      <WmsPickPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/pack',
-                // Classic: order pack station (Emballage). PARCEL_ONLY: never pack orders → Étiquetage.
-                element: <ParcelAwarePrepRedirect classicTab="emballage" parcelTab="etiquetage" />,
-              },
-              {
-                path: 'wms/putaway',
-                element: <RedirectToTab to="/app/wms/reception" tab="ranger" />,
-              },
-              {
-                path: 'wms/dotations',
-                element: <DotationsRedirect />,
-              },
-              // Équipe entrepôt (performance) moved to Analytique.
-              {
-                path: 'wms/team',
-                element: <RedirectToTab to="/app/analytics" tab="entrepot" />,
-              },
-              {
-                path: 'wms/locations',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'wms.view']}>
-                    {VISUAL_DESIGNER ? (
-                      <LazyOutlet fallback={locationsFallback}>
-                        <WmsLocationsPage />
-                      </LazyOutlet>
+                element: <WmsRouteGuard />,
+                children: [
+                  {
+                    path: 'wms',
+                    element: <Navigate to="/app/wms/preparation" replace />,
+                  },
+                  {
+                    path: 'wms/structure',
+                    element: <Navigate to="/app/settings/inventaire/entrepot" replace />,
+                  },
+                  {
+                    path: 'wms/map',
+                    element: VISUAL_DESIGNER ? (
+                      <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
+                        <LazyOutlet fallback={warehouseLayoutFallback}>
+                          <WmsWarehouseRedirect mode="live" />
+                        </LazyOutlet>
+                      </PermissionGate>
                     ) : (
-                      <LazyOutlet fallback={wmsLocationsFallback}>
-                        <WmsStructureLocationsPage />
-                      </LazyOutlet>
-                    )}
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/warehouses/:warehouseId/layout',
-                element: WarehouseLayoutPage ? (
-                  <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
-                    <LazyOutlet fallback={warehouseLayoutFallback}>
-                      <WarehouseLayoutPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ) : (
-                  <Navigate to="/app/wms/structure" replace />
-                ),
-              },
-              {
-                path: 'wms/labels',
-                element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
-              },
-              {
-                path: 'wms/counts',
-                element: (
-                  <PermissionGate anyOf={['wms.counts', 'inventory.adjust']}>
-                    <LazyOutlet fallback={inventoryFallback}>
-                      <InventoryPage mode="counts" />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/move',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
-                      <WmsMovePage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
-              {
-                path: 'wms/putaway/:taskId',
-                element: (
-                  <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
-                    <LazyOutlet fallback={wmsStationFallback}>
-                      <WmsPutawayPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                      <Navigate to="/app/wms/structure" replace />
+                    ),
+                  },
+                  {
+                    path: 'wms/layout',
+                    element: VISUAL_DESIGNER ? (
+                      <PermissionGate anyOf={['wms.layout', 'inventory.adjust']}>
+                        <LazyOutlet fallback={warehouseLayoutFallback}>
+                          <WmsWarehouseRedirect mode="design" />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ) : (
+                      <Navigate to="/app/wms/structure" replace />
+                    ),
+                  },
+                  {
+                    path: 'wms/preparation',
+                    element: (
+                      <PermissionGate
+                        anyOf={['inventory.view', 'inventory.adjust', 'wms.pick', 'wms.pack', 'wms.handouts.manage']}
+                      >
+                        <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={3} body="station" />}>
+                          <WmsPreparationPage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/reception',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust', 'wms.putaway', 'procurement.view']}>
+                        <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={2} body="station" />}>
+                          <WmsReceptionPage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/pick',
+                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
+                  },
+                  {
+                    path: 'wms/pick/wave/:waveId/sort',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                        <LazyOutlet fallback={wmsStationFallback}>
+                          <WmsWavePage mode="sort" />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/pick/wave/:waveId',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                        <LazyOutlet fallback={wmsStationFallback}>
+                          <WmsWavePage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/pick/:taskId',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                        <LazyOutlet fallback={wmsStationFallback}>
+                          <WmsPickPage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/pack',
+                    // Classic: order pack station (Emballage). PARCEL_ONLY: never pack orders → Étiquetage.
+                    element: <ParcelAwarePrepRedirect classicTab="emballage" parcelTab="etiquetage" />,
+                  },
+                  {
+                    path: 'wms/putaway',
+                    element: <RedirectToTab to="/app/wms/reception" tab="ranger" />,
+                  },
+                  {
+                    path: 'wms/dotations',
+                    element: <DotationsRedirect />,
+                  },
+                  // Équipe entrepôt (performance) moved to Analytique.
+                  {
+                    path: 'wms/team',
+                    element: <RedirectToTab to="/app/analytics" tab="entrepot" />,
+                  },
+                  {
+                    path: 'wms/locations',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'wms.view']}>
+                        {VISUAL_DESIGNER ? (
+                          <LazyOutlet fallback={locationsFallback}>
+                            <WmsLocationsPage />
+                          </LazyOutlet>
+                        ) : (
+                          <LazyOutlet fallback={wmsLocationsFallback}>
+                            <WmsStructureLocationsPage />
+                          </LazyOutlet>
+                        )}
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/warehouses/:warehouseId/layout',
+                    element: WarehouseLayoutPage ? (
+                      <PermissionGate anyOf={['inventory.view', 'wms.view', 'wms.layout']}>
+                        <LazyOutlet fallback={warehouseLayoutFallback}>
+                          <WarehouseLayoutPage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ) : (
+                      <Navigate to="/app/wms/structure" replace />
+                    ),
+                  },
+                  {
+                    path: 'wms/labels',
+                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
+                  },
+                  {
+                    path: 'wms/counts',
+                    element: (
+                      <PermissionGate anyOf={['wms.counts', 'inventory.adjust']}>
+                        <LazyOutlet fallback={inventoryFallback}>
+                          <InventoryPage mode="counts" />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/move',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                        <LazyOutlet fallback={wmsStationFallback}>
+                          <WmsMovePage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                  {
+                    path: 'wms/putaway/:taskId',
+                    element: (
+                      <PermissionGate anyOf={['inventory.view', 'inventory.adjust']}>
+                        <LazyOutlet fallback={wmsStationFallback}>
+                          <WmsPutawayPage />
+                        </LazyOutlet>
+                      </PermissionGate>
+                    ),
+                  },
+                ],
               },
               {
                 path: 'products/catalog-sync',

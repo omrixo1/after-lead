@@ -33,7 +33,6 @@ import {
   type RailFlyoutItem,
 } from '@/components/layout/sidebar-rail'
 import { SidebarSearch } from '@/components/layout/sidebar-search'
-import { WmsDisabledPage } from '@/pages/wms/WmsDisabledPage'
 import {
   NavTreeCollapse,
   NavTreeGroup,
@@ -612,11 +611,7 @@ export function AppShell() {
             <MotionPage routeKey={location.pathname} className="h-full">
               {/* Pinned outlet + location: the leaving page keeps rendering its own route while it fades out. */}
               <UNSAFE_LocationContext.Provider value={locationContext}>
-                {location.pathname.startsWith('/app/wms') && invSettingsQ.isSuccess && !wmsEnabled ? (
-                  <WmsDisabledPage />
-                ) : (
-                  outlet
-                )}
+                {outlet}
               </UNSAFE_LocationContext.Provider>
             </MotionPage>
           </main>
