@@ -77,7 +77,7 @@ export function AnimatedTabs({
       onKeyDown={onKeyDown}
       className={cn(
         underline
-          ? 'flex w-full items-center gap-0.5 overflow-x-auto border-b border-neutral-200/90 dark:border-white/[0.08]'
+          ? 'flex w-full items-center gap-0.5 overflow-x-auto border-b border-neutral-200/90 dark:border-white/[0.08] [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
           : 'inline-flex items-center gap-0.5 rounded-full bg-neutral-100 p-0.5 dark:bg-white/10',
         className,
       )}
