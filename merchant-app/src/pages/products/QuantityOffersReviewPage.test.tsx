@@ -1,0 +1,235 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import type { OfferCandidateItem, OfferCandidateRow, OfferCandidates } from '@/lib/inventory-api'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { QuantityOffersReviewPage } from '@/pages/products/QuantityOffersReviewPage'
+
+const api = vi.hoisted(() => ({
+  fetchOfferCandidates: vi.fn(),
+  confirmOfferCandidates: vi.fn(),
+  ignoreOfferCandidates: vi.fn(),
+  resetIgnoredOfferCandidates: vi.fn(),
+}))
+
+vi.mock('@/lib/inventory-api', () => api)
+vi.mock('@afterlead/ui', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@afterlead/ui')>()),
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}))
+
+const item = (over: Partial<OfferCandidateItem>): OfferCandidateItem => ({
+  variantId: 'v2',
+  variantTitle: '2 pièces',
+  sku: 'CRM-x2',
+  price: 55,
+  baseVariantId: 'v1',
+  baseTitle: '1 pièce',
+  baseSku: 'CRM',
+  baseProductId: 'p1',
+  baseProductTitle: 'Crème',
+  n: 2,
+  source: 'sku-suffix',
+  status: 'ready',
+  reason: null,
+  ratio: 1.9,
+  offerUnits: 4,
+  blocked: false,
+  ...over,
+})
+
+const row = (
+  productId: string,
+  title: string,
+  items: OfferCandidateItem[],
+  baseOptions: OfferCandidateRow['baseOptions'] = [
+    { id: 'v1', title: '1 pièce', sku: 'CRM' },
+    { id: 'v9', title: 'Autre', sku: 'AUT' },
+  ],
+): OfferCandidateRow => ({
+  productId,
+  productTitle: title,
+  imageUrl: null,
+  status: items.some((i) => i.status === 'review') ? 'review' : 'ready',
+  items,
+  baseOptions,
+})
+
+const sample = (): OfferCandidates => ({
+  ready: 1,
+  review: 2,
+  ignored: 2,
+  items: [
+    row('p1', 'Crème visage', [item({})]),
+    row('p2', 'Thé vert', [
+      item({ variantId: 't2', variantTitle: 'Sachet offre', sku: 'the', baseVariantId: 't1', baseTitle: 'Sachet', baseSku: 'THE', baseProductId: 'p2', baseProductTitle: 'Thé vert', source: 'sku-price', status: 'review', reason: 'price-off', ratio: 2.15, offerUnits: 0 }),
+    ]),
+    row('p3', 'Savon pack', [
+      item({ variantId: 's3', variantTitle: 'Pack', sku: 'SAV-X3', baseVariantId: 's1', baseTitle: 'Défaut', baseSku: 'SAV', baseProductId: 'p9', baseProductTitle: 'Savon', n: 3, blocked: true, offerUnits: 2 }),
+    ], [{ id: 's1', title: 'Défaut · Savon', sku: 'SAV' }]),
+  ],
+})
+
+let host: HTMLDivElement
+let root: Root
+const onChanged = vi.fn()
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  api.fetchOfferCandidates.mockResolvedValue(sample())
+  api.confirmOfferCandidates.mockResolvedValue({ converted: [{ productId: 'p1', offers: 1, mergedUnits: 8 }], failed: [], mergeSkipped: false })
+  api.ignoreOfferCandidates.mockResolvedValue({ ignored: 1 })
+  api.resetIgnoredOfferCandidates.mockResolvedValue({ restored: 2 })
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  root = createRoot(host)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  host.remove()
+  document.body.innerHTML = ''
+})
+
+const flush = () =>
+  act(async () => {
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+
+async function renderPage(canManage = true) {
+  await act(async () => {
+    root.render(
+      <TooltipProvider>
+        <MemoryRouter>
+          <QuantityOffersReviewPage token="t" canManage={canManage} onChanged={onChanged} />
+        </MemoryRouter>
+      </TooltipProvider>,
+    )
+  })
+  await flush()
+}
+const button = (label: string | RegExp) =>
+  [...document.querySelectorAll('button')].find((b) =>
+    typeof label === 'string' ? b.textContent?.trim() === label : label.test(b.textContent?.trim() ?? ''),
+  ) as HTMLButtonElement | undefined
+const click = async (el: Element | undefined) => {
+  expect(el, 'element to click').toBeTruthy()
+  await act(async () => {
+    ;(el as HTMLElement).click()
+  })
+  await flush()
+}
+const text = () => document.body.textContent ?? ''
+const checkboxes = () => [...document.querySelectorAll('button[role="checkbox"]')] as HTMLButtonElement[]
+
+describe('QuantityOffersReviewPage', () => {
+  it('lists candidates with source, base, N and the stock that will be merged', async () => {
+    await renderPage()
+    expect(text()).toContain('Crème visage')
+    expect(text()).toContain('CRM-x2')
+    expect(text()).toContain('SKU') // source badge
+    expect(text()).toContain('Prix') // price source
+    expect(text()).toContain('Savon · SAV') // base living in another product
+    expect(text()).toContain('+8') // 4 units × 2
+    expect(text()).toContain('Prix ×2.15 : hors de 0,6N–1,05N')
+    expect(text()).toContain('À vérifier')
+    expect(text()).toContain('3 variante(s) candidate(s) · 1 à vérifier')
+  })
+
+  it('ready rows are pre-selected; "à vérifier" and blocked rows are not', async () => {
+    await renderPage()
+    // [select all, p1 (ready), p2 (review), p3 (blocked)]
+    const boxes = checkboxes()
+    expect(boxes.map((b) => b.getAttribute('data-state'))).toEqual(['unchecked', 'checked', 'unchecked', 'unchecked'])
+    expect(boxes[3]!.disabled).toBe(true)
+    expect(text()).toContain('Commandes ouvertes')
+    expect(button(/Confirmer la sélection \(1\)/)).toBeTruthy()
+    expect(button(/Tout confirmer \(1\)/)).toBeTruthy()
+  })
+
+  it('"Tout confirmer" asks first, then converts only the ready rows', async () => {
+    await renderPage()
+    await click(button(/Tout confirmer/))
+    expect(api.confirmOfferCandidates).not.toHaveBeenCalled()
+    expect(text()).toContain('Confirmer 1 offre(s) de quantité ?')
+    expect(text()).toContain('8 unité(s) de stock seront fusionnées')
+    await click(button('Confirmer'))
+    expect(api.confirmOfferCandidates).toHaveBeenCalledWith('t', [
+      { productId: 'p1', offers: [{ variantId: 'v2', baseVariantId: 'v1', n: 2 }] },
+    ])
+    expect(onChanged).toHaveBeenCalled()
+  })
+
+  it('an "à vérifier" row can be ticked and its N edited before confirming', async () => {
+    await renderPage()
+    await click(checkboxes()[2])
+    const nInputs = [...document.querySelectorAll('input[type="number"]')] as HTMLInputElement[]
+    expect(nInputs).toHaveLength(3)
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+      setter.call(nInputs[1], '3')
+      nInputs[1]!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await click(button(/Confirmer la sélection \(2\)/))
+    await click(button('Confirmer'))
+    expect(api.confirmOfferCandidates).toHaveBeenCalledWith('t', [
+      { productId: 'p1', offers: [{ variantId: 'v2', baseVariantId: 'v1', n: 2 }] },
+      { productId: 'p2', offers: [{ variantId: 't2', baseVariantId: 't1', n: 3 }] },
+    ])
+  })
+
+  it('a row refused by the server stays listed with its reason', async () => {
+    api.confirmOfferCandidates.mockResolvedValue({
+      converted: [],
+      failed: [{ productId: 'p1', productTitle: 'Crème visage', reason: 'Commandes ouvertes', reasonCode: 'inventory.offerOpenOrders', reasonParams: { count: 2, numbers: '#1, #2' } }],
+      mergeSkipped: false,
+    })
+    await renderPage()
+    await click(button(/Confirmer la sélection/))
+    await click(button('Confirmer'))
+    expect(text()).toContain('Non converti :')
+  })
+
+  it('"Ignorer" is one click and is sent per variant', async () => {
+    await renderPage()
+    await click(button('Ignorer'))
+    expect(api.ignoreOfferCandidates).toHaveBeenCalledWith('t', ['v2'])
+    expect(api.fetchOfferCandidates).toHaveBeenCalledTimes(2) // reloaded
+  })
+
+  it('ignored variants can be shown again', async () => {
+    await renderPage()
+    await click(button('Réafficher les 2 ignorés'))
+    expect(api.resetIgnoredOfferCandidates).toHaveBeenCalledWith('t')
+  })
+
+  it('read-only users see the table without any action', async () => {
+    await renderPage(false)
+    expect(text()).toContain('Crème visage')
+    expect(checkboxes()).toHaveLength(0)
+    expect(button('Ignorer')).toBeUndefined()
+    expect(button(/Tout confirmer/)).toBeUndefined()
+  })
+
+  it('has the help (ⓘ) with the SKU tip, shown in full when there is nothing to review', async () => {
+    await renderPage()
+    expect(document.querySelector('button[aria-label="Aide"]')).toBeTruthy()
+    api.fetchOfferCandidates.mockResolvedValue({ items: [], ready: 0, review: 0, ignored: 0 })
+    await act(async () => {
+      root.render(
+        <TooltipProvider>
+          <MemoryRouter key="empty">
+            <QuantityOffersReviewPage token="t2" canManage onChanged={onChanged} />
+          </MemoryRouter>
+        </TooltipProvider>,
+      )
+    })
+    await flush()
+    expect(text()).toContain('Aucune offre de quantité à vérifier')
+    expect(text()).toContain('Astuce : donnez le même SKU aux variantes d’un même article, ou ajoutez -x2/-x3.')
+  })
+})

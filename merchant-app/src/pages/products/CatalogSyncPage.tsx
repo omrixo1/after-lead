@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from 'react'
 import { Link2, Plus, RefreshCw } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
+import { notifyCatalogSynced } from '@/lib/catalog-events'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
@@ -171,6 +172,7 @@ export function CatalogSyncPage() {
     setBusy(true)
     try {
       await syncCatalog(token, connection)
+      notifyCatalogSynced()
       showSuccess(t('products.catalogSync.resyncOk'))
       await load({ silent: true })
     } catch (e) {
@@ -187,6 +189,7 @@ export function CatalogSyncPage() {
       for (const c of connections) {
         await syncCatalog(token, c.id)
       }
+      notifyCatalogSynced()
       showSuccess(t('products.catalogSync.resyncOk'))
       await load({ silent: true })
     } catch (e) {

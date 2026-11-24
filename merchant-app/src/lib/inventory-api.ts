@@ -48,6 +48,9 @@ export type ProductListItem = {
   lowStock: boolean
   outOfStock: boolean
   untrackedCount?: number
+  /** Quantity offers of the product (catalog badge « Offres ×2 ×3 »). */
+  offerCount?: number
+  offerQuantities?: number[]
   categoryId?: string | null
   category?: { id: string; name: string } | null
   channels: Array<{ id: string; name: string; provider: string }>
@@ -746,6 +749,8 @@ export type QuantityOffersOverview = {
   parcelOnly: boolean
   maxQuantity: number
   variants: QuantityOfferVariant[]
+  /** Bases living in another product (SKU rule « BASE-x2 »). */
+  externalBases?: Array<{ id: string; title: string; sku: string | null; productId: string; productTitle: string }>
   proposal: {
     detected: boolean
     items: Array<{
@@ -795,6 +800,86 @@ export function setQuantityOfferDedicatedPack(token: string, variantId: string, 
     token,
     body: JSON.stringify({ dedicatedPack }),
   })
+}
+
+// ——— Offres de quantité: candidates from the SKU rules, reviewed in bulk ———
+
+export type OfferCandidateSource = 'sku-suffix' | 'sku-name' | 'sku-price'
+export type OfferCandidateReason = 'price-off' | 'base-guess' | 'base-ambiguous'
+
+export type OfferCandidateItem = {
+  variantId: string
+  variantTitle: string
+  sku: string | null
+  price: number | null
+  baseVariantId: string
+  baseTitle: string
+  baseSku: string | null
+  baseProductId: string
+  baseProductTitle: string
+  n: number
+  source: OfferCandidateSource
+  status: 'ready' | 'review'
+  reason: OfferCandidateReason | null
+  ratio: number | null
+  /** Sellable units on the offer variant: merged into the base on confirmation. */
+  offerUnits: number
+  /** Open orders use this variant: it cannot be converted yet. */
+  blocked: boolean
+}
+
+export type OfferCandidateRow = {
+  productId: string
+  productTitle: string
+  imageUrl: string | null
+  status: 'ready' | 'review'
+  items: OfferCandidateItem[]
+  baseOptions: Array<{ id: string; title: string; sku: string | null }>
+}
+
+export type OfferCandidates = { items: OfferCandidateRow[]; ready: number; review: number; ignored: number }
+
+export type ConfirmOfferCandidatesResult = {
+  converted: Array<{ productId: string; offers: number; mergedUnits: number }>
+  failed: Array<{
+    productId: string
+    productTitle: string
+    reason: string
+    reasonCode?: string | null
+    reasonParams?: Record<string, string | number> | null
+  }>
+  mergeSkipped: boolean
+}
+
+export function fetchOfferCandidates(token: string) {
+  return apiFetch<OfferCandidates>('/inventory/quantity-offers/candidates', { token })
+}
+
+export function fetchOfferCandidateCount(token: string) {
+  return apiFetch<{ total: number; ready: number; review: number }>('/inventory/quantity-offers/candidates/count', { token })
+}
+
+export function confirmOfferCandidates(
+  token: string,
+  rows: Array<{ productId: string; offers: Array<{ variantId: string; baseVariantId: string; n: number }> }>,
+) {
+  return apiFetch<ConfirmOfferCandidatesResult>('/inventory/quantity-offers/candidates/confirm', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ rows }),
+  })
+}
+
+export function ignoreOfferCandidates(token: string, variantIds: string[]) {
+  return apiFetch<{ ignored: number }>('/inventory/quantity-offers/candidates/ignore', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ variantIds }),
+  })
+}
+
+export function resetIgnoredOfferCandidates(token: string) {
+  return apiFetch<{ restored: number }>('/inventory/quantity-offers/candidates/reset-ignored', { method: 'POST', token })
 }
 
 /** `stockable`: stock screens (receiving, counts, dotations, pack components) never list quantity offers. */

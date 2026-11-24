@@ -23,6 +23,8 @@ import {
 import { SkeletonTable, RefreshIcon, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
+import { notifyCatalogSynced } from '@/lib/catalog-events'
+import { offerMultiplesLabel } from '@/pages/products/offer-multiples'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useAuth } from '@/auth/auth-context'
@@ -399,6 +401,7 @@ export function ProductsPage() {
           variants: r.variants,
           stockImported: r.stockImported,
         })
+        notifyCatalogSynced()
         void reload({ soft: true })
       })
       .catch((err: Error) => setError(err.message || t('productsUi.syncFailed')))
@@ -872,6 +875,14 @@ export function ProductsPage() {
                           ) : p.outOfStock || p.available <= 0 ? (
                             <span className="rounded-md bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-950/50 dark:text-red-300">
                               {t('productsUi.kpi.outOfStock')}
+                            </span>
+                          ) : null}
+                          {p.offerCount ? (
+                            <span
+                              className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/50 dark:text-sky-300"
+                              title={t('qcand.badgeTip')}
+                            >
+                              {t('qcand.badge', { list: offerMultiplesLabel(p.offerQuantities ?? []) })}
                             </span>
                           ) : null}
                         </span>

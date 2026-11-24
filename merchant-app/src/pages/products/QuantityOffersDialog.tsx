@@ -87,7 +87,9 @@ export function QuantityOffersDialog({
   }, [open, token, productId])
 
   const variants = useMemo(() => (overview?.variants ?? []).filter((v) => !v.isPack), [overview])
-  const titleOf = (id: string) => variants.find((v) => v.id === id)?.title ?? id
+  const externalBases = overview?.externalBases ?? []
+  const titleOf = (id: string) =>
+    variants.find((v) => v.id === id)?.title ?? externalBases.find((b) => b.id === id)?.title ?? id
   const patchRow = (id: string, patch: Partial<Row>) =>
     setRows((prev) => ({ ...prev, [id]: { ...prev[id]!, ...patch } }))
 
@@ -244,6 +246,11 @@ export function QuantityOffersDialog({
                                         {b.title}
                                       </FilterSelectItem>
                                     ))}
+                                  {externalBases.map((b) => (
+                                    <FilterSelectItem key={b.id} value={b.id}>
+                                      {b.title} · {b.productTitle}
+                                    </FilterSelectItem>
+                                  ))}
                                 </FilterSelect>
                               </td>
                               <td className="px-3 py-2.5">
