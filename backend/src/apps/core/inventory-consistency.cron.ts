@@ -19,7 +19,7 @@ export class InventoryConsistencyCron {
   @Cron(CronExpression.EVERY_DAY_AT_3AM)
   async nightly() {
     await runScheduledJob('inventory.consistency', async () => {
-      const reports = await this.consistency.checkAllTenants()
+      const reports = await this.consistency.checkAllTenants({ jobScope: true })
       const bad = reports.filter((r) => r.reservedMismatch > 0 || r.onHandMismatch > 0)
       if (!bad.length) {
         this.logger.log(`inventory consistency OK (${reports.length} tenants)`)

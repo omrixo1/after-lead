@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common'
 
 import { backgroundJobsEnabled } from '../common/background-jobs'
+import { jobTenantIdFilter, jobTenantIds } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { AgentPresenceStatus, OrderStatus } from '@prisma/client'
 import { EventEmitter } from 'events'
@@ -121,12 +122,16 @@ export class ConfirmationQueueEventsService implements OnModuleInit, OnModuleDes
   /** Rappels dus (POSTPONED + callbackAt ≤ now) → ping tenants concernés. */
   private async scanDueCallbacks() {
     const now = new Date()
+    // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (see jobs-scope).
+    const tenantIds = await jobTenantIds(this.prisma)
+    if (tenantIds && !tenantIds.length) return
     const rows = await this.prisma.order.findMany({
       where: {
         isCod: true,
         unreachableAt: null,
         status: OrderStatus.POSTPONED,
         callbackAt: { lte: now },
+        ...jobTenantIdFilter(tenantIds),
       },
       select: { tenantId: true, id: true },
       take: 200,

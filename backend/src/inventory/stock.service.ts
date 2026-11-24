@@ -18,6 +18,7 @@ import {
 
 import { NotificationsService } from '../apps/core/notifications.service'
 import { apiMessage } from '../common/api-text'
+import { scopeJobTenants } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
@@ -2353,13 +2354,19 @@ export class StockService {
   }
 
   /** Promo FIFO pour tous les tenants ayant des commandes en attente de stock. */
-  async promoteAwaitingStockFifoAllTenants(): Promise<{ tenants: number; promoted: number }> {
-    const tenants = await this.prisma.order.findMany({
+  async promoteAwaitingStockFifoAllTenants(opts?: {
+    jobScope?: boolean
+  }): Promise<{ tenants: number; promoted: number }> {
+    const all = await this.prisma.order.findMany({
       where: { status: OrderStatus.AWAITING_STOCK },
       distinct: ['tenantId'],
       select: { tenantId: true },
       take: 500,
     })
+    // Cron only: dev machines restrict to JOBS_TENANT_ALLOWLIST (skips logged).
+    const tenants = opts?.jobScope
+      ? await scopeJobTenants(this.prisma, 'stock.promoteAwaiting', all, (r) => r.tenantId)
+      : all
     let promoted = 0
     for (const row of tenants) {
       try {

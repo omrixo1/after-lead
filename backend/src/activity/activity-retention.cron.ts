@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 
+import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { ActivityLogService } from './activity-log.service'
@@ -19,10 +20,12 @@ export class ActivityRetentionCron {
   async run() {
     await runScheduledJob('activity.retention', async () => {
       if (process.env.ACTIVITY_RETENTION_CRON === '0') return
-      const tenants = await this.prisma.tenant.findMany({
+      const all = await this.prisma.tenant.findMany({
         select: { id: true, activityLogRetentionMonths: true },
         take: 500,
       })
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+      const tenants = await scopeJobTenants(this.prisma, 'activity.retention', all, (t) => t.id)
       for (const t of tenants) {
         const months = t.activityLogRetentionMonths ?? 24
         const cutoff = new Date()

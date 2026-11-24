@@ -12,6 +12,7 @@ import { ConnectionsService } from './connections.service'
 import { OrderIngestService, type OrderUpsertResult } from './order-ingest.service'
 import { isProviderAuthError } from './provider-auth-error'
 import { ReconcileService } from './reconcile.service'
+import { jobTenantConnectionSql, jobTenantIds, scopeJobTenants } from '../../common/jobs-scope'
 import { runScheduledJob } from '../../common/run-job'
 import { markWebhookDone, markWebhookEmitted } from './webhook-timeline'
 
@@ -221,10 +222,13 @@ export class WebhookWorker {
       // pour éviter la course avec le Nest HTTP qui reçoit les webhooks.
       if (process.env.E2E_SKIP_WEBHOOK_BOOT === '1') return
       if (this.busy) return
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (see jobs-scope).
+      const tenantIds = await jobTenantIds(this.prisma)
+      if (tenantIds && !tenantIds.length) return
       this.busy = true
       try {
         for (let i = 0; i < 20; i += 1) {
-          const claimed = await this.claimOne()
+          const claimed = await this.claimOne(tenantIds)
           if (!claimed) break
           await this.processClaimed(claimed)
         }
@@ -242,9 +246,16 @@ export class WebhookWorker {
         this.logger.debug('Reconcile skipped (RECONCILE_DISABLED)')
         return
       }
-      const connections = await this.prisma.appConnection.findMany({
+      const allConnections = await this.prisma.appConnection.findMany({
         where: { status: 'CONNECTED' },
       })
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+      const connections = await scopeJobTenants(
+        this.prisma,
+        'webhook.reconcile',
+        allConnections,
+        (c) => c.tenantId,
+      )
       for (const connection of connections) {
         try {
           await this.reconcileService.reconcileConnection(connection)
@@ -260,7 +271,7 @@ export class WebhookWorker {
    * attempts++ et processingStartedAt = now() à chaque claim.
    * JOIN AppConnection pour éviter un findUnique supplémentaire (cible <1s sur DB distante).
    */
-  async claimOne(): Promise<ClaimedReceipt | null> {
+  async claimOne(tenantIds: string[] | null = null): Promise<ClaimedReceipt | null> {
     const stuckBefore = new Date(Date.now() - STUCK_PROCESSING_MS)
     const rows = await this.prisma.$queryRaw<ClaimedReceipt[]>(Prisma.sql`
       UPDATE "WebhookReceipt" AS wr
@@ -270,12 +281,15 @@ export class WebhookWorker {
       FROM "AppConnection" AS ac
       WHERE wr.id = (
         SELECT id FROM "WebhookReceipt"
-        WHERE status = 'PENDING'::"WebhookReceiptStatus"
+        WHERE (
+          status = 'PENDING'::"WebhookReceiptStatus"
            OR (
              status = 'PROCESSING'::"WebhookReceiptStatus"
              AND "processingStartedAt" IS NOT NULL
              AND "processingStartedAt" < ${stuckBefore}
            )
+        )
+        ${jobTenantConnectionSql(tenantIds)}
         ORDER BY "createdAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT 1

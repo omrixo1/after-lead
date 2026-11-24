@@ -3,6 +3,7 @@ import { OrderStatus, type CarrierAccount, type Order } from '@prisma/client'
 
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { apiMessage } from '../../common/api-text'
+import { scopeJobTenants } from '../../common/jobs-scope'
 import { storedReason } from '../../common/stored-reason'
 import { CarrierStageMappingService } from '../../fulfillment/carrier-stage-mapping.service'
 import { OrderTransitionService } from '../../orders/order-transition.service'
@@ -571,10 +572,17 @@ export class IntigoService {
   // ————————————————— Polling des statuts —————————————————
 
   /** Comptes Intigo dont la cadence de polling est échue. */
-  async pollDueAccounts(fetchImpl?: IntigoFetch): Promise<number> {
-    const accounts = await this.prisma.carrierAccount.findMany({
+  async pollDueAccounts(
+    fetchImpl?: IntigoFetch,
+    opts?: { jobScope?: boolean },
+  ): Promise<number> {
+    const all = await this.prisma.carrierAccount.findMany({
       where: { carrierKey: INTIGO_KEY, active: true },
     })
+    // Cron only: dev machines restrict to JOBS_TENANT_ALLOWLIST (skips logged).
+    const accounts = opts?.jobScope
+      ? await scopeJobTenants(this.prisma, 'intigo.poll', all, (a) => a.tenantId)
+      : all
     let polled = 0
     for (const account of accounts) {
       const settings = this.settingsOf(account)

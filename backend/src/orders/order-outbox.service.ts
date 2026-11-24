@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { Prisma } from '@prisma/client'
 import { randomUUID } from 'crypto'
 
+import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { metricKeysForEvent, payloadRecord } from './order-domain-events'
@@ -41,14 +42,17 @@ export class OrderOutboxService {
   @Cron('*/30 * * * * *')
   async dispatchTick() {
     await runScheduledJob('order.outbox', async () => {
-      await this.dispatchBatch(25).catch((err) => {
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (see jobs-scope).
+      const tenantIds = await jobTenantIds(this.prisma)
+      await this.dispatchBatch(25, tenantIds).catch((err) => {
         this.logger.warn(`outbox: ${err instanceof Error ? err.message : String(err)}`)
       })
     })
   }
 
-  async dispatchBatch(limit = 25): Promise<number> {
-    const claimed = await this.claim(limit)
+  async dispatchBatch(limit = 25, tenantIds: string[] | null = null): Promise<number> {
+    if (tenantIds && !tenantIds.length) return 0
+    const claimed = await this.claim(limit, tenantIds)
     for (const event of claimed) {
       try {
         await runConsumers(this.prisma, this.ordersEvents, event)
@@ -77,7 +81,7 @@ export class OrderOutboxService {
     return claimed.length
   }
 
-  private async claim(limit: number): Promise<ClaimedEvent[]> {
+  private async claim(limit: number, tenantIds: string[] | null = null): Promise<ClaimedEvent[]> {
     return this.prisma.$queryRaw<ClaimedEvent[]>(Prisma.sql`
       UPDATE "OrderEvent"
       SET status = 'PROCESSING'::"OrderOutboxStatus",
@@ -87,6 +91,7 @@ export class OrderOutboxService {
         SELECT id FROM "OrderEvent"
         WHERE status = 'PENDING'::"OrderOutboxStatus"
           AND "availableAt" <= NOW()
+          ${jobTenantIdSql(tenantIds, '"tenantId"')}
         ORDER BY "createdAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT ${limit}

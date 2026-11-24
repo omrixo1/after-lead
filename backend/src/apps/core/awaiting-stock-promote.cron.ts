@@ -19,7 +19,7 @@ export class AwaitingStockPromoteCron {
   async tick() {
     await runScheduledJob('stock.promoteAwaiting', async () => {
       try {
-        const res = await this.stock.promoteAwaitingStockFifoAllTenants()
+        const res = await this.stock.promoteAwaitingStockFifoAllTenants({ jobScope: true })
         if (res.promoted > 0) {
           this.logger.log(
             `Promo FIFO attente stock : ${res.promoted} commande(s) sur ${res.tenants} tenant(s)`,

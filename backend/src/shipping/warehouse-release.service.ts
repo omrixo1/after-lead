@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional, forwardRef } from '@nestjs/common'
 import { OrderStatus, WarehouseReleaseMode } from '@prisma/client'
 
+import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
@@ -148,10 +149,17 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
     const hhmm = `${pad2(now.hour)}:${pad2(now.minute)}`
     const dayKey = `${now.year}-${pad2(now.month)}-${pad2(now.day)}`
 
-    const tenants = await this.prisma.tenantInventorySettings.findMany({
+    const allTenants = await this.prisma.tenantInventorySettings.findMany({
       where: { warehouseReleaseMode: WarehouseReleaseMode.BATCH_SCHEDULE },
       select: { tenantId: true, warehouseReleaseTimes: true },
     })
+    // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+    const tenants = await scopeJobTenants(
+      this.prisma,
+      'warehouse.release.batch',
+      allTenants,
+      (t) => t.tenantId,
+    )
     for (const t of tenants) {
       const times = t.warehouseReleaseTimes ?? []
       if (!times.includes(hhmm)) continue

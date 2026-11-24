@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 
+import { scopeJobTenants } from '../../common/jobs-scope'
 import { runScheduledJob } from '../../common/run-job'
 import { PrismaService } from '../../prisma/prisma.service'
 import { ShipperService } from './shipper.service'
@@ -54,10 +55,12 @@ export class ShipperCron {
   }
 
   private async each(fn: (accountId: string, tenantId: string) => Promise<unknown>) {
-    const accounts = await this.prisma.fulfillmentAccount.findMany({
+    const all = await this.prisma.fulfillmentAccount.findMany({
       where: { provider: 'shipper', status: 'CONNECTED' },
       select: { id: true, tenantId: true },
     })
+    // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+    const accounts = await scopeJobTenants(this.prisma, 'shipper', all, (a) => a.tenantId)
     for (const account of accounts) {
       try {
         await fn(account.id, account.tenantId)

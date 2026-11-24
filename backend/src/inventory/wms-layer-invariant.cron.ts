@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { Cron, CronExpression } from '@nestjs/schedule'
 
 import { NotificationsService } from '../apps/core/notifications.service'
+import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockLayerService } from './stock-layer.service'
@@ -22,11 +23,18 @@ export class WmsLayerInvariantCron {
     await runScheduledJob('wms.layerInvariant', async () => {
       if (process.env.WMS_LAYER_INVARIANT_CRON === '0') return
       // Uniquement tenants avec WMS activé (no-op pour les autres).
-      const enabled = await this.prisma.tenantInventorySettings.findMany({
+      const allEnabled = await this.prisma.tenantInventorySettings.findMany({
         where: { wmsEnabled: true },
         select: { tenantId: true },
         take: 2000,
       })
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+      const enabled = await scopeJobTenants(
+        this.prisma,
+        'wms.layerInvariant',
+        allEnabled,
+        (t) => t.tenantId,
+      )
       if (!enabled.length) {
         this.logger.log('WMS layer invariant skipped (no wmsEnabled tenant)')
         return

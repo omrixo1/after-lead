@@ -215,12 +215,20 @@ env.DIRECT_URL = direct.toString()
 
 env.PRISMA_USE_DIRECT_URL = '0'
 env.PRISMA_TX_TIMEOUT_MS = env.PRISMA_TX_TIMEOUT_MS || '15000'
-// Respect backend/.env — do not force DISABLE_BACKGROUND_JOBS (that was leaving jobs off forever).
-const jobsFlag = (env.DISABLE_BACKGROUND_JOBS ?? 'false').trim().toLowerCase()
-const jobsOn = !(jobsFlag === 'true' || jobsFlag === '1' || jobsFlag === 'yes')
+// Background jobs on this dev API → remote DB (mirrors backend/src/common/background-jobs.ts):
+//   JOBS_TENANT_ALLOWLIST=vea,wms-demo-test → jobs run ONLY for those tenant slugs
+//   otherwise → off (DISABLE_BACKGROUND_JOBS=true is the local default; "all tenants" is
+//   never allowed from a dev machine against the remote DB).
+const jobsAllowlist = (env.JOBS_TENANT_ALLOWLIST || '')
+  .split(/[\s,;]+/)
+  .map((s) => s.trim().toLowerCase())
+  .filter((s, i, a) => /^[a-z0-9][a-z0-9_-]*$/.test(s) && a.indexOf(s) === i)
+const jobsLabel = jobsAllowlist.length
+  ? `allowlist[${jobsAllowlist.join(',')}]`
+  : 'off'
 
 console.log(
-  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pool_timeout=${poolTimeout}s, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432 (connection_limit=${direct.searchParams.get('connection_limit')}); backgroundJobs=${jobsOn ? 'on' : 'off'}`,
+  `[dev-api] remote DB ${databaseUrl.hostname}:${databaseUrl.port} (transaction pooler, connection_limit=${connLimit}, pool_timeout=${poolTimeout}s, pgbouncer=true); interactive txs → DIRECT_URL ${direct.hostname}:5432 (connection_limit=${direct.searchParams.get('connection_limit')}); backgroundJobs=${jobsLabel}`,
 )
 
 try {

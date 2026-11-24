@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { OrderStatus } from '@prisma/client'
 
 import { parseStatusSlaHours, statusSlaHoursMap } from '../confirmation/status-sla'
+import { jobTenantIds } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { appendOrderEvents, productIdsFromLines } from './order-domain-events'
@@ -17,15 +18,21 @@ export class OrderSlaScheduler {
   @Cron('0 * * * * *')
   async tick() {
     await runScheduledJob('order.sla', async () => {
-      await this.emitBreaches().catch((err) => {
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (see jobs-scope).
+      const tenantIds = await jobTenantIds(this.prisma)
+      await this.emitBreaches(100, tenantIds).catch((err) => {
         this.logger.warn(`sla: ${err instanceof Error ? err.message : String(err)}`)
       })
     })
   }
 
-  async emitBreaches(limit = 100): Promise<number> {
+  async emitBreaches(limit = 100, allowedTenantIds: string[] | null = null): Promise<number> {
+    if (allowedTenantIds && !allowedTenantIds.length) return 0
     const open = await this.prisma.orderStatusHistory.findMany({
-      where: { exitedAt: null },
+      where: {
+        exitedAt: null,
+        ...(allowedTenantIds ? { order: { tenantId: { in: allowedTenantIds } } } : {}),
+      },
       orderBy: { enteredAt: 'asc' },
       take: limit,
       include: {

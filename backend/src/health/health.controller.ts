@@ -3,7 +3,7 @@ import { Controller, Get, ServiceUnavailableException, UseGuards } from '@nestjs
 import { SuperAdminOrTenantsManageGuard } from '../apps/guards/super-admin-or-tenants-manage.guard'
 import { TOKEN_AUDIENCE_ADMIN } from '../auth/token-audience'
 
-import { isBackgroundJobsDisabled } from '../common/background-jobs'
+import { describeJobsScope } from '../common/background-jobs'
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
@@ -33,6 +33,11 @@ export class HealthController {
     return this.printHealth.check()
   }
 
+  /**
+   * Public liveness + DB probe. `jobsScope` says which tenants background jobs
+   * run for: "off" | "allowlist" (slugs in `jobsAllowlist`, dev machines only) | "all".
+   * `backgroundJobsDisabled` is true only when NO job runs (scope "off").
+   */
   @Public()
   @Get()
   async check() {
@@ -40,6 +45,8 @@ export class HealthController {
     const info = describeDatabaseMode(url)
     const remoteDb = !isLocalDbHost(info.host)
     const connectionLimit = readConnectionLimit(url)
+    const jobs = describeJobsScope()
+    const backgroundJobsDisabled = jobs.jobsScope === 'off'
 
     try {
       // Tiny schema probe (LIMIT 1). Docker/compose healthcheck interval must stay ≥ 30s.
@@ -51,7 +58,8 @@ export class HealthController {
         ok: false,
         remoteDb,
         dbMode: info.mode,
-        backgroundJobsDisabled: isBackgroundJobsDisabled(),
+        backgroundJobsDisabled,
+        ...jobs,
         db: isPrismaPoolTimeoutError(err) ? 'pool_timeout' : 'unreachable_or_schema_mismatch',
         connectionLimit,
         error: message.slice(0, 200),
@@ -62,7 +70,8 @@ export class HealthController {
       ok: true,
       remoteDb,
       dbMode: info.mode,
-      backgroundJobsDisabled: isBackgroundJobsDisabled(),
+      backgroundJobsDisabled,
+      ...jobs,
       connectionLimit,
       db: 'ok',
     }

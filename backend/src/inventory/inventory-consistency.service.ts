@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { OrderStatus } from '@prisma/client'
 
+import { scopeJobTenants } from '../common/jobs-scope'
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
@@ -32,11 +33,15 @@ export class InventoryConsistencyService {
     private readonly stock: StockService,
   ) {}
 
-  async checkAllTenants(): Promise<TenantConsistencyReport[]> {
-    const tenants = await this.prisma.tenant.findMany({
+  async checkAllTenants(opts?: { jobScope?: boolean }): Promise<TenantConsistencyReport[]> {
+    const all = await this.prisma.tenant.findMany({
       select: { id: true, name: true },
       take: 500,
     })
+    // Nightly cron only: dev machines restrict to JOBS_TENANT_ALLOWLIST (skips logged).
+    const tenants = opts?.jobScope
+      ? await scopeJobTenants(this.prisma, 'inventory.consistency', all, (t) => t.id)
+      : all
     const out: TenantConsistencyReport[] = []
     for (const t of tenants) {
       out.push(await this.checkTenant(t.id, t.name))

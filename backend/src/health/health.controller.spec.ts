@@ -28,6 +28,42 @@ describe('HealthController', () => {
     expect(prisma.$queryRaw).toHaveBeenCalled()
   })
 
+  describe('jobs scope', () => {
+    const saved = {
+      d: process.env.DISABLE_BACKGROUND_JOBS,
+      a: process.env.JOBS_TENANT_ALLOWLIST,
+    }
+    afterEach(() => {
+      for (const [k, v] of [
+        ['DISABLE_BACKGROUND_JOBS', saved.d],
+        ['JOBS_TENANT_ALLOWLIST', saved.a],
+      ] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    })
+
+    it('reports jobsScope "allowlist" + slugs', async () => {
+      process.env.DISABLE_BACKGROUND_JOBS = 'true'
+      process.env.JOBS_TENANT_ALLOWLIST = 'vea,wms-demo-test'
+      prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
+      const res = await new HealthController(prisma as never, {} as never).check()
+      expect(res).toMatchObject({
+        jobsScope: 'allowlist',
+        jobsAllowlist: ['vea', 'wms-demo-test'],
+        backgroundJobsDisabled: false,
+      })
+    })
+
+    it('reports jobsScope "off" by default when jobs are disabled', async () => {
+      process.env.DISABLE_BACKGROUND_JOBS = 'true'
+      delete process.env.JOBS_TENANT_ALLOWLIST
+      prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
+      const res = await new HealthController(prisma as never, {} as never).check()
+      expect(res).toMatchObject({ jobsScope: 'off', jobsAllowlist: [], backgroundJobsDisabled: true })
+    })
+  })
+
   it('throws 503 when AuthSession query fails (schema mismatch)', async () => {
     prisma.$queryRaw.mockRejectedValue(new Error('relation "AuthSession" does not exist'))
     const ctrl = new HealthController(prisma as never, {} as never)

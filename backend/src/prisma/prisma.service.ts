@@ -16,6 +16,7 @@ import {
   withPrismaPoolParams,
 } from './db-url'
 import { dbTrafficMeter } from './db-traffic-meter'
+import { getJobsScope } from '../common/background-jobs'
 import { perfEnabled, perfRecordQuery } from '../common/perf-trace'
 
 type TxClient = Prisma.TransactionClient
@@ -192,13 +193,13 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       )
     }
     if (info.mode !== 'local' && nodeEnv !== 'production') {
-      const jobsOff = ['true', '1', 'yes'].includes(
-        (process.env.DISABLE_BACKGROUND_JOBS ?? '').trim().toLowerCase(),
-      )
+      const jobs = getJobsScope()
       this.logger.warn(
-        jobsOff
-          ? 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs disabled; no local webhook registration.'
-          : 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs ON (DISABLE_BACKGROUND_JOBS=false); external webhooks still guarded.',
+        jobs.mode === 'allowlist'
+          ? `DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs ONLY for tenants [${jobs.slugs.join(', ')}] (JOBS_TENANT_ALLOWLIST); all other tenants skipped; external webhooks still guarded.`
+          : jobs.mode === 'all'
+            ? 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs ON for all tenants; external webhooks still guarded.'
+            : 'DB distante en non-production (ALLOW_REMOTE_DB=1). Background jobs disabled; no local webhook registration.',
       )
     }
     dbTrafficMeter.start()

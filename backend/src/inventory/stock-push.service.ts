@@ -5,6 +5,7 @@ import { StockSourceMode, type AppConnection, type Prisma } from '@prisma/client
 import { AppRegistry } from '../apps/core/app-registry'
 import { ConnectionsService } from '../apps/core/connections.service'
 import { apiMessage } from '../common/api-text'
+import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import {
@@ -284,11 +285,13 @@ export class StockPushService {
   @Cron('30 3 * * *')
   async nightlyReconcile(): Promise<void> {
     await runScheduledJob('stock.pushNightly', async () => {
-      const tenants = await this.prisma.appConnection.findMany({
+      const all = await this.prisma.appConnection.findMany({
         where: { status: 'CONNECTED' },
         distinct: ['tenantId'],
         select: { tenantId: true },
       })
+      // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+      const tenants = await scopeJobTenants(this.prisma, 'stock.pushNightly', all, (t) => t.tenantId)
       for (const { tenantId } of tenants) {
         const connections = await this.prisma.appConnection.findMany({
           where: { tenantId, status: 'CONNECTED' },

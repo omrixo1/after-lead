@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Interval } from '@nestjs/schedule'
 
+import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -20,7 +21,7 @@ export class PresenceCron {
   async tick(): Promise<void> {
     await runScheduledJob('presence.autoAbsent', async () => {
       try {
-        const marked = await this.markIdleMembersAbsent(new Date())
+        const marked = await this.markIdleMembersAbsent(new Date(), { jobScope: true })
         if (marked > 0) this.logger.log(`Absence automatique : ${marked} membre(s) marqué(s) absent(s)`)
       } catch (err) {
         this.logger.warn(`Absence automatique en échec : ${err instanceof Error ? err.message : err}`)
@@ -29,11 +30,15 @@ export class PresenceCron {
   }
 
   /** Marque absents les membres inactifs au-delà du délai. Retourne le nombre. */
-  async markIdleMembersAbsent(now: Date): Promise<number> {
-    const settings = await this.prisma.tenantPresenceSetting.findMany({
+  async markIdleMembersAbsent(now: Date, opts?: { jobScope?: boolean }): Promise<number> {
+    const all = await this.prisma.tenantPresenceSetting.findMany({
       where: { autoAbsentEnabled: true },
       select: { tenantId: true, idleMinutes: true },
     })
+    // Cron only: dev machines restrict to JOBS_TENANT_ALLOWLIST (skips logged).
+    const settings = opts?.jobScope
+      ? await scopeJobTenants(this.prisma, 'presence.autoAbsent', all, (s) => s.tenantId)
+      : all
     let marked = 0
     for (const setting of settings) {
       const cutoff = new Date(now.getTime() - Math.max(1, setting.idleMinutes) * 60_000)

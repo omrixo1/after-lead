@@ -17,6 +17,8 @@ import { Cron, CronExpression } from '@nestjs/schedule'
 import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
+import { isProductionRuntime } from '../common/background-jobs'
+import { jobTenantIdFilter, jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { ShipmentService } from './shipment.service'
@@ -50,6 +52,8 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
   private readonly logger = new Logger(ShipmentPrepareQueueService.name)
   private busy = false
   private kickTimer: ReturnType<typeof setTimeout> | null = null
+  /** Tenants enqueued since the last kick (dev machines drain only these). */
+  private readonly kickTenants = new Set<string>()
 
   constructor(
     private readonly prisma: PrismaService,
@@ -122,7 +126,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
       })
     }
 
-    this.kickSoon()
+    this.kickSoon(args.tenantId)
     return { jobId, total: ids.length, status: ShipmentPrepareJobStatus.PENDING }
   }
 
@@ -240,7 +244,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
           lastError: null,
         },
       })
-      this.kickSoon()
+      this.kickSoon(tenantId)
     }
     return this.getJob(tenantId, jobId)
   }
@@ -249,7 +253,9 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
   @Cron(CronExpression.EVERY_5_SECONDS)
   async drainCron() {
     await runScheduledJob('shipping.prepare.drain', async () => {
-      await this.drain(8)
+      const tenantIds = await jobTenantIds(this.prisma)
+      if (tenantIds && !tenantIds.length) return
+      await this.drain(8, tenantIds)
     })
   }
 
@@ -257,12 +263,18 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
    * Kick soon after enqueue. Runs even when DISABLE_BACKGROUND_JOBS (local Mac
    * against prod): the HTTP process that accepted the job must drain it —
    * Contabo cron is only a safety net.
+   *
+   * Outside production the kick drains ONLY the tenants whose request enqueued
+   * the work — a dev machine must never claim another tenant's pending items.
    */
-  kickSoon() {
+  kickSoon(tenantId?: string) {
+    if (tenantId) this.kickTenants.add(tenantId)
     if (this.kickTimer) return
     this.kickTimer = setTimeout(() => {
       this.kickTimer = null
-      void this.drain(8).catch((err) =>
+      const tenantIds = isProductionRuntime() ? null : [...this.kickTenants]
+      this.kickTenants.clear()
+      void this.drain(8, tenantIds).catch((err) =>
         this.logger.warn(
           `prepare kick: ${err instanceof Error ? err.message : String(err)}`,
         ),
@@ -275,14 +287,15 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
    * Process up to `passes` claim/process cycles. Exposed for tests
    * (call with background jobs disabled via processOnce).
    */
-  async drain(passes = 4): Promise<number> {
+  async drain(passes = 4, tenantIds: string[] | null = null): Promise<number> {
+    if (tenantIds && !tenantIds.length) return 0
     if (this.busy) return 0
     this.busy = true
     let processed = 0
     try {
-      await this.reclaimStuck()
+      await this.reclaimStuck(tenantIds)
       for (let i = 0; i < passes; i += 1) {
-        const n = await this.processOneChunk()
+        const n = await this.processOneChunk(tenantIds)
         if (!n) break
         processed += n
       }
@@ -336,12 +349,13 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     }
   }
 
-  private async reclaimStuck() {
+  private async reclaimStuck(tenantIds: string[] | null = null) {
     const stuckBefore = new Date(Date.now() - PREPARE_ITEM_STUCK_MS)
     await this.prisma.shipmentPrepareJobItem.updateMany({
       where: {
         status: ShipmentPrepareItemStatus.RUNNING,
         processingStartedAt: { lt: stuckBefore },
+        ...jobTenantIdFilter(tenantIds),
       },
       data: {
         status: ShipmentPrepareItemStatus.PENDING,
@@ -352,8 +366,8 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     })
   }
 
-  private async processOneChunk(): Promise<number> {
-    const claimed = await this.claimItems(PREPARE_JOB_CHUNK)
+  private async processOneChunk(tenantIds: string[] | null = null): Promise<number> {
+    const claimed = await this.claimItems(PREPARE_JOB_CHUNK, tenantIds)
     if (!claimed.length) return 0
 
     const byJob = new Map<string, typeof claimed>()
@@ -500,7 +514,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     return claimed.length
   }
 
-  private async claimItems(limit: number): Promise<
+  private async claimItems(limit: number, tenantIds: string[] | null = null): Promise<
     Array<{
       id: string
       jobId: string
@@ -533,6 +547,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
         SELECT id FROM "ShipmentPrepareJobItem"
         WHERE status = 'PENDING'::"ShipmentPrepareItemStatus"
           AND ("nextAttemptAt" IS NULL OR "nextAttemptAt" <= ${now})
+          ${jobTenantIdSql(tenantIds, '"tenantId"')}
         ORDER BY "updatedAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT ${limit}

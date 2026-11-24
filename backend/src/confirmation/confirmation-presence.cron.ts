@@ -27,7 +27,9 @@ export class ConfirmationPresenceCron {
   async tick(): Promise<void> {
     await runScheduledJob('confirmation.staleAgents', async () => {
       try {
-        const marked = await this.confirmation.markStaleAgentsOffline(new Date())
+        const marked = await this.confirmation.markStaleAgentsOffline(new Date(), {
+          jobScope: true,
+        })
         if (marked > 0) this.logger.log(`${marked} inactive agent(s) marked offline`)
       } catch (err) {
         this.logger.warn(`Stale agent sweep failed: ${err instanceof Error ? err.message : err}`)
@@ -39,7 +41,7 @@ export class ConfirmationPresenceCron {
   async sweepExpiredLeases(): Promise<void> {
     await runScheduledJob('confirmation.expireLeases', async () => {
       try {
-        const { locks, phones } = await this.claim.releaseExpired()
+        const { locks, phones } = await this.claim.releaseExpired({ jobScope: true })
         if (locks > 0 || phones > 0) {
           this.logger.log(`Expired leases: locks=${locks} phones=${phones}`)
         }

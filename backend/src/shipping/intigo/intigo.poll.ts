@@ -22,7 +22,7 @@ export class IntigoPollCron {
       if (this.running) return
       this.running = true
       try {
-        await this.intigo.pollDueAccounts()
+        await this.intigo.pollDueAccounts(undefined, { jobScope: true })
       } catch (err) {
         this.logger.warn(`Intigo polling: ${err instanceof Error ? err.message : err}`)
       } finally {

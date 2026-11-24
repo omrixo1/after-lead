@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule'
 import { MembershipRole, OrderStatus, type PrismaClient } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
+import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import {
@@ -148,7 +149,9 @@ export class AgentScoreService {
   async nightlyRecompute(): Promise<void> {
     await runScheduledJob('agent.scoreNightly', async () => {
       try {
-        const tenants = await this.prisma.tenant.findMany({ select: { id: true } })
+        const all = await this.prisma.tenant.findMany({ select: { id: true } })
+        // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).
+        const tenants = await scopeJobTenants(this.prisma, 'agent.scoreNightly', all, (t) => t.id)
         for (const tenant of tenants) {
           try {
             await this.computeForTenant(tenant.id)

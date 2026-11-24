@@ -24,6 +24,7 @@ import {
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
+import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import type { StoredOrderLine } from '../inventory/inventory.types'
@@ -308,7 +309,13 @@ export class ConfirmationService {
   }
 
   /** ONLINE agents without queue activity for the tenant's inactiveAfterMinutes → OFFLINE, their locks released. */
-  async markStaleAgentsOffline(now = new Date()): Promise<number> {
+  async markStaleAgentsOffline(
+    now = new Date(),
+    opts?: { jobScope?: boolean },
+  ): Promise<number> {
+    // Cron only: dev machines restrict to JOBS_TENANT_ALLOWLIST (see jobs-scope).
+    const tenantIds = opts?.jobScope ? await jobTenantIds(this.prisma) : null
+    if (tenantIds && !tenantIds.length) return 0
     const stale = await this.prisma.$queryRaw<Array<{ tenantId: string; userId: string }>>`
       SELECT ap."tenantId", ap."userId"
       FROM "AgentPresence" ap
@@ -317,6 +324,7 @@ export class ConfirmationService {
         AND ap."updatedAt" < (${now}::timestamptz AT TIME ZONE 'UTC') - make_interval(
           mins => GREATEST(COALESCE(s."inactiveAfterMinutes", 10), ${INACTIVE_AFTER_MINUTES_MIN}::int)
         )
+        ${jobTenantIdSql(tenantIds, 'ap."tenantId"')}
       ORDER BY ap."updatedAt" ASC
       LIMIT 200
     `

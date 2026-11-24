@@ -4,7 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express'
 import express from 'express'
 
 import { AppModule } from './app.module'
-import { isBackgroundJobsDisabled } from './common/background-jobs'
+import { getJobsScope, jobsAllowlistWarning } from './common/background-jobs'
 import { testServerRefusal } from './common/dev-api-port'
 import type { RequestWithRawBody } from './common/raw-body'
 import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter'
@@ -119,9 +119,20 @@ async function bootstrap() {
   }
   // eslint-disable-next-line no-console
   console.log(`ERP API listening on http://localhost:${port}`)
-  if (isBackgroundJobsDisabled()) {
+  const jobs = getJobsScope()
+  if (jobs.mode === 'off') {
     // eslint-disable-next-line no-console
     console.log('Background jobs disabled')
+  } else if (jobs.mode === 'allowlist') {
+    // eslint-disable-next-line no-console
+    console.log(
+      `Background jobs: allowlist only [${jobs.slugs.join(', ')}] — every other tenant is skipped`,
+    )
+  }
+  const jobsWarning = jobsAllowlistWarning()
+  if (jobsWarning) {
+    // eslint-disable-next-line no-console
+    console.warn(jobsWarning)
   }
 }
 

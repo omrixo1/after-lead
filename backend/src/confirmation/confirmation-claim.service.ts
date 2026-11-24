@@ -9,6 +9,7 @@ import {
 } from '@prisma/client'
 
 import { normalizeTnPhone } from '../apps/core/normalized-order'
+import { jobTenantIdFilter, jobTenantIds } from '../common/jobs-scope'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import { PrismaService } from '../prisma/prisma.service'
 import { AgentScoreService } from './agent-score.service'
@@ -121,19 +122,23 @@ export class ConfirmationClaimService {
   }
 
   /** Libère les verrous expirés et réveille les agents inactifs des tenants concernés. */
-  async releaseExpired() {
+  async releaseExpired(opts?: { jobScope?: boolean }) {
     const now = new Date()
+    // Cron only: dev machines restrict to JOBS_TENANT_ALLOWLIST (see jobs-scope).
+    const tenantIds = opts?.jobScope ? await jobTenantIds(this.prisma) : null
+    if (tenantIds && !tenantIds.length) return { locks: 0, phones: 0 }
+    const scope = jobTenantIdFilter(tenantIds)
     const expired = await this.prisma.confirmationLock.findMany({
-      where: { expiresAt: { lte: now } },
+      where: { expiresAt: { lte: now }, ...scope },
       select: { tenantId: true },
       distinct: ['tenantId'],
     })
     // Sérialisé pour limiter les connexions pool (Supabase session mode).
     const locks = await this.prisma.confirmationLock.deleteMany({
-      where: { expiresAt: { lte: now } },
+      where: { expiresAt: { lte: now }, ...scope },
     })
     const phones = await this.prisma.confirmationPhoneLock.deleteMany({
-      where: { expiresAt: { lte: now } },
+      where: { expiresAt: { lte: now }, ...scope },
     })
     if (locks.count > 0) {
       for (const { tenantId } of expired) {
