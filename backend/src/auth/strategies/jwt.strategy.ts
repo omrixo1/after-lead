@@ -142,27 +142,39 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     payload: JwtPayloadUser,
     aud: TokenAudience,
   ): Promise<JwtPayloadUser> {
-    const tenantId = payload.tenantId?.trim()
-    const [user, session, membership] = await Promise.all([
-      this.prisma.user.findUnique({
-        where: { id: payload.sub },
-        select: {
-          id: true,
-          email: true,
-          status: true,
-          tokenVersion: true,
-          platformRole: true,
-          isSuperAdmin: true,
-        },
-      }),
-      this.findSession(payload.sid, payload.sub),
-      tenantId
-        ? this.prisma.membership.findFirst({
-            where: { userId: payload.sub, tenantId, disabledAt: null },
-            select: { role: true },
-          })
-        : Promise.resolve(null),
-    ])
+    const tenantId = payload.tenantId?.trim() || null
+    // One round trip for user + session + membership (each request after the auth cache expires).
+    const [row] = await this.prisma.$queryRaw<
+      Array<{
+        id: string
+        email: string
+        status: string
+        tokenVersion: number
+        platformRole: PlatformRole | null
+        isSuperAdmin: boolean
+        sessionAudience: string | null
+        sessionLastSeenAt: Date | null
+        membershipRole: MembershipRole | null
+      }>
+    >`
+      SELECT u.id, u.email, u.status::text AS status, u."tokenVersion", u."platformRole"::text AS "platformRole",
+             u."isSuperAdmin",
+             s.audience::text AS "sessionAudience", s."lastSeenAt" AS "sessionLastSeenAt",
+             m.role::text AS "membershipRole"
+      FROM "User" u
+      LEFT JOIN "AuthSession" s ON s.id = ${payload.sid} AND s."userId" = u.id AND s."revokedAt" IS NULL
+      LEFT JOIN LATERAL (
+        SELECT mb.role FROM "Membership" mb
+        WHERE mb."userId" = u.id AND mb."tenantId" = ${tenantId} AND mb."disabledAt" IS NULL
+        LIMIT 1
+      ) m ON true
+      WHERE u.id = ${payload.sub}
+    `
+    const user = row ?? null
+    const session = row?.sessionAudience
+      ? { audience: row.sessionAudience, lastSeenAt: row.sessionLastSeenAt }
+      : null
+    const membership = row?.membershipRole ? { role: row.membershipRole } : null
     if (!user) throw new UnauthorizedException()
     if (user.status === 'DISABLED') {
       throw new UnauthorizedException(apiMessage('auth.accountDisabled'))

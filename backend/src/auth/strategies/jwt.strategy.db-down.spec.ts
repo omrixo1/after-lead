@@ -22,11 +22,7 @@ describe('JwtStrategy when the database is unreachable', () => {
 
   it('DB unreachable during the session lookup → 503', async () => {
     const down = new Prisma.PrismaClientInitializationError("Can't reach database server at `pooler:6543`", '6.19.3', 'P1001')
-    const prisma = {
-      user: { findUnique: jest.fn().mockRejectedValue(down) },
-      authSession: { findFirst: jest.fn().mockRejectedValue(down) },
-      membership: { findFirst: jest.fn().mockRejectedValue(down) },
-    }
+    const prisma = { $queryRaw: jest.fn().mockRejectedValue(down) }
     await expect(strategy(prisma).validate(payload)).rejects.toBeInstanceOf(ServiceUnavailableException)
   })
 
@@ -35,29 +31,47 @@ describe('JwtStrategy when the database is unreachable', () => {
       code: 'P2024',
       clientVersion: '6.19.3',
     })
-    const prisma = {
-      user: { findUnique: jest.fn().mockRejectedValue(pool) },
-      authSession: { findFirst: jest.fn().mockResolvedValue(null) },
-      membership: { findFirst: jest.fn().mockResolvedValue(null) },
-    }
+    const prisma = { $queryRaw: jest.fn().mockRejectedValue(pool) }
     await expect(strategy(prisma).validate(payload)).rejects.toBeInstanceOf(ServiceUnavailableException)
   })
 
   it('DB reachable but the session is gone → still 401', async () => {
+    // User + membership found, no live session row.
     const prisma = {
-      user: {
-        findUnique: jest.fn().mockResolvedValue({
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
           id: 'u1',
           email: 'a@b.c',
           status: 'ACTIVE',
           tokenVersion: 1,
           platformRole: null,
           isSuperAdmin: false,
-        }),
-      },
-      authSession: { findFirst: jest.fn().mockResolvedValue(null) },
-      membership: { findFirst: jest.fn().mockResolvedValue({ role: 'OWNER' }) },
+          sessionAudience: null,
+          sessionLastSeenAt: null,
+          membershipRole: 'OWNER',
+        },
+      ]),
     }
     await expect(strategy(prisma).validate(payload)).rejects.toBeInstanceOf(UnauthorizedException)
+  })
+
+  it('DB reachable, user + live session + membership → authenticated in one query', async () => {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([
+        {
+          id: 'u1',
+          email: 'a@b.c',
+          status: 'ACTIVE',
+          tokenVersion: 1,
+          platformRole: null,
+          isSuperAdmin: false,
+          sessionAudience: 'APP',
+          sessionLastSeenAt: new Date(),
+          membershipRole: 'OWNER',
+        },
+      ]),
+    }
+    await expect(strategy(prisma).validate(payload)).resolves.toMatchObject({ sub: 'u1', tenantId: 't1', membershipRole: 'OWNER' })
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
   })
 })
