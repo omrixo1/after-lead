@@ -77,9 +77,25 @@ export class QuantityOffersService {
     const proposal = proposeQuantityOffers(
       product.variants.filter((v) => !v.isBundle || v.isQuantityOffer).map((v) => ({ id: v.id, title: v.title })),
     )
+    // Bases living in another product (SKU rule "BASE-x2"): listed so the dialog can show them.
+    const inProduct = new Set(ids)
+    const outsideIds = [
+      ...new Set(
+        product.variants.flatMap((v) => (v.isQuantityOffer ? v.bundleComponents.map((c) => c.componentVariantId) : [])),
+      ),
+    ].filter((id) => !inProduct.has(id))
+    const externalBases = outsideIds.length
+      ? (
+          await this.prisma.variant.findMany({
+            where: { tenantId, id: { in: outsideIds } },
+            select: { id: true, title: true, sku: true, product: { select: { id: true, title: true } } },
+          })
+        ).map((b) => ({ id: b.id, title: b.title, sku: b.sku, productId: b.product.id, productTitle: b.product.title }))
+      : []
     return {
       productId: product.id,
       productTitle: product.title,
+      externalBases,
       parcelOnly: settings?.reservationMode === 'PARCEL_ONLY',
       maxQuantity: MAX_OFFER_QUANTITY,
       variants: product.variants.map((v) => {
@@ -193,19 +209,36 @@ export class QuantityOffersService {
       },
     })
     const byId = new Map(variants.map((v) => [v.id, v]))
+    // The base is usually a variant of the same product, but may live in another product of the tenant
+    // (SKU rule "BASE-x2": the 2-pack is its own product, its base is the single item).
+    const outsideBaseIds = [...new Set(offers.map((o) => o.baseVariantId))].filter((id) => id && !byId.has(id))
+    const outsideBases = outsideBaseIds.length
+      ? await this.prisma.variant.findMany({
+          where: { tenantId, id: { in: outsideBaseIds } },
+          select: {
+            id: true,
+            title: true,
+            isBundle: true,
+            isQuantityOffer: true,
+            packTemplateId: true,
+            bundleComponents: { select: { componentVariantId: true, qty: true } },
+          },
+        })
+      : []
+    const baseById = new Map([...variants, ...outsideBases].map((v) => [v.id, v]))
     const offerIds = new Set(offers.map((o) => o.variantId))
     if (offerIds.size !== offers.length) throw new BadRequestException(apiMessage('common.invalid', { field: 'offers' }))
 
     for (const o of offers) {
       const offer = byId.get(o.variantId)
-      const base = byId.get(o.baseVariantId)
+      const base = baseById.get(o.baseVariantId)
       if (!offer) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
       if (offer.isBundle && !offer.isQuantityOffer) throw new BadRequestException(apiMessage('inventory.offerIsPack'))
       const n = Math.trunc(Number(o.qty))
       if (!Number.isFinite(n) || n < 1 || n > MAX_OFFER_QUANTITY) {
         throw new BadRequestException(apiMessage('inventory.offerQuantityInvalid', { max: MAX_OFFER_QUANTITY }))
       }
-      // The base is a real stock item of the same product: not itself, not a pack, not another offer.
+      // The base is a real stock item of the tenant: not itself, not a pack, not another offer.
       if (!base || base.id === offer.id || base.isBundle || offerIds.has(base.id)) {
         throw new BadRequestException(apiMessage('inventory.offerBaseInvalid'))
       }
@@ -271,7 +304,7 @@ export class QuantityOffersService {
           if (!input.mergeStock) continue
           const perWarehouse = (facts.get(o.variantId) ?? []).filter((w) => w.sellable > 0)
           if (!perWarehouse.length) continue
-          const base = byId.get(o.baseVariantId)!
+          const base = baseById.get(o.baseVariantId)!
           const detail = `${cur.title || o.variantId} ×${n} → ${base.title || o.baseVariantId}`
           const row = { variantId: o.variantId, baseVariantId: o.baseVariantId, units: 0, baseUnitsAdded: 0, warehouses: [] as Array<{ warehouseId: string; warehouseName: string; units: number }> }
           for (const w of perWarehouse) {

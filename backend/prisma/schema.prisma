@@ -40,6 +40,7 @@ model Tenant {
   orders              Order[]
   confirmationSessions ConfirmationSession[]
   confirmationSettings TenantConfirmationSettings?
+  quantityOfferIgnores QuantityOfferIgnore[]
   phoneLocks          ConfirmationPhoneLock[]
   agentPresences      AgentPresence[]
   agentStatusLogs     AgentStatusLog[]
@@ -1868,6 +1869,8 @@ model Variant {
   bundleComponents BundleComponent[] @relation("BundleVariant")
   usedInBundles    BundleComponent[] @relation("ComponentVariant")
 
+  quantityOfferIgnore QuantityOfferIgnore?
+
   @@index([tenantId])
   @@index([productId])
   @@index([tenantId, sku])
@@ -1886,6 +1889,18 @@ model BundleComponent {
 
   @@unique([bundleVariantId, componentVariantId])
   @@index([componentVariantId])
+}
+
+/// « Ignorer » sur la page Offres de quantité : cette variante n'est plus proposée comme offre candidate.
+model QuantityOfferIgnore {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  variantId String   @unique
+  variant   Variant  @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
 }
 
 model Warehouse {

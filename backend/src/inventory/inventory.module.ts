@@ -14,6 +14,7 @@ import { ReservationModeService } from './reservation-mode.service'
 import { ProductCatalogWriteService } from './product-catalog-write.service'
 import { ParcelPrepGuard } from './parcel-prep.guard'
 import { ProductsService } from './products.service'
+import { QuantityOfferCandidatesService } from './quantity-offer-candidates.service'
 import { QuantityOffersService } from './quantity-offers.service'
 import { QcStockService } from './qc-stock.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
@@ -83,6 +84,7 @@ import { PdfModule } from '../shipping/pdf.module'
     ParcelPrepGuard,
     PacksService,
     QuantityOffersService,
+    QuantityOfferCandidatesService,
     WmsPackService,
     WmsTeamService,
     WmsPrepackService,
@@ -132,6 +134,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsWavePlanningService,
     PacksService,
     QuantityOffersService,
+    QuantityOfferCandidatesService,
     WmsPackService,
     WmsPrepackService,
     ShopifyCatalogSyncService,

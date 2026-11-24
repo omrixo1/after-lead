@@ -39,6 +39,7 @@ import { ReservationModeService } from './reservation-mode.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductCatalogWriteService, type ImportProductRow } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
+import { QuantityOfferCandidatesService, type ConfirmCandidateRow } from './quantity-offer-candidates.service'
 import { QuantityOffersService, type ApplyOffersInput } from './quantity-offers.service'
 import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
@@ -88,6 +89,7 @@ export class InventoryController {
   constructor(
     private readonly products: ProductsService,
     private readonly quantityOffers: QuantityOffersService,
+    private readonly offerCandidates: QuantityOfferCandidatesService,
     private readonly stock: StockService,
     private readonly warehouses: WarehouseService,
     private readonly shopifyCatalog: ShopifyCatalogSyncService,
@@ -2305,6 +2307,48 @@ export class InventoryController {
   }
 
   // ——— Quantity offers ("1 pièce / 2 pièces / 3 pièces" = variants of ONE physical item) ———
+
+  // ——— Offres de quantité: candidates found by the SKU rules, reviewed in bulk (never converted silently) ———
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('quantity-offers/candidates')
+  @TenantRoles(...ALL)
+  async offerCandidates_list(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.list(tenantId)
+  }
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('quantity-offers/candidates/count')
+  @TenantRoles(...ALL)
+  async offerCandidates_count(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.count(tenantId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('quantity-offers/candidates/confirm')
+  @TenantRoles(...ALL)
+  async offerCandidates_confirm(@Req() req: AuthedRequest, @Body() body: { rows?: ConfirmCandidateRow[] }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.confirm(tenantId, req.user.sub, body?.rows ?? [])
+  }
+
+  @RequirePermission('products.manage')
+  @Post('quantity-offers/candidates/ignore')
+  @TenantRoles(...ALL)
+  async offerCandidates_ignore(@Req() req: AuthedRequest, @Body() body: { variantIds?: string[] }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.ignore(tenantId, body?.variantIds ?? [])
+  }
+
+  @RequirePermission('products.manage')
+  @Post('quantity-offers/candidates/reset-ignored')
+  @TenantRoles(...ALL)
+  async offerCandidates_resetIgnored(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.resetIgnored(tenantId)
+  }
 
   @RequirePermission('products.view', 'inventory.view')
   @Get('products/:id/quantity-offers')

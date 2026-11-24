@@ -1,5 +1,7 @@
 import type { Prisma } from '@prisma/client'
 
+import { MAX_OFFER_QUANTITY, normalizeOfferText, parseQuantity } from './quantity-offer-parse'
+
 /**
  * Quantity offers: "1 pièce / 2 pièces / 3 pièces" are variants of ONE physical item.
  * An offer variant is a bundle (Variant.isBundle) with exactly one component (base × N), flagged
@@ -9,7 +11,7 @@ import type { Prisma } from '@prisma/client'
 /** Prisma filter: variants that are real stock items (never an offer). */
 export const NOT_QUANTITY_OFFER = { isQuantityOffer: false } satisfies Prisma.VariantWhereInput
 
-export const MAX_OFFER_QUANTITY = 50
+export { MAX_OFFER_QUANTITY }
 
 /** Offers sellable from the base's available units: floor(base / N), never negative. */
 export function offerAvailable(baseAvailable: number, n: number): number {
@@ -17,56 +19,12 @@ export function offerAvailable(baseAvailable: number, n: number): number {
   return Math.max(0, Math.floor(Math.max(0, baseAvailable) / Math.trunc(n)))
 }
 
-const WORD_NUMBERS: Record<string, number> = {
-  un: 1, une: 1, one: 1, deux: 2, two: 2, trois: 3, three: 3, quatre: 4, four: 4, cinq: 5, five: 5,
-  six: 6, sept: 7, seven: 7, huit: 8, eight: 8, neuf: 9, nine: 9, dix: 10, ten: 10,
-}
-
-function fold(raw: string): string {
-  return raw
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/×/g, 'x')
-    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
-    .trim()
-}
-
-function toNumber(token: string): number | null {
-  if (/^\d+$/.test(token)) return Number(token)
-  return WORD_NUMBERS[token] ?? null
-}
-
-const NUM = '(\\d{1,3}|un|une|one|deux|two|trois|three|quatre|four|cinq|five|six|sept|seven|huit|eight|neuf|nine|dix|ten)'
-const UNIT = '(?:pieces?|pcs?|unites?|units?|items?|articles?|bouteilles?|flacons?|boites?|sachets?|packs?|paires?|pairs?|قطع[ةه]?|حبات?)'
-
-/** A title that is only a number ("2"); capped so shoe sizes (38, 40…) are never read as quantities. */
-const BARE = new RegExp(`^${NUM}$`)
-const BARE_MAX = 12
-
-/** Ordered: explicit multipliers first, bare number last. */
-const PATTERNS: RegExp[] = [
-  new RegExp(`(?:^|[^a-z0-9])x\\s*${NUM}(?![a-z0-9])`), // x2, x 2
-  new RegExp(`(?:^|[^a-z0-9])${NUM}\\s*x(?![a-z0-9])`), // 2x, 2 x
-  new RegExp(`(?:lot|pack|bundle|set|kit|offre|offer|buy|achetez|pack de|lot de)\\s*(?:de|of|:)?\\s*${NUM}(?![a-z0-9])`),
-  new RegExp(`(?:^|[^a-z0-9])${NUM}\\s*${UNIT}(?![a-z0-9])`),
-  BARE,
-]
-
-/** Quantity encoded in a variant title segment ("2 pièces", "x2", "Pack 3", "lot de 3"), or null. */
+/** Quantity encoded in a variant title segment ("2 pièces", "x2", "Pack 3", "lot de 3", "2+1", "حبتين"), or null. */
 export function guessOfferQuantity(title: string): number | null {
   const segments = String(title ?? '').split(/\s*[/|]\s*/)
   for (const raw of segments) {
-    const seg = fold(raw)
-    if (!seg) continue
-    for (const re of PATTERNS) {
-      const m = seg.match(re)
-      if (!m) continue
-      const n = toNumber(m[1]!)
-      if (n == null || n < 1 || n > MAX_OFFER_QUANTITY) continue
-      if (re === BARE && n > BARE_MAX) continue
-      return n
-    }
+    const q = parseQuantity(raw)
+    if (q) return q.n
   }
   return null
 }
@@ -76,7 +34,7 @@ function groupKey(title: string): string {
   const kept = String(title ?? '')
     .split(/\s*[/|]\s*/)
     .filter((seg) => guessOfferQuantity(seg) == null)
-  return fold(kept.join(' / '))
+  return normalizeOfferText(kept.join(' / '))
 }
 
 export type OfferProposalItem = {

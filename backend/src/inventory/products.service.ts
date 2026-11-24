@@ -197,8 +197,17 @@ export class ProductsService {
       }),
     ])
 
+    const externalBases = await this.externalBaseStock(
+      rows.flatMap((p) => {
+        const own = new Set(p.variants.map((v) => v.id))
+        return p.variants.flatMap((v) =>
+          v.isQuantityOffer ? (v.bundleComponents ?? []).map((c) => c.componentVariantId).filter((id) => !own.has(id)) : [],
+        )
+      }),
+      channelMode,
+    )
     let items = rows.map((p) =>
-      this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId }),
+      this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId, externalBases }),
     )
 
     if (args.lowStock) items = items.filter((i) => i.lowStock && (i.available ?? 0) > 0)
@@ -213,6 +222,35 @@ export class ProductsService {
       pageSize,
       pageCount: Math.max(1, Math.ceil(filteredTotal / pageSize)),
     }
+  }
+
+  /**
+   * Stock of bases that live in ANOTHER product than their offer (SKU rule "BASE-x2"), keyed by base variant id.
+   * Offers of the same product read their base from the product's own levels instead.
+   */
+  private async externalBaseStock(baseIds: string[], channelMode: boolean) {
+    const ids = [...new Set(baseIds.filter(Boolean))]
+    const out = new Map<string, { onHand: number; reserved: number; available: number }>()
+    if (!ids.length) return out
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: { variantId: { in: ids }, warehouse: { archivedAt: null } },
+      select: {
+        variantId: true,
+        onHand: true,
+        reserved: true,
+        qualityControl: true,
+        damaged: true,
+        safetyStock: true,
+        incoming: true,
+        reorderPoint: true,
+        warehouseId: true,
+      },
+    })
+    for (const id of ids) {
+      const s = this.sumLevels(levels.filter((l) => l.variantId === id), channelMode)
+      out.set(id, { onHand: s.onHand, reserved: s.reserved, available: s.available })
+    }
+    return out
   }
 
   private mapListItem(p: {
@@ -255,7 +293,13 @@ export class ProductsService {
         boutique: { id: string; name: string; logo: string | null }
       }>
     }>
-  }, opts?: { channelMode?: boolean; masterConnectionId?: string | null; boutiqueId?: string }) {
+  }, opts?: {
+    channelMode?: boolean
+    masterConnectionId?: string | null
+    boutiqueId?: string
+    /** Stock of bases living in another product (see externalBaseStock). */
+    externalBases?: Map<string, { onHand: number; reserved: number; available: number }>
+  }) {
     const channelMode = Boolean(opts?.channelMode)
     const masterId = opts?.masterConnectionId ?? null
     const boutiqueId = opts?.boutiqueId
@@ -282,7 +326,10 @@ export class ProductsService {
     const variants = p.variants.map((v) => {
       if (v.isQuantityOffer) {
         const comp = v.bundleComponents?.[0]
-        const baseAvail = comp ? availableByVariant.get(comp.componentVariantId) ?? 0 : 0
+        const external = comp ? opts?.externalBases?.get(comp.componentVariantId) : undefined
+        const baseAvail = comp
+          ? availableByVariant.get(comp.componentVariantId) ?? (external ? external.onHand - external.reserved : 0)
+          : 0
         const vAvailable = comp ? offerAvailable(baseAvail, comp.qty) : 0
         const listing = boutiqueId ? (v.brandListings ?? []).find((l) => l.boutiqueId === boutiqueId) : undefined
         const displayPrice = listing ? Number(listing.price) : Number(v.price)
@@ -422,6 +469,13 @@ export class ProductsService {
       lowStock,
       outOfStock: available != null && available <= 0,
       untrackedCount: untracked,
+      /** Quantity offers of this product (catalog badge "Offres ×2 ×3"). */
+      offerCount: offers,
+      offerQuantities: [
+        ...new Set(
+          p.variants.flatMap((v) => (v.isQuantityOffer && v.bundleComponents?.[0] ? [v.bundleComponents[0].qty] : [])),
+        ),
+      ].sort((a, b) => a - b),
       channels,
       brands: [
         ...new Map(
@@ -735,12 +789,16 @@ export class ProductsService {
     const ordersSection = await this.ordersForVariants(tenantId, variantIds)
     const summedById = new Map(product.variants.map((v) => [v.id, this.sumLevels(v.levels, channelMode)] as const))
     const offerInfo = await loadOfferInfo(this.prisma, variantIds)
+    const externalBases = await this.externalBaseStock(
+      [...offerInfo.values()].map((o) => o.baseVariantId).filter((id) => !summedById.has(id)),
+      channelMode,
+    )
     const variants = product.variants.map((v) => {
       const summed = summedById.get(v.id)!
       const offer = offerInfo.get(v.id)
       if (offer) {
         // Quantity offer: read-only, derived from the base (never its own levels).
-        const base = summedById.get(offer.baseVariantId)
+        const base = summedById.get(offer.baseVariantId) ?? externalBases.get(offer.baseVariantId)
         // Units still sitting on the offer itself (converted without merging) are orphaned: they are
         // never counted in totals and never sellable. Reported separately so the UI can offer the merge.
         const ownStock = v.levels.reduce(
