@@ -1259,6 +1259,14 @@ export class InventoryController {
   }
 
   @RequirePermission('products.view')
+  @Get('products/unmapped-count')
+  @TenantRoles(...ALL)
+  async productUnmappedCount(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.products.unmappedCount(tenantId)
+  }
+
+  @RequirePermission('products.view')
   @Get('products/export')
   @TenantRoles(...ALL)
   async exportProducts(@Req() req: AuthedRequest) {

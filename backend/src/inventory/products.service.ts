@@ -21,6 +21,18 @@ import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { WarehouseService } from './warehouse.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
+const STATS_CACHE_MS = 60_000
+
+export type ProductStats = {
+  activeProducts: number
+  stockValue: number | null
+  stockValueMissingCosts: boolean
+  lowStock: number
+  outOfStock: number
+  unmapped: number
+  categoriesCount: number
+}
+
 @Injectable()
 export class ProductsService {
   constructor(
@@ -372,71 +384,138 @@ export class ProductsService {
     }
   }
 
-  async stats(tenantId: string) {
-    const invSettings = await this.prisma.tenantInventorySettings.findUnique({
-      where: { tenantId },
-    })
-    const channelMode = invSettings?.stockSourceMode === StockSourceMode.CHANNEL
-    const masterConnectionId = channelMode ? invSettings?.masterConnectionId ?? null : null
+  private readonly statsCache = new Map<string, { at: number; data: ProductStats }>()
 
-    const [activeCount, unmappedCount, products] = await Promise.all([
-      this.prisma.product.count({ where: { tenantId, status: ProductStatus.ACTIVE } }),
-      this.prisma.productMapping.count({
-        where: { connection: { tenantId }, active: true, variantId: null },
-      }),
-      this.prisma.product.findMany({
-        where: { tenantId, status: ProductStatus.ACTIVE },
-        include: {
-          variants: {
-            include: {
-              levels: {
-                where: { warehouse: { archivedAt: null } },
-                include: { warehouse: { select: { id: true, name: true } } },
-              },
-              mappings: {
-                where: { active: true },
-                select: { connectionId: true },
-              },
-            },
-          },
-        },
-      }),
-    ])
+  /** Header KPIs of Produits. One SQL round trip; cached 60 s per tenant. */
+  async stats(tenantId: string): Promise<ProductStats> {
+    const hit = this.statsCache.get(tenantId)
+    if (hit && Date.now() - hit.at < STATS_CACHE_MS) return hit.data
+    const data = await this.computeStats(tenantId)
+    this.statsCache.set(tenantId, { at: Date.now(), data })
+    return data
+  }
+
+  /** Sidebar « À lier » badge: one COUNT, cached 60 s per tenant. */
+  async unmappedCount(tenantId: string): Promise<{ unmapped: number }> {
+    const hit = this.unmappedCache.get(tenantId)
+    if (hit && Date.now() - hit.at < STATS_CACHE_MS) return { unmapped: hit.value }
+    const value = await this.prisma.productMapping.count({
+      where: { connection: { tenantId }, active: true, variantId: null },
+    })
+    this.unmappedCache.set(tenantId, { at: Date.now(), value })
+    return { unmapped: value }
+  }
+  private readonly unmappedCache = new Map<string, { at: number; value: number }>()
+
+  private async computeStats(tenantId: string): Promise<ProductStats> {
+    type Row = {
+      productId: string
+      productTitle: string
+      variantId: string | null
+      title: string | null
+      requiresShipping: boolean | null
+      inventoryTracked: boolean | null
+      costPrice: number | null
+      onHand: number
+      reserved: number
+      reorderPoint: number
+      levels: number
+      mappedToMaster: boolean
+    }
+    type Payload = {
+      mode: string | null
+      master: string | null
+      activeProducts: number
+      unmapped: number
+      categories: number
+      rows: Row[]
+    }
+    const [{ data }] = await this.prisma.$queryRaw<Array<{ data: Payload }>>`
+      WITH s AS (
+        SELECT "stockSourceMode"::text AS mode, "masterConnectionId" AS master
+        FROM "TenantInventorySettings" WHERE "tenantId" = ${tenantId}
+      ),
+      lv AS (
+        SELECT il."variantId",
+               SUM(il."onHand")::int AS "onHand",
+               SUM(il."reserved")::int AS "reserved",
+               GREATEST(MAX(il."reorderPoint"), 0)::int AS "reorderPoint",
+               COUNT(*)::int AS "levels"
+        FROM "InventoryLevel" il
+        JOIN "Warehouse" w ON w.id = il."warehouseId"
+        WHERE w."tenantId" = ${tenantId} AND w."archivedAt" IS NULL
+        GROUP BY il."variantId"
+      ),
+      r AS (
+        SELECT p.id AS "productId", p.title AS "productTitle",
+               v.id AS "variantId", v.title, v."requiresShipping", v."inventoryTracked",
+               v."costPrice"::float8 AS "costPrice",
+               COALESCE(lv."onHand", 0) AS "onHand",
+               COALESCE(lv."reserved", 0) AS "reserved",
+               COALESCE(lv."reorderPoint", 0) AS "reorderPoint",
+               COALESCE(lv."levels", 0) AS "levels",
+               (v.id IS NOT NULL AND EXISTS (
+                 SELECT 1 FROM "ProductMapping" m
+                 WHERE m."variantId" = v.id AND m.active AND m."connectionId" = (SELECT master FROM s)
+               )) AS "mappedToMaster"
+        FROM "Product" p
+        LEFT JOIN "Variant" v ON v."productId" = p.id
+        LEFT JOIN lv ON lv."variantId" = v.id
+        WHERE p."tenantId" = ${tenantId} AND p.status = 'ACTIVE'
+      )
+      SELECT json_build_object(
+        'mode', (SELECT mode FROM s),
+        'master', (SELECT master FROM s),
+        'activeProducts', (SELECT COUNT(*) FROM "Product" WHERE "tenantId" = ${tenantId} AND status = 'ACTIVE'),
+        'unmapped', (
+          SELECT COUNT(*) FROM "ProductMapping" m
+          JOIN "AppConnection" c ON c.id = m."connectionId"
+          WHERE c."tenantId" = ${tenantId} AND m.active AND m."variantId" IS NULL
+        ),
+        'categories', (SELECT COUNT(*) FROM "ProductCategory" WHERE "tenantId" = ${tenantId} AND "archivedAt" IS NULL),
+        'rows', COALESCE((SELECT json_agg(r) FROM r), '[]'::json)
+      ) AS data
+    `
+    const channelMode = data.mode === StockSourceMode.CHANNEL
+    const masterConnectionId = channelMode ? data.master : null
+
+    const byProduct = new Map<string, { title: string; variants: Row[] }>()
+    for (const row of data.rows) {
+      const entry = byProduct.get(row.productId) ?? { title: row.productTitle, variants: [] }
+      if (row.variantId) entry.variants.push(row)
+      byProduct.set(row.productId, entry)
+    }
 
     let stockValue = 0
     let stockValueMissingCosts = false
     let lowStock = 0
     let outOfStock = 0
-    for (const p of products) {
+    for (const p of byProduct.values()) {
       let onHand = 0
       let reserved = 0
       let low = false
       let trackedAny = false
       for (const v of p.variants) {
         if (!isPhysicalVariant({ requiresShipping: v.requiresShipping, title: v.title, productTitle: p.title })) continue
-        const mappedToMaster =
-          !channelMode ||
-          !masterConnectionId ||
-          v.mappings.some((m) => m.connectionId === masterConnectionId)
+        const mappedToMaster = !channelMode || !masterConnectionId || v.mappedToMaster
         const inventoryTracked = isInventoryDisplayTracked({
           inventoryTracked: v.inventoryTracked,
-          hasLocalLevel: v.levels.length > 0,
+          hasLocalLevel: v.levels > 0,
           mappedToMaster,
         })
         if (!inventoryTracked) continue
         trackedAny = true
-        const summed = this.sumLevels(v.levels, channelMode)
-        const oh = summed.onHand
-        const rs = channelMode ? 0 : summed.reserved
+        const oh = v.onHand
+        const rs = channelMode ? 0 : v.reserved
         onHand += oh
         reserved += rs
-        const cost = v.costPrice != null ? Number(v.costPrice) : null
+        const cost = v.costPrice
         if (oh > 0) {
           if (cost != null && Number.isFinite(cost) && cost > 0) stockValue += cost * oh
           else stockValueMissingCosts = true
         }
         const avail = availableOf({ onHand: oh, reserved: rs }, channelMode)
-        if (avail > 0 && avail <= summed.reorderPoint) low = true
+        if (avail > 0 && avail <= v.reorderPoint) low = true
       }
       if (!trackedAny && p.variants.length > 0) {
         // Produits non suivis : exclus des KPIs stock
@@ -447,18 +526,14 @@ export class ProductsService {
       else if (low) lowStock += 1
     }
 
-    const categoriesCount = await this.prisma.productCategory.count({
-      where: { tenantId, archivedAt: null },
-    })
-
     return {
-      activeProducts: activeCount,
+      activeProducts: Number(data.activeProducts),
       stockValue: stockValueMissingCosts ? null : stockValue,
       stockValueMissingCosts,
       lowStock,
       outOfStock,
-      unmapped: unmappedCount,
-      categoriesCount,
+      unmapped: Number(data.unmapped),
+      categoriesCount: Number(data.categories),
     }
   }
 
