@@ -8,7 +8,10 @@ import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
 
 import { hitTitle } from './handout-utils'
 
-/** Scan (Enter on an exact SKU / barcode) or type to search a product. */
+/**
+ * Scan (Enter on an exact SKU / barcode) or type to search a product.
+ * Stock contexts only (handouts, pack templates): quantity offers have no stock of their own, never listed.
+ */
 export function VariantPicker({
   warehouseId,
   onPick,
@@ -50,7 +53,7 @@ export function VariantPicker({
       return
     }
     timer.current = window.setTimeout(() => {
-      void searchVariants(token, v.trim(), warehouseId || undefined)
+      void searchVariants(token, v.trim(), warehouseId || undefined, { stockable: true })
         .then((rows) => {
           setHits(rows)
           setOpen(true)
@@ -62,7 +65,7 @@ export function VariantPicker({
   async function onEnter() {
     const v = q.trim()
     if (!token || !v) return
-    const rows = await searchVariants(token, v, warehouseId || undefined).catch(() => [])
+    const rows = await searchVariants(token, v, warehouseId || undefined, { stockable: true }).catch(() => [])
     const lower = v.toLowerCase()
     const exact =
       rows.find((r) => r.exactMatch) ||

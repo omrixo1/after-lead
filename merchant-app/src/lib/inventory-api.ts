@@ -1646,10 +1646,11 @@ export function wmsMoveStock(
   })
 }
 
-export function resolveWmsBarcode(token: string, q: string) {
+/** `stockable`: stock screens (move, count) never resolve a quantity offer; POS keeps resolving it. */
+export function resolveWmsBarcode(token: string, q: string, opts?: { stockable?: boolean }) {
   return apiFetch<{
     variant: { id: string; title: string; sku: string | null; barcode: string | null; productId: string } | null
-  }>(`/inventory/wms/resolve-barcode?q=${encodeURIComponent(q)}`, { token })
+  }>(`/inventory/wms/resolve-barcode?q=${encodeURIComponent(q)}${opts?.stockable ? '&stockable=1' : ''}`, { token })
 }
 
 export function fetchWmsVariantBarcodes(token: string, variantId: string) {

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
 import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
+import { Button } from '@/components/ui/button'
+import { QuantityOfferMergeDialog, type OrphanOffer } from '@/pages/products/QuantityOfferMergeDialog'
 import { QuantityOffersDialog } from '@/pages/products/QuantityOffersDialog'
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
@@ -63,6 +65,9 @@ type VariantRow = {
   /** « Offre ×N » of a base variant: no stock of its own, availability derived from the base. */
   isQuantityOffer?: boolean
   offer?: { baseVariantId: string; qty: number } | null
+  offerDedicatedPack?: boolean
+  /** Offer saved without merging: units still on the offer itself (never counted, never sellable). */
+  ownStock?: { onHand: number; sellable: number }
   onHand?: number
   reserved?: number
   available?: number
@@ -197,6 +202,7 @@ export function ProductDetailSheet({
   const id = productId
   const [tab, setTab] = useState('stock')
   const [offersOpen, setOffersOpen] = useState(false)
+  const [mergeOpen, setMergeOpen] = useState(false)
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
@@ -294,6 +300,8 @@ export function ProductDetailSheet({
     let maxReorder = 0
     const byWh = new Map<string, WarehouseStockBreakdown>()
     for (const v of variants) {
+      // Offers have no stock of their own: they never count in the product totals.
+      if (v.isQuantityOffer) continue
       const oh = v.onHand ?? v.levels?.reduce((s, l) => s + l.onHand, 0) ?? 0
       const rs = v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
       onHand += oh
@@ -338,6 +346,29 @@ export function ProductDetailSheet({
       byWarehouse: [...byWh.values()],
     }
   }, [variants, channelLocked])
+
+  // Offers converted without merging still hold units: orphaned until merged into their base.
+  const orphanOffers = useMemo<OrphanOffer[]>(
+    () =>
+      variants.flatMap((v) => {
+        const base = v.offer ? variants.find((b) => b.id === v.offer!.baseVariantId) : undefined
+        if (!v.isQuantityOffer || !v.offer || !base || (v.ownStock?.onHand ?? 0) <= 0) return []
+        return [
+          {
+            variantId: v.id,
+            title: v.title,
+            baseVariantId: base.id,
+            baseTitle: base.title,
+            qty: v.offer.qty,
+            dedicatedPack: v.offerDedicatedPack === true,
+            units: v.ownStock?.sellable ?? 0,
+          },
+        ]
+      }),
+    [variants],
+  )
+  const orphanUnits = variants.reduce((sum, v) => sum + (v.isQuantityOffer ? (v.ownStock?.onHand ?? 0) : 0), 0)
+  const mergeableOrphans = orphanOffers.filter((o) => o.units > 0)
 
   const shopifyLink = useMemo(() => {
     const link = channelLinks.find((c) => c.connection?.provider === 'shopify')
@@ -706,6 +737,45 @@ export function ProductDetailSheet({
                         }}
                       />
                     ) : null}
+                  {orphanUnits > 0 ? (
+                    <div className="mb-2 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      <p className="flex min-w-0 flex-1 items-start gap-2">
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                          <span className="block font-semibold">
+                            {t('qoffers.orphan.title', {
+                              title: variants
+                                .filter((v) => v.isQuantityOffer && (v.ownStock?.onHand ?? 0) > 0)
+                                .map((v) => v.title)
+                                .join(', '),
+                              units: orphanUnits,
+                            })}
+                          </span>
+                          {t('qoffers.orphan.body', {
+                            base: [...new Set(orphanOffers.map((o) => o.baseTitle))].join(', '),
+                          })}
+                        </span>
+                      </p>
+                      {canManage && token && id && mergeableOrphans.length > 0 ? (
+                        <Button type="button" size="sm" onClick={() => setMergeOpen(true)}>
+                          {t('qoffers.orphan.merge')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {token && id && mergeableOrphans.length > 0 ? (
+                    <QuantityOfferMergeDialog
+                      open={mergeOpen}
+                      onClose={() => setMergeOpen(false)}
+                      token={token}
+                      productId={id}
+                      offers={mergeableOrphans}
+                      onApplied={async () => {
+                        await reload()
+                        onUpdated?.()
+                      }}
+                    />
+                  ) : null}
                   {countUnscannableVariants(variants) > 0 ? (
                     <p className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />

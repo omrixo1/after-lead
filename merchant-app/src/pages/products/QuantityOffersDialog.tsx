@@ -43,16 +43,20 @@ export function QuantityOffersDialog({
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [merge, setMerge] = useState(false)
+  // null = untouched: merging is the default whenever a variant that becomes (or is) an offer holds stock.
+  const [mergeChoice, setMergeChoice] = useState<boolean | null>(null)
   const [multiply, setMultiply] = useState(true)
+  const [initialRows, setInitialRows] = useState('')
+  const [confirmClose, setConfirmClose] = useState(false)
 
   useEffect(() => {
     if (!open) return
     let cancelled = false
     setLoading(true)
     setError(null)
-    setMerge(false)
+    setMergeChoice(null)
     setMultiply(true)
+    setConfirmClose(false)
     void fetchQuantityOffers(token, productId)
       .then((res) => {
         if (cancelled) return
@@ -72,6 +76,7 @@ export function QuantityOffersDialog({
               : { offer: false, baseId: '', qty: '', dedicated: false }
         }
         setRows(next)
+        setInitialRows(JSON.stringify(next))
       })
       .catch((err: Error) => !cancelled && setError(err.message || t('qoffers.loadError')))
       .finally(() => !cancelled && setLoading(false))
@@ -95,8 +100,18 @@ export function QuantityOffersDialog({
   }
 
   const offerEntries = variants.filter((v) => rows[v.id]?.offer)
-  // Stock sitting on variants that are about to become offers (existing offers hold none).
-  const mergeable = offerEntries.filter((v) => !v.isQuantityOffer && v.sellable > 0)
+  // Stock sitting on variants that are about to become offers, or on offers saved earlier without merging.
+  const mergeable = offerEntries.filter((v) => v.sellable > 0)
+  const mergeOn = mergeable.length > 0 && (mergeChoice ?? true)
+  const dirty = !loading && overview != null && JSON.stringify(rows) !== initialRows
+  const strandedUnits = mergeable.reduce((sum, v) => sum + v.sellable, 0)
+
+  /** Cancel / ✕ / outside click / Esc: never lose edits silently. */
+  function requestClose() {
+    if (busy) return
+    if (dirty) return setConfirmClose(true)
+    onClose()
+  }
   const mergeLines = mergeable.map((v) => {
     const r = rows[v.id]!
     const n = Math.trunc(Number(r.qty)) || 0
@@ -130,7 +145,7 @@ export function QuantityOffersDialog({
       if (offers.length) {
         const res = await applyQuantityOffers(token, productId, {
           offers,
-          mergeStock: merge && mergeable.length > 0,
+          mergeStock: mergeOn,
           multiplyByQuantity: multiply,
         })
         const added = res.merged.reduce((s, m) => s + m.baseUnitsAdded, 0)
@@ -151,7 +166,7 @@ export function QuantityOffersDialog({
   const openOrders = overview?.openOrders ?? []
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => !next && requestClose()}>
       <DialogContent className="max-w-3xl bg-surface-2">
         <div className="min-h-0 overflow-y-auto p-4">
           <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
@@ -193,7 +208,17 @@ export function QuantityOffersDialog({
                             {v.sku ? <div className="text-[11px] font-normal text-neutral-500">{v.sku}</div> : null}
                           </td>
                           <td className="px-3 py-2.5 tabular-nums">
-                            {v.isQuantityOffer ? t('qoffers.noOwnStock') : v.sellable}
+                            {v.isQuantityOffer ? (
+                              v.sellable > 0 ? (
+                                <span className="text-amber-700 dark:text-amber-300">
+                                  {t('qoffers.orphanStock', { units: v.sellable })}
+                                </span>
+                              ) : (
+                                t('qoffers.noOwnStock')
+                              )
+                            ) : (
+                              v.sellable
+                            )}
                           </td>
                           <td className="px-3 py-2.5">
                             <Switch
@@ -277,9 +302,18 @@ export function QuantityOffersDialog({
                         {t('qoffers.merge.help')}
                       </span>
                     </span>
-                    <Switch checked={merge} disabled={busy} onCheckedChange={setMerge} />
+                    <Switch checked={mergeOn} disabled={busy} onCheckedChange={setMergeChoice} />
                   </label>
-                  {merge ? (
+                  {!mergeOn ? (
+                    <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                      {t('qoffers.merge.keepWarn', {
+                        units: strandedUnits,
+                        title: mergeable.map((v) => v.title).join(', '),
+                      })}
+                    </p>
+                  ) : null}
+                  {mergeOn ? (
                     <>
                       <div className="flex flex-wrap gap-2">
                         {([true, false] as const).map((m) => (
@@ -328,7 +362,7 @@ export function QuantityOffersDialog({
           )}
         </div>
         <DialogFooter>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
+          <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>
             {t('qoffers.cancel')}
           </Button>
           <Button type="button" onClick={() => void submit()} loading={busy} disabled={loading || !overview}>
@@ -336,6 +370,40 @@ export function QuantityOffersDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      <Dialog open={open && confirmClose} onOpenChange={(next) => !next && setConfirmClose(false)}>
+        <DialogContent className="max-w-md">
+          <div className="p-6 pb-4">
+            <DialogTitle>{t('qoffers.unsaved.title')}</DialogTitle>
+            <DialogDescription className="mt-1">{t('qoffers.unsaved.body')}</DialogDescription>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={busy}>
+              {t('qoffers.unsaved.keep')}
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setConfirmClose(false)
+                onClose()
+              }}
+              disabled={busy}
+            >
+              {t('qoffers.unsaved.discard')}
+            </Button>
+            <Button
+              type="button"
+              loading={busy}
+              onClick={() => {
+                setConfirmClose(false)
+                void submit()
+              }}
+            >
+              {t('qoffers.apply')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   )
 }

@@ -63,7 +63,7 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
         }
       }
       if (sku) {
-        const { variant: v } = await resolveWmsBarcode(token, sku)
+        const { variant: v } = await resolveWmsBarcode(token, sku, { stockable: true })
         if (!cancelled && v) {
           setVariant({ id: v.id, title: v.title, sku: v.sku })
           setStep('to')
@@ -115,7 +115,7 @@ function MoveStation({ warehouseId }: { warehouseId: string | null }) {
           setStep('qty')
         }
       } else if (step === 'product') {
-        const { variant: v } = await resolveWmsBarcode(token, raw)
+        const { variant: v } = await resolveWmsBarcode(token, raw, { stockable: true })
         if (!v) {
           scanBeep('err')
           setError(t('wms.st.move.unknownProduct'))
