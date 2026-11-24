@@ -226,25 +226,31 @@ export class OrdersService {
     ]
     // Doublon probable : même téléphone sur une autre commande des dernières 48 h (règle de getById).
     const pagePhones = [...new Set(rows.map((r) => r.customerPhone).filter(Boolean))]
-    const [nonPhysicalRows, phonePeers] = await Promise.all([
-      pageVariantIds.length
-        ? this.prisma.variant.findMany({
-            where: { tenantId: args.tenantId, id: { in: pageVariantIds }, requiresShipping: false },
-            select: { id: true },
-          })
-        : Promise.resolve([]),
-      pagePhones.length
-        ? this.prisma.order.findMany({
-            where: {
-              tenantId: args.tenantId,
-              customerPhone: { in: pagePhones },
-              createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
-            },
-            take: 1000,
-            select: { id: true, customerPhone: true },
-          })
-        : Promise.resolve([]),
-    ])
+    // One round trip for both page enrichments (non-physical badge + probable duplicate).
+    let nonPhysicalRows: Array<{ id: string }> = []
+    let phonePeers: Array<{ id: string; customerPhone: string }> = []
+    if (pageVariantIds.length || pagePhones.length) {
+      const since = new Date(Date.now() - 48 * 60 * 60 * 1000)
+      const [extra] = await this.prisma.$queryRaw<
+        Array<{ nonPhysical: Array<{ id: string }>; peers: Array<{ id: string; customerPhone: string }> }>
+      >`
+        SELECT
+          COALESCE((
+            SELECT json_agg(json_build_object('id', v.id)) FROM "Variant" v
+            WHERE v."tenantId" = ${args.tenantId} AND v.id = ANY(${pageVariantIds}::text[]) AND v."requiresShipping" = false
+          ), '[]'::json) AS "nonPhysical",
+          COALESCE((
+            SELECT json_agg(json_build_object('id', p.id, 'customerPhone', p."customerPhone")) FROM (
+              SELECT o.id, o."customerPhone" FROM "Order" o
+              WHERE o."tenantId" = ${args.tenantId} AND o."customerPhone" = ANY(${pagePhones}::text[])
+                AND o."createdAt" >= ${since}
+              LIMIT 1000
+            ) p
+          ), '[]'::json) AS peers
+      `
+      nonPhysicalRows = extra?.nonPhysical ?? []
+      phonePeers = extra?.peers ?? []
+    }
     const nonPhysicalVariantIds = new Set(nonPhysicalRows.map((v) => v.id))
     const peersByPhone = new Map<string, Set<string>>()
     for (const peer of phonePeers) {
