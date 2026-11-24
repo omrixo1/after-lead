@@ -1001,10 +1001,14 @@ export class InventoryController {
   @RequirePermission('inventory.view', 'wms.view')
   @Get('wms/resolve-barcode')
   @TenantRoles(...ALL)
-  async wmsResolveBarcode(@Req() req: AuthedRequest, @Query('q') q?: string) {
+  async wmsResolveBarcode(
+    @Req() req: AuthedRequest,
+    @Query('q') q?: string,
+    @Query('stockable') stockable?: string,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!q?.trim()) return { variant: null }
-    const variant = await this.wms.resolveBarcode(tenantId, q)
+    const variant = await this.wms.resolveBarcode(tenantId, q, { stockable: stockable === '1' || stockable === 'true' })
     return { variant }
   }
 

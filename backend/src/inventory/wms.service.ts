@@ -294,17 +294,28 @@ export class WmsService {
     return { variant, aliases }
   }
 
-  async resolveBarcode(tenantId: string, raw: string) {
+  /**
+   * `stockable`: stock screens (move, count, receiving) never resolve a quantity offer — it has no stock of its own.
+   * Selling screens (POS, packing) keep resolving it.
+   */
+  async resolveBarcode(tenantId: string, raw: string, opts?: { stockable?: boolean }) {
     const value = raw.trim()
     if (!value) return null
+    const select = { id: true, title: true, sku: true, barcode: true, productId: true, isQuantityOffer: true } as const
+    const strip = <T extends { isQuantityOffer: boolean }>(v: T | null) => {
+      if (!v || (opts?.stockable && v.isQuantityOffer)) return null
+      const { isQuantityOffer: _offer, ...rest } = v
+      return rest
+    }
     const alias = await this.prisma.variantBarcode.findUnique({
       where: { tenantId_value: { tenantId, value } },
-      include: { variant: { select: { id: true, title: true, sku: true, barcode: true, productId: true } } },
+      include: { variant: { select } },
     })
-    if (alias) return alias.variant
-    return this.prisma.variant.findFirst({
+    if (alias) return strip(alias.variant)
+    const variant = await this.prisma.variant.findFirst({
       where: { tenantId, OR: [{ barcode: value }, { sku: value }] },
-      select: { id: true, title: true, sku: true, barcode: true, productId: true },
+      select,
     })
+    return strip(variant)
   }
 }

@@ -741,9 +741,21 @@ export class ProductsService {
       if (offer) {
         // Quantity offer: read-only, derived from the base (never its own levels).
         const base = summedById.get(offer.baseVariantId)
+        // Units still sitting on the offer itself (converted without merging) are orphaned: they are
+        // never counted in totals and never sellable. Reported separately so the UI can offer the merge.
+        const ownStock = v.levels.reduce(
+          (acc, l) => ({
+            onHand: acc.onHand + Math.max(0, l.onHand),
+            sellable:
+              acc.sellable + Math.max(0, l.onHand - l.reserved - l.qualityControl - l.damaged - l.safetyStock),
+          }),
+          { onHand: 0, sellable: 0 },
+        )
         return {
           ...v,
+          levels: [],
           offer: { baseVariantId: offer.baseVariantId, qty: offer.qty },
+          ownStock,
           onHand: null,
           reserved: null,
           available: offerAvailable(base?.available ?? 0, offer.qty),
