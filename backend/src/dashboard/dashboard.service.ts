@@ -146,6 +146,8 @@ type OrderRow = {
   confirmedAt: Date | null
 }
 
+const ATTENTION_REUSE_MS = 5_000
+
 const num = (v: Prisma.Decimal | number | null | undefined) => (v == null ? 0 : Number(v))
 const dayKey = (d: Date) => d.toISOString().slice(0, 10)
 
@@ -153,6 +155,7 @@ const dayKey = (d: Date) => d.toISOString().slice(0, 10)
 export class DashboardService {
   private readonly logger = new Logger(DashboardService.name)
   private readonly cache = new Map<string, { at: number; data: unknown }>()
+  private readonly attentionShared = new Map<string, { at: number; promise: Promise<DashboardAttention> }>()
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -178,7 +181,7 @@ export class DashboardService {
     const filters = restricted
       ? { ...args.filters, memberIds: [args.actorUserId] }
       : args.filters
-    const attention = await this.computeAttention(args.tenantId, filters)
+    const attention = await this.sharedAttention(args.tenantId, filters)
     return { attention, generatedAt: new Date().toISOString(), restricted }
   }
 
@@ -203,8 +206,10 @@ export class DashboardService {
     // exhausted Supabase session/txn pools (Accueil → pool timeout / EMAXCONNSESSION).
     // Attention is also available via GET /dashboard/attention for fast Accueil cards.
     const period = await this.computePeriod(args.tenantId, filters, from, to)
-    const previous = await this.computePeriod(args.tenantId, filters, prevFrom, from, true)
-    const attention = await this.computeAttention(args.tenantId, filters)
+    const [previous, attention] = await Promise.all([
+      this.computePeriod(args.tenantId, filters, prevFrom, from, true),
+      this.sharedAttention(args.tenantId, filters),
+    ])
 
     const kpi = (
       value: number,
@@ -370,9 +375,11 @@ export class DashboardService {
       orders: number; ordersAmount: number; confirmed: number; shipped: number
       delivered: number; returned: number; cancelled: number; revenue: number
       collected: number; toCollect: number; deliveryCost: number; deliveryCostKnown: number; deliveryCostEstimated: number
+      pending: number
     }
-    const agg = (
-      await this.prisma.$queryRaw<Agg[]>(Prisma.sql`
+    const pendingIn = this.statusIn(PENDING_STATUSES)
+    const [aggRows, { dupIds, testIds }] = await Promise.all([
+      this.prisma.$queryRaw<Agg[]>(Prisma.sql`
         SELECT COUNT(*)::int AS "orders",
           COALESCE(SUM(o."total"), 0)::float8 AS "ordersAmount",
           COUNT(*) FILTER (WHERE o."confirmedAt" IS NOT NULL OR o."status" IN ${shippedIn}
@@ -386,13 +393,16 @@ export class DashboardService {
           COALESCE(SUM(o."total") FILTER (WHERE o."status" IN ${toCollectIn}), 0)::float8 AS "toCollect",
           COALESCE(SUM(COALESCE(o."shippingTotalCost", o."deliveryFee")) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL), 0)::float8 AS "deliveryCost",
           COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND COALESCE(o."shippingTotalCost", o."deliveryFee") IS NOT NULL)::int AS "deliveryCostKnown",
-          COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::int AS "deliveryCostEstimated"
+          COUNT(*) FILTER (WHERE o."status" IN ${shippedIn} AND o."deliveryFee" IS NOT NULL AND (o."deliveryFeeSource" IS NULL OR o."deliveryFeeSource" = 'ESTIMATE'))::int AS "deliveryCostEstimated",
+          (SELECT COUNT(*) FROM "Order" o WHERE o."tenantId" = ${tenantId} AND o."status" IN ${pendingIn}
+            ${this.filterSql(f)})::int AS "pending"
         FROM "Order" o
         WHERE o."tenantId" = ${tenantId} AND o."createdAt" >= ${from} AND o."createdAt" < ${to}
           ${this.filterSql(f)}
-      `)
-    )[0]
-    const { dupIds, testIds } = await this.fetchFlagIds(tenantId, f, from, to)
+      `),
+      this.fetchFlagIds(tenantId, f, from, to),
+    ])
+    const agg = aggRows[0]
 
     let { confirmed, shipped, delivered, returned, cancelled, revenue, collected, toCollect, deliveryCost, deliveryCostKnown, deliveryCostEstimated } = agg
     if (f.dateBase === 'action') {
@@ -453,9 +463,7 @@ export class DashboardService {
       )
     }
 
-    const pending = await this.prisma.order.count({
-      where: { ...this.baseOrderWhere(tenantId, f), status: { in: PENDING_STATUSES } },
-    })
+    const pending = Number(agg.pending ?? 0)
     const duplicates = dupIds.size
     const testOrders = [...testIds].filter((id) => !dupIds.has(id)).length
     return {
@@ -485,6 +493,22 @@ export class DashboardService {
     }
   }
 
+  /**
+   * Accueil asks /dashboard/attention and /dashboard/overview together: both share one
+   * computation (concurrent callers + a short reuse window), never stale beyond a few seconds.
+   */
+  private sharedAttention(tenantId: string, f: DashboardFilters): Promise<DashboardAttention> {
+    const now = Date.now()
+    const key = JSON.stringify([tenantId, f.connectionId, f.provider, f.memberIds])
+    const hit = this.attentionShared.get(key)
+    if (hit && now - hit.at < ATTENTION_REUSE_MS) return hit.promise
+    for (const [k, v] of this.attentionShared) if (now - v.at >= ATTENTION_REUSE_MS) this.attentionShared.delete(k)
+    const promise = this.computeAttention(tenantId, f)
+    this.attentionShared.set(key, { at: now, promise })
+    promise.catch(() => this.attentionShared.delete(key))
+    return promise
+  }
+
   /** File opérationnelle « Needs attention » (état actuel, hors période). */
   private async computeAttention(
     tenantId: string,
@@ -497,61 +521,57 @@ export class DashboardService {
       oldest ? Math.max(0, Math.round((now.getTime() - oldest.getTime()) / 3_600_000)) : null
 
     const base = this.baseOrderWhere(tenantId, f)
+    type Queue = { n: number; oldest: Date | null }
+    type QueueRow = Record<'toConfirm' | 'rescheduled' | 'awaitingStock' | 'readyToShip' | 'failedDelivery', Queue>
 
-    const [toConfirm, rescheduled, awaitingStock, readyToShip, failedDelivery] = await Promise.all([
-      this.prisma.order.aggregate({
-        where: { ...base, status: OrderStatus.PENDING },
-        _count: { _all: true },
-        _min: { createdAt: true },
+    // Queue counts in one grouped query; SLA settings and open histories alongside.
+    const [queueRows, confSettings, openHistories] = await Promise.all([
+      this.prisma.$queryRaw<QueueRow[]>(Prisma.sql`
+        SELECT
+          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'PENDING'),
+            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'PENDING')) AT TIME ZONE 'UTC') AS "toConfirm",
+          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday}),
+            'oldest', (MIN(o."callbackAt") FILTER (WHERE o."status" = 'POSTPONED' AND o."callbackAt" <= ${endOfToday})) AT TIME ZONE 'UTC') AS "rescheduled",
+          json_build_object('n', COUNT(*) FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL')),
+            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" IN ('AWAITING_STOCK', 'AWAITING_PARCEL'))) AT TIME ZONE 'UTC') AS "awaitingStock",
+          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'READY_TO_SHIP'),
+            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'READY_TO_SHIP')) AT TIME ZONE 'UTC') AS "readyToShip",
+          json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'DELIVERY_FAILED'),
+            'oldest', (MIN(o."createdAt") FILTER (WHERE o."status" = 'DELIVERY_FAILED')) AT TIME ZONE 'UTC') AS "failedDelivery"
+        FROM "Order" o
+        WHERE o."tenantId" = ${tenantId}
+          AND o."status" IN ('PENDING', 'POSTPONED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'READY_TO_SHIP', 'DELIVERY_FAILED')
+          ${this.filterSql(f)}
+      `),
+      // Late = open status history past per-status SLA (tenant overrides → lifecycle defaults).
+      this.prisma.tenantConfirmationSettings.findUnique({
+        where: { tenantId },
+        select: { statusSlaHours: true },
       }),
-      this.prisma.order.aggregate({
+      this.prisma.orderStatusHistory.findMany({
         where: {
-          ...base,
-          status: OrderStatus.POSTPONED,
-          callbackAt: { lte: endOfToday },
+          exitedAt: null,
+          order: { ...base },
         },
-        _count: { _all: true },
-        _min: { callbackAt: true },
-      }),
-      this.prisma.order.aggregate({
-        where: {
-          ...base,
-          status: { in: [OrderStatus.AWAITING_STOCK, OrderStatus.AWAITING_PARCEL] },
+        select: {
+          enteredAt: true,
+          toStatus: true,
+          order: { select: { status: true } },
         },
-        _count: { _all: true },
-        _min: { createdAt: true },
-      }),
-      this.prisma.order.aggregate({
-        where: { ...base, status: OrderStatus.READY_TO_SHIP },
-        _count: { _all: true },
-        _min: { createdAt: true },
-      }),
-      this.prisma.order.aggregate({
-        where: { ...base, status: OrderStatus.DELIVERY_FAILED },
-        _count: { _all: true },
-        _min: { createdAt: true },
+        take: 5_000,
+        orderBy: { enteredAt: 'asc' },
       }),
     ])
-
-    // Late = open status history past per-status SLA (tenant overrides → lifecycle defaults).
-    const confSettings = await this.prisma.tenantConfirmationSettings.findUnique({
-      where: { tenantId },
-      select: { statusSlaHours: true },
-    })
+    const queue = (key: keyof QueueRow) => {
+      const q = queueRows[0]?.[key]
+      return { count: Number(q?.n ?? 0), oldest: q?.oldest ? new Date(q.oldest) : null }
+    }
+    const toConfirm = queue('toConfirm')
+    const rescheduled = queue('rescheduled')
+    const awaitingStock = queue('awaitingStock')
+    const readyToShip = queue('readyToShip')
+    const failedDelivery = queue('failedDelivery')
     const slaHours = statusSlaHoursMap(parseStatusSlaHours(confSettings?.statusSlaHours))
-    const openHistories = await this.prisma.orderStatusHistory.findMany({
-      where: {
-        exitedAt: null,
-        order: { ...base },
-      },
-      select: {
-        enteredAt: true,
-        toStatus: true,
-        order: { select: { status: true } },
-      },
-      take: 5_000,
-      orderBy: { enteredAt: 'asc' },
-    })
     let lateCount = 0
     let lateOldest: Date | null = null
     const nowMs = now.getTime()
@@ -565,30 +585,15 @@ export class DashboardService {
     }
 
     return {
-      toConfirm: {
-        count: toConfirm._count._all,
-        oldestAgeHours: ageHours(toConfirm._min.createdAt),
-      },
-      rescheduledDueToday: {
-        count: rescheduled._count._all,
-        oldestAgeHours: ageHours(rescheduled._min.callbackAt),
-      },
-      awaitingStock: {
-        count: awaitingStock._count._all,
-        oldestAgeHours: ageHours(awaitingStock._min.createdAt),
-      },
-      readyToShip: {
-        count: readyToShip._count._all,
-        oldestAgeHours: ageHours(readyToShip._min.createdAt),
-      },
+      toConfirm: { count: toConfirm.count, oldestAgeHours: ageHours(toConfirm.oldest) },
+      rescheduledDueToday: { count: rescheduled.count, oldestAgeHours: ageHours(rescheduled.oldest) },
+      awaitingStock: { count: awaitingStock.count, oldestAgeHours: ageHours(awaitingStock.oldest) },
+      readyToShip: { count: readyToShip.count, oldestAgeHours: ageHours(readyToShip.oldest) },
       late: {
         count: lateCount,
         oldestAgeHours: ageHours(lateOldest),
       },
-      failedDelivery: {
-        count: failedDelivery._count._all,
-        oldestAgeHours: ageHours(failedDelivery._min.createdAt),
-      },
+      failedDelivery: { count: failedDelivery.count, oldestAgeHours: ageHours(failedDelivery.oldest) },
     }
   }
 

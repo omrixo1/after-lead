@@ -101,6 +101,7 @@ function makeService() {
           rows.reduce((s, o) => s + pick(o), 0)
         return [
           {
+            pending: 3,
             orders: ORDERS.length,
             ordersAmount: sum(ORDERS, (o) => Number(o.total)),
             confirmed: ORDERS.filter(
@@ -124,6 +125,21 @@ function makeService() {
             deliveryCostEstimated: ORDERS.filter(
               (o) => SHIPPED.includes(o.status) && o.deliveryFee != null,
             ).length,
+          },
+        ]
+      }
+      if (text.includes('"toConfirm"')) {
+        const q = (status: OrderStatus) => {
+          const rows = ORDERS.filter((o) => o.status === status)
+          return { n: rows.length, oldest: rows[0]?.createdAt ?? null }
+        }
+        return [
+          {
+            toConfirm: q(OrderStatus.PENDING),
+            rescheduled: { n: 0, oldest: null },
+            awaitingStock: { n: 0, oldest: null },
+            readyToShip: q(OrderStatus.READY_TO_SHIP),
+            failedDelivery: q(OrderStatus.DELIVERY_FAILED),
           },
         ]
       }
