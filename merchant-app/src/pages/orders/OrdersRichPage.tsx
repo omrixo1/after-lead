@@ -45,6 +45,7 @@ import {
 
 import { canManageApps, canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { TabBarActions } from '@/components/layout/UrlTabs'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import {
   CellDate,
@@ -3807,8 +3808,8 @@ export function OrdersRichPage() {
 
   return (
     <PageShell className={dt.primary} style={dtFont}>
-      {/* Top actions */}
-      <div className="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
+      {/* Top actions — on the tab bar row when inside Commandes tabs, own row otherwise */}
+      <TabBarActions fallbackClassName="mb-3 flex shrink-0 flex-wrap items-center justify-end gap-2">
         <div className="flex items-center gap-1.5">
           <Tooltip>
             <TooltipTrigger asChild>
@@ -3843,7 +3844,7 @@ export function OrdersRichPage() {
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-      </div>
+      </TabBarActions>
 
       <SurfaceCard className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         {/* Tabs — défilement horizontal, fondus, épinglage / réorganisation par utilisateur */}

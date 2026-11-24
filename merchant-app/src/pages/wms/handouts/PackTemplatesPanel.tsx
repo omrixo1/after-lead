@@ -16,6 +16,7 @@ import {
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { TabBarActions } from '@/components/layout/UrlTabs'
 import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
@@ -97,12 +98,12 @@ export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex justify-end">
+      <TabBarActions fallbackClassName="flex justify-end">
         <Button size="sm" onClick={() => setCreating([])}>
           <Plus className="size-4" />
           {t('wmsHandout.tpl.new')}
         </Button>
-      </div>
+      </TabBarActions>
 
       {suggestions.length > 0 ? (
         <div className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
