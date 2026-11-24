@@ -17,7 +17,8 @@ process.env.DIRECT_URL = LOCAL_TEST
 process.env.PRISMA_USE_DIRECT_URL = '1'
 delete process.env.ALLOW_REMOTE_DB
 // A dev-machine allowlist must never leak into unit tests (jobs scope specs set it explicitly).
-delete process.env.JOBS_TENANT_ALLOWLIST
+// Set to '' (not deleted): Prisma's own backend/.env autoload only fills *missing* variables.
+process.env.JOBS_TENANT_ALLOWLIST = ''
 
 process.env.JWT_SECRET =
   process.env.JWT_SECRET || 'jest-only-jwt-secret-do-not-use-in-prod-32b'
