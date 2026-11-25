@@ -64,13 +64,12 @@ type VariantRow = {
   isBundle: boolean
   /** « Offre ×N » of a base variant: no stock of its own, availability derived from the base. */
   isQuantityOffer?: boolean
-  offer?: { baseVariantId: string; qty: number } | null
-  offerDedicatedPack?: boolean
+  offer?: { baseVariantId: string; qty: number; baseProductId?: string; baseProductTitle?: string } | null
   /** Offer saved without merging: units still on the offer itself (never counted, never sellable). */
   ownStock?: { onHand: number; sellable: number }
   onHand?: number
   reserved?: number
-  available?: number
+  available?: number | null
   reorderPoint?: number
   byWarehouse?: WarehouseStockBreakdown[]
   levels?: Array<{
@@ -360,7 +359,6 @@ export function ProductDetailSheet({
             baseVariantId: base.id,
             baseTitle: base.title,
             qty: v.offer.qty,
-            dedicatedPack: v.offerDedicatedPack === true,
             units: v.ownStock?.sellable ?? 0,
           },
         ]
@@ -806,9 +804,9 @@ export function ProductDetailSheet({
                           const reservedRaw =
                             v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
                           const reserved = channelLocked ? 0 : reservedRaw
-                          // Quantity offers: floor(base available / N) comes from the server (read-only).
+                          // Quantity offers have no stock at all: only their base product does.
                           const available = v.isQuantityOffer
-                            ? (v.available ?? 0)
+                            ? 0
                             : channelLocked
                               ? onHand
                               : onHand - reserved
@@ -911,7 +909,22 @@ export function ProductDetailSheet({
                                 />
                               </td>
                               <td className="px-3 py-2.5">
-                                <TooltipProvider delayDuration={300}>
+                                {v.isQuantityOffer && v.offer ? (
+                                  <TooltipProvider delayDuration={300}>
+                                    <Tooltip>
+                                      <TooltipTrigger asChild>
+                                        <span className={cn('cursor-help text-[12px] font-medium', dt.secondary)}>
+                                          {t('qoffers.offerOf', {
+                                            n: v.offer.qty,
+                                            product: v.offer.baseProductTitle ?? '',
+                                          })}
+                                        </span>
+                                      </TooltipTrigger>
+                                      <TooltipContent className="max-w-xs">{t('qoffers.derivedTip')}</TooltipContent>
+                                    </Tooltip>
+                                  </TooltipProvider>
+                                ) : (
+                                  <TooltipProvider delayDuration={300}>
                                   <Tooltip>
                                     <TooltipTrigger asChild>
                                       <span
@@ -926,15 +939,13 @@ export function ProductDetailSheet({
                                       </span>
                                     </TooltipTrigger>
                                     <TooltipContent className="max-w-xs">
-                                      {v.isQuantityOffer && v.offer
-                                        ? t('qoffers.derivedTip', { n: v.offer.qty })
-                                        : channelLocked
-                                          ? t('productsUi.detail.managedByStore')
-                                          : warehouseBreakdownTitle(v.byWarehouse) ||
-                                            t('productsUi.detail.available')}
+                                      {channelLocked
+                                        ? t('productsUi.detail.managedByStore')
+                                        : warehouseBreakdownTitle(v.byWarehouse) || t('productsUi.detail.available')}
                                     </TooltipContent>
                                   </Tooltip>
                                 </TooltipProvider>
+                                )}
                               </td>
                               <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{v.isQuantityOffer ? '—' : reserved}</td>
                               <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{v.isQuantityOffer ? '—' : onHand}</td>

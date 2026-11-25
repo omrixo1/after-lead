@@ -21,6 +21,9 @@ export type ProductVariantRow = {
   costPrice: number | null
   imageUrl: string | null
   inventoryTracked?: boolean
+  /** Quantity offer: no stock at all, only a pointer to its base product (« Offre ×N de <produit> »). */
+  isQuantityOffer?: boolean
+  offer?: { baseVariantId: string; qty: number; baseProductId: string; baseProductTitle: string } | null
   onHand: number | null
   reserved: number | null
   available: number | null
@@ -706,7 +709,8 @@ export type VariantSearchHit = {
   imageUrl?: string | null
   /** Prix de vente catalogue. */
   price?: number
-  available: number
+  /** Null for a quantity offer: offers have no stock. */
+  available: number | null
   byWarehouse?: Array<{
     warehouseId: string
     warehouseName: string
@@ -718,6 +722,10 @@ export type VariantSearchHit = {
   isBundle?: boolean
   /** Quantity offer ("2 pièces"): no stock of its own, availability derived from its base. */
   isQuantityOffer?: boolean
+  /** Pack ×N formats (N ≥ 2) of this item, from its quantity offers. */
+  packOptions?: number[]
+  /** « Offre ×N de <produit> » pointer of a quantity offer. */
+  offer?: { baseVariantId: string; qty: number; baseProductId: string; baseProductTitle: string } | null
   product: { id: string; title: string; imageUrl: string | null }
 }
 
@@ -736,7 +744,6 @@ export type QuantityOfferVariant = {
   sku: string | null
   isPack: boolean
   isQuantityOffer: boolean
-  offerDedicatedPack: boolean
   baseVariantId: string | null
   qty: number | null
   sellable: number
@@ -765,7 +772,7 @@ export type QuantityOffersOverview = {
 }
 
 export type ApplyQuantityOffersBody = {
-  offers: Array<{ variantId: string; baseVariantId: string; qty: number; dedicatedPack?: boolean }>
+  offers: Array<{ variantId: string; baseVariantId: string; qty: number }>
   /** Move the offers' existing sellable stock into their base (explicit confirmation only). */
   mergeStock?: boolean
   /** 10 × "2 pièces" become 20 base units (default) — false adds the figures as they are. */
@@ -791,14 +798,6 @@ export function removeQuantityOffer(token: string, variantId: string) {
   return apiFetch<{ ok: true }>(`/inventory/variants/${variantId}/quantity-offer`, {
     method: 'DELETE',
     token,
-  })
-}
-
-export function setQuantityOfferDedicatedPack(token: string, variantId: string, dedicatedPack: boolean) {
-  return apiFetch<{ ok: true }>(`/inventory/variants/${variantId}/quantity-offer`, {
-    method: 'PATCH',
-    token,
-    body: JSON.stringify({ dedicatedPack }),
   })
 }
 

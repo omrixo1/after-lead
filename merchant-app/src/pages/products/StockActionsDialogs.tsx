@@ -209,7 +209,7 @@ export function StockActionsDialogs({
               )
               const hit = rows.find((r) => r.id === line.variantId)
               if (!hit) return line
-              const src = availIn(hit.byWarehouse, fromId, hit.available)
+              const src = availIn(hit.byWarehouse, fromId, hit.available ?? undefined)
               return {
                 ...line,
                 sourceAvailable: src,
@@ -244,7 +244,7 @@ export function StockActionsDialogs({
   }, [lines, open])
 
   function addHit(hit: VariantSearchHit) {
-    const srcAvail = availIn(hit.byWarehouse, sourceWhId, hit.available)
+    const srcAvail = availIn(hit.byWarehouse, sourceWhId, hit.available ?? undefined)
     if (open === 'transfer' && srcAvail <= 0) return
     setLines((prev) => {
       const existing = prev.find((l) => l.variantId === hit.id)
@@ -326,7 +326,7 @@ export function StockActionsDialogs({
         setSearchOpen(true)
         return
       }
-      if (open === 'transfer' && availIn(candidate.byWarehouse, sourceWhId, candidate.available) <= 0) {
+      if (open === 'transfer' && availIn(candidate.byWarehouse, sourceWhId, candidate.available ?? undefined) <= 0) {
         setHits(rows)
         setSearchOpen(true)
         return
@@ -626,7 +626,7 @@ export function StockActionsDialogs({
               <ul className="max-h-64 overflow-auto py-1">
                 {hits.map((h) => {
                   const sub = variantSubtitle(h.title)
-                  const srcAvail = availIn(h.byWarehouse, sourceWhId, h.available)
+                  const srcAvail = availIn(h.byWarehouse, sourceWhId, h.available ?? undefined)
                   const disabled = mode === 'transfer' && srcAvail <= 0
                   return (
                     <li key={h.id}>

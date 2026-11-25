@@ -966,7 +966,11 @@ export function ProductsPage() {
                               </DataTableCell>
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
-                                {v.inventoryTracked === false ? (
+                                {v.isQuantityOffer && v.offer ? (
+                                  <span className={cn('text-[12px]', dt.secondary)} title={t('qoffers.derivedTip')}>
+                                    {t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle })}
+                                  </span>
+                                ) : v.inventoryTracked === false ? (
                                   <span className={cn('text-[12px]', dt.tertiary)}>{t('productsUi.untracked')}</span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5">

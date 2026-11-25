@@ -24,7 +24,6 @@ const variant = (over: Partial<QuantityOffersOverview['variants'][number]>) => (
   sku: null,
   isPack: false,
   isQuantityOffer: false,
-  offerDedicatedPack: false,
   baseVariantId: null,
   qty: null,
   sellable: 0,

@@ -21,7 +21,7 @@ import {
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
-type Row = { offer: boolean; baseId: string; qty: string; dedicated: boolean }
+type Row = { offer: boolean; baseId: string; qty: string }
 
 /** Setup helper: mark variants as « Offre ×N » of a base variant, optionally merging their stock. */
 export function QuantityOffersDialog({
@@ -66,14 +66,14 @@ export function QuantityOffersDialog({
         for (const v of res.variants) {
           if (v.isPack) continue
           if (v.isQuantityOffer && v.baseVariantId && v.qty) {
-            next[v.id] = { offer: true, baseId: v.baseVariantId, qty: String(v.qty), dedicated: v.offerDedicatedPack }
+            next[v.id] = { offer: true, baseId: v.baseVariantId, qty: String(v.qty) }
             continue
           }
           const p = proposed.get(v.id)
           next[v.id] =
             p?.role === 'offer' && p.baseVariantId && p.qty
-              ? { offer: true, baseId: p.baseVariantId, qty: String(p.qty), dedicated: false }
-              : { offer: false, baseId: '', qty: '', dedicated: false }
+              ? { offer: true, baseId: p.baseVariantId, qty: String(p.qty) }
+              : { offer: false, baseId: '', qty: '' }
         }
         setRows(next)
         setInitialRows(JSON.stringify(next))
@@ -126,7 +126,7 @@ export function QuantityOffersDialog({
     const max = overview.maxQuantity
     const offers = offerEntries.map((v) => {
       const r = rows[v.id]!
-      return { variantId: v.id, baseVariantId: r.baseId, qty: Math.trunc(Number(r.qty)), dedicatedPack: r.dedicated }
+      return { variantId: v.id, baseVariantId: r.baseId, qty: Math.trunc(Number(r.qty)) }
     })
     const invalid = offers.some(
       (o) =>
@@ -280,24 +280,9 @@ export function QuantityOffersDialog({
               </div>
 
               {overview.parcelOnly && offerEntries.length > 0 ? (
-                <div className="mt-3 space-y-2 rounded-xl border border-neutral-200 p-3 dark:border-white/[0.08]">
-                  <p className="text-[12px] leading-relaxed text-neutral-500">{t('qoffers.parcel.help')}</p>
-                  {offerEntries.map((v) => {
-                    const r = rows[v.id]!
-                    return (
-                      <label key={v.id} className="flex items-center justify-between gap-3 text-[13px]">
-                        <span>
-                          {v.title} — {t('qoffers.parcel.label', { n: Math.trunc(Number(r.qty)) || 'N' })}
-                        </span>
-                        <Switch
-                          checked={r.dedicated}
-                          disabled={busy || !(Math.trunc(Number(r.qty)) > 1)}
-                          onCheckedChange={(on) => patchRow(v.id, { dedicated: on })}
-                        />
-                      </label>
-                    )
-                  })}
-                </div>
+                <p className="mt-3 rounded-xl border border-neutral-200 p-3 text-[12px] leading-relaxed text-neutral-500 dark:border-white/[0.08]">
+                  {t('qoffers.parcel.help')}
+                </p>
               ) : null}
 
               {mergeable.length > 0 ? (

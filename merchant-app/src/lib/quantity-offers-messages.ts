@@ -6,7 +6,8 @@ export const QUANTITY_OFFERS_I18N = {
   fr: {
     'qoffers.open': 'Ce sont des offres de quantité',
     'qoffers.badge': 'Offre ×{n}',
-    'qoffers.derivedTip': 'Calculé : stock du produit de base ÷ {n}. Non modifiable ici.',
+    'qoffers.derivedTip': 'Les offres n’ont pas de stock : seul le produit de base en a. L’offre devient un colis à l’emballage.',
+    'qoffers.offerOf': 'Offre ×{n} de {product}',
     'qoffers.noOwnStock': 'Pas de stock propre',
     'qoffers.title': 'Offres de quantité',
     'qoffers.subtitle':
@@ -22,9 +23,8 @@ export const QUANTITY_OFFERS_I18N = {
     'qoffers.offerSwitch': 'Offre ×N',
     'qoffers.pickBase': 'Choisir…',
     'qoffers.pack': 'Pack',
-    'qoffers.parcel.label': 'Sac dédié « {n}× produit de base »',
     'qoffers.parcel.help':
-      'Colis prêts : par défaut, cette offre réserve N sacs unitaires du produit de base. Activez pour utiliser d’abord les sacs dédiés disponibles, puis les sacs unitaires.',
+      'Colis prêts : un modèle de sac « Pack ×N » est créé automatiquement pour chaque offre. Une commande de l’offre réserve 1 sac Pack ×N, sinon N sacs unitaires, sinon elle attend un colis.',
     'qoffers.merge.title': 'Fusionner le stock des offres dans le produit de base',
     'qoffers.merge.help':
       'Le stock actuel des offres est déplacé vers le produit de base, avec une entrée dans l’historique de stock. Sans fusion, il reste sur les offres et n’est plus utilisé.',
@@ -129,7 +129,8 @@ export const QUANTITY_OFFERS_I18N = {
   en: {
     'qoffers.open': 'These are quantity offers',
     'qoffers.badge': 'Offer ×{n}',
-    'qoffers.derivedTip': 'Calculated: base product stock ÷ {n}. Read-only here.',
+    'qoffers.derivedTip': 'Offers have no stock: only the base product does. The offer becomes a parcel at packing.',
+    'qoffers.offerOf': 'Offer ×{n} of {product}',
     'qoffers.noOwnStock': 'No stock of its own',
     'qoffers.title': 'Quantity offers',
     'qoffers.subtitle':
@@ -145,9 +146,8 @@ export const QUANTITY_OFFERS_I18N = {
     'qoffers.offerSwitch': 'Offer ×N',
     'qoffers.pickBase': 'Choose…',
     'qoffers.pack': 'Pack',
-    'qoffers.parcel.label': 'Dedicated “{n}× base product” bag',
     'qoffers.parcel.help':
-      'Ready parcels: by default this offer reserves N single bags of the base product. Turn on to use free dedicated bags first, then single bags.',
+      'Ready parcels: a “Pack ×N” bag model is created automatically for each offer. An order for the offer reserves 1 Pack ×N bag, otherwise N single bags, otherwise it waits for a parcel.',
     'qoffers.merge.title': 'Merge the offers’ stock into the base product',
     'qoffers.merge.help':
       'The offers’ current stock is moved to the base product, with an entry in the stock history. Without merging, it stays on the offers and is no longer used.',
@@ -252,7 +252,8 @@ export const QUANTITY_OFFERS_I18N = {
   ar: {
     'qoffers.open': 'هذه عروض كمية',
     'qoffers.badge': 'عرض ×{n}',
-    'qoffers.derivedTip': 'محسوب: مخزون المنتج الأساسي ÷ {n}. للقراءة فقط هنا.',
+    'qoffers.derivedTip': 'العروض ليس لها مخزون: المنتج الأساسي وحده له مخزون. يتحول العرض إلى طرد عند التغليف.',
+    'qoffers.offerOf': 'عرض ×{n} من {product}',
     'qoffers.noOwnStock': 'بدون مخزون خاص',
     'qoffers.title': 'عروض الكمية',
     'qoffers.subtitle':
@@ -268,9 +269,8 @@ export const QUANTITY_OFFERS_I18N = {
     'qoffers.offerSwitch': 'عرض ×N',
     'qoffers.pickBase': 'اختر…',
     'qoffers.pack': 'باقة',
-    'qoffers.parcel.label': 'كيس مخصص «{n}× المنتج الأساسي»',
     'qoffers.parcel.help':
-      'الطرود الجاهزة: افتراضيًا يحجز هذا العرض N أكياس منفردة من المنتج الأساسي. فعّل الخيار لاستخدام الأكياس المخصصة المتاحة أولًا ثم الأكياس المنفردة.',
+      'الطرود الجاهزة: يُنشأ تلقائيًا نموذج كيس «باقة ×N» لكل عرض. يحجز طلب العرض كيس باقة ×N واحدًا، وإلا N أكياس منفردة، وإلا ينتظر طردًا.',
     'qoffers.merge.title': 'دمج مخزون العروض في المنتج الأساسي',
     'qoffers.merge.help':
       'يُنقل المخزون الحالي للعروض إلى المنتج الأساسي مع تسجيله في سجل المخزون. بدون دمج يبقى على العروض ولا يُستخدم بعد الآن.',

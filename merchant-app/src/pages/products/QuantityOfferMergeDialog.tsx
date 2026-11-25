@@ -19,7 +19,6 @@ export type OrphanOffer = {
   baseVariantId: string
   baseTitle: string
   qty: number
-  dedicatedPack: boolean
   /** Sellable units still sitting on the offer itself. */
   units: number
 }
@@ -63,7 +62,6 @@ export function QuantityOfferMergeDialog({
           variantId: o.variantId,
           baseVariantId: o.baseVariantId,
           qty: o.qty,
-          dedicatedPack: o.dedicatedPack,
         })),
         mergeStock: true,
         multiplyByQuantity: multiply,

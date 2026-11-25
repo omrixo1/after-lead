@@ -2963,7 +2963,9 @@ export function ConfirmationQueuePage() {
                                 </span>
                                 <span className={cn('block text-[12px]', dt.secondary, dt.nums)}>
                                   {hit.sku ? `${hit.sku} · ` : ''}
-                                  {t('confirmationQueue.add.available', { count: hit.available })}
+                                  {hit.isQuantityOffer && hit.offer
+                                    ? t('qoffers.offerOf', { n: hit.offer.qty, product: hit.offer.baseProductTitle })
+                                    : t('confirmationQueue.add.available', { count: hit.available ?? 0 })}
                                 </span>
                               </span>
                               <span className={cn('shrink-0 text-[13px] font-semibold tabular-nums', dt.primary, dt.nums)}>
