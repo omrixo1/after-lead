@@ -6,7 +6,15 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { sanitizeStageNameI18n } from '@afterlead/shared'
+import {
+  compareFlowStages,
+  flowGroup,
+  flowStageMode,
+  stageActiveInMode,
+  stageNeedsFulfillment,
+  sanitizeStageNameI18n,
+  type FlowMode,
+} from '@afterlead/shared'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import { storedReason } from '../common/stored-reason'
@@ -14,6 +22,7 @@ import {
   canMoveToGlobalStatus,
   DEFAULT_ORDER_STAGES,
   globalStatusLabel,
+  modeScopeForNewStage,
   STAGE_PALETTE,
 } from './order-stages'
 import { LIFECYCLE_EDGES, lifecycleStatus } from '../apps/core/lifecycle'
@@ -38,9 +47,23 @@ export class OrderWorkflowService {
     @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
 
+  /** Un centre de fulfillment est-il utilisé ? (compte Shipper en mode fulfillment, entrepôt externe, ou commandes chez lui). */
+  private async fulfillmentCenterInUse(tenantId: string): Promise<boolean> {
+    const [account, warehouse, orders] = await Promise.all([
+      this.prisma.fulfillmentAccount.count({
+        where: { tenantId, serviceMode: 'FULFILLMENT', status: { not: 'DISCONNECTED' } },
+      }),
+      this.prisma.warehouse.count({
+        where: { tenantId, kind: 'EXTERNAL_FULFILLMENT', active: true, archivedAt: null },
+      }),
+      this.prisma.order.count({ where: { tenantId, status: OrderStatus.AT_FULFILLMENT } }),
+    ])
+    return account + warehouse + orders > 0
+  }
+
   async list(tenantId: string, actor: Actor) {
     // Lecture pure : les étapes sont semées au provisioning (+ migration).
-    const [stages, counts, stageCounts] = await Promise.all([
+    const [stages, counts, stageCounts, inventory, fulfillmentInUse] = await Promise.all([
       this.prisma.orderStage.findMany({
         where: { tenantId },
         orderBy: [{ position: 'asc' }, { name: 'asc' }],
@@ -48,18 +71,37 @@ export class OrderWorkflowService {
       }),
       this.prisma.order.groupBy({ by: ['status'], where: { tenantId }, _count: { _all: true } }),
       this.prisma.order.groupBy({ by: ['stageId'], where: { tenantId, stageId: { not: null } }, _count: { _all: true } }),
+      this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { reservationMode: true },
+      }),
+      this.fulfillmentCenterInUse(tenantId),
     ])
+    const mode: FlowMode = inventory?.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
     const stageOrderCounts = new Map(
       stageCounts.map((row) => [row.stageId, row._count._all]),
     )
     const orderCounts = new Map(counts.map((row) => [row.status, row._count._all]))
-    const visible = await this.applyStageAccess(
+    const accessible = await this.applyStageAccess(
       tenantId,
       actor,
       stages.filter((stage) => !stage.hidden),
     )
+    // « Envoyée au fulfillment » (et toute étape de ce statut, ex. un reste de test) n’a de sens que
+    // si un centre de fulfillment est utilisé ; sinon elle est masquée partout (jamais supprimée).
+    const isHiddenForFulfillment = (stage: (typeof accessible)[number]) =>
+      !fulfillmentInUse && stageNeedsFulfillment(stage) && (stageOrderCounts.get(stage.id) ?? 0) === 0
+    const visible = accessible.filter((stage) => !isHiddenForFulfillment(stage))
     return {
-      stages: visible.map((stage) => this.present(stage, stageOrderCounts.get(stage.id) ?? 0)),
+      mode,
+      fulfillmentCenterInUse: fulfillmentInUse,
+      /** Listed for the merchant, never deleted: stages hidden because no fulfillment center is used. */
+      hiddenFulfillmentStages: accessible
+        .filter(isHiddenForFulfillment)
+        .map((stage) => ({ id: stage.id, name: stage.name })),
+      stages: [...visible]
+        .sort(compareFlowStages)
+        .map((stage) => this.present(stage, stageOrderCounts.get(stage.id) ?? 0, mode)),
       palette: [...STAGE_PALETTE],
       globalStatuses: DEFAULT_ORDER_STAGES.map((row) => ({
         status: row.globalStatus,
@@ -115,6 +157,7 @@ export class OrderWorkflowService {
           enabled: true,
           isDefault: input.isDefault === true,
           hidden: false,
+          modeScope: modeScopeForNewStage(input.globalStatus),
         },
         include: STAGE_INCLUDE,
       })
@@ -151,6 +194,17 @@ export class OrderWorkflowService {
         await this.assertSameStatusTarget(tenantId, current.globalStatus, input.reassignToStageId, id)
       }
     }
+    if (input.isDefault && current.modeScope && !statusChanging) {
+      // « Confirmée » (classique) / « À étiqueter » (colis prêts) : seule l’étape du mode courant peut être le défaut.
+      const inventory = await this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { reservationMode: true },
+      })
+      const mode: FlowMode = inventory?.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
+      if (!stageActiveInMode({ globalStatus: current.globalStatus, modeScope: current.modeScope }, mode)) {
+        throw new BadRequestException('Cette étape appartient à l’autre mode de réservation : elle ne peut pas être l’étape par défaut.')
+      }
+    }
     return this.prisma.$transaction(async (tx) => {
       if (statusChanging && input.reassignToStageId) {
         await tx.order.updateMany({ where: { stageId: id }, data: { stageId: input.reassignToStageId } })
@@ -175,6 +229,10 @@ export class OrderWorkflowService {
           description: input.description != null ? input.description.trim() : undefined,
           color: input.color ? this.color(input.color) : undefined,
           globalStatus: input.globalStatus,
+          // Un changement de statut efface le lien de mode propre à l’ancien statut.
+          ...(statusChanging && input.globalStatus
+            ? { modeScope: modeScopeForNewStage(input.globalStatus) }
+            : {}),
           isDefault: input.isDefault,
           enabled: input.enabled,
         },
@@ -466,8 +524,10 @@ export class OrderWorkflowService {
     enabled: boolean
     isDefault: boolean
     hidden?: boolean
+    modeScope?: string | null
     teamAccess: Array<{ teamId: string; canView: boolean; team: { id: string; name: string } }>
-  }, orderCount = 0) {
+  }, orderCount = 0, mode?: FlowMode) {
+    const flowLike = { globalStatus: stage.globalStatus, modeScope: (stage.modeScope as FlowMode | null) ?? null }
     return {
       id: stage.id,
       name: stage.name,
@@ -479,6 +539,12 @@ export class OrderWorkflowService {
       position: stage.position,
       enabled: stage.enabled,
       isDefault: stage.isDefault,
+      /** Mode de réservation auquel l’étape est liée (null = les deux). */
+      modeScope: flowStageMode(flowLike),
+      /** Groupe du flux canonique (confirmation, préparation, expédition, livraison, clôture). */
+      group: flowGroup(flowLike),
+      /** Faux = étape d’un autre mode (grisée « Autre mode » dans les Réglages, absente des onglets). */
+      activeInMode: mode ? stageActiveInMode(flowLike, mode) : true,
       orderCount,
       // Lecture seule, dérivé de TeamStageAccess : équipes pouvant voir l’étape.
       teams: stage.teamAccess

@@ -44,6 +44,7 @@ const STAGE_ROW_SELECT = {
   position: true,
   hidden: true,
   isDefault: true,
+  modeScope: true,
 } as const satisfies Prisma.OrderStageSelect
 type StageRow = Prisma.OrderStageGetPayload<{ select: typeof STAGE_ROW_SELECT }>
 
@@ -426,7 +427,7 @@ export class OrderTransitionService implements OnModuleInit {
           where: { tenantId: ctx.tenantId, globalStatus: toStatus, enabled: true },
           select: STAGE_ROW_SELECT,
         })
-        const targetStageId = resolveStageAssignment(targetStageRows, toStatus, ctx.targetStageId)
+        const targetStageId = resolveStageAssignment(targetStageRows, toStatus, ctx.targetStageId, opts.reservationMode)
         const matched = resolveStockRule(versionedRules, targetStageId, toStatus)
         if (matched) {
           const actorUserId = ctx.actorUserId ?? undefined
@@ -678,7 +679,7 @@ export class OrderTransitionService implements OnModuleInit {
             where: { tenantId: ctx.tenantId, globalStatus: appliedStatus, enabled: true },
             select: STAGE_ROW_SELECT,
           })
-    const stageId = resolveStageAssignment(stageRows, appliedStatus, ctx.targetStageId)
+    const stageId = resolveStageAssignment(stageRows, appliedStatus, ctx.targetStageId, opts.reservationMode)
     await tx.order.update({
       where: { id: orderId },
       data: {

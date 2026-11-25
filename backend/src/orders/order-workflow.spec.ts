@@ -6,6 +6,7 @@ import { OrderStatus } from '@prisma/client'
 import {
   canMoveToGlobalStatus,
   disableStageBlock,
+  MERCHANT_DEFAULT_STATUSES,
   resolveStageAssignment,
   seedOrderStages,
 } from './order-stages'
@@ -37,17 +38,46 @@ describe('order workflow', () => {
 
   it('does not seed twice', async () => {
     const createMany = jest.fn()
+    // A fully seeded tenant: one hidden fallback per status, a visible default per merchant status,
+    // and the PARCEL_ONLY « À étiqueter » twin of CONFIRMED.
+    const rows = [
+      ...Object.values(OrderStatus).map((globalStatus) => ({
+        globalStatus,
+        hidden: true,
+        isDefault: false,
+        modeScope: null,
+        position: 9000,
+      })),
+      ...MERCHANT_DEFAULT_STATUSES.map((globalStatus) => ({
+        globalStatus,
+        hidden: false,
+        isDefault: true,
+        modeScope: globalStatus === OrderStatus.CONFIRMED ? 'SHELF' : null,
+        position: 10,
+      })),
+      { globalStatus: OrderStatus.CONFIRMED, hidden: false, isDefault: false, modeScope: 'PARCEL_ONLY', position: 20 },
+    ]
     const db = {
       orderStage: {
-        count: jest.fn().mockResolvedValue(37),
+        count: jest.fn().mockResolvedValue(rows.length),
         createMany,
-        findMany: jest
-          .fn()
-          .mockResolvedValue(Object.values(OrderStatus).map((globalStatus) => ({ globalStatus }))),
+        updateMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue(rows),
       },
     }
     await seedOrderStages(db as never, 'tenant')
     expect(createMany).not.toHaveBeenCalled()
+    expect(db.orderStage.updateMany).not.toHaveBeenCalled()
+  })
+
+  it('assigns the stage of the current reservation mode to CONFIRMED orders', () => {
+    const shelf = { id: 'shelf', globalStatus: OrderStatus.CONFIRMED, enabled: true, position: 10, hidden: false, isDefault: true, modeScope: 'SHELF' }
+    const toLabel = { id: 'label', globalStatus: OrderStatus.CONFIRMED, enabled: true, position: 20, hidden: false, isDefault: false, modeScope: 'PARCEL_ONLY' }
+    // Default flag decides when the mode is unknown; a stage of the other mode is never picked when it is known.
+    expect(resolveStageAssignment([shelf, toLabel], OrderStatus.CONFIRMED, null)).toBe('shelf')
+    expect(resolveStageAssignment([shelf, toLabel], OrderStatus.CONFIRMED, 'shelf', 'PARCEL_ONLY')).toBe('label')
+    expect(resolveStageAssignment([shelf, toLabel], OrderStatus.CONFIRMED, 'label', 'SHELF')).toBe('shelf')
+    expect(resolveStageAssignment([shelf, toLabel], OrderStatus.CONFIRMED, 'label', 'PARCEL_ONLY')).toBe('label')
   })
 
   it('system events land on the merchant default stage of the new global status', () => {

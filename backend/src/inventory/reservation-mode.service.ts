@@ -22,7 +22,7 @@ import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { storedReason } from '../common/stored-reason'
-import { seedOrderStages } from '../orders/order-stages'
+import { seedOrderStages, syncModeStages } from '../orders/order-stages'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import type { StoredOrderLine } from './inventory.types'
@@ -302,9 +302,10 @@ export class ReservationModeService {
     })
     this.metaCache.invalidatePrefix(TenantMetaCacheService.settingsKey(args.tenantId))
 
-    if (args.to === ReservationMode.PARCEL_ONLY) {
-      await seedOrderStages(this.prisma, args.tenantId)
-    }
+    // Stages follow the reservation mode: « À étiqueter » (parcel) / « Confirmée » (shelf) swap as the
+    // default stage of CONFIRMED and take its orders. WMS on/off never changes the stage flow.
+    await seedOrderStages(this.prisma, args.tenantId)
+    await syncModeStages(this.prisma, args.tenantId, args.to)
 
     const abort = new AbortController()
     this.workers.set(args.tenantId, { jobId: job.id, abort })

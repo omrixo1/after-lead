@@ -1169,6 +1169,10 @@ model OrderStage {
   /// Repli système interne : jamais affichée, reçoit les commandes quand
   /// le statut n’a aucune étape marchande par défaut.
   hidden       Boolean        @default(false)
+  /// Mode de réservation auquel l’étape est liée ('SHELF' | 'PARCEL_ONLY', null = les deux).
+  /// Sert aux deux étapes jumelles du statut CONFIRMED : « Confirmée / À préparer » (SHELF)
+  /// et « À étiqueter » (PARCEL_ONLY). Voir packages/shared/src/order-flow.ts.
+  modeScope    String?
   /// Accès par équipe : voir TeamStageAccess (source unique).
   createdAt    DateTime       @default(now())
   updatedAt    DateTime       @updatedAt
