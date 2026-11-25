@@ -1,3 +1,4 @@
+import { useStoreScope } from '@/lib/use-store-scope'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
 import {
@@ -100,11 +101,13 @@ export function AnalyticsReportPage({ reportPath: reportPathProp }: { reportPath
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
+  const { boutiqueId: storeId } = useStoreScope()
   const requestFilters = useMemo(() => {
-    if (reportId !== 'agents') return filters
+    const withStore = { ...filters, boutiqueId: storeId }
+    if (reportId !== 'agents') return withStore
     const agentId = filters.agentId ?? filters.memberIds[0] ?? null
-    return { ...filters, agentId }
-  }, [filters, reportId])
+    return { ...withStore, agentId }
+  }, [filters, reportId, storeId])
 
   const load = useCallback(async () => {
     if (!token) return

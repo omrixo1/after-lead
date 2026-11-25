@@ -1,3 +1,4 @@
+import { useStoreScope } from '@/lib/use-store-scope'
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -158,9 +159,10 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   const needsHub = reports.some((r) => r.permission === 'analytics.view')
   const needsTeam = reports.some((r) => r.id === 'warehouseTeam')
 
+  const { boutiqueId: storeId } = useStoreScope()
   const hubQ = useQuery({
-    queryKey: scope ? queryKeys.reports.hub(scope, 'analytics') : ['reports', 'hub', 'disabled'],
-    queryFn: () => fetchAnalyticsHub(token!),
+    queryKey: scope ? [...queryKeys.reports.hub(scope, 'analytics'), storeId ?? 'all'] : ['reports', 'hub', 'disabled'],
+    queryFn: () => fetchAnalyticsHub(token!, storeId),
     enabled: Boolean(token && scope && loaded && needsHub),
     staleTime: 60_000,
   })

@@ -28,13 +28,15 @@ import {
   saveWorkTeam,
   setMemberAvailability,
   setMemberBackups,
+  setMemberStores,
   updateTeamRole,
   type SettingsInvitationRow,
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
 import { fetchAgentScores, pinAgentTier, type AgentScoreRow } from '@/lib/confirmation-api'
-import { useInventorySettingsQuery } from '@/lib/config-queries'
+import { useChannelOptionsQuery, useInventorySettingsQuery } from '@/lib/config-queries'
+import { StoreBadge } from '@/components/layout/StoreSwitcher'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
@@ -819,6 +821,9 @@ function UserDrawer({
   const [warehouses, setWarehouses] = useState<Array<{ id: string; name: string }>>([])
   const [staffWhIds, setStaffWhIds] = useState<string[]>([])
   const [staffLoadedFor, setStaffLoadedFor] = useState<string | null>(null)
+  const storeOptions = useChannelOptionsQuery(token, scope).data?.boutiques ?? []
+  const [restrictStores, setRestrictStores] = useState(false)
+  const [allowedStoreIds, setAllowedStoreIds] = useState<string[]>([])
 
   const member = state?.mode === 'edit' ? state.member : null
 
@@ -836,6 +841,8 @@ function UserDrawer({
       setEmail(state.member.user.email)
       setIsAdmin(state.member.role === 'OWNER' || state.member.role === 'TENANT_ADMIN')
       setTeamIds(state.member.teams.map((team) => team.id))
+      setRestrictStores(state.member.restrictStores === true)
+      setAllowedStoreIds(state.member.storeBoutiqueIds ?? [])
       setStaffWhIds([])
       setStaffLoadedFor(null)
       if (token) {
@@ -893,6 +900,19 @@ function UserDrawer({
             ? 'AGENT'
             : target.role
         if (role !== target.role) await updateTeamRole(token, target.id, role)
+        if (!isAdmin && storeOptions.length > 1) {
+          const sameIds =
+            allowedStoreIds.length === (target.storeBoutiqueIds ?? []).length &&
+            allowedStoreIds.every((id) => (target.storeBoutiqueIds ?? []).includes(id))
+          if (restrictStores !== (target.restrictStores === true) || (restrictStores && !sameIds)) {
+            if (restrictStores && allowedStoreIds.length === 0) {
+              setFormError(t('team.stores.pickOne'))
+              setBusy(false)
+              return
+            }
+            await setMemberStores(token, target.id, { restrictStores, boutiqueIds: allowedStoreIds })
+          }
+        }
         if (staffLoadedFor === target.user.id) {
           const { setWmsStaff } = await import('@/lib/inventory-api')
           await setWmsStaff(token, target.user.id, staffWhIds)
@@ -1115,6 +1135,76 @@ function UserDrawer({
                       <p className="text-[12px] text-neutral-500">—</p>
                     ) : null}
                   </div>
+                </div>
+              ) : null}
+
+              {member && storeOptions.length > 1 ? (
+                <div>
+                  <span className={sx.label}>{t('team.stores.title')}</span>
+                  {isAdmin ? (
+                    <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.adminNote')}</p>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.help')}</p>
+                      <div className="mt-2 flex gap-2" role="radiogroup" aria-label={t('team.stores.title')}>
+                        {[
+                          { value: false, label: t('team.stores.all') },
+                          { value: true, label: t('team.stores.selection') },
+                        ].map((opt) => (
+                          <label
+                            key={String(opt.value)}
+                            className={cn(
+                              'flex flex-1 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-[13px] font-medium',
+                              restrictStores === opt.value
+                                ? 'border-primary/40 bg-primary/5'
+                                : 'border-neutral-200 dark:border-neutral-700',
+                            )}
+                          >
+                            <input
+                              type="radio"
+                              className="sr-only"
+                              name="store-access"
+                              checked={restrictStores === opt.value}
+                              onChange={() => setRestrictStores(opt.value)}
+                            />
+                            {opt.label}
+                          </label>
+                        ))}
+                      </div>
+                      {restrictStores ? (
+                        <div className="mt-2 space-y-1.5">
+                          {storeOptions.map((store) => {
+                            const checked = allowedStoreIds.includes(store.id)
+                            return (
+                              <label
+                                key={store.id}
+                                className={cn(
+                                  'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
+                                  checked
+                                    ? 'border-primary/40 bg-primary/5'
+                                    : 'border-neutral-200 dark:border-neutral-700',
+                                )}
+                              >
+                                <input
+                                  type="checkbox"
+                                  className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                                  checked={checked}
+                                  onChange={(event) =>
+                                    setAllowedStoreIds(
+                                      event.target.checked
+                                        ? [...allowedStoreIds, store.id]
+                                        : allowedStoreIds.filter((id) => id !== store.id),
+                                    )
+                                  }
+                                />
+                                <StoreBadge boutique={store} className="text-[13px] font-medium" />
+                              </label>
+                            )
+                          })}
+                        </div>
+                      ) : null}
+                    </>
+                  )}
                 </div>
               ) : null}
 

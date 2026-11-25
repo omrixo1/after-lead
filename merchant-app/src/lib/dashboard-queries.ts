@@ -7,6 +7,7 @@ import {
   type DashboardQuery,
 } from '@/lib/dashboard-api'
 import { queryKeys, type QueryScope } from '@/lib/query-keys'
+import { useStoreScope } from '@/lib/use-store-scope'
 
 export const DASHBOARD_STALE_MS = 30_000
 
@@ -14,12 +15,15 @@ export const DASHBOARD_STALE_MS = 30_000
 export function useDashboardAttentionQuery(
   token: string | null,
   scope: QueryScope | null,
-  filters: DashboardQuery,
+  baseFilters: DashboardQuery,
 ) {
+  const { boutiqueId } = useStoreScope()
+  const filters = { ...baseFilters, boutiqueId }
   const attentionFilters = {
     memberIds: filters.memberIds,
     connectionId: filters.connectionId,
     provider: filters.provider,
+    boutiqueId,
   }
   return useQuery({
     queryKey: scope
@@ -38,8 +42,10 @@ export function useDashboardAttentionQuery(
 export function useDashboardOverviewQuery(
   token: string | null,
   scope: QueryScope | null,
-  filters: DashboardQuery,
+  baseFilters: DashboardQuery,
 ) {
+  const { boutiqueId } = useStoreScope()
+  const filters = { ...baseFilters, boutiqueId }
   return useQuery({
     queryKey: scope
       ? queryKeys.dashboard.overview(scope, filters as Record<string, unknown>)

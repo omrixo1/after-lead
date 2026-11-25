@@ -17,6 +17,8 @@ export type DashboardQuery = {
   memberIds: string[]
   connectionId: string | null
   provider: string | null
+  /** Active store (switcher); undefined/null = every store the member may see. */
+  boutiqueId?: string | null
 }
 
 export type KpiValue = { value: number; delta: number | null }
@@ -150,6 +152,7 @@ function dashboardFilterParams(query: DashboardQuery) {
   if (query.memberIds.length) params.set('members', query.memberIds.join(','))
   if (query.connectionId) params.set('connectionId', query.connectionId)
   if (query.provider) params.set('provider', query.provider)
+  if (query.boutiqueId) params.set('boutiqueId', query.boutiqueId)
   return params
 }
 
@@ -159,6 +162,7 @@ export function fetchDashboardAttention(token: string, query: DashboardQuery) {
   if (query.memberIds.length) params.set('members', query.memberIds.join(','))
   if (query.connectionId) params.set('connectionId', query.connectionId)
   if (query.provider) params.set('provider', query.provider)
+  if (query.boutiqueId) params.set('boutiqueId', query.boutiqueId)
   const q = params.toString()
   return apiFetch<DashboardAttentionResponse>(`/dashboard/attention${q ? `?${q}` : ''}`, { token })
 }

@@ -167,7 +167,7 @@ import {
 } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { useBrandFilter } from '@/lib/use-brand-filter'
+import { useStoreScope } from '@/lib/use-store-scope'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { resolveCodTotal } from '@/lib/money'
 import { type ChannelOptions } from '@/lib/sales-channels-api'
@@ -951,7 +951,7 @@ export function OrdersRichPage() {
   const query = searchParams.get('q') ?? ''
   const pageIndex = Math.max(0, (Number(searchParams.get('page')) || 1) - 1)
   const pageSize = parsePageSize(searchParams.get('pageSize'), savedPageSize)
-  const brandFilter = useBrandFilter()
+  const brandFilter = useStoreScope()
   const boutiqueId = brandFilter.boutiqueId ?? searchParams.get('boutiqueId') ?? 'all'
   const salesChannelId = searchParams.get('salesChannelId') ?? 'all'
   const city = searchParams.get('governorate') ?? 'all'
@@ -982,6 +982,11 @@ export function OrdersRichPage() {
   )
   const governorates = sourcesQ.data?.governorates ?? []
   const channelOptions: ChannelOptions = channelsQ.data ?? { boutiques: [], channels: [] }
+  /** Manual-order store: the active store, else the default one, else the first allowed store. */
+  const defaultStoreId =
+    brandFilter.boutiqueId ??
+    channelOptions.boutiques.find((b) => b.isDefault)?.id ??
+    channelOptions.boutiques[0]?.id
   const workflowStages: WorkflowStage[] = workflowQ.data?.stages ?? []
 
   const [orders, setOrders] = useState<OrderRow[]>([])
@@ -3386,6 +3391,7 @@ export function OrdersRichPage() {
     try {
       await createManualOrder(token, {
         salesChannelId: createForm.channelId || undefined,
+        boutiqueId: createForm.channelId ? undefined : createForm.boutiqueId || defaultStoreId,
         customerName: createForm.name.trim(),
         customerPhone: createForm.phone.trim(),
         shippingCity: createForm.city.trim() || undefined,
@@ -5714,7 +5720,7 @@ export function OrdersRichPage() {
                 aria-label={t('brandFilter.label')}
                 value={
                   createForm.boutiqueId ||
-                  channelOptions.boutiques.find((b) => b.isDefault)?.id ||
+                  defaultStoreId ||
                   ''
                 }
                 onChange={(e) =>
@@ -5741,7 +5747,7 @@ export function OrdersRichPage() {
                       c.active &&
                       c.boutiqueId ===
                         (createForm.boutiqueId ||
-                          channelOptions.boutiques.find((b) => b.isDefault)?.id),
+                          defaultStoreId),
                   )?.id ||
                   ''
                 }
@@ -5753,7 +5759,7 @@ export function OrdersRichPage() {
                     if (!c.active) return false
                     const bid =
                       createForm.boutiqueId ||
-                      channelOptions.boutiques.find((b) => b.isDefault)?.id
+                      defaultStoreId
                     return !bid || c.boutiqueId === bid
                   })
                   .map((c) => (

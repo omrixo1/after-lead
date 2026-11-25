@@ -40,7 +40,7 @@ import {
   type FinanceOverview,
 } from '@/lib/finance-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { useBrandFilter } from '@/lib/use-brand-filter'
+import { useStoreScope } from '@/lib/use-store-scope'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
@@ -85,7 +85,7 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
   const { t } = useI18n()
   const { token, user } = useAuth()
   const { can } = useMyAccess(token)
-  const brandFilter = useBrandFilter()
+  const brandFilter = useStoreScope()
   const { section } = useParams()
   const [searchParams] = useSearchParams()
   const fromQuery = searchParams.get('tab')
@@ -414,15 +414,16 @@ function RemittancesPanel({
   const [reference, setReference] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [busy, setBusy] = useState(false)
+  const { boutiqueId: storeId } = useStoreScope()
 
   const reload = useCallback(async () => {
     const [list, recon] = await Promise.all([
-      fetchFinanceRemittances(token),
-      fetchFinanceReconciliation(token),
+      fetchFinanceRemittances(token, storeId),
+      fetchFinanceReconciliation(token, storeId),
     ])
     setRows(list as Array<Record<string, unknown>>)
     setSummary(recon as Record<string, unknown>)
-  }, [token])
+  }, [token, storeId])
 
   useEffect(() => {
     void reload()
@@ -541,17 +542,18 @@ function ExpensesPanel({
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const { boutiqueId: storeId } = useStoreScope()
 
   const reload = useCallback(async () => {
     const [list, cats] = await Promise.all([
-      fetchFinanceExpenses(token),
+      fetchFinanceExpenses(token, { boutiqueId: storeId }),
       fetchFinanceCategories(token),
     ])
     setRows(list as Array<Record<string, unknown>>)
     const catList = cats as Array<{ id: string; nameFr: string }>
     setCategories(catList)
     if (!categoryId && catList[0]) setCategoryId(catList[0].id)
-  }, [token, categoryId])
+  }, [token, categoryId, storeId])
 
   useEffect(() => {
     void reload()
@@ -655,6 +657,8 @@ function ExpensesPanel({
                   categoryId,
                   amountTnd: Number(amount),
                   note,
+                  // New expense lands in the active store; « Toutes » = shared (no store).
+                  ...(storeId ? { boutiqueId: storeId } : {}),
                 })
                 resetForm()
                 setOpen(false)

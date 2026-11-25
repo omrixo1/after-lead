@@ -38,12 +38,14 @@ export async function fetchFinanceOverview(
   return apiFetch(`/finance/overview${qs ? `?${qs}` : ''}`, { token })
 }
 
-export async function fetchFinanceReconciliation(token: string) {
-  return apiFetch('/finance/reconciliation', { token })
+const storeQs = (boutiqueId?: string | null) => (boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : '')
+
+export async function fetchFinanceReconciliation(token: string, boutiqueId?: string | null) {
+  return apiFetch(`/finance/reconciliation${storeQs(boutiqueId)}`, { token })
 }
 
-export async function fetchFinanceRemittances(token: string) {
-  return apiFetch('/finance/remittances', { token })
+export async function fetchFinanceRemittances(token: string, boutiqueId?: string | null) {
+  return apiFetch(`/finance/remittances${storeQs(boutiqueId)}`, { token })
 }
 
 export async function createFinanceRemittance(token: string, body: Record<string, unknown>) {
@@ -54,8 +56,12 @@ export async function fetchFinanceCategories(token: string) {
   return apiFetch('/finance/categories', { token })
 }
 
-export async function fetchFinanceExpenses(token: string, q?: { from?: string; to?: string }) {
+export async function fetchFinanceExpenses(
+  token: string,
+  q?: { from?: string; to?: string; boutiqueId?: string | null },
+) {
   const params = new URLSearchParams()
+  if (q?.boutiqueId) params.set('boutiqueId', q.boutiqueId)
   if (q?.from) params.set('from', q.from)
   if (q?.to) params.set('to', q.to)
   const qs = params.toString()

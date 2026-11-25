@@ -3,11 +3,13 @@ import { useSearchParams } from 'react-router-dom'
 import { Download, Eye, Lock, Plus, Printer, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
+import { StoreBadge } from '@/components/layout/StoreSwitcher'
 import { ScanBatchModal, type ScanBatchRow } from '@/components/scan/ScanBatchModal'
 import { ManifestsPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button, IconButton } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { addManifestItem } from '@/lib/scan-api'
+import { useStoreScope } from '@/lib/use-store-scope'
 import { MANIFEST_STATUS_KEYS } from '@/pages/orders/order-actions'
 import {
   MANIFEST_CARRIER_ALL,
@@ -37,6 +39,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 export function ManifestsPage() {
   const { t } = useI18n()
   const { token } = useAuth()
+  const { boutiqueId: storeId } = useStoreScope()
   const [searchParams, setSearchParams] = useSearchParams()
   const [items, setItems] = useState<ShippingManifestListItem[]>([])
   const [pending, setPending] = useState<UnmanifestedOrder[]>([])
@@ -71,7 +74,10 @@ export function ManifestsPage() {
     setLoading(true)
     setError(null)
     try {
-      const [res, unassigned] = await Promise.all([fetchManifests(token), fetchUnmanifestedOrders(token)])
+      const [res, unassigned] = await Promise.all([
+        fetchManifests(token, storeId),
+        fetchUnmanifestedOrders(token, storeId),
+      ])
       setItems(res.items)
       setPending(unassigned.items)
     } catch (e) {
@@ -79,7 +85,7 @@ export function ManifestsPage() {
     } finally {
       setLoading(false)
     }
-  }, [token, t])
+  }, [token, t, storeId])
 
   useEffect(() => {
     void load()
@@ -294,6 +300,7 @@ export function ManifestsPage() {
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.order')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.customer')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.city')}</th>
+                    <th className="px-3 py-2 font-medium">{t('manifests.store.col')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.carrier')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.col.warehouse')}</th>
                     <th className="px-3 py-2 font-medium">{t('shippingUi.manifests.pending.col.tracking')}</th>
@@ -306,6 +313,9 @@ export function ManifestsPage() {
                       <td className="px-3 py-2 font-mono font-medium">{o.externalNumber ?? o.id.slice(-8)}</td>
                       <td className="px-3 py-2">{o.customerName}</td>
                       <td className="px-3 py-2">{o.shippingCity || o.shippingGov || '—'}</td>
+                      <td className="px-3 py-2">
+                        <StoreBadge boutique={o.boutique} />
+                      </td>
                       <td className="px-3 py-2">{carrierName(o.carrierAccount)}</td>
                       <td className="px-3 py-2">{warehouseName(o.warehouse)}</td>
                       <td className="px-3 py-2 font-mono text-[12px]">{o.trackingNumber || '—'}</td>

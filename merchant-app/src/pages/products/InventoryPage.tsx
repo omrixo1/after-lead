@@ -39,7 +39,8 @@ import {
 } from '@/pages/products/stock-adjust-reasons'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
-import { useBrandFilter } from '@/lib/use-brand-filter'
+import { SharedScopeHint } from '@/components/layout/StoreSwitcher'
+import { useStoreScope } from '@/lib/use-store-scope'
 import {
   adjustStock,
   fetchInventorySettings,
@@ -101,7 +102,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const [connectionId, setConnectionId] = useState('')
   const [pickedWarehouseId, setWarehouseId] = useState('')
   const wms = useWmsWarehouse()
-  const brandFilter = useBrandFilter()
+  const brandFilter = useStoreScope()
   const warehouseId = mode === 'counts' ? (wms.warehouseId ?? '') : pickedWarehouseId
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [sort, setSort] = useState<SortKey>('name')
@@ -502,7 +503,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={cn('text-[15px] font-semibold leading-5', dt.primary)}>
-            {mode === 'counts' ? t('nav.warehouse.counts') : t('productsUi.inv.title')}
+            {mode === 'counts' ? t('nav.warehouse.counts') : t('productsUi.inv.title')}{' '}
+            <SharedScopeHint className="ms-1 align-middle" />
           </h1>
           <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
             {t('productsUi.inv.stockSource')}{' '}

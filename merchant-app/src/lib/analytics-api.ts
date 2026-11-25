@@ -22,6 +22,8 @@ export type AnalyticsFilters = {
   agentId?: string | null
   productId?: string | null
   excludeDupFake?: boolean
+  /** Active store (switcher); omitted = every store the member may see. */
+  boutiqueId?: string | null
 }
 
 function qs(filters: AnalyticsFilters): string {
@@ -38,6 +40,7 @@ function qs(filters: AnalyticsFilters): string {
   if (filters.agentId) p.set('agentId', filters.agentId)
   if (filters.productId) p.set('productId', filters.productId)
   if (filters.excludeDupFake) p.set('excludeDupFake', '1')
+  if (filters.boutiqueId) p.set('boutiqueId', filters.boutiqueId)
   return p.toString()
 }
 
@@ -60,8 +63,8 @@ export type AnalyticsHub = {
   revenue: number | null
 }
 
-export function fetchAnalyticsHub(token: string) {
-  return apiFetch<AnalyticsHub>('/analytics/hub', { token })
+export function fetchAnalyticsHub(token: string, boutiqueId?: string | null) {
+  return apiFetch<AnalyticsHub>(`/analytics/hub${boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : ''}`, { token })
 }
 
 export function fetchAnalyticsReport(

@@ -782,8 +782,10 @@ export function openPdfInNewTab(blob: Blob, filename = 'document.pdf') {
   downloadPdfBlob(blob, filename)
 }
 
-export function fetchManifests(token: string) {
-  return apiFetch<{ items: ShippingManifestListItem[] }>('/shipping/manifests', { token })
+const storeQuery = (boutiqueId?: string | null) => (boutiqueId ? `?boutiqueId=${encodeURIComponent(boutiqueId)}` : '')
+
+export function fetchManifests(token: string, boutiqueId?: string | null) {
+  return apiFetch<{ items: ShippingManifestListItem[] }>(`/shipping/manifests${storeQuery(boutiqueId)}`, { token })
 }
 
 /** « Prêt à expédier » orders not in any manifest yet. */
@@ -799,10 +801,11 @@ export type UnmanifestedOrder = {
   updatedAt: string
   warehouse: { id: string; name: string } | null
   carrierAccount: { id: string; name: string; carrierKey: string } | null
+  boutique?: { id: string; name: string; logo: string | null; color: string | null } | null
 }
 
-export function fetchUnmanifestedOrders(token: string) {
-  return apiFetch<{ items: UnmanifestedOrder[] }>('/shipping/manifests/unassigned-orders', { token })
+export function fetchUnmanifestedOrders(token: string, boutiqueId?: string | null) {
+  return apiFetch<{ items: UnmanifestedOrder[] }>(`/shipping/manifests/unassigned-orders${storeQuery(boutiqueId)}`, { token })
 }
 
 export function createManifest(

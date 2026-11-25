@@ -503,6 +503,8 @@ export function createManualOrder(
     shippingFee?: number
     isCod?: boolean
     salesChannelId?: string
+    /** Store when no channel is chosen (its default channel is used). */
+    boutiqueId?: string
     lines: Array<{
       title: string
       quantity: number

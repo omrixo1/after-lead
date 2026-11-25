@@ -21,7 +21,7 @@ import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { GlobalScanner } from '@/components/scan/GlobalScanner'
-import { BrandSwitcher } from '@/components/layout/BrandSwitcher'
+import { StoreSwitcher } from '@/components/layout/StoreSwitcher'
 import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 
@@ -138,11 +138,12 @@ export function ShellTopbar() {
           <>
             <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
             <WarehouseSwitcher />
+            <StoreSwitcher />
           </>
         ) : (
           <>
             <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
-            <BrandSwitcher />
+            <StoreSwitcher />
           </>
         )}
       </div>

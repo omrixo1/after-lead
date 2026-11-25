@@ -214,9 +214,10 @@ const ETIQ = '/inventory/wms/etiquetage'
 
 export function fetchEtiquetageQueue(
   token: string,
-  opts: { warehouseId?: string | null; carrierAccountId?: string | null },
+  opts: { warehouseId?: string | null; carrierAccountId?: string | null; boutiqueId?: string | null },
 ) {
   const p = new URLSearchParams()
+  if (opts.boutiqueId) p.set('boutiqueId', opts.boutiqueId)
   if (opts.warehouseId) p.set('warehouseId', opts.warehouseId)
   if (opts.carrierAccountId) p.set('carrierAccountId', opts.carrierAccountId)
   return apiFetch<EtiquetageQueue>(`${ETIQ}/queue?${p}`, { token })

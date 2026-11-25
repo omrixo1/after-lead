@@ -88,6 +88,9 @@ export type SettingsUserRow = {
   teams: Array<{ id: string; name: string }>
   presence: 'ONLINE' | 'PAUSE' | 'OFFLINE'
   backupUserIds: string[]
+  /** true = limited to `storeBoutiqueIds`. */
+  restrictStores: boolean
+  storeBoutiqueIds: string[]
 }
 
 export type SettingsInvitationRow = {
@@ -128,6 +131,18 @@ export function setMemberAvailability(token: string, membershipId: string, avail
     method: 'PATCH',
     token,
     body: JSON.stringify({ available }),
+  })
+}
+
+export function setMemberStores(
+  token: string,
+  membershipId: string,
+  body: { restrictStores: boolean; boutiqueIds: string[] },
+) {
+  return apiFetch<{ ok: true }>(`/team/members/${membershipId}/stores`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
   })
 }
 

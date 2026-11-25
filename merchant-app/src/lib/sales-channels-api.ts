@@ -54,7 +54,9 @@ export type SalesChannelView = {
 }
 
 export type ChannelOptions = {
-  boutiques: Array<{ id: string; name: string; isDefault: boolean }>
+  boutiques: Array<{ id: string; name: string; isDefault: boolean; logo?: string | null; color?: string | null }>
+  /** true = the member only sees their allowed stores. */
+  restricted?: boolean
   channels: Array<{
     id: string
     name: string

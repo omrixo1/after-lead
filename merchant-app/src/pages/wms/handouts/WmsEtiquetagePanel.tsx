@@ -1,3 +1,4 @@
+import { useStoreScope } from '@/lib/use-store-scope'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Printer, ScanBarcode, Tag, X } from 'lucide-react'
@@ -58,6 +59,7 @@ export function WmsEtiquetagePanel() {
   const scope = useQueryScope()
   const qc = useQueryClient()
   const { warehouseId, loading: whLoading } = useWmsWarehouse()
+  const { boutiqueId: storeId } = useStoreScope()
   const [carrierId, setCarrierId] = useState<string>('')
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [scan, setScan] = useState('')
@@ -79,12 +81,12 @@ export function WmsEtiquetagePanel() {
   }
 
   const queueKey = scope
-    ? queryKeys.orders.wmsHandouts(scope, 'etiquetage', { warehouseId })
+    ? queryKeys.orders.wmsHandouts(scope, 'etiquetage', { warehouseId, storeId })
     : (['orders', 'etiquetage', 'off'] as const)
 
   const q = useQuery({
     queryKey: queueKey,
-    queryFn: () => fetchEtiquetageQueue(token!, { warehouseId, carrierAccountId: null }),
+    queryFn: () => fetchEtiquetageQueue(token!, { warehouseId, carrierAccountId: null, boutiqueId: storeId }),
     enabled: Boolean(token && scope && !whLoading),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
