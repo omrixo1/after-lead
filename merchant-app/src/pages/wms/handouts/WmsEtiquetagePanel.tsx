@@ -31,6 +31,8 @@ import {
   type EtiquetageQueueItem,
 } from '@/lib/wms-handout-api'
 
+import { bagKindLabel } from './handout-utils'
+
 const FILTER_CLASS = 'h-9 min-w-[11rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
 
 type ScanFlash =
@@ -392,8 +394,9 @@ export function WmsEtiquetagePanel() {
                         {row.bags.map((b) => (
                           <li key={b.templateId} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                             <span className="tabular-nums text-base font-semibold text-foreground">
-                              {t('wmsEtiquetage.bagsDetail', { count: b.qty, name: b.name })}
+                              {t('wmsEtiquetage.bagsDetail', { count: b.qty, kind: bagKindLabel(t, b.packQty) ?? b.name })}
                             </span>
+                            {b.packQty != null ? <span className="text-xs text-neutral-600 dark:text-neutral-300">{b.name}</span> : null}
                             <span className="font-mono text-[11px] text-neutral-500">
                               {t('wmsEtiquetage.bagsCode', { code: b.code })}
                             </span>

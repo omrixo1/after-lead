@@ -2659,6 +2659,8 @@ model WmsHandoutLine {
   qtyReturnedGood    Int        @default(0)
   qtyReturnedDamaged Int        @default(0)
   qtyLost            Int        @default(0)
+  /// Packer instruction « À emballer en » : null = pas de consigne, 1 = unité, N = pack ×N (CHECK ≥ 1).
+  packAs             Int?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 

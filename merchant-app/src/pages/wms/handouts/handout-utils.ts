@@ -1,3 +1,4 @@
+import type { MessageKey } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { displayProductTitle } from '@/lib/variant-display'
 import type { HandoutDetail, OrderPrepack, PackTemplate } from '@/lib/wms-handout-api'
@@ -32,4 +33,12 @@ export function prepackLabelKey(p: OrderPrepack) {
     : p.status === 'RESERVED'
       ? ('wmsHandout.prepack.reserved' as const)
       : ('wmsHandout.prepack.available' as const)
+}
+
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+/** « Unité » (×1) / « Pack ×N » for a single-product bag model; null for mixed bundles. */
+export function bagKindLabel(t: Translate, packQty: number | null | undefined): string | null {
+  if (packQty == null) return null
+  return packQty === 1 ? t('wmsHandout.bag.unit') : t('wmsHandout.bag.pack', { n: packQty })
 }

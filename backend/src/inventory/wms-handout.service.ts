@@ -31,7 +31,7 @@ import { WMS_TEAM_DEFAULTS, WmsTeamService } from './wms-team.service'
 
 export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
 
-type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null }
+type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null }
 type ReturnLineInput = {
   variantId: string
   good?: number
@@ -178,6 +178,7 @@ export class WmsHandoutService {
       returnedDamaged: l.qtyReturnedDamaged,
       lost: l.qtyLost,
       held: heldOf(l),
+      packAs: l.packAs,
     }))
     const sum = (k: 'taken' | 'prepacked' | 'returnedGood' | 'returnedDamaged' | 'lost' | 'held') =>
       lines.reduce((s, l) => s + l[k], 0)
@@ -463,7 +464,13 @@ export class WmsHandoutService {
     const h = await this.load(tenantId, handoutId)
     this.assertOpen(h)
     const lines = (Array.isArray(input) ? input : [])
-      .map((l) => ({ variantId: String(l.variantId ?? ''), qty: positiveInt(l.qty), fromLocationId: l.fromLocationId ?? null }))
+      .map((l) => ({
+        variantId: String(l.variantId ?? ''),
+        qty: positiveInt(l.qty),
+        fromLocationId: l.fromLocationId ?? null,
+        // Optional packer instruction: 1 = unit, N = pack ×N (null keeps any earlier instruction).
+        packAs: positiveInt(l.packAs) || null,
+      }))
       .filter((l) => l.variantId && l.qty > 0)
     if (!lines.length) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
     const variants = await this.prisma.variant.findMany({
@@ -511,10 +518,12 @@ export class WmsHandoutService {
             ),
         })
         await tx.$executeRaw`
-          INSERT INTO "WmsHandoutLine" (id, "handoutId", "variantId", "qtyTaken", "updatedAt")
-          VALUES (${`hl_${h.id.slice(-8)}_${l.variantId}`}, ${h.id}, ${l.variantId}, ${l.qty}::int, CURRENT_TIMESTAMP)
+          INSERT INTO "WmsHandoutLine" (id, "handoutId", "variantId", "qtyTaken", "packAs", "updatedAt")
+          VALUES (${`hl_${h.id.slice(-8)}_${l.variantId}`}, ${h.id}, ${l.variantId}, ${l.qty}::int, ${l.packAs}::int, CURRENT_TIMESTAMP)
           ON CONFLICT ("handoutId", "variantId")
-          DO UPDATE SET "qtyTaken" = "WmsHandoutLine"."qtyTaken" + EXCLUDED."qtyTaken", "updatedAt" = CURRENT_TIMESTAMP
+          DO UPDATE SET "qtyTaken" = "WmsHandoutLine"."qtyTaken" + EXCLUDED."qtyTaken",
+            "packAs" = COALESCE(EXCLUDED."packAs", "WmsHandoutLine"."packAs"),
+            "updatedAt" = CURRENT_TIMESTAMP
         `
       }
     })

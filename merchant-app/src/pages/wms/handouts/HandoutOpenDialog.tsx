@@ -34,7 +34,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { ErrorNote, Field, QtyInput } from './handout-ui'
-import { control, errText, hitTitle } from './handout-utils'
+import { bagKindLabel, control, errText, hitTitle } from './handout-utils'
 import { VariantPicker } from './VariantPicker'
 
 type Draft = {
@@ -45,6 +45,10 @@ type Draft = {
   qty: number
   sources: HandoutSource[] | null
   fromLocationId: string | null
+  /** Pack ×N formats this item can be packed in (from its offers). */
+  packOptions: number[]
+  /** Packer instruction « À emballer en »: null = none, 1 = unit, N = pack ×N. */
+  packAs: number | null
 }
 
 /** Morning handout (or top-up): scan / search products, pick the source location, hand them to a worker. */
@@ -133,6 +137,8 @@ function OpenBody({
       qty: 1,
       sources: null,
       fromLocationId: null,
+      packOptions: hit.packOptions ?? [],
+      packAs: null,
     }
     setLines((prev) => [...prev, draft])
     const sources = await fetchHandoutSources(token, warehouseId, hit.id).catch(() => [] as HandoutSource[])
@@ -153,7 +159,12 @@ function OpenBody({
     }
     setBusy(true)
     setError(null)
-    const payload = lines.map((l) => ({ variantId: l.variantId, qty: l.qty, fromLocationId: l.fromLocationId }))
+    const payload = lines.map((l) => ({
+      variantId: l.variantId,
+      qty: l.qty,
+      fromLocationId: l.fromLocationId,
+      packAs: l.packAs,
+    }))
     try {
       const h = topUp
         ? await addHandoutLines(token, topUp.id, payload)
@@ -324,6 +335,29 @@ function OpenBody({
                     </option>
                   ))}
                 </select>
+                {l.packOptions.length > 0 ? (
+                  <select
+                    className={cn(control, 'w-auto min-w-[9rem]')}
+                    aria-label={t('wmsHandout.open.packAs')}
+                    title={t('wmsHandout.open.packAs')}
+                    value={l.packAs ?? ''}
+                    onChange={(e) =>
+                      setLines((prev) =>
+                        prev.map((x) =>
+                          x.variantId === l.variantId ? { ...x, packAs: e.target.value ? Number(e.target.value) : null } : x,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="">{t('wmsHandout.open.packAsNone')}</option>
+                    <option value={1}>{bagKindLabel(t, 1)}</option>
+                    {l.packOptions.map((n) => (
+                      <option key={n} value={n}>
+                        {bagKindLabel(t, n)}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
                 <QtyInput
                   label={t('wmsHandout.open.qty')}
                   value={l.qty}

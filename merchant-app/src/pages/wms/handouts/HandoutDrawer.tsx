@@ -11,6 +11,7 @@ import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
 
 import { printHandoutSlip } from './handout-print'
 import { useHandoutDetail } from './handout-queries'
+import { bagKindLabel } from './handout-utils'
 
 const COLS: { key: MessageKey; value: (l: HandoutLine) => number }[] = [
   { key: 'wmsHandout.col.taken', value: (l) => l.taken },
@@ -162,6 +163,11 @@ export function HandoutDrawer({
                             <div className="min-w-0">
                               <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
                               {l.variant?.sku ? <p className="truncate text-xs text-neutral-500">{l.variant.sku}</p> : null}
+                              {l.packAs != null ? (
+                                <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">
+                                  {t('wmsHandout.line.packAs', { kind: bagKindLabel(t, l.packAs) ?? '' })}
+                                </p>
+                              ) : null}
                             </div>
                           </div>
                         </td>

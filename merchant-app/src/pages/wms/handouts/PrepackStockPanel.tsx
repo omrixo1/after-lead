@@ -30,7 +30,7 @@ import {
 
 import { usePrepackStock } from './handout-queries'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
-import { control, errText, templateContents } from './handout-utils'
+import { bagKindLabel, control, errText, templateContents } from './handout-utils'
 import { useReturnLocations } from './use-return-locations'
 
 /** Colis prêts en stock par modèle et entrepôt; « Défaire » remet les unités en rayon ou en Endommagé. */
@@ -72,6 +72,11 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
                 <tr key={`${i.warehouse.id}:${i.template.id}`} className="border-t border-neutral-100 dark:border-white/[0.06]">
                   <td className="px-3 py-2">
                     <p className="font-medium">
+                      {bagKindLabel(t, i.template.packQty) ? (
+                        <span className="me-1.5 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold dark:bg-white/10">
+                          {bagKindLabel(t, i.template.packQty)}
+                        </span>
+                      ) : null}
                       <span className="font-mono">{i.template.code}</span> — {i.template.name}
                     </p>
                     <p className="text-xs text-neutral-500">{templateContents(i.template)}</p>

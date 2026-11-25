@@ -26,7 +26,7 @@ import {
 
 import { printTemplateLabels } from './handout-print'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
-import { control, errText, makeableTemplates, templateContents } from './handout-utils'
+import { bagKindLabel, control, errText, makeableTemplates, templateContents } from './handout-utils'
 
 type Props = {
   open: boolean
@@ -171,12 +171,19 @@ function DeclareBody({
             >
               {options.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.code} — {o.name}
+                  {[bagKindLabel(t, o.packQty), o.name].filter(Boolean).join(' · ')} — {o.code}
                 </option>
               ))}
             </select>
           </Field>
-          {selected ? <p className="text-xs text-muted-foreground">{templateContents(selected)}</p> : null}
+          {selected ? (
+            <p className="text-xs text-muted-foreground">
+              {templateContents(selected)}
+              {selected.packQty != null && selected.packQty > 1
+                ? ` · ${t('wmsHandout.declare.consumes', { n: selected.packQty })}`
+                : ''}
+            </p>
+          ) : null}
           <Field
             label={t('wmsHandout.declare.parcels')}
             hint={selected ? t('wmsHandout.declare.max', { n: selected.maxParcels }) : undefined}

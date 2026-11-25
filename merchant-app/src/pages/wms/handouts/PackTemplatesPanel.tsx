@@ -34,7 +34,7 @@ import {
 
 import { printTemplateLabels } from './handout-print'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
-import { control, errText, hitTitle, templateContents } from './handout-utils'
+import { bagKindLabel, control, errText, hitTitle, templateContents } from './handout-utils'
 import { VariantPicker } from './VariantPicker'
 
 type DraftLine = { variantId: string; title: string; sku: string | null; imageUrl: string | null; qty: number }
@@ -153,7 +153,14 @@ export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null
                   <tr key={tpl.id} className={cn('border-t border-neutral-100 dark:border-white/[0.06]', !tpl.active && 'opacity-60')}>
                     <td className="px-3 py-2 font-mono font-semibold">{tpl.code}</td>
                     <td className="px-3 py-2">
-                      <p className="font-medium">{tpl.name}</p>
+                      <p className="font-medium">
+                        {bagKindLabel(t, tpl.packQty) ? (
+                          <span className="me-1.5 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold dark:bg-white/10">
+                            {bagKindLabel(t, tpl.packQty)}
+                          </span>
+                        ) : null}
+                        {tpl.name}
+                      </p>
                       <p className="text-xs text-neutral-500">{templateContents(tpl)}</p>
                     </td>
                     <td className="px-3 py-2 text-end tabular-nums">{parcels}</td>

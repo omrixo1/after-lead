@@ -27,6 +27,8 @@ export type HandoutLine = {
   returnedDamaged: number
   lost: number
   held: number
+  /** Packer instruction « À emballer en »: null = none, 1 = unit, N = pack ×N. */
+  packAs: number | null
 }
 
 export type HandoutDetail = {
@@ -85,6 +87,8 @@ export type PackTemplate = {
   active: boolean
   createdAt: string
   units: number
+  /** Single-product bag: 1 = Unité, N = Pack ×N. Null for mixed bundles. */
+  packQty: number | null
   lines: Array<{ variantId: string; qty: number; variant: HandoutVariant | null }>
   stock: {
     parcels: number
@@ -125,7 +129,7 @@ export type HandoutSource = {
   reserved: number
 }
 
-export type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null }
+export type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null }
 
 export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
 export type HandoutDamageReason = (typeof HANDOUT_DAMAGE_REASONS)[number]
@@ -193,7 +197,7 @@ export type EtiquetageQueueItem = {
   customerName: string | null
   carrier: { id: string; name: string; carrierKey: string } | null
   /** Packed bags to pick per product/bundle template. */
-  bags: Array<{ templateId: string; code: string; name: string; qty: number }>
+  bags: Array<{ templateId: string; code: string; name: string; qty: number; packQty: number | null }>
   /** Sum of bag quantities (inner packed bags). */
   bagsTotal: number
   /** Always 1 — one carrier label per order. */

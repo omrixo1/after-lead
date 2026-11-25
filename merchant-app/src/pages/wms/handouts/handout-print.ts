@@ -34,6 +34,7 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string): string {
           headers: [
             t('wmsHandout.col.product'),
             'SKU',
+            t('wmsHandout.col.packAs'),
             t('wmsHandout.col.taken'),
             t('wmsHandout.col.prepacked'),
             t('wmsHandout.col.returnedGood'),
@@ -43,14 +44,16 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string): string {
           rows: h.lines.map((l) => [
             l.variant?.title ?? l.variantId,
             l.variant?.sku ?? '',
+            // Instruction for the packer: pack as unit / pack ×N (printed on the slip).
+            l.packAs == null ? '' : l.packAs === 1 ? t('wmsHandout.bag.unit') : t('wmsHandout.bag.pack', { n: l.packAs }),
             l.taken,
             l.prepacked,
             l.returnedGood,
             l.returnedDamaged,
             l.held + l.lost,
           ]),
-          numericFrom: 2,
-          alertColumn: 6,
+          numericFrom: 3,
+          alertColumn: 7,
         },
         signatures: [t('wmsHandout.slip.signWorker'), t('wmsHandout.slip.signManager')],
       },
