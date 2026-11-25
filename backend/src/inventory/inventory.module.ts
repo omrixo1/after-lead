@@ -13,6 +13,7 @@ import { InventorySettingsService } from './inventory-settings.service'
 import { ReservationModeService } from './reservation-mode.service'
 import { ProductCatalogWriteService } from './product-catalog-write.service'
 import { WmsDisableService } from './wms-disable.service'
+import { WmsLocationsGuard } from './wms-locations.guard'
 import { ProductsService } from './products.service'
 import { ChannelUnitsService } from './channel-units.service'
 import { QuantityOfferCandidatesService } from './quantity-offer-candidates.service'
@@ -84,6 +85,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsPickService,
     WmsWavePlanningService,
     WmsDisableService,
+    WmsLocationsGuard,
     PacksService,
     QuantityOffersService,
     QuantityOfferCandidatesService,

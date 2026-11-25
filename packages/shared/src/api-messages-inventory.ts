@@ -490,6 +490,11 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Not enough layered stock for FIFO ({remaining} missing)',
     ar: 'مخزون الطبقات غير كافٍ لـ FIFO (ينقص {remaining})',
   },
+  'wms.locationsOff': {
+    fr: 'Emplacements désactivés : activez « Emplacements (zones & casiers) » dans Réglages → Inventaire pour utiliser le rangement, les déplacements et le plan d’entrepôt',
+    en: 'Locations are off: turn on « Locations (zones & bins) » in Settings → Inventory to use putaway, moves and the warehouse layout',
+    ar: 'المواقع معطّلة: فعّل «المواقع (المناطق والخانات)» من الإعدادات ← المخزون لاستخدام الترتيب والنقل ومخطط المستودع',
+  },
   'wms.enableForPicking': {
     fr: 'Activez le WMS (Réglages → Inventaire) pour la préparation',
     en: 'Enable WMS (Settings → Inventory) for picking',

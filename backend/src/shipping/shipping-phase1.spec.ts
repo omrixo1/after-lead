@@ -512,26 +512,27 @@ describe('Shipping Phase 1', () => {
       expect(res.ok[0]!.carrier).toBe('none')
     })
 
-    it('Transmettre à l’entrepôt → stays CONFIRMED (same with locations on or off) ; partial failures stay out of ok', async () => {
-      const { svc, transition, prisma } = makePrepareSvc({
+    it('Transmettre à l’entrepôt → PACKING when WMS off ; partial failures stay out of ok', async () => {
+      const { svc, transition } = makePrepareSvc({
         failIds: new Set(['bad1']),
       })
       const res = await svc.sendToPreparation('t1', ['ok1', 'bad1', 'ok2'], {
         actorUserId: 'u1',
       })
-      expect(res.targetStatus).toBe('CONFIRMED')
+      expect(res.targetStatus).toBe('PACKING')
       expect(res.ok).toHaveLength(2)
       expect(res.failed).toHaveLength(1)
       expect(res.failed[0]!.orderId).toBe('bad1')
-      for (const id of ['ok1', 'ok2']) {
-        expect(prisma.order.update).toHaveBeenCalledWith(
-          expect.objectContaining({
-            where: { id },
-            data: expect.objectContaining({ releasedToWarehouseAt: expect.any(Date) }),
-          }),
-        )
-      }
-      expect(transition).not.toHaveBeenCalledWith(expect.anything(), OrderStatus.PACKING, expect.anything())
+      expect(transition).toHaveBeenCalledWith(
+        'ok1',
+        OrderStatus.PACKING,
+        expect.objectContaining({ reason: 'Transmettre à l’entrepôt' }),
+      )
+      expect(transition).toHaveBeenCalledWith(
+        'ok2',
+        OrderStatus.PACKING,
+        expect.any(Object),
+      )
       expect(transition).not.toHaveBeenCalledWith(
         expect.anything(),
         OrderStatus.READY_TO_SHIP,
@@ -597,10 +598,7 @@ describe('Shipping Phase 1', () => {
         expect.objectContaining({ tenantId: 't1', orderId: 'o1', warehouseId: 'whDefault', actorUserId: 'u1' }),
       )
       expect(res.ok.map((o) => o.orderId)).toEqual(['o1'])
-      expect(transition).not.toHaveBeenCalledWith('o1', OrderStatus.PACKING, expect.anything())
-      expect(prisma.order.update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'o1' }, data: expect.objectContaining({ releasedToWarehouseAt: expect.any(Date) }) }),
-      )
+      expect(transition).toHaveBeenCalledWith('o1', OrderStatus.PACKING, expect.any(Object))
     })
 
     it('« Entrepôt assigné » : stock déjà réservé → la commande prend l’entrepôt de sa réserve, sans mouvement', async () => {
@@ -619,10 +617,7 @@ describe('Shipping Phase 1', () => {
       })
       expect(changeOrderWarehouse).not.toHaveBeenCalled()
       expect(res.ok.map((o) => o.orderId)).toEqual(['o1'])
-      expect(transition).not.toHaveBeenCalledWith('o1', OrderStatus.PACKING, expect.anything())
-      expect(prisma.order.update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { id: 'o1' }, data: expect.objectContaining({ releasedToWarehouseAt: expect.any(Date) }) }),
-      )
+      expect(transition).toHaveBeenCalledWith('o1', OrderStatus.PACKING, expect.any(Object))
     })
 
     it('« Entrepôt assigné » : échec d’assignation = la commande reste hors préparation', async () => {
@@ -642,7 +637,7 @@ describe('Shipping Phase 1', () => {
       expect(transition).not.toHaveBeenCalledWith('o1', expect.anything(), expect.anything())
     })
 
-    it('Attente stock → CONFIRMED on release (reserve via transition)', async () => {
+    it('Attente stock → PACKING when WMS off (reserve via transition)', async () => {
       const { svc, transition, prisma } = makePrepareSvc()
       prisma.order.findFirst = jest.fn(async ({ where }: { where: { id: string } }) => ({
         id: where.id,
@@ -670,20 +665,29 @@ describe('Shipping Phase 1', () => {
       expect(res.ok).toHaveLength(1)
       expect(transition).toHaveBeenCalledWith(
         'o-await',
-        OrderStatus.CONFIRMED,
+        OrderStatus.PACKING,
         expect.objectContaining({ source: 'shipping' }),
       )
     })
 
-    it('Transmettre → never READY_TO_SHIP direct (picking moves the order to PACKING)', async () => {
+    it('Transmettre → PACKING when WMS off (never READY_TO_SHIP direct)', async () => {
       const { svc, transition } = makePrepareSvc()
       const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
-      expect(res.targetStatus).toBe('CONFIRMED')
+      expect(res.targetStatus).toBe('PACKING')
       expect(res.ok).toHaveLength(1)
-      expect(transition).not.toHaveBeenCalledWith('o1', OrderStatus.READY_TO_SHIP, expect.anything())
+      expect(transition).toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.PACKING,
+        expect.any(Object),
+      )
+      expect(transition).not.toHaveBeenCalledWith(
+        'o1',
+        OrderStatus.READY_TO_SHIP,
+        expect.anything(),
+      )
     })
 
-    it('wave picking on → stay CONFIRMED + releasedToWarehouseAt', async () => {
+    it('WMS on → stay CONFIRMED + releasedToWarehouseAt', async () => {
       const { svc, transition, prisma } = makePrepareSvc()
       const stock = (svc as unknown as { stock: Record<string, unknown> }).stock
       stock.getSettings = jest.fn(async () => ({

@@ -69,6 +69,7 @@ import { WmsService } from './wms.service'
 import { WarehouseLayoutService } from './warehouse-layout.service'
 import type { LayoutSnapshot } from './warehouse-layout.types'
 import { StockEventsService } from './stock-events.service'
+import { RequireWmsLocations } from './wms-locations.guard'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -161,6 +162,7 @@ export class InventoryController {
   }
 
   // ——— Warehouse layout (visual designer) ———
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout')
   @TenantRoles(...WMS_OPS)
@@ -169,6 +171,7 @@ export class InventoryController {
     return this.warehouseLayout.getLayoutBundle(tenantId, warehouseId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Put('wms/warehouses/:warehouseId/layout/draft')
   @TenantRoles(...MANAGERS)
@@ -199,6 +202,7 @@ export class InventoryController {
     })
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/diff')
   @TenantRoles(...MANAGERS)
@@ -208,6 +212,7 @@ export class InventoryController {
     return this.warehouseLayout.previewPublishDiff(tenantId, warehouseId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/publish')
   @TenantRoles(...MANAGERS)
@@ -225,6 +230,7 @@ export class InventoryController {
     })
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/rollback/:versionId')
   @TenantRoles(...MANAGERS)
@@ -238,6 +244,7 @@ export class InventoryController {
     return this.warehouseLayout.rollback(tenantId, warehouseId, versionId, req.user.sub)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/preview')
   @TenantRoles(...MANAGERS)
@@ -254,6 +261,7 @@ export class InventoryController {
     return this.warehouseLayout.previewGeneration(body.snapshot, layout)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/validate')
   @TenantRoles(...MANAGERS)
@@ -270,6 +278,7 @@ export class InventoryController {
     return this.warehouseLayout.validateDraft(body.snapshot, rule)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.layout')
   @Post('wms/warehouses/:warehouseId/layout/check-removal')
   @TenantRoles(...MANAGERS)
@@ -285,6 +294,7 @@ export class InventoryController {
   }
 
   // ——— WMS layout live map (Phase 4) ———
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/live')
   @TenantRoles(...WMS_OPS)
@@ -293,6 +303,7 @@ export class InventoryController {
     return this.warehouseLayout.getLiveMap(tenantId, warehouseId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/occupancy')
   @TenantRoles(...WMS_OPS)
@@ -301,6 +312,7 @@ export class InventoryController {
     return this.warehouseLayout.getOccupancyMap(tenantId, warehouseId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/search')
   @TenantRoles(...WMS_OPS)
@@ -313,6 +325,7 @@ export class InventoryController {
     return this.warehouseLayout.searchOccupancy(tenantId, warehouseId, q ?? '')
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/bins/:locationId')
   @TenantRoles(...WMS_OPS)
@@ -325,6 +338,7 @@ export class InventoryController {
     return this.warehouseLayout.getBinDetail(tenantId, warehouseId, locationId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/picks')
   @TenantRoles(...WMS_OPS)
@@ -333,6 +347,7 @@ export class InventoryController {
     return this.warehouseLayout.getOpenPickOverlay(tenantId, warehouseId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/putaway-suggestions')
   @TenantRoles(...WMS_OPS)
@@ -344,6 +359,7 @@ export class InventoryController {
     return this.warehouseLayout.getPutawaySuggestions(tenantId, warehouseId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/waves/:waveId/path')
   @TenantRoles(...WMS_OPS)
@@ -356,6 +372,7 @@ export class InventoryController {
     return this.warehouseLayout.getWavePickPath(tenantId, warehouseId, waveId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'wms.layout', 'inventory.view')
   @Get('wms/warehouses/:warehouseId/layout/stream')
   @TenantRoles(...WMS_OPS)
@@ -400,6 +417,7 @@ export class InventoryController {
     return layout.namingRule
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'inventory.adjust')
   @Post('wms/locations/bulk')
   @TenantRoles(...MANAGERS)
@@ -422,6 +440,7 @@ export class InventoryController {
     return this.wms.bulkCreateLocations(tenantId, body)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.move', 'inventory.adjust')
   @Post('wms/move')
   @TenantRoles(...WMS_FLOOR)
@@ -446,6 +465,7 @@ export class InventoryController {
   }
 
   // ——— WMS Phase 2 : Rangement ———
+  @RequireWmsLocations()
   @RequirePermission('wms.putaway', 'inventory.adjust')
   @Post('wms/putaway')
   @TenantRoles(...WMS_FLOOR)
@@ -467,6 +487,7 @@ export class InventoryController {
     })
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/putaway')
   @TenantRoles(...WMS_OPS)
@@ -476,6 +497,7 @@ export class InventoryController {
     return this.wmsPutaway.listOpen(tenantId, this.warehouseAccess.listFilter(scope, warehouseId))
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.view', 'inventory.view')
   @Get('wms/putaway/:taskId')
   @TenantRoles(...WMS_OPS)
@@ -485,6 +507,7 @@ export class InventoryController {
     return this.wmsPutaway.getTask(tenantId, taskId)
   }
 
+  @RequireWmsLocations()
   @RequirePermission('wms.putaway', 'inventory.adjust')
   @Post('wms/putaway/:taskId/lines/:lineId/confirm')
   @TenantRoles(...WMS_FLOOR)
