@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import type { OrdersCountsResponse } from '@/lib/orders-api'
 
 /**
  * Vue Accueil (marchand) — définitions des métriques : docs/METRICS.md.
@@ -30,6 +31,8 @@ export type DashboardAttention = {
   readyToShip: AttentionTile
   late: AttentionTile
   failedDelivery: AttentionTile
+  /** Same shape as GET /orders/counts: the Home cards are generated from the stages with these numbers. */
+  counts: OrdersCountsResponse & { oldestAgeHoursByStatus: Record<string, number> }
 }
 
 export type DashboardSeriesPoint = {

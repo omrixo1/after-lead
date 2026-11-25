@@ -40,7 +40,13 @@ import {
   type DashboardSeriesPoint,
 } from '@/lib/dashboard-api'
 import { useDashboardAttentionQuery, useDashboardOverviewQuery } from '@/lib/dashboard-queries'
-import { useInventorySettingsQuery } from '@/lib/config-queries'
+import {
+  useConfirmationSettingsQuery,
+  useInventorySettingsQuery,
+  useWorkflowQuery,
+} from '@/lib/config-queries'
+import { buildStageFlow, flowStepTotal, type FlowStep } from '@/lib/order-flow-stages'
+import { useStageLabel } from '@/lib/stage-label'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { formatRelativeAgo } from '@/lib/relative-ago'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -61,10 +67,21 @@ const CARD = 'rounded-xl border border-surface-border bg-surface-2 shadow-card p
 const SELECT =
   'h-8 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2 text-[13px] text-neutral-800 dark:border-neutral-600 dark:text-neutral-100'
 
-type AttentionKey = keyof Pick<
-  DashboardAttention,
-  'toConfirm' | 'awaitingStock' | 'readyToShip' | 'late'
->
+/** Oldest-order age (hours) of a card, from the per-status ages the attention endpoint returns. */
+function stepAgeHours(attention: DashboardAttention, step: FlowStep): number | null {
+  const ages = (step.flow?.statuses ?? [])
+    .map((status) => attention.counts.oldestAgeHoursByStatus[status])
+    .filter((hours): hours is number => typeof hours === 'number')
+  return ages.length ? Math.max(...ages) : null
+}
+
+/** Where a card leads: the confirmation queue for Pending, otherwise the Orders list on that tab. */
+function stepHref(step: FlowStep): string {
+  if (step.id === 'pending') return '/app/orders/confirmation'
+  const params = new URLSearchParams({ status: step.ui })
+  if (step.stageId) params.set('stageId', step.stageId)
+  return `/app/orders?${params.toString()}`
+}
 
 function ageLabel(hours: number | null, t: (k: MessageKey, p?: Record<string, string | number>) => string) {
   if (hours == null) return null
@@ -162,10 +179,38 @@ export function HomePage() {
   const attentionQ = useDashboardAttentionQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const dashQ = useDashboardOverviewQuery(skipDashboard ? null : token, queryScope, dashFilters)
   const invQ = useInventorySettingsQuery(skipDashboard ? null : token, queryScope)
+  const workflowQ = useWorkflowQuery(skipDashboard ? null : token, queryScope)
+  const confSettingsQ = useConfirmationSettingsQuery(skipDashboard ? null : token, queryScope)
+  const stageLabel = useStageLabel()
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
+  const releaseMode =
+    invQ.data?.warehouseReleaseMode === 'AUTO_ON_CONFIRM' || invQ.data?.warehouseReleaseMode === 'BATCH_SCHEDULE'
+      ? invQ.data.warehouseReleaseMode
+      : 'MANUAL'
+  // Cards are generated from the stage list (same model as the Orders tabs): shown flag + flow order.
+  const flowModel = useMemo(
+    () =>
+      workflowQ.data
+        ? buildStageFlow({
+            stages: workflowQ.data.stages,
+            parcelOnly,
+            releaseMode,
+            showUnreachable: (confSettingsQ.data?.callOutcomeRules ?? []).some(
+              (r) => r.countsAsNoContact && r.failureStatus !== 'CANCELLED',
+            ),
+            labelOf: stageLabel,
+            labels: {
+              inDelivery: t('orders.flow.inDelivery'),
+              notReleased: t('orders.flow.notReleased'),
+              releaseBlocked: t('home.filters.blocked'),
+            },
+          })
+        : null,
+    [workflowQ.data, parcelOnly, releaseMode, confSettingsQ.data, stageLabel, t],
+  )
   const data: DashboardOverview | null = dashQ.data ?? null
   const attention = attentionQ.data?.attention ?? data?.attention ?? null
-  const cardsLoading = attentionQ.isPending && !attention
+  const cardsLoading = (attentionQ.isPending && !attention) || (workflowQ.isPending && !workflowQ.data)
   const chartLoading = dashQ.isPending && !dashQ.data
   const error =
     attentionQ.isError && !attention
@@ -191,30 +236,32 @@ export function HomePage() {
   const noOrders = data ? (data.kpis.orders.value ?? 0) === 0 : false
   const restricted = attentionQ.data?.restricted ?? data?.restricted ?? false
 
-  const attentionTiles: Array<{
-    key: AttentionKey
-    labelKey: MessageKey
-    href: string
-    tip?: string
-  }> = [
-    { key: 'toConfirm', labelKey: 'home.attention.toConfirm', href: '/app/orders/confirmation' },
-    {
-      key: 'awaitingStock',
-      labelKey: parcelOnly ? 'home.attention.awaitingParcel' : 'home.attention.toPrepare',
-      href: parcelOnly ? '/app/orders?stage=parcel' : '/app/orders?stage=toPrepare',
-    },
-    {
-      key: 'readyToShip',
-      labelKey: 'home.attention.readyToShip',
-      href: '/app/orders?status=ready',
-    },
-    {
-      key: 'late',
-      labelKey: 'home.attention.late',
-      href: '/app/orders?status=onHold',
-      tip: t('home.attention.lateHelp'),
-    },
-  ]
+  const cardSteps = (flowModel?.strip ?? []).filter((step) => !step.isFilter)
+  const filterChips: Array<{ key: string; label: string; count: number; href: string; tip?: string }> = attention
+    ? [
+        ...(flowModel?.strip ?? [])
+          .filter((step) => step.isFilter)
+          .map((step) => ({
+            key: step.id,
+            label: step.label,
+            count: flowStepTotal(attention.counts, step),
+            href: stepHref(step),
+          })),
+        ...(flowModel?.filters ?? []).map((step) => ({
+          key: step.id,
+          label: t('home.filters.blocked'),
+          count: flowStepTotal(attention.counts, step),
+          href: stepHref(step),
+        })),
+        {
+          key: 'late',
+          label: t('home.filters.late'),
+          count: attention.late.count,
+          href: '/app/orders?status=onHold',
+          tip: t('home.attention.lateHelp'),
+        },
+      ]
+    : []
 
   if (roleLanding === 'packer') return <PackerStationsHome />
   if (roleLanding === 'agent') return <Navigate to="/app/orders/confirmation" replace />
@@ -401,15 +448,15 @@ export function HomePage() {
             <h2 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
               {t('home.attention.title')}
             </h2>
-            <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-              {attentionTiles.map((tile) => {
-                const row = attention[tile.key] ?? { count: 0, oldestAgeHours: null }
-                const muted = row.count === 0
-                const age = ageLabel(row.oldestAgeHours, t)
+            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+              {cardSteps.map((step) => {
+                const count = flowStepTotal(attention.counts, step)
+                const muted = count === 0
+                const age = ageLabel(stepAgeHours(attention, step), t)
                 return (
                   <Link
-                    key={tile.key}
-                    to={tile.href}
+                    key={step.id}
+                    to={stepHref(step)}
                     className={cn(
                       CARD,
                       'block transition-opacity hover:border-brand-orange/40',
@@ -417,11 +464,10 @@ export function HomePage() {
                     )}
                   >
                     <p className="flex items-center gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
-                      <span>{t(tile.labelKey)}</span>
-                      {tile.tip ? <InfoTip text={tile.tip} /> : null}
+                      <span>{step.label}</span>
                     </p>
                     <p className="mt-1 text-[22px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
-                      {numFmt.format(row.count)}
+                      {numFmt.format(count)}
                     </p>
                     {age ? (
                       <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-neutral-400">
@@ -434,6 +480,27 @@ export function HomePage() {
                   </Link>
                 )
               })}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
+                <Filter className="size-3.5" aria-hidden />
+                {t('home.filters.title')}
+                <InfoTip text={t('home.filters.tip')} />
+              </span>
+              {filterChips.map((chip) => (
+                <Link
+                  key={chip.key}
+                  to={chip.href}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-2 rounded-lg border border-dashed border-surface-border bg-surface-2 px-2.5 text-[12px] font-medium text-neutral-600 transition-opacity hover:border-brand-orange/40 dark:text-neutral-300',
+                    chip.count === 0 && 'opacity-45',
+                  )}
+                >
+                  <span>{chip.label}</span>
+                  <span className="tabular-nums text-neutral-900 dark:text-neutral-50">{numFmt.format(chip.count)}</span>
+                  {chip.tip ? <InfoTip text={chip.tip} /> : null}
+                </Link>
+              ))}
             </div>
           </div>
 

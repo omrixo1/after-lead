@@ -15,6 +15,9 @@ function stage(id: string, globalStatus: WorkflowStage['globalStatus'], isDefaul
     position: 0,
     enabled: true,
     isDefault,
+    modeScope: null,
+    group: 'other',
+    activeInMode: true,
     orderCount: 0,
     teams: [],
   }

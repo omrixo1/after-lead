@@ -7,7 +7,7 @@ export function visibleStagesForStatus(
   status: OrderStatusApi,
 ): WorkflowStage[] {
   return stages
-    .filter((stage) => stage.globalStatus === status && stage.enabled)
+    .filter((stage) => stage.globalStatus === status && stage.enabled && stage.activeInMode)
     .sort((a, b) => a.position - b.position)
 }
 

@@ -38,6 +38,9 @@ const stage = (id: string, name: string, status: string, isDefault = false): Wor
   position: 0,
   enabled: true,
   isDefault,
+  modeScope: null,
+  group: 'other',
+  activeInMode: true,
   orderCount: 0,
   teams: [],
 })

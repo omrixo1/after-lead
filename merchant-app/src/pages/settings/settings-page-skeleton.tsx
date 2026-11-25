@@ -11,7 +11,7 @@ export function SettingsPageSkeleton({
   withHeader = true,
   sections = 1,
 }: {
-  variant?: 'inventory' | 'form' | 'team'
+  variant?: 'inventory' | 'form' | 'team' | 'stages'
   withHeader?: boolean
   sections?: number
 }) {
@@ -25,6 +25,36 @@ export function SettingsPageSkeleton({
         </div>
       ) : null}
 
+      {variant === 'stages' ? (
+        // Order workflow: toolbar, flow banner, then stages grouped by phase (header row + stage rows).
+        <div aria-hidden>
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <Skeleton className="h-9 w-full max-w-sm rounded-lg" />
+            <Skeleton className="h-9 w-32 rounded-lg" />
+          </div>
+          <Skeleton className="mb-3 h-5 w-80 max-w-full" />
+          <div className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+            {[3, 3, 2, 3, 3].map((rows, g) => (
+              <div key={g}>
+                <div className="border-b border-surface-border bg-neutral-50 px-3 py-2 dark:bg-white/[0.03]">
+                  <Skeleton className="h-3 w-24" />
+                </div>
+                {Array.from({ length: rows }).map((_, r) => (
+                  <div key={r} className="flex items-center gap-3 border-b border-neutral-100 px-3 py-2.5 dark:border-neutral-800">
+                    <Skeleton className="size-4 rounded" />
+                    <Skeleton className="size-3.5 rounded" />
+                    <Skeleton className="h-4 w-40" />
+                    <Skeleton className="ms-auto h-4 w-24" />
+                    <Skeleton className="h-5 w-9 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {variant !== 'stages' ? (
       <div className="space-y-5">
         {Array.from({ length: sections }).map((_, s) => (
           <section
@@ -69,6 +99,7 @@ export function SettingsPageSkeleton({
           </section>
         ))}
       </div>
+      ) : null}
     </div>
   )
 }

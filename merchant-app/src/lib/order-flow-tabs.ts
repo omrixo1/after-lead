@@ -6,6 +6,9 @@ import type { OrdersCountsResponse } from '@/lib/orders-api'
 /** Primary order-list flow tabs (rest live under « Plus »). */
 export type OrderFlowTabId =
   | 'toConfirm'
+  | 'pending'
+  | 'rescheduled'
+  | 'unreachable'
   | 'awaitingStock'
   | 'awaitingParcel'
   | 'notReleased'
@@ -18,7 +21,10 @@ export type OrderFlowTabId =
 
 export type OrderFlowTabDef = {
   id: OrderFlowTabId
-  labelKey: MessageKey
+  /** i18n label (static fallback tabs). */
+  labelKey?: MessageKey
+  /** Resolved label (stage-generated tabs: the stage's own, possibly renamed, name). */
+  label?: string
   /** API statuses listed under this tab (comma-joined in the URL). */
   statuses: readonly OrderStatusApi[]
   /** Optional sidebar/cockpit flow step that must match this tab’s count. */

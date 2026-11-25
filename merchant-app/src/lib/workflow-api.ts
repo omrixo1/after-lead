@@ -1,4 +1,4 @@
-import type { StageNameI18n } from '@afterlead/shared'
+import type { FlowGroup, FlowMode, StageNameI18n } from '@afterlead/shared'
 
 import { apiFetch } from '@/lib/api'
 import type { OrderStatusApi } from '@/lib/orders-api'
@@ -15,6 +15,12 @@ export type WorkflowStage = {
   position: number
   enabled: boolean
   isDefault: boolean
+  /** Reservation mode the stage is tied to (null = both). */
+  modeScope: FlowMode | null
+  /** Group of the canonical order flow. */
+  group: FlowGroup
+  /** False = stage of the other reservation mode (greyed « Autre mode », no tab). */
+  activeInMode: boolean
   orderCount: number
   /** Lecture seule : équipes pouvant voir l’étape (dérivé de TeamStageAccess). */
   teams: Array<{ id: string; name: string }>
@@ -23,6 +29,12 @@ export type WorkflowStage = {
 export type WorkflowPhase = 'confirmation' | 'preparation' | 'transit' | 'outcome' | 'exception'
 
 export type WorkflowCatalog = {
+  /** Current reservation mode: decides which stages are active. */
+  mode: FlowMode
+  /** False = no fulfillment center: « At fulfillment » stages are hidden. */
+  fulfillmentCenterInUse: boolean
+  /** Stages hidden for lack of a fulfillment center (listed, never deleted). */
+  hiddenFulfillmentStages: Array<{ id: string; name: string }>
   stages: WorkflowStage[]
   palette: string[]
   globalStatuses: Array<{

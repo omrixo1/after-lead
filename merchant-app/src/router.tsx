@@ -390,7 +390,7 @@ function LazySettings({
   sections = 1,
 }: {
   children: ReactNode
-  variant?: 'inventory' | 'form' | 'team'
+  variant?: 'inventory' | 'form' | 'team' | 'stages'
   /** false for sub-pages rendered under a group layout that already shows the header. */
   withHeader?: boolean
   sections?: number
@@ -1182,7 +1182,7 @@ const router = createBrowserRouter([
                       {
                         index: true,
                         element: (
-                          <LazySettings>
+                          <LazySettings variant="stages">
                             <SettingsWorkflowPage />
                           </LazySettings>
                         ),

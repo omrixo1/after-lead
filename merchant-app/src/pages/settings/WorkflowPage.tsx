@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Link } from 'react-router-dom'
 import {
@@ -21,7 +21,15 @@ import {
 } from 'lucide-react'
 
 import { ApiError } from '@/lib/api'
-import { isDefaultStageName, STAGE_STATUS_LABELS, type AppLocale, type StageNameI18n } from '@afterlead/shared'
+import {
+  compareFlowStages,
+  FLOW_GROUPS,
+  isDefaultStageName,
+  STAGE_STATUS_LABELS,
+  type AppLocale,
+  type FlowMode,
+  type StageNameI18n,
+} from '@afterlead/shared'
 
 import { translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { stageLabel as resolveStageLabel, useStageLabel } from '@/lib/stage-label'
@@ -103,6 +111,8 @@ export function WorkflowPage() {
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [palette, setPalette] = useState<string[]>([])
   const [globals, setGlobals] = useState<GlobalRow[]>([])
+  const [mode, setMode] = useState<FlowMode>('SHELF')
+  const [hiddenFulfillment, setHiddenFulfillment] = useState<Array<{ id: string; name: string }>>([])
   const [query, setQuery] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -124,6 +134,8 @@ export function WorkflowPage() {
     setStages(catalog.stages)
     setPalette(catalog.palette)
     setGlobals(catalog.globalStatuses)
+    setMode(catalog.mode)
+    setHiddenFulfillment(catalog.hiddenFulfillmentStages)
   }
 
   useEffect(() => {
@@ -144,13 +156,20 @@ export function WorkflowPage() {
     return counts
   }, [stages])
 
+  // Canonical flow order (then the merchant's order within one status); tabs and Home cards use the same.
   const filteredStages = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    if (!needle) return stages
-    return stages.filter(
-      (stage) => stageLabel(stage).toLowerCase().includes(needle) || t(statusLabelKey(stage.globalStatus)).toLowerCase().includes(needle),
-    )
+    const matching = needle
+      ? stages.filter(
+          (stage) =>
+            stageLabel(stage).toLowerCase().includes(needle) ||
+            t(statusLabelKey(stage.globalStatus)).toLowerCase().includes(needle),
+        )
+      : stages
+    return [...matching].sort(compareFlowStages)
   }, [stages, query, t, stageLabel])
+  const activeStages = useMemo(() => filteredStages.filter((stage) => stage.activeInMode), [filteredStages])
+  const otherModeStages = useMemo(() => filteredStages.filter((stage) => !stage.activeInMode), [filteredStages])
 
   const draftOriginal = draft?.id ? stages.find((stage) => stage.id === draft.id) : undefined
   const reassignFirst = reassignShown ? stages.find((stage) => stage.id === reassignShown.ids[0]) : undefined
@@ -260,6 +279,8 @@ export function WorkflowPage() {
     const from = ids.indexOf(String(event.active.id))
     const to = ids.indexOf(String(event.over.id))
     if (from < 0 || to < 0) return
+    // The flow order is fixed: only stages sharing a status can be reordered among themselves.
+    if (filteredStages[from]!.globalStatus !== filteredStages[to]!.globalStatus) return
     const nextVisible = arrayMove(ids, from, to)
     const visibleSet = new Set(ids)
     let cursor = 0
@@ -316,7 +337,30 @@ export function WorkflowPage() {
     await reload()
   }
 
-  if (loading) return <SettingsPageSkeleton variant="form" />
+  function renderRow(stage: WorkflowStage, dimmed = false) {
+    return (
+      <FlatStageRow
+        key={stage.id}
+        stage={stage}
+        dimmed={dimmed}
+        checked={selectedIds.has(stage.id)}
+        onCheck={(checked) =>
+          setSelectedIds((prev) => {
+            const next = new Set(prev)
+            if (checked) next.add(stage.id)
+            else next.delete(stage.id)
+            return next
+          })
+        }
+        showDefaultBadge={(visibleCountByStatus.get(stage.globalStatus) ?? 0) >= 2}
+        statusColor={globals.find((global) => global.status === stage.globalStatus)?.color ?? stage.color}
+        onOpen={() => openEdit(stage)}
+        onToggle={(enabled) => void onToggle(stage, enabled)}
+      />
+    )
+  }
+
+  if (loading) return <SettingsPageSkeleton variant="stages" />
 
   return (
     <div>
@@ -371,6 +415,18 @@ export function WorkflowPage() {
         </div>
       ) : null}
 
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-neutral-500 dark:text-neutral-400">
+        <span className="rounded-full bg-neutral-100 px-2.5 py-0.5 text-[12px] font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">
+          {t(mode === 'PARCEL_ONLY' ? 'settings.workflow.flowModeParcel' : 'settings.workflow.flowModeShelf')}
+        </span>
+        <span>{t('settings.workflow.flowHelp')}</span>
+      </div>
+      {hiddenFulfillment.length > 0 ? (
+        <p className="mb-3 text-[12px] text-neutral-500 dark:text-neutral-400">
+          {t('settings.workflow.fulfillmentHidden', { names: hiddenFulfillment.map((row) => row.name).join(', ') })}
+        </p>
+      ) : null}
+
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={(event) => void onDragEnd(event)}>
           <table className="w-full min-w-[620px] text-[13px]">
@@ -394,29 +450,32 @@ export function WorkflowPage() {
                 <th className="w-px whitespace-nowrap px-3 py-2.5 text-right font-medium">{t('settings.workflow.col.visible')}</th>
               </tr>
             </thead>
-            <SortableContext items={filteredStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
+            <SortableContext items={activeStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
               <tbody>
-                {filteredStages.map((stage) => (
-                  <FlatStageRow
-                    key={stage.id}
-                    stage={stage}
-                    checked={selectedIds.has(stage.id)}
-                    onCheck={(checked) =>
-                      setSelectedIds((prev) => {
-                        const next = new Set(prev)
-                        if (checked) next.add(stage.id)
-                        else next.delete(stage.id)
-                        return next
-                      })
-                    }
-                    showDefaultBadge={(visibleCountByStatus.get(stage.globalStatus) ?? 0) >= 2}
-                    statusColor={globals.find((global) => global.status === stage.globalStatus)?.color ?? stage.color}
-                    onOpen={() => openEdit(stage)}
-                    onToggle={(enabled) => void onToggle(stage, enabled)}
-                  />
-                ))}
+                {FLOW_GROUPS.map((group) => {
+                  const rows = activeStages.filter((stage) => stage.group === group)
+                  if (rows.length === 0) return null
+                  return (
+                    <Fragment key={group}>
+                      <GroupHeaderRow label={t(`settings.workflow.group.${group}` as MessageKey)} count={rows.length} />
+                      {rows.map((stage) => renderRow(stage))}
+                    </Fragment>
+                  )
+                })}
               </tbody>
             </SortableContext>
+            {otherModeStages.length > 0 ? (
+              <SortableContext items={otherModeStages.map((stage) => stage.id)} strategy={verticalListSortingStrategy}>
+                <tbody>
+                  <GroupHeaderRow
+                    label={t('settings.workflow.otherMode')}
+                    count={otherModeStages.length}
+                    help={t('settings.workflow.otherModeHelp')}
+                  />
+                  {otherModeStages.map((stage) => renderRow(stage, true))}
+                </tbody>
+              </SortableContext>
+            ) : null}
           </table>
         </DndContext>
         {filteredStages.length === 0 ? (
@@ -860,8 +919,23 @@ function StatusSelect({
   )
 }
 
+function GroupHeaderRow({ label, count, help }: { label: string; count: number; help?: string }) {
+  return (
+    <tr className="border-b border-surface-border bg-neutral-50 dark:bg-white/[0.03]">
+      <th colSpan={6} scope="colgroup" className="px-3 py-1.5 text-start text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:text-neutral-400">
+        <span className="inline-flex items-center gap-1.5">
+          {label}
+          <span className="rounded-full bg-neutral-200/70 px-1.5 text-[10px] font-medium tabular-nums dark:bg-white/10">{count}</span>
+          {help ? <InfoTip text={help} /> : null}
+        </span>
+      </th>
+    </tr>
+  )
+}
+
 function FlatStageRow({
   stage,
+  dimmed = false,
   statusColor,
   showDefaultBadge,
   checked,
@@ -870,6 +944,8 @@ function FlatStageRow({
   onToggle,
 }: {
   stage: WorkflowStage
+  /** Stage of the other reservation mode: shown greyed. */
+  dimmed?: boolean
   statusColor: string
   /** Badge « Défaut » seulement si le statut a 2+ étapes visibles (sinon c’est du bruit). */
   showDefaultBadge: boolean
@@ -887,7 +963,7 @@ function FlatStageRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
         'cursor-pointer border-b border-neutral-100 transition-colors last:border-b-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/50',
-        !stage.enabled && 'opacity-50',
+        (!stage.enabled || dimmed) && 'opacity-50',
         checked && 'bg-neutral-50 dark:bg-neutral-800/50',
       )}
       onClick={(event) => {

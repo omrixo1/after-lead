@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { formatMoney } from '@afterlead/shared'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
@@ -25,6 +25,7 @@ import {
   CopyX,
   Filter,
   LayoutGrid,
+  ListFilter,
   MapPinOff,
   MoreHorizontal,
   PhoneMissed,
@@ -143,11 +144,12 @@ import {
 import { idsGoneFromPage, listRowScope } from '@/lib/order-list-scope'
 import {
   FLOW_TAB_IDS,
-  flowStripUiStatuses,
   flowTabCount,
   flowTabsForMode,
+  type OrderFlowTabDef,
   type OrderFlowTabId,
 } from '@/lib/order-flow-tabs'
+import { buildStageFlow, flowStepParts, type FlowStep } from '@/lib/order-flow-stages'
 import { fetchOrdersPrepack } from '@/lib/wms-handout-api'
 import { buildColisChip, OrderColisStockChip } from '@/pages/orders/order-stock-colis-chip'
 import {
@@ -881,14 +883,24 @@ function mapCounts(res: OrdersCountsResponse): Record<Stage, number> {
 
 function stageToApiStatus(
   stage: Stage,
-  parcelOnly = false,
-  releaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL' = 'MANUAL',
+  flowDefs: readonly OrderFlowTabDef[],
 ): string | undefined {
   if (stage === 'all') return undefined
   if (stage === 'returns') return 'returns'
-  const flow = flowTabsForMode(parcelOnly, releaseMode).find((tab) => tab.id === stage)
+  const flow = flowDefs.find((tab) => tab.id === stage)
   if (flow) return flow.statuses.join(',')
   return UI_TO_API_STATUS[stage as Status]
+}
+
+/** Tooltip around a tab chip (only when the tab has something to explain). */
+function TabTip({ tip, children }: { tip: string | null; children: ReactElement }) {
+  if (!tip) return children
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent>{tip}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 /** Compteur d’onglet : pulse doucement quand la valeur change ; `null` tant que les compteurs du filtre arrivent. */
@@ -1318,59 +1330,68 @@ export function OrdersRichPage() {
   const stage: Stage = selectedWorkflow
     ? ((API_TO_UI_STATUS[selectedWorkflow.globalStatus] as Stage) || stageParam)
     : stageParam
-  const stripCovered = useMemo(
-    () => flowStripUiStatuses(parcelOnly, warehouseReleaseMode),
-    [parcelOnly, warehouseReleaseMode],
-  )
-  const tabSteps = useMemo(
+  // Tabs are generated from the stage list (Settings › Order workflow): shown flag + canonical flow order.
+  const flowModel = useMemo(
     () =>
-      flowTabsForMode(parcelOnly, warehouseReleaseMode).map((tab) => ({
-        id: tab.id,
-        label: t(tab.labelKey),
-        stageId: null as string | null,
-        ui: tab.id as Stage,
-        color: '',
-        flow: tab,
-      })),
-    [parcelOnly, warehouseReleaseMode, t],
+      workflowStages.length
+        ? buildStageFlow({
+            stages: workflowStages,
+            parcelOnly,
+            releaseMode: warehouseReleaseMode,
+            showUnreachable: showUnreachableTab,
+            labelOf: stageLabel,
+            labels: {
+              inDelivery: t('orders.flow.inDelivery'),
+              notReleased: t('orders.flow.notReleased'),
+              releaseBlocked: t('orders.flow.releaseBlocked'),
+            },
+          })
+        : null,
+    [workflowStages, parcelOnly, warehouseReleaseMode, showUnreachableTab, stageLabel, t],
   )
-  const plusTabSteps = useMemo(() => {
-    if (workflowStages.length) {
-      return [...workflowStages]
-        .filter((row) => row.enabled)
-        .sort((a, b) => a.position - b.position)
-        .filter((row) => {
-          const ui = API_TO_UI_STATUS[row.globalStatus] as string | undefined
-          if (!ui) return true
-          if (stripCovered.has(ui)) return false
-          if (parcelOnly && (ui === 'stock' || ui === 'confirmed' || ui === 'packing')) return false
-          if (!parcelOnly && ui === 'parcel') return false
-          return true
-        })
-        .map((row) => ({
-          id: row.id,
-          label: stageLabel(row),
-          stageId: row.id as string | null,
-          ui: (API_TO_UI_STATUS[row.globalStatus] as Stage) || 'all',
-          color: row.color,
-          flow: null as null,
-        }))
-    }
+  // Static fallback until the stage list has loaded.
+  const flowDefs: readonly OrderFlowTabDef[] = useMemo(
+    () => flowModel?.defs ?? flowTabsForMode(parcelOnly, warehouseReleaseMode),
+    [flowModel, parcelOnly, warehouseReleaseMode],
+  )
+  const tabSteps: FlowStep[] = useMemo(
+    () =>
+      flowModel
+        ? [...flowModel.strip, ...flowModel.filters]
+        : flowTabsForMode(parcelOnly, warehouseReleaseMode).map((tab) => ({
+            id: tab.id,
+            label: t(tab.labelKey!),
+            stageId: null,
+            ui: tab.id,
+            color: '',
+            flow: tab,
+            group: 'other' as const,
+            stageIds: [],
+            isFilter: tab.releaseBlocked === true,
+          })),
+    [flowModel, parcelOnly, warehouseReleaseMode, t],
+  )
+  const plusTabSteps: FlowStep[] = useMemo(() => {
+    if (flowModel) return flowModel.more
+    const stripIds = new Set<string>(['pending', 'ready', 'shipped', 'delivering', 'confirmed'])
+    for (const tab of flowTabsForMode(parcelOnly, warehouseReleaseMode)) stripIds.add(tab.id)
     return STEPS.filter((step) => {
       if (step.id === 'all') return false
-      if (stripCovered.has(step.id)) return false
+      if (stripIds.has(step.id)) return false
       if (parcelOnly && (step.id === 'stock' || step.id === 'confirmed' || step.id === 'packing')) return false
       if (!parcelOnly && step.id === 'parcel') return false
       return true
     }).map((step) => ({
       id: step.id,
       label: t(step.key),
-      stageId: null as string | null,
+      stageId: null,
       ui: step.id,
       color: '',
-      flow: null as null,
+      flow: null,
+      group: 'other' as const,
+      stageIds: [],
     }))
-  }, [STEPS, workflowStages, stripCovered, parcelOnly, stageLabel, t])
+  }, [STEPS, flowModel, parcelOnly, warehouseReleaseMode, t])
 
   const queryClient = useQueryClient()
   const countFilters = useMemo(
@@ -1386,13 +1407,13 @@ export function OrdersRichPage() {
     [boutiqueId, salesChannelId, city, lotRefFilter, confirmationFilter, query, datePreset],
   )
   const activeFlowTab = useMemo(
-    () => flowTabsForMode(parcelOnly, warehouseReleaseMode).find((tab) => tab.id === stage) ?? null,
-    [parcelOnly, warehouseReleaseMode, stage],
+    () => flowDefs.find((tab) => tab.id === stage) ?? null,
+    [flowDefs, stage],
   )
   const listFilters = useMemo(
     () => ({
       ...countFilters,
-      status: stageToApiStatus(stage, parcelOnly, warehouseReleaseMode),
+      status: stageToApiStatus(stage, flowDefs),
       stageId: searchParams.get('stageId') || undefined,
       stockKind:
         (stage === 'stock' || stage === 'awaitingStock') && stockKind !== 'all'
@@ -1413,8 +1434,7 @@ export function OrdersRichPage() {
       pageSize,
       newestFirst,
       searchParams,
-      parcelOnly,
-      warehouseReleaseMode,
+      flowDefs,
       activeFlowTab,
     ],
   )
@@ -2534,7 +2554,7 @@ export function OrdersRichPage() {
         stage === 'toPrepare' ||
         stage === 'toLabel')
     ) {
-      const statusParam = stageToApiStatus(stage, parcelOnly)
+      const statusParam = stageToApiStatus(stage, flowDefs)
       const res = await fetchOrderIds(token, {
         status: statusParam,
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
@@ -3242,7 +3262,7 @@ export function OrdersRichPage() {
     if (!token) return
     setShipBusy(true)
     try {
-      const statusParam = stageToApiStatus(stage, parcelOnly)
+      const statusParam = stageToApiStatus(stage, flowDefs)
       const res = await fetchOrderIds(token, {
         status: statusParam,
         boutiqueId: boutiqueId !== 'all' ? boutiqueId : undefined,
@@ -3481,7 +3501,7 @@ export function OrdersRichPage() {
     return flags
   }
 
-  type TabStep = (typeof tabSteps)[number] | (typeof plusTabSteps)[number]
+  type TabStep = FlowStep
   function isTabActive(step: TabStep) {
     if (step.stageId) return searchParams.get('stageId') === step.stageId
     if (searchParams.get('stageId')) return false
@@ -3516,18 +3536,26 @@ export function OrdersRichPage() {
       ?.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(activeTabId)}"]`)
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [activeTabId])
+  /** Tooltip of a tab: filters say they are filters; the merged In delivery tab lists both counts. */
+  function tabTip(step: TabStep): string | null {
+    if (step.isFilter) return t('orders.flow.filterTip')
+    if (!step.tipParts?.length) return null
+    return flowStepParts(countsQ.data, step)
+      .map((part) => `${part.label} : ${countsReady ? part.count : '…'}`)
+      .join(' · ')
+  }
   function tabCount(step: TabStep): number | null {
     if (!countsReady) return null
     if (step.stageId) return byStage[step.stageId] ?? 0
     if ('flow' in step && step.flow) return flowTabCount(countsQ.data, step.flow)
-    return step.id === 'all' ? stageCounts.all : stageCounts[step.ui]
+    return step.id === 'all' ? stageCounts.all : stageCounts[step.ui as Stage]
   }
   /** Same filters `openTab(step)` will produce, first page. */
   function listFiltersForTab(step: TabStep) {
     const ui = step.id === 'all' || step.ui === 'all' ? 'all' : parseStage(String(step.ui))
     return {
       ...listFilters,
-      status: stageToApiStatus(ui, parcelOnly),
+      status: stageToApiStatus(ui, flowDefs),
       stageId: step.stageId ?? undefined,
       stockKind:
         (ui === 'stock' || ui === 'awaitingStock') && stockKind !== 'all'
@@ -3870,6 +3898,7 @@ export function OrdersRichPage() {
                 const lastPinned = pinned && !isPinned(tabPrefs, orderedTabs[index + 1]?.id ?? '')
                 return (
                   <ContextMenu key={step.id}>
+                    <TabTip tip={tabTip(step)}>
                     <ContextMenuTrigger asChild disabled={!movable}>
                       <button
                         type="button"
@@ -3930,6 +3959,7 @@ export function OrdersRichPage() {
                           />
                         ) : null}
                         {pinned ? <Pin className="size-3 shrink-0 text-neutral-400" aria-hidden /> : null}
+                        {step.isFilter ? <ListFilter className="size-3 shrink-0 text-neutral-400" aria-hidden /> : null}
                         {step.color ? (
                           <span className="size-1.5 rounded-full" style={{ background: step.color }} />
                         ) : null}
@@ -3947,6 +3977,7 @@ export function OrdersRichPage() {
                         />
                       </button>
                     </ContextMenuTrigger>
+                    </TabTip>
                     <ContextMenuContent>
                       <ContextMenuItem onSelect={() => setTabPrefs((prev) => togglePin(prev, step.id))}>
                         {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
