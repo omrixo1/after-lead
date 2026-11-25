@@ -223,3 +223,48 @@ export function fetchConnectionInstallUrl(token: string, connectionId: string, t
   const q = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : ''
   return apiFetch<{ installUrl: string }>(`/apps/connections/${connectionId}/install-url${q}`, { token })
 }
+
+export type ShopifyConnectionHealth = {
+  connectionId: string
+  shop: string
+  status: string
+  scopes: { granted: string[]; required: string[]; missing: string[]; writeInventory: boolean; ok: boolean }
+  webhooks: {
+    routing: 'connection' | 'shared'
+    expectedCallbackUrl: string
+    sharedCallbackUrl: string
+    lastRegisteredCallbackUrl: string | null
+    registeredOk: boolean
+    live: boolean
+    liveError: string | null
+    topics: Array<{ topic: string; registered: boolean | null; callbackUrl: string | null }>
+    lastWebhookAt: string | null
+    lastBootResyncError: string | null
+  }
+  apiVersion: {
+    version: string
+    supportedUntil: string | null
+    daysLeft: number | null
+    state: 'ok' | 'soon' | 'expired' | 'unknown'
+  }
+  sync: {
+    lastSyncAt: string | null
+    lastReconciledAt: string | null
+    lastError: string | null
+    lastReconcileError: string | null
+  }
+}
+
+export function fetchShopifyHealth(token: string, connectionId: string, live = false) {
+  return apiFetch<ShopifyConnectionHealth>(
+    `/apps/connections/${connectionId}/health${live ? '?live=true' : ''}`,
+    { token },
+  )
+}
+
+export function migrateShopifyWebhooks(token: string, connectionId: string) {
+  return apiFetch<{ callbackUrl: string; ok: boolean }>(`/apps/connections/${connectionId}/webhooks/migrate`, {
+    token,
+    method: 'POST',
+  })
+}

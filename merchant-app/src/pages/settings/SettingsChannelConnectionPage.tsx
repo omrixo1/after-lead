@@ -52,6 +52,8 @@ import {
 } from '@/lib/sales-channels-api'
 import { cn } from '@/lib/utils'
 import { WooCommerceMerchantFlow } from '@/pages/apps/WooCommerceMerchantFlow'
+import { SeparateStoreCard } from '@/pages/settings/SeparateStoreCard'
+import { ShopifyHealthCard } from '@/pages/settings/ShopifyHealthCard'
 import { SettingsToast, useSettingsToast } from '@/pages/settings/settings-ui'
 import { currentAppDateLocale } from '@/lib/date-format'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
@@ -635,6 +637,24 @@ export function SettingsChannelConnectionPage() {
                 </p>
               ) : null}
             </Card>
+          ) : null}
+
+          {connection && channel.integration === 'shopify' ? (
+            <ShopifyHealthCard
+              connectionId={connection.id}
+              onMessage={(kind, text) => (kind === 'ok' ? showSuccess(text) : showError(text))}
+            />
+          ) : null}
+
+          {!isManual && channel.integration !== 'pos' ? (
+            <SeparateStoreCard
+              channelId={channel.id}
+              onDone={(message) => {
+                showSuccess(message)
+                void load()
+              }}
+              onError={showError}
+            />
           ) : null}
 
           <Card>

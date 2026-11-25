@@ -276,3 +276,27 @@ export type ChannelOverview = {
 export function fetchChannelOverview(token: string, channelId: string) {
   return apiFetch<ChannelOverview>(`/sales-channels/channels/${channelId}/overview`, { token })
 }
+
+export type SeparatePreview = {
+  dryRun: true
+  from: { id: string; name: string }
+  suggestedName: string
+  channelsInSource: number
+  historyOrders: number
+}
+
+export function previewSeparateChannel(token: string, channelId: string) {
+  return apiFetch<SeparatePreview>(`/sales-channels/channels/${channelId}/separate`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ dryRun: true }),
+  })
+}
+
+export function separateChannel(token: string, channelId: string, body: { name?: string; moveHistory?: boolean }) {
+  return apiFetch<{ boutiqueId: string; movedOrders: number }>(`/sales-channels/channels/${channelId}/separate`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
