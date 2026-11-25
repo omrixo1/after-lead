@@ -42,6 +42,11 @@ import { ProductsService } from './products.service'
 import type { ConfirmChannelRow } from './channel-units.service'
 import { QuantityOfferCandidatesService, type ConfirmCandidateRow } from './quantity-offer-candidates.service'
 import { QuantityOffersService, type ApplyOffersInput } from './quantity-offers.service'
+import {
+  SkuConflictsService,
+  type ResolveDifferentInput,
+  type ResolveSameInput,
+} from './sku-conflicts.service'
 import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
@@ -91,6 +96,7 @@ export class InventoryController {
     private readonly products: ProductsService,
     private readonly quantityOffers: QuantityOffersService,
     private readonly offerCandidates: QuantityOfferCandidatesService,
+    private readonly skuConflicts: SkuConflictsService,
     private readonly stock: StockService,
     private readonly warehouses: WarehouseService,
     private readonly shopifyCatalog: ShopifyCatalogSyncService,
@@ -2365,6 +2371,40 @@ export class InventoryController {
   async offerCandidates_resetIgnored(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.offerCandidates.resetIgnored(tenantId)
+  }
+
+  // ——— Conflits SKU: same SKU on several physical items that are not a consistent quantity offer ———
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('sku-conflicts')
+  @TenantRoles(...ALL)
+  async skuConflicts_list(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.skuConflicts.list(tenantId)
+  }
+
+  @RequirePermission('products.view', 'inventory.view')
+  @Get('sku-conflicts/count')
+  @TenantRoles(...ALL)
+  async skuConflicts_count(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.skuConflicts.count(tenantId)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('sku-conflicts/same')
+  @TenantRoles(...ALL)
+  async skuConflicts_same(@Req() req: AuthedRequest, @Body() body: ResolveSameInput) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.skuConflicts.resolveSame(tenantId, req.user.sub, body)
+  }
+
+  @RequirePermission('products.manage')
+  @Post('sku-conflicts/different')
+  @TenantRoles(...ALL)
+  async skuConflicts_different(@Req() req: AuthedRequest, @Body() body: ResolveDifferentInput) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.skuConflicts.resolveDifferent(tenantId, body)
   }
 
   @RequirePermission('products.view', 'inventory.view')

@@ -201,6 +201,12 @@ export interface AppAdapter {
       externalVariantId?: string | null
     },
   ): Promise<void>
+
+  /** Rename a channel variant's SKU (« Conflits SKU › Articles différents », optional push). */
+  writeVariantSku?(
+    connection: AppConnection,
+    args: { inventoryItemId: string; sku: string },
+  ): Promise<void>
 }
 
 export type HeadersMap = Record<string, string | string[] | undefined>

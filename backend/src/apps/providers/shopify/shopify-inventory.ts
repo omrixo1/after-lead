@@ -148,6 +148,41 @@ export async function shopifySetAvailableQuantity(args: {
   })
 }
 
+/** Rename the SKU of a Shopify variant (its inventory item carries the SKU). Needs write_inventory. */
+export async function shopifyUpdateInventoryItemSku(args: {
+  connection: AppConnection
+  crypto: CredentialsCryptoService
+  inventoryItemId: string
+  sku: string
+  apiVersion?: string
+}): Promise<void> {
+  const creds = args.crypto.decryptJson<ShopifyCredentials>(args.connection.credentialsEnc)
+  if (!creds.accessToken || !creds.shop) {
+    throw new Error('Connexion Shopify incomplète (jeton ou domaine manquant)')
+  }
+  const version = args.apiVersion?.trim() || DEFAULT_SHOPIFY_API_VERSION
+  const result = await shopifyGraphqlRequest({
+    shop: creds.shop,
+    accessToken: creds.accessToken,
+    apiVersion: version,
+    operation: 'InventoryItemUpdateSku',
+    query: `
+      mutation InventoryItemUpdateSku($id: ID!, $input: InventoryItemInput!) {
+        inventoryItemUpdate(id: $id, input: $input) {
+          inventoryItem { id sku }
+          userErrors { field message }
+        }
+      }
+    `,
+    variables: { id: inventoryItemGid(args.inventoryItemId), input: { sku: args.sku } },
+    logger,
+  })
+  const errors =
+    (result.data as { inventoryItemUpdate?: { userErrors?: Array<{ message?: string }> } })
+      ?.inventoryItemUpdate?.userErrors ?? []
+  if (errors.length) throw new Error(errors.map((e) => e.message ?? '').filter(Boolean).join('; ') || 'inventoryItemUpdate')
+}
+
 export async function shopifyFetchAvailableByLocation(args: {
   connection: AppConnection
   crypto: CredentialsCryptoService

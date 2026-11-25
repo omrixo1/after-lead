@@ -20,6 +20,7 @@ import {
   shopifyFetchAvailableSum,
   shopifyFetchLocations,
   shopifySetAvailableQuantity,
+  shopifyUpdateInventoryItemSku,
 } from './shopify-inventory'
 import { ConnectionsService } from '../../core/connections.service'
 import { CredentialsCryptoService } from '../../core/credentials-crypto'
@@ -1094,6 +1095,19 @@ export class ShopifyAdapter implements AppAdapter {
       inventoryItemId: args.inventoryItemId,
       locationId: args.externalLocationId,
       quantity: args.quantity,
+      apiVersion: this.apiVersion(),
+    })
+  }
+
+  async writeVariantSku(
+    connection: AppConnection,
+    args: { inventoryItemId: string; sku: string },
+  ): Promise<void> {
+    await shopifyUpdateInventoryItemSku({
+      connection,
+      crypto: this.crypto,
+      inventoryItemId: args.inventoryItemId,
+      sku: args.sku,
       apiVersion: this.apiVersion(),
     })
   }

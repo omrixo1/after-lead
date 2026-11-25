@@ -17,6 +17,7 @@ import { ProductsService } from './products.service'
 import { ChannelUnitsService } from './channel-units.service'
 import { QuantityOfferCandidatesService } from './quantity-offer-candidates.service'
 import { QuantityOffersService } from './quantity-offers.service'
+import { SkuConflictsService } from './sku-conflicts.service'
 import { QcStockService } from './qc-stock.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockRuleService } from './stock-rule.service'
@@ -86,6 +87,7 @@ import { PdfModule } from '../shipping/pdf.module'
     PacksService,
     QuantityOffersService,
     QuantityOfferCandidatesService,
+    SkuConflictsService,
     ChannelUnitsService,
     WmsPackService,
     WmsTeamService,
@@ -137,6 +139,7 @@ import { PdfModule } from '../shipping/pdf.module'
     PacksService,
     QuantityOffersService,
     QuantityOfferCandidatesService,
+    SkuConflictsService,
     WmsPackService,
     WmsPrepackService,
     ShopifyCatalogSyncService,
