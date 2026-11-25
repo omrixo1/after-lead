@@ -65,7 +65,7 @@ describe('Quantity offers', () => {
   }
 
   async function setup(mode: 'SHELF' | 'PARCEL_ONLY'): Promise<Ctx> {
-    const tag = `${mode === 'SHELF' ? 'qs' : 'qp'}${stamp}`
+    const tag = `${mode === 'SHELF' ? 'qs' : 'qp'}${stamp}${ctxs.length}`
     const tenantId = (await prisma.tenant.create({ data: { name: `QO ${tag}`, slug: `qo-${tag}` } })).id
     await prisma.tenantInventorySettings.create({
       data: {
@@ -293,14 +293,15 @@ describe('Quantity offers', () => {
       expect(comp).toMatchObject({ componentVariantId: c.baseId, qty: 3 })
     })
 
-    it('computes the available quantity per offer from the base (read-only)', async () => {
+    it('shows no stock on offers: only the base product has a quantity', async () => {
       const res = await as(c, 'GET', `/inventory/products/${c.productId}`)
       expect(res.status).toBe(200)
       const variants = res.body.variants as Array<{ id: string; available: number; onHand: number | null; offer?: { qty: number } | null }>
       const by = new Map(variants.map((v) => [v.id, v]))
       expect(by.get(c.baseId)!.available).toBe(100)
-      expect(by.get(c.offer2Id)).toMatchObject({ available: 50, onHand: null, offer: { qty: 2 } })
-      expect(by.get(c.offer3Id)).toMatchObject({ available: 33, onHand: null, offer: { qty: 3 } })
+      // floor(base / N) stays internal (Shopify push); the UI never gets a stock number for an offer.
+      expect(by.get(c.offer2Id)).toMatchObject({ available: null, onHand: null, offer: { qty: 2 } })
+      expect(by.get(c.offer3Id)).toMatchObject({ available: null, onHand: null, offer: { qty: 3 } })
     })
 
     it('refuses to give an offer stock of its own', async () => {
@@ -313,16 +314,17 @@ describe('Quantity offers', () => {
       expect((await level(c.offer2Id, c.warehouseId)).onHand).toBe(0)
     })
 
-    it('reserves N × quantity base units for an offer line and shows the right availability', async () => {
+    it('reserves N × quantity base units of the base for an offer line (offer shows no stock)', async () => {
       const order = await makeOrder(c, 'S1', [{ variantId: c.offer2Id, quantity: 2, title: 'Ski Wax - 2 pièces' }])
       orderId = order.id
       await confirm(c, orderId)
       expect((await level(c.baseId, c.warehouseId)).reserved).toBe(4)
       expect((await level(c.offer2Id, c.warehouseId)).reserved).toBe(0)
       const res = await as(c, 'GET', `/inventory/products/${c.productId}`)
-      const variants = res.body.variants as Array<{ id: string; available: number }>
-      // (100 − 4) / 2
-      expect(variants.find((v) => v.id === c.offer2Id)!.available).toBe(48)
+      const variants = res.body.variants as Array<{ id: string; available: number | null }>
+      // Only the base moves: 100 − 4.
+      expect(variants.find((v) => v.id === c.baseId)!.available).toBe(96)
+      expect(variants.find((v) => v.id === c.offer2Id)!.available).toBeNull()
       // The order keeps showing the offer name.
       const stored = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
       expect(JSON.stringify(stored.lines)).toContain('2 pièces')
@@ -381,11 +383,14 @@ describe('Quantity offers', () => {
       expect(stockableIds).toContain(c.baseId)
       expect(stockableIds).not.toContain(c.offer2Id)
 
-      // Order carts still find the offers, with their derived availability.
+      // Order carts still find the offers, but they carry no stock number (only a pointer to the base).
       const cart = await as(c, 'GET', '/inventory/variants/search?q=pi%C3%A8ce')
-      const found = (cart.body as unknown as Array<{ id: string; available?: number }>).find((v) => v.id === c.offer2Id)
+      const found = (cart.body as unknown as Array<{ id: string; available: number | null; offer?: { qty: number } | null }>).find(
+        (v) => v.id === c.offer2Id,
+      )
       expect(found).toBeTruthy()
-      expect(found!.available).toBe(50)
+      expect(found!.available).toBeNull()
+      expect(found!.offer).toMatchObject({ qty: 2 })
     })
 
     it('refuses to hand an offer out in a dotation', async () => {
@@ -469,9 +474,7 @@ describe('Quantity offers', () => {
       expect(item?.bags).toEqual(expect.arrayContaining([expect.objectContaining({ code: baseTemplateCode, qty: 2 })]))
     })
 
-    it('uses free dedicated "N× base" bags first, then falls back to single bags', async () => {
-      const toggled = await as(c, 'PATCH', `/inventory/variants/${c.offer2Id}/quantity-offer`, { dedicatedPack: true })
-      expect(toggled.status).toBeLessThan(300)
+    it('uses free "Pack ×N" bags first (auto-created, no setup), then falls back to single bags', async () => {
       const dedicated = await prisma.wmsPackTemplate.findFirstOrThrow({
         where: { tenantId: c.tenantId, signature: `${c.baseId}:2` },
       })
@@ -488,15 +491,169 @@ describe('Quantity offers', () => {
       expect(allocations.filter((a) => a.templateId === dedicated.id)).toHaveLength(2)
       expect(allocations.filter((a) => a.templateId === baseTemplateId)).toHaveLength(2)
     })
+  })
 
-    it('switches back to single bags when the dedicated option is turned off', async () => {
-      const off = await as(c, 'PATCH', `/inventory/variants/${c.offer2Id}/quantity-offer`, { dedicatedPack: false })
-      expect(off.status).toBeLessThan(300)
-      const order = await makeOrder(c, 'P3', [{ variantId: c.offer2Id, quantity: 1, title: 'Ski Wax - 2 pièces' }])
+  describe('Business model: offers have no stock, bags are made at packing', () => {
+    let c: Ctx
+    let handoutId = ''
+    let workerId = ''
+    let unitTplId = ''
+    let pack3TplId = ''
+    let pack3Code = ''
+
+    const waitFor = async (cond: () => Promise<boolean>) => {
+      for (let i = 0; i < 40; i++) {
+        if (await cond()) return true
+        await new Promise((r) => setTimeout(r, 100))
+      }
+      return cond()
+    }
+    const declare = (templateId: string, parcels: number) =>
+      as(c, 'POST', `/inventory/wms/handouts/${handoutId}/prepack`, { templateId, parcels })
+    const allocationsOf = (orderId: string) =>
+      prisma.wmsPrepackAllocation.findMany({ where: { orderId, status: 'RESERVED' } })
+
+    beforeAll(async () => {
+      c = await setup('PARCEL_ONLY')
+      // Only the product holds stock: 1000 units, offers none.
+      await prisma.inventoryLevel.updateMany({ where: { variantId: c.baseId }, data: { onHand: 1000 } })
+      await prisma.stockLayer.updateMany({ where: { variantId: c.baseId }, data: { qtyReceived: 1000, qtyRemaining: 1000 } })
+      const applied = await as(c, 'POST', `/inventory/products/${c.productId}/quantity-offers`, {
+        offers: [
+          { variantId: c.offer2Id, baseVariantId: c.baseId, qty: 2 },
+          { variantId: c.offer3Id, baseVariantId: c.baseId, qty: 3 },
+        ],
+      })
+      expect(applied.status).toBeLessThan(300)
+      const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep BM', phone: '+21620003333' })
+      expect(worker.status).toBe(201)
+      workerId = String(worker.body.userId)
+    })
+
+    it('shows no stock on offers (list, detail, search) but points to the base product', async () => {
+      const detail = await as(c, 'GET', `/inventory/products/${c.productId}`)
+      expect(detail.status).toBe(200)
+      const variants = detail.body.variants as Array<{ id: string; available: number | null; offer?: { qty: number; baseProductTitle: string } | null }>
+      const o3 = variants.find((v) => v.id === c.offer3Id)!
+      expect(o3.available).toBeNull()
+      expect(o3.offer).toMatchObject({ qty: 3, baseProductTitle: 'Ski Wax' })
+      expect(variants.find((v) => v.id === c.baseId)!.available).toBe(1000)
+
+      const list = await as(c, 'GET', '/inventory/products?q=Ski')
+      const item = (list.body.items as Array<{ variants?: Array<{ id: string; available: number | null }> }>)[0]
+      expect(item?.variants?.find((v) => v.id === c.offer2Id)?.available).toBeNull()
+
+      const search = await as(c, 'GET', `/inventory/variants/search?q=${encodeURIComponent('3 pièces')}`)
+      const hit = (search.body as unknown as Array<{ id: string; available: number | null }>).find((h) => h.id === c.offer3Id)
+      expect(hit?.available).toBeNull()
+    })
+
+    it('creates the "Pack ×N" bag models automatically, with no stock', async () => {
+      const templates = await as(c, 'GET', '/inventory/wms/handouts/templates')
+      const rows = templates.body as unknown as Array<{ id: string; code: string; packQty: number | null; stock: { parcels: number } }>
+      expect(rows.map((r) => r.packQty).sort()).toEqual([2, 3])
+      const pack3 = await prisma.wmsPackTemplate.findFirstOrThrow({ where: { tenantId: c.tenantId, signature: `${c.baseId}:3` } })
+      pack3TplId = pack3.id
+      pack3Code = pack3.code
+      expect(rows.every((r) => r.stock.parcels === 0)).toBe(true)
+    })
+
+    it('hands out base units only and keeps the packer instruction on the line', async () => {
+      const rejected = await as(c, 'POST', '/inventory/wms/handouts', {
+        warehouseId: c.warehouseId,
+        workerUserId: workerId,
+        lines: [{ variantId: c.offer3Id, qty: 3, fromLocationId: c.locationId }],
+      })
+      expect(rejected.status).toBe(400)
+      const opened = await as(c, 'POST', '/inventory/wms/handouts', {
+        warehouseId: c.warehouseId,
+        workerUserId: workerId,
+        lines: [{ variantId: c.baseId, qty: 300, fromLocationId: c.locationId, packAs: 3 }],
+      })
+      expect(opened.status).toBe(201)
+      handoutId = String(opened.body.id)
+      const line = (opened.body.lines as Array<{ variantId: string; packAs: number | null; taken: number }>)[0]!
+      expect(line).toMatchObject({ variantId: c.baseId, taken: 300, packAs: 3 })
+      // Top-up without an instruction keeps the previous one.
+      const topped = await as(c, 'POST', `/inventory/wms/handouts/${handoutId}/lines`, {
+        lines: [{ variantId: c.baseId, qty: 20, fromLocationId: c.locationId }],
+      })
+      expect(topped.status).toBeLessThan(300)
+      expect((topped.body.lines as Array<{ packAs: number | null; taken: number }>)[0]).toMatchObject({ taken: 320, packAs: 3 })
+      unitTplId = (await prisma.wmsPackTemplate.findFirstOrThrow({ where: { tenantId: c.tenantId, signature: `${c.baseId}:1` } })).id
+    })
+
+    it('declares 100 × Pack ×3: 300 base units leave the handout, reconciliation stays in base units', async () => {
+      const declared = await declare(pack3TplId, 100)
+      expect(declared.status).toBe(201)
+      const stock = await prisma.wmsPrepackStock.findFirstOrThrow({ where: { templateId: pack3TplId } })
+      expect(stock.qtyParcels).toBe(100)
+      const line = await prisma.wmsHandoutLine.findFirstOrThrow({ where: { handoutId, variantId: c.baseId } })
+      expect(line.qtyPrepacked).toBe(300)
+      expect(line.qtyTaken).toBe(320)
+      // 20 units still held: sorti = units in bags + retour + endommagé + écart.
+      const detail = await as(c, 'GET', `/inventory/wms/handouts/${handoutId}`)
+      expect((detail.body.lines as Array<{ held: number }>)[0]!.held).toBe(20)
+      expect((detail.body.totals as { prepacked: number; held: number }).prepacked).toBe(300)
+    })
+
+    it('rejects a declaration that needs more base units than the handout holds', async () => {
+      const tooMany = await declare(pack3TplId, 7) // 21 units > 20 held
+      expect(tooMany.status).toBe(400)
+      expect((await prisma.wmsHandoutLine.findFirstOrThrow({ where: { handoutId, variantId: c.baseId } })).qtyPrepacked).toBe(300)
+    })
+
+    it('reserves one Pack ×3 bag for an order ×3, and the label says which bag to take', async () => {
+      const order = await makeOrder(c, 'B1', [{ variantId: c.offer3Id, quantity: 1, title: 'Ski Wax - 3 pièces' }])
       await confirm(c, order.id)
-      const allocations = await prisma.wmsPrepackAllocation.findMany({ where: { orderId: order.id, status: 'RESERVED' } })
-      expect(allocations).toHaveLength(2)
-      expect(allocations.every((a) => a.templateId === baseTemplateId)).toBe(true)
+      const allocations = await allocationsOf(order.id)
+      expect(allocations).toHaveLength(1)
+      expect(allocations[0]!.templateId).toBe(pack3TplId)
+      const queue = await as(c, 'GET', `/inventory/wms/etiquetage/queue?warehouseId=${c.warehouseId}`)
+      const item = (queue.body.items as Array<{ orderId: string; bags: Array<{ code: string; qty: number; packQty: number | null }> }>).find(
+        (i) => i.orderId === order.id,
+      )
+      expect(item?.bags).toEqual([expect.objectContaining({ code: pack3Code, qty: 1, packQty: 3 })])
+    })
+
+    it('falls back to N single bags when no Pack ×N is free, and shows "3 × Unité"', async () => {
+      expect((await declare(unitTplId, 6)).status).toBe(201) // 6 base units from the 20 held
+      // Drain every free Pack ×3 bag.
+      await prisma.wmsPrepackStock.updateMany({ where: { templateId: pack3TplId }, data: { qtyReserved: 100 } })
+      const order = await makeOrder(c, 'B2', [{ variantId: c.offer3Id, quantity: 1, title: 'Ski Wax - 3 pièces' }])
+      await confirm(c, order.id)
+      const allocations = await allocationsOf(order.id)
+      expect(allocations).toHaveLength(3)
+      expect(allocations.every((a) => a.templateId === unitTplId)).toBe(true)
+      const queue = await as(c, 'GET', `/inventory/wms/etiquetage/queue?warehouseId=${c.warehouseId}`)
+      const item = (queue.body.items as Array<{ orderId: string; bags: Array<{ qty: number; packQty: number | null }> }>).find(
+        (i) => i.orderId === order.id,
+      )
+      expect(item?.bags).toEqual([expect.objectContaining({ qty: 3, packQty: 1 })])
+    })
+
+    it('puts the order in Awaiting parcel when neither exists, without holding a partial set, then promotes it FIFO', async () => {
+      // 3 single bags left free: a ×3 order took 3, so 3 remain. Take 2 → 1 free (< 3 needed).
+      const hog = await makeOrder(c, 'B3', [{ variantId: c.baseId, quantity: 2, title: 'Ski Wax - 1 pièce' }])
+      await confirm(c, hog.id)
+      expect(await allocationsOf(hog.id)).toHaveLength(2)
+
+      const waiting = await makeOrder(c, 'B4', [{ variantId: c.offer3Id, quantity: 1, title: 'Ski Wax - 3 pièces' }])
+      await confirm(c, waiting.id)
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: waiting.id } })).status).toBe(OrderStatus.AWAITING_PARCEL)
+      // The 1 free single bag is NOT held by the waiting ×3 order.
+      expect(await allocationsOf(waiting.id)).toHaveLength(0)
+      const single = await prisma.wmsPrepackStock.findFirstOrThrow({ where: { templateId: unitTplId } })
+      expect(single.qtyParcels - single.qtyReserved).toBe(1)
+
+      // New bags declared → FIFO promotion takes the order.
+      expect((await declare(unitTplId, 4)).status).toBe(201)
+      const promoted = await waitFor(async () => {
+        const o = await prisma.order.findUniqueOrThrow({ where: { id: waiting.id } })
+        return o.status === OrderStatus.CONFIRMED
+      })
+      expect(promoted).toBe(true)
+      expect(await allocationsOf(waiting.id)).toHaveLength(3)
     })
   })
 })

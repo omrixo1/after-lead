@@ -126,6 +126,8 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
       await prisma.warehouseZone.deleteMany({ where: { tenantId: t } })
       await prisma.warehouse.deleteMany({ where: { tenantId: t } })
       await prisma.bundleComponent.deleteMany({ where: { bundleVariant: { tenantId: t } } })
+      // Offers auto-create their "Pack ×N" bag models.
+      await prisma.wmsPackTemplate.deleteMany({ where: { tenantId: t } })
       await prisma.variant.deleteMany({ where: { tenantId: t } })
       await prisma.product.deleteMany({ where: { tenantId: t } })
       await prisma.tenantInventorySettings.deleteMany({ where: { tenantId: t } })
@@ -192,16 +194,17 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
     expect(left.items.some((r) => r.productId === ids.huileP)).toBe(true)
   })
 
-  it('the base can live in another product: stock merged there, availability shown on the offer product', async () => {
+  it('the base can live in another product: stock merged there, the offer product shows « Offre ×N de <produit> », no stock', async () => {
     const res = await svc.confirm(main.tenantId, null, [
       { productId: ids.savon3P, offers: [{ variantId: ids.savon3, baseVariantId: ids.savon1, n: 3 }] },
     ])
     expect(res.failed).toEqual([])
     expect(await onHand(main, ids.savon1)).toBe(12) // 6 + 2 × 3
-    const detail = (await app.get(ProductsService).getOne(main.tenantId, ids.savon3P)) as { variants: Array<{ id: string; available: number; offer?: { baseVariantId: string } | null }> }
+    const detail = (await app.get(ProductsService).getOne(main.tenantId, ids.savon3P)) as { variants: Array<{ id: string; available: number | null; offer?: { baseVariantId: string; baseProductId: string } | null }> }
     const offer = detail.variants.find((v) => v.id === ids.savon3)!
     expect(offer.offer?.baseVariantId).toBe(ids.savon1)
-    expect(offer.available).toBe(4) // floor(12 / 3)
+    expect(offer.available).toBeNull() // offers show no stock (floor(12 / 3) stays internal)
+    expect(offer.offer?.baseProductId).not.toBe(ids.savon3P) // points at the base product, which lives elsewhere
   })
 
   it('the merchant can change N before confirming', async () => {

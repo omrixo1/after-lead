@@ -2396,18 +2396,6 @@ export class InventoryController {
     return this.quantityOffers.remove(tenantId, id)
   }
 
-  @RequirePermission('products.manage')
-  @Patch('variants/:id/quantity-offer')
-  @TenantRoles(...ALL)
-  async patchQuantityOffer(
-    @Req() req: AuthedRequest,
-    @Param('id') id: string,
-    @Body() body: { dedicatedPack?: boolean },
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.quantityOffers.setDedicatedPack(tenantId, req.user.sub, id, Boolean(body?.dedicatedPack))
-  }
-
   @RequirePermission('products.view', 'inventory.view')
   @Get('packs')
   @TenantRoles(...ALL)

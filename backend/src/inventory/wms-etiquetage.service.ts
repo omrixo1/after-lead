@@ -82,7 +82,7 @@ export class WmsEtiquetageService {
         ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
       },
       include: {
-        template: { select: { id: true, code: true, name: true } },
+        template: { select: { id: true, code: true, name: true, lines: { select: { qty: true } } } },
         order: {
           select: {
             id: true,
@@ -109,7 +109,7 @@ export class WmsEtiquetageService {
         warehouseId: string | null
         customerName: string | null
         carrier: { id: string; name: string; carrierKey: string } | null
-        bags: Array<{ templateId: string; code: string; name: string; qty: number }>
+        bags: Array<{ templateId: string; code: string; name: string; qty: number; packQty: number | null }>
       }
     >()
 
@@ -146,6 +146,8 @@ export class WmsEtiquetageService {
           code: a.template.code,
           name: a.template.name,
           qty: 1,
+          // 1 = « Unité », N = « Pack ×N » (single-product bag); null for mixed bundles.
+          packQty: a.template.lines.length === 1 ? a.template.lines[0]!.qty : null,
         })
       }
     }

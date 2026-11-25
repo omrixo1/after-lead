@@ -153,7 +153,7 @@ describe('WmsEtiquetageService', () => {
     prisma.wmsPrepackAllocation.findMany.mockResolvedValue([
       {
         templateId: 'tpl1',
-        template: { id: 'tpl1', code: 'PK-1', name: 'Bag' },
+        template: { id: 'tpl1', code: 'PK-1', name: 'Bag', lines: [{ qty: 1 }] },
         order: {
           id: 'o1',
           externalNumber: 'E1',
@@ -167,7 +167,7 @@ describe('WmsEtiquetageService', () => {
       },
       {
         templateId: 'tpl1',
-        template: { id: 'tpl1', code: 'PK-1', name: 'Bag' },
+        template: { id: 'tpl1', code: 'PK-1', name: 'Bag', lines: [{ qty: 1 }] },
         order: {
           id: 'o1',
           externalNumber: 'E1',
@@ -183,7 +183,7 @@ describe('WmsEtiquetageService', () => {
     const out = await service.queue('t1', ['w1'])
     expect(out.total).toBe(1)
     expect(out.items[0]!.bags).toEqual([
-      { templateId: 'tpl1', code: 'PK-1', name: 'Bag', qty: 2 },
+      { templateId: 'tpl1', code: 'PK-1', name: 'Bag', qty: 2, packQty: 1 },
     ])
     expect(out.items[0]!.bagsTotal).toBe(2)
     expect(out.items[0]!.labels).toBe(1)
@@ -203,14 +203,14 @@ describe('WmsEtiquetageService', () => {
       carrierAccount: { id: 'c1', name: 'Intigo', carrierKey: 'intigo' },
     }
     prisma.wmsPrepackAllocation.findMany.mockResolvedValue([
-      { templateId: 'tplA', template: { id: 'tplA', code: 'PK-A', name: 'Crème' }, order },
-      { templateId: 'tplB', template: { id: 'tplB', code: 'PK-B', name: 'Sérum' }, order },
-      { templateId: 'tplA', template: { id: 'tplA', code: 'PK-A', name: 'Crème' }, order },
+      { templateId: 'tplA', template: { id: 'tplA', code: 'PK-A', name: 'Crème', lines: [{ qty: 1 }] }, order },
+      { templateId: 'tplB', template: { id: 'tplB', code: 'PK-B', name: 'Sérum', lines: [{ qty: 1 }] }, order },
+      { templateId: 'tplA', template: { id: 'tplA', code: 'PK-A', name: 'Crème', lines: [{ qty: 1 }] }, order },
     ])
     const out = await service.queue('t1', ['w1'])
     expect(out.items[0]!.bags).toEqual([
-      { templateId: 'tplA', code: 'PK-A', name: 'Crème', qty: 2 },
-      { templateId: 'tplB', code: 'PK-B', name: 'Sérum', qty: 1 },
+      { templateId: 'tplA', code: 'PK-A', name: 'Crème', qty: 2, packQty: 1 },
+      { templateId: 'tplB', code: 'PK-B', name: 'Sérum', qty: 1, packQty: 1 },
     ])
     expect(out.items[0]!.bagsTotal).toBe(3)
     expect(out.items[0]!.labels).toBe(1)

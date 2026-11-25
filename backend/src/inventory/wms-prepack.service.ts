@@ -292,7 +292,44 @@ export class WmsPrepackService implements OnModuleInit {
 
   // ——— Templates ———
 
+  /**
+   * "Pack ×N" bag models are derived from the quantity offers: no manual setup. Creates the missing
+   * ones (a model the merchant deactivated is respected). Idempotent; one cheap query when all exist.
+   */
+  async ensureOfferBagModels(tenantId: string): Promise<void> {
+    const offers = await this.prisma.variant.findMany({
+      where: { tenantId, isQuantityOffer: true, bundleComponents: { some: { qty: { gt: 1 } } } },
+      select: { bundleComponents: { select: { componentVariantId: true, qty: true } } },
+    })
+    const wanted = new Map<string, { baseVariantId: string; qty: number }>()
+    for (const o of offers) {
+      const c = o.bundleComponents[0]
+      if (c && c.qty > 1) wanted.set(`${c.componentVariantId}:${c.qty}`, { baseVariantId: c.componentVariantId, qty: c.qty })
+    }
+    if (!wanted.size) return
+    const signatures = [...wanted.values()].map((w) => prepackSignature(normalizePrepackLines([{ variantId: w.baseVariantId, qty: w.qty }])))
+    const existing = await this.prisma.wmsPackTemplate.findMany({
+      where: { tenantId, signature: { in: signatures } },
+      select: { signature: true },
+    })
+    const have = new Set(existing.map((t) => t.signature))
+    const missing = [...wanted.values()].filter(
+      (w) => !have.has(prepackSignature(normalizePrepackLines([{ variantId: w.baseVariantId, qty: w.qty }]))),
+    )
+    if (!missing.length) return
+    const bases = await this.prisma.variant.findMany({
+      where: { tenantId, id: { in: missing.map((m) => m.baseVariantId) } },
+      select: { id: true, title: true, product: { select: { title: true } } },
+    })
+    const byId = new Map(bases.map((b) => [b.id, b]))
+    for (const m of missing) {
+      const base = byId.get(m.baseVariantId)
+      if (base) await this.activeDedicatedTemplate(tenantId, base, m.qty).catch(() => undefined)
+    }
+  }
+
   async listTemplates(tenantId: string, opts?: { warehouseIds?: string[] | null; includeInactive?: boolean }) {
+    await this.ensureOfferBagModels(tenantId)
     const templates = await this.prisma.wmsPackTemplate.findMany({
       where: { tenantId, ...(opts?.includeInactive ? {} : { active: true }) },
       orderBy: [{ active: 'desc' }, { code: 'asc' }],
@@ -330,6 +367,8 @@ export class WmsPrepackService implements OnModuleInit {
       active: t.active,
       createdAt: t.createdAt,
       units: t.lines.reduce((s, l) => s + l.qty, 0),
+      /** Single-product bag: 1 = « Unité », N = « Pack ×N ». Null for mixed bundles. */
+      packQty: t.lines.length === 1 ? t.lines[0]!.qty : null,
       lines: t.lines.map((l) => ({ variantId: l.variantId, qty: l.qty, variant: labels.get(l.variantId) ?? null })),
       stock: {
         parcels,
@@ -1321,14 +1360,21 @@ export class WmsPrepackService implements OnModuleInit {
       const left = want - got
       if (left > 0 && need.fallback) {
         // Dedicated "N× base" bags ran out: every remaining offer takes N single bags of the base.
+        // All-or-nothing per offer: never hold 2 of the 3 single bags an order ×3 needs while it waits.
         const fb = need.fallback
         const wantSingles = left * fb.perUnit
+        const reserveSingles = async (client: Prisma.TransactionClient) => {
+          const free = await this.freeParcels(client, warehouseId, fb.templateId)
+          const offers = Math.min(left, Math.floor(free / fb.perUnit))
+          return offers > 0 ? reserveOne(client, fb.templateId, offers * fb.perUnit) : 0
+        }
         const gotSingles = args.tx
-          ? await reserveOne(args.tx, fb.templateId, wantSingles)
-          : await this.prisma.$transaction((tx) => reserveOne(tx, fb.templateId, wantSingles))
+          ? await reserveSingles(args.tx)
+          : await this.prisma.$transaction((tx) => reserveSingles(tx))
         if (gotSingles > 0) reservedAny = true
         if (gotSingles < wantSingles) {
-          missing.push({ templateId: fb.templateId, name: fb.name, qty: wantSingles - gotSingles, reason: 'NO_FREE' })
+          // The order waits for the bag model it asked for (a Pack ×N, or N singles — either unblocks it).
+          missing.push({ templateId: need.templateId, name: need.name, qty: left - gotSingles / fb.perUnit, reason: 'NO_FREE' })
         }
       } else if (left > 0) {
         missing.push({ templateId: need.templateId, name: need.name, qty: left, reason: 'NO_FREE' })
@@ -1362,6 +1408,17 @@ export class WmsPrepackService implements OnModuleInit {
     void reservedAny
     this.notify(args.tenantId, warehouseId)
     return { ok: true, warehouseId }
+  }
+
+  /** Free (unreserved) bags of a model in a warehouse, row-locked for the caller's transaction. */
+  private async freeParcels(client: Prisma.TransactionClient, warehouseId: string, templateId: string) {
+    const rows = await client.$queryRaw<Array<{ qtyParcels: number; qtyReserved: number }>>`
+      SELECT "qtyParcels", "qtyReserved" FROM "WmsPrepackStock"
+      WHERE "warehouseId" = ${warehouseId} AND "templateId" = ${templateId}
+      FOR UPDATE
+    `
+    const r = rows[0]
+    return r ? Math.max(0, Number(r.qtyParcels) - Number(r.qtyReserved)) : 0
   }
 
   async resolveParcelDemand(
@@ -1399,7 +1456,6 @@ export class WmsPrepackService implements OnModuleInit {
         sku: true,
         title: true,
         isBundle: true,
-        offerDedicatedPack: true,
         packTemplateId: true,
         packTemplate: { select: { id: true, name: true, code: true, active: true } },
         product: { select: { title: true } },
@@ -1448,8 +1504,8 @@ export class WmsPrepackService implements OnModuleInit {
           })
           continue
         }
-        // Optional dedicated "N× base" model: free bags first, then N single bags per remaining offer.
-        const dedicated = v.offerDedicatedPack && offer.qty > 1 ? await this.activeDedicatedTemplate(tenantId, base, offer.qty) : null
+        // Offer ×N has a "Pack ×N" bag model (auto-created): 1 free bag first, else N single bags, else wait.
+        const dedicated = offer.qty > 1 ? await this.activeDedicatedTemplate(tenantId, base, offer.qty) : null
         if (dedicated) {
           addNeed({
             templateId: dedicated.id,

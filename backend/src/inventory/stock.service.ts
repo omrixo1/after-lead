@@ -2902,12 +2902,8 @@ export class StockService {
       }))
       if (offer) {
         // Offers sellable = free dedicated bags + floor(free single bags / N), per warehouse.
-        const offerRow = await this.prisma.variant.findFirst({
-          where: { id: variantId, tenantId },
-          select: { offerDedicatedPack: true },
-        })
         const dedicated =
-          offerRow?.offerDedicatedPack && offer.qty > 1
+          offer.qty > 1
             ? await this.prisma.wmsPackTemplate.findFirst({
                 where: {
                   tenantId,

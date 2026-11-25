@@ -21,7 +21,7 @@ type DetailVariant = {
   id: string
   levels: unknown[]
   onHand: number | null
-  available: number
+  available: number | null
   ownStock?: { onHand: number; sellable: number }
   offer?: { baseVariantId: string; qty: number } | null
 }
@@ -128,6 +128,8 @@ describe('Quantity offers — orphaned stock, stockable-only lists, late merge',
     await prisma.warehouseZone.deleteMany({ where: { tenantId: t } })
     await prisma.warehouse.deleteMany({ where: { tenantId: t } })
     await prisma.bundleComponent.deleteMany({ where: { bundleVariant: { tenantId: t } } })
+    // Offers auto-create their "Pack ×N" bag models.
+    await prisma.wmsPackTemplate.deleteMany({ where: { tenantId: t } })
     await prisma.variant.deleteMany({ where: { tenantId: t } })
     await prisma.product.deleteMany({ where: { tenantId: t } })
     await prisma.tenantInventorySettings.deleteMany({ where: { tenantId: t } })
@@ -151,7 +153,7 @@ describe('Quantity offers — orphaned stock, stockable-only lists, late merge',
     expect(offer.levels).toEqual([])
     expect(offer.onHand).toBeNull()
     expect(offer.ownStock).toEqual({ onHand: 10, sellable: 10 })
-    expect(offer.available).toBe(5) // floor(10 / 2): derived from the base only
+    expect(offer.available).toBeNull() // offers show no stock; the base's 10 units are the only quantity
     expect(variants.get(baseId)!.ownStock).toBeUndefined()
     expect(variants.get(normalId)!.ownStock).toBeUndefined()
   })
@@ -211,7 +213,7 @@ describe('Quantity offers — orphaned stock, stockable-only lists, late merge',
     expect(await level(baseId)).toBe(30) // 10 + 10 × 2
     const variants = await detail()
     expect(variants.get(offerId)!.ownStock).toEqual({ onHand: 0, sellable: 0 })
-    expect(variants.get(offerId)!.available).toBe(15) // floor(30 / 2)
+    expect(variants.get(offerId)!.available).toBeNull() // no stock shown on the offer; base holds 30
 
     // Nothing left to merge: a second merge is a no-op, never a double count.
     const again = await call('POST', `/inventory/products/${productId}/quantity-offers`, {

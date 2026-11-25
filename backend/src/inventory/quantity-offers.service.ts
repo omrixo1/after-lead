@@ -21,7 +21,7 @@ export const OFFER_BLOCKING_STATUSES = [
 ] as const
 
 export type ApplyOffersInput = {
-  offers: Array<{ variantId: string; baseVariantId: string; qty: number; dedicatedPack?: boolean }>
+  offers: Array<{ variantId: string; baseVariantId: string; qty: number }>
   /** Move the offers' existing sellable stock into their base (only on explicit confirmation). */
   mergeStock?: boolean
   /** With mergeStock: 10 × "2 pièces" become 20 base units (default). false = add the figures as-is. */
@@ -61,7 +61,6 @@ export class QuantityOffersService {
             sku: true,
             isBundle: true,
             isQuantityOffer: true,
-            offerDedicatedPack: true,
             bundleComponents: { select: { componentVariantId: true, qty: true } },
           },
         },
@@ -107,7 +106,6 @@ export class QuantityOffersService {
           sku: v.sku,
           isPack: v.isBundle && !v.isQuantityOffer,
           isQuantityOffer: v.isQuantityOffer,
-          offerDedicatedPack: v.offerDedicatedPack,
           baseVariantId: comp?.componentVariantId ?? null,
           qty: comp?.qty ?? null,
           sellable: warehouses.reduce((s, w) => s + w.sellable, 0),
@@ -289,8 +287,7 @@ export class QuantityOffersService {
             data: {
               isBundle: true,
               isQuantityOffer: true,
-              offerDedicatedPack: Boolean(o.dedicatedPack),
-              // Offers never own a ready-parcel model: the base's 1× bag (or the dedicated N× model) is used.
+              // Offers never own a ready-parcel model: the base's 1× bag or the auto-created "Pack ×N" bag is used.
               packTemplateId: null,
             },
           })
@@ -343,10 +340,8 @@ export class QuantityOffersService {
       { timeout: 120_000, maxWait: 15_000 },
     )
 
-    // Dedicated N× models are matched by signature at reservation time; create them up front.
-    for (const o of offers) {
-      if (o.dedicatedPack) await this.ensureDedicatedTemplate(tenantId, actorUserId, o.variantId)
-    }
+    // "Pack ×N" bag models are matched by signature at reservation time; created automatically, no setup.
+    for (const o of offers) await this.ensureDedicatedTemplate(tenantId, actorUserId, o.variantId)
     if (merged.length) await this.stock.promoteAwaitingStockFifo(tenantId).catch(() => undefined)
     this.refreshChannelStock(tenantId, offers.map((o) => o.baseVariantId))
 
@@ -369,7 +364,7 @@ export class QuantityOffersService {
       this.prisma.bundleComponent.deleteMany({ where: { bundleVariantId: variantId } }),
       this.prisma.variant.update({
         where: { id: variantId },
-        data: { isBundle: false, isQuantityOffer: false, offerDedicatedPack: false },
+        data: { isBundle: false, isQuantityOffer: false },
       }),
     ])
     this.refreshChannelStock(
@@ -379,23 +374,10 @@ export class QuantityOffersService {
     return { ok: true as const }
   }
 
-  /** Parcel mode: use a dedicated "N× base" bag first when free ones exist. */
-  async setDedicatedPack(tenantId: string, actorUserId: string | null, variantId: string, on: boolean) {
-    const v = await this.prisma.variant.findFirst({
-      where: { id: variantId, tenantId },
-      select: { id: true, isQuantityOffer: true },
-    })
-    if (!v) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
-    if (!v.isQuantityOffer) throw new BadRequestException(apiMessage('inventory.offerNotAnOffer'))
-    await this.prisma.variant.update({ where: { id: variantId }, data: { offerDedicatedPack: on } })
-    const template = on ? await this.ensureDedicatedTemplate(tenantId, actorUserId, variantId) : null
-    return { ok: true as const, template }
-  }
-
   /** WmsPackTemplate "N× base", found/created by signature (never linked through Variant.packTemplateId). */
   async ensureDedicatedTemplate(tenantId: string, actorUserId: string | null, offerVariantId: string) {
     const info = (await loadOfferInfo(this.prisma, [offerVariantId])).get(offerVariantId)
-    if (!info) return null
+    if (!info || info.qty <= 1) return null
     const lines = normalizePrepackLines([{ variantId: info.baseVariantId, qty: info.qty }])
     const signature = prepackSignature(lines)
     const existing = await this.prisma.wmsPackTemplate.findUnique({
