@@ -200,7 +200,7 @@ export function ScanBatchModal({
       void fetchInventorySettings(token)
         .then((s) => {
           if (cancelled) return
-          setPackVerifyEnabled(Boolean(s.wmsEnabled && s.wmsPackVerify))
+          setPackVerifyEnabled(Boolean(s.wmsPackVerify))
         })
         .catch(() => {
           if (!cancelled) setPackVerifyEnabled(false)

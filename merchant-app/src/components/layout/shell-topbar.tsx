@@ -32,12 +32,8 @@ type Crumb = {
   icon: typeof House
 }
 
-type Props = {
-  wmsEnabled?: boolean
-}
-
 /** Plus spécifique en premier — jamais Accueil hors de `/app` exact. */
-function buildCrumbs(_wmsEnabled: boolean): Crumb[] {
+function buildCrumbs(): Crumb[] {
   return [
     {
       prefix: '/app/orders/confirmation',
@@ -104,17 +100,17 @@ function buildCrumbs(_wmsEnabled: boolean): Crumb[] {
   ]
 }
 
-export function ShellTopbar({ wmsEnabled = false }: Props) {
+export function ShellTopbar() {
   const { pathname } = useLocation()
   const { t } = useI18n()
   const isHome = pathname === '/app' || pathname === '/app/'
-  const crumbs = buildCrumbs(wmsEnabled)
+  const crumbs = buildCrumbs()
   const match = isHome
     ? null
     : crumbs.find((entry) => pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`))
   const Icon = match?.icon ?? House
   const sameModulePage = match && match.moduleKey === match.pageKey
-  const onWms = wmsEnabled && pathname.startsWith('/app/wms')
+  const onWms = pathname.startsWith('/app/wms')
 
   return (
     <header

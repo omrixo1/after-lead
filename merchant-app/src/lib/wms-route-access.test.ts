@@ -21,27 +21,40 @@ describe('wmsRouteAccess', () => {
     }
   })
 
-  it('WMS off: warehouse routes show the « WMS disabled » page, deep links included', () => {
-    for (const p of ['/app/wms', '/app/wms/pick/t1', '/app/wms/putaway/t1', '/app/wms/locations']) {
-      expect(wmsRouteAccess(p, { wmsEnabled: false, reservationMode: 'SHELF' })).toBe('disabled')
+  it('locations off: the structure routes show the « locations disabled » page, deep links included', () => {
+    for (const p of [
+      '/app/wms/structure',
+      '/app/wms/locations',
+      '/app/wms/layout',
+      '/app/wms/map',
+      '/app/wms/warehouses/w1/layout',
+      '/app/wms/move',
+      '/app/wms/putaway',
+      '/app/wms/putaway/t1',
+    ]) {
+      for (const reservationMode of ['SHELF', 'PARCEL_ONLY'] as const) {
+        expect(wmsRouteAccess(p, { wmsEnabled: false, reservationMode }), `${reservationMode} ${p}`).toBe('disabled')
+      }
     }
   })
 
-  it('WMS off + parcel mode: Preparation / Packing / Labelling / Dotations stay open; warehouse-only routes stay closed', () => {
-    const settings = { wmsEnabled: false, reservationMode: 'PARCEL_ONLY' } as const
-    for (const p of [
-      '/app/wms',
-      '/app/wms/preparation',
-      '/app/wms/preparation/',
-      '/app/wms/dotations',
-      '/app/wms/pack',
-      '/app/wms/labels',
-      '/app/wms/pick',
-    ]) {
-      expect(wmsRouteAccess(p, settings), p).toBe('allow')
-    }
-    for (const p of ['/app/wms/pick/t1', '/app/wms/putaway', '/app/wms/locations', '/app/wms/reception', '/app/wms/counts', '/app/wms/layout']) {
-      expect(wmsRouteAccess(p, settings), p).toBe('disabled')
+  it('locations off: preparation, packing, parcels, labelling, reception, counts, hand-over stay open in both modes', () => {
+    for (const reservationMode of ['SHELF', 'PARCEL_ONLY'] as const) {
+      for (const p of [
+        '/app/wms',
+        '/app/wms/preparation',
+        '/app/wms/dotations',
+        '/app/wms/pack',
+        '/app/wms/labels',
+        '/app/wms/pick',
+        '/app/wms/pick/t1',
+        '/app/wms/pick/wave/w1',
+        '/app/wms/reception',
+        '/app/wms/counts',
+        '/app/wms/team',
+      ]) {
+        expect(wmsRouteAccess(p, { wmsEnabled: false, reservationMode }), `${reservationMode} ${p}`).toBe('allow')
+      }
     }
   })
 })

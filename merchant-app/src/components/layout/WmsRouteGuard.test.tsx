@@ -39,6 +39,7 @@ function renderAt(path: string) {
       <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<WmsRouteGuard />}>
+            <Route path="/app/wms/putaway/:taskId" element={<p>putaway-page</p>} />
             <Route path="/app/wms/pick/:taskId" element={<p>pick-page</p>} />
             <Route path="/app/wms/reception" element={<p>reception-page</p>} />
           </Route>
@@ -50,9 +51,19 @@ function renderAt(path: string) {
 }
 
 describe('WmsRouteGuard', () => {
-  it('WMS off: a deep link never mounts the WMS page', () => {
+  it('locations off: a structure deep link never mounts the page', () => {
     settingsQuery.current = { data: { wmsEnabled: false }, isError: false }
-    expect(renderAt('/app/wms/pick/t1')).toBe('wms-disabled')
+    expect(renderAt('/app/wms/putaway/t1')).toBe('wms-disabled')
+  })
+
+  it('locations off: picking stays reachable', () => {
+    settingsQuery.current = { data: { wmsEnabled: false }, isError: false }
+    expect(renderAt('/app/wms/pick/t1')).toBe('pick-page')
+  })
+
+  it('locations off: reception stays reachable', () => {
+    settingsQuery.current = { data: { wmsEnabled: false }, isError: false }
+    expect(renderAt('/app/wms/reception')).toBe('reception-page')
   })
 
   it('WMS on: renders the route', () => {

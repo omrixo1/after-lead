@@ -39,7 +39,6 @@ type HubCard = {
   metricKey: MessageKey
   icon: LucideIcon
   permission: string | readonly string[]
-  requireWms?: boolean
   value: (n: Numbers) => string | null | undefined
 }
 
@@ -102,7 +101,6 @@ const CARDS: HubCard[] = [
     metricKey: 'analyticsHub.metric.packedToday',
     icon: Warehouse,
     permission: ['wms.team.view', 'wms.all_warehouses'],
-    requireWms: true,
     value: (n) => (n.packedToday == null ? undefined : formatCount(n.packedToday)),
   },
   {
@@ -147,17 +145,15 @@ export function AnalyticsHubPage({ embedded = false }: { embedded?: boolean } = 
   const { loaded, can } = useMyAccess(token)
   const invQ = useInventorySettingsQuery(token, scope)
   const settingsReady = invQ.data !== undefined || invQ.isError
-  const wmsEnabled = Boolean(invQ.data?.wmsEnabled)
 
   const reports = useMemo(
     () =>
       CARDS.filter((card) => {
-        if (card.requireWms && !wmsEnabled) return false
         const keys = [card.permission].flat()
         return keys.some((key) => can(key))
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [wmsEnabled, loaded],
+    [loaded],
   )
   const needsHub = reports.some((r) => r.permission === 'analytics.view')
   const needsTeam = reports.some((r) => r.id === 'warehouseTeam')

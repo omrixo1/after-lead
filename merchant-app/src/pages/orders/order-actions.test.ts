@@ -82,7 +82,7 @@ describe('getOrderActions', () => {
       'view',
       'cancel',
     ])
-    expect(ids('packing', 'AGENT', { reservationMode: 'PARCEL_ONLY', wmsEnabled: true })).toEqual([
+    expect(ids('packing', 'AGENT', { reservationMode: 'PARCEL_ONLY', packStation: true })).toEqual([
       'open_etiquetage',
       'reprint',
       'view',
@@ -119,7 +119,7 @@ describe('getOrderActions', () => {
   it('packing: pack next step primary; reprint; cancel_shipment manage only', () => {
     expect(ids('packing', 'OWNER')).toEqual(['mark_packed', 'reprint', 'view', 'cancel_shipment'])
     expect(ids('packing', 'AGENT')).toEqual(['mark_packed', 'reprint', 'view'])
-    expect(ids('packing', 'AGENT', { wmsEnabled: true })).toEqual(['start_pack', 'reprint', 'view'])
+    expect(ids('packing', 'AGENT', { packStation: true })).toEqual(['start_pack', 'reprint', 'view'])
   })
 
   it('ready: add_manifest primary next step, then store pickup + reprint', () => {
@@ -145,7 +145,7 @@ describe('getOrderActions', () => {
   it('exactly one primary next step per flow status', () => {
     const cases: Array<[OrderUiStatus, Partial<OrderActionContext>, OrderActionId]> = [
       ['confirmed', {}, 'send_packing'],
-      ['packing', { wmsEnabled: true }, 'start_pack'],
+      ['packing', { packStation: true }, 'start_pack'],
       ['ready', {}, 'add_manifest'],
       ['ready', { openManifestId: 'm1' }, 'validate_pickup'],
     ]

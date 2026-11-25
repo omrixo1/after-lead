@@ -190,7 +190,8 @@ export function OrderDrawer({
   const queryScope = useQueryScope()
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
-  const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
+  const packStation =
+    inventorySettingsQ.data?.wmsEnabled === true || inventorySettingsQ.data?.wmsPackVerify === true
   const reservationMode =
     inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
   const parcelOnly = reservationMode === 'PARCEL_ONLY'
@@ -206,13 +207,13 @@ export function OrderDrawer({
         shipmentSyncedAt: order.shipmentSyncedAt ?? detail?.shipmentSyncedAt,
         printCount: order.printCount ?? detail?.printCount,
         fulfillmentProvider: order.fulfillmentProvider,
-        wmsEnabled,
+        packStation,
         reservationMode,
         openManifestId: openManifestIdOf(detail?.manifest),
       },
       role,
     )
-  }, [order, detail, role, wmsEnabled, reservationMode, t])
+  }, [order, detail, role, packStation, reservationMode, t])
 
   const footerActions = useMemo(
     () =>

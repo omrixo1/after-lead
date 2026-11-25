@@ -284,18 +284,16 @@ describe('merchant-nav', () => {
     ).toBe(true)
   })
 
-  it('PARCEL_ONLY shows Préparation even when WMS is off (and nothing else of the warehouse)', () => {
+  it('the warehouse stations never depend on the locations switch (WMS on or off, either mode)', () => {
     const warehouse = ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items
-    const ids = (flags: { wmsEnabled: boolean; parcelOnly?: boolean }) =>
-      filterNavByFlags([...warehouse], { lotsEnabled: false, ...flags }).map((i) => i.id)
-    expect(ids({ wmsEnabled: false, parcelOnly: true })).toEqual(['warehouse.preparation'])
-    expect(ids({ wmsEnabled: false, parcelOnly: false })).toEqual([])
-    expect(ids({ wmsEnabled: true, parcelOnly: true })).toEqual([
-      'warehouse.preparation',
-      'warehouse.handouts',
-      'warehouse.reception',
-      'warehouse.counts',
-    ])
+    const all = ['warehouse.preparation', 'warehouse.handouts', 'warehouse.reception', 'warehouse.counts']
+    for (const wmsEnabled of [true, false]) {
+      for (const parcelOnly of [true, false]) {
+        expect(
+          filterNavByFlags([...warehouse], { lotsEnabled: false, wmsEnabled, parcelOnly }).map((i) => i.id),
+        ).toEqual(all)
+      }
+    }
   })
 
   it('plain-language labels (FR / EN / AR)', () => {

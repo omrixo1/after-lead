@@ -220,6 +220,38 @@ export function switchReservationMode(token: string, to: ReservationMode) {
   )
 }
 
+export type WmsDisablePreview = {
+  nothingToDo: boolean
+  warehouses: Array<{
+    id: string
+    name: string
+    units: number
+    locations: Array<{ id: string; code: string; variants: number; units: number }>
+  }>
+  totals: { locations: number; variants: number; units: number }
+  openPutawayTasks: number
+  openPickTasks: number
+  openPickWaves: number
+}
+
+export type WmsDisableResult = {
+  moved: { locations: number; variants: number; units: number }
+  closedPutawayTasks: number
+  closedPickTasks: number
+  closedPickWaves: number
+  settings: InventorySettings
+}
+
+/** « Emplacements » ON → OFF: what the switch-off would regroup and close (read-only). */
+export function previewWmsDisable(token: string) {
+  return apiFetch<WmsDisablePreview>('/inventory/settings/wms/disable-preview', { token })
+}
+
+/** Regroups every bin on STOCK-GENERAL, closes the open putaway / pick tasks and turns locations off — one transaction. */
+export function applyWmsDisable(token: string) {
+  return apiFetch<WmsDisableResult>('/inventory/settings/wms/disable', { method: 'POST', token, body: '{}' })
+}
+
 export function fetchReservationModeJob(token: string) {
   return apiFetch<{ job: ReservationModeJob | null }>('/inventory/settings/reservation-mode/job', { token })
 }

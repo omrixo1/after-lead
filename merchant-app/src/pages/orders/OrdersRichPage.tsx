@@ -966,7 +966,8 @@ export function OrdersRichPage() {
   const shippingQ = useShippingSettingsQuery(token, queryScope)
   const workflowQ = useWorkflowQuery(token, queryScope)
   const inventorySettingsQ = useInventorySettingsQuery(token, queryScope)
-  const wmsEnabled = inventorySettingsQ.data?.wmsEnabled === true
+  const packStation =
+    inventorySettingsQ.data?.wmsEnabled === true || inventorySettingsQ.data?.wmsPackVerify === true
   const parcelOnly = inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY'
   const reservationMode = parcelOnly ? 'PARCEL_ONLY' : 'SHELF'
   const warehouseReleaseMode =
@@ -1947,7 +1948,7 @@ export function OrdersRichPage() {
       shipmentSyncedAt: order.shipmentSyncedAt,
       printCount: order.printCount,
       fulfillmentProvider: order.fulfillmentProvider,
-      wmsEnabled,
+      packStation,
       reservationMode,
     }
   }

@@ -1,20 +1,14 @@
 import { Link } from 'react-router-dom'
 import { PackageCheck } from 'lucide-react'
 
-import { useAuth } from '@/auth/auth-context'
-import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n } from '@/lib/i18n'
-import { useQueryScope } from '@/lib/use-query-scope'
 
 import { usePrepackStock } from './handout-queries'
 
 /** Stock page: pre-packed parcels have their own count, next to the unit stock. */
 export function PrepackStockPill({ warehouseId, linkable }: { warehouseId: string | null; linkable: boolean }) {
-  const { token } = useAuth()
-  const scope = useQueryScope()
   const { t } = useI18n()
-  const settingsQ = useInventorySettingsQuery(token, scope)
-  const q = usePrepackStock(warehouseId, settingsQ.data?.wmsEnabled === true)
+  const q = usePrepackStock(warehouseId, true)
   const items = q.data?.items ?? []
   const parcels = items.reduce((n, i) => n + i.parcels, 0)
   const free = items.reduce((n, i) => n + i.free, 0)

@@ -109,8 +109,8 @@ export type OrderActionContext = {
   shipmentSyncedAt?: string | null
   printCount?: number
   fulfillmentProvider?: string | null
-  /** Tenant WMS: En préparation → pack station; else → mark packed. */
-  wmsEnabled?: boolean
+  /** Pack station in use (locations on, or pack check on): En préparation → pack station; else → mark packed. */
+  packStation?: boolean
   /** Workspace reservation mode — hides « Transmettre à l’entrepôt » when PARCEL_ONLY. */
   reservationMode?: 'SHELF' | 'PARCEL_ONLY'
   /** Open (not yet picked-up) manifest holding the order: next step is the pickup. */
@@ -439,7 +439,7 @@ export function getOrderActions(
         })
       } else {
         actions.push(
-          order.wmsEnabled
+          order.packStation
             ? { id: 'start_pack', label: tr('orderActions.startPack'), icon: 'package', primary: true }
             : { id: 'mark_packed', label: tr('orderActions.markPacked'), icon: 'package', primary: true },
         )

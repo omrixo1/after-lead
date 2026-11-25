@@ -16,20 +16,28 @@ export function isWmsPath(pathname: string): boolean {
 }
 
 /**
- * Parcel preparation (packing, ready parcels, labelling) depends on « Colis prêts uniquement » only:
- * these routes stay open with WMS off. Everything else under /app/wms needs WMS.
+ * « Emplacements (zones & casiers) » (wmsEnabled) only switches the warehouse STRUCTURE: zones, aisles, bins,
+ * location codes, put-away and manual moves. Everything else under /app/wms (preparation, packing, ready parcels,
+ * labelling, reception, counts, hand-over…) works with locations on or off.
  */
-const PARCEL_ROUTES = ['/app/wms', '/app/wms/preparation', '/app/wms/dotations', '/app/wms/pack', '/app/wms/labels', '/app/wms/pick']
+const STRUCTURE_ROUTES = [
+  '/app/wms/structure',
+  '/app/wms/locations',
+  '/app/wms/layout',
+  '/app/wms/map',
+  '/app/wms/warehouses',
+  '/app/wms/move',
+  '/app/wms/putaway',
+]
 
-function isParcelRoute(pathname: string): boolean {
+function isStructureRoute(pathname: string): boolean {
   const clean = pathname.replace(/\/+$/, '')
-  return PARCEL_ROUTES.includes(clean)
+  return STRUCTURE_ROUTES.some((r) => clean === r || clean.startsWith(`${r}/`))
 }
 
 export function wmsRouteAccess(pathname: string, settings: WmsRouteSettings | undefined): WmsRouteAccess {
   if (!isWmsPath(pathname)) return 'allow'
   if (!settings) return 'pending'
   if (settings.wmsEnabled) return 'allow'
-  if (settings.reservationMode === 'PARCEL_ONLY' && isParcelRoute(pathname)) return 'allow'
-  return 'disabled'
+  return isStructureRoute(pathname) ? 'disabled' : 'allow'
 }

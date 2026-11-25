@@ -597,10 +597,10 @@ export function AppShell() {
           </>
         }
       >
-        <ShellTopbar wmsEnabled={wmsEnabled || parcelOnly} />
+        <ShellTopbar />
         <ApiDownBanner />
-        {wmsEnabled && location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
-        {wmsEnabled && location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
+        {location.pathname.startsWith('/app/wms') ? <WmsInactiveWarehouseBanner /> : null}
+        {location.pathname.startsWith('/app/wms') ? <UnassignedStaffBanner /> : null}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
           <main ref={mainRef} className="relative min-h-0 min-w-0 flex-1 overflow-auto">
             <MotionPage routeKey={location.pathname} className="h-full">

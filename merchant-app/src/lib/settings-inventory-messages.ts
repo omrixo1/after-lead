@@ -80,15 +80,23 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.alerts.qcDesc': 'Articles restés trop longtemps en contrôle qualité.',
 
     'settings.inv.wms.title': 'Entrepôt (WMS)',
-    'settings.inv.wms.flow':
-      'Réception → Rangement → Préparation → Colisage → Manifeste → Expédition. Emplacements uniquement en mode stock After Lead.',
-    'settings.inv.wms.enableTitle': 'Activer le WMS',
+    'settings.inv.wms.enableTitle': 'Activer les emplacements',
     'settings.inv.wms.enableBody':
-      'Activez les emplacements pour débloquer le menu Entrepôt (structure, rangement, préparation, colisage). Nécessite le mode stock After Lead — indisponible quand le stock est piloté par une boutique.',
+      'Ajoute les zones, allées et casiers, les codes d’emplacement et le rangement. Nécessite le mode stock After Lead — indisponible quand le stock est piloté par une boutique.',
     'settings.inv.wms.switchSourceFirst': 'Passez d’abord la source du stock sur After Lead, puis activez le WMS.',
-    'settings.inv.wms.toggle': 'Activer les emplacements (WMS)',
-    'settings.inv.wms.toggleHelp': 'Zones et casiers par entrepôt. Désactivé : tout le stock reste sur STOCK-GENERAL.',
-    'settings.inv.wms.toggleLockedParcel': 'Impossible de désactiver le WMS tant que le mode « Colis prêts uniquement » est actif. Repassez d\'abord en mode classique.',
+    'settings.inv.wms.toggle': 'Emplacements (zones & casiers)',
+    'settings.inv.wms.toggleHelp':
+      'Désactivé = le stock est en un seul endroit par entrepôt. La préparation, la réception et les inventaires continuent de fonctionner.',
+    'settings.inv.wms.off.title': 'Désactiver les emplacements ?',
+    'settings.inv.wms.off.summary':
+      '{units} unité(s) de {variants} produit(s), réparties dans {locations} emplacement(s), seront regroupées en Stock général.',
+    'settings.inv.wms.off.tasks':
+      '{putaway} tâche(s) de rangement et {picks} tâche(s) de picking ouvertes seront clôturées ({waves} vague(s)).',
+    'settings.inv.wms.off.tasksTip':
+      'Les unités déjà prélevées retournent en Stock général. Les commandes concernées restent en préparation et se colisent normalement.',
+    'settings.inv.wms.off.locationLine': '{code} · {units} unité(s) · {variants} produit(s)',
+    'settings.inv.wms.off.confirm': 'Regrouper et désactiver',
+    'settings.inv.wms.off.done': 'Emplacements désactivés : {units} unité(s) regroupée(s) en Stock général.',
     'settings.inv.wms.opsTitle': 'Préparation et colisage',
     'settings.inv.wms.opsDesc': 'Contrôles et organisation du travail en entrepôt.',
     'settings.inv.wms.packVerify': 'Vérifier les articles au colisage',
@@ -199,15 +207,23 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.alerts.qcDesc': 'Items that stay in quality check for too long.',
 
     'settings.inv.wms.title': 'Warehouse (WMS)',
-    'settings.inv.wms.flow':
-      'Receiving → Putaway → Picking → Packing → Manifest → Shipping. Locations only in After Lead stock mode.',
-    'settings.inv.wms.enableTitle': 'Enable WMS',
+    'settings.inv.wms.enableTitle': 'Turn on locations',
     'settings.inv.wms.enableBody':
-      'Turn on locations to unlock the Warehouse menu (structure, putaway, picking, packing). Requires After Lead stock mode — not available while stock is driven by a store.',
+      'Adds zones, aisles and bins, location codes and putaway. Requires After Lead stock mode — not available while stock is driven by a store.',
     'settings.inv.wms.switchSourceFirst': 'Switch the stock source to After Lead first, then enable WMS.',
-    'settings.inv.wms.toggle': 'Enable locations (WMS)',
-    'settings.inv.wms.toggleHelp': 'Zones and bins per warehouse. Off: all stock stays on STOCK-GENERAL.',
-    'settings.inv.wms.toggleLockedParcel': 'WMS can\'t be turned off while « Ready parcels only » mode is on. Switch back to classic mode first.',
+    'settings.inv.wms.toggle': 'Locations (zones & bins)',
+    'settings.inv.wms.toggleHelp':
+      'Off = stock in one place per warehouse. Packing, receiving and counts still work.',
+    'settings.inv.wms.off.title': 'Turn locations off?',
+    'settings.inv.wms.off.summary':
+      '{units} unit(s) of {variants} product(s), spread over {locations} location(s), will be regrouped into General stock.',
+    'settings.inv.wms.off.tasks':
+      '{putaway} open putaway task(s) and {picks} open picking task(s) will be closed ({waves} wave(s)).',
+    'settings.inv.wms.off.tasksTip':
+      'Units already picked go back to General stock. The orders involved stay in preparation and are packed as usual.',
+    'settings.inv.wms.off.locationLine': '{code} · {units} unit(s) · {variants} product(s)',
+    'settings.inv.wms.off.confirm': 'Regroup and turn off',
+    'settings.inv.wms.off.done': 'Locations turned off: {units} unit(s) regrouped into General stock.',
     'settings.inv.wms.opsTitle': 'Picking and packing',
     'settings.inv.wms.opsDesc': 'Checks and organisation of warehouse work.',
     'settings.inv.wms.packVerify': 'Verify items when packing',
@@ -318,15 +334,23 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.alerts.qcDesc': 'منتجات بقيت في فحص الجودة مدة طويلة.',
 
     'settings.inv.wms.title': 'المستودع (WMS)',
-    'settings.inv.wms.flow':
-      'الاستلام ← الترتيب ← التحضير ← التعبئة ← البيان ← الشحن. المواقع متاحة فقط في وضع مخزون After Lead.',
-    'settings.inv.wms.enableTitle': 'تفعيل WMS',
+    'settings.inv.wms.enableTitle': 'تفعيل المواقع',
     'settings.inv.wms.enableBody':
-      'فعّل المواقع لفتح قائمة المستودع (الهيكل، الترتيب، التحضير، التعبئة). يتطلب وضع مخزون After Lead — غير متاح عندما يُدار المخزون من متجر.',
+      'يضيف المناطق والممرات والخانات ورموز المواقع والترتيب. يتطلب وضع مخزون After Lead — غير متاح عندما يُدار المخزون من متجر.',
     'settings.inv.wms.switchSourceFirst': 'غيّر مصدر المخزون إلى After Lead أولًا، ثم فعّل WMS.',
-    'settings.inv.wms.toggle': 'تفعيل المواقع (WMS)',
-    'settings.inv.wms.toggleHelp': 'مناطق وخانات لكل مستودع. عند التعطيل: يبقى كل المخزون على STOCK-GENERAL.',
-    'settings.inv.wms.toggleLockedParcel': 'لا يمكن تعطيل WMS أثناء تفعيل وضع «الطرود الجاهزة فقط». عد إلى الوضع الكلاسيكي أولا.',
+    'settings.inv.wms.toggle': 'المواقع (المناطق والخانات)',
+    'settings.inv.wms.toggleHelp':
+      'التعطيل = مخزون في مكان واحد لكل مستودع. تستمر التعبئة والاستلام والجرد في العمل.',
+    'settings.inv.wms.off.title': 'تعطيل المواقع؟',
+    'settings.inv.wms.off.summary':
+      'سيتم تجميع {units} وحدة من {variants} منتج، موزعة على {locations} موقع، في المخزون العام.',
+    'settings.inv.wms.off.tasks':
+      'سيتم إغلاق {putaway} مهمة ترتيب و{picks} مهمة تحضير مفتوحة ({waves} موجة).',
+    'settings.inv.wms.off.tasksTip':
+      'الوحدات التي تم تحضيرها تعود إلى المخزون العام. تبقى الطلبات المعنية قيد التحضير وتُعبّأ كالمعتاد.',
+    'settings.inv.wms.off.locationLine': '{code} · {units} وحدة · {variants} منتج',
+    'settings.inv.wms.off.confirm': 'تجميع وتعطيل',
+    'settings.inv.wms.off.done': 'تم تعطيل المواقع: تم تجميع {units} وحدة في المخزون العام.',
     'settings.inv.wms.opsTitle': 'التحضير والتعبئة',
     'settings.inv.wms.opsDesc': 'ضوابط وتنظيم العمل في المستودع.',
     'settings.inv.wms.packVerify': 'التحقق من المنتجات عند التعبئة',

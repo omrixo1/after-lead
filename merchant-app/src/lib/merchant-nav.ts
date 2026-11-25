@@ -21,10 +21,7 @@ export type MerchantNavItem = {
    * undefined → always (subject to permission / lots / module)
    */
   requireWms?: boolean
-  /**
-   * With `requireWms: true`: also shown when WMS is off but « Colis prêts uniquement » (PARCEL_ONLY) is on.
-   * Parcel preparation (packing, ready parcels, labelling) depends on PARCEL_ONLY, not on `wmsEnabled`.
-   */
+  /** With `requireWms: true`: also shown when WMS is off but « Colis prêts uniquement » is on. */
   showInParcelMode?: boolean
   /** true → only if lotsEnabled */
   requireLots?: boolean
@@ -65,29 +62,24 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     to: '/app/wms/preparation',
     labelKey: 'nav.wms.preparation',
     viewPermission: ['wms.pick', 'wms.pack', 'wms.handouts.manage'],
-    requireWms: true,
-    showInParcelMode: true,
   },
   {
     id: 'warehouse.handouts',
     to: '/app/wms/dotations',
     labelKey: 'nav.wms.handouts',
     viewPermission: 'wms.handouts.manage',
-    requireWms: true,
   },
   {
     id: 'warehouse.reception',
     to: '/app/wms/reception',
     labelKey: 'nav.wms.reception',
     viewPermission: ['wms.putaway', 'procurement.view'],
-    requireWms: true,
   },
   {
     id: 'warehouse.counts',
     to: '/app/wms/counts',
     labelKey: 'nav.warehouse.counts',
     viewPermission: 'wms.counts',
-    requireWms: true,
   },
 ]
 

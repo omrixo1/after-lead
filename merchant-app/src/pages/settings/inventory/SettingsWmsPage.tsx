@@ -5,12 +5,15 @@ import { ArrowRight } from 'lucide-react'
 import { Button, InfoTip } from '@afterlead/ui'
 import { useI18n } from '@/lib/i18n'
 import {
+  applyWmsDisable,
   fetchReservationModeJob,
   previewReservationMode,
+  previewWmsDisable,
   switchReservationMode,
   type ReservationMode,
   type ReservationModeJob,
   type ReservationModePreview,
+  type WmsDisablePreview,
 } from '@/lib/inventory-api'
 import { ensureMissingPackTemplates } from '@/lib/wms-handout-api'
 import { WMS_HOME_PATH } from '@/lib/wms-features'
@@ -36,6 +39,8 @@ export function SettingsWmsPage() {
   const [templatesBusy, setTemplatesBusy] = useState(false)
   const [modePreview, setModePreview] = useState<ReservationModePreview | null>(null)
   const [job, setJob] = useState<ReservationModeJob | null>(null)
+  const [offPreview, setOffPreview] = useState<WmsDisablePreview | null>(null)
+  const [offBusy, setOffBusy] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
@@ -146,13 +151,45 @@ export function SettingsWmsPage() {
     }
   }
 
+  /** ON → OFF: nothing in the bins → plain save; otherwise show what gets regrouped and closed first. */
+  async function requestLocationsOff() {
+    if (!token || !canManage) return
+    setOffBusy(true)
+    try {
+      const preview = await previewWmsDisable(token)
+      if (preview.nothingToDo) {
+        setOffPreview(null)
+        patchDraft({ wmsEnabled: false })
+      } else {
+        setOffPreview(preview)
+      }
+    } catch (err) {
+      toast.showError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setOffBusy(false)
+    }
+  }
+
+  async function confirmLocationsOff() {
+    if (!token || !canManage || !offPreview) return
+    setOffBusy(true)
+    try {
+      const res = await applyWmsDisable(token)
+      applySettings(res.settings)
+      setOffPreview(null)
+      toast.showSuccess(t('settings.inv.wms.off.done', { units: String(res.moved.units) }))
+    } catch (err) {
+      toast.showError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setOffBusy(false)
+    }
+  }
+
   return (
     <InventorySettingsShell form={form} sections={3}>
       {({ settings, draft }) => {
         const channelMode = settings.stockSourceMode === 'CHANNEL'
         const reservationMode = settings.reservationMode === 'PARCEL_ONLY' ? 'PARCEL_ONLY' : 'SHELF'
-        // Parcel preparation does not need WMS, but WMS cannot be switched off while parcel mode is on.
-        const parcelLocksWms = reservationMode === 'PARCEL_ONLY' && draft.wmsEnabled
         const activeJob =
           job ??
           (settings.reservationModeJob?.status === 'PENDING' ||
@@ -289,7 +326,7 @@ export function SettingsWmsPage() {
               </Link>
             </SettingsSection>
 
-            <SettingsSection title={t('settings.inv.wms.title')} description={t('settings.inv.wms.flow')}>
+            <SettingsSection title={t('settings.inv.wms.title')}>
               {!draft.wmsEnabled ? (
                 <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
                   <p className="text-[14px] font-semibold text-amber-950 dark:text-amber-50">
@@ -316,13 +353,73 @@ export function SettingsWmsPage() {
               ) : null}
               <SettingsToggleRow
                 label={t('settings.inv.wms.toggle')}
-                help={
-                  parcelLocksWms ? t('settings.inv.wms.toggleLockedParcel') : t('settings.inv.wms.toggleHelp')
-                }
+                tip={t('settings.inv.wms.toggleHelp')}
                 checked={draft.wmsEnabled}
-                disabled={!canManage || channelMode || parcelLocksWms}
-                onCheckedChange={(v) => patchDraft({ wmsEnabled: v })}
+                disabled={!canManage || channelMode || offBusy || Boolean(offPreview)}
+                onCheckedChange={(v) => {
+                  if (v) patchDraft({ wmsEnabled: true })
+                  else if (settings.wmsEnabled) void requestLocationsOff()
+                  else patchDraft({ wmsEnabled: false })
+                }}
               />
+              {offPreview ? (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] dark:border-amber-900/50 dark:bg-amber-950/30">
+                  <p className="font-semibold text-amber-950 dark:text-amber-50">{t('settings.inv.wms.off.title')}</p>
+                  <p className="mt-1 tabular-nums text-amber-900 dark:text-amber-100">
+                    {t('settings.inv.wms.off.summary', {
+                      units: String(offPreview.totals.units),
+                      variants: String(offPreview.totals.variants),
+                      locations: String(offPreview.totals.locations),
+                    })}
+                  </p>
+                  <ul className="mt-2 list-disc pl-5 tabular-nums text-amber-900 dark:text-amber-100">
+                    {offPreview.warehouses
+                      .flatMap((w) => w.locations)
+                      .slice(0, 8)
+                      .map((l) => (
+                        <li key={l.id}>
+                          {t('settings.inv.wms.off.locationLine', {
+                            code: l.code,
+                            units: String(l.units),
+                            variants: String(l.variants),
+                          })}
+                        </li>
+                      ))}
+                  </ul>
+                  {offPreview.openPutawayTasks + offPreview.openPickTasks + offPreview.openPickWaves > 0 ? (
+                    <p className="mt-2 flex flex-wrap items-center gap-1.5 tabular-nums text-amber-900 dark:text-amber-100">
+                      <span>
+                        {t('settings.inv.wms.off.tasks', {
+                          putaway: String(offPreview.openPutawayTasks),
+                          picks: String(offPreview.openPickTasks),
+                          waves: String(offPreview.openPickWaves),
+                        })}
+                      </span>
+                      <InfoTip text={t('settings.inv.wms.off.tasksTip')} />
+                    </p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={offBusy}
+                      disabled={offBusy}
+                      onClick={() => void confirmLocationsOff()}
+                    >
+                      {t('settings.inv.wms.off.confirm')}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      disabled={offBusy}
+                      onClick={() => setOffPreview(null)}
+                    >
+                      {t('common.cancel')}
+                    </Button>
+                  </div>
+                </div>
+              ) : null}
               <Link
                 to={draft.wmsEnabled ? WMS_HOME_PATH : '/app/settings/inventaire/entrepots'}
                 className={linkButtonClass}
@@ -339,14 +436,14 @@ export function SettingsWmsPage() {
                     label={t('settings.inv.wms.packVerify')}
                     tip={t('settings.inv.wms.packVerifyHelp')}
                     checked={draft.wmsPackVerify}
-                    disabled={!canManage || !draft.wmsEnabled}
+                    disabled={!canManage}
                     onCheckedChange={(v) => patchDraft({ wmsPackVerify: v })}
                   />
                   <SettingsToggleRow
                     label={t('settings.inv.wms.waves')}
                     tip={t('settings.inv.wms.wavesHelp')}
                     checked={draft.wmsWavePicking}
-                    disabled={!canManage || !draft.wmsEnabled}
+                    disabled={!canManage}
                     onCheckedChange={(v) => patchDraft({ wmsWavePicking: v })}
                   />
                 </>
@@ -354,7 +451,7 @@ export function SettingsWmsPage() {
               <SettingsField label={t('settings.inv.wms.issueRule')}>
                 <select
                   className={sx.control}
-                  disabled={!canManage || !draft.wmsEnabled}
+                  disabled={!canManage}
                   value={draft.wmsIssueRule}
                   onChange={() => patchDraft({ wmsIssueRule: 'FIFO' })}
                 >
