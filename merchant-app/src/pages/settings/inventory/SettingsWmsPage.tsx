@@ -396,13 +396,12 @@ export function SettingsWmsPage() {
                   </div>
                 </div>
               ) : null}
-              <Link
-                to={draft.wmsEnabled ? WMS_HOME_PATH : '/app/settings/inventaire/entrepots'}
-                className={linkButtonClass}
-              >
-                {draft.wmsEnabled ? t('wms.structure.settings.open') : t('wms.structure.settings.openWarehouses')}
-                <ArrowRight className="size-4 rtl:-scale-x-100" />
-              </Link>
+              {draft.wmsEnabled ? (
+                <Link to={WMS_HOME_PATH} className={linkButtonClass}>
+                  {t('wms.structure.settings.open')}
+                  <ArrowRight className="size-4 rtl:-scale-x-100" />
+                </Link>
+              ) : null}
             </SettingsSection>
 
             <SettingsSection title={t('settings.inv.wms.opsTitle')} tip={t('settings.inv.wms.opsDesc')}>

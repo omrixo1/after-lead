@@ -105,6 +105,17 @@ export const QUERY_TAB_HUBS = [
   },
 ] as const
 
+/** Warehouse structure tabs: only meaningful with « Emplacements (zones & casiers) » on. */
+export const INVENTORY_STRUCTURE_TAB_IDS = ['codes-emplacements', 'entrepots'] as const
+
+/** Tabs to show: the structure tabs are hidden unless locations are on. */
+export function inventoryHubTabsFor(wmsEnabled: boolean | undefined): readonly SettingsHubTab[] {
+  if (wmsEnabled === true) return INVENTORY_HUB_TABS
+  return INVENTORY_HUB_TABS.filter(
+    (tab) => !(INVENTORY_STRUCTURE_TAB_IDS as readonly string[]).includes(tab.id),
+  )
+}
+
 export function inventoryHubTabId(pathname: string): string {
   if (pathname.includes('/regles-stock')) return 'regles-stock'
   if (pathname.includes('/alertes')) return 'alertes'

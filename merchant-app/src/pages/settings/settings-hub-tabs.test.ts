@@ -7,6 +7,7 @@ import {
   confirmationHubTabId,
   INVENTORY_HUB_TABS,
   inventoryHubTabId,
+  inventoryHubTabsFor,
   QUERY_TAB_HUBS,
   WORKFLOW_HUB_TABS,
   workflowHubTabId,
@@ -94,5 +95,19 @@ describe('settings hub tabs — no orphan settings sub-pages', () => {
     expect(leaves.has('/app/settings/assistant-ia')).toBe(true)
     expect(leaves.has('/app/settings/activite')).toBe(true)
     expect(leaves.has('/app/settings/compte?tab=profil')).toBe(true)
+  })
+})
+
+describe('inventoryHubTabsFor', () => {
+  const ids = (wms: boolean | undefined) => inventoryHubTabsFor(wms).map((t) => t.id)
+
+  it('locations on: every tab', () => {
+    expect(ids(true)).toEqual(INVENTORY_HUB_TABS.map((t) => t.id))
+  })
+
+  it('locations off (or still unknown): « Codes des emplacements » and « Entrepôts/Zones » are hidden', () => {
+    for (const wms of [false, undefined]) {
+      expect(ids(wms)).toEqual(['source', 'regles-stock', 'alertes', 'entrepot'])
+    }
   })
 })

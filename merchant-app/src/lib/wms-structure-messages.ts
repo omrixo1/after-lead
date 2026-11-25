@@ -119,7 +119,6 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rule.token.bin': 'Emplacement (01, 02…)',
     'wms.structure.rule.token.zone': 'Zone (3 premières lettres)',
     'wms.structure.settings.open': 'Ouvrir la structure de l’entrepôt',
-    'wms.structure.settings.openWarehouses': 'Ouvrir entrepôts / emplacements',
     'wms.structure.settings.ruleDescription': 'Format des codes créés depuis la page Structure.',
 
     'wms.structure.labels.size': 'Taille des étiquettes',
@@ -296,7 +295,6 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rule.token.bin': 'Place (01, 02…)',
     'wms.structure.rule.token.zone': 'Zone (first 3 letters)',
     'wms.structure.settings.open': 'Open warehouse structure',
-    'wms.structure.settings.openWarehouses': 'Open warehouses / locations',
     'wms.structure.settings.ruleDescription': 'Format of the codes created from the Structure page.',
 
     'wms.structure.labels.size': 'Label size',
@@ -473,7 +471,6 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rule.token.bin': 'المكان (01، 02…)',
     'wms.structure.rule.token.zone': 'المنطقة (أول 3 أحرف)',
     'wms.structure.settings.open': 'فتح هيكل المستودع',
-    'wms.structure.settings.openWarehouses': 'فتح المستودعات / المواقع',
     'wms.structure.settings.ruleDescription': 'صيغة الرموز المُنشأة من صفحة الهيكل.',
 
     'wms.structure.labels.size': 'حجم الملصق',
