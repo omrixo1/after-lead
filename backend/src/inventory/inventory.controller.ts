@@ -36,6 +36,7 @@ import { CategoriesService } from './categories.service'
 import { ChannelInventoryService } from './channel-inventory.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { ReservationModeService } from './reservation-mode.service'
+import { WmsDisableService } from './wms-disable.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductCatalogWriteService, type ImportProductRow } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
@@ -103,6 +104,7 @@ export class InventoryController {
     private readonly catalogCompare: CatalogCompareService,
     private readonly inventorySettings: InventorySettingsService,
     private readonly reservationMode: ReservationModeService,
+    private readonly wmsDisable: WmsDisableService,
     private readonly qcStock: QcStockService,
     private readonly channelInventory: ChannelInventoryService,
     private readonly connections: ConnectionsService,
@@ -2011,6 +2013,29 @@ export class InventoryController {
       role: req.user.membershipRole ?? undefined,
       actorUserId: req.user.sub,
     })
+  }
+
+  /** What « Emplacements (zones & casiers) » OFF would move and close (nothing is written). */
+  @RequirePermission('products.settings')
+  @Get('settings/wms/disable-preview')
+  @TenantRoles(...ALL)
+  async wmsDisablePreview(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.wmsDisable.preview(tenantId, req.user.membershipRole ?? undefined)
+  }
+
+  /** ON → OFF: bin stock to STOCK-GENERAL, open putaway / pick tasks closed, one transaction. */
+  @RequirePermission('products.settings')
+  @Post('settings/wms/disable')
+  @TenantRoles(...ALL)
+  async wmsDisableApply(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const result = await this.wmsDisable.apply({
+      tenantId,
+      role: req.user.membershipRole ?? undefined,
+      actorUserId: req.user.sub,
+    })
+    return { ...result, settings: await this.inventorySettings.getSettings(tenantId) }
   }
 
   @RequirePermission('products.settings')

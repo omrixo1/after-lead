@@ -113,6 +113,11 @@ export const STORED_REASONS = {
     en: 'Pre-packed parcels {code} unpacked × {parcels}',
     ar: 'فُكّت الطرود الجاهزة {code} × {parcels}',
   },
+  wmsOffConsolidate: {
+    fr: 'Emplacements désactivés : stock regroupé en Stock général',
+    en: 'Locations turned off: stock consolidated into General stock',
+    ar: 'تعطيل المواقع: دمج المخزون في المخزون العام',
+  },
   prepackReturnIntact: {
     fr: 'Retour colis intact {code} × {parcels}',
     en: 'Intact parcel return {code} × {parcels}',

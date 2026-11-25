@@ -25,6 +25,7 @@ import { parseStockRules, validateStockRules, type StockRulePreset } from '../or
 import { PrismaService } from '../prisma/prisma.service'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
+import { wmsDisablePreview } from './wms-disable-preview'
 
 /** Settings whose changes are written to the activity log (who / when / before → after). */
 const LOGGED_SETTING_KEYS = [
@@ -241,10 +242,13 @@ export class InventorySettingsService {
             apiMessage('inventory.wmsAfterLeadModeOnly'),
           )
         }
-      } else if (before?.wmsEnabled && before.reservationMode === ReservationMode.PARCEL_ONLY) {
-        // Turning WMS off while « Colis prêts uniquement » is on strands the warehouse screens:
-        // refuse until the advanced-warehouse switch consolidates stock on ON → OFF.
-        throw new BadRequestException(apiMessage('inventory.wmsOffWhileParcelOnly'))
+      } else if (before?.wmsEnabled) {
+        // ON → OFF moves bin stock to STOCK-GENERAL and closes the open tasks: that is the explicit
+        // « disable » endpoint (preview first). A plain patch only passes when there is nothing to move.
+        const preview = await wmsDisablePreview(this.prisma, tenantId)
+        if (!preview.nothingToDo) {
+          throw new BadRequestException(apiMessage('inventory.wmsOffNeedsConsolidation'))
+        }
       }
       data.wmsEnabled = patch.wmsEnabled
     }

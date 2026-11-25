@@ -20,10 +20,10 @@ type Body = Record<string, unknown>
 
 /**
  * Workspace settings guard + audit trail, on a dedicated test tenant (never a real one):
- *  - WMS cannot be turned off while « Colis prêts uniquement » is on;
+ *  - the locations switch is independent of the reservation mode (no parcel-mode lock);
  *  - every settings change (wmsEnabled, reservationMode, …) lands in the activity log with who / when / before → after.
  */
-describe('Inventory settings — WMS-off guard and activity log', () => {
+describe('Inventory settings — locations switch and activity log', () => {
   let app: INestApplication
   let base = ''
   let tenantId = ''
@@ -94,19 +94,15 @@ describe('Inventory settings — WMS-off guard and activity log', () => {
     await prisma.$disconnect()
   })
 
-  it('refuses to turn WMS off while PARCEL_ONLY is on, and leaves the setting untouched', async () => {
+  it('parcel mode does not lock the locations switch: a save keeps working and nothing is refused', async () => {
     await prisma.tenantInventorySettings.update({
       where: { tenantId },
       data: { reservationMode: ReservationMode.PARCEL_ONLY },
     })
-    const res = await call('PATCH', '/inventory/settings', { wmsEnabled: false })
-    expect(res.status).toBe(400)
-    expect((await settingsRow()).wmsEnabled).toBe(true)
-    expect(await auditRows('settings.inventory.updated')).toHaveLength(0)
-    // A stale full-form save that keeps WMS on is fine.
     const keep = await call('PATCH', '/inventory/settings', { wmsEnabled: true, qcAlertHours: 72 })
     expect(keep.status).toBe(200)
     expect((await settingsRow()).qcAlertHours).toBe(72)
+    expect((await settingsRow()).wmsEnabled).toBe(true)
   })
 
   it('logs a settings change with who, when and before → after', async () => {
