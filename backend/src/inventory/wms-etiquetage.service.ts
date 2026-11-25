@@ -70,7 +70,7 @@ export class WmsEtiquetageService {
   async queue(
     tenantId: string,
     warehouseIds: string[] | null,
-    opts?: { carrierAccountId?: string | null },
+    opts?: { carrierAccountId?: string | null; boutiqueIds?: string[] },
   ) {
     await this.assertParcelOnly(tenantId)
     const carrierAccountId = opts?.carrierAccountId?.trim() || null
@@ -80,6 +80,7 @@ export class WmsEtiquetageService {
         tenantId,
         status: WmsPrepackAllocationStatus.RESERVED,
         ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+        ...(opts?.boutiqueIds ? { order: { boutiqueId: { in: opts.boutiqueIds } } } : {}),
       },
       include: {
         template: { select: { id: true, code: true, name: true, lines: { select: { qty: true } } } },
@@ -90,6 +91,7 @@ export class WmsEtiquetageService {
             trackingNumber: true,
             status: true,
             warehouseId: true,
+            boutiqueId: true,
             carrierAccountId: true,
             customerName: true,
             carrierAccount: { select: { id: true, name: true, carrierKey: true } },
@@ -107,6 +109,7 @@ export class WmsEtiquetageService {
         trackingNumber: string | null
         status: OrderStatus
         warehouseId: string | null
+        boutiqueId: string | null
         customerName: string | null
         carrier: { id: string; name: string; carrierKey: string } | null
         bags: Array<{ templateId: string; code: string; name: string; qty: number; packQty: number | null }>
@@ -126,6 +129,7 @@ export class WmsEtiquetageService {
           trackingNumber: o.trackingNumber,
           status: o.status,
           warehouseId: o.warehouseId,
+          boutiqueId: o.boutiqueId,
           customerName: o.customerName,
           carrier: o.carrierAccount
             ? {

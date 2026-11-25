@@ -42,6 +42,7 @@ import {
 } from './call-outcome-rules'
 import { ConfirmationClaimService } from './confirmation-claim.service'
 import { ConfirmationQueueEventsService } from './confirmation-queue-events.service'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import {
   addMinutesClampedToWorkday,
   isWithinCallHours,
@@ -108,6 +109,7 @@ export class ConfirmationService {
     @Optional() private readonly stock?: StockService,
     @Optional() private readonly assignments?: AssignmentService,
     @Optional() private readonly upsellPoints?: UpsellPointsService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
   }
@@ -412,10 +414,15 @@ export class ConfirmationService {
   }
 
   async savePrefs(tenantId: string, agentUserId: string, prefs: ConfirmationPrefs) {
-    await this.getMembership(tenantId, agentUserId)
+    const m = await this.getMembership(tenantId, agentUserId)
+    const { boutiqueIds: _ignored, ...clean } = prefs
+    void _ignored
+    if (this.stores && clean.boutiqueId) {
+      this.stores.assert(await this.stores.scopeFor({ tenantId, userId: agentUserId, role: m.role }), clean.boutiqueId)
+    }
     await this.prisma.membership.update({
       where: { userId_tenantId: { userId: agentUserId, tenantId } },
-      data: { confirmationPrefs: prefs as Prisma.InputJsonValue },
+      data: { confirmationPrefs: clean as Prisma.InputJsonValue },
     })
     return this.sessionState(tenantId, agentUserId)
   }
@@ -3134,7 +3141,8 @@ export class ConfirmationService {
       })
     }
 
-    if (prefs.boutiqueId) and.push({ boutiqueId: prefs.boutiqueId })
+    if (prefs.boutiqueIds) and.push({ boutiqueId: { in: prefs.boutiqueIds } })
+    else if (prefs.boutiqueId) and.push({ boutiqueId: prefs.boutiqueId })
 
     if (settings?.allowAgentFilters) {
       if (prefs.connectionId) and.push({ connectionId: prefs.connectionId })
@@ -3211,10 +3219,21 @@ export class ConfirmationService {
   private async getPrefs(tenantId: string, agentUserId: string): Promise<ConfirmationPrefs> {
     const m = await this.getMembership(tenantId, agentUserId)
     const raw = m.confirmationPrefs
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      return raw as ConfirmationPrefs
+    const prefs: ConfirmationPrefs =
+      raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...(raw as ConfirmationPrefs) } : {}
+    delete prefs.boutiqueIds
+    if (this.stores) {
+      // Store scope enforced on every queue query: switcher store ∩ allowed stores.
+      const scope = await this.stores.scopeFor({ tenantId, userId: agentUserId, role: m.role })
+      let ids: string[] | undefined
+      try {
+        ids = this.stores.resolve(scope, prefs.boutiqueId ?? m.selectedBoutiqueId)
+      } catch {
+        ids = this.stores.resolve(scope)
+      }
+      if (ids) prefs.boutiqueIds = ids
     }
-    return {}
+    return prefs
   }
 
   private activeSession(tenantId: string, agentUserId: string) {

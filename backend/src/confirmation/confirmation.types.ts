@@ -6,6 +6,8 @@ export type ConfirmationPrefs = {
   q?: string
   /** Filtre marque (global switcher or agent filter). */
   boutiqueId?: string
+  /** Server-computed store scope (never read from the client): the switcher store ∩ the member's allowed stores. */
+  boutiqueIds?: string[]
   connectionId?: string
   source?: string
   /** @deprecated cherry-pick retiré (sauf boutique si allowAgentFilters) */

@@ -56,6 +56,7 @@ import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
 import { WarehouseService } from './warehouse.service'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { WarehouseAccessService } from './warehouse-access.service'
 import { WarehouseStaffService } from './warehouse-staff.service'
 import { WmsLabelService } from './wms-label.service'
@@ -129,7 +130,13 @@ export class InventoryController {
     private readonly warehouseAccess: WarehouseAccessService,
     private readonly warehouseLayout: WarehouseLayoutService,
     private readonly stockEvents: StockEventsService,
+    private readonly stores: StoreAccessService,
   ) {}
+
+  /** Products and stock are shared per workspace; a store filter must still be an allowed store. */
+  private async assertStoreFilter(req: AuthedRequest, tenantId: string, boutiqueId?: string) {
+    if (boutiqueId) this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId)
+  }
 
   private warehouseScope(req: AuthedRequest, tenantId: string) {
     return this.warehouseAccess.scopeFor({ tenantId, userId: req.user.sub, role: req.user.membershipRole })
@@ -1270,6 +1277,7 @@ export class InventoryController {
     @Query('pageSize') pageSize?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertStoreFilter(req, tenantId, boutiqueId)
     return this.products.list({
       tenantId,
       q,
@@ -2204,6 +2212,7 @@ export class InventoryController {
     @Query('includeNonPhysical') includeNonPhysical?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertStoreFilter(req, tenantId, boutiqueId)
     const stockFilter =
       stock === 'in' || stock === 'low' || stock === 'out' || stock === 'all' ? stock : 'all'
     const sortKey =
@@ -2495,6 +2504,7 @@ export class InventoryController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (warehouseId) await this.assertWarehouse(req, tenantId, warehouseId)
+    await this.assertStoreFilter(req, tenantId, boutiqueId)
     return this.packs.list(tenantId, { boutiqueId, warehouseId, q })
   }
 

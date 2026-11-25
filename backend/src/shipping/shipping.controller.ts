@@ -27,6 +27,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { CarrierAccountsService } from './carrier-accounts.service'
 import { CarrierAssignmentService } from './carrier-assignment.service'
@@ -89,7 +90,16 @@ export class ShippingController {
     private readonly htmlPdf: HtmlPdfService,
     private readonly tenantContext: TenantContextService,
     private readonly prisma: PrismaService,
+    private readonly stores: StoreAccessService,
   ) {}
+
+  private async storeIds(req: AuthedRequest, tenantId: string, requested?: string) {
+    return this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), requested)
+  }
+
+  private async assertOrdersStore(req: AuthedRequest, tenantId: string, ids: string[]) {
+    await this.stores.assertOrders(await this.stores.scopeForRequest(req.user, tenantId), tenantId, ids)
+  }
 
   /** Orders still in the status the user saw; the others come back as `skipped`. */
   private async guardIds(tenantId: string, ids: string[], expectedStatus: unknown) {
@@ -535,6 +545,7 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const ids = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter(Boolean))] : []
+    await this.assertOrdersStore(req, tenantId, ids)
 
     if (body.action === 'add_to_manifest') {
       let manifestId = body.manifestId ?? null
@@ -774,16 +785,20 @@ export class ShippingController {
 
   @RequirePermission('manifests.view')
   @Get('manifests')
-  async listManifests(@Req() req: AuthedRequest) {
+  async listManifests(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return { items: await this.manifests.list(tenantId) }
+    return { items: await this.manifests.list(tenantId, { boutiqueIds: await this.storeIds(req, tenantId, boutiqueId) }) }
   }
 
   @RequirePermission('manifests.view')
   @Get('manifests/unassigned-orders')
-  async unmanifestedOrders(@Req() req: AuthedRequest) {
+  async unmanifestedOrders(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return { items: await this.manifests.listUnmanifested(tenantId) }
+    return {
+      items: await this.manifests.listUnmanifested(tenantId, {
+        boutiqueIds: await this.storeIds(req, tenantId, boutiqueId),
+      }),
+    }
   }
 
   @RequirePermission('manifests.create')
@@ -802,6 +817,7 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const { expectedStatus, ...input } = body
+    await this.assertOrdersStore(req, tenantId, input.orderIds ?? [])
     if (!Array.isArray(input.orderIds) || !input.orderIds.length) {
       return this.manifests.create(tenantId, input)
     }
@@ -824,9 +840,9 @@ export class ShippingController {
 
   @RequirePermission('manifests.view')
   @Get('manifests/:id')
-  async getManifest(@Req() req: AuthedRequest, @Param('id') id: string) {
+  async getManifest(@Req() req: AuthedRequest, @Param('id') id: string, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.manifests.get(tenantId, id)
+    return this.manifests.get(tenantId, id, { boutiqueIds: await this.storeIds(req, tenantId, boutiqueId) })
   }
 
   @RequirePermission('manifests.manage')
@@ -848,6 +864,7 @@ export class ShippingController {
     if (!body.orderId) {
       throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'orderId, lotId' }))
     }
+    await this.assertOrdersStore(req, tenantId, [body.orderId])
     return this.manifests.addOrder({
       tenantId,
       manifestId: id,

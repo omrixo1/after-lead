@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common'
 import { MembershipRole, Prisma } from '@prisma/client'
@@ -15,6 +16,7 @@ import { createHash, randomBytes } from 'crypto'
 import { AuthService, REFRESH_TOKEN_TTL_MS } from '../auth/auth.service'
 import { TotpService } from '../auth/totp.service'
 import { apiMessage } from '../common/api-text'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { PrismaService } from '../prisma/prisma.service'
 
 import { sanitizeAppearance } from './appearance-sanitize'
@@ -38,9 +40,23 @@ export class UsersService {
     private readonly prisma: PrismaService,
     private readonly authService: AuthService,
     private readonly totp: TotpService,
+    @Optional() private readonly stores?: StoreAccessService,
   ) {}
 
-  async getPreferences(userId: string) {
+  /** Store of the switcher in this workspace (Membership), ignoring one the member may no longer use. */
+  private async selectedStore(userId: string, tenantId?: string | null): Promise<string | null> {
+    if (!tenantId) return null
+    const m = await this.prisma.membership.findFirst({
+      where: { userId, tenantId, disabledAt: null },
+      select: { selectedBoutiqueId: true },
+    })
+    const id = m?.selectedBoutiqueId ?? null
+    if (!id || !this.stores) return id
+    const scope = await this.stores.scopeFor({ tenantId, userId })
+    return this.stores.allows(scope, id) ? id : null
+  }
+
+  async getPreferences(userId: string, tenantId?: string | null) {
     const pref = await this.prisma.userPreference.findUnique({
       where: { userId },
     })
@@ -55,7 +71,7 @@ export class UsersService {
       contentWidth: pref?.contentWidth ?? 'wide',
       appearance: sanitizeAppearance(pref?.appearance),
       navState: sanitizeNavState(pref?.navState),
-      selectedBoutiqueId: pref?.selectedBoutiqueId ?? null,
+      selectedBoutiqueId: await this.selectedStore(userId, tenantId),
     }
   }
 
@@ -119,7 +135,22 @@ export class UsersService {
     return { modules: clean }
   }
 
-  async updatePreferences(userId: string, dto: UpdatePreferencesDto) {
+  async updatePreferences(userId: string, dto: UpdatePreferencesDto, tenantId?: string | null) {
+    // The store switcher lives on the membership of the ACTIVE workspace and must be one of its stores
+    // that the member may use (it used to accept any id, from any workspace).
+    if (dto.selectedBoutiqueId !== undefined) {
+      const wanted = dto.selectedBoutiqueId?.trim() || null
+      if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
+      if (wanted) {
+        const exists = await this.prisma.boutique.count({ where: { id: wanted, tenantId } })
+        if (!exists) throw new BadRequestException(apiMessage('common.invalid', { field: 'selectedBoutiqueId' }))
+        if (this.stores) this.stores.assert(await this.stores.scopeFor({ tenantId, userId }), wanted)
+      }
+      await this.prisma.membership.updateMany({
+        where: { userId, tenantId, disabledAt: null },
+        data: { selectedBoutiqueId: wanted },
+      })
+    }
     // Appearance is a partial object: ThemeToggle may PATCH only `{ theme }`.
     // Merge with the stored JSON so other keys are not wiped.
     let appearanceUpdate: Prisma.InputJsonValue | undefined
@@ -151,9 +182,6 @@ export class UsersService {
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
-        ...(dto.selectedBoutiqueId !== undefined && {
-          selectedBoutiqueId: dto.selectedBoutiqueId?.trim() || null,
-        }),
       },
       update: {
         ...(dto.weeklyDigest !== undefined && { weeklyDigest: dto.weeklyDigest }),
@@ -168,9 +196,6 @@ export class UsersService {
         ...(dto.navState !== undefined && {
           navState: sanitizeNavState(dto.navState) as Prisma.InputJsonValue,
         }),
-        ...(dto.selectedBoutiqueId !== undefined && {
-          selectedBoutiqueId: dto.selectedBoutiqueId?.trim() || null,
-        }),
       },
     })
     return {
@@ -184,7 +209,7 @@ export class UsersService {
       contentWidth: row.contentWidth,
       appearance: sanitizeAppearance(row.appearance),
       navState: sanitizeNavState(row.navState),
-      selectedBoutiqueId: row.selectedBoutiqueId ?? null,
+      selectedBoutiqueId: await this.selectedStore(userId, tenantId),
     }
   }
 

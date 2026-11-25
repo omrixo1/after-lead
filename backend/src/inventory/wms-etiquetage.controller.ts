@@ -17,6 +17,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
 import { WmsEtiquetageService } from './wms-etiquetage.service'
@@ -37,6 +38,7 @@ export class WmsEtiquetageController {
     private readonly etiquetage: WmsEtiquetageService,
     private readonly warehouseAccess: WarehouseAccessService,
     private readonly tenantContext: TenantContextService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   private async ctx(req: AuthedRequest) {
@@ -66,9 +68,11 @@ export class WmsEtiquetageController {
     @Req() req: AuthedRequest,
     @Query('warehouseId') warehouseId?: string,
     @Query('carrierAccountId') carrierAccountId?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
-    return this.etiquetage.queue(tenantId, warehouseIds, { carrierAccountId })
+    const boutiqueIds = this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId)
+    return this.etiquetage.queue(tenantId, warehouseIds, { carrierAccountId, boutiqueIds })
   }
 
   @SkipTenantCheck()
@@ -79,6 +83,7 @@ export class WmsEtiquetageController {
   @Post('batch-print')
   async batchPrint(@Req() req: AuthedRequest, @Body() body: { orderIds?: string[] }) {
     const { tenantId } = await this.ctx(req)
+    await this.stores.assertOrders(await this.stores.scopeForRequest(req.user, tenantId), tenantId, body?.orderIds ?? [])
     return this.etiquetage.batchPrintOrderIds(tenantId, body?.orderIds ?? [])
   }
 

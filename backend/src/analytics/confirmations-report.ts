@@ -89,6 +89,7 @@ export async function buildConfirmationsReport(
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${filters.from}
         AND o."createdAt" < ${filters.to}
+        ${filters.boutiqueIds ? (filters.boutiqueIds.length ? Prisma.sql`AND o."boutiqueId" IN (${Prisma.join(filters.boutiqueIds)})` : Prisma.sql`AND FALSE`) : Prisma.empty}
         AND EXISTS (
           SELECT 1
           FROM jsonb_array_elements(
@@ -106,6 +107,7 @@ export async function buildConfirmationsReport(
       tenantId,
       createdAt: { gte: filters.from, lt: filters.to },
       ...(productOrderIds ? { id: { in: productOrderIds } } : {}),
+      ...(filters.boutiqueIds ? { boutiqueId: { in: filters.boutiqueIds } } : {}),
       ...(filters.memberIds.length ? { assignedUserId: { in: filters.memberIds } } : {}),
       ...(filters.connectionId ? { connectionId: filters.connectionId } : {}),
       ...(filters.provider

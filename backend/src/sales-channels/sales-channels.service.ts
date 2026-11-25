@@ -128,7 +128,18 @@ export class SalesChannelsService {
     db: Db,
     tenantId: string,
     salesChannelId?: string | null,
+    boutiqueId?: string | null,
   ): Promise<{ salesChannelId: string; boutiqueId: string }> {
+    if (!salesChannelId && boutiqueId) {
+      // Store chosen (switcher / restricted member): its default active channel.
+      const channel = await db.salesChannel.findFirst({
+        where: { tenantId, boutiqueId, active: true, archivedAt: null },
+        orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+        select: { id: true, boutiqueId: true },
+      })
+      if (!channel) throw new BadRequestException('Aucun canal de vente actif pour cette boutique')
+      return { salesChannelId: channel.id, boutiqueId: channel.boutiqueId }
+    }
     if (salesChannelId) {
       const channel = await db.salesChannel.findFirst({
         where: { id: salesChannelId, tenantId },
@@ -1019,19 +1030,20 @@ export class SalesChannelsService {
 
   // ── Options légères (filtres commandes, formulaire manuel) ───────────────
 
-  async listOptions(tenantId: string) {
+  /** `boutiqueIds` (StoreAccessService scope) narrows stores and channels for store-restricted members. */
+  async listOptions(tenantId: string, scope?: { boutiqueIds?: string[] }) {
     const [boutiques, channels] = await Promise.all([
       this.prisma.boutique.findMany({
-        where: { tenantId },
+        where: { tenantId, ...(scope?.boutiqueIds ? { id: { in: scope.boutiqueIds } } : {}) },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
-        select: { id: true, name: true, isDefault: true },
+        select: { id: true, name: true, isDefault: true, logo: true, color: true },
       }),
       this.prisma.salesChannel.findMany({
-        where: { tenantId, archivedAt: null },
+        where: { tenantId, archivedAt: null, ...(scope?.boutiqueIds ? { boutiqueId: { in: scope.boutiqueIds } } : {}) },
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
         select: { id: true, name: true, integration: true, boutiqueId: true, isDefault: true, active: true, hiddenFromFilters: true },
       }),
     ])
-    return { boutiques, channels }
+    return { boutiques, channels, restricted: Boolean(scope?.boutiqueIds) }
   }
 }

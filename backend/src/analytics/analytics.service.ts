@@ -97,7 +97,7 @@ export class AnalyticsService {
   }
 
   /** One headline number per report for the Analytique overview (last 30 days; presence = now). */
-  async hub(args: { tenantId: string; actorUserId: string; actorRole: string | null }) {
+  async hub(args: { tenantId: string; actorUserId: string; actorRole: string | null; boutiqueIds?: string[] }) {
     const period = resolvePeriod('30d')
     const { filters, restricted } = this.resolveActorFilters(
       {
@@ -108,11 +108,12 @@ export class AnalyticsService {
         memberIds: [],
         connectionId: null,
         provider: null,
+        boutiqueIds: args.boutiqueIds ?? null,
       },
       args.actorUserId,
       args.actorRole,
     )
-    const key = JSON.stringify(['hub', args.tenantId, restricted ? args.actorUserId : 'all'])
+    const key = JSON.stringify(['hub', args.tenantId, restricted ? args.actorUserId : 'all', args.boutiqueIds ?? null])
     return this.cached(key, async () => {
       const [overview, onlineNow] = await Promise.all([
         this.overviewBase(
@@ -352,7 +353,7 @@ export class AnalyticsService {
       : agents[0] ?? null
     const sell = resolvedId ? await this.agentSellStats(tenantId, filters, resolvedId) : null
     const timing = resolvedId ? await this.agentTiming(tenantId, filters, resolvedId) : null
-    const queueDepth = await this.queueDepth(tenantId, resolvedId)
+    const queueDepth = await this.queueDepth(tenantId, resolvedId, filters)
 
     return {
       report: 'agents',
@@ -476,7 +477,7 @@ export class AnalyticsService {
     )
     const logistics = (overview.logistics as Array<Record<string, unknown>>) ?? []
     const feeStats = await this.deliveryCostStats(tenantId, filters)
-    const blocked = await this.blockedParcels(tenantId, 3)
+    const blocked = await this.blockedParcels(tenantId, 3, filters)
     const zones = await this.zoneIntelligence(tenantId, filters)
     const sameDay = await this.sameDayShipRate(tenantId, filters)
 
@@ -504,9 +505,23 @@ export class AnalyticsService {
 
   // ——— helpers ———
 
+  /** Store scope as a SQL fragment (alias '' = bare "Order" table). */
+  private storeSql(filters: DashboardFilters, alias = 'o'): Prisma.Sql {
+    if (!filters.boutiqueIds) return Prisma.empty
+    const col = Prisma.raw(alias ? `${alias}."boutiqueId"` : '"boutiqueId"')
+    return filters.boutiqueIds.length
+      ? Prisma.sql`AND ${col} IN (${Prisma.join(filters.boutiqueIds)})`
+      : Prisma.sql`AND FALSE`
+  }
+
+  private storeWhere(filters: DashboardFilters): Prisma.OrderWhereInput {
+    return filters.boutiqueIds ? { boutiqueId: { in: filters.boutiqueIds } } : {}
+  }
+
   private orderWhere(tenantId: string, filters: DashboardFilters): Prisma.OrderWhereInput {
     return {
       tenantId,
+      ...this.storeWhere(filters),
       createdAt: { gte: filters.from, lt: filters.to },
       ...(filters.memberIds.length ? { assignedUserId: { in: filters.memberIds } } : {}),
       ...(filters.connectionId ? { connectionId: filters.connectionId } : {}),
@@ -558,6 +573,7 @@ export class AnalyticsService {
       WHERE "tenantId" = ${tenantId}
         AND "createdAt" >= ${filters.from}
         AND "createdAt" < ${filters.to}
+        ${this.storeSql(filters, '')}
       GROUP BY 1
       ORDER BY count DESC
     `
@@ -628,6 +644,7 @@ export class AnalyticsService {
       WHERE "tenantId" = ${tenantId}
         AND "createdAt" >= ${filters.from}
         AND "createdAt" < ${filters.to}
+        ${this.storeSql(filters, '')}
       GROUP BY "customerPhone"
       ORDER BY amount DESC
       LIMIT 10
@@ -697,6 +714,7 @@ export class AnalyticsService {
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${filters.from}
         AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
         AND o."status" <> 'CANCELLED'
         ${filters.connectionId ? Prisma.sql`AND o."connectionId" = ${filters.connectionId}` : Prisma.empty}
         ${filters.memberIds.length ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})` : Prisma.empty}
@@ -724,6 +742,7 @@ export class AnalyticsService {
   private async agentSellStats(tenantId: string, filters: DashboardFilters, agentId: string) {
     const base = {
       tenantId,
+      ...this.storeWhere(filters),
       sellChangeAgentId: agentId,
       createdAt: { gte: filters.from, lt: filters.to },
     }
@@ -808,6 +827,7 @@ export class AnalyticsService {
         AND o."assignedUserId" = ${agentId}
         AND o."createdAt" >= ${filters.from}
         AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
     `
     return {
       avgHoursToFirstCall: rows[0]?.first_call_h != null ? Math.round(rows[0].first_call_h * 10) / 10 : null,
@@ -815,10 +835,11 @@ export class AnalyticsService {
     }
   }
 
-  private async queueDepth(tenantId: string, agentId: string | null) {
+  private async queueDepth(tenantId: string, agentId: string | null, filters: DashboardFilters) {
     return this.prisma.order.count({
       where: {
         tenantId,
+        ...this.storeWhere(filters),
         status: { in: [OrderStatus.PENDING, OrderStatus.POSTPONED] },
         ...(agentId ? { assignedUserId: agentId } : {}),
       },
@@ -840,6 +861,7 @@ export class AnalyticsService {
         WHERE o."tenantId" = ${tenantId}
           AND o."createdAt" >= ${filters.from}
           AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
       ) t
       GROUP BY bucket
     `
@@ -850,7 +872,7 @@ export class AnalyticsService {
     }))
   }
 
-  private async queueStats(tenantId: string) {
+  private async queueStats(tenantId: string, filters: DashboardFilters) {
     const slaHours = 24
     const cutoff = new Date(Date.now() - slaHours * 3600_000)
     const rows = await this.prisma.$queryRaw<
@@ -869,6 +891,7 @@ export class AnalyticsService {
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
         AND o."status" IN ('PENDING', 'POSTPONED', 'UNREACHABLE')
+        ${this.storeSql(filters)}
     `
     const r = rows[0]
     const oldestAt = r?.oldest_at ? new Date(r.oldest_at) : null
@@ -922,6 +945,7 @@ export class AnalyticsService {
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${filters.from}
         AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
         AND o."status" IN (${Prisma.raw(shippedIn)})
         ${filters.connectionId ? Prisma.sql`AND o."connectionId" = ${filters.connectionId}` : Prisma.empty}
         ${filters.memberIds.length ? Prisma.sql`AND o."assignedUserId" IN (${Prisma.join(filters.memberIds)})` : Prisma.empty}
@@ -939,11 +963,12 @@ export class AnalyticsService {
     }
   }
 
-  private async blockedParcels(tenantId: string, days: number) {
+  private async blockedParcels(tenantId: string, days: number, filters: DashboardFilters) {
     const cutoff = new Date(Date.now() - days * 86_400_000)
     const rows = await this.prisma.order.findMany({
       where: {
         tenantId,
+        ...this.storeWhere(filters),
         status: {
           in: [
             OrderStatus.SHIPPED,
@@ -1013,6 +1038,7 @@ export class AnalyticsService {
       WHERE "tenantId" = ${tenantId}
         AND "createdAt" >= ${filters.from}
         AND "createdAt" < ${filters.to}
+        ${this.storeSql(filters, '')}
       GROUP BY 1
       ORDER BY orders DESC
       LIMIT 40
@@ -1058,6 +1084,7 @@ export class AnalyticsService {
       WHERE o."tenantId" = ${tenantId}
         AND o."createdAt" >= ${filters.from}
         AND o."createdAt" < ${filters.to}
+        ${this.storeSql(filters)}
     `
     return rows[0]?.rate ?? null
   }

@@ -10,6 +10,7 @@ describe('TeamService role rules', () => {
     {} as never,
     { invalidateUser: () => undefined } as never,
     { invalidateUser: () => undefined } as never,
+    {} as never,
   )
 
   it('OWNER peut gérer OWNER', () => {

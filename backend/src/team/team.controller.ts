@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Patch,
@@ -146,6 +147,24 @@ export class TeamController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.team.setAvailability(tenantId, membershipId, body?.available === true)
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @RequirePermission('users.manage')
+  @Patch('members/:membershipId/stores')
+  async stores(
+    @Req() req: AuthedRequest,
+    @Param('membershipId') membershipId: string,
+    @Body() body: { restrictStores: boolean; boutiqueIds?: string[] },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    // Store access is a security boundary: only owners / admins edit it (never a delegated 'users.manage').
+    if (req.user.membershipRole !== MembershipRole.OWNER && req.user.membershipRole !== MembershipRole.TENANT_ADMIN) {
+      throw new ForbiddenException('Seuls le propriétaire et les administrateurs gèrent les boutiques autorisées.')
+    }
+    return this.team.setStoreAccess(tenantId, membershipId, body ?? { restrictStores: false })
   }
 
   @RequireAudience(TOKEN_AUDIENCE_APP)

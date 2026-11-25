@@ -59,6 +59,8 @@ export type DashboardFilters = {
   memberIds: string[]
   connectionId: string | null
   provider: string | null
+  /** Store scope (StoreAccessService.resolve): undefined/null = every store; [] = none. */
+  boutiqueIds?: string[] | null
   /** Filtre produit (Analytique Confirmations). */
   productId?: string | null
   /** Exclure leads tagués doublon / faux numéro (dénominateurs). */
@@ -338,6 +340,7 @@ export class DashboardService {
   ): Prisma.OrderWhereInput {
     const where: Prisma.OrderWhereInput = { tenantId }
     if (f.connectionId) where.connectionId = f.connectionId
+    if (f.boutiqueIds) where.boutiqueId = { in: f.boutiqueIds }
     if (f.provider) {
       where.OR = [{ source: f.provider }, { connection: { provider: f.provider } }]
     }
@@ -348,6 +351,13 @@ export class DashboardService {
   /** Filtres boutique/canal/membres sous forme de fragments SQL (requêtes chaudes en brut). */
   private filterSql(f: DashboardFilters, alias = 'o'): Prisma.Sql {
     const parts: Prisma.Sql[] = []
+    if (f.boutiqueIds) {
+      parts.push(
+        f.boutiqueIds.length
+          ? Prisma.sql`AND ${Prisma.raw(`"${alias}"."boutiqueId"`)} IN (${Prisma.join(f.boutiqueIds)})`
+          : Prisma.sql`AND FALSE`,
+      )
+    }
     if (f.connectionId) {
       parts.push(Prisma.sql`AND ${Prisma.raw(`"${alias}"."connectionId"`)} = ${f.connectionId}`)
     }
@@ -400,6 +410,11 @@ export class DashboardService {
     to: Date,
   ): Promise<PeriodBundle> {
     const filter = this.filterSql(f)
+    const connScope = f.boutiqueIds
+      ? f.boutiqueIds.length
+        ? Prisma.sql`AND c."id" IN (SELECT sc."connectionId" FROM "SalesChannel" sc WHERE sc."tenantId" = ${tenantId} AND sc."boutiqueId" IN (${Prisma.join(f.boutiqueIds)}))`
+        : Prisma.sql`AND FALSE`
+      : Prisma.empty
     const action = f.dateBase === 'action'
     const pendingIn = this.statusIn(PENDING_STATUSES)
     const actionIn = this.statusIn([
@@ -508,7 +523,7 @@ export class DashboardService {
       ),
       conns AS (
         SELECT c."id", c."name", c."provider" FROM "AppConnection" c
-        WHERE c."tenantId" = ${tenantId} ORDER BY c."createdAt" ASC
+        WHERE c."tenantId" = ${tenantId} ${connScope} ORDER BY c."createdAt" ASC
       ),
       members AS (
         SELECT u."id", u."fullName", u."email", m."role"::text AS "role"
@@ -685,7 +700,7 @@ export class DashboardService {
    */
   private sharedAttention(tenantId: string, f: DashboardFilters): Promise<DashboardAttention> {
     const now = Date.now()
-    const key = JSON.stringify([tenantId, f.connectionId, f.provider, f.memberIds])
+    const key = JSON.stringify([tenantId, f.connectionId, f.provider, f.memberIds, f.boutiqueIds ?? null])
     const hit = this.attentionShared.get(key)
     if (hit && now - hit.at < ATTENTION_REUSE_MS) return hit.promise
     for (const [k, v] of this.attentionShared) if (now - v.at >= ATTENTION_REUSE_MS) this.attentionShared.delete(k)

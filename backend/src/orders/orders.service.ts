@@ -158,6 +158,8 @@ export type OrdersListQuery = {
   releaseBlocked?: boolean
   connectionId?: string
   boutiqueId?: string
+  /** Store scope resolved by StoreAccessService (undefined = every store). Takes precedence over boutiqueId. */
+  boutiqueIds?: string[]
   salesChannelId?: string
   source?: string
   /** Exact order tag (e.g. confirmation:shipper). */
@@ -297,7 +299,13 @@ export class OrdersService {
   async counts(args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'>) {
     const andSql: Prisma.Sql[] = [Prisma.sql`o."tenantId" = ${args.tenantId}`]
     if (args.connectionId) andSql.push(Prisma.sql`o."connectionId" = ${args.connectionId}`)
-    if (args.boutiqueId) andSql.push(Prisma.sql`o."boutiqueId" = ${args.boutiqueId}`)
+    if (args.boutiqueIds) {
+      andSql.push(
+        args.boutiqueIds.length
+          ? Prisma.sql`o."boutiqueId" IN (${Prisma.join(args.boutiqueIds)})`
+          : Prisma.sql`FALSE`,
+      )
+    } else if (args.boutiqueId) andSql.push(Prisma.sql`o."boutiqueId" = ${args.boutiqueId}`)
     if (args.salesChannelId) andSql.push(Prisma.sql`o."salesChannelId" = ${args.salesChannelId}`)
     if (args.source) andSql.push(Prisma.sql`o."source" = ${args.source}`)
     if (args.stageId) andSql.push(Prisma.sql`o."stageId" = ${args.stageId}`)
@@ -773,6 +781,8 @@ export class OrdersService {
       isCod?: boolean
       paymentMethod?: string
       salesChannelId?: string
+      /** Store to attach the order to when no channel is chosen. */
+      boutiqueId?: string
       lines: Array<{
         title: string
         quantity: number
@@ -866,11 +876,22 @@ export class OrdersService {
       // Canal de vente : celui choisi dans le formulaire, sinon le canal
       // par défaut du tenant (carte « Canal par défaut »).
       const channelRef = this.salesChannels
-        ? await this.salesChannels.resolveForManualOrder(tx, tenantId, body.salesChannelId)
+        ? await this.salesChannels.resolveForManualOrder(tx, tenantId, body.salesChannelId, body.boutiqueId)
+        : null
+      // Store fee override (Settings › Boutiques) beats the workspace manual-order fee.
+      const storeFee = channelRef?.boutiqueId
+        ? (
+            await tx.boutique.findFirst({
+              where: { id: channelRef.boutiqueId, tenantId },
+              select: { shippingFeeOverride: true },
+            })
+          )?.shippingFeeOverride
         : null
       const shippingFee = new Prisma.Decimal(
         body.shippingFee ??
-          (body.shippingGov?.trim() ? Number(creationSettings?.manualOrderShippingFee ?? 0) : 0),
+          (body.shippingGov?.trim()
+            ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
+            : 0),
       )
       const row = await tx.order.create({
         data: {
@@ -1002,7 +1023,8 @@ export class OrdersService {
     }
 
     if (args.connectionId) and.push({ connectionId: args.connectionId })
-    if (args.boutiqueId) and.push({ boutiqueId: args.boutiqueId })
+    if (args.boutiqueIds) and.push({ boutiqueId: { in: args.boutiqueIds } })
+    else if (args.boutiqueId) and.push({ boutiqueId: args.boutiqueId })
     if (args.salesChannelId) and.push({ salesChannelId: args.salesChannelId })
     if (args.source) and.push({ source: args.source })
     if (args.tag?.trim()) and.push({ tags: { has: args.tag.trim() } })

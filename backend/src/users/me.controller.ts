@@ -61,7 +61,7 @@ export class MeController {
 
   @Get('me/preferences')
   getPreferences(@Req() req: { user: JwtPayloadUser }) {
-    return this.users.getPreferences(req.user.sub)
+    return this.users.getPreferences(req.user.sub, req.user.tenantId)
   }
 
   @Patch('me/preferences')
@@ -69,7 +69,7 @@ export class MeController {
     @Req() req: { user: JwtPayloadUser },
     @Body() dto: UpdatePreferencesDto,
   ) {
-    return this.users.updatePreferences(req.user.sub, dto)
+    return this.users.updatePreferences(req.user.sub, dto, req.user.tenantId)
   }
 
   /** Apparence par défaut de l’espace de travail (lecture : tout membre). */

@@ -28,13 +28,15 @@ export class ManifestShippingService {
     private readonly lots: ShipmentLotsService,
   ) {}
 
-  async list(tenantId: string) {
+  /** Manifests are shared per carrier + warehouse + day; `boutiqueIds` only narrows what a member sees. */
+  async list(tenantId: string, opts?: { boutiqueIds?: string[] }) {
+    const itemsWhere = opts?.boutiqueIds ? { order: { boutiqueId: { in: opts.boutiqueIds } } } : undefined
     return this.prisma.shippingManifest.findMany({
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: {
-        _count: { select: { items: true } },
+        _count: { select: { items: itemsWhere ? { where: itemsWhere } : true } },
         warehouse: { select: { id: true, name: true } },
         carrierAccount: { select: { id: true, name: true, carrierKey: true } },
       },
@@ -42,10 +44,11 @@ export class ManifestShippingService {
   }
 
   /** « Prêt à expédier » orders in no manifest yet — what still has to be handed over. */
-  async listUnmanifested(tenantId: string) {
+  async listUnmanifested(tenantId: string, opts?: { boutiqueIds?: string[] }) {
     return this.prisma.order.findMany({
       where: {
         tenantId,
+        ...(opts?.boutiqueIds ? { boutiqueId: { in: opts.boutiqueIds } } : {}),
         status: OrderStatus.READY_TO_SHIP,
         cancelled: false,
         manifestItems: { none: {} },
@@ -64,6 +67,7 @@ export class ManifestShippingService {
         updatedAt: true,
         warehouse: { select: { id: true, name: true } },
         carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+        boutique: { select: { id: true, name: true, logo: true, color: true } },
       },
     })
   }
@@ -168,13 +172,14 @@ export class ManifestShippingService {
     return this.get(tenantId, id)
   }
 
-  async get(tenantId: string, id: string) {
+  async get(tenantId: string, id: string, opts?: { boutiqueIds?: string[] }) {
     const m = await this.prisma.shippingManifest.findFirst({
       where: { id, tenantId },
       include: {
         warehouse: { select: { id: true, name: true } },
         carrierAccount: { select: { id: true, name: true, carrierKey: true } },
         items: {
+          ...(opts?.boutiqueIds ? { where: { order: { boutiqueId: { in: opts.boutiqueIds } } } } : {}),
           include: {
             order: {
               select: {
@@ -195,7 +200,7 @@ export class ManifestShippingService {
                 lotId: true,
                 lot: { select: { id: true, ref: true } },
                 warehouse: { select: { name: true } },
-                boutique: { select: { id: true, name: true, logo: true } },
+                boutique: { select: { id: true, name: true, logo: true, color: true } },
               },
             },
           },

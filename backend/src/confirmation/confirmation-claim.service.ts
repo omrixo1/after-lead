@@ -1434,7 +1434,15 @@ export class ConfirmationClaimService {
     }
 
     // Marque (global switcher / filtre file) — toujours appliqué quand présent.
-    if (prefs.boutiqueId) {
+    if (prefs.boutiqueIds) {
+      if (prefs.boutiqueIds.length) {
+        parts.push(`AND o."boutiqueId" = ANY($${i}::text[])`)
+        params.push(prefs.boutiqueIds)
+        i += 1
+      } else {
+        parts.push('AND FALSE')
+      }
+    } else if (prefs.boutiqueId) {
       parts.push(`AND o."boutiqueId" = $${i}`)
       params.push(prefs.boutiqueId)
       i += 1

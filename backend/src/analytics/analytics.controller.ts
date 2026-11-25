@@ -9,6 +9,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { resolvePeriod, type DateBase, type PeriodPreset } from '../dashboard/dashboard.service'
 import {
@@ -38,6 +39,7 @@ export class AnalyticsController {
   constructor(
     private readonly analytics: AnalyticsService,
     private readonly tenantContext: TenantContextService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   @RequirePermission('analytics.view')
@@ -50,10 +52,11 @@ export class AnalyticsController {
   @RequirePermission('analytics.view')
   @Get('hub')
   @TenantRoles(...ALL)
-  async hub(@Req() req: AuthedRequest) {
+  async hub(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.analytics.hub({
       tenantId,
+      boutiqueIds: this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,
     })
@@ -75,6 +78,7 @@ export class AnalyticsController {
     @Query('agentId') agentId?: string,
     @Query('productId') productId?: string,
     @Query('excludeDupFake') excludeDupFakeRaw?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
       ? (reportIdRaw as AnalyticsReportId)
@@ -90,6 +94,7 @@ export class AnalyticsController {
       provider,
       productId,
       excludeDupFakeRaw,
+      this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
     )
     return this.analytics.report(reportId, {
       tenantId,
@@ -119,6 +124,7 @@ export class AnalyticsController {
     @Query('agentId') agentId?: string,
     @Query('productId') productId?: string,
     @Query('excludeDupFake') excludeDupFakeRaw?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const reportId = REPORTS.includes(reportIdRaw as AnalyticsReportId)
       ? (reportIdRaw as AnalyticsReportId)
@@ -134,6 +140,7 @@ export class AnalyticsController {
       provider,
       productId,
       excludeDupFakeRaw,
+      this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId),
     )
     const { filename, csv } = await this.analytics.exportCsv(reportId, table, {
       tenantId,
@@ -156,6 +163,7 @@ export class AnalyticsController {
     provider?: string,
     productId?: string,
     excludeDupFakeRaw?: string,
+    boutiqueIds?: string[],
   ) {
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
       ? (presetRaw as PeriodPreset)
@@ -182,6 +190,7 @@ export class AnalyticsController {
       provider: provider || null,
       productId: productId || null,
       excludeDupFake: exclude,
+      boutiqueIds: boutiqueIds ?? null,
     }
   }
 }

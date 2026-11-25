@@ -57,6 +57,12 @@ export class FinanceController {
     }
   }
 
+  /** Finance is OWNER / TENANT_ADMIN only (never store-restricted): the store is a view filter. */
+  private storeParam(raw?: string) {
+    const v = raw?.trim()
+    return v && v !== 'all' ? v : undefined
+  }
+
   /** Default: the same last-30-calendar-days window as Home / Analytics (`resolvePeriod('30d')`). */
   private period(from?: string, to?: string) {
     if (!from && !to) {
@@ -78,7 +84,7 @@ export class FinanceController {
     @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.overview(tenantId, { ...this.period(from, to), boutiqueId })
+    return this.finance.overview(tenantId, { ...this.period(from, to), boutiqueId: this.storeParam(boutiqueId) })
   }
 
   @RequirePermission('finance.view')
@@ -104,17 +110,17 @@ export class FinanceController {
   @RequirePermission('finance.view')
   @TenantRoles(...MANAGERS)
   @Get('remittances')
-  async listRemittances(@Req() req: AuthedRequest) {
+  async listRemittances(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.listRemittances(tenantId)
+    return this.finance.listRemittances(tenantId, { boutiqueId: this.storeParam(boutiqueId) })
   }
 
   @RequirePermission('finance.view')
   @TenantRoles(...MANAGERS)
   @Get('reconciliation')
-  async reconciliation(@Req() req: AuthedRequest) {
+  async reconciliation(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.reconciliationSummary(tenantId)
+    return this.finance.reconciliationSummary(tenantId, { boutiqueId: this.storeParam(boutiqueId) })
   }
 
   @RequirePermission('finance.manage')
@@ -169,10 +175,11 @@ export class FinanceController {
     @Req() req: AuthedRequest,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId, actor } = await this.ctx(req)
     await this.finance.runDueRecurring(tenantId, actor.userId)
-    return this.finance.listExpenses(tenantId, this.period(from, to))
+    return this.finance.listExpenses(tenantId, { ...this.period(from, to), boutiqueId: this.storeParam(boutiqueId) })
   }
 
   @RequirePermission('finance.manage')
@@ -233,9 +240,10 @@ export class FinanceController {
     @Res() res: Response,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId } = await this.ctx(req)
-    const rows = await this.finance.listExpenses(tenantId, this.period(from, to))
+    const rows = await this.finance.listExpenses(tenantId, { ...this.period(from, to), boutiqueId: this.storeParam(boutiqueId) })
     const csv = this.finance.expensesToCsv(
       rows.map((r) => ({
         date: r.date.toISOString().slice(0, 10),

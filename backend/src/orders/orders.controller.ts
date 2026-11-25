@@ -23,6 +23,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { publicLifecycle } from '../apps/core/lifecycle'
 import { PrismaService } from '../prisma/prisma.service'
@@ -63,7 +64,25 @@ export class OrdersController {
     private readonly lookupService: OrderLookupService,
     private readonly tenantContext: TenantContextService,
     private readonly prisma: PrismaService,
+    private readonly stores: StoreAccessService,
   ) {}
+
+  private storeScope(req: AuthedRequest, tenantId: string) {
+    return this.stores.scopeForRequest(req.user, tenantId)
+  }
+
+  /** Store ids to filter a list on (403 when the requested store is outside the member's scope). */
+  private async listStores(req: AuthedRequest, tenantId: string, requested?: string) {
+    return this.stores.resolve(await this.storeScope(req, tenantId), requested)
+  }
+
+  private async assertOrdersStore(req: AuthedRequest, tenantId: string, ids: string[]) {
+    await this.stores.assertOrders(await this.storeScope(req, tenantId), tenantId, ids)
+  }
+
+  private async assertOrderStore(req: AuthedRequest, tenantId: string, orderId: string) {
+    await this.stores.assertOrder(await this.storeScope(req, tenantId), tenantId, orderId)
+  }
 
   /**
    * SSE tenant-scoped — events: orders.created, orders.updated.
@@ -140,7 +159,7 @@ export class OrdersController {
       released: releasedNorm,
       releaseBlocked: releaseBlocked === '1' || releaseBlocked === 'true',
       connectionId,
-      boutiqueId,
+      boutiqueIds: await this.listStores(req, tenantId, boutiqueId),
       salesChannelId,
       source,
       tag,
@@ -197,7 +216,7 @@ export class OrdersController {
       releaseBlocked: releaseBlocked === '1' || releaseBlocked === 'true',
       tag,
       connectionId,
-      boutiqueId,
+      boutiqueIds: await this.listStores(req, tenantId, boutiqueId),
       salesChannelId,
       source,
       q,
@@ -232,7 +251,7 @@ export class OrdersController {
       tenantId,
       actor: { userId: req.user.sub, role: req.user.membershipRole },
       connectionId,
-      boutiqueId,
+      boutiqueIds: await this.listStores(req, tenantId, boutiqueId),
       salesChannelId,
       source,
       tag,
@@ -288,6 +307,7 @@ export class OrdersController {
   @Get(':id')
   async getOne(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
     return this.orders.getById(tenantId, id)
   }
 
@@ -316,6 +336,7 @@ export class OrdersController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (!body?.status) throw new BadRequestException('status requis')
+    await this.assertOrderStore(req, tenantId, id)
     await assertExpectedStatus(this.prisma, tenantId, id, parseExpectedStatus(body.expectedStatus))
     return this.orders.updateStatus({
       tenantId,
@@ -344,6 +365,7 @@ export class OrdersController {
     if (body.status === OrderStatus.PAID || body.status === OrderStatus.RETURNED) {
       throw new BadRequestException(apiMessage('common.invalid', { field: 'status' }))
     }
+    await this.assertOrdersStore(req, tenantId, body.ids)
     return this.orders.bulkUpdateStatus({
       tenantId,
       ids: body.ids,
@@ -369,6 +391,7 @@ export class OrdersController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
     return this.orders.patchLabelFields(tenantId, id, body ?? {}, req.user.sub)
   }
 
@@ -388,6 +411,7 @@ export class OrdersController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
     return this.orders.patchCarrier(tenantId, id, body ?? {}, req.user.sub)
   }
 
@@ -410,11 +434,27 @@ export class OrdersController {
       isCod?: boolean
       paymentMethod?: string
       salesChannelId?: string
+      boutiqueId?: string
       lines: Array<{ title: string; quantity: number; unitPrice: number; variantTitle?: string }>
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.orders.createManual(tenantId, req.user.sub, body)
+    const scope = await this.storeScope(req, tenantId)
+    let boutiqueId = body.boutiqueId?.trim() || undefined
+    if (!scope.all) {
+      if (body.salesChannelId) {
+        const channel = await this.prisma.salesChannel.findFirst({
+          where: { id: body.salesChannelId, tenantId },
+          select: { boutiqueId: true },
+        })
+        this.stores.assert(scope, channel?.boutiqueId)
+      } else {
+        // Restricted member: the order must land in an allowed store (the only one, or the chosen one).
+        boutiqueId = boutiqueId ?? (scope.boutiqueIds.length === 1 ? scope.boutiqueIds[0] : undefined)
+        this.stores.assert(scope, boutiqueId)
+      }
+    }
+    return this.orders.createManual(tenantId, req.user.sub, { ...body, boutiqueId })
   }
 
 @RequirePermission('orders.delete')
@@ -425,6 +465,7 @@ export class OrdersController {
     @Query('expectedStatus') expectedStatus?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
     await assertExpectedStatus(this.prisma, tenantId, id, parseExpectedStatus(expectedStatus))
     return this.orders.delete(tenantId, id, req.user.membershipRole as MembershipRole | undefined)
   }

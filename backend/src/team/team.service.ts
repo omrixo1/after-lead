@@ -15,6 +15,7 @@ import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import { revokeUserSessions } from '../auth/session-revocation'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { apiMessage } from '../common/api-text'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { auditMetaFromRequest, PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -38,6 +39,7 @@ export class TeamService {
     private readonly config: ConfigService,
     private readonly jwtAuthCache: JwtAuthCacheService,
     private readonly tenantContext: TenantContextService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   async list(tenantId: string) {
@@ -455,6 +457,8 @@ export class TeamService {
           role: true,
           disabledAt: true,
           available: true,
+          restrictStores: true,
+          storeAccess: { select: { boutiqueId: true } },
           createdAt: true,
           user: {
             select: { id: true, email: true, fullName: true, phone: true, status: true, lastLoginAt: true },
@@ -491,8 +495,9 @@ export class TeamService {
       select: { id: true, name: true },
     })
     return {
-      members: members.map((member) => ({
+      members: members.map(({ storeAccess, ...member }) => ({
         ...member,
+        storeBoutiqueIds: storeAccess.map((row) => row.boutiqueId),
         teams: teamsByUser.get(member.user.id) ?? [],
         presence: presenceByUser.get(member.user.id) ?? 'OFFLINE',
         backupUserIds: backupsByUser.get(member.user.id) ?? [],
@@ -677,6 +682,47 @@ export class TeamService {
       }
     })
     return { ok: true }
+  }
+
+  /**
+   * Allowed stores of a member (Settings › Équipe). `restrictStores=false` = every store.
+   * OWNER / TENANT_ADMIN are never restricted: refusing here avoids a false sense of isolation.
+   */
+  async setStoreAccess(
+    tenantId: string,
+    membershipId: string,
+    body: { restrictStores: boolean; boutiqueIds?: string[] },
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, tenantId },
+      select: { id: true, userId: true, role: true, selectedBoutiqueId: true },
+    })
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
+    const restrict = body.restrictStores === true
+    const ids = [...new Set((body.boutiqueIds ?? []).map((id) => String(id).trim()).filter(Boolean))]
+    if (restrict) {
+      if (membership.role === MembershipRole.OWNER || membership.role === MembershipRole.TENANT_ADMIN) {
+        throw new BadRequestException(apiMessage('common.invalid', { field: 'restrictStores' }))
+      }
+      if (!ids.length) throw new BadRequestException(apiMessage('common.required', { field: 'boutiqueIds' }))
+      const found = await this.prisma.boutique.count({ where: { tenantId, id: { in: ids } } })
+      if (found !== ids.length) throw new BadRequestException(apiMessage('common.invalid', { field: 'boutiqueIds' }))
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.membershipStoreAccess.deleteMany({ where: { membershipId: membership.id } })
+      if (restrict) {
+        await tx.membershipStoreAccess.createMany({
+          data: ids.map((boutiqueId) => ({ tenantId, membershipId: membership.id, boutiqueId })),
+        })
+      }
+      const keepSelected = !restrict || (membership.selectedBoutiqueId && ids.includes(membership.selectedBoutiqueId))
+      await tx.membership.update({
+        where: { id: membership.id },
+        data: { restrictStores: restrict, ...(keepSelected ? {} : { selectedBoutiqueId: null }) },
+      })
+    })
+    this.stores.invalidate(tenantId, membership.userId)
+    return { ok: true, restrictStores: restrict, boutiqueIds: restrict ? ids : [] }
   }
 
   // ---------- Équipes détaillées (Réglages → Équipes) ----------

@@ -8,6 +8,7 @@ import { RequireAudience } from '../common/decorators/require-audience.decorator
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { SalesChannelsService } from './sales-channels.service'
 
@@ -24,6 +25,7 @@ export class SalesChannelsController {
   constructor(
     private readonly channels: SalesChannelsService,
     private readonly tenantContext: TenantContextService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   // ── Boutiques ────────────────────────────────────────────────────────────
@@ -136,6 +138,8 @@ export class SalesChannelsController {
   @Get('options')
   @TenantRoles(...ALL)
   async options(@Req() req: AuthedRequest) {
-    return this.channels.listOptions(await this.tenantContext.resolveTenantId(req.user))
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const scope = await this.stores.scopeForRequest(req.user, tenantId)
+    return this.channels.listOptions(tenantId, scope.all ? undefined : { boutiqueIds: scope.boutiqueIds })
   }
 }

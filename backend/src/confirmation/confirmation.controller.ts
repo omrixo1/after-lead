@@ -22,6 +22,7 @@ import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { RequirePermission } from '../common/decorators/require-permission.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { AgentScoreService } from './agent-score.service'
 import { AssignmentService } from './assignment.service'
@@ -57,6 +58,7 @@ export class ConfirmationController {
     private readonly tenantContext: TenantContextService,
     private readonly assignments: AssignmentService,
     private readonly agentScores: AgentScoreService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   /**
@@ -268,6 +270,9 @@ export class ConfirmationController {
       body.confirmStatus && CONFIRM_STATUS_TARGETS.includes(body.confirmStatus)
         ? body.confirmStatus
         : undefined
+    if (body.orderIds?.length) {
+      await this.stores.assertOrders(await this.stores.scopeForRequest(req.user, tenantId), tenantId, body.orderIds)
+    }
     return this.confirmation.applyOutcome({
       tenantId,
       agentUserId: req.user.sub,
@@ -400,6 +405,7 @@ export class ConfirmationController {
   @Get('orders/:id/attempts')
   async attempts(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
     return this.confirmation.listAttempts(tenantId, id)
   }
 
@@ -414,6 +420,7 @@ export class ConfirmationController {
   @Post('order/:id/upsell-offer-proposed')
   async markUpsellOfferProposed(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
     return this.confirmation.markUpsellOfferProposed(tenantId, req.user.sub, id)
   }
 
@@ -444,6 +451,7 @@ export class ConfirmationController {
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
     return this.confirmation.patchOrder(tenantId, req.user.sub, id, body)
   }
 

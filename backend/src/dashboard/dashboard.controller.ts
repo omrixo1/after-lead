@@ -9,6 +9,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import {
   DashboardService,
@@ -30,6 +31,7 @@ export class DashboardController {
   constructor(
     private readonly dashboard: DashboardService,
     private readonly tenantContext: TenantContextService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   /**
@@ -44,6 +46,7 @@ export class DashboardController {
     @Query('connectionId') connectionId?: string,
     @Query('provider') provider?: string,
     @Query('members') membersRaw?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const now = new Date()
@@ -60,6 +63,7 @@ export class DashboardController {
           .filter(Boolean),
         connectionId: connectionId || null,
         provider: provider || null,
+        boutiqueIds: this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId) ?? null,
       },
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,
@@ -83,6 +87,7 @@ export class DashboardController {
     @Query('members') membersRaw?: string,
     @Query('connectionId') connectionId?: string,
     @Query('provider') provider?: string,
+    @Query('boutiqueId') boutiqueId?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const preset = PRESETS.includes(presetRaw as PeriodPreset)
@@ -106,6 +111,7 @@ export class DashboardController {
           .filter(Boolean),
         connectionId: connectionId || null,
         provider: provider || null,
+        boutiqueIds: this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId) ?? null,
       },
       actorUserId: req.user.sub,
       actorRole: req.user.membershipRole ?? null,
