@@ -81,6 +81,15 @@ describe('DashboardService.getAttention', () => {
       readyToShip: { count: 1, oldestAgeHours: 3 },
       failedDelivery: { count: 1, oldestAgeHours: 72 },
     })
+    // Home cards are generated from the stages with the same figures as GET /orders/counts.
+    expect(res.attention.counts).toMatchObject({
+      all: 9,
+      byStatus: { PENDING: 2, POSTPONED: 2, AWAITING_STOCK: 1, AWAITING_PARCEL: 1, READY_TO_SHIP: 1, DELIVERY_FAILED: 1, DELIVERED: 1 },
+      confirmedUnreleased: 0,
+      confirmedReleased: 0,
+      releaseBlocked: 0,
+      oldestAgeHoursByStatus: { PENDING: 30, AWAITING_STOCK: 48, DELIVERY_FAILED: 72 },
+    })
   })
 
   it('overview runs end to end with the folded pending count and shared attention', async () => {

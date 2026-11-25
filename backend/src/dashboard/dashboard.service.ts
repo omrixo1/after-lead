@@ -6,6 +6,17 @@ import { PrismaService } from '../prisma/prisma.service'
 import { orderToCollectMillimes, TO_COLLECT_STATUSES } from '../finance/finance-math'
 
 export type AttentionTile = { count: number; oldestAgeHours: number | null }
+export type AttentionCounts = {
+  all: number
+  returns: number
+  byStatus: Record<string, number>
+  byStage: Record<string, number>
+  releaseBlocked: number
+  confirmedUnreleased: number
+  confirmedReleased: number
+  /** Oldest open order per status (hours) — the age shown on the Home cards. */
+  oldestAgeHoursByStatus: Record<string, number>
+}
 
 export type DashboardAttention = {
   toConfirm: AttentionTile
@@ -14,6 +25,11 @@ export type DashboardAttention = {
   readyToShip: AttentionTile
   late: AttentionTile
   failedDelivery: AttentionTile
+  /**
+   * Same shape as GET /orders/counts, under the Accueil filters: the Home cards are generated from the
+   * order stages with the exact numbers the Orders tabs show.
+   */
+  counts: AttentionCounts
 }
 
 export type DashboardSeriesPoint = {
@@ -698,12 +714,46 @@ export class DashboardService {
       Array<{
         b: {
           queue: QueueRow | null
+          counts: {
+            all: number
+            returns: number
+            releaseBlocked: number
+            confirmedUnreleased: number
+            confirmedReleased: number
+            byStatus: Record<string, number> | null
+            byStage: Record<string, number> | null
+            oldestByStatus: Record<string, string> | null
+          } | null
           sla: unknown
           open: Array<{ enteredAt: string; toStatus: string; orderStatus: string }>
         }
       }>
     >(Prisma.sql`
+      WITH filtered AS (
+        SELECT o."status", o."stageId", o."createdAt", o."releasedToWarehouseAt", o."shipmentLastError"
+        FROM "Order" o
+        WHERE o."tenantId" = ${tenantId}
+          ${this.filterSql(f)}
+      )
       SELECT json_build_object(
+        -- Same figures as GET /orders/counts (tabs): the Home cards read them per stage.
+        'counts', (SELECT json_build_object(
+          'all', COUNT(*)::int,
+          'returns', COUNT(*) FILTER (WHERE "status" IN ('RETURN_IN_TRANSIT', 'RETURNED'))::int,
+          'releaseBlocked', COUNT(*) FILTER (
+            WHERE "releasedToWarehouseAt" IS NULL AND "shipmentLastError" IS NOT NULL
+              AND "status" IN ('CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL')
+          )::int,
+          'confirmedUnreleased', COUNT(*) FILTER (WHERE "status" = 'CONFIRMED' AND "releasedToWarehouseAt" IS NULL)::int,
+          'confirmedReleased', COUNT(*) FILTER (WHERE "status" = 'CONFIRMED' AND "releasedToWarehouseAt" IS NOT NULL)::int,
+          'byStatus', (SELECT COALESCE(json_object_agg(x."status", x."c"), '{}'::json)
+            FROM (SELECT "status"::text AS "status", COUNT(*)::int AS "c" FROM filtered GROUP BY "status") x),
+          'byStage', (SELECT COALESCE(json_object_agg(y."stageId", y."c"), '{}'::json)
+            FROM (SELECT "stageId", COUNT(*)::int AS "c" FROM filtered WHERE "stageId" IS NOT NULL GROUP BY "stageId") y),
+          'oldestByStatus', (SELECT COALESCE(json_object_agg(z."status", z."oldest"), '{}'::json)
+            FROM (SELECT "status"::text AS "status", (MIN("createdAt") AT TIME ZONE 'UTC') AS "oldest"
+                  FROM filtered GROUP BY "status") z)
+        ) FROM filtered),
         'queue', (SELECT row_to_json(q) FROM (
           SELECT
             json_build_object('n', COUNT(*) FILTER (WHERE o."status" = 'PENDING'),
@@ -741,6 +791,26 @@ export class DashboardService {
       toStatus: h.toStatus as OrderStatus,
       order: { status: h.orderStatus as OrderStatus },
     }))
+    const rawCounts = row?.b.counts
+    const oldestAgeHoursByStatus: Record<string, number> = {}
+    for (const [status, oldest] of Object.entries(rawCounts?.oldestByStatus ?? {})) {
+      const hours = ageHours(new Date(oldest))
+      if (hours != null) oldestAgeHoursByStatus[status] = hours
+    }
+    const counts: AttentionCounts = {
+      all: Number(rawCounts?.all ?? 0),
+      returns: Number(rawCounts?.returns ?? 0),
+      byStatus: Object.fromEntries(
+        Object.entries(rawCounts?.byStatus ?? {}).map(([k, v]) => [k, Number(v) || 0]),
+      ),
+      byStage: Object.fromEntries(
+        Object.entries(rawCounts?.byStage ?? {}).map(([k, v]) => [k, Number(v) || 0]),
+      ),
+      releaseBlocked: Number(rawCounts?.releaseBlocked ?? 0),
+      confirmedUnreleased: Number(rawCounts?.confirmedUnreleased ?? 0),
+      confirmedReleased: Number(rawCounts?.confirmedReleased ?? 0),
+      oldestAgeHoursByStatus,
+    }
     const queue = (key: keyof QueueRow) => {
       const q = queueRows[0]?.[key]
       return { count: Number(q?.n ?? 0), oldest: q?.oldest ? new Date(q.oldest) : null }
@@ -773,6 +843,7 @@ export class DashboardService {
         oldestAgeHours: ageHours(lateOldest),
       },
       failedDelivery: { count: failedDelivery.count, oldestAgeHours: ageHours(failedDelivery.oldest) },
+      counts,
     }
   }
 
