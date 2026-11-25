@@ -90,7 +90,9 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
     }
 
     const currentCallbackUrl = this.publicApi.webhookCallbackUrl()
-    const stale = await this.connections.listConnectedShopifyNeedingWebhookResync(currentCallbackUrl)
+    const stale = await this.connections.listConnectedShopifyNeedingWebhookResync((c) =>
+      this.publicApi.webhookCallbackUrl(c),
+    )
 
     if (!stale.length) {
       this.logger.log(
@@ -153,7 +155,7 @@ export class ShopifyWebhookBootstrapService implements OnModuleInit {
         const ok = result.results.every((r) => r.ok)
         if (ok) {
           synced += 1
-          details.push(`${conn.externalAccountId}: ${previous} → ${currentCallbackUrl}`)
+          details.push(`${conn.externalAccountId}: ${previous} → ${this.publicApi.webhookCallbackUrl(conn)}`)
           await this.connections.setBootResyncError(conn.id, null)
         } else {
           failed += 1

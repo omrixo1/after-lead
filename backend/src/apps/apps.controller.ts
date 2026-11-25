@@ -94,6 +94,42 @@ export class AppsController {
     return { ...usage, blockReason: await this.integrations.disconnectBlockReason(tenantId, id) }
   }
 
+  /**
+   * Shopify connection health: scopes (granted vs required incl. write_inventory), webhook routing and
+   * registration, API version + estimated retirement, last sync. `?live=true` also reads the
+   * subscriptions registered at Shopify (read-only, uses this connection's own token).
+   */
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...MANAGE_APPS)
+  @Get('connections/:id/health')
+  async connectionHealth(@Req() req: AuthedRequest, @Param('id') id: string, @Query('live') live?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const connection = await this.connections.getOwned(tenantId, id)
+    const adapter = this.registry.tryGet(connection.provider)
+    if (!(adapter instanceof ShopifyAdapter)) {
+      throw new BadRequestException('Santé détaillée disponible uniquement pour Shopify')
+    }
+    return adapter.health(connection, { live: live === 'true' || live === '1' })
+  }
+
+  /**
+   * Opt-in: move this connection from the shared webhook URL to its own
+   * `/webhooks/shopify/:connectionId` URL and re-register its webhooks.
+   */
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(...MANAGE_APPS)
+  @Post('connections/:id/webhooks/migrate')
+  async migrateWebhooks(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const connection = await this.connections.getOwned(tenantId, id)
+    const adapter = this.registry.tryGet(connection.provider)
+    if (!(adapter instanceof ShopifyAdapter)) {
+      throw new BadRequestException('Disponible uniquement pour Shopify')
+    }
+    const result = await adapter.migrateToConnectionWebhooks(connection)
+    return { callbackUrl: result.callbackUrl, ok: result.results.every((r) => r.ok), results: result.results }
+  }
+
   /** Test réel : tente une synchronisation et renvoie l’état résultant. */
   @UseGuards(TenantRoleGuard)
   @TenantRoles(...MANAGE_APPS)

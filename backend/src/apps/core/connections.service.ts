@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
-import { AppConnectionStatus, Prisma } from '@prisma/client'
+import { AppConnectionStatus, Prisma, type AppConnection } from '@prisma/client'
 
 import { apiMessage } from '../../common/api-text'
 import { PrismaService } from '../../prisma/prisma.service'
@@ -237,15 +237,16 @@ export class ConnectionsService {
     })
   }
 
-  async listConnectedShopifyNeedingWebhookResync(currentCallbackUrl: string) {
-    return this.prisma.appConnection.findMany({
-      where: {
-        provider: 'shopify',
-        status: 'CONNECTED',
-        OR: [{ lastRegisteredCallbackUrl: null }, { lastRegisteredCallbackUrl: { not: currentCallbackUrl } }],
-      },
+  /**
+   * CONNECTED Shopify connections whose registered callback differs from the one expected for
+   * them (shared URL, or their own URL once migrated to per-connection routing).
+   */
+  async listConnectedShopifyNeedingWebhookResync(expectedUrlFor: (c: AppConnection) => string) {
+    const rows = await this.prisma.appConnection.findMany({
+      where: { provider: 'shopify', status: 'CONNECTED' },
       orderBy: { updatedAt: 'asc' },
     })
+    return rows.filter((c) => c.lastRegisteredCallbackUrl !== expectedUrlFor(c))
   }
 
   async setDisconnected(connectionId: string) {

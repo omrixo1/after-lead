@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 
+import { expectedWebhookCallbackUrl } from './webhook-routing'
 import {
   normalizePublicApiBase,
   quickTunnelBlockReason,
@@ -47,8 +48,9 @@ export class PublicApiUrlService implements OnModuleInit {
     return this.baseUrl
   }
 
-  webhookCallbackUrl(): string {
-    return `${this.baseUrl}/webhooks/shopify`
+  /** Shared legacy URL, or this connection's own URL once it uses per-connection routing. */
+  webhookCallbackUrl(connection?: { id: string; settings?: unknown } | null): string {
+    return expectedWebhookCallbackUrl(this.baseUrl, 'shopify', connection)
   }
 
   /** Raison de blocage (quick tunnel, etc.) ou null. */

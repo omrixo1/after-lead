@@ -17,6 +17,7 @@ import type { RequestWithRawBody } from '../../common/raw-body'
 import { PrismaService } from '../../prisma/prisma.service'
 import { AppRegistry } from './app-registry'
 import { headerValue, requestHeaders } from './app-adapter.interface'
+import { shopDomainMatchesConnection } from './webhook-routing'
 import { beginWebhookTiming } from './webhook-timeline'
 import { WebhookWorker } from './webhook-worker'
 
@@ -69,6 +70,19 @@ export class WebhookIngestController {
     const connection = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })
     if (!connection || connection.provider !== provider) {
       throw new UnauthorizedException(apiMessage('inventory.connectionNotFound'))
+    }
+
+    // Per-connection route: the shop-domain header (when present) must be this connection's shop.
+    // The HMAC below is always checked with THIS connection's own secret — never another's.
+    if (
+      connectionIdParam &&
+      provider === 'shopify' &&
+      !shopDomainMatchesConnection(headerValue(headers, 'x-shopify-shop-domain'), connection.externalAccountId)
+    ) {
+      this.logger.warn(
+        `Webhook rejected: shop-domain header does not match connection=${connection.id} provider=${provider}`,
+      )
+      throw new UnauthorizedException(apiMessage('apps.webhookSignatureInvalid'))
     }
 
     // APP_UNINSTALLED : accepter même si déjà DISCONNECTED (wipe token).

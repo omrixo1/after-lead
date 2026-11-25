@@ -35,7 +35,7 @@ export class WebhookDiagnoseService {
   }> {
     const checks: WebhookDiagnoseCheck[] = []
     const publicUrl = this.publicApi.getBaseUrl()?.replace(/\/$/, '') ?? ''
-    const expectedCallback = this.publicApi.webhookCallbackUrl()
+    const expectedCallback = this.publicApi.webhookCallbackUrl(connection)
     const port = process.env.PORT || '5001'
 
     // 1) Nest / API local

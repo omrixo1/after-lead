@@ -42,6 +42,12 @@ import {
 } from './shopify-orders-fetch'
 import { type ShopifyCredentials, verifyShopifyHmac } from './shopify-verify'
 import {
+  usesConnectionWebhookRoute,
+  WEBHOOK_ROUTING_CONNECTION,
+  WEBHOOK_ROUTING_SETTING,
+  expectedWebhookCallbackUrl,
+} from '../../core/webhook-routing'
+import {
   isShopifyGraphqlError,
   shopifyGraphqlRequest,
   ShopifyGraphqlError,
@@ -153,7 +159,7 @@ export class ShopifyAdapter implements AppAdapter {
         name: input.name?.trim() || shop,
         externalAccountId: shop,
         credentials: { webhookSecret, shop, mode },
-        settings: { mode },
+        settings: { mode, [WEBHOOK_ROUTING_SETTING]: WEBHOOK_ROUTING_CONNECTION },
         status: 'CONNECTED',
       })
       return { connection }
@@ -175,7 +181,7 @@ export class ShopifyAdapter implements AppAdapter {
       name: input.name?.trim() || shop,
       externalAccountId: shop,
       credentials: { clientId, clientSecret, shop, mode: 'oauth', oauthState: nonce },
-      settings: { mode: 'oauth', frontendPath },
+      settings: { mode: 'oauth', frontendPath, [WEBHOOK_ROUTING_SETTING]: WEBHOOK_ROUTING_CONNECTION },
       status: 'PENDING',
     })
 
@@ -429,12 +435,110 @@ export class ShopifyAdapter implements AppAdapter {
     }
   }
 
+  /** Admin API versions are supported ~12 months after release (quarterly `YYYY-MM`). */
+  apiVersionStatus(now = new Date()): {
+    version: string
+    supportedUntil: string | null
+    daysLeft: number | null
+    state: 'ok' | 'soon' | 'expired' | 'unknown'
+  } {
+    const version = this.apiVersion()
+    const m = /^(\d{4})-(\d{2})$/.exec(version)
+    if (!m) return { version, supportedUntil: null, daysLeft: null, state: 'unknown' }
+    // Estimate: released on the 1st of the version month, retired 12 months later.
+    const until = new Date(Date.UTC(Number(m[1]) + 1, Number(m[2]) - 1, 1))
+    const daysLeft = Math.floor((until.getTime() - now.getTime()) / 86_400_000)
+    const state = daysLeft < 0 ? 'expired' : daysLeft <= 90 ? 'soon' : 'ok'
+    return { version, supportedUntil: until.toISOString().slice(0, 10), daysLeft, state }
+  }
+
+  /**
+   * Per-connection health: scopes (granted vs required, incl. write_inventory), webhook routing /
+   * registration, API version + estimated retirement, last sync. `live` also lists the
+   * subscriptions registered at Shopify (read-only call, uses this connection's own token).
+   */
+  async health(connection: AppConnection, opts: { live?: boolean } = {}) {
+    const granted = (() => {
+      const settings = (connection.settings as Record<string, unknown> | null) ?? {}
+      return Array.isArray(settings.grantedScopes) ? (settings.grantedScopes as unknown[]).map(String) : []
+    })()
+    const required = parseShopifyScopes(this.scopesRequested())
+    const missing = missingShopifyScopes(granted, required.join(','))
+    const expectedCallbackUrl = this.webhookCallbackUrl(connection)
+    const perConnection = usesConnectionWebhookRoute(connection.settings)
+    const topics = SHOPIFY_WEBHOOK_TOPICS.map((topic) => ({ topic, registered: null as boolean | null, callbackUrl: null as string | null }))
+    let liveError: string | null = null
+    if (opts.live) {
+      try {
+        const listed = await this.listWebhookSubscriptions(connection)
+        for (const row of topics) {
+          const match = listed.subscriptions.find((s) => s.topic === row.topic && s.callbackUrl === expectedCallbackUrl)
+          const any = listed.subscriptions.find((s) => s.topic === row.topic)
+          row.registered = Boolean(match)
+          row.callbackUrl = (match ?? any)?.callbackUrl ?? null
+        }
+      } catch (err) {
+        liveError = err instanceof Error ? err.message : String(err)
+      }
+    }
+    const registered = connection.lastRegisteredCallbackUrl
+    return {
+      connectionId: connection.id,
+      shop: connection.externalAccountId,
+      status: connection.status,
+      scopes: {
+        granted,
+        required,
+        missing,
+        writeInventory: granted.includes('write_inventory'),
+        ok: missing.length === 0 && granted.length > 0,
+      },
+      webhooks: {
+        routing: perConnection ? 'connection' : 'shared',
+        expectedCallbackUrl,
+        sharedCallbackUrl: expectedWebhookCallbackUrl(this.publicApiUrl(), 'shopify', null),
+        lastRegisteredCallbackUrl: registered,
+        registeredOk: registered === expectedCallbackUrl,
+        live: opts.live === true,
+        liveError,
+        topics,
+        lastWebhookAt: connection.lastWebhookAt?.toISOString() ?? null,
+        lastBootResyncError: connection.lastBootResyncError,
+      },
+      apiVersion: this.apiVersionStatus(),
+      sync: {
+        lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
+        lastReconciledAt: connection.lastReconciledAt?.toISOString() ?? null,
+        lastError: connection.lastError,
+        lastReconcileError: connection.lastReconcileError,
+      },
+    }
+  }
+
+  /**
+   * Opt-in migration of an existing connection from the shared webhook URL to its own
+   * `/webhooks/shopify/:connectionId` URL, then re-registers its webhooks.
+   */
+  async migrateToConnectionWebhooks(connection: AppConnection) {
+    // Never flip the routing flag when webhook mutations are blocked (local dev on the prod DB).
+    const guard = getExternalWebhookMutationBlockReason(this.publicApi?.getBaseUrl?.() ?? null)
+    if (guard) throw new BadRequestException(guard)
+    const updated = await this.connections.patchCredentials(connection.id, {
+      settings: {
+        ...((connection.settings as Record<string, unknown> | null) ?? {}),
+        [WEBHOOK_ROUTING_SETTING]: WEBHOOK_ROUTING_CONNECTION,
+      },
+    })
+    return this.registerWebhooksDetailed(updated)
+  }
+
   oauthRedirectUri(): string {
     return `${this.publicApiUrl()}/apps/shopify/callback`
   }
 
-  webhookCallbackUrl(): string {
-    return `${this.publicApiUrl()}/webhooks/shopify`
+  /** Shared legacy URL, or the connection's own URL once it uses per-connection routing. */
+  webhookCallbackUrl(connection?: { id: string; settings?: unknown } | null): string {
+    return expectedWebhookCallbackUrl(this.publicApiUrl(), 'shopify', connection)
   }
 
   composeInstallUrl(args: {
@@ -646,7 +750,7 @@ export class ShopifyAdapter implements AppAdapter {
     subscriptions: ShopifyWebhookSubscriptionRow[]
   }> {
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
-    const expectedCallbackUrl = this.webhookCallbackUrl()
+    const expectedCallbackUrl = this.webhookCallbackUrl(connection)
     if (!creds.accessToken || !creds.shop) {
       return { expectedCallbackUrl, subscriptions: [] }
     }
@@ -717,7 +821,7 @@ export class ShopifyAdapter implements AppAdapter {
     if (guard) {
       this.logger.log(guard)
       return {
-        callbackUrl: this.webhookCallbackUrl(),
+        callbackUrl: this.webhookCallbackUrl(connection),
         results: SHOPIFY_WEBHOOK_TOPICS.map((topic) => ({
           topic,
           ok: false,
@@ -728,7 +832,7 @@ export class ShopifyAdapter implements AppAdapter {
 
     this.publicApi?.assertUsableForWebhookRegistration()
     const creds = this.crypto.decryptJson<ShopifyCredentials>(connection.credentialsEnc)
-    const callbackUrl = this.webhookCallbackUrl()
+    const callbackUrl = this.webhookCallbackUrl(connection)
     if (!creds.accessToken || !creds.shop) {
       const msg = 'Impossible d’enregistrer les webhooks : token ou shop manquant'
       this.logger.warn(msg)

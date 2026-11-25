@@ -191,24 +191,21 @@ export class AppsObservabilityService {
     }
 
     if (expectedCallback) {
-      const mismatched = await this.prisma.appConnection.findMany({
-        where: {
-          provider: 'shopify',
-          status: 'CONNECTED',
-          OR: [
-            { lastRegisteredCallbackUrl: null },
-            { lastRegisteredCallbackUrl: { not: expectedCallback } },
-          ],
-        },
+      const connected = await this.prisma.appConnection.findMany({
+        where: { provider: 'shopify', status: 'CONNECTED' },
         select: {
           id: true,
           externalAccountId: true,
           lastRegisteredCallbackUrl: true,
+          settings: true,
           tenant: { select: { name: true } },
         },
-        take: 50,
       })
+      const mismatched = connected
+        .filter((c) => c.lastRegisteredCallbackUrl !== (this.publicApi?.webhookCallbackUrl(c) ?? expectedCallback))
+        .slice(0, 50)
       for (const c of mismatched) {
+        const expectedCallback = this.publicApi?.webhookCallbackUrl(c) ?? ''
         alerts.push({
           severity: 'P0',
           code: 'webhook_callback_mismatch',
@@ -361,6 +358,7 @@ export class AppsObservabilityService {
         lastRegisteredCallbackUrl: true,
         lastWebhookAt: true,
         lastBootResyncError: true,
+        settings: true,
         tenant: { select: { id: true, name: true } },
       },
       orderBy: { updatedAt: 'desc' },
@@ -372,6 +370,7 @@ export class AppsObservabilityService {
       blockedReason: this.publicApi?.getBlockedReason() ?? null,
       connections: rows.map((c) => {
         const registered = c.lastRegisteredCallbackUrl
+        const expectedCallbackUrl = this.publicApi?.webhookCallbackUrl(c) ?? null
         const mismatch =
           c.status === 'CONNECTED' &&
           Boolean(expectedCallbackUrl) &&
