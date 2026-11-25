@@ -2646,6 +2646,16 @@ export function ConfirmationQueuePage() {
                     <span>{order.boutique.name}</span>
                   </div>
                 ) : null}
+                {order.boutique?.confirmationScript ? (
+                  <details className="mb-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[13px] dark:border-white/10">
+                    <summary className="cursor-pointer font-medium text-neutral-600 dark:text-neutral-300">
+                      {t('confirmationQueue.storeScript')}
+                    </summary>
+                    <p className="mt-1.5 whitespace-pre-wrap text-neutral-700 dark:text-neutral-200" dir="auto">
+                      {order.boutique.confirmationScript}
+                    </p>
+                  </details>
+                ) : null}
                 <p className={cn('text-[20px] font-semibold leading-tight', dt.primary)} dir="auto">
                   {order.customerName}
                 </p>

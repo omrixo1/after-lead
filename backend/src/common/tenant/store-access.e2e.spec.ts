@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../../app.module'
 import { TurnstileService } from '../../auth/turnstile.service'
+import { CarrierAccountsService } from '../../shipping/carrier-accounts.service'
 import { ManifestShippingService } from '../../shipping/manifest-shipping.service'
 import { TenantCompanyService } from '../../tenant/tenant-company.service'
 
@@ -299,5 +300,68 @@ describe('Store (boutique) access inside a workspace', () => {
     // Restricted member cannot add a foreign order to the shared manifest.
     const add = await call('POST', `/shipping/manifests/${first.id}/items`, { orderId: ob.id }, restrictedToken)
     expect(add.status).toBe(403)
+  })
+
+  it('per-store settings: validated, and used by manual orders and carrier resolution', async () => {
+    const bad = await call('PATCH', `/sales-channels/boutiques/${storeA}`, { color: 'blue' }, ownerToken)
+    expect(bad.status).toBe(400)
+    const foreignCarrier = await call(
+      'PATCH',
+      `/sales-channels/boutiques/${storeA}`,
+      { defaultCarrierAccountId: 'does-not-exist' },
+      ownerToken,
+    )
+    expect(foreignCarrier.status).toBe(400)
+
+    const account = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'shipper', name: `Store carrier ${stamp}`, credentialsEnc: '' },
+    })
+    await prisma.salesChannel.create({
+      data: { tenantId, boutiqueId: storeA, name: 'A manual', integration: 'manual', active: true },
+    })
+    const ok = await call(
+      'PATCH',
+      `/sales-channels/boutiques/${storeA}`,
+      {
+        color: '#AABBCC',
+        defaultCarrierAccountId: account.id,
+        shippingFeeOverride: 9.5,
+        packageOpenDefault: false,
+        confirmationScript: '  Hello  ',
+      },
+      ownerToken,
+    )
+    expect(ok.status).toBeLessThan(300)
+    const row = await prisma.boutique.findUnique({ where: { id: storeA } })
+    expect(row?.color).toBe('#aabbcc')
+    expect(Number(row?.shippingFeeOverride)).toBe(9.5)
+    expect(row?.packageOpenDefault).toBe(false)
+    expect(row?.confirmationScript).toBe('Hello')
+
+    const created = await call(
+      'POST',
+      '/orders',
+      {
+        customerName: 'Fee test',
+        customerPhone: '+21698555111',
+        shippingGov: 'Tunis',
+        total: 30,
+        boutiqueId: storeA,
+        lines: [{ title: 'X', quantity: 1, unitPrice: 20 }],
+      },
+      ownerToken,
+    )
+    expect(created.status).toBeLessThan(300)
+    const order = await prisma.order.findFirst({ where: { tenantId, customerName: 'Fee test' } })
+    expect(order?.boutiqueId).toBe(storeA)
+    expect(Number(order?.shippingFee)).toBe(9.5)
+
+    const accounts = app.get(CarrierAccountsService)
+    const resolved = await accounts.resolveForOrder(tenantId, null, null, { boutiqueId: storeA })
+    expect(resolved?.id).toBe(account.id)
+    const other = await accounts.resolveForOrder(tenantId, null, null, { boutiqueId: storeB })
+    expect(other?.id === account.id).toBe(true) // only account in the workspace → fallback, not the store rule
+    const none = await prisma.boutique.update({ where: { id: storeA }, data: { defaultCarrierAccountId: null } })
+    expect(none.defaultCarrierAccountId).toBeNull()
   })
 })

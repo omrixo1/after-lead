@@ -185,6 +185,11 @@ export class SalesChannelsService {
         senderAddress: b.senderAddress,
         senderMf: b.senderMf,
         confirmationBy: b.confirmationBy,
+        color: b.color,
+        defaultCarrierAccountId: b.defaultCarrierAccountId,
+        shippingFeeOverride: b.shippingFeeOverride == null ? null : Number(b.shippingFeeOverride),
+        packageOpenDefault: b.packageOpenDefault,
+        confirmationScript: b.confirmationScript,
         isDefault: b.isDefault,
         channelsCount: b._count.channels,
         ordersCount: b._count.orders,
@@ -203,6 +208,11 @@ export class SalesChannelsService {
       senderAddress?: string | null
       senderMf?: string | null
       confirmationBy?: 'AFTER_LEAD' | 'PROVIDER'
+      color?: string | null
+      defaultCarrierAccountId?: string | null
+      shippingFeeOverride?: number | string | null
+      packageOpenDefault?: boolean | null
+      confirmationScript?: string | null
     },
   ) {
     const name = clean(body.name)
@@ -222,6 +232,7 @@ export class SalesChannelsService {
         senderAddress: clean(body.senderAddress),
         senderMf: clean(body.senderMf),
         ...(confirmationBy ? { confirmationBy } : {}),
+        ...(await this.storeSettingsData(tenantId, body)),
       },
     })
     return { id: created.id }
@@ -238,6 +249,11 @@ export class SalesChannelsService {
       senderAddress?: string | null
       senderMf?: string | null
       confirmationBy?: 'AFTER_LEAD' | 'PROVIDER'
+      color?: string | null
+      defaultCarrierAccountId?: string | null
+      shippingFeeOverride?: number | string | null
+      packageOpenDefault?: boolean | null
+      confirmationScript?: string | null
     },
   ) {
     const boutique = await this.prisma.boutique.findFirst({ where: { id, tenantId } })
@@ -256,8 +272,68 @@ export class SalesChannelsService {
     if (body.confirmationBy === 'PROVIDER' || body.confirmationBy === 'AFTER_LEAD') {
       data.confirmationBy = body.confirmationBy
     }
+    Object.assign(data, await this.storeSettingsData(tenantId, body))
     await this.prisma.boutique.update({ where: { id }, data })
     return { ok: true }
+  }
+
+
+  /** Validated per-store settings (colour, carrier default, fee override, package open, script). */
+  private async storeSettingsData(
+    tenantId: string,
+    body: {
+      color?: string | null
+      defaultCarrierAccountId?: string | null
+      shippingFeeOverride?: number | string | null
+      packageOpenDefault?: boolean | null
+      confirmationScript?: string | null
+    },
+  ) {
+    const data: {
+      color?: string | null
+      defaultCarrierAccountId?: string | null
+      shippingFeeOverride?: Prisma.Decimal | null
+      packageOpenDefault?: boolean | null
+      confirmationScript?: string | null
+    } = {}
+    if (body.color !== undefined) {
+      const color = clean(body.color)
+      if (color && !/^#[0-9a-fA-F]{6}$/.test(color)) {
+        throw new BadRequestException('Couleur invalide (format #RRGGBB)')
+      }
+      data.color = color ? color.toLowerCase() : null
+    }
+    if (body.defaultCarrierAccountId !== undefined) {
+      const accountId = clean(body.defaultCarrierAccountId)
+      if (accountId) {
+        const account = await this.prisma.carrierAccount.findFirst({
+          where: { id: accountId, tenantId },
+          select: { id: true },
+        })
+        if (!account) throw new BadRequestException('Transporteur introuvable')
+      }
+      data.defaultCarrierAccountId = accountId
+    }
+    if (body.shippingFeeOverride !== undefined) {
+      if (body.shippingFeeOverride === null || body.shippingFeeOverride === '') {
+        data.shippingFeeOverride = null
+      } else {
+        const fee = Number(body.shippingFeeOverride)
+        if (!Number.isFinite(fee) || fee < 0 || fee > 1000) {
+          throw new BadRequestException('Frais de livraison invalides')
+        }
+        data.shippingFeeOverride = new Prisma.Decimal(fee.toFixed(3))
+      }
+    }
+    if (body.packageOpenDefault !== undefined) {
+      data.packageOpenDefault = body.packageOpenDefault === null ? null : Boolean(body.packageOpenDefault)
+    }
+    if (body.confirmationScript !== undefined) {
+      const script = typeof body.confirmationScript === 'string' ? body.confirmationScript.trim() : ''
+      if (script.length > 4000) throw new BadRequestException('Script trop long (4000 caractères max)')
+      data.confirmationScript = script || null
+    }
+    return data
   }
 
   async setDefaultBoutique(tenantId: string, id: string) {

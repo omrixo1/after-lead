@@ -238,6 +238,19 @@ export class CarrierAccountsService {
         }
       }
     }
+    if (!explicitAccountId && match?.boutiqueId) {
+      // Store default carrier (Settings › Boutiques): after the rules, before warehouse/tenant defaults.
+      const store = await this.prisma.boutique.findFirst({
+        where: { id: match.boutiqueId, tenantId },
+        select: { defaultCarrierAccountId: true },
+      })
+      if (store?.defaultCarrierAccountId) {
+        const def = await this.prisma.carrierAccount.findFirst({
+          where: { id: store.defaultCarrierAccountId, tenantId, active: true, ...notInternal },
+        })
+        if (def) return def
+      }
+    }
     if (warehouseId) {
       const byWh = await this.prisma.carrierAccount.findFirst({
         where: { tenantId, warehouseId, active: true, ...notInternal },

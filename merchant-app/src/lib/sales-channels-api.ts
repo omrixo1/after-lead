@@ -14,6 +14,11 @@ export type BoutiqueView = {
   senderAddress: string | null
   senderMf: string | null
   confirmationBy: BoutiqueConfirmationBy
+  color: string | null
+  defaultCarrierAccountId: string | null
+  shippingFeeOverride: number | null
+  packageOpenDefault: boolean | null
+  confirmationScript: string | null
   isDefault: boolean
   channelsCount: number
   ordersCount: number
@@ -109,7 +114,21 @@ export function fetchBoutiques(token: string) {
 export function createBoutique(
   token: string,
   body: Partial<
-    Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf' | 'confirmationBy'>
+    Pick<
+      BoutiqueView,
+      | 'name'
+      | 'logo'
+      | 'labelName'
+      | 'senderPhone'
+      | 'senderAddress'
+      | 'senderMf'
+      | 'confirmationBy'
+      | 'color'
+      | 'defaultCarrierAccountId'
+      | 'shippingFeeOverride'
+      | 'packageOpenDefault'
+      | 'confirmationScript'
+    >
   >,
 ) {
   return apiFetch<{ id: string }>('/sales-channels/boutiques', { token, method: 'POST', body: JSON.stringify(body) })
@@ -119,7 +138,21 @@ export function updateBoutique(
   token: string,
   id: string,
   body: Partial<
-    Pick<BoutiqueView, 'name' | 'logo' | 'labelName' | 'senderPhone' | 'senderAddress' | 'senderMf' | 'confirmationBy'>
+    Pick<
+      BoutiqueView,
+      | 'name'
+      | 'logo'
+      | 'labelName'
+      | 'senderPhone'
+      | 'senderAddress'
+      | 'senderMf'
+      | 'confirmationBy'
+      | 'color'
+      | 'defaultCarrierAccountId'
+      | 'shippingFeeOverride'
+      | 'packageOpenDefault'
+      | 'confirmationScript'
+    >
   >,
 ) {
   return apiFetch<{ ok: true }>(`/sales-channels/boutiques/${id}`, { token, method: 'PATCH', body: JSON.stringify(body) })

@@ -88,6 +88,7 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.outcomeRejectedRetry': 'Réessayer',
     'confirmationQueue.outcomeRejectedSkip': 'Passer',
     'confirmationQueue.outcomeRejectedReport': 'Signaler',
+    'confirmationQueue.storeScript': 'Script d’appel de la boutique',
     'confirmationQueue.outcomeRejectedBugPrefill':
       'Résultat de confirmation refusé sur {{orderRef}} : {{message}}',
     'confirmationQueue.pendingSync': 'En attente de synchronisation ({count})',
@@ -285,6 +286,7 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.outcomeRejectedRetry': 'Retry',
     'confirmationQueue.outcomeRejectedSkip': 'Skip',
     'confirmationQueue.outcomeRejectedReport': 'Report',
+    'confirmationQueue.storeScript': 'Store call script',
     'confirmationQueue.outcomeRejectedBugPrefill':
       'Confirmation outcome rejected on {{orderRef}}: {{message}}',
     'confirmationQueue.pendingSync': 'Waiting to sync ({count})',
@@ -482,6 +484,7 @@ export const CONFIRMATION_QUEUE_I18N = {
     'confirmationQueue.outcomeRejectedRetry': 'إعادة المحاولة',
     'confirmationQueue.outcomeRejectedSkip': 'تخطي',
     'confirmationQueue.outcomeRejectedReport': 'إبلاغ',
+    'confirmationQueue.storeScript': 'نص المكالمة الخاص بالمتجر',
     'confirmationQueue.outcomeRejectedBugPrefill':
       'رُفضت نتيجة التأكيد على {{orderRef}}: {{message}}',
     'confirmationQueue.pendingSync': 'بانتظار المزامنة ({count})',

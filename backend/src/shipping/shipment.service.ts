@@ -1574,6 +1574,18 @@ export class ShipmentService {
       orders[0] ? resolveOrderSender(orders[0]) : this.company.resolveSender(tenantId, null, null),
     ])
     this.company.assertSenderReady(firstSender)
+    // Per-store "open package" default (Settings › Boutiques); order value > store > workspace.
+    const storeIds = [...new Set(orders.map((o) => o.boutiqueId).filter((x): x is string => !!x))]
+    const storeOpen = new Map<string, boolean | null>(
+      storeIds.length
+        ? (
+            await this.prisma.boutique.findMany({
+              where: { tenantId, id: { in: storeIds } },
+              select: { id: true, packageOpenDefault: true },
+            })
+          ).map((b) => [b.id, b.packageOpenDefault] as const)
+        : [],
+    )
     for (const o of orders.slice(1)) {
       this.company.assertSenderReady(await resolveOrderSender(o))
     }
@@ -1616,7 +1628,9 @@ export class ShipmentService {
         )
       }
       const packageOpen =
-        o.packageOpen != null ? o.packageOpen : settings.packageOpenDefault
+        o.packageOpen != null
+          ? o.packageOpen
+          : ((o.boutiqueId ? storeOpen.get(o.boutiqueId) : null) ?? settings.packageOpenDefault)
       const remark = o.deliveryNote?.trim() || o.shippingNotes?.trim() || null
       return {
         orderId: o.id,

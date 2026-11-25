@@ -21,6 +21,7 @@ import {
   type BoutiqueConfirmationBy,
   type BoutiqueView,
 } from '@/lib/sales-channels-api'
+import { fetchCarrierAccounts, type CarrierAccount } from '@/lib/shipping-api'
 import { cn } from '@/lib/utils'
 import {
   SettingsModalBody,
@@ -46,6 +47,12 @@ type Draft = {
   senderAddress: string
   senderMf: string
   confirmationBy: BoutiqueConfirmationBy
+  color: string
+  defaultCarrierAccountId: string
+  shippingFeeOverride: string
+  /** '' = workspace default, 'yes' / 'no' = this store overrides it. */
+  packageOpenDefault: '' | 'yes' | 'no'
+  confirmationScript: string
 }
 
 const EMPTY: Draft = {
@@ -56,6 +63,11 @@ const EMPTY: Draft = {
   senderAddress: '',
   senderMf: '',
   confirmationBy: 'AFTER_LEAD',
+  color: '',
+  defaultCarrierAccountId: '',
+  shippingFeeOverride: '',
+  packageOpenDefault: '',
+  confirmationScript: '',
 }
 
 export function SettingsBoutiquesPage() {
@@ -70,6 +82,14 @@ export function SettingsBoutiquesPage() {
   const [saving, setSaving] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<BoutiqueView | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [carriers, setCarriers] = useState<CarrierAccount[]>([])
+
+  useEffect(() => {
+    if (!token) return
+    void fetchCarrierAccounts(token)
+      .then((res) => setCarriers(res.items.filter((c) => c.active)))
+      .catch(() => setCarriers([]))
+  }, [token])
 
   async function load() {
     if (!token) return
@@ -105,6 +125,11 @@ export function SettingsBoutiquesPage() {
         senderAddress: draft.senderAddress.trim() || null,
         senderMf: draft.senderMf.trim() || null,
         confirmationBy: draft.confirmationBy,
+        color: draft.color.trim() || null,
+        defaultCarrierAccountId: draft.defaultCarrierAccountId || null,
+        shippingFeeOverride: draft.shippingFeeOverride.trim() === '' ? null : Number(draft.shippingFeeOverride),
+        packageOpenDefault: draft.packageOpenDefault === '' ? null : draft.packageOpenDefault === 'yes',
+        confirmationScript: draft.confirmationScript.trim() || null,
       }
       if (draft.id) await updateBoutique(token, draft.id, body)
       else await createBoutique(token, body)
@@ -235,6 +260,11 @@ export function SettingsBoutiquesPage() {
                           senderAddress: b.senderAddress ?? '',
                           senderMf: b.senderMf ?? '',
                           confirmationBy: b.confirmationBy ?? 'AFTER_LEAD',
+                          color: b.color ?? '',
+                          defaultCarrierAccountId: b.defaultCarrierAccountId ?? '',
+                          shippingFeeOverride: b.shippingFeeOverride == null ? '' : String(b.shippingFeeOverride),
+                          packageOpenDefault: b.packageOpenDefault == null ? '' : b.packageOpenDefault ? 'yes' : 'no',
+                          confirmationScript: b.confirmationScript ?? '',
                         })
                       }
                     >
@@ -346,6 +376,94 @@ export function SettingsBoutiquesPage() {
                   {t('channelsUi.shops.confirmationByHelp')}
                 </span>
               </label>
+              <div className="mt-1 border-t border-neutral-100 pt-3 text-[12px] font-semibold uppercase tracking-wide text-neutral-400 dark:border-white/10">
+                {t('channelsUi.shops.perStoreTitle')}
+              </div>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.color')}
+                <span className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={/^#[0-9a-fA-F]{6}$/.test(draft.color) ? draft.color : '#64748b'}
+                    onChange={(e) => setDraft({ ...draft, color: e.target.value })}
+                    className="h-9 w-12 cursor-pointer rounded-lg border border-neutral-200 bg-transparent p-1 dark:border-white/10"
+                    aria-label={t('channelsUi.shops.color')}
+                  />
+                  {draft.color ? (
+                    <button
+                      type="button"
+                      onClick={() => setDraft({ ...draft, color: '' })}
+                      className="text-[12px] font-normal text-neutral-500 underline"
+                    >
+                      {t('channelsUi.shops.colorClear')}
+                    </button>
+                  ) : (
+                    <span className="text-[12px] font-normal text-neutral-400">{t('channelsUi.shops.colorAuto')}</span>
+                  )}
+                </span>
+              </label>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.defaultCarrier')}
+                <select
+                  value={draft.defaultCarrierAccountId}
+                  onChange={(e) => setDraft({ ...draft, defaultCarrierAccountId: e.target.value })}
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                >
+                  <option value="">{t('channelsUi.shops.defaultCarrierNone')}</option>
+                  {carriers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-[11.5px] font-normal text-neutral-400">
+                  {t('channelsUi.shops.defaultCarrierHelp')}
+                </span>
+              </label>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.feeOverride')}
+                <input
+                  type="number"
+                  min={0}
+                  step="0.001"
+                  inputMode="decimal"
+                  value={draft.shippingFeeOverride}
+                  onChange={(e) => setDraft({ ...draft, shippingFeeOverride: e.target.value })}
+                  placeholder={t('channelsUi.shops.feeOverridePh')}
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                />
+                <span className="text-[11.5px] font-normal text-neutral-400">
+                  {t('channelsUi.shops.feeOverrideHelp')}
+                </span>
+              </label>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.packageOpen')}
+                <select
+                  value={draft.packageOpenDefault}
+                  onChange={(e) =>
+                    setDraft({ ...draft, packageOpenDefault: e.target.value as Draft['packageOpenDefault'] })
+                  }
+                  className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                >
+                  <option value="">{t('channelsUi.shops.packageOpenInherit')}</option>
+                  <option value="yes">{t('channelsUi.shops.packageOpenYes')}</option>
+                  <option value="no">{t('channelsUi.shops.packageOpenNo')}</option>
+                </select>
+              </label>
+              <label className="grid gap-1 text-[12.5px] font-medium">
+                {t('channelsUi.shops.script')}
+                <textarea
+                  value={draft.confirmationScript}
+                  onChange={(e) => setDraft({ ...draft, confirmationScript: e.target.value })}
+                  rows={4}
+                  maxLength={4000}
+                  placeholder={t('channelsUi.shops.scriptPh')}
+                  dir="auto"
+                  className="rounded-lg border border-neutral-200 px-2.5 py-2 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
+                />
+                <span className="text-[11.5px] font-normal text-neutral-400">{t('channelsUi.shops.scriptHelp')}</span>
+              </label>
+              <p className="text-[11.5px] text-neutral-400">{t('channelsUi.shops.sharedNote')}</p>
               <div className="mt-2 flex justify-end gap-2">
                 <button
                   type="button"

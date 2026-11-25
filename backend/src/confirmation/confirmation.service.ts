@@ -2519,7 +2519,7 @@ export class ConfirmationService {
       where: { id: orderId, tenantId },
       include: {
         connection: { select: { id: true, name: true, provider: true, externalAccountId: true } },
-        boutique: { select: { id: true, name: true, logo: true } },
+        boutique: { select: { id: true, name: true, logo: true, confirmationScript: true } },
       },
     })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))

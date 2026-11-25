@@ -285,7 +285,7 @@ export type ConfirmationOrderCard = {
   status: string
   source: string
   connection: { id: string; name: string; provider: string; externalAccountId: string } | null
-  boutique: { id: string; name: string; logo: string | null } | null
+  boutique: { id: string; name: string; logo: string | null; confirmationScript?: string | null } | null
   createdAt: string
   /** Optimistic concurrency token (Order.updatedAt). */
   updatedAt: string
