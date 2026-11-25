@@ -183,6 +183,9 @@ export type OrderDetail = OrderListItem & {
     sku: string | null
     variantId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'
+    /** Shop variant sold as N units ("2 pièces"): quantity is already in physical units. */
+    unitsPerItem?: number
+    channelQuantity?: number
     isBundle?: boolean
     bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
   }>

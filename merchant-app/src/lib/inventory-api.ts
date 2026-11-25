@@ -837,7 +837,62 @@ export type OfferCandidateRow = {
   baseOptions: Array<{ id: string; title: string; sku: string | null }>
 }
 
-export type OfferCandidates = { items: OfferCandidateRow[]; ready: number; review: number; ignored: number }
+export type ChannelCandidateItem = {
+  mappingId: string
+  connectionName: string
+  channelTitle: string
+  channelPrice: number | null
+  baseMappingId: string
+  baseTitle: string
+  basePrice: number | null
+  n: number
+  source: OfferCandidateSource
+  status: 'ready' | 'review'
+  reason: OfferCandidateReason | null
+  ratio: number | null
+  /** Open orders already hold stock for this shop variant: the multiplier waits. */
+  blocked: boolean
+}
+
+/** Shop variants that collapsed into ONE ERP item (same SKU): a multiplier (units per item) per shop variant. */
+export type ChannelCandidateRow = {
+  variantId: string
+  productId: string
+  productTitle: string
+  variantTitle: string
+  sku: string | null
+  imageUrl: string | null
+  status: 'ready' | 'review'
+  items: ChannelCandidateItem[]
+}
+
+export type ChannelCandidates = {
+  rows: ChannelCandidateRow[]
+  ready: number
+  review: number
+  ignored: number
+  /** Shop variants whose title/price are not stored yet (the next catalog sync fills them). */
+  awaitingSync: number
+}
+
+export type OfferCandidates = {
+  items: OfferCandidateRow[]
+  channel: ChannelCandidates
+  ready: number
+  review: number
+  ignored: number
+}
+
+export type ConfirmChannelUnitsResult = {
+  converted: Array<{ mappingId: string; n: number; ordersRewritten: number }>
+  failed: Array<{
+    mappingId: string
+    title: string
+    reason: string
+    reasonCode?: string | null
+    reasonParams?: Record<string, string | number> | null
+  }>
+}
 
 export type ConfirmOfferCandidatesResult = {
   converted: Array<{ productId: string; offers: number; mergedUnits: number }>
@@ -867,6 +922,22 @@ export function confirmOfferCandidates(
     method: 'POST',
     token,
     body: JSON.stringify({ rows }),
+  })
+}
+
+export function confirmChannelUnits(token: string, rows: Array<{ mappingId: string; n: number }>) {
+  return apiFetch<ConfirmChannelUnitsResult>('/inventory/quantity-offers/candidates/channel/confirm', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ rows }),
+  })
+}
+
+export function ignoreChannelUnits(token: string, mappingIds: string[]) {
+  return apiFetch<{ ignored: number }>('/inventory/quantity-offers/candidates/channel/ignore', {
+    method: 'POST',
+    token,
+    body: JSON.stringify({ mappingIds }),
   })
 }
 

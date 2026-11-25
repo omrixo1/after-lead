@@ -2826,6 +2826,15 @@ export function ConfirmationQueuePage() {
                               </span>
                             ) : null}
                           </p>
+                          {line.unitsPerItem && line.unitsPerItem > 1 ? (
+                            <p className="mt-0.5 text-[12px] text-sky-700 dark:text-sky-300">
+                              {t('qcand.lineHint', {
+                                items: line.channelQuantity ?? Math.round(line.quantity / line.unitsPerItem),
+                                variant: line.variantTitle ?? '',
+                                units: line.quantity,
+                              })}
+                            </p>
+                          ) : null}
                           {line.isBundle && line.bundleComponents?.length ? (
                             <ul className={cn('mt-1 space-y-0.5 text-[12px]', dt.secondary)}>
                               {line.bundleComponents.map((c) => (

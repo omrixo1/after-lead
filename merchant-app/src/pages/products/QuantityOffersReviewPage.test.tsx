@@ -4,13 +4,22 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { OfferCandidateItem, OfferCandidateRow, OfferCandidates } from '@/lib/inventory-api'
+import type {
+  ChannelCandidateItem,
+  ChannelCandidateRow,
+  ChannelCandidates,
+  OfferCandidateItem,
+  OfferCandidateRow,
+  OfferCandidates,
+} from '@/lib/inventory-api'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { QuantityOffersReviewPage } from '@/pages/products/QuantityOffersReviewPage'
 
 const api = vi.hoisted(() => ({
   fetchOfferCandidates: vi.fn(),
   confirmOfferCandidates: vi.fn(),
+  confirmChannelUnits: vi.fn(),
+  ignoreChannelUnits: vi.fn(),
   ignoreOfferCandidates: vi.fn(),
   resetIgnoredOfferCandidates: vi.fn(),
 }))
@@ -58,10 +67,50 @@ const row = (
   baseOptions,
 })
 
+const noChannel: ChannelCandidates = { rows: [], ready: 0, review: 0, ignored: 0, awaitingSync: 0 }
+
+const channelItem = (over: Partial<ChannelCandidateItem>): ChannelCandidateItem => ({
+  mappingId: 'm2',
+  connectionName: 'Boutique Shopify',
+  channelTitle: '2 pièces',
+  channelPrice: 55,
+  baseMappingId: 'm1',
+  baseTitle: '1 pièce',
+  basePrice: 29,
+  n: 2,
+  source: 'sku-name',
+  status: 'ready',
+  reason: null,
+  ratio: 1.897,
+  blocked: false,
+  ...over,
+})
+
+const channelRow = (items: ChannelCandidateItem[]): ChannelCandidateRow => ({
+  variantId: 'e1',
+  productId: 'p7',
+  productTitle: 'Miel',
+  variantTitle: 'Pot',
+  sku: 'MIEL',
+  imageUrl: null,
+  status: items.some((i) => i.status === 'review') ? 'review' : 'ready',
+  items,
+})
+
+const withChannel = (rows: ChannelCandidateRow[], over: Partial<OfferCandidates> = {}): OfferCandidates => ({
+  ready: rows.length,
+  review: 0,
+  ignored: 0,
+  items: [],
+  channel: { rows, ready: rows.length, review: 0, ignored: 0, awaitingSync: 0 },
+  ...over,
+})
+
 const sample = (): OfferCandidates => ({
   ready: 1,
   review: 2,
   ignored: 2,
+  channel: noChannel,
   items: [
     row('p1', 'Crème visage', [item({})]),
     row('p2', 'Thé vert', [
@@ -218,7 +267,7 @@ describe('QuantityOffersReviewPage', () => {
   it('has the help (ⓘ) with the SKU tip, shown in full when there is nothing to review', async () => {
     await renderPage()
     expect(document.querySelector('button[aria-label="Aide"]')).toBeTruthy()
-    api.fetchOfferCandidates.mockResolvedValue({ items: [], ready: 0, review: 0, ignored: 0 })
+    api.fetchOfferCandidates.mockResolvedValue({ items: [], channel: noChannel, ready: 0, review: 0, ignored: 0 })
     await act(async () => {
       root.render(
         <TooltipProvider>
@@ -231,5 +280,128 @@ describe('QuantityOffersReviewPage', () => {
     await flush()
     expect(text()).toContain('Aucune offre de quantité à vérifier')
     expect(text()).toContain('Astuce : donnez le même SKU aux variantes d’un même article, ou ajoutez -x2/-x3.')
+  })
+
+  describe('shop variants that collapsed into one ERP item (units per item)', () => {
+    it('lists the shop variant with its price, the base shop variant, N and the source — no merged stock column', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({})])]))
+      await renderPage()
+      expect(text()).toContain('Variantes de la boutique (même article)')
+      expect(text()).toContain('Miel')
+      expect(text()).toContain('Boutique Shopify · MIEL')
+      expect(text()).toContain('2 pièces')
+      expect(text()).toContain('1 pièce')
+      expect(text()).toContain('Nom') // source badge
+      expect(text()).toContain('Prêt')
+      expect(text()).not.toContain('Stock fusionné') // nothing is merged: no variant is converted
+      expect(text()).toContain('1 variante(s) candidate(s) · 0 à vérifier')
+    })
+
+    it('"Tout confirmer" sends the multiplier per shop variant (no product grouping, no ERP call)', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({}), channelItem({ mappingId: 'm3', channelTitle: '3 pièces', n: 3 })])]))
+      api.confirmChannelUnits.mockResolvedValue({
+        converted: [
+          { mappingId: 'm2', n: 2, ordersRewritten: 1 },
+          { mappingId: 'm3', n: 3, ordersRewritten: 0 },
+        ],
+        failed: [],
+      })
+      await renderPage()
+      await click(button(/Tout confirmer \(2\)/))
+      expect(api.confirmChannelUnits).not.toHaveBeenCalled()
+      expect(text()).toContain('Confirmer 2 offre(s) de quantité ?')
+      expect(text()).toContain('aucune variante n’est modifiée')
+      await click(button('Confirmer'))
+      expect(api.confirmChannelUnits).toHaveBeenCalledWith('t', [
+        { mappingId: 'm2', n: 2 },
+        { mappingId: 'm3', n: 3 },
+      ])
+      expect(api.confirmOfferCandidates).not.toHaveBeenCalled()
+      expect(onChanged).toHaveBeenCalled()
+    })
+
+    it('an "à vérifier" shop row is unticked, can be ticked and its N edited before confirming', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(
+        withChannel([channelRow([channelItem({ status: 'review', reason: 'price-off', source: 'sku-price', ratio: 2.15, channelPrice: 62 })])]),
+      )
+      await renderPage()
+      expect(text()).toContain('Prix ×2.15 : hors de 0,6N–1,05N')
+      const [, row] = checkboxes()
+      expect(row!.getAttribute('data-state')).toBe('unchecked')
+      await click(row)
+      const nInput = document.querySelector('input[type="number"]') as HTMLInputElement
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
+        setter.call(nInput, '3')
+        nInput.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await click(button(/Confirmer la sélection \(1\)/))
+      await click(button('Confirmer'))
+      expect(api.confirmChannelUnits).toHaveBeenCalledWith('t', [{ mappingId: 'm2', n: 3 }])
+    })
+
+    it('a multiplier of 1 is refused client-side (not confirmable)', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({ n: 1 })])]))
+      await renderPage()
+      expect(button(/Tout confirmer \(0\)/)?.disabled).toBe(true)
+    })
+
+    it('open orders block the row; a refused row stays listed with its reason', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({ blocked: true })])]))
+      await renderPage()
+      expect(text()).toContain('Commandes en cours : à traiter d’abord')
+      expect(checkboxes()[1]!.disabled).toBe(true)
+
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({})])]))
+      api.confirmChannelUnits.mockResolvedValue({
+        converted: [],
+        failed: [{ mappingId: 'm2', title: '2 pièces', reason: 'x', reasonCode: 'inventory.unitsOpenOrders', reasonParams: { count: 1, numbers: '#1' } }],
+      })
+      await act(async () => {
+        root.render(
+          <TooltipProvider>
+            <MemoryRouter key="again">
+              <QuantityOffersReviewPage token="t3" canManage onChanged={onChanged} />
+            </MemoryRouter>
+          </TooltipProvider>,
+        )
+      })
+      await flush()
+      await click(button(/Confirmer la sélection/))
+      await click(button('Confirmer'))
+      expect(text()).toContain('Non confirmé :')
+    })
+
+    it('"Ignorer" on a shop variant is sent per mapping', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({})])]))
+      api.ignoreChannelUnits.mockResolvedValue({ ignored: 1 })
+      await renderPage()
+      await click(button('Ignorer'))
+      expect(api.ignoreChannelUnits).toHaveBeenCalledWith('t', ['m2'])
+      expect(api.ignoreOfferCandidates).not.toHaveBeenCalled()
+    })
+
+    it('shows ERP offers and shop variants together, and a note when shop variants await the next sync', async () => {
+      const both = sample()
+      both.channel = { rows: [channelRow([channelItem({})])], ready: 1, review: 0, ignored: 0, awaitingSync: 3 }
+      api.fetchOfferCandidates.mockResolvedValue(both)
+      await renderPage()
+      expect(text()).toContain('Crème visage')
+      expect(text()).toContain('Variantes de la boutique (même article)')
+      expect(text()).toContain('4 variante(s) candidate(s) · 1 à vérifier')
+      expect(text()).toContain('3 variante(s) de la boutique seront analysées après la prochaine synchronisation du catalogue.')
+      await click(button(/Tout confirmer \(2\)/)) // 1 ERP ready + 1 shop ready
+      await click(button('Confirmer'))
+      expect(api.confirmOfferCandidates).toHaveBeenCalledTimes(1)
+      expect(api.confirmChannelUnits).toHaveBeenCalledTimes(1)
+    })
+
+    it('read-only users see shop variants without actions', async () => {
+      api.fetchOfferCandidates.mockResolvedValue(withChannel([channelRow([channelItem({})])]))
+      await renderPage(false)
+      expect(text()).toContain('2 pièces')
+      expect(checkboxes()).toHaveLength(0)
+      expect(button('Ignorer')).toBeUndefined()
+    })
   })
 })

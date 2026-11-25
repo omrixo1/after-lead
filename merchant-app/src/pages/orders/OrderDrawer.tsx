@@ -257,6 +257,14 @@ export function OrderDrawer({
       name: displayProductTitle(line.title, line.variantTitle, t('orders.productLine')),
       variant: line.variantTitle && !isDefaultVariantTitle(line.variantTitle) ? line.variantTitle : null,
       qty: line.quantity,
+      unitsHint:
+        line.unitsPerItem && line.unitsPerItem > 1
+          ? t('qcand.lineHint', {
+              items: line.channelQuantity ?? Math.round(line.quantity / line.unitsPerItem),
+              variant: line.variantTitle ?? '',
+              units: line.quantity,
+            })
+          : null,
       price: moneyLabel(line.unitPrice, detail.currency),
       imageUrl: line.imageUrl,
       isBundle: Boolean(line.isBundle),
@@ -504,6 +512,9 @@ export function OrderDrawer({
                                         ? ` · ${p.stock.label}`
                                         : ''}
                                   </span>
+                                  {p.unitsHint ? (
+                                    <span className="block text-[11px] text-sky-700 dark:text-sky-300">{p.unitsHint}</span>
+                                  ) : null}
                                   {p.isBundle && p.bundleComponents.length ? (
                                     <ul className="mt-1 space-y-0.5 text-[11px] text-neutral-500">
                                       {p.bundleComponents.map((c) => (
