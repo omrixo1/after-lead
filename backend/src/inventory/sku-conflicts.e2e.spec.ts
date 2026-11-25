@@ -9,6 +9,7 @@ import { AppRegistry } from '../apps/core/app-registry'
 import { TurnstileService } from '../auth/turnstile.service'
 import { seedTenantDefaults } from '../tenant/tenant-seed'
 import { CatalogSyncService } from './catalog-sync.service'
+import { ProductCatalogWriteService } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
 import { QuantityOfferCandidatesService } from './quantity-offer-candidates.service'
 import { SkuConflictsService } from './sku-conflicts.service'
@@ -202,6 +203,32 @@ describe('SKU conflicts (no merge by SKU)', () => {
     expect(ok.sku).toBe('SAV-ROSE')
     // The conflict is over: only one item keeps « SAV ».
     expect(await conflictFor('SAV')).toBeUndefined()
+  })
+
+  it('simultaneous saves of the same SKU: exactly one wins (advisory lock, check + write in one transaction)', async () => {
+    const variantIds: string[] = []
+    for (let i = 0; i < 8; i++) {
+      const p = await prisma.product.create({ data: { tenantId, title: `Race ${i}` } })
+      variantIds.push((await prisma.variant.create({ data: { tenantId, productId: p.id, title: '', sku: `RACE-OLD-${i}` } })).id)
+    }
+    const edits = await Promise.allSettled(
+      variantIds.map((id, i) => products.patchVariant(tenantId, id, { sku: i % 2 ? 'RACE' : 'race' }, MembershipRole.OWNER)),
+    )
+    expect(edits.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    for (const r of edits) {
+      if (r.status === 'rejected') expect(String(r.reason?.message ?? r.reason)).toMatch(/déjà utilisé par Race/)
+    }
+    expect(await prisma.variant.count({ where: { tenantId, sku: { equals: 'race', mode: 'insensitive' } } })).toBe(1)
+
+    // Same for simultaneous creations of a new product.
+    const writer = app.get(ProductCatalogWriteService)
+    const creates = await Promise.allSettled(
+      [0, 1, 2, 3, 4, 5].map((i) =>
+        writer.createProduct(tenantId, 'u1', { title: `Neuf ${i}`, variants: [{ sku: i % 2 ? 'NEW-1' : 'new-1', price: 5 }] }),
+      ),
+    )
+    expect(creates.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(await prisma.variant.count({ where: { tenantId, sku: { equals: 'new-1', mode: 'insensitive' } } })).toBe(1)
   })
 
   it('« Articles différents »: unique SKUs, ERP only; a later sync keeps the fixed SKU', async () => {

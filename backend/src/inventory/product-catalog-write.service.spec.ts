@@ -21,7 +21,7 @@ describe('parseImportPrice / parseImportQty', () => {
 function fakeDeps() {
   const variants: Array<{ id: string; productId: string; sku: string | null }> = []
   const received: Array<{ variantId: string; qty: number }> = []
-  const prisma = {
+  const prisma: Record<string, unknown> = {
     productCategory: {
       findFirst: async () => null,
       create: async (args: { data: { name: string } }) => ({
@@ -63,6 +63,9 @@ function fakeDeps() {
     warehouse: {
       findFirst: async () => ({ id: 'w1' }),
     },
+    // Check + write run in one transaction under advisory locks; the fake runs it on itself.
+    $executeRaw: async () => 1,
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma),
   }
   const stock = {
     receive: async (args: { lines: Array<{ variantId: string; qty: number }> }) => {

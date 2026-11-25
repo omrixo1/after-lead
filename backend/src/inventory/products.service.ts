@@ -19,7 +19,7 @@ import {
 } from './inventory.types'
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { NOT_QUANTITY_OFFER, loadOfferInfo, loadOffersOfBases } from './quantity-offers'
-import { findStockableSkuOwner } from './sku-uniqueness'
+import { withUniqueSkus } from './sku-uniqueness'
 import { WarehouseService } from './warehouse.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -834,16 +834,12 @@ export class ProductsService {
     const variant = await this.prisma.variant.findFirst({ where: { id: variantId, tenantId } })
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const data: Prisma.VariantUpdateInput = {}
+    // Only a physical item owns its SKU (offers / packs / non-physical lines may share it).
+    let guardedSku: string | null = null
     if (patch.sku !== undefined) {
       const sku = patch.sku?.trim() || null
-      // Only a physical item owns its SKU: offers / packs and non-physical lines may share it.
-      if (sku && !variant.isBundle && variant.requiresShipping) {
-        const owner = await findStockableSkuOwner(this.prisma, tenantId, [sku], variantId)
-        if (owner) {
-          throw new BadRequestException(apiMessage('inventory.skuInUse', { sku, product: owner.productTitle }))
-        }
-      }
       data.sku = sku
+      guardedSku = sku && !variant.isBundle && variant.requiresShipping ? sku : null
     }
     if (patch.costPrice !== undefined) {
       data.costPrice =
@@ -857,18 +853,25 @@ export class ProductsService {
       }
       data.price = new Prisma.Decimal(patch.price)
     }
-    return this.prisma.variant.update({
-      where: { id: variantId },
-      data,
-      select: {
-        id: true,
-        title: true,
-        sku: true,
-        price: true,
-        costPrice: true,
-        updatedAt: true,
-      },
-    })
+    const write = (db: Prisma.TransactionClient | PrismaService) =>
+      db.variant.update({
+        where: { id: variantId },
+        data,
+        select: {
+          id: true,
+          title: true,
+          sku: true,
+          price: true,
+          costPrice: true,
+          updatedAt: true,
+        },
+      })
+    // Check + write in one transaction under a per-tenant advisory lock on lower(sku): two simultaneous saves
+    // of the same SKU cannot both pass the uniqueness check.
+    if (guardedSku) {
+      return withUniqueSkus(this.prisma, { tenantId, skus: [guardedSku], exclude: variantId }, (tx) => write(tx))
+    }
+    return write(this.prisma)
   }
 
   /** Commandes ouvertes réservant + récentes, + badge mismatch reserved. */

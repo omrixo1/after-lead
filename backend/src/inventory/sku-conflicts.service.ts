@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common'
 
+import type { Prisma } from '@prisma/client'
+
 import { AppRegistry } from '../apps/core/app-registry'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
@@ -8,7 +10,7 @@ import { QuantityOfferCandidatesService } from './quantity-offer-candidates.serv
 import type { SkuConflictKind } from './quantity-offer-candidates'
 import { MAX_OFFER_QUANTITY } from './quantity-offer-parse'
 import { QuantityOffersService } from './quantity-offers.service'
-import { findStockableSkuOwner } from './sku-uniqueness'
+import { assertSkusFree, lockSkus } from './sku-uniqueness'
 
 export type SkuConflictVariantDto = {
   variantId: string
@@ -182,6 +184,13 @@ export class SkuConflictsService {
     return { converted }
   }
 
+  private loadMappings(db: Prisma.TransactionClient, tenantId: string, variantId: string) {
+    return db.productMapping.findMany({
+      where: { variantId, active: true, connection: { tenantId } },
+      include: { connection: true },
+    })
+  }
+
   /** « Articles différents »: every listed variant gets its own unique SKU (optionally pushed to its channel). */
   async resolveDifferent(tenantId: string, input: ResolveDifferentInput): Promise<ResolveDifferentResult> {
     const items = (Array.isArray(input?.items) ? input.items : []).map((i) => ({
@@ -210,28 +219,35 @@ export class SkuConflictsService {
       if (other) throw new BadRequestException(apiMessage('inventory.skuInUse', { sku: i.sku, product: other }))
       taken.set(k, byId.get(i.variantId)!.product.title)
     }
-    // The new SKUs must be free among every OTHER stockable item (the ones renamed together are checked above).
-    for (const i of items) {
-      const v = byId.get(i.variantId)!
-      if (v.isBundle || !v.requiresShipping) continue
-      const owner = await findStockableSkuOwner(this.prisma, tenantId, [i.sku], items.map((x) => x.variantId))
-      if (owner) {
-        throw new BadRequestException(apiMessage('inventory.skuInUse', { sku: i.sku, product: owner.productTitle }))
-      }
-    }
-
     const result: ResolveDifferentResult = { updated: 0, pushed: 0, pushFailed: [] }
+    const ids = items.map((x) => x.variantId)
+    // Check + write for ALL renamed variants in one transaction under per-SKU advisory locks: a concurrent save
+    // of the same SKU waits, then sees it taken. The channel pushes happen after the commit.
+    const mappingsByVariant = await this.prisma.$transaction(
+      async (tx) => {
+        await lockSkus(tx, tenantId, items.map((i) => i.sku))
+        // The new SKUs must be free among every OTHER stockable item (the ones renamed together are checked above).
+        const physical = items.filter((i) => {
+          const v = byId.get(i.variantId)!
+          return !v.isBundle && v.requiresShipping
+        })
+        if (physical.length) await assertSkusFree(tx, tenantId, physical.map((i) => i.sku), ids)
+        const out = new Map<string, Awaited<ReturnType<typeof this.loadMappings>>>()
+        for (const i of items) {
+          out.set(i.variantId, await this.loadMappings(tx, tenantId, i.variantId))
+          await tx.variant.update({ where: { id: i.variantId }, data: { sku: i.sku } })
+          await tx.productMapping.updateMany({
+            where: { variantId: i.variantId, connection: { tenantId } },
+            data: { sku: i.sku },
+          })
+        }
+        return out
+      },
+      { timeout: 15_000 },
+    )
+    result.updated = items.length
     for (const i of items) {
-      const mappings = await this.prisma.productMapping.findMany({
-        where: { variantId: i.variantId, active: true, connection: { tenantId } },
-        include: { connection: true },
-      })
-      await this.prisma.variant.update({ where: { id: i.variantId }, data: { sku: i.sku } })
-      await this.prisma.productMapping.updateMany({
-        where: { variantId: i.variantId, connection: { tenantId } },
-        data: { sku: i.sku },
-      })
-      result.updated += 1
+      const mappings = mappingsByVariant.get(i.variantId) ?? []
       if (!input.pushToChannel) continue
       for (const m of mappings) {
         const adapter = this.registry?.tryGet?.(m.connection.provider)

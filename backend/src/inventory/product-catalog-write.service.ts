@@ -3,7 +3,7 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { apiMessage, apiReason, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
-import { findStockableSkuOwner } from './sku-uniqueness'
+import { withUniqueSkus } from './sku-uniqueness'
 import { StockService } from './stock.service'
 import { brandListingTitle } from './brand-listing.util'
 
@@ -112,16 +112,9 @@ export class ProductCatalogWriteService {
       if (category.archivedAt) throw new BadRequestException(apiMessage('inventory.categoryArchived'))
     }
     const wantedSkus = skus.filter((s): s is string => Boolean(s))
-    if (wantedSkus.length > 0) {
-      const owner = await findStockableSkuOwner(this.prisma, tenantId, wantedSkus)
-      if (owner) {
-        throw new BadRequestException(
-          apiMessage('inventory.skuInUse', { sku: owner.sku, product: owner.productTitle }),
-        )
-      }
-    }
 
-    const product = await this.prisma.product.create({
+    // SKU uniqueness (« SKU déjà utilisé par <produit> »): check + insert in one transaction under per-SKU advisory locks.
+    const product = await withUniqueSkus(this.prisma, { tenantId, skus: wantedSkus }, (tx) => tx.product.create({
       data: {
         tenantId,
         title,
@@ -140,7 +133,7 @@ export class ProductCatalogWriteService {
         },
       },
       include: { variants: { select: { id: true, title: true, price: true } } },
-    })
+    }))
 
     const defaultBoutique = await this.prisma.boutique.findFirst({
       where: { tenantId, isDefault: true },
@@ -262,66 +255,70 @@ export class ProductCatalogWriteService {
         const costPrice = parseImportPrice(row.costPrice)
         const qty = parseImportQty(row.stock)
         const categoryId = await resolveCategoryId(row.category)
-        const owners = await this.prisma.variant.findMany({
-          where: { tenantId, sku, isBundle: false, requiresShipping: true },
-          select: { id: true, productId: true },
-          take: 2,
-        })
-        if (owners.length > 1) {
-          // Several items share this SKU (see « Conflits SKU »): never guess which one the row is about.
+        // Lookup + write under the per-SKU advisory lock: two simultaneous imports of a new SKU cannot both create it.
+        const outcome = await withUniqueSkus(
+          this.prisma,
+          { tenantId, skus: [sku], check: false },
+          async (tx): Promise<{ kind: 'ambiguous' } | { kind: 'nameMissing' } | { kind: 'ok'; variantId: string; created: boolean }> => {
+            const owners = await tx.variant.findMany({
+              where: { tenantId, sku, isBundle: false, requiresShipping: true },
+              select: { id: true, productId: true },
+              take: 2,
+            })
+            // Several items share this SKU (see « Conflits SKU »): never guess which one the row is about.
+            if (owners.length > 1) return { kind: 'ambiguous' }
+            const existing = owners[0] ?? null
+            if (existing) {
+              await tx.variant.update({
+                where: { id: existing.id },
+                data: {
+                  ...(row.variantTitle?.trim() ? { title: row.variantTitle.trim() } : {}),
+                  ...(row.barcode?.trim() ? { barcode: row.barcode.trim() } : {}),
+                  ...(price != null ? { price } : {}),
+                  ...(costPrice != null ? { costPrice } : {}),
+                },
+              })
+              if (categoryId) {
+                await tx.product.update({ where: { id: existing.productId }, data: { categoryId } })
+              }
+              return { kind: 'ok', variantId: existing.id, created: false }
+            }
+            const title = row.title?.trim()
+            if (!title) return { kind: 'nameMissing' }
+            const product = await tx.product.create({
+              data: {
+                tenantId,
+                title,
+                categoryId,
+                variants: {
+                  create: [
+                    {
+                      tenantId,
+                      title: row.variantTitle?.trim() ?? '',
+                      sku,
+                      barcode: row.barcode?.trim() ? row.barcode.trim() : null,
+                      price: price ?? 0,
+                      costPrice,
+                    },
+                  ],
+                },
+              },
+              include: { variants: { select: { id: true } } },
+            })
+            return { kind: 'ok', variantId: product.variants[0]!.id, created: true }
+          },
+        )
+        if (outcome.kind === 'ambiguous') {
           result.errors.push({ line, ...apiReason('inventory.importSkuAmbiguous', { sku }) })
           continue
         }
-        const existing = owners[0] ?? null
-
-        let variantId: string
-        if (existing) {
-          variantId = existing.id
-          await this.prisma.variant.update({
-            where: { id: existing.id },
-            data: {
-              ...(row.variantTitle?.trim() ? { title: row.variantTitle.trim() } : {}),
-              ...(row.barcode?.trim() ? { barcode: row.barcode.trim() } : {}),
-              ...(price != null ? { price } : {}),
-              ...(costPrice != null ? { costPrice } : {}),
-            },
-          })
-          if (categoryId) {
-            await this.prisma.product.update({
-              where: { id: existing.productId },
-              data: { categoryId },
-            })
-          }
-          result.updated += 1
-        } else {
-          const title = row.title?.trim()
-          if (!title) {
-            result.errors.push({ line, ...apiReason('inventory.importNameMissing') })
-            continue
-          }
-          const product = await this.prisma.product.create({
-            data: {
-              tenantId,
-              title,
-              categoryId,
-              variants: {
-                create: [
-                  {
-                    tenantId,
-                    title: row.variantTitle?.trim() ?? '',
-                    sku,
-                    barcode: row.barcode?.trim() ? row.barcode.trim() : null,
-                    price: price ?? 0,
-                    costPrice,
-                  },
-                ],
-              },
-            },
-            include: { variants: { select: { id: true } } },
-          })
-          variantId = product.variants[0]!.id
-          result.created += 1
+        if (outcome.kind === 'nameMissing') {
+          result.errors.push({ line, ...apiReason('inventory.importNameMissing') })
+          continue
         }
+        const variantId = outcome.variantId
+        if (outcome.created) result.created += 1
+        else result.updated += 1
 
         if (qty) {
           const warehouseId = await getDefaultWarehouseId()
