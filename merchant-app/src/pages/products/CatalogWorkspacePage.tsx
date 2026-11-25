@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Navigate, useSearchParams } from 'react-router-dom'
 import { PackageCheck, TriangleAlert } from 'lucide-react'
 import { toast } from '@afterlead/ui'
 
@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button'
 import { CATALOG_SYNCED_EVENT } from '@/lib/catalog-events'
 import { fetchOfferCandidateCount, fetchSkuConflictCount } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 import { CatalogSyncPage } from '@/pages/products/CatalogSyncPage'
 import { CategoriesPage } from '@/pages/products/CategoriesPage'
@@ -19,17 +18,15 @@ import { PacksPage } from '@/pages/products/PacksPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
 import { QuantityOffersReviewPage } from '@/pages/products/QuantityOffersReviewPage'
 import { SkuConflictsPage } from '@/pages/products/SkuConflictsPage'
-import { PackTemplatesPanel } from '@/pages/wms/handouts/PackTemplatesPanel'
 
-const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'conflits', 'modeles'] as const
+const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'conflits'] as const
 
-/** Produits › Catalogue — products · packs · categories · unmapped · quantity offers · SKU conflicts · pack templates. */
+/** Produits › Catalogue — products · packs · categories · unmapped · quantity offers · SKU conflicts. */
 export function CatalogWorkspacePage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
   const canManage = canManageApps(user)
-  const { warehouseId } = useWmsWarehouse()
-  const [, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [candidates, setCandidates] = useState(0)
   const [skuConflicts, setSkuConflicts] = useState(0)
   const tRef = useRef(t)
@@ -89,6 +86,9 @@ export function CatalogWorkspacePage() {
       window.removeEventListener(CATALOG_SYNCED_EVENT, onSyncedConflicts)
     }
   }, [refreshCandidates, refreshConflicts, setParams])
+
+  // Bag templates moved to Warehouse › Preparation › Ready parcels.
+  if (params.get('tab') === 'modeles') return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
 
   const tabs = TABS.map((id) => ({
     id,
@@ -156,7 +156,6 @@ export function CatalogWorkspacePage() {
           if (tab === 'conflits' && token) {
             return <SkuConflictsPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
           }
-          if (tab === 'modeles') return <PackTemplatesPanel warehouseId={warehouseId} />
           return (
             <>
               {banner}

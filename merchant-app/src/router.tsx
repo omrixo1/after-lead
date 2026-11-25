@@ -977,7 +977,7 @@ const router = createBrowserRouter([
                 path: 'products',
                 element: (
                   <PermissionGate anyOf={['products.view']}>
-                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={7} body="table" />}>
+                    <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={6} body="table" />}>
                       <CatalogWorkspacePage />
                     </LazyOutlet>
                   </PermissionGate>

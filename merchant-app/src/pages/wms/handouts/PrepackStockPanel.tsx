@@ -31,6 +31,7 @@ import {
 import { usePrepackStock } from './handout-queries'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText, templateContents } from './handout-utils'
+import { PackTemplatesPanel } from './PackTemplatesPanel'
 import { useReturnLocations } from './use-return-locations'
 
 /** Colis prêts en stock par modèle et entrepôt; « Défaire » remet les unités en rayon ou en Endommagé. */
@@ -105,6 +106,7 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
           if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.wmsHandouts(scope) })
         }}
       />
+      <PackTemplatesPanel warehouseId={warehouseId} />
     </div>
   )
 }

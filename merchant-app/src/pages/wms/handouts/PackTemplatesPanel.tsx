@@ -11,13 +11,13 @@ import {
   DialogTitle,
   EmptyState,
   ImageThumb,
+  InfoTip,
+  SkeletonTable,
   StatusBadge,
   toast,
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
-import { TabBarActions } from '@/components/layout/UrlTabs'
-import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { queryKeys } from '@/lib/query-keys'
@@ -39,7 +39,7 @@ import { VariantPicker } from './VariantPicker'
 
 type DraftLine = { variantId: string; title: string; sku: string | null; imageUrl: string | null; qty: number }
 
-/** Modèles de colis prêts: list, best-selling suggestions, create, (de)activate, print labels. */
+/** Modèles de sac (Entrepôt › Préparation › Colis prêts): list, best-selling suggestions, create, (de)activate, print labels. No stock columns: the stock panel above already shows stock per model. */
 export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null }) {
   const { token } = useAuth()
   const scope = useQueryScope()
@@ -92,18 +92,21 @@ export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null
     )
   }
 
-  if (listQ.isLoading) return <TablePageSkeleton />
   const templates = listQ.data ?? []
   const suggestions = suggestionsQ.data?.items ?? []
 
   return (
-    <div className="flex flex-col gap-3">
-      <TabBarActions fallbackClassName="flex justify-end">
+    <section className="flex flex-col gap-3" aria-busy={listQ.isLoading}>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+          {t('wmsHandout.tpl.section.title')}
+          <InfoTip text={t('wmsHandout.tpl.section.tip')} />
+        </h2>
         <Button size="sm" onClick={() => setCreating([])}>
           <Plus className="size-4" />
           {t('wmsHandout.tpl.new')}
         </Button>
-      </TabBarActions>
+      </div>
 
       {suggestions.length > 0 ? (
         <div className="rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
@@ -129,26 +132,28 @@ export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null
         </div>
       ) : null}
 
-      {templates.length === 0 ? (
+      {listQ.isLoading ? (
+        <SkeletonTable
+          rows={3}
+          columns={4}
+          columnWidths={['96px', '2fr', '80px', '160px']}
+          cellKinds={['short', 'medium', 'short', 'short']}
+        />
+      ) : templates.length === 0 ? (
         <EmptyState icon={Boxes} title={t('wmsHandout.tpl.empty.title')} description={t('wmsHandout.tpl.empty.body')} />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[560px] text-sm">
             <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
               <tr>
                 <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.tpl.col.code')}</th>
                 <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.tpl.col.contents')}</th>
-                <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.tpl.col.stock')}</th>
-                <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.tpl.col.free')}</th>
                 <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.tpl.col.status')}</th>
                 <th className="px-3 py-2" />
               </tr>
             </thead>
             <tbody>
               {templates.map((tpl) => {
-                const wh = warehouseId ? tpl.stock.byWarehouse.find((s) => s.warehouseId === warehouseId) : null
-                const parcels = warehouseId ? wh?.qtyParcels ?? 0 : tpl.stock.parcels
-                const free = warehouseId ? wh?.free ?? 0 : tpl.stock.free
                 return (
                   <tr key={tpl.id} className={cn('border-t border-neutral-100 dark:border-white/[0.06]', !tpl.active && 'opacity-60')}>
                     <td className="px-3 py-2 font-mono font-semibold">{tpl.code}</td>
@@ -163,8 +168,6 @@ export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null
                       </p>
                       <p className="text-xs text-neutral-500">{templateContents(tpl)}</p>
                     </td>
-                    <td className="px-3 py-2 text-end tabular-nums">{parcels}</td>
-                    <td className="px-3 py-2 text-end font-medium tabular-nums">{free}</td>
                     <td className="px-3 py-2">
                       <StatusBadge tone={tpl.active ? 'green' : 'slate'}>
                         {tpl.active ? t('wmsHandout.tpl.active') : t('wmsHandout.tpl.inactive')}
@@ -199,7 +202,7 @@ export function PackTemplatesPanel({ warehouseId }: { warehouseId: string | null
         }}
       />
       <TemplateLabelsDialog template={labelsFor} onClose={() => setLabelsFor(null)} />
-    </div>
+    </section>
   )
 }
 

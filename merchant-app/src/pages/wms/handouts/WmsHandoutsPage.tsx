@@ -62,7 +62,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
     return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
   }
   if (!embedded && legacyTab === 'templates') {
-    return <Navigate to="/app/products?tab=modeles" replace />
+    return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
   }
 
   const openId = params.get('h')
