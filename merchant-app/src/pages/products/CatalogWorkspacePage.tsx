@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { PackageCheck } from 'lucide-react'
+import { PackageCheck, TriangleAlert } from 'lucide-react'
 import { toast } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
@@ -9,7 +9,7 @@ import { UrlTabs } from '@/components/layout/UrlTabs'
 import { dt } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
 import { CATALOG_SYNCED_EVENT } from '@/lib/catalog-events'
-import { fetchOfferCandidateCount } from '@/lib/inventory-api'
+import { fetchOfferCandidateCount, fetchSkuConflictCount } from '@/lib/inventory-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
@@ -18,11 +18,12 @@ import { CategoriesPage } from '@/pages/products/CategoriesPage'
 import { PacksPage } from '@/pages/products/PacksPage'
 import { ProductsPage } from '@/pages/products/ProductsPage'
 import { QuantityOffersReviewPage } from '@/pages/products/QuantityOffersReviewPage'
+import { SkuConflictsPage } from '@/pages/products/SkuConflictsPage'
 import { PackTemplatesPanel } from '@/pages/wms/handouts/PackTemplatesPanel'
 
-const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'modeles'] as const
+const TABS = ['produits', 'packs', 'categories', 'a-lier', 'offres', 'conflits', 'modeles'] as const
 
-/** Produits › Catalogue — products · packs · categories · unmapped · quantity offers · pack templates. */
+/** Produits › Catalogue — products · packs · categories · unmapped · quantity offers · SKU conflicts · pack templates. */
 export function CatalogWorkspacePage() {
   const { t } = useI18n()
   const { token, user } = useAuth()
@@ -30,6 +31,7 @@ export function CatalogWorkspacePage() {
   const { warehouseId } = useWmsWarehouse()
   const [, setParams] = useSearchParams()
   const [candidates, setCandidates] = useState(0)
+  const [skuConflicts, setSkuConflicts] = useState(0)
   const tRef = useRef(t)
   tRef.current = t
 
@@ -44,9 +46,23 @@ export function CatalogWorkspacePage() {
     }
   }, [token])
 
+  const refreshConflicts = useCallback(async (): Promise<number> => {
+    if (!token) return 0
+    try {
+      const res = await fetchSkuConflictCount(token)
+      setSkuConflicts(res.total)
+      return res.total
+    } catch {
+      return 0
+    }
+  }, [token])
+
+  const refreshAll = useCallback(() => Promise.all([refreshCandidates(), refreshConflicts()]), [refreshCandidates, refreshConflicts])
+
   useEffect(() => {
     void refreshCandidates()
-  }, [refreshCandidates])
+    void refreshConflicts()
+  }, [refreshCandidates, refreshConflicts])
 
   // After a Shopify / WooCommerce sync: tell the merchant when new quantity-offer candidates appeared.
   useEffect(() => {
@@ -58,17 +74,46 @@ export function CatalogWorkspacePage() {
         })
       })
     }
+    const onSyncedConflicts = () => {
+      void refreshConflicts().then((count) => {
+        if (count <= 0) return
+        toast.info(tRef.current('skuc.syncToast', { count }), {
+          action: { label: tRef.current('skuc.banner.cta'), onClick: () => setParams({ tab: 'conflits' }) },
+        })
+      })
+    }
     window.addEventListener(CATALOG_SYNCED_EVENT, onSynced)
-    return () => window.removeEventListener(CATALOG_SYNCED_EVENT, onSynced)
-  }, [refreshCandidates, setParams])
+    window.addEventListener(CATALOG_SYNCED_EVENT, onSyncedConflicts)
+    return () => {
+      window.removeEventListener(CATALOG_SYNCED_EVENT, onSynced)
+      window.removeEventListener(CATALOG_SYNCED_EVENT, onSyncedConflicts)
+    }
+  }, [refreshCandidates, refreshConflicts, setParams])
 
   const tabs = TABS.map((id) => ({
     id,
     label: t(`nav.tab.${id}` as MessageKey),
     ...(id === 'offres' && candidates > 0 ? { count: candidates } : {}),
+    ...(id === 'conflits' && skuConflicts > 0 ? { count: skuConflicts } : {}),
   }))
 
-  const banner = candidates > 0 ? (
+  const conflictBanner = skuConflicts > 0 ? (
+    <div
+      className={cn(
+        'mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200',
+      )}
+    >
+      <p className="flex min-w-0 items-center gap-2">
+        <TriangleAlert className="size-3.5 shrink-0" />
+        <span className={dt.nums}>{t('skuc.banner', { count: skuConflicts })}</span>
+      </p>
+      <Button type="button" size="sm" variant="secondary" onClick={() => setParams({ tab: 'conflits' })}>
+        {t('skuc.banner.cta')}
+      </Button>
+    </div>
+  ) : null
+
+  const offersBanner = candidates > 0 ? (
     <div
       className={cn(
         'mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-[12px] text-sky-900 dark:border-sky-900/50 dark:bg-sky-950/30 dark:text-sky-200',
@@ -83,6 +128,12 @@ export function CatalogWorkspacePage() {
       </Button>
     </div>
   ) : null
+  const banner = (
+    <>
+      {conflictBanner}
+      {offersBanner}
+    </>
+  )
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
@@ -99,8 +150,11 @@ export function CatalogWorkspacePage() {
             )
           if (tab === 'offres' && token) {
             return (
-              <QuantityOffersReviewPage token={token} canManage={canManage} onChanged={() => void refreshCandidates()} />
+              <QuantityOffersReviewPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
             )
+          }
+          if (tab === 'conflits' && token) {
+            return <SkuConflictsPage token={token} canManage={canManage} onChanged={() => void refreshAll()} />
           }
           if (tab === 'modeles') return <PackTemplatesPanel warehouseId={warehouseId} />
           return (

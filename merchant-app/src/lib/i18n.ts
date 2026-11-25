@@ -12,6 +12,7 @@ import { HANDOUT_I18N } from '@/lib/handout-messages'
 import { WMS_WAVE_I18N } from '@/lib/wms-wave-messages'
 import { PACKS_I18N } from '@/lib/packs-messages'
 import { QUANTITY_OFFERS_I18N } from '@/lib/quantity-offers-messages'
+import { SKU_CONFLICTS_I18N } from '@/lib/sku-conflicts-messages'
 import { NAV_CONSOLIDATION_I18N } from '@/lib/nav-consolidation-messages'
 import { ETIQUETAGE_I18N } from '@/lib/etiquetage-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
@@ -791,6 +792,7 @@ const messages = {
     ...WMS_WAVE_I18N.fr,
     ...PACKS_I18N.fr,
     ...QUANTITY_OFFERS_I18N.fr,
+    ...SKU_CONFLICTS_I18N.fr,
     ...BRAND_I18N.fr,
     ...NAV_CONSOLIDATION_I18N.fr,
     ...ETIQUETAGE_I18N.fr,
@@ -4089,6 +4091,7 @@ const messages = {
     ...WMS_WAVE_I18N.en,
     ...PACKS_I18N.en,
     ...QUANTITY_OFFERS_I18N.en,
+    ...SKU_CONFLICTS_I18N.en,
     ...BRAND_I18N.en,
     ...NAV_CONSOLIDATION_I18N.en,
     ...ETIQUETAGE_I18N.en,
@@ -7384,6 +7387,7 @@ const messages = {
     ...WMS_WAVE_I18N.ar,
     ...PACKS_I18N.ar,
     ...QUANTITY_OFFERS_I18N.ar,
+    ...SKU_CONFLICTS_I18N.ar,
     ...BRAND_I18N.ar,
     ...NAV_CONSOLIDATION_I18N.ar,
     ...ETIQUETAGE_I18N.ar,

@@ -952,6 +952,74 @@ export function resetIgnoredOfferCandidates(token: string) {
   return apiFetch<{ restored: number }>('/inventory/quantity-offers/candidates/reset-ignored', { method: 'POST', token })
 }
 
+// ——— Conflits SKU (same SKU on several physical items that are not a consistent quantity offer) ———
+
+export type SkuConflictChannel = {
+  connectionId: string
+  connectionName: string
+  provider: string
+  externalVariantId: string
+  canPushSku: boolean
+}
+
+export type SkuConflictVariant = {
+  variantId: string
+  productId: string
+  productTitle: string
+  variantTitle: string
+  sku: string
+  price: number | null
+  imageUrl: string | null
+  onHand: number
+  available: number
+  channels: SkuConflictChannel[]
+}
+
+export type SkuConflict = {
+  key: string
+  sku: string
+  kind: 'cross-product' | 'inconsistent'
+  variants: SkuConflictVariant[]
+}
+
+export function fetchSkuConflicts(token: string) {
+  return apiFetch<{ total: number; rows: SkuConflict[] }>('/inventory/sku-conflicts', { token })
+}
+
+export function fetchSkuConflictCount(token: string) {
+  return apiFetch<{ total: number }>('/inventory/sku-conflicts/count', { token })
+}
+
+export function resolveSkuConflictSame(
+  token: string,
+  body: {
+    offers: Array<{ variantId: string; baseVariantId: string; qty: number }>
+    mergeStock?: boolean
+    multiplyByQuantity?: boolean
+  },
+) {
+  return apiFetch<{ converted: number }>('/inventory/sku-conflicts/same', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function resolveSkuConflictDifferent(
+  token: string,
+  body: { items: Array<{ variantId: string; sku: string }>; pushToChannel?: boolean },
+) {
+  return apiFetch<{
+    updated: number
+    pushed: number
+    pushFailed: Array<{ variantId: string; connectionName: string; message: string }>
+  }>('/inventory/sku-conflicts/different', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
 /** `stockable`: stock screens (receiving, counts, dotations, pack components) never list quantity offers. */
 export function searchVariants(
   token: string,

@@ -754,6 +754,43 @@ export function CardsPageSkeleton({ cards = 6 }: { cards?: number }) {
   )
 }
 
+/** Catalogue › Conflits SKU: summary line + conflict cards (SKU header, variant rows with photo, action buttons). */
+export function SkuConflictsSkeleton({ cards = 3 }: { cards?: number }) {
+  return (
+    <div aria-busy="true" className="min-h-0 flex-1 space-y-3 overflow-hidden">
+      <div aria-hidden className="space-y-2">
+        <Skeleton className="h-5 w-40 rounded-md" />
+        <Skeleton variant="line" className="w-80 max-w-full" />
+      </div>
+      {Array.from({ length: cards }).map((_, i) => (
+        <div key={i} className="rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <div className="flex items-center justify-between gap-3 border-b border-surface-border px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-6 w-28 rounded-md" />
+              <Skeleton variant="line" className="w-32" />
+            </div>
+            <div className="flex gap-2">
+              <Skeleton className="h-8 w-28 rounded-lg" />
+              <Skeleton className="h-8 w-36 rounded-lg" />
+            </div>
+          </div>
+          {Array.from({ length: 2 }).map((__, j) => (
+            <div key={j} className="flex items-center gap-3 px-4 py-3">
+              <Skeleton className="size-11 shrink-0 rounded-lg" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton variant="line" className="w-48 max-w-full" />
+                <Skeleton variant="line" className="w-32" />
+              </div>
+              <Skeleton variant="line" className="w-16" />
+              <Skeleton variant="line" className="w-20" />
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 /** Drawer / dialogue qui charge ses données : en-tête + formulaire. */
 export function DrawerSkeleton() {
   return (
