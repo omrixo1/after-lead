@@ -327,33 +327,9 @@ export function SettingsWmsPage() {
             </SettingsSection>
 
             <SettingsSection title={t('settings.inv.wms.title')}>
-              {!draft.wmsEnabled ? (
-                <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-950/30">
-                  <p className="text-[14px] font-semibold text-amber-950 dark:text-amber-50">
-                    {t('settings.inv.wms.enableTitle')}
-                  </p>
-                  <p className="mt-1 text-[13px] text-amber-900/80 dark:text-amber-100/80">
-                    {t('settings.inv.wms.enableBody')}
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="mt-3"
-                    disabled={!canManage || channelMode || saving}
-                    onClick={() => patchDraft({ wmsEnabled: true })}
-                  >
-                    {t('settings.inv.wms.enableTitle')}
-                  </Button>
-                  {channelMode ? (
-                    <p className="mt-2 text-[12px] text-amber-800 dark:text-amber-200">
-                      {t('settings.inv.wms.switchSourceFirst')}
-                    </p>
-                  ) : null}
-                </div>
-              ) : null}
               <SettingsToggleRow
                 label={t('settings.inv.wms.toggle')}
-                tip={t('settings.inv.wms.toggleHelp')}
+                tip={channelMode ? t('settings.inv.wms.switchSourceFirst') : t('settings.inv.wms.toggleHelp')}
                 checked={draft.wmsEnabled}
                 disabled={!canManage || channelMode || offBusy || Boolean(offPreview)}
                 onCheckedChange={(v) => {

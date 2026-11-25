@@ -80,10 +80,7 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.alerts.qcDesc': 'Articles restés trop longtemps en contrôle qualité.',
 
     'settings.inv.wms.title': 'Entrepôt (WMS)',
-    'settings.inv.wms.enableTitle': 'Activer les emplacements',
-    'settings.inv.wms.enableBody':
-      'Ajoute les zones, allées et casiers, les codes d’emplacement et le rangement. Nécessite le mode stock After Lead — indisponible quand le stock est piloté par une boutique.',
-    'settings.inv.wms.switchSourceFirst': 'Passez d’abord la source du stock sur After Lead, puis activez le WMS.',
+    'settings.inv.wms.switchSourceFirst': 'Passez d’abord la source du stock sur After Lead pour utiliser les emplacements.',
     'settings.inv.wms.toggle': 'Emplacements (zones & casiers)',
     'settings.inv.wms.toggleHelp':
       'Désactivé = le stock est en un seul endroit par entrepôt. La préparation, la réception et les inventaires continuent de fonctionner.',
@@ -207,10 +204,7 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.alerts.qcDesc': 'Items that stay in quality check for too long.',
 
     'settings.inv.wms.title': 'Warehouse (WMS)',
-    'settings.inv.wms.enableTitle': 'Turn on locations',
-    'settings.inv.wms.enableBody':
-      'Adds zones, aisles and bins, location codes and putaway. Requires After Lead stock mode — not available while stock is driven by a store.',
-    'settings.inv.wms.switchSourceFirst': 'Switch the stock source to After Lead first, then enable WMS.',
+    'settings.inv.wms.switchSourceFirst': 'Switch the stock source to After Lead first to use locations.',
     'settings.inv.wms.toggle': 'Locations (zones & bins)',
     'settings.inv.wms.toggleHelp':
       'Off = stock in one place per warehouse. Packing, receiving and counts still work.',
@@ -334,10 +328,7 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.alerts.qcDesc': 'منتجات بقيت في فحص الجودة مدة طويلة.',
 
     'settings.inv.wms.title': 'المستودع (WMS)',
-    'settings.inv.wms.enableTitle': 'تفعيل المواقع',
-    'settings.inv.wms.enableBody':
-      'يضيف المناطق والممرات والخانات ورموز المواقع والترتيب. يتطلب وضع مخزون After Lead — غير متاح عندما يُدار المخزون من متجر.',
-    'settings.inv.wms.switchSourceFirst': 'غيّر مصدر المخزون إلى After Lead أولًا، ثم فعّل WMS.',
+    'settings.inv.wms.switchSourceFirst': 'غيّر مصدر المخزون إلى After Lead أولًا لاستخدام المواقع.',
     'settings.inv.wms.toggle': 'المواقع (المناطق والخانات)',
     'settings.inv.wms.toggleHelp':
       'التعطيل = مخزون في مكان واحد لكل مستودع. تستمر التعبئة والاستلام والجرد في العمل.',
