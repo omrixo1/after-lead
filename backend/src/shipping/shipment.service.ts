@@ -605,14 +605,13 @@ export class ShipmentService {
           )
 
           // Handoff: sync carrier, mark releasedToWarehouseAt.
-          // WMS on → stay CONFIRMED (warehouse backlog). WMS off → PACKING (legacy).
+          // Stay CONFIRMED (warehouse backlog): picking then moves the order to PACKING.
+          // Same flow with « Emplacements » on or off.
           const releasePatch = {
             shipmentLastError: null as string | null,
             releasedToWarehouseAt: new Date(),
           }
-          const targetStatus = stockSettings.wmsEnabled
-            ? OrderStatus.CONFIRMED
-            : OrderStatus.PACKING
+          const targetStatus = OrderStatus.CONFIRMED
           if (order.status !== targetStatus) {
             const transitioned = await this.transitions.transition(orderId, targetStatus, {
               tenantId,
@@ -690,7 +689,6 @@ export class ShipmentService {
 
     // Phase 3 — estimated costs + optional discrete pick (wave mode waits for wave start).
     const discretePick =
-      stockSettings.wmsEnabled &&
       !stockSettings.wmsWavePicking &&
       ok.length > 0 &&
       this.wmsPick
@@ -726,7 +724,7 @@ export class ShipmentService {
       failed,
       total: orderIds.length,
       done: ok.length + failed.length,
-      targetStatus: stockSettings.wmsEnabled ? 'CONFIRMED' : 'PACKING',
+      targetStatus: 'CONFIRMED',
     }
   }
 

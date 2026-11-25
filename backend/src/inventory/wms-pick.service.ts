@@ -117,10 +117,8 @@ export class WmsPickService implements OnModuleInit {
   }
 
   private async assertWms(tenantId: string) {
+    // Picking works with « Emplacements » on or off: off = one place per warehouse (STOCK-GENERAL).
     const s = await this.inventorySettings.getSettings(tenantId)
-    if (!s.wmsEnabled) {
-      throw new BadRequestException(apiMessage('wms.enableForPicking'))
-    }
     if (s.wmsIssueRule === 'FEFO' && !s.wmsFefo) {
       throw new BadRequestException(apiMessage('wms.fefoUnavailable'))
     }
@@ -388,7 +386,7 @@ export class WmsPickService implements OnModuleInit {
   }
 
   /**
-   * Hook « Envoyer en préparation » : no-op si wmsEnabled=false.
+   * Hook « Envoyer en préparation » : crée les tâches de préparation (emplacements activés ou non).
    * Avec vagues : rattache à une vague OPEN existante ou en crée une.
    */
   async createPickTasksForOrders(
@@ -397,7 +395,7 @@ export class WmsPickService implements OnModuleInit {
     opts?: { actorUserId?: string },
   ) {
     const settings = await this.inventorySettings.getSettings(tenantId)
-    if (!settings.wmsEnabled || orderIds.length === 0) {
+    if (orderIds.length === 0) {
       return { skipped: true as const, tasks: [] as Awaited<ReturnType<WmsPickService['createTasksForOrders']>> }
     }
 
@@ -1091,11 +1089,8 @@ export class WmsPickService implements OnModuleInit {
     return byOrder?.get(orderId) ?? null
   }
 
-  /** Latest pick task allocation per order (null when WMS is off; orders without a task are absent). */
+  /** Latest pick task allocation per order (orders without a task are absent). */
   async allocationForOrders(tenantId: string, orderIds: string[]) {
-    const settings = await this.inventorySettings.getSettings(tenantId)
-    if (!settings.wmsEnabled) return null
-
     const tasks = orderIds.length
       ? await this.prisma.pickTask.findMany({
           where: {

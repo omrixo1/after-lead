@@ -18,10 +18,11 @@ const prisma = new PrismaClient()
 const stamp = `${Date.now()}`
 
 /**
- * What `wmsEnabled` really switches, exercised on the real services and database:
- * two workspaces that differ only by the flag, same calls, different outcomes.
+ * `wmsEnabled` (« Emplacements (zones & casiers) ») only switches the warehouse structure:
+ * RECV-IN + put-away. Picking and packing behave the same on and off. Two workspaces that
+ * differ only by the flag, same calls, real services and database.
  */
-describe('wmsEnabled gates (real services, WMS OFF vs ON)', () => {
+describe('wmsEnabled gates (real services, locations OFF vs ON)', () => {
   let app: INestApplication
   type Ws = { tenantId: string; warehouseId: string; defaultLocId: string; receivingLocId: string }
   let off: Ws
@@ -148,7 +149,7 @@ describe('wmsEnabled gates (real services, WMS OFF vs ON)', () => {
     expect(await prisma.putawayTask.count({ where: { tenantId: on.tenantId } })).toBeGreaterThan(0)
   })
 
-  it('PICK hook « Envoyer en préparation »: OFF creates no pick task; ON creates them', async () => {
+  it('PICK hook « Envoyer en préparation »: OFF and ON both create pick tasks; OFF picks from STOCK-GENERAL', async () => {
     const stock = app.get(StockService)
     const pick = app.get(WmsPickService)
 
@@ -156,8 +157,12 @@ describe('wmsEnabled gates (real services, WMS OFF vs ON)', () => {
     await stock.applyOnHandDelta({ tenantId: off.tenantId, variantId: vOff, delta: 3, reason: 'seed', type: 'ADJUST' })
     const oOff = await confirmedOrder(off, vOff)
     const rOff = await pick.createPickTasksForOrders(off.tenantId, [oOff])
-    expect(rOff.skipped).toBe(true)
-    expect(await prisma.pickTask.count({ where: { tenantId: off.tenantId } })).toBe(0)
+    expect(rOff.skipped).toBe(false)
+    const taskOff = await prisma.pickTask.findFirstOrThrow({
+      where: { tenantId: off.tenantId, orderId: oOff },
+      include: { lines: true },
+    })
+    expect(taskOff.lines.every((l) => l.locationId === off.defaultLocId)).toBe(true)
 
     const vOn = await variant(on)
     await stock.applyOnHandDelta({ tenantId: on.tenantId, variantId: vOn, delta: 3, reason: 'seed', type: 'ADJUST' })
@@ -167,17 +172,18 @@ describe('wmsEnabled gates (real services, WMS OFF vs ON)', () => {
     expect(await prisma.pickTask.count({ where: { tenantId: on.tenantId, orderId: oOn } })).toBeGreaterThan(0)
   })
 
-  it('PACK check: OFF never requires a pack verification (even with the option on); ON does', async () => {
+  it('PACK check: required (when the option is on) with locations OFF as well as ON', async () => {
     const pack = app.get(WmsPackService)
-    await expect(pack.assertPackAllowed(off.tenantId, 'no-such-order')).resolves.toBeUndefined()
+    await expect(pack.assertPackAllowed(off.tenantId, 'no-such-order')).rejects.toBeInstanceOf(BadRequestException)
     await expect(pack.assertPackAllowed(on.tenantId, 'no-such-order')).rejects.toBeInstanceOf(BadRequestException)
   })
 
-  it('PACK station: OFF refuses to open a pack-check session (WMS required)', async () => {
+  it('PACK station: opens a pack-check session with locations OFF', async () => {
     const pack = app.get(WmsPackService)
     const v = await variant(off)
     await app.get(StockService).applyOnHandDelta({ tenantId: off.tenantId, variantId: v, delta: 2, reason: 'seed', type: 'ADJUST' })
     const orderId = await confirmedOrder(off, v)
-    await expect(pack.startOrGet(off.tenantId, orderId)).rejects.toBeInstanceOf(BadRequestException)
+    const session = await pack.startOrGet(off.tenantId, orderId)
+    expect(session).toMatchObject({ orderId })
   })
 })

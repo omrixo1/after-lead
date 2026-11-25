@@ -63,9 +63,7 @@ export class WmsWavePlanningService {
   ) {}
 
   private async assertWms(tenantId: string) {
-    const s = await this.inventorySettings.getSettings(tenantId)
-    if (!s.wmsEnabled) throw new BadRequestException(apiMessage('wms.enableForPicking'))
-    return s
+    return this.inventorySettings.getSettings(tenantId)
   }
 
   private async caps(tenantId: string) {

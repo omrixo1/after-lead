@@ -1009,18 +1009,16 @@ export class StockService {
       const { warehouse: wh } = await this.orderWarehouse(args.tenantId, args.orderId, tx)
       const demand = await this.expandDemand(args.tenantId, args.lines, tx)
       // Préparation FIFO terminée ou colis prêt utilisé → stock déjà en STAGING-OUT : on y débite.
-      const [donePick, usedPrepack] = settings.wmsEnabled
-        ? await Promise.all([
-            tx.pickTask.findFirst({
-              where: { tenantId: args.tenantId, orderId: args.orderId, status: 'DONE' },
-              select: { id: true },
-            }),
-            tx.wmsPrepackAllocation.findFirst({
-              where: { tenantId: args.tenantId, orderId: args.orderId, status: 'USED' },
-              select: { id: true },
-            }),
-          ])
-        : [null, null]
+      const [donePick, usedPrepack] = await Promise.all([
+        tx.pickTask.findFirst({
+          where: { tenantId: args.tenantId, orderId: args.orderId, status: 'DONE' },
+          select: { id: true },
+        }),
+        tx.wmsPrepackAllocation.findFirst({
+          where: { tenantId: args.tenantId, orderId: args.orderId, status: 'USED' },
+          select: { id: true },
+        }),
+      ])
       const stagingLoc = donePick || usedPrepack
         ? await tx.warehouseLocation.findUnique({
             where: {

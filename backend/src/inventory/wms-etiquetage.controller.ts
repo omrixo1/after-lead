@@ -20,7 +20,6 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
 import { WmsEtiquetageService } from './wms-etiquetage.service'
-import { ParcelPrepGuard } from './parcel-prep.guard'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -32,7 +31,6 @@ const WMS_OPS = [
 ] as const
 
 /** Team 2 — Étiquetage (PARCEL_ONLY only). */
-@UseGuards(ParcelPrepGuard)
 @Controller('inventory/wms/etiquetage')
 export class WmsEtiquetageController {
   constructor(

@@ -92,6 +92,9 @@ describe('StockService — mode Boutique : disponible net des réservations', ()
           movements.filter((m) => m.orderId === where.orderId && m.type === where.type).length,
         ),
       },
+      // shipOrder always looks for a finished pick / used parcel (no pick, no parcel here).
+      pickTask: { findFirst: jest.fn(async () => null) },
+      wmsPrepackAllocation: { findFirst: jest.fn(async () => null) },
       $queryRaw: jest.fn(async (qs: TemplateStringsArray | string, ...params: unknown[]) => {
         const sql = Array.isArray(qs) ? qs.join('?') : String(qs)
         if (sql.includes('INSERT INTO "InventoryMovement"')) {

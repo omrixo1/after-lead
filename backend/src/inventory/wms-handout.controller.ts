@@ -29,7 +29,6 @@ import { WmsHandoutService } from './wms-handout.service'
 import { WmsLabelService } from './wms-label.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { WmsPrepackService } from './wms-prepack.service'
-import { ParcelPrepGuard } from './parcel-prep.guard'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -43,7 +42,6 @@ const WMS_OPS = [
 const MANAGE = 'wms.handouts.manage'
 
 /** Dotations préparateurs + modèles et stock de colis prêts. */
-@UseGuards(ParcelPrepGuard)
 @Controller('inventory/wms/handouts')
 export class WmsHandoutController {
   constructor(

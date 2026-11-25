@@ -101,7 +101,7 @@ export class WmsPackService {
 
   async assertPackAllowed(tenantId: string, orderId: string) {
     const s = await this.inventorySettings.getSettings(tenantId)
-    if (!s.wmsEnabled || !s.wmsPackVerify) return
+    if (!s.wmsPackVerify) return
     const v = await this.prisma.packVerification.findUnique({
       where: { tenantId_orderId: { tenantId, orderId } },
     })
@@ -131,9 +131,6 @@ export class WmsPackService {
       }),
       findSession(),
     ])
-    if (!s.wmsEnabled) {
-      throw new BadRequestException(apiMessage('wms.enableForPackCheck'))
-    }
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (
       order.status !== OrderStatus.PACKING &&
