@@ -1645,7 +1645,12 @@ export class ProductsService {
     if (!variant) throw new NotFoundException(apiMessage('inventory.variantNotFound'))
     const updated = await this.prisma.productMapping.update({
       where: { id: mapping.id },
-      data: { variantId: variant.id, active: true },
+      data: {
+        variantId: variant.id,
+        active: true,
+        // Re-linked by hand: a multiplier confirmed for the previous item no longer applies.
+        ...(mapping.variantId !== variant.id ? { unitsPerItem: 1, unitsPerItemIgnoredAt: null } : {}),
+      },
     })
     if (this.backfill) {
       await this.backfill.backfillOrderLineMappings(args.tenantId, {
@@ -1690,7 +1695,7 @@ export class ProductsService {
           variantId: variant.id,
           active: true,
         },
-        update: { variantId: variant.id, active: true, externalSku: args.sku ?? undefined },
+        update: { variantId: variant.id, active: true, externalSku: args.sku ?? undefined, unitsPerItem: 1, unitsPerItemIgnoredAt: null },
       })
     }
 

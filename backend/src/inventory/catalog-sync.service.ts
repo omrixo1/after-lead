@@ -9,6 +9,7 @@ import { ConnectionsService } from '../apps/core/connections.service'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import type { CatalogVariantInput } from './inventory.types'
+import { applyUnitsPerItem, normalizeUnitsPerItem } from './mapping-units'
 import { normalizeShopifyGidOrId } from './shopify-id'
 import { StockService } from './stock.service'
 import { WarehouseService } from './warehouse.service'
@@ -67,6 +68,8 @@ export class CatalogSyncService {
     })
 
     let variant = existingMap?.variant ?? null
+    // « 2 pièces » confirmé : cette variante canal ne décrit pas l’article ERP (titre, prix, stock du canal ≠ 1 unité).
+    const multiplied = Boolean(existingMap?.variant && (existingMap.unitsPerItem ?? 1) > 1)
 
     // SKU partagé multi-canal uniquement si pas déjà mappé sur cette connexion
     if (!variant && sku) {
@@ -109,7 +112,7 @@ export class CatalogSyncService {
           requiresShipping,
         },
       })
-    } else {
+    } else if (!multiplied) {
       await db.variant.update({
         where: { id: variant.id },
         data: {
@@ -138,6 +141,9 @@ export class CatalogSyncService {
       },
     })
 
+    const channelTitle = input.variantTitle?.trim() || null
+    const channelPrice =
+      input.price != null && Number.isFinite(Number(input.price)) ? Number(input.price) : null
     const mapping = await db.productMapping.upsert({
       where: {
         connectionId_externalVariantId: { connectionId, externalVariantId },
@@ -153,6 +159,8 @@ export class CatalogSyncService {
           : null,
         variantId: variant.id,
         active: true,
+        externalVariantTitle: channelTitle,
+        externalPrice: channelPrice,
       },
       update: {
         externalProductId: externalProductId || null,
@@ -163,11 +171,16 @@ export class CatalogSyncService {
           : null,
         variantId: variant.id,
         active: true,
+        externalVariantTitle: channelTitle,
+        externalPrice: channelPrice,
+        // The mapping now points at a variant that is not the one the multiplier was confirmed for.
+        ...(existingMap && existingMap.variantId !== variant.id ? { unitsPerItem: 1, unitsPerItemIgnoredAt: null } : {}),
       },
     })
 
     let stockImported = false
-    if (args.importChannelStock) {
+    // A multiplied channel variant ("2 pièces") never sets the stock of the ERP item: only the base variant does.
+    if (args.importChannelStock && !multiplied) {
       stockImported = await this.applyChannelStockImport({
         db,
         tenantId,
@@ -182,7 +195,7 @@ export class CatalogSyncService {
       where: { connectionId },
       select: { boutiqueId: true },
     })
-    if (channel?.boutiqueId) {
+    if (channel?.boutiqueId && !multiplied) {
       const listingTitle = brandListingTitle(input.productTitle, input.variantTitle)
       const listingImage = input.imageUrl ?? input.productImageUrl ?? null
       await db.brandListing.upsert({
@@ -389,6 +402,11 @@ export class CatalogSyncService {
     connectionId: string | null | undefined
     lines: Array<Record<string, unknown>>
     db?: Prisma.TransactionClient
+    /**
+     * Fresh channel import only: a line of a mapping with unitsPerItem N is stored in physical units (qty × N).
+     * Never set when re-enriching stored orders (backfill): their quantities must not change retroactively.
+     */
+    applyUnitsPerItem?: boolean
   }): Promise<Array<Record<string, unknown>>> {
     const db = args.db ?? this.prisma
     const out: Array<Record<string, unknown>> = []
@@ -412,6 +430,7 @@ export class CatalogSyncService {
       // de la variante catalogue résolue ci-dessous.
       let requiresShipping: boolean | undefined =
         line.requiresShipping === false ? false : undefined
+      let unitsPerItem = 1
 
       if (args.connectionId && externalVariantId) {
         const mapping = await db.productMapping.findUnique({
@@ -426,6 +445,7 @@ export class CatalogSyncService {
           variantId = mapping.variantId
           mappingStatus = 'MAPPED'
           lineType = 'PRODUCT'
+          unitsPerItem = normalizeUnitsPerItem(mapping.unitsPerItem)
         } else if (!mapping) {
           try {
             await db.productMapping.create({
@@ -437,6 +457,8 @@ export class CatalogSyncService {
                 externalVariantId,
                 externalSku: sku,
                 sku,
+                externalVariantTitle:
+                  typeof line.variantTitle === 'string' && line.variantTitle.trim() ? line.variantTitle.trim() : null,
                 active: true,
                 variantId: null,
               },
@@ -547,7 +569,7 @@ export class CatalogSyncService {
         }
       }
 
-      out.push({
+      const enriched = {
         ...line,
         variantId,
         mappingStatus,
@@ -556,7 +578,12 @@ export class CatalogSyncService {
         ...(catalogTitle ? { catalogTitle } : {}),
         ...(catalogImageUrl ? { catalogImageUrl } : {}),
         ...(isBundle ? { isBundle, bundleComponents } : {}),
-      })
+      }
+      out.push(
+        args.applyUnitsPerItem && mappingStatus === 'MAPPED' && unitsPerItem > 1
+          ? applyUnitsPerItem(enriched, unitsPerItem)
+          : enriched,
+      )
     }
     return out
   }

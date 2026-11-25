@@ -10,6 +10,12 @@ import {
   type CandidateStatus,
   type CandidateVariant,
 } from './quantity-offer-candidates'
+import {
+  ChannelUnitsService,
+  type ChannelCandidatesDto,
+  type ConfirmChannelResult,
+  type ConfirmChannelRow,
+} from './channel-units.service'
 import { MAX_OFFER_QUANTITY } from './quantity-offer-parse'
 import { OFFER_BLOCKING_STATUSES, QuantityOffersService } from './quantity-offers.service'
 
@@ -70,6 +76,7 @@ export class QuantityOfferCandidatesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly offers: QuantityOffersService,
+    private readonly channelUnits: ChannelUnitsService,
   ) {}
 
   private async loadVariants(tenantId: string) {
@@ -136,7 +143,14 @@ export class QuantityOfferCandidatesService {
   }
 
   /** Candidate products (not ignored, not already converted) with everything the review table shows. */
-  async list(tenantId: string): Promise<{ items: CandidateRowDto[]; ready: number; review: number; ignored: number }> {
+  async list(tenantId: string): Promise<{
+    items: CandidateRowDto[]
+    /** Channel variants that collapsed into one ERP item: a multiplier per channel variant (no conversion). */
+    channel: ChannelCandidatesDto
+    ready: number
+    review: number
+    ignored: number
+  }> {
     const loaded = await this.loadVariants(tenantId)
     const ignored = await this.ignoredIds(tenantId)
     const byId = new Map(loaded.map((l) => [l.candidate.id, l]))
@@ -204,18 +218,20 @@ export class QuantityOfferCandidatesService {
       }
     })
 
+    const channel = await this.channelUnits.list(tenantId)
     return {
       items: out,
-      ready: out.filter((r) => r.status === 'ready').length,
-      review: out.filter((r) => r.status === 'review').length,
-      ignored: ignored.size,
+      channel,
+      ready: out.filter((r) => r.status === 'ready').length + channel.ready,
+      review: out.filter((r) => r.status === 'review').length + channel.review,
+      ignored: ignored.size + channel.ignored,
     }
   }
 
   /** Number of candidate products (badge on the tab, banner after a sync). */
   async count(tenantId: string): Promise<{ total: number; ready: number; review: number }> {
-    const { items, ready, review } = await this.list(tenantId)
-    return { total: items.length, ready, review }
+    const { items, channel, ready, review } = await this.list(tenantId)
+    return { total: items.length + channel.rows.length, ready, review }
   }
 
   private async channelIsMaster(tenantId: string): Promise<boolean> {
@@ -269,6 +285,15 @@ export class QuantityOfferCandidatesService {
     return result
   }
 
+  /** Multipliers for channel variants that collapsed into one ERP item (no variant is converted). */
+  confirmChannel(tenantId: string, rows: ConfirmChannelRow[]): Promise<ConfirmChannelResult> {
+    return this.channelUnits.confirm(tenantId, rows)
+  }
+
+  ignoreChannel(tenantId: string, mappingIds: string[]): Promise<{ ignored: number }> {
+    return this.channelUnits.ignore(tenantId, mappingIds)
+  }
+
   /** « Ignorer »: these variants are not proposed again. */
   async ignore(tenantId: string, variantIds: string[]): Promise<{ ignored: number }> {
     const ids = [...new Set((Array.isArray(variantIds) ? variantIds : []).filter((id) => typeof id === 'string' && id))]
@@ -285,6 +310,7 @@ export class QuantityOfferCandidatesService {
   /** Bring every ignored variant back into the candidate list. */
   async resetIgnored(tenantId: string): Promise<{ restored: number }> {
     const res = await this.prisma.quantityOfferIgnore.deleteMany({ where: { tenantId } })
-    return { restored: res.count }
+    const channel = await this.channelUnits.resetIgnored(tenantId)
+    return { restored: res.count + channel.restored }
   }
 }

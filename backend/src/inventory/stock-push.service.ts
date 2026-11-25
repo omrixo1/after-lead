@@ -8,6 +8,7 @@ import { apiMessage } from '../common/api-text'
 import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
+import { channelAvailable } from './mapping-units'
 import { loadOfferInfo, loadOffersOfBases, offerAvailable } from './quantity-offers'
 import {
   pushKey,
@@ -24,7 +25,7 @@ const SCOPE_ERROR =
 /**
  * Envoi du stock After Lead → boutiques (Produits → Synchronisation du stock).
  *
- * - Pousse la quantité DISPONIBLE (onHand − reserved) de l’emplacement
+ * - Pousse la quantité DISPONIBLE (onHand − reserved, ÷ unitsPerItem de la variante canal) de l’emplacement
  *   After Lead associé à chaque emplacement boutique.
  * - Débouncé ~5 s par variante après chaque mouvement du ledger.
  * - Idempotent : on ne réécrit pas une quantité déjà poussée (lastPushed),
@@ -161,7 +162,7 @@ export class StockPushService {
 
     const mappings = await this.prisma.productMapping.findMany({
       where: { connectionId: connection.id, variantId, active: true },
-      select: { inventoryItemId: true, externalProductId: true, externalVariantId: true },
+      select: { inventoryItemId: true, externalProductId: true, externalVariantId: true, unitsPerItem: true },
     })
     // Quantity offer: no stock of its own; the channel gets floor(base available / N).
     const offer = (await loadOfferInfo(this.prisma, [variantId])).get(variantId)
@@ -174,7 +175,9 @@ export class StockPushService {
         })
         const onHand = levels.reduce((s, l) => s + l.onHand, 0)
         const reserved = levels.reduce((s, l) => s + l.reserved, 0)
-        const available = offer ? offerAvailable(onHand - reserved, offer.qty) : onHand - reserved
+        const units = offer ? offerAvailable(onHand - reserved, offer.qty) : onHand - reserved
+        // Channel variant sold as N units ("2 pièces"): the shop gets whole items, floor(available / N).
+        const available = channelAvailable(units, mapping.unitsPerItem)
         const key = pushKey(mapping.inventoryItemId, externalLocationId)
         if (!force && config.lastPushed[key]?.quantity === available) {
           counts.skipped += 1

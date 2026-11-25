@@ -19,6 +19,10 @@ export type StoredOrderLine = {
   /** Snapshot catalogue au mapping (titre / image ERP). */
   catalogTitle?: string
   catalogImageUrl?: string
+  /** Variante canal vendue par N unités (« 2 pièces » → 2) : quantity / unitPrice sont déjà en unités physiques. */
+  unitsPerItem?: number
+  /** Quantité commandée côté canal (avant × unitsPerItem). */
+  channelQuantity?: number
   /** Pack commercial (Variant.isBundle) — composants figés pour UI / retours. */
   isBundle?: boolean
   bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>

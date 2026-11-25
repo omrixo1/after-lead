@@ -723,6 +723,7 @@ export class ConfirmationService {
           productId: l.productId ?? null,
           mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
           lineType: l.lineType ?? 'PRODUCT',
+          ...(Number(l.unitsPerItem) > 1 ? { unitsPerItem: Number(l.unitsPerItem), channelQuantity: Number(l.channelQuantity) || undefined } : {}),
         })),
         subtotal,
         shippingFee,

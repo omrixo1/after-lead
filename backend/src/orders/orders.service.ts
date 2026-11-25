@@ -1493,6 +1493,7 @@ export class OrdersService {
         variantId: l.variantId ?? null,
         mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
         lineType: l.lineType ?? 'PRODUCT',
+        ...(Number(l.unitsPerItem) > 1 ? { unitsPerItem: Number(l.unitsPerItem), channelQuantity: Number(l.channelQuantity) || undefined } : {}),
         productId: undefined as string | undefined,
         ...(l.isBundle
           ? {

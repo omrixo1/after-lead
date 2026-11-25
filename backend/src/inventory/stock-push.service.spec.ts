@@ -36,6 +36,8 @@ function makeService(opts?: {
   levels?: Record<string, Array<{ onHand: number; reserved: number }>>
   /** Shopify inventory item per ERP variant (default item-1 for any variant). */
   itemByVariant?: Record<string, string>
+  /** ProductMapping.unitsPerItem of the channel variant (default 1). */
+  unitsPerItem?: number
 }) {
   const connection = makeConnection(opts?.connection)
   const writes: Array<{ inventoryItemId: string; externalLocationId: string; quantity: number }> = []
@@ -82,6 +84,7 @@ function makeService(opts?: {
                 externalProductId: 'p1',
                 externalVariantId: 'v1',
                 variantId: args.where.variantId,
+                unitsPerItem: opts?.unitsPerItem ?? 1,
               },
             ]
           : [
@@ -90,6 +93,7 @@ function makeService(opts?: {
                 externalProductId: 'p1',
                 externalVariantId: 'v1',
                 variantId: 'var1',
+                unitsPerItem: opts?.unitsPerItem ?? 1,
               },
             ],
     },
@@ -166,6 +170,30 @@ describe('StockPushService.pushVariantNow', () => {
     await new Promise((r) => setTimeout(r, 60))
     expect(spy).toHaveBeenCalledTimes(1)
     expect(writes).toHaveLength(1)
+  })
+})
+
+describe('StockPushService — variante canal vendue par N unités (unitsPerItem)', () => {
+  it('pousse floor(disponible / N) vers la variante « 2 pièces »', async () => {
+    // 10 on hand, 3 reserved → 7 units available → 3 sellable items of 2.
+    const { service, writes } = makeService({ unitsPerItem: 2 })
+    await service.pushVariantNow('t1', 'var1')
+    expect(writes).toEqual([expect.objectContaining({ inventoryItemId: 'item-1', quantity: 3 })])
+  })
+
+  it('N = 1 (défaut, aucun changement de comportement) : le disponible tel quel', async () => {
+    const { service, writes } = makeService({ unitsPerItem: 1 })
+    await service.pushVariantNow('t1', 'var1')
+    expect(writes).toEqual([expect.objectContaining({ quantity: 7 })])
+  })
+
+  it('stock insuffisant pour un lot ou négatif : 0, jamais négatif', async () => {
+    const lowStock = makeService({ unitsPerItem: 3, levels: { var1: [{ onHand: 5, reserved: 3 }] } }) // 2 units < 3
+    await lowStock.service.pushVariantNow('t1', 'var1')
+    expect(lowStock.writes[0]!.quantity).toBe(0)
+    const negative = makeService({ unitsPerItem: 2, levels: { var1: [{ onHand: 2, reserved: 6 }] } })
+    await negative.service.pushVariantNow('t1', 'var1')
+    expect(negative.writes[0]!.quantity).toBe(0)
   })
 })
 

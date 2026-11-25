@@ -66,6 +66,10 @@ export class ChannelInventoryService {
     if (!mapping?.variantId) {
       return { updated: false, reason: 'unmapped' }
     }
+    // "2 pièces": the channel figure counts items of N units, never the stock of the ERP item.
+    if (mapping.unitsPerItem > 1) {
+      return { updated: false, reason: 'multiplied_mapping' }
+    }
 
     const locNorm = args.locationId ? normalizeExternalId(args.locationId) : null
     let targetWarehouseId: string | null = null
@@ -129,7 +133,7 @@ export class ChannelInventoryService {
 
   async fetchQtysForConnection(connectionId: string): Promise<Map<string, number>> {
     const maps = await this.prisma.productMapping.findMany({
-      where: { connectionId, active: true, variantId: { not: null } },
+      where: { connectionId, active: true, variantId: { not: null }, unitsPerItem: 1 },
       select: { variantId: true, inventoryItemId: true },
     })
     const out = new Map<string, number>()
@@ -156,7 +160,7 @@ export class ChannelInventoryService {
   ): Promise<Map<string, Map<string, number>>> {
     const byLoc = new Map<string, Map<string, number>>()
     const maps = await this.prisma.productMapping.findMany({
-      where: { connectionId, active: true, variantId: { not: null } },
+      where: { connectionId, active: true, variantId: { not: null }, unitsPerItem: 1 },
       select: { variantId: true, inventoryItemId: true },
     })
     const conn = await this.prisma.appConnection.findUnique({ where: { id: connectionId } })

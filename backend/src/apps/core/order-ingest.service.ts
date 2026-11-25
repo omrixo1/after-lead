@@ -106,6 +106,8 @@ export class OrderIngestService {
           connectionId,
           lines: rawLines,
           db: input.db,
+          // Channel variants sold as N units ("2 pièces") are stored in physical units from the start.
+          applyUnitsPerItem: true,
         })
       : rawLines.map((l) => ({ ...l, mappingStatus: 'UNMAPPED', variantId: null }))
     const lines = enrichedLines as unknown as Prisma.InputJsonValue

@@ -39,6 +39,7 @@ import { ReservationModeService } from './reservation-mode.service'
 import { OrderLineBackfillService } from '../orders/order-line-backfill.service'
 import { ProductCatalogWriteService, type ImportProductRow } from './product-catalog-write.service'
 import { ProductsService } from './products.service'
+import type { ConfirmChannelRow } from './channel-units.service'
 import { QuantityOfferCandidatesService, type ConfirmCandidateRow } from './quantity-offer-candidates.service'
 import { QuantityOffersService, type ApplyOffersInput } from './quantity-offers.service'
 import { QcStockService } from './qc-stock.service'
@@ -2340,6 +2341,22 @@ export class InventoryController {
   async offerCandidates_ignore(@Req() req: AuthedRequest, @Body() body: { variantIds?: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.offerCandidates.ignore(tenantId, body?.variantIds ?? [])
+  }
+
+  @RequirePermission('products.manage')
+  @Post('quantity-offers/candidates/channel/confirm')
+  @TenantRoles(...ALL)
+  async offerCandidates_confirmChannel(@Req() req: AuthedRequest, @Body() body: { rows?: ConfirmChannelRow[] }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.confirmChannel(tenantId, body?.rows ?? [])
+  }
+
+  @RequirePermission('products.manage')
+  @Post('quantity-offers/candidates/channel/ignore')
+  @TenantRoles(...ALL)
+  async offerCandidates_ignoreChannel(@Req() req: AuthedRequest, @Body() body: { mappingIds?: string[] }) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offerCandidates.ignoreChannel(tenantId, body?.mappingIds ?? [])
   }
 
   @RequirePermission('products.manage')

@@ -915,6 +915,16 @@ export const INVENTORY_API_MESSAGES = {
     en: '{count} open order(s) hold stock on these variants ({numbers}). Finish or cancel them before changing the offers.',
     ar: '{count} طلب(ات) جارية تحجز مخزون هذه المتغيّرات ({numbers}). أنهِها أو ألغِها قبل تغيير العروض.',
   },
+  'inventory.unitsOpenOrders': {
+    fr: '{count} commande(s) en cours réservent déjà du stock pour cette variante de la boutique ({numbers}). Terminez-les ou annulez-les avant de confirmer le multiplicateur.',
+    en: '{count} open order(s) already hold stock for this shop variant ({numbers}). Finish or cancel them before confirming the multiplier.',
+    ar: '{count} طلب(ات) جارية تحجز مخزوناً لهذا المتغيّر في المتجر ({numbers}). أنهِها أو ألغِها قبل تأكيد المضاعِف.',
+  },
+  'inventory.unitsAlreadySet': {
+    fr: 'Cette variante de la boutique est déjà confirmée à ×{n} unités. Elle ne peut pas être modifiée ici.',
+    en: 'This shop variant is already confirmed at ×{n} units. It cannot be changed here.',
+    ar: 'تم تأكيد هذا المتغيّر في المتجر مسبقاً على ×{n} وحدة. لا يمكن تعديله هنا.',
+  },
   'inventory.offerNotAnOffer': {
     fr: 'Cette variante n’est pas une offre de quantité.',
     en: 'This variant is not a quantity offer.',
