@@ -1,5 +1,13 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation, useParams } from 'react-router-dom'
+import {
+  createBrowserRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  useLocation,
+  useParams,
+  type RouteObject,
+} from 'react-router-dom'
 
 import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -479,7 +487,8 @@ function AppsProviderRedirect() {
   return <Navigate to={`/app/settings/livraison/${provider}`} replace />
 }
 
-const router = createBrowserRouter([
+/** The whole route tree (exported so the settings smoke test can mount the real settings routes). */
+export const appRoutes: RouteObject[] = [
   {
     element: <AuthProviderLayout />,
     errorElement: <RouteErrorFallback />,
@@ -1378,7 +1387,9 @@ const router = createBrowserRouter([
       },
     ],
   },
-])
+]
+
+const router = createBrowserRouter(appRoutes)
 
 export default function App() {
   return <RouterProvider router={router} />
