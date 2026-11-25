@@ -81,11 +81,24 @@ export class SalesChannelsService {
       select: { id: true, name: true, provider: true },
     })
     if (!connection) return null
-    const { boutique } = await this.ensureDefaults(db, tenantId)
+    // Shopify: each store is its own custom app → its own Boutique by default (sender info, carrier,
+    // fees and call script are then per store). Other providers keep the workspace default boutique.
+    // Orders already stored are never re-attributed here.
+    let boutiqueId: string
+    if (connection.provider === 'shopify') {
+      await this.ensureDefaults(db, tenantId)
+      const own = await db.boutique.create({
+        data: { tenantId, name: connection.name.trim() || connection.provider },
+        select: { id: true },
+      })
+      boutiqueId = own.id
+    } else {
+      boutiqueId = (await this.ensureDefaults(db, tenantId)).boutique.id
+    }
     const channel = await db.salesChannel.create({
       data: {
         tenantId,
-        boutiqueId: boutique.id,
+        boutiqueId,
         name: connection.name,
         integration: connection.provider,
         connectionId: connection.id,
@@ -588,6 +601,79 @@ export class SalesChannelsService {
     }
     await this.prisma.salesChannel.update({ where: { id }, data })
     return { ok: true }
+  }
+
+  /**
+   * « Séparer en boutique dédiée » — read-only preview, or the explicit action. Moves the CHANNEL (and
+   * so every future order of its connection) to a new Boutique. Orders already stored keep their
+   * `boutiqueId` unless `moveHistory` is explicitly requested; nothing is rewritten silently.
+   */
+  async separateChannel(
+    tenantId: string,
+    id: string,
+    body: { name?: string; moveHistory?: boolean; dryRun?: boolean } = {},
+    actor?: ChannelActor,
+  ) {
+    const channel = await this.prisma.salesChannel.findFirst({
+      where: { id, tenantId },
+      include: { boutique: { select: { id: true, name: true } } },
+    })
+    if (!channel) throw new NotFoundException('Canal introuvable')
+    if (channel.archivedAt) throw new BadRequestException('Ce canal est archivé')
+    if (channel.integration === 'manual' || channel.integration === 'pos') {
+      throw new BadRequestException('Les canaux système Manuel et Point de vente restent dans leur boutique')
+    }
+    const siblings = await this.prisma.salesChannel.count({
+      where: { tenantId, boutiqueId: channel.boutiqueId, archivedAt: null },
+    })
+    if (siblings < 2) {
+      throw new BadRequestException('Ce canal est déjà seul dans sa boutique : rien à séparer')
+    }
+    const attributed = this.attributedWhere(channel)
+    const historyOrders = await this.prisma.order.count({
+      where: { tenantId, boutiqueId: channel.boutiqueId, ...attributed },
+    })
+    const suggestedName = clean(body.name) ?? channel.name
+    if (body.dryRun) {
+      return {
+        dryRun: true as const,
+        from: channel.boutique,
+        suggestedName,
+        channelsInSource: siblings,
+        historyOrders,
+      }
+    }
+    const result = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.boutique.create({
+        data: { tenantId, name: suggestedName, logo: channel.logo },
+        select: { id: true },
+      })
+      await tx.salesChannel.update({ where: { id: channel.id }, data: { boutiqueId: created.id } })
+      let moved = 0
+      if (body.moveHistory === true) {
+        const res = await tx.order.updateMany({
+          where: { tenantId, boutiqueId: channel.boutiqueId, ...attributed },
+          data: { boutiqueId: created.id },
+        })
+        moved = res.count
+      }
+      await this.auditChannel(
+        tx,
+        actor,
+        tenantId,
+        channel,
+        'SALES_CHANNEL_SEPARATED',
+        `Canal « ${channel.name} » séparé dans la boutique « ${suggestedName} »`,
+        {
+          fromBoutiqueId: channel.boutiqueId,
+          toBoutiqueId: created.id,
+          moveHistory: body.moveHistory === true,
+          movedOrders: moved,
+        },
+      )
+      return { boutiqueId: created.id, movedOrders: moved }
+    })
+    return { dryRun: false as const, ...result, historyOrders }
   }
 
   async setDefaultChannel(tenantId: string, id: string) {

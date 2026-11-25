@@ -172,11 +172,72 @@ describe('Sales channels & boutiques', () => {
     expect(byChannel.items.some((o) => o.id === order.id)).toBe(true)
     expect(byChannel.items[0]!.salesChannel?.id).toBe(channel!.id)
     expect(byChannel.items[0]!.boutique?.id).toBe(channel!.boutiqueId)
-    const boutique = await prisma.boutique.findFirstOrThrow({ where: { tenantId, isDefault: true } })
+    // Shopify: each connection gets its own boutique (not the workspace default).
+    const boutique = await prisma.boutique.findFirstOrThrow({ where: { id: channel!.boutiqueId } })
+    expect(boutique.isDefault).toBe(false)
+    expect(boutique.name).toBe('ma-boutique.myshopify.com')
     const byBoutique = await orders.list({ tenantId, boutiqueId: boutique.id })
     expect(byBoutique.items.some((o) => o.id === order.id)).toBe(true)
     const other = await orders.list({ tenantId, salesChannelId: channel!.id, boutiqueId: 'introuvable' })
     expect(other.items).toHaveLength(0)
+  })
+
+  it('« Séparer en boutique dédiée » : aperçu sans écriture, canal déplacé, historique intact sauf demande explicite', async () => {
+    const shared = await call('POST', '/sales-channels/boutiques', { name: 'Multi-canaux' })
+    const sharedId = shared.body.id as string
+    const chX = await call('POST', '/sales-channels/channels', {
+      name: 'Canal X',
+      boutiqueId: sharedId,
+      integration: 'woocommerce',
+    })
+    const chY = await call('POST', '/sales-channels/channels', {
+      name: 'Canal Y',
+      boutiqueId: sharedId,
+      integration: 'woocommerce',
+    })
+    const idX = chX.body.id as string
+    const idY = chY.body.id as string
+    const old = await prisma.order.create({
+      data: {
+        tenantId,
+        boutiqueId: sharedId,
+        salesChannelId: idX,
+        source: 'manual',
+        externalId: `sep-${stamp}`,
+        externalNumber: '#SEP1',
+        status: 'PENDING',
+        currency: 'TND',
+        total: 10,
+        shippingFee: 0,
+        isCod: true,
+        customerName: 'Hist',
+        customerPhone: '+21622000111',
+        shippingCity: 'Tunis',
+        shippingAddress: 'x',
+        shippingGov: 'Tunis',
+        lines: [],
+      },
+    })
+
+    const preview = await call('POST', `/sales-channels/channels/${idX}/separate`, { dryRun: true })
+    expect(preview.status).toBeLessThan(300)
+    expect(preview.body.historyOrders).toBe(1)
+    expect(preview.body.channelsInSource).toBe(2)
+    expect((await prisma.salesChannel.findUniqueOrThrow({ where: { id: idX } })).boutiqueId).toBe(sharedId)
+
+    const done = await call('POST', `/sales-channels/channels/${idX}/separate`, { name: 'Boutique X' })
+    expect(done.status).toBeLessThan(300)
+    const moved = await prisma.salesChannel.findUniqueOrThrow({ where: { id: idX } })
+    expect(moved.boutiqueId).toBe(done.body.boutiqueId)
+    expect(moved.boutiqueId).not.toBe(sharedId)
+    expect(done.body.movedOrders).toBe(0)
+    // History is never rewritten silently.
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: old.id } })).boutiqueId).toBe(sharedId)
+    // Nothing left to separate for the remaining channel.
+    expect((await call('POST', `/sales-channels/channels/${idY}/separate`, {})).status).toBe(400)
+    // Manual / POS stay in place.
+    const manual = await prisma.salesChannel.findFirstOrThrow({ where: { tenantId, integration: 'manual' } })
+    expect((await call('POST', `/sales-channels/channels/${manual.id}/separate`, {})).status).toBe(400)
   })
 
   it('aperçu connexion : KPI, série 14 jours et activité du canal', async () => {

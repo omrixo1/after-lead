@@ -95,6 +95,21 @@ export class SalesChannelsController {
     return this.channels.updateChannel(tenantId, id, body as never)
   }
 
+  /** Preview (`dryRun: true`) or run « Séparer en boutique dédiée » for a multi-channel boutique. */
+  @Post('channels/:id/separate')
+  @TenantRoles(...MANAGERS)
+  async separateChannel(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.channels.separateChannel(tenantId, id, body as never, {
+      userId: req.user.sub,
+      email: req.user.email,
+    })
+  }
+
   @Post('channels/:id/default')
   @TenantRoles(...MANAGERS)
   async defaultChannel(@Req() req: AuthedRequest, @Param('id') id: string) {
