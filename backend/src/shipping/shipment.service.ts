@@ -513,6 +513,8 @@ export class ShipmentService {
     // avant toute sync (expéditeur / compte transporteur dépendent de l’entrepôt).
     // An order never enters preparation without a warehouse.
     const defaultWarehouseId = stockSettings.defaultWarehouse?.id
+    // Pick tasks / waves exist only with locations on, or with wave picking explicitly enabled.
+    const pickFlow = stockSettings.wmsEnabled || stockSettings.wmsWavePicking
     const moveFailed = opts.warehouseId
       ? await perfStep('prepare.moveWarehouse', () =>
           this.moveToWarehouse(tenantId, requestedIds, opts.warehouseId!, opts.actorUserId),
@@ -605,13 +607,13 @@ export class ShipmentService {
           )
 
           // Handoff: sync carrier, mark releasedToWarehouseAt.
-          // Stay CONFIRMED (warehouse backlog): picking then moves the order to PACKING.
-          // Same flow with « Emplacements » on or off.
+          // Pick flow (locations on, or wave picking on) → stay CONFIRMED (warehouse backlog): picking then
+          // moves the order to PACKING. Locations off and no waves → straight to PACKING, no pick tasks.
           const releasePatch = {
             shipmentLastError: null as string | null,
             releasedToWarehouseAt: new Date(),
           }
-          const targetStatus = OrderStatus.CONFIRMED
+          const targetStatus = pickFlow ? OrderStatus.CONFIRMED : OrderStatus.PACKING
           if (order.status !== targetStatus) {
             const transitioned = await this.transitions.transition(orderId, targetStatus, {
               tenantId,
@@ -689,6 +691,7 @@ export class ShipmentService {
 
     // Phase 3 — estimated costs + optional discrete pick (wave mode waits for wave start).
     const discretePick =
+      stockSettings.wmsEnabled &&
       !stockSettings.wmsWavePicking &&
       ok.length > 0 &&
       this.wmsPick
@@ -724,7 +727,7 @@ export class ShipmentService {
       failed,
       total: orderIds.length,
       done: ok.length + failed.length,
-      targetStatus: 'CONFIRMED',
+      targetStatus: pickFlow ? 'CONFIRMED' : 'PACKING',
     }
   }
 

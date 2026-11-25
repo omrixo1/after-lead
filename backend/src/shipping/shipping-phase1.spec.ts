@@ -712,6 +712,27 @@ describe('Shipping Phase 1', () => {
       )
     })
 
+    it('WMS off + wave picking explicitly on → stay CONFIRMED (the wave picks, then packs)', async () => {
+      const { svc, transition, prisma } = makePrepareSvc()
+      const stock = (svc as unknown as { stock: Record<string, unknown> }).stock
+      stock.getSettings = jest.fn(async () => ({
+        stockSourceMode: 'LOCAL',
+        allowConfirmUnmapped: false,
+        reservationMode: 'SHELF',
+        wmsEnabled: false,
+        wmsWavePicking: true,
+      }))
+      const res = await svc.sendToPreparation('t1', ['o1'], { actorUserId: 'u1' })
+      expect(res.targetStatus).toBe('CONFIRMED')
+      expect(transition).not.toHaveBeenCalled()
+      expect(prisma.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'o1' },
+          data: expect.objectContaining({ releasedToWarehouseAt: expect.any(Date) }),
+        }),
+      )
+    })
+
     it('PDF fusionné : picking puis labels', async () => {
       const picking = await labels.renderPickingListPdf({
         type: 'picking',

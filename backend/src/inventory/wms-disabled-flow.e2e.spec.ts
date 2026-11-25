@@ -14,6 +14,7 @@ import * as bcrypt from 'bcrypt'
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
+import { ShipmentService } from '../shipping/shipment.service'
 import { StockService } from './stock.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsPickService } from './wms-pick.service'
@@ -347,14 +348,13 @@ describe('WMS OFF — simple stock keeps working', () => {
       })
       expect(await level(shelf, shelf.variantB)).toMatchObject({ onHand: 100, reserved: 10 })
 
-      // Locations off does not change the flow: the release creates a pick task on STOCK-GENERAL.
+      // The order stays on the shelf path: no pick task, no wave (WMS off).
       const hook = await app.get(WmsPickService).createPickTasksForOrders(shelf.tenantId, [order.id])
-      expect(hook).toMatchObject({ skipped: false })
-      const task = await prisma.pickTask.findFirstOrThrow({ where: { orderId: order.id }, include: { lines: true } })
-      expect(task.lines.every((l) => l.locationId === shelf.locId)).toBe(true)
+      expect(hook).toMatchObject({ skipped: true })
+      expect(await prisma.pickTask.count({ where: { orderId: order.id } })).toBe(0)
       expect(await prisma.pickWave.count({ where: { tenantId: shelf.tenantId } })).toBe(0)
 
-      // Shipping (task not picked yet) consumes both onHand and reserved on STOCK-GENERAL.
+      // Shipping consumes both onHand and reserved on STOCK-GENERAL.
       const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
       await app.get(StockService).shipOrder({
         tenantId: shelf.tenantId,
@@ -523,7 +523,7 @@ describe('WMS OFF — simple stock keeps working', () => {
     })
   })
 
-  describe('SHELF, locations off: dotation → declare, pick/pack an order', () => {
+  describe('SHELF, locations off: dotation → declare, pack an order, structure endpoints', () => {
     it('dotation → declare pre-packed parcels works in classic mode too (STOCK-GENERAL → COLIS-PRETS)', async () => {
       const packer = await asShelf('POST', '/inventory/wms/handouts/workers', { name: 'Prep S', phone: '+21620002222' })
       expect(packer.status).toBe(201)
@@ -547,7 +547,7 @@ describe('WMS OFF — simple stock keeps working', () => {
       expect((await level(shelf, shelf.variantB)).onHand).toBe(before.onHand)
     })
 
-    it('release → pick on STOCK-GENERAL → pack scan → READY_TO_SHIP → ship leaves STAGING-OUT empty', async () => {
+    it('release goes straight to PACKING (no pick task) → pack scan → READY_TO_SHIP → ship debits STOCK-GENERAL', async () => {
       const order = await newOrder(shelf, [[shelf.variantA, 2]])
       // variantA carries the deliberately over-reserved order of the count test: use fresh stock.
       await asShelf('POST', '/inventory/adjust', {
@@ -558,23 +558,13 @@ describe('WMS OFF — simple stock keeps working', () => {
       const before = await level(shelf, shelf.variantA)
       await confirm(shelf, order.id)
 
-      const created = await app.get(WmsPickService).createPickTasksForOrders(shelf.tenantId, [order.id])
-      expect(created.skipped).toBe(false)
-      expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(OrderStatus.PACKING)
-      const task = await prisma.pickTask.findFirstOrThrow({
-        where: { orderId: order.id, status: { in: ['OPEN', 'IN_PROGRESS'] } },
-        include: { lines: true },
+      const sent = await app.get(ShipmentService).sendToPreparation(shelf.tenantId, [order.id], {
+        actorUserId: shelf.ownerId,
       })
-      expect(task.lines.every((l) => l.locationId === shelf.locId)).toBe(true)
-
-      for (const line of task.lines) {
-        const res = await asShelf('POST', `/inventory/wms/pick/tasks/${task.id}/lines/${line.id}/confirm`, {
-          qty: line.qtyExpected,
-        })
-        expect(res.status).toBeLessThan(300)
-      }
-      expect((await prisma.pickTask.findUniqueOrThrow({ where: { id: task.id } })).status).toBe('DONE')
-      expect(await level(shelf, shelf.variantA, 'STAGING-OUT')).toMatchObject({ onHand: 2 })
+      expect(sent.targetStatus).toBe('PACKING')
+      expect(sent.ok.map((o) => o.orderId)).toEqual([order.id])
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(OrderStatus.PACKING)
+      expect(await prisma.pickTask.count({ where: { orderId: order.id } })).toBe(0)
 
       const variant = await prisma.variant.findUniqueOrThrow({ where: { id: shelf.variantA } })
       const start = await asShelf('POST', `/inventory/wms/pack/${order.id}/start`)
@@ -593,6 +583,26 @@ describe('WMS OFF — simple stock keeps working', () => {
       await app.get(StockService).shipOrder({ tenantId: shelf.tenantId, orderId: order.id, lines: stored.lines as never })
       expect(await level(shelf, shelf.variantA, 'STAGING-OUT')).toMatchObject({ onHand: 0 })
       expect((await level(shelf, shelf.variantA)).onHand).toBe(before.onHand - 2)
+    })
+
+    it('structure endpoints answer 400 with a clear message while locations are off', async () => {
+      const wh = shelf.warehouseId
+      const calls: Array<[string, string, unknown?]> = [
+        ['GET', '/inventory/wms/putaway'],
+        ['POST', '/inventory/wms/putaway', { warehouseId: wh }],
+        ['POST', '/inventory/wms/move', { fromLocationId: 'a', toLocationId: 'b', variantId: 'v', qty: 1 }],
+        ['GET', `/inventory/wms/warehouses/${wh}/layout`],
+        ['POST', `/inventory/wms/warehouses/${wh}/layout/publish`, {}],
+        ['POST', '/inventory/wms/locations/bulk', { warehouseId: wh, aisle: 'A', rackFrom: 1, rackTo: 1, levelFrom: 1, levelTo: 1 }],
+        ['POST', `/inventory/wms/warehouses/${wh}/structure/racks`, {}],
+      ]
+      for (const [method, path, body] of calls) {
+        const res = await asShelf(method, path, body)
+        expect(res.status).toBe(400)
+        expect(JSON.stringify(res.body)).toMatch(/Emplacements désactivés|locations/i)
+      }
+      // Reads that other screens rely on stay open.
+      expect((await asShelf('GET', `/inventory/wms/warehouses/${wh}/tree`)).status).toBe(200)
     })
   })
 

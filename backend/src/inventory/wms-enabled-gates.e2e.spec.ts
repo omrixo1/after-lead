@@ -19,7 +19,7 @@ const stamp = `${Date.now()}`
 
 /**
  * `wmsEnabled` (« Emplacements (zones & casiers) ») only switches the warehouse structure:
- * RECV-IN + put-away. Picking and packing behave the same on and off. Two workspaces that
+ * RECV-IN + put-away + discrete pick tasks (off: orders go straight to packing). Two workspaces that
  * differ only by the flag, same calls, real services and database.
  */
 describe('wmsEnabled gates (real services, locations OFF vs ON)', () => {
@@ -149,7 +149,7 @@ describe('wmsEnabled gates (real services, locations OFF vs ON)', () => {
     expect(await prisma.putawayTask.count({ where: { tenantId: on.tenantId } })).toBeGreaterThan(0)
   })
 
-  it('PICK hook « Envoyer en préparation »: OFF and ON both create pick tasks; OFF picks from STOCK-GENERAL', async () => {
+  it('PICK hook « Envoyer en préparation »: OFF creates no pick task (order goes straight to packing); ON creates one', async () => {
     const stock = app.get(StockService)
     const pick = app.get(WmsPickService)
 
@@ -157,12 +157,8 @@ describe('wmsEnabled gates (real services, locations OFF vs ON)', () => {
     await stock.applyOnHandDelta({ tenantId: off.tenantId, variantId: vOff, delta: 3, reason: 'seed', type: 'ADJUST' })
     const oOff = await confirmedOrder(off, vOff)
     const rOff = await pick.createPickTasksForOrders(off.tenantId, [oOff])
-    expect(rOff.skipped).toBe(false)
-    const taskOff = await prisma.pickTask.findFirstOrThrow({
-      where: { tenantId: off.tenantId, orderId: oOff },
-      include: { lines: true },
-    })
-    expect(taskOff.lines.every((l) => l.locationId === off.defaultLocId)).toBe(true)
+    expect(rOff.skipped).toBe(true)
+    expect(await prisma.pickTask.count({ where: { tenantId: off.tenantId } })).toBe(0)
 
     const vOn = await variant(on)
     await stock.applyOnHandDelta({ tenantId: on.tenantId, variantId: vOn, delta: 3, reason: 'seed', type: 'ADJUST' })

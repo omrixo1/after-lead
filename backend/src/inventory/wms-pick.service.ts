@@ -386,7 +386,7 @@ export class WmsPickService implements OnModuleInit {
   }
 
   /**
-   * Hook « Envoyer en préparation » : crée les tâches de préparation (emplacements activés ou non).
+   * Hook « Envoyer en préparation » : no-op si wmsEnabled=false (les commandes vont directement en colisage).
    * Avec vagues : rattache à une vague OPEN existante ou en crée une.
    */
   async createPickTasksForOrders(
@@ -395,7 +395,7 @@ export class WmsPickService implements OnModuleInit {
     opts?: { actorUserId?: string },
   ) {
     const settings = await this.inventorySettings.getSettings(tenantId)
-    if (orderIds.length === 0) {
+    if (!settings.wmsEnabled || orderIds.length === 0) {
       return { skipped: true as const, tasks: [] as Awaited<ReturnType<WmsPickService['createTasksForOrders']>> }
     }
 
