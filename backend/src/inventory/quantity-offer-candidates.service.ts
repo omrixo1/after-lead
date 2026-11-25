@@ -4,8 +4,10 @@ import { Prisma, StockSourceMode } from '@prisma/client'
 import { apiMessage, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
-  detectOfferCandidates,
+  analyseSkuDuplicates,
+  type CandidateProduct,
   type CandidateReason,
+  type SkuConflictGroup,
   type CandidateSource,
   type CandidateStatus,
   type CandidateVariant,
@@ -81,13 +83,21 @@ export class QuantityOfferCandidatesService {
 
   private async loadVariants(tenantId: string) {
     const rows = await this.prisma.variant.findMany({
-      where: { tenantId, isBundle: false, sku: { not: null }, product: { status: { not: 'ARCHIVED' } } },
+      // Stockable items only: packs / offers (isBundle) and non-physical lines never take part.
+      where: {
+        tenantId,
+        isBundle: false,
+        requiresShipping: true,
+        sku: { not: null },
+        product: { status: { not: 'ARCHIVED' } },
+      },
       select: {
         id: true,
         productId: true,
         title: true,
         sku: true,
         price: true,
+        imageUrl: true,
         product: { select: { title: true, imageUrl: true } },
       },
     })
@@ -100,7 +110,7 @@ export class QuantityOfferCandidatesService {
         sku: r.sku,
         price: r.price == null ? null : Number(r.price.toString()),
       } satisfies CandidateVariant,
-      imageUrl: r.product.imageUrl,
+      imageUrl: r.imageUrl ?? r.product.imageUrl,
     }))
   }
 
@@ -142,6 +152,27 @@ export class QuantityOfferCandidatesService {
     return out
   }
 
+  /**
+   * One pass over the tenant's stockable variants: candidate offers AND SKU conflicts (same SKU that is not a
+   * consistent quantity offer). A candidate the merchant ignored counts as a conflict again.
+   */
+  async analyse(tenantId: string): Promise<{
+    loaded: Awaited<ReturnType<QuantityOfferCandidatesService['loadVariants']>>
+    ignored: Set<string>
+    byId: Map<string, Awaited<ReturnType<QuantityOfferCandidatesService['loadVariants']>>[number]>
+    products: CandidateProduct[]
+    conflicts: SkuConflictGroup[]
+  }> {
+    const loaded = await this.loadVariants(tenantId)
+    const ignored = await this.ignoredIds(tenantId)
+    const byId = new Map(loaded.map((l) => [l.candidate.id, l]))
+    const { products, conflicts } = analyseSkuDuplicates(
+      loaded.map((l) => l.candidate),
+      { ignored },
+    )
+    return { loaded, ignored, byId, products, conflicts }
+  }
+
   /** Candidate products (not ignored, not already converted) with everything the review table shows. */
   async list(tenantId: string): Promise<{
     items: CandidateRowDto[]
@@ -151,10 +182,7 @@ export class QuantityOfferCandidatesService {
     review: number
     ignored: number
   }> {
-    const loaded = await this.loadVariants(tenantId)
-    const ignored = await this.ignoredIds(tenantId)
-    const byId = new Map(loaded.map((l) => [l.candidate.id, l]))
-    const found = detectOfferCandidates(loaded.map((l) => l.candidate))
+    const { loaded, ignored, byId, products: found } = await this.analyse(tenantId)
 
     const rows = found
       .map((p) => ({ ...p, items: p.items.filter((i) => !ignored.has(i.variantId)) }))

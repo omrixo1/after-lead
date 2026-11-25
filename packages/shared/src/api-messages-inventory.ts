@@ -671,9 +671,9 @@ export const INVENTORY_API_MESSAGES = {
     ar: 'لا يمكن للوكلاء تعديل المتغيرات',
   },
   'inventory.skuInUse': {
-    fr: 'SKU déjà utilisé : {sku}',
-    en: 'SKU already in use: {sku}',
-    ar: 'SKU مستخدم بالفعل: {sku}',
+    fr: 'SKU déjà utilisé par {product}',
+    en: 'SKU already used by {product}',
+    ar: 'SKU مستخدم بالفعل في {product}',
   },
   'inventory.invalidPrice': {
     fr: 'Prix invalide',
@@ -729,6 +729,11 @@ export const INVENTORY_API_MESSAGES = {
     fr: 'Prix négatif',
     en: 'Negative price',
     ar: 'سعر سالب',
+  },
+  'inventory.importSkuAmbiguous': {
+    fr: 'SKU « {sku} » partagé par plusieurs articles : résolvez le conflit SKU avant d’importer',
+    en: 'SKU “{sku}” is shared by several items: resolve the SKU conflict before importing',
+    ar: 'SKU «{sku}» مشترك بين عدة منتجات: عالج تعارض SKU قبل الاستيراد',
   },
   'inventory.importNameMissing': {
     fr: 'Nom du produit manquant pour un nouveau SKU',

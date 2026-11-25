@@ -71,22 +71,8 @@ export class CatalogSyncService {
     // « 2 pièces » confirmé : cette variante canal ne décrit pas l’article ERP (titre, prix, stock du canal ≠ 1 unité).
     const multiplied = Boolean(existingMap?.variant && (existingMap.unitsPerItem ?? 1) > 1)
 
-    // SKU partagé multi-canal uniquement si pas déjà mappé sur cette connexion
-    if (!variant && sku) {
-      const bySku = await db.variant.findFirst({ where: { tenantId, sku } })
-      if (bySku) {
-        // Attacher au ChannelProduct de ce canal si différent
-        if (bySku.productId !== productId) {
-          await db.variant.update({
-            where: { id: bySku.id },
-            data: { productId },
-          })
-          variant = { ...bySku, productId }
-        } else {
-          variant = bySku
-        }
-      }
-    }
+    // Chaque variante canal se rattache par son identifiant (mapping ci-dessus), jamais par SKU : un SKU
+    // partagé n'est qu'un indice (« Conflits SKU » / « Offres de quantité »), jamais une fusion automatique.
 
     const tracked = input.inventoryTracked !== false
     // Une carte cadeau reste non physique même si le canal la déclare expédiable.
@@ -113,6 +99,10 @@ export class CatalogSyncService {
         },
       })
     } else if (!multiplied) {
+      // The channel SKU wins only when the channel changed it since the last sync: a SKU the merchant fixed
+      // here (« Conflits SKU › Articles différents ») must not be overwritten by the unchanged duplicate.
+      const channelChanged = !existingMap || (existingMap.externalSku?.trim() || null) !== sku
+      const nextSku = sku == null ? variant.sku : channelChanged || !variant.sku ? sku : variant.sku
       await db.variant.update({
         where: { id: variant.id },
         data: {
@@ -123,7 +113,7 @@ export class CatalogSyncService {
           ...(costPrice != null ? { costPrice } : {}),
           imageUrl: input.imageUrl ?? variant.imageUrl,
           weightGrams: input.weightGrams ?? variant.weightGrams,
-          sku: sku ?? variant.sku,
+          sku: nextSku,
           inventoryTracked: tracked,
           requiresShipping,
         },
@@ -473,11 +463,16 @@ export class CatalogSyncService {
         }
       }
 
-      if (!variantId && sku) {
-        const bySku = await db.variant.findFirst({
-          where: { tenantId: args.tenantId, sku },
+      // SKU is only a hint: a line that carries its channel variant id is never linked by SKU (the catalog
+      // sync maps it by id). Lines without any variant id (EasySell, POS…) fall back to the SKU only when
+      // exactly one stockable item owns it.
+      if (!variantId && sku && !externalVariantId) {
+        const owners = await db.variant.findMany({
+          where: { tenantId: args.tenantId, sku, isBundle: false, requiresShipping: true },
           select: { id: true, title: true, imageUrl: true, requiresShipping: true, product: { select: { title: true, imageUrl: true } } },
+          take: 2,
         })
+        const bySku = owners.length === 1 ? owners[0] : null
         if (bySku) {
           variantId = bySku.id
           if (requiresShipping === undefined) requiresShipping = bySku.requiresShipping
@@ -485,12 +480,6 @@ export class CatalogSyncService {
           lineType = 'PRODUCT'
           catalogTitle = bySku.product.title + (bySku.title ? ` — ${bySku.title}` : '')
           catalogImageUrl = bySku.imageUrl || bySku.product.imageUrl || undefined
-          if (args.connectionId && externalVariantId) {
-            await db.productMapping.updateMany({
-              where: { connectionId: args.connectionId, externalVariantId },
-              data: { variantId, externalSku: sku, sku, active: true },
-            })
-          }
         }
       }
 

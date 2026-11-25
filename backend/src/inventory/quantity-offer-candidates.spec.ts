@@ -1,5 +1,7 @@
 import {
+  analyseSkuDuplicates,
   detectOfferCandidates,
+  optionSignature,
   detectSameSkuGroup,
   parseSkuSuffix,
   quantityFromName,
@@ -161,11 +163,15 @@ describe('rule 1 — same SKU in one product', () => {
     expect(item).toMatchObject({ n: 2, status: 'ready', ratio: 4 })
   })
 
-  it('no number in the name → price ratio rounded: inside 0.6N–1.05N is ready, outside is "à vérifier"', () => {
-    const ok = detectSameSkuGroup([v('Savon', 'S', 20), v('Savon offre', 'S', 38)])
+  it('no number in the name → price must be ≈ N × base (0.6N–1.05N) with nothing else differing', () => {
+    // Same wording, price 1.9× → ready 2-pack.
+    const ok = detectSameSkuGroup([v('Default Title', 'S', 20), v('Default Title', 'S', 38)])
     expect(ok).toEqual([expect.objectContaining({ n: 2, source: 'sku-price', status: 'ready', reason: null })])
-    const off = detectSameSkuGroup([v('Savon', 'S', 20), v('Savon offre', 'S', 43)]) // 2.15 > 2.1
-    expect(off).toEqual([expect.objectContaining({ n: 2, source: 'sku-price', status: 'review', reason: 'price-off' })])
+    // 2.15× is outside 0.6N–1.05N: no longer an « à vérifier » candidate, it is a SKU conflict.
+    expect(detectSameSkuGroup([v('Default Title', 'S', 20), v('Default Title', 'S', 43)])).toEqual([])
+    // « offre » only says it is an offer: 1.9× is still a 2-pack. A real option (« Grand ») is not.
+    expect(detectSameSkuGroup([v('Savon', 'S', 20), v('Savon offre', 'S', 38)])).toHaveLength(1)
+    expect(detectSameSkuGroup([v('Savon', 'S', 20), v('Savon grand', 'S', 38)])).toEqual([])
   })
 
   it('same SKU, different colour, similar price → same item, not an offer', () => {
@@ -173,9 +179,11 @@ describe('rule 1 — same SKU in one product', () => {
   })
 
   it('the base is the cheapest unnamed variant when no variant says "1"', () => {
-    const items = detectSameSkuGroup([v('Grand', 'S', 60), v('Petit', 'S', 20)])
+    const items = detectSameSkuGroup([v('Default Title', 'S', 60), v('Default Title', 'S', 20)])
     expect(items).toHaveLength(1)
     expect(items[0]).toMatchObject({ n: 3, source: 'sku-price', status: 'ready' })
+    // « Grand » / « Petit » are sizes: priced 3× apart, still two different articles.
+    expect(detectSameSkuGroup([v('Grand', 'S', 60), v('Petit', 'S', 20)])).toEqual([])
   })
 
   it('every variant states a quantity but none is 1 → smallest is a guessed base, "à vérifier"', () => {
@@ -188,18 +196,74 @@ describe('rule 1 — same SKU in one product', () => {
     expect(detectSameSkuGroup([v('1 pièce', 'S', 10), v('1 pièce', 'S', 10), v('2 pièces', 'S', 19)])).toEqual([])
   })
 
-  it('end to end: same SKU grouped per product and ignoring case', () => {
-    const rows = detectOfferCandidates([
-      v('1 pièce', 'AB', 10),
-      v('2 pièces', 'ab', 19),
-      v('1 pièce', 'AB', 10, 'p2', 'Autre'), // same SKU in ANOTHER product: not a group
-    ])
+  it('end to end: same SKU inside one product, ignoring case', () => {
+    const rows = detectOfferCandidates([v('1 pièce', 'AB', 10), v('2 pièces', 'ab', 19)])
     expect(rows).toHaveLength(1)
     expect(rows[0]!.items[0]).toMatchObject({ n: 2, source: 'sku-name' })
+  })
+
+  it('the same colour is required for a name-based offer ("Rouge / 2 pièces" vs "Bleu")', () => {
+    expect(detectSameSkuGroup([v('Rouge', 'S', 10), v('Rouge / 2 pièces', 'S', 19)])).toHaveLength(1)
+    expect(detectSameSkuGroup([v('Bleu', 'S', 10), v('Rouge / 2 pièces', 'S', 19)])).toEqual([])
+    expect(optionSignature('Rouge / 2 pièces')).toBe('rouge')
+    expect(optionSignature('2 pièces')).toBe('')
+    expect(optionSignature('Default Title')).toBe('')
   })
 
   it('products with distinct SKUs are never grouped (size / colour variants)', () => {
     expect(detectOfferCandidates([v('S', 'T-S', 20), v('M', 'T-M', 20), v('L', 'T-L', 20)])).toEqual([])
     expect(detectOfferCandidates([v('1 pièce', 'A', 10), v('2 pièces', 'B', 19)])).toEqual([])
+  })
+})
+
+describe('SKU conflicts — duplicates that are not a consistent quantity offer', () => {
+  it('same SKU across two products → conflict, no candidate', () => {
+    const a = v('Default Title', 'DUP', 10, 'p1', 'Savon lavande')
+    const b = v('Default Title', 'DUP', 10, 'p2', 'Savon rose')
+    const res = analyseSkuDuplicates([a, b])
+    expect(res.products).toEqual([])
+    expect(res.conflicts).toEqual([{ key: 'dup', kind: 'cross-product', variantIds: [a.id, b.id] }])
+  })
+
+  it('same SKU + "2 pièces" in one product → candidate, no conflict', () => {
+    const res = analyseSkuDuplicates([v('1 pièce', 'OK', 10), v('2 pièces', 'ok', 19)])
+    expect(res.conflicts).toEqual([])
+    expect(res.products).toHaveLength(1)
+    expect(res.products[0]!.items[0]).toMatchObject({ n: 2 })
+  })
+
+  it('size options sharing a SKU → conflict', () => {
+    const res = analyseSkuDuplicates([v('S', 'TEE', 20), v('M', 'TEE', 20), v('L', 'TEE', 22)])
+    expect(res.products).toEqual([])
+    expect(res.conflicts).toHaveLength(1)
+    expect(res.conflicts[0]).toMatchObject({ key: 'tee', kind: 'inconsistent' })
+    expect(res.conflicts[0]!.variantIds).toHaveLength(3)
+  })
+
+  it('a quantity offer mixed with an unrelated option → the whole group is a conflict', () => {
+    const res = analyseSkuDuplicates([v('1 pièce', 'MIX', 10), v('2 pièces', 'MIX', 19), v('Bleu', 'MIX', 10)])
+    expect(res.products).toEqual([])
+    expect(res.conflicts).toHaveLength(1)
+  })
+
+  it('price not ≈ N × base and no quantity in the name → conflict', () => {
+    const res = analyseSkuDuplicates([v('Default Title', 'PX', 10), v('Default Title', 'PX', 14)])
+    expect(res.products).toEqual([])
+    expect(res.conflicts).toHaveLength(1)
+  })
+
+  it('a candidate the merchant ignored turns back into a conflict (SKU must be unique)', () => {
+    const base = v('1 pièce', 'IG', 10)
+    const two = v('2 pièces', 'IG', 19)
+    const res = analyseSkuDuplicates([base, two], { ignored: new Set([two.id]) })
+    expect(res.products).toEqual([])
+    expect(res.conflicts).toHaveLength(1)
+  })
+
+  it('unique SKUs and the "-x2" SKU rule never conflict', () => {
+    expect(analyseSkuDuplicates([v('S', 'T-S', 20), v('M', 'T-M', 20)]).conflicts).toEqual([])
+    const res = analyseSkuDuplicates([v('1 pièce', 'A', 10), v('2 pièces', 'A-x2', 19, 'p2', 'Pack')])
+    expect(res.conflicts).toEqual([])
+    expect(res.products).toHaveLength(1)
   })
 })

@@ -1,7 +1,7 @@
 import { CatalogSyncService } from './catalog-sync.service'
 
 describe('CatalogSyncService SKU matching', () => {
-  it('relie deux canaux au même Variant si même SKU tenant', async () => {
+  it('ne fusionne jamais deux variantes canal par SKU : chacune garde son propre Variant (mapping par variant id)', async () => {
     const variant = {
       id: 'v1',
       productId: 'p1',
@@ -26,7 +26,10 @@ describe('CatalogSyncService SKU matching', () => {
     const db = {
       variant: {
         findFirst: jest.fn().mockResolvedValue(variant),
-        create: jest.fn(),
+        create: jest
+          .fn()
+          .mockResolvedValueOnce({ ...variant, id: 'v1' })
+          .mockResolvedValueOnce({ ...variant, id: 'v2', productId: 'p2' }),
         update: jest.fn().mockResolvedValue(variant),
       },
       product: {
@@ -79,7 +82,10 @@ describe('CatalogSyncService SKU matching', () => {
     })
 
     expect(a.variant.id).toBe('v1')
-    expect(b.variant.id).toBe('v1')
+    expect(b.variant.id).toBe('v2')
+    // The SKU is only a hint: no lookup of an existing variant by SKU, no re-parenting of an existing variant.
+    expect(db.variant.findFirst).not.toHaveBeenCalled()
+    expect(db.variant.update).not.toHaveBeenCalled()
     expect(db.product.create).not.toHaveBeenCalled()
     expect(productMapping.upsert).toHaveBeenCalledTimes(2)
   })

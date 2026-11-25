@@ -1,4 +1,4 @@
-import { MAX_OFFER_QUANTITY, parseQuantity } from './quantity-offer-parse'
+import { MAX_OFFER_QUANTITY, normalizeOfferText, parseQuantity } from './quantity-offer-parse'
 
 /**
  * Candidate quantity offers, found with two DETERMINISTIC rules (no scoring):
@@ -6,6 +6,10 @@ import { MAX_OFFER_QUANTITY, parseQuantity } from './quantity-offer-parse'
  *     "حبتين"…) or, when the name has no number, from the price ratio rounded (inside 0.6N–1.05N, else "à vérifier").
  *  2. SKU suffix "-x2", "-X3", "_x2" → base = the SKU without the suffix (same or another product), N = the suffix.
  * Nothing here converts anything: the merchant reviews and confirms (see QuantityOfferCandidatesService).
+ *
+ * Duplicate SKUs that are NOT a consistent quantity offer (same SKU across different products, or inside one
+ * product with no quantity / price not ≈ N × base / a different option such as size or colour) are never merged
+ * and never proposed: they are reported as SKU conflicts (see `analyseSkuDuplicates`).
  */
 
 export const PRICE_RATIO_MIN = 0.6
@@ -71,6 +75,30 @@ export function quantityFromName(title: string | null | undefined): number | nul
   return null
 }
 
+/**
+ * What is left of a variant name once its quantity is removed ("Rouge / 2 pièces" → "rouge", "2 pièces" → "").
+ * Two variants of one SKU can only be the same item sold ×N when this is identical (same colour, same size…).
+ * Wording that only says « offer » (offre, promo, pack, lot…) is not an option.
+ */
+const OFFER_WORDS = new Set(['offre', 'offres', 'offer', 'promo', 'promotion', 'pack', 'lot', 'bundle', 'duo', 'trio', 'deal'])
+
+export function optionSignature(title: string | null | undefined): string {
+  const parts: string[] = []
+  for (const segment of String(title ?? '').split(/[/|]/)) {
+    const raw = segment.trim()
+    if (!raw) continue
+    const text = parseQuantity(raw)?.rest ?? normalizeOfferText(raw)
+    const clean = text
+      .split(/\s+/)
+      .filter((w) => !OFFER_WORDS.has(w))
+      .join(' ')
+      .replace(/^[\s\-:+]+|[\s\-:+]+$/g, '')
+    if (!clean || clean === 'default title' || clean === 'default' || clean === 'defaut') continue
+    parts.push(clean)
+  }
+  return parts.sort().join('|')
+}
+
 export function priceRatioOk(ratio: number | null, n: number): boolean {
   if (ratio == null || n < 2) return false
   return ratio >= PRICE_RATIO_MIN * n && ratio <= PRICE_RATIO_MAX * n
@@ -127,6 +155,8 @@ export function detectSameSkuGroup(group: CandidateVariant[]): CandidateItem[] {
     if (p.n != null) {
       const n = p.n / baseN
       if (!Number.isInteger(n) || n < 2 || n > MAX_OFFER_QUANTITY) continue
+      // Same SKU but another colour / size: not the same item sold in a bigger quantity.
+      if (optionSignature(p.v.title) !== optionSignature(base.v.title)) continue
       items.push({
         variantId: p.v.id,
         baseVariantId: base.v.id,
@@ -139,25 +169,48 @@ export function detectSameSkuGroup(group: CandidateVariant[]): CandidateItem[] {
       continue
     }
     const fallback = quantityFromPrice(p.price, base.price)
-    if (!fallback) continue // same item, different variant (colour…): not an offer
+    // No quantity in the name: the price must be ≈ N × base (0.6N–1.05N) and nothing else may differ
+    // (a "Taille L" priced 2× "Taille S" is a different article, not a 2-pack).
+    if (!fallback || !fallback.ok) continue
+    if (optionSignature(p.v.title) !== optionSignature(base.v.title)) continue
     items.push({
       variantId: p.v.id,
       baseVariantId: base.v.id,
       n: fallback.n,
       source: 'sku-price',
-      status: fallback.ok && !baseGuess ? 'ready' : 'review',
-      reason: !fallback.ok ? 'price-off' : baseGuess ? 'base-guess' : null,
+      status: baseGuess ? 'review' : 'ready',
+      reason: baseGuess ? 'base-guess' : null,
       ratio: fallback.ratio,
     })
   }
   return items
 }
 
+export type SkuConflictKind = 'cross-product' | 'inconsistent'
+
+export type SkuConflictGroup = {
+  /** Normalized SKU (lower-case, trimmed). */
+  key: string
+  kind: SkuConflictKind
+  variantIds: string[]
+}
+
+export type SkuAnalysis = {
+  products: CandidateProduct[]
+  conflicts: SkuConflictGroup[]
+}
+
 /**
- * Candidates over a tenant's stockable variants (no packs, no variants that already are offers).
+ * Candidates + SKU conflicts over a tenant's stockable variants (no packs, no variants that already are offers).
  * Rule 2 (SKU suffix) wins over rule 1 for the variant it matches.
+ *
+ * A group of variants sharing one SKU is either:
+ *  - a consistent quantity offer inside ONE product (name "2 pièces"/"x2" or price ≈ N × base, same colour/size)
+ *    → candidate, nothing else;
+ *  - anything else (several products, no quantity, price off, other option, quantity offer the merchant ignored)
+ *    → SKU conflict: no candidate, no merge, each variant keeps its own stock.
  */
-export function detectOfferCandidates(variants: CandidateVariant[]): CandidateProduct[] {
+export function analyseSkuDuplicates(variants: CandidateVariant[], opts: { ignored?: ReadonlySet<string> } = {}): SkuAnalysis {
   const byId = new Map(variants.map((v) => [v.id, v]))
   const bySku = new Map<string, CandidateVariant[]>()
   for (const v of variants) {
@@ -166,6 +219,7 @@ export function detectOfferCandidates(variants: CandidateVariant[]): CandidatePr
   }
 
   const items: Array<CandidateItem & { productId: string }> = []
+  const conflicts: SkuConflictGroup[] = []
   const asOffer = new Set<string>()
 
   // Rule 2 — SKU suffix.
@@ -198,19 +252,27 @@ export function detectOfferCandidates(variants: CandidateVariant[]): CandidatePr
     asOffer.add(v.id)
   }
 
-  // Rule 1 — same SKU inside one product.
+  // Rule 1 — same SKU: one product + consistent quantity = candidate, everything else = conflict.
   const groups = new Map<string, CandidateVariant[]>()
   for (const v of variants) {
     const key = normalizeSku(v.sku)
     if (!key || asOffer.has(v.id)) continue
-    const gk = `${v.productId}\u0000${key}`
-    groups.set(gk, [...(groups.get(gk) ?? []), v])
+    groups.set(key, [...(groups.get(key) ?? []), v])
   }
-  for (const group of groups.values()) {
-    for (const item of detectSameSkuGroup(group)) {
-      const offer = byId.get(item.variantId)!
-      items.push({ ...item, productId: offer.productId })
+  for (const [key, group] of groups) {
+    if (group.length < 2) continue
+    if (new Set(group.map((v) => v.productId)).size > 1) {
+      conflicts.push({ key, kind: 'cross-product', variantIds: group.map((v) => v.id) })
+      continue
     }
+    const found = detectSameSkuGroup(group)
+    const explained =
+      found.length === group.length - 1 && found.every((i) => !opts.ignored?.has(i.variantId))
+    if (!explained) {
+      conflicts.push({ key, kind: 'inconsistent', variantIds: group.map((v) => v.id) })
+      continue
+    }
+    for (const item of found) items.push({ ...item, productId: byId.get(item.variantId)!.productId })
   }
 
   // A variant used as a base cannot itself become an offer (no chains).
@@ -224,5 +286,13 @@ export function detectOfferCandidates(variants: CandidateVariant[]): CandidatePr
     row.items.push(item)
     products.set(productId, row)
   }
-  return [...products.values()].sort((a, b) => a.productTitle.localeCompare(b.productTitle))
+  return {
+    products: [...products.values()].sort((a, b) => a.productTitle.localeCompare(b.productTitle)),
+    conflicts: conflicts.sort((a, b) => a.key.localeCompare(b.key)),
+  }
+}
+
+/** Candidate products only (see analyseSkuDuplicates for the conflicts). */
+export function detectOfferCandidates(variants: CandidateVariant[]): CandidateProduct[] {
+  return analyseSkuDuplicates(variants).products
 }

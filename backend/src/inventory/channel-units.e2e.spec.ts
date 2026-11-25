@@ -21,7 +21,8 @@ const prisma = new PrismaClient()
 const stamp = `${Date.now()}`
 
 /**
- * Same-SKU channel variants ("1 pièce" / "2 pièces") collapse into ONE ERP variant. The mapping stores the channel
+ * LEGACY collapsed mappings: same-SKU channel variants ("1 pièce" / "2 pièces") mapped to ONE ERP variant (state left
+ * by syncs before « Conflits SKU »; the sync no longer creates it). The mapping stores the channel
  * title/price and a multiplier (unitsPerItem): orders are stored in physical units, so reservation, shipping and
  * returns handle the right quantity. Nothing changes until the merchant confirms; no variant is split.
  */
@@ -37,7 +38,7 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
   let transitions: OrderTransitionService
   let seq = 0
 
-  const sync = (v: { productId?: string; variantId: string; title: string; price: number; sku: string; productTitle?: string; stock?: number }) =>
+  const syncRaw = (v: { productId?: string; variantId: string; title: string; price: number; sku: string; productTitle?: string; stock?: number }) =>
     catalog.upsertCatalogVariant({
       tenantId,
       connectionId,
@@ -52,6 +53,26 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
         channelOnHand: v.stock ?? null,
       },
     })
+
+  /**
+   * The sync no longer collapses same-SKU channel variants (see sku-conflicts.e2e.spec.ts); tenants synced before
+   * still have such mappings. Rebuild that legacy state: sync under a temporary SKU, then re-point the mapping to
+   * the ERP variant that already owns the SKU.
+   */
+  const sync = async (v: Parameters<typeof syncRaw>[0]) => {
+    const known = await prisma.productMapping.findFirst({ where: { connectionId, externalVariantId: v.variantId } })
+    const owner = known ? null : await prisma.variant.findFirst({ where: { tenantId, sku: v.sku } })
+    if (!owner) return syncRaw(v)
+    const res = await syncRaw({ ...v, sku: `${v.sku}~tmp${v.variantId}` })
+    await prisma.productMapping.updateMany({
+      where: { connectionId, variantId: res.variant.id },
+      data: { variantId: owner.id, externalSku: v.sku, sku: v.sku },
+    })
+    await prisma.inventoryLevel.deleteMany({ where: { variantId: res.variant.id } })
+    await prisma.brandListing?.deleteMany({ where: { variantId: res.variant.id } }).catch(() => undefined)
+    await prisma.variant.delete({ where: { id: res.variant.id } })
+    return { ...res, variant: owner }
+  }
 
   const mappingOf = (variantId: string) =>
     prisma.productMapping.findFirstOrThrow({ where: { connectionId, externalVariantId: variantId } })
@@ -171,7 +192,7 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
   let erpVariantId = ''
   let pendingOrderId = ''
 
-  it('sync keeps the channel title and price on each mapping; same-SKU variants still collapse into one ERP variant', async () => {
+  it('legacy: collapsed mappings keep the channel title and price on each mapping', async () => {
     await sync({ variantId: '1', title: '1 pièce', price: 29, sku: 'CRM' })
     await sync({ variantId: '2', title: '2 pièces', price: 55, sku: 'CRM' })
     await sync({ variantId: '3', title: '3 pièces', price: 80, sku: 'CRM' })
@@ -294,19 +315,20 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
     expect(Number(m.externalPrice)).toBe(49)
   })
 
-  it('no number in the channel names: N comes from the rounded price ratio, "à vérifier" outside 0.6N–1.05N', async () => {
+  it('no number in the channel names: N comes from the price ratio (0.6N–1.05N); another option (XL) is not a quantity', async () => {
     await sync({ productId: 'gid://shopify/Product/200', productTitle: 'Thé', variantId: '20', title: 'Sachet', price: 20, sku: 'THE' })
     await sync({ productId: 'gid://shopify/Product/200', productTitle: 'Thé', variantId: '21', title: 'Sachet offre', price: 38, sku: 'THE' })
     await sync({ productId: 'gid://shopify/Product/200', productTitle: 'Thé', variantId: '22', title: 'Sachet XL', price: 43, sku: 'THE' })
     const row = (await channel.list(tenantId)).rows.find((r) => r.sku === 'THE')!
     const byTitle = Object.fromEntries(row.items.map((i) => [i.channelTitle, i]))
     expect(byTitle['Sachet offre']).toMatchObject({ n: 2, source: 'sku-price', status: 'ready', ratio: 1.9 })
-    expect(byTitle['Sachet XL']).toMatchObject({ n: 2, source: 'sku-price', status: 'review', reason: 'price-off' })
-    expect(row.status).toBe('review')
+    // « XL » is another option of the same SKU, not a 2-pack: it is a SKU conflict, never a candidate.
+    expect(byTitle['Sachet XL']).toBeUndefined()
+    expect(row.status).toBe('ready')
   })
 
   it('channel variants whose title is not stored yet wait for the next sync (not analysed)', async () => {
-    await sync({ productId: 'gid://shopify/Product/300', productTitle: 'Miel', variantId: '30', title: '250 g', price: 15, sku: 'MIEL' })
+    await sync({ productId: 'gid://shopify/Product/300', productTitle: 'Miel', variantId: '30', title: '1 pièce', price: 15, sku: 'MIEL' })
     await sync({ productId: 'gid://shopify/Product/300', productTitle: 'Miel', variantId: '31', title: '2 pièces', price: 28, sku: 'MIEL' })
     await prisma.productMapping.updateMany({
       where: { connectionId, externalVariantId: '31' },

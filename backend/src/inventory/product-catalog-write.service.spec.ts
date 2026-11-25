@@ -29,11 +29,21 @@ function fakeDeps() {
       }),
     },
     variant: {
-      findFirst: async (args: { where: { sku: string | { in: string[] } } }) => {
-        const sku = args.where.sku
+      findFirst: async (args: {
+        where: { sku?: string | { in: string[] }; OR?: Array<{ sku: { equals: string } }> }
+      }) => {
+        if (args.where.OR) {
+          // SKU uniqueness check (case-insensitive): answers with the owning product's title.
+          const wanted = args.where.OR.map((c) => c.sku.equals.toLowerCase())
+          const hit = variants.find((v) => v.sku && wanted.includes(v.sku.toLowerCase()))
+          return hit ? { sku: hit.sku, product: { title: 'Produit existant' } } : null
+        }
+        const sku = args.where.sku as string | { in: string[] }
         if (typeof sku === 'string') return variants.find((v) => v.sku === sku) ?? null
         return variants.find((v) => v.sku && sku.in.includes(v.sku)) ?? null
       },
+      findMany: async (args: { where: { sku: string } }) =>
+        variants.filter((v) => v.sku === args.where.sku),
       update: async () => ({}),
     },
     product: {
@@ -113,7 +123,7 @@ describe('ProductCatalogWriteService.createProduct', () => {
         title: 'Produit',
         variants: [{ sku: 'DUP-1', price: 10 }],
       }),
-    ).rejects.toThrow('existe déjà')
+    ).rejects.toThrow('déjà utilisé par Produit existant')
   })
 
   it('rejette les SKU en double dans le formulaire', async () => {

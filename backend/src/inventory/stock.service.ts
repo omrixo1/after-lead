@@ -2996,11 +2996,23 @@ export class StockService {
     for (const row of args.rows) {
       const sku = row.sku.trim()
       if (!sku || !row.qty) continue
-      const variant = await this.prisma.variant.findFirst({
-        where: { tenantId: args.tenantId, sku: { equals: sku, mode: 'insensitive' } },
+      // Stock is only ever counted on physical items; a SKU shared by several of them is ambiguous.
+      const owners = await this.prisma.variant.findMany({
+        where: {
+          tenantId: args.tenantId,
+          sku: { equals: sku, mode: 'insensitive' },
+          isBundle: false,
+          requiresShipping: true,
+        },
+        take: 2,
       })
+      const variant = owners[0]
       if (!variant) {
         errors.push(`SKU inconnu: ${sku}`)
+        continue
+      }
+      if (owners.length > 1) {
+        errors.push(`SKU en conflit (plusieurs articles): ${sku}`)
         continue
       }
       let whId = defaultWh.id

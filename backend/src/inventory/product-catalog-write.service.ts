@@ -3,6 +3,7 @@ import { BadRequestException, Injectable } from '@nestjs/common'
 import { apiMessage, apiReason, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
+import { findStockableSkuOwner } from './sku-uniqueness'
 import { StockService } from './stock.service'
 import { brandListingTitle } from './brand-listing.util'
 
@@ -112,12 +113,11 @@ export class ProductCatalogWriteService {
     }
     const wantedSkus = skus.filter((s): s is string => Boolean(s))
     if (wantedSkus.length > 0) {
-      const clash = await this.prisma.variant.findFirst({
-        where: { tenantId, sku: { in: wantedSkus } },
-        select: { sku: true },
-      })
-      if (clash?.sku) {
-        throw new BadRequestException(apiMessage('inventory.skuExists', { sku: clash.sku }))
+      const owner = await findStockableSkuOwner(this.prisma, tenantId, wantedSkus)
+      if (owner) {
+        throw new BadRequestException(
+          apiMessage('inventory.skuInUse', { sku: owner.sku, product: owner.productTitle }),
+        )
       }
     }
 
@@ -262,10 +262,17 @@ export class ProductCatalogWriteService {
         const costPrice = parseImportPrice(row.costPrice)
         const qty = parseImportQty(row.stock)
         const categoryId = await resolveCategoryId(row.category)
-        const existing = await this.prisma.variant.findFirst({
-          where: { tenantId, sku },
+        const owners = await this.prisma.variant.findMany({
+          where: { tenantId, sku, isBundle: false, requiresShipping: true },
           select: { id: true, productId: true },
+          take: 2,
         })
+        if (owners.length > 1) {
+          // Several items share this SKU (see « Conflits SKU »): never guess which one the row is about.
+          result.errors.push({ line, ...apiReason('inventory.importSkuAmbiguous', { sku }) })
+          continue
+        }
+        const existing = owners[0] ?? null
 
         let variantId: string
         if (existing) {

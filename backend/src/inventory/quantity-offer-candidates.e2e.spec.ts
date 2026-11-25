@@ -104,7 +104,7 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
     ids.huile1 = await variant(main, ids.huileP, { title: '1 pièce', sku: 'HUI', price: 40, onHand: 5 })
     ids.huile2 = await variant(main, ids.huileP, { title: '2+1', sku: 'hui', price: 100, onHand: 1 })
 
-    // 4. Same SKU, no number in the name: price ratio outside 0.6N–1.05N → "à vérifier".
+    // 4. Same SKU, no number in the name, price ratio outside 0.6N–1.05N → not a candidate: a SKU conflict.
     ids.theP = await product(main, 'Thé vert')
     ids.the1 = await variant(main, ids.theP, { title: 'Sachet', sku: 'THE', price: 20, onHand: 8 })
     ids.the2 = await variant(main, ids.theP, { title: 'Sachet offre', sku: 'the', price: 43, onHand: 0 })
@@ -139,8 +139,12 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
   it('lists candidates with source, pre-filled base, N, units to merge — and nothing is converted by listing', async () => {
     const res = await svc.list(main.tenantId)
     const byProduct = new Map(res.items.map((r) => [r.productId, r]))
-    expect([...byProduct.keys()].sort()).toEqual([ids.cremeP, ids.savon3P, ids.huileP, ids.theP].sort())
+    expect([...byProduct.keys()].sort()).toEqual([ids.cremeP, ids.savon3P, ids.huileP].sort())
     expect(byProduct.has(ids.tshirtP)).toBe(false)
+    // The tea (price off) is never proposed as an offer: it is reported as a SKU conflict, nothing merged.
+    expect(byProduct.has(ids.theP)).toBe(false)
+    const { conflicts } = await svc.analyse(main.tenantId)
+    expect(conflicts).toEqual([{ key: 'the', kind: 'inconsistent', variantIds: expect.arrayContaining([ids.the1, ids.the2]) }])
 
     expect(byProduct.get(ids.cremeP)!.items[0]).toMatchObject({
       variantId: ids.creme2, baseVariantId: ids.creme1, n: 2, source: 'sku-suffix', status: 'ready', offerUnits: 4, blocked: false,
@@ -149,10 +153,8 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
       variantId: ids.savon3, baseVariantId: ids.savon1, baseProductId: ids.savonP, baseProductTitle: 'Savon', n: 3, source: 'sku-suffix',
     })
     expect(byProduct.get(ids.huileP)!.items[0]).toMatchObject({ variantId: ids.huile2, baseVariantId: ids.huile1, n: 3, source: 'sku-name', status: 'ready' })
-    expect(byProduct.get(ids.theP)!).toMatchObject({ status: 'review' })
-    expect(byProduct.get(ids.theP)!.items[0]).toMatchObject({ n: 2, source: 'sku-price', status: 'review', reason: 'price-off' })
-    expect(res).toMatchObject({ ready: 3, review: 1, ignored: 0 })
-    expect(await svc.count(main.tenantId)).toEqual({ total: 4, ready: 3, review: 1 })
+    expect(res).toMatchObject({ ready: 3, review: 0, ignored: 0 })
+    expect(await svc.count(main.tenantId)).toEqual({ total: 3, ready: 3, review: 0 })
 
     // The base can be changed in the same product; a base in another product is offered too.
     expect(byProduct.get(ids.cremeP)!.baseOptions.map((o) => o.id)).toEqual([ids.creme1])
@@ -163,16 +165,19 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
   })
 
   it('ignore is remembered (per variant) until reset', async () => {
-    await svc.ignore(main.tenantId, [ids.the2])
+    await svc.ignore(main.tenantId, [ids.huile2])
     let res = await svc.list(main.tenantId)
-    expect(res.items.some((r) => r.productId === ids.theP)).toBe(false)
+    expect(res.items.some((r) => r.productId === ids.huileP)).toBe(false)
     expect(res.ignored).toBe(1)
+    // An ignored offer still shares its SKU with its base: it is now reported as a SKU conflict.
+    expect((await svc.analyse(main.tenantId)).conflicts.map((c) => c.key).sort()).toEqual(['hui', 'the'])
     // Ignoring twice is harmless; running the detection again never brings it back.
-    await svc.ignore(main.tenantId, [ids.the2])
+    await svc.ignore(main.tenantId, [ids.huile2])
     res = await svc.list(main.tenantId)
-    expect(res).toMatchObject({ ready: 3, review: 0, ignored: 1 })
+    expect(res).toMatchObject({ ready: 2, review: 0, ignored: 1 })
     expect((await svc.resetIgnored(main.tenantId)).restored).toBe(1)
-    expect((await svc.list(main.tenantId)).review).toBe(1)
+    expect((await svc.list(main.tenantId)).ready).toBe(3)
+    expect((await svc.analyse(main.tenantId)).conflicts.map((c) => c.key)).toEqual(['the'])
   })
 
   it('confirm converts, merges the offer stock into the base with a history entry, and leaves unconfirmed rows alone', async () => {

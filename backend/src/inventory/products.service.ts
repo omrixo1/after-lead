@@ -19,6 +19,7 @@ import {
 } from './inventory.types'
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { NOT_QUANTITY_OFFER, loadOfferInfo, loadOffersOfBases } from './quantity-offers'
+import { findStockableSkuOwner } from './sku-uniqueness'
 import { WarehouseService } from './warehouse.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -835,12 +836,12 @@ export class ProductsService {
     const data: Prisma.VariantUpdateInput = {}
     if (patch.sku !== undefined) {
       const sku = patch.sku?.trim() || null
-      if (sku) {
-        const clash = await this.prisma.variant.findFirst({
-          where: { tenantId, sku, id: { not: variantId } },
-          select: { id: true },
-        })
-        if (clash) throw new BadRequestException(apiMessage('inventory.skuInUse', { sku }))
+      // Only a physical item owns its SKU: offers / packs and non-physical lines may share it.
+      if (sku && !variant.isBundle && variant.requiresShipping) {
+        const owner = await findStockableSkuOwner(this.prisma, tenantId, [sku], variantId)
+        if (owner) {
+          throw new BadRequestException(apiMessage('inventory.skuInUse', { sku, product: owner.productTitle }))
+        }
       }
       data.sku = sku
     }
