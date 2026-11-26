@@ -127,8 +127,8 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { useMyAccess } from '@/lib/use-my-access'
 import { fetchVariantOffers, type VariantOffers } from '@/lib/offers-api'
 import { useVariantOffers } from '@/lib/use-variant-offers'
-import { LineOfferSelector, LineQuantityControls, OfferPickList, unitsLabel } from '@/pages/orders/LineOfferControl'
-import { EDIT_QUANTITY_PERMISSION, computeOffer, lineNetPrice, matchLineOffer, offerDelta } from '@afterlead/shared'
+import { LineOfferSelector, LineQuantityControls, OfferAddButtons, OfferPickList } from '@/pages/orders/LineOfferControl'
+import { EDIT_QUANTITY_PERMISSION, computeOffer } from '@afterlead/shared'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -1023,6 +1023,8 @@ export function ConfirmationQueuePage() {
   /** Édition inline de l’adresse (clic sur le bloc client). */
   const [addressEditing, setAddressEditing] = useState(false)
   const [addressForm, setAddressForm] = useState({ gov: '', city: '', address: '' })
+  /** Line whose −/+ was revealed by « Modifier la quantité » (`orderId:index`); offer lines hide them by default. */
+  const [qtyUnlocked, setQtyUnlocked] = useState<string | null>(null)
   /** Ajout de produit inline dans le panier. */
   const [addOpen, setAddOpen] = useState(false)
   const [addQuery, setAddQuery] = useState('')
@@ -1956,23 +1958,26 @@ export function ConfirmationQueuePage() {
     })
   }
 
-  /** Switch a line to another offer of its product: the server re-prices, re-reserves the bags and logs history. */
-  function switchOffer(index: number, units: number) {
+  /**
+   * Add one more offer of a product already in the cart as a NEW line (3 units + 2 units = 5): the server prices it,
+   * reserves its own bag (Pack ×N) and logs « Offre ajoutée ». Totals update right away.
+   */
+  function addSameOffer(variantId: string, units: number) {
     if (!token || !order) return
-    const line = order.lines[index]
-    const spec = line ? lineOffers.offersOf(line.variantId)?.offers.find((o) => o.units === units) : undefined
-    if (!line || !spec) return
-    const target = computeOffer(line.unitPrice, spec)
+    const template = order.lines.find((l) => l.variantId === variantId)
+    const spec = lineOffers.offersOf(variantId)?.offers.find((o) => o.units === units)
+    if (!template || !spec) return
+    const target = computeOffer(template.unitPrice, spec)
     const prev = order
     setOrder(
-      withDiscountTotals(
-        prev,
-        prev.lines.map((l, i) => (i === index ? { ...l, quantity: units, discountPct: target.discountPct } : l)),
-      ),
+      withDiscountTotals(prev, [
+        ...prev.lines,
+        { ...template, quantity: units, discountPct: target.discountPct, unitsPerItem: undefined, channelQuantity: undefined },
+      ]),
     )
     void run(async () => {
       try {
-        const res = await patchConfirmationOrder(token, prev.id, { offerChange: { lineIndex: index, units } })
+        const res = await patchConfirmationOrder(token, prev.id, { addOffer: { variantId, units } })
         if (res.order) setOrder(res.order)
       } catch (err) {
         setOrder(prev)
@@ -2123,17 +2128,21 @@ export function ConfirmationQueuePage() {
   }, [token, order?.id, order?.lines, order?.subtotal])
 
   /** Quantity offers above the current ones (« Passer à 3 unités · +12.470 »): the same list the line selectors show. */
-  const quantityUpsells = (order?.lines ?? []).flatMap((line, index) => {
-    const spec = lineOffers.offersOf(line.variantId)
-    if (!spec) return []
-    const input = { quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }
-    const computed = spec.offers.map((sp) => computeOffer(line.unitPrice, sp))
-    const match = matchLineOffer(input, computed)
-    if (match.kind === 'SHOP') return []
-    return computed
-      .filter((o) => !(match.kind === 'OFFER' && match.offer === o) && offerDelta(input, o) > 0)
-      .map((o) => ({ index, title: displayLineTitle(line.title, line.variantTitle), offer: o, delta: offerDelta(input, o), net: lineNetPrice(input) }))
-  })
+  /** Products of the cart that have offers: their « + N unités » buttons sit under the product's last line. */
+  const offerProducts = (() => {
+    const seen = new Map<string, { variantId: string; title: string; unitPrice: number; lastIndex: number }>()
+    ;(order?.lines ?? []).forEach((line, index) => {
+      if (!line.variantId || !lineOffers.offersOf(line.variantId)) return
+      const cur = seen.get(line.variantId)
+      seen.set(line.variantId, {
+        variantId: line.variantId,
+        title: cur?.title ?? displayLineTitle(line.title, line.variantTitle),
+        unitPrice: cur?.unitPrice ?? line.unitPrice,
+        lastIndex: index,
+      })
+    })
+    return [...seen.values()]
+  })()
 
   async function openOffers() {
     if (!token || !order) return
@@ -3032,16 +3041,29 @@ export function ConfirmationQueuePage() {
                             line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
                             offers={lineOffers.offersOf(line.variantId)}
                             currency={order.currency}
-                            disabled={busy}
                             t={t}
                             formatMoney={money}
-                            onSwitch={(units) => switchOffer(i, units)}
                           />
+                          {line.variantId && offerProducts.some((p) => p.lastIndex === i) ? (
+                            <OfferAddButtons
+                              className="mt-1.5"
+                              offers={lineOffers.offersOf(line.variantId)}
+                              unitPrice={line.unitPrice}
+                              currency={order.currency}
+                              disabled={busy}
+                              t={t}
+                              formatMoney={money}
+                              onAdd={(units) => addSameOffer(line.variantId!, units)}
+                            />
+                          ) : null}
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           <LineQuantityControls
                             quantity={line.quantity}
                             canEditQuantity={canEditQuantity}
+                            offerLine={Boolean(lineOffers.offersOf(line.variantId))}
+                            unlocked={qtyUnlocked === `${order.id}:${i}`}
+                            onUnlock={() => setQtyUnlocked(`${order.id}:${i}`)}
                             disabled={busy}
                             t={t}
                             numClassName={cn(dt.primary, dt.nums)}
@@ -3686,31 +3708,29 @@ export function ConfirmationQueuePage() {
           </DialogHeader>
 
           <div className="px-5 py-4">
-            {quantityUpsells.length > 0 ? (
+            {offerProducts.length > 0 && order ? (
               <div className="mb-3" data-testid="quantity-upsells">
                 <h4 className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
                   {t('offers.propose.title')}
                 </h4>
-                <ul className="space-y-1.5">
-                  {quantityUpsells.map((u) => (
-                    <li key={`${u.index}-${u.offer.units}`}>
-                      <button
-                        type="button"
+                <ul className="space-y-2">
+                  {offerProducts.map((p) => (
+                    <li key={p.variantId}>
+                      <p className="mb-1 truncate text-[13px] font-medium" dir="auto">
+                        {p.title}
+                      </p>
+                      <OfferAddButtons
+                        offers={lineOffers.offersOf(p.variantId)}
+                        unitPrice={p.unitPrice}
+                        currency={order.currency}
                         disabled={busy}
-                        onClick={() => {
-                          switchOffer(u.index, u.offer.units)
+                        t={t}
+                        formatMoney={money}
+                        onAdd={(units) => {
+                          addSameOffer(p.variantId, units)
                           setOffersOpen(false)
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-xl border border-neutral-200/90 px-3 py-2.5 text-start text-[13px] font-medium tabular-nums transition-colors hover:bg-neutral-50 disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/5"
-                      >
-                        <span className="min-w-0 truncate" dir="auto">
-                          {t('offers.propose.line', {
-                            product: u.title,
-                            units: unitsLabel(t, u.offer.units),
-                            delta: `+${money(u.delta, order?.currency ?? 'TND')}`,
-                          })}
-                        </span>
-                      </button>
+                      />
                     </li>
                   ))}
                 </ul>
@@ -3731,7 +3751,7 @@ export function ConfirmationQueuePage() {
                   </div>
                 ))}
               </div>
-            ) : offers.length === 0 && quantityUpsells.length > 0 ? null : offers.length === 0 ? (
+            ) : offers.length === 0 && offerProducts.length > 0 ? null : offers.length === 0 ? (
               <div className="flex flex-col items-center px-2 py-6 text-center">
                 <div className="relative mb-4">
                   <div
