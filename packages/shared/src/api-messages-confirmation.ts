@@ -145,6 +145,11 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Order locked by another agent',
     ar: 'الطلب مقفل من قبل وكيل آخر',
   },
+  'confirmation.emptyOrder': {
+    fr: 'Ajoutez au moins un produit avant de confirmer la commande',
+    en: 'Add at least one product before confirming the order',
+    ar: 'أضف منتجًا واحدًا على الأقل قبل تأكيد الطلب',
+  },
   'confirmation.orderChangedByOther': {
     fr: 'Commande modifiée — rechargée',
     en: 'Order changed — reloaded',

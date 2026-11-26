@@ -37,7 +37,8 @@ describe('Shipper settings and send triggers (S1)', () => {
         total: 0,
         customerName: 'Ali',
         customerPhone: `9813${String(seq).padStart(4, '0')}`,
-        lines: [],
+        // A confirmed order always has a product (an empty one is refused).
+        lines: [{ title: 'Article', quantity: 1, unitPrice: 10 }],
       },
     })
   }
@@ -57,6 +58,11 @@ describe('Shipper settings and send triggers (S1)', () => {
     const tenant = await prisma.tenant.create({ data: { name: `Boutique S1 ${stamp}`, slug: `shp-s1-${stamp}` } })
     tenantId = tenant.id
     await seedTenantDefaults(prisma as never, tenantId)
+    await prisma.tenantInventorySettings.upsert({
+      where: { tenantId },
+      create: { tenantId, allowConfirmUnmapped: true },
+      update: { allowConfirmUnmapped: true },
+    })
     const stages = await prisma.orderStage.findMany({ where: { tenantId }, orderBy: { position: 'asc' } })
     confirmedStageId = stages.find((s) => s.globalStatus === OrderStatus.CONFIRMED)!.id
     pendingStageId = stages.find((s) => s.globalStatus === OrderStatus.PENDING)!.id

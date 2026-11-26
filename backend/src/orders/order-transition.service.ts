@@ -367,6 +367,16 @@ export class OrderTransitionService implements OnModuleInit {
       }
     }
 
+    // An order without products can never be confirmed (nor sent to a waiting status as if it were).
+    if (
+      (toStatus === OrderStatus.CONFIRMED ||
+        toStatus === OrderStatus.AWAITING_STOCK ||
+        toStatus === OrderStatus.AWAITING_PARCEL) &&
+      !(Array.isArray(order.lines) && order.lines.length > 0)
+    ) {
+      throw new BadRequestException(apiMessage('confirmation.emptyOrder'))
+    }
+
     if (fromStatus === OrderStatus.ON_HOLD && toStatus !== order.holdResumeStatus) {
       throw new BadRequestException('La reprise doit revenir au statut précédent')
     }
