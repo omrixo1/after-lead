@@ -29,12 +29,11 @@ import {
   type HandoutListItem,
 } from '@/lib/wms-handout-api'
 
-import { HandoutCloseDialog } from './HandoutCloseDialog'
 import { HandoutDeclareDialog } from './HandoutDeclareDialog'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
 import { useLocationsOff } from './use-return-locations'
 import { HandoutOpenDialog } from './HandoutOpenDialog'
-import { HandoutReturnDialog } from './HandoutReturnDialog'
+import { HandoutFinishDialog } from './HandoutFinishDialog'
 import { printHandoutSlip } from './handout-print'
 
 const FILTER_CLASS = 'h-9 min-w-[9rem] rounded-lg border border-surface-border bg-surface-2 px-2 text-sm'
@@ -43,8 +42,7 @@ type Dialogs =
   | { kind: 'open' }
   | { kind: 'topUp'; handout: HandoutDetail }
   | { kind: 'declare'; handout: HandoutDetail }
-  | { kind: 'return'; handout: HandoutDetail }
-  | { kind: 'close'; handout: HandoutDetail }
+  | { kind: 'finish'; handout: HandoutDetail }
   | null
 
 /** Entrepôt › Dotations / Préparation › Emballage (PARCEL_ONLY). No order Colisage. */
@@ -228,8 +226,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         onClose={() => set({ h: null })}
         onTopUp={(h) => setDialog({ kind: 'topUp', handout: h })}
         onDeclare={(h) => setDialog({ kind: 'declare', handout: h })}
-        onReturn={(h) => setDialog({ kind: 'return', handout: h })}
-        onCloseHandout={(h) => setDialog({ kind: 'close', handout: h })}
+        onFinish={(h) => setDialog({ kind: 'finish', handout: h })}
       />
 
       <HandoutOpenDialog
@@ -257,15 +254,9 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
         onDone={refreshed}
         noLabels={embedded}
       />
-      <HandoutReturnDialog
-        open={dialog?.kind === 'return'}
-        handout={dialog?.kind === 'return' ? dialog.handout : null}
-        onClose={() => setDialog(null)}
-        onDone={refreshed}
-      />
-      <HandoutCloseDialog
-        open={dialog?.kind === 'close'}
-        handout={dialog?.kind === 'close' ? dialog.handout : null}
+      <HandoutFinishDialog
+        open={dialog?.kind === 'finish'}
+        handout={dialog?.kind === 'finish' ? dialog.handout : null}
         onClose={() => setDialog(null)}
         onDone={refreshed}
       />

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ClipboardCheck, PackagePlus, Plus, Printer, Undo2 } from 'lucide-react'
+import { ClipboardCheck, PackagePlus, Plus, Printer } from 'lucide-react'
 import { Avatar, Button, ImageThumb, StatusBadge } from '@afterlead/ui'
 
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
@@ -9,6 +9,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
 
+import { closeNoteText } from './handout-finish'
 import { planText } from './handout-plan'
 import { printHandoutSlip } from './handout-print'
 import { useHandoutDetail } from './handout-queries'
@@ -61,15 +62,13 @@ export function HandoutDrawer({
   onClose,
   onTopUp,
   onDeclare,
-  onReturn,
-  onCloseHandout,
+  onFinish,
 }: {
   handoutId: string | null
   onClose: () => void
   onTopUp: (h: HandoutDetail) => void
   onDeclare: (h: HandoutDetail) => void
-  onReturn: (h: HandoutDetail) => void
-  onCloseHandout: (h: HandoutDetail) => void
+  onFinish: (h: HandoutDetail) => void
 }) {
   const { t, locale } = useI18n()
   const q = useHandoutDetail(handoutId)
@@ -108,7 +107,7 @@ export function HandoutDrawer({
             <div className="flex flex-wrap gap-2 px-5 pb-3">
               {isOpen ? (
                 <>
-                  <Button size="sm" onClick={() => onTopUp(h)}>
+                  <Button size="sm" variant="secondary" onClick={() => onTopUp(h)}>
                     <Plus className="size-4" />
                     {t('wmsHandout.action.add')}
                   </Button>
@@ -116,13 +115,9 @@ export function HandoutDrawer({
                     <PackagePlus className="size-4" />
                     {t('wmsHandout.action.declare')}
                   </Button>
-                  <Button size="sm" variant="secondary" onClick={() => onReturn(h)} disabled={h.totals.held <= 0}>
-                    <Undo2 className="size-4" />
-                    {t('wmsHandout.action.return')}
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => onCloseHandout(h)}>
+                  <Button size="sm" onClick={() => onFinish(h)}>
                     <ClipboardCheck className="size-4" />
-                    {t('wmsHandout.action.close')}
+                    {t('wmsHandout.action.finish')}
                   </Button>
                 </>
               ) : null}
@@ -268,7 +263,7 @@ export function HandoutDrawer({
               ) : null}
               {h.closeNote ? (
                 <p className="mt-1 rounded-md bg-neutral-50 px-2 py-1 text-xs dark:bg-white/5">
-                  <span className="font-medium">{t('wmsHandout.drawer.closeNote')}</span> — {h.closeNote}
+                  <span className="font-medium">{t('wmsHandout.drawer.closeNote')}</span> — {closeNoteText(t, h.closeNote)}
                 </p>
               ) : null}
             </Section>

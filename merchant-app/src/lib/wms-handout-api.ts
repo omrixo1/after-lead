@@ -325,6 +325,40 @@ export function returnHandoutLines(token: string, id: string, lines: HandoutRetu
   return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/return`, { lines })
 }
 
+export const HANDOUT_GAP_REASONS = ['LOST', 'RECOUNT', 'OTHER'] as const
+export type HandoutGapReason = (typeof HANDOUT_GAP_REASONS)[number]
+
+export type HandoutFinishLine = {
+  variantId: string
+  /** Bags made now (on top of the ones declared during the day): `count` bags of `size` (1 = unit). */
+  bags: Array<{ size: number; count: number }>
+  good: number
+  damaged: number
+  damageReason?: HandoutDamageReason | null
+  note?: string | null
+  photoKey?: string | null
+  photoMimeType?: string | null
+}
+
+/** « Fin de journée »: bags + loose good units + damaged units + closing, in one server transaction. */
+export function finishHandout(
+  token: string,
+  id: string,
+  body: {
+    lines: HandoutFinishLine[]
+    toLocationId?: string | null
+    gapReason?: HandoutGapReason | null
+    gapNote?: string | null
+    clientMutationId: string
+  },
+) {
+  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/finish`, body)
+}
+
+export function newHandoutMutationId() {
+  return newClientMutationId()
+}
+
 export function closeHandout(token: string, id: string, note: string | null) {
   return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/close`, { note })
 }

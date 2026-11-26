@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { HandoutDetail } from '@/lib/wms-handout-api'
 
-const state = vi.hoisted(() => ({ off: true, returned: [] as unknown[] }))
+const state = vi.hoisted(() => ({ off: true, sent: null as null | Record<string, unknown> }))
 
 vi.mock('@/lib/i18n', () => ({
   useI18n: () => ({
@@ -14,6 +14,11 @@ vi.mock('@/lib/i18n', () => ({
     locale: 'fr',
   }),
 }))
+vi.mock('@tanstack/react-query', async (orig) => ({
+  ...(await orig<typeof import('@tanstack/react-query')>()),
+  useQuery: () => ({ data: [], isLoading: false }),
+}))
+vi.mock('@/lib/use-query-scope', () => ({ useQueryScope: () => ({}) }))
 vi.mock('@/auth/auth-context', () => ({ useAuth: () => ({ token: 'tok' }) }))
 vi.mock('./use-return-locations', () => ({
   useLocationsOff: () => state.off,
@@ -21,14 +26,14 @@ vi.mock('./use-return-locations', () => ({
 }))
 vi.mock('@/lib/wms-handout-api', async (orig) => ({
   ...(await orig<typeof import('@/lib/wms-handout-api')>()),
-  returnHandoutLines: vi.fn(async (_t: string, _id: string, lines: unknown[]) => {
-    state.returned = lines
-    return {}
+  finishHandout: vi.fn(async (_t: string, _id: string, body: Record<string, unknown>) => {
+    state.sent = body
+    return { ...handoutDone }
   }),
 }))
 
 import { GapCell } from './HandoutDrawer'
-import { HandoutReturnDialog } from './HandoutReturnDialog'
+import { HandoutFinishDialog } from './HandoutFinishDialog'
 
 function mount(node: React.ReactNode) {
   const host = document.createElement('div')
@@ -37,16 +42,7 @@ function mount(node: React.ReactNode) {
   return host
 }
 
-const handout = {
-  id: 'h1',
-  status: 'OPEN',
-  warehouse: { id: 'w', name: 'Main' },
-  worker: { userId: 'u', name: 'Ahmed' },
-  lines: [
-    { id: 'l1', variantId: 'v1', variant: { title: 'Ski Wax' }, taken: 10, prepacked: 4, returnedGood: 0, returnedDamaged: 0, lost: 0, held: 6, packAs: null, plan: [] },
-    { id: 'l2', variantId: 'v2', variant: { title: 'Grip' }, taken: 5, prepacked: 5, returnedGood: 0, returnedDamaged: 0, lost: 0, held: 0, packAs: null, plan: [] },
-  ],
-} as unknown as HandoutDetail
+const handoutDone = vi.hoisted(() => ({ id: 'h1', status: 'CLOSED', totals: { prepacked: 7, returnedGood: 2, returnedDamaged: 1, lost: 0 } }))
 
 describe('handout Écart column', () => {
   it('open: neutral « 10 chez Ahmed », never red « Manquant »', () => {
@@ -62,29 +58,120 @@ describe('handout Écart column', () => {
   })
 })
 
-describe('Retour du soir', () => {
+
+const day = {
+  id: 'h2',
+  status: 'OPEN',
+  warehouse: { id: 'w', name: 'Main' },
+  worker: { userId: 'u', name: 'Ahmed' },
+  lines: [
+    {
+      id: 'l1',
+      variantId: 'v1',
+      variant: { title: 'Ski Wax' },
+      taken: 10,
+      prepacked: 0,
+      returnedGood: 0,
+      returnedDamaged: 0,
+      lost: 0,
+      held: 10,
+      packAs: null,
+      plan: [
+        { size: 2, bags: 2, done: 0 },
+        { size: 3, bags: 1, done: 0 },
+      ],
+    },
+  ],
+} as unknown as HandoutDetail
+
+/** Typing into a controlled React input: native setter + input event. */
+function typeInto(el: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+const input = (label: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
+const submitBtn = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'wmsHandout.finish.submit')!
+
+describe('Fin de journée', () => {
   beforeEach(() => {
-    state.returned = []
+    state.sent = null
+    state.off = true
     document.body.innerHTML = ''
   })
 
-  it('WMS off: no « Ranger dans » picker; « Bon » is pre-filled with what is still with the packer; saves as is', async () => {
-    state.off = true
-    mount(<HandoutReturnDialog open handout={handout} onClose={() => undefined} onDone={() => undefined} />)
+  it('pre-fills bags from the morning split; 1 damaged → 2 loose; reconciled; one call; no location picker (WMS off)', async () => {
+    mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
     expect(document.body.textContent).not.toContain('wmsHandout.return.to')
-    const good = document.body.querySelector<HTMLInputElement>('input[aria-label="wmsHandout.return.good"]')!
-    expect(good.value).toBe('6')
-    const save = [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'wmsHandout.return.submit')!
-    expect(save.disabled).toBe(false)
-    await act(async () => save.click())
-    expect(state.returned).toEqual([
-      expect.objectContaining({ variantId: 'v1', good: 6, damaged: 0, toLocationId: null }),
-    ])
+    expect(input('Ski Wax · wmsHandout.bag.pack|n=2').value).toBe('2')
+    expect(input('Ski Wax · wmsHandout.bag.pack|n=3').value).toBe('1')
+    expect(input('wmsHandout.finish.loose').value).toBe('3')
+    // The packer hands back one damaged unit: « non emballés » follows (10 = 4 + 3 + 2 + 1).
+    typeInto(input('wmsHandout.finish.damaged'), '1')
+    expect(input('wmsHandout.finish.loose').value).toBe('2')
+    expect(document.body.textContent).toContain('wmsHandout.finish.reconciled')
+    // Damage needs a reason.
+    expect(submitBtn().disabled).toBe(true)
+    const reason = document.body.querySelector<HTMLSelectElement>('select[aria-label="wmsHandout.return.reason"]')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(reason, 'BROKEN')
+      reason.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(submitBtn().disabled).toBe(false)
+    await act(async () => submitBtn().click())
+    expect(state.sent).toMatchObject({
+      lines: [
+        {
+          variantId: 'v1',
+          bags: [
+            { size: 2, count: 2 },
+            { size: 3, count: 1 },
+          ],
+          good: 2,
+          damaged: 1,
+          damageReason: 'BROKEN',
+        },
+      ],
+      toLocationId: null,
+      gapReason: null,
+    })
+    expect(typeof state.sent?.clientMutationId).toBe('string')
   })
 
-  it('WMS on: the location picker stays', () => {
+  it('a gap needs a reason (OTHER also a note) and is sent with it', async () => {
+    mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
+    typeInto(input('wmsHandout.finish.loose'), '1') // 4 + 3 + 1 = 8 of 10 → 2 missing
+    expect(document.body.textContent).toContain('wmsHandout.finish.gapMissing|n=2')
+    expect(submitBtn().disabled).toBe(true)
+    const select = () => document.body.querySelector<HTMLSelectElement>('select[aria-label="wmsHandout.finish.gap.reason"]')!
+    const choose = (v: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select(), v)
+        select().dispatchEvent(new Event('change', { bubbles: true }))
+      })
+    choose('OTHER')
+    expect(submitBtn().disabled).toBe(true) // « Autre » needs a note
+    const note = document.body.querySelector<HTMLTextAreaElement>('textarea')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(note, 'carton mouillé')
+      note.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(submitBtn().disabled).toBe(false)
+    await act(async () => submitBtn().click())
+    expect(state.sent).toMatchObject({ gapReason: 'OTHER', gapNote: 'carton mouillé' })
+  })
+
+  it('more units than the packer holds: « N en trop » and the button is blocked', () => {
+    mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
+    typeInto(input('Ski Wax · wmsHandout.bag.unit'), '5') // 4 + 3 + 5 + 3 loose
+    expect(document.body.textContent).toContain('wmsHandout.finish.gapExtra')
+    expect(submitBtn().disabled).toBe(true)
+  })
+
+  it('WMS on: the shelf picker for loose units stays', () => {
     state.off = false
-    mount(<HandoutReturnDialog open handout={handout} onClose={() => undefined} onDone={() => undefined} />)
+    mount(<HandoutFinishDialog open handout={day} onClose={() => undefined} onDone={() => undefined} />)
     expect(document.body.textContent).toContain('wmsHandout.return.to')
   })
 })

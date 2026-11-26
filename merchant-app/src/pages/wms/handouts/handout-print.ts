@@ -7,24 +7,46 @@ import { downloadPdfBlob } from '@/lib/shipping-api'
 import { templateLabelsPdf, type HandoutDetail } from '@/lib/wms-handout-api'
 import { printHtmlDocument } from '@/print/run-print'
 
+import { closeNoteText } from './handout-finish'
 import { planText } from './handout-plan'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
-/** Signed handout slip: what the worker took, what came back, what is still missing. */
+/**
+ * Signed handout slip: what the worker took, what came back, what is still missing.
+ * Once closed it is the end-of-day summary: bags made, gap reason included.
+ */
 export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string, showLocation = true): string {
+  const title = t(h.status === 'CLOSED' ? 'wmsHandout.slip.titleEnd' : 'wmsHandout.slip.title', { name: h.worker.name })
+  // Bags made (declared during the day + at closing), by bag model.
+  const bags = new Map<string, { code: string; parcels: number }>()
+  for (const b of h.batches) {
+    if (b.kind !== 'PACK') continue
+    const cur = bags.get(b.template.id) ?? { code: b.template.name || b.template.code, parcels: 0 }
+    cur.parcels += b.parcels
+    bags.set(b.template.id, cur)
+  }
+  const bagsText = [...bags.values()].map((b) => `${b.parcels} × ${b.code}`).join(', ')
+  const gapText = h.status === 'CLOSED' && h.closeNote ? closeNoteText(t, h.closeNote) : ''
   return buildTablePrintHtml({
     lang,
-    title: t('wmsHandout.slip.title', { name: h.worker.name }),
+    title,
     sections: [
       {
-        title: t('wmsHandout.slip.title', { name: h.worker.name }),
-        meta: `${t(showLocation ? 'wmsHandout.slip.meta' : 'wmsHandout.slip.metaNoLocation', {
-          warehouse: h.warehouse.name,
-          date: h.shiftDate,
-          shift: t(`wmsHandout.shift.${h.shift}`),
-          location: h.location.code,
-        })} · ${formatAppDateTime(new Date())}`,
+        title,
+        meta: [
+          t(showLocation ? 'wmsHandout.slip.meta' : 'wmsHandout.slip.metaNoLocation', {
+            warehouse: h.warehouse.name,
+            date: h.shiftDate,
+            shift: t(`wmsHandout.shift.${h.shift}`),
+            location: h.location.code,
+          }),
+          bagsText ? `${t('wmsHandout.slip.parcels')}: ${bagsText}` : '',
+          gapText ? `${t('wmsHandout.slip.gapReason')}: ${gapText}` : '',
+          formatAppDateTime(new Date()),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         kpis: [
           [t('wmsHandout.col.taken'), h.totals.taken],
           [t('wmsHandout.col.prepacked'), h.totals.prepacked],
