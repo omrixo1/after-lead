@@ -16,12 +16,13 @@ export type DiscountableLine = {
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000
-const round4 = (n: number) => Math.round(n * 10000) / 10000
+const round6 = (n: number) => Math.round(n * 1000000) / 1000000
 
+/** 6 decimals: offer lines store the exact % (discount / gross) so the amount stays right to the millime. */
 export function clampDiscountPct(raw: unknown): number {
   const n = Number(raw)
   if (!Number.isFinite(n) || n <= 0) return 0
-  return Math.min(100, round4(n))
+  return Math.min(100, round6(n))
 }
 
 export function lineGross(l: Pick<DiscountableLine, 'quantity' | 'unitPrice'>): number {

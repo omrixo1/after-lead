@@ -1,0 +1,70 @@
+import { Body, Controller, Get, Param, Put, Query, Req, UseGuards } from '@nestjs/common'
+import { MembershipRole } from '@prisma/client'
+import type { Request } from 'express'
+
+import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
+import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
+import { RequireAudience } from '../common/decorators/require-audience.decorator'
+import { RequirePermission } from '../common/decorators/require-permission.decorator'
+import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
+import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
+import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { TenantContextService } from '../common/tenant/tenant-context.service'
+import { OffersService } from './offers.service'
+
+type AuthedRequest = Request & { user: JwtPayloadUser }
+
+const ROLES = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT] as const
+const READ = ['products.view', 'confirmation.act', 'orders.manage', 'settings.manage'] as const
+const MANAGE = ['products.manage', 'settings.manage'] as const
+
+/** Offres de quantité (1 / 2 / 3 unités à prix fixe) : défauts de l'espace + surcharges par produit. */
+@Controller('offers')
+@SkipTenantCheck()
+@RequireAudience(TOKEN_AUDIENCE_APP)
+@UseGuards(TenantRoleGuard)
+@TenantRoles(...ROLES)
+export class OffersController {
+  constructor(
+    private readonly offers: OffersService,
+    private readonly tenantContext: TenantContextService,
+  ) {}
+
+  @RequirePermission(...READ)
+  @Get('defaults')
+  async defaults(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.offers.getDefaults(tenantId) }
+  }
+
+  @RequirePermission(...MANAGE)
+  @Put('defaults')
+  async setDefaults(
+    @Req() req: AuthedRequest,
+    @Body() body: { items?: Array<{ units: number; discountPct: number }> },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return { items: await this.offers.setDefaults(tenantId, Array.isArray(body?.items) ? body.items : []) }
+  }
+
+  /** Offer specs of variants (price / % per size, source). Prices are computed client-side on the line's unit price. */
+  @RequirePermission(...READ)
+  @Get('variants')
+  async variants(@Req() req: AuthedRequest, @Query('variantIds') variantIds?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = (variantIds ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 100)
+    return { items: [...(await this.offers.specsFor(tenantId, ids)).values()] }
+  }
+
+  @RequirePermission(...MANAGE)
+  @Put('variants/:variantId')
+  async setVariant(
+    @Req() req: AuthedRequest,
+    @Param('variantId') variantId: string,
+    @Body()
+    body: { offers?: Array<{ units: number; price?: number | null; discountPct?: number | null; reset?: boolean }> },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offers.setVariantOffers(tenantId, variantId, Array.isArray(body?.offers) ? body.offers : [])
+  }
+}

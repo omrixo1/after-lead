@@ -23,6 +23,7 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'confirmation.view', module: 'confirmation', moduleLabel: 'Confirmation', label: 'Voir', description: 'Voir la file de confirmation.' },
   { key: 'confirmation.view_assigned', module: 'confirmation', moduleLabel: 'Confirmation', label: 'Voir uniquement assignées', description: 'Ne voir que les commandes assignées au membre dans la file.' },
   { key: 'confirmation.act', module: 'confirmation', moduleLabel: 'Confirmation', label: 'Confirmer/Annuler', description: 'Confirmer, reporter ou annuler après un appel.' },
+  { key: 'confirmation.edit_quantity', module: 'confirmation', moduleLabel: 'Confirmation', label: 'Modifier la quantité librement', description: 'Garder le −/+ libre sur les lignes (sinon l’agent choisit une offre prédéfinie). Par défaut : propriétaire / admin.' },
   { key: 'confirmation.settings', module: 'confirmation', moduleLabel: 'Confirmation', label: 'Réglages', description: 'Modifier les réglages de confirmation.' },
   // Supervision
   { key: 'supervision.view', module: 'supervision', moduleLabel: 'Supervision', label: 'Voir', description: 'Voir les écrans de supervision des appels.' },

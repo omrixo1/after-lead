@@ -37,6 +37,8 @@ import { WmsPutawayService } from './wms-putaway.service'
 import { WmsStructureController } from './wms-structure.controller'
 import { WmsStructureService } from './wms-structure.service'
 import { WmsHandoutController } from './wms-handout.controller'
+import { OffersController } from './offers.controller'
+import { OffersService } from './offers.service'
 import { WmsHandoutService } from './wms-handout.service'
 import { WmsEtiquetageController } from './wms-etiquetage.controller'
 import { WmsEtiquetageService } from './wms-etiquetage.service'
@@ -67,6 +69,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsStructureController,
     WmsTeamController,
     WmsHandoutController,
+    OffersController,
     WmsEtiquetageController,
   ],
   providers: [
@@ -88,6 +91,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsLocationsGuard,
     PacksService,
     QuantityOffersService,
+    OffersService,
     QuantityOfferCandidatesService,
     SkuConflictsService,
     ChannelUnitsService,
@@ -116,6 +120,7 @@ import { PdfModule } from '../shipping/pdf.module'
     InventoryConsistencyService,
   ],
   exports: [
+    OffersService,
     CatalogSyncService,
     CatalogCompareService,
     InventorySettingsService,

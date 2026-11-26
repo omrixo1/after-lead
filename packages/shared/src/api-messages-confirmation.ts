@@ -150,4 +150,49 @@ export const CONFIRMATION_API_MESSAGES = {
     en: 'Order changed — reloaded',
     ar: 'تم تعديل الطلب — أُعيد تحميله',
   },
+  'confirmation.quantityLocked': {
+    fr: 'La quantité se choisit via les offres du produit (pas de saisie libre).',
+    en: 'Quantity is chosen from the product’s offers (no free input).',
+    ar: 'تُختار الكمية من عروض المنتج (لا إدخال حر).',
+  },
+  'confirmation.offerLineLocked': {
+    fr: 'Cette ligne est une offre boutique : elle ne peut être que retirée.',
+    en: 'This line is a shop offer: it can only be removed.',
+    ar: 'هذا السطر عرض من المتجر: يمكن حذفه فقط.',
+  },
+  'confirmation.lineNotFound': {
+    fr: 'Ligne introuvable.',
+    en: 'Line not found.',
+    ar: 'السطر غير موجود.',
+  },
+  'offers.invalidUnits': {
+    fr: 'Nombre d’unités invalide.',
+    en: 'Invalid number of units.',
+    ar: 'عدد الوحدات غير صالح.',
+  },
+  'offers.invalidDiscount': {
+    fr: 'Remise invalide (0 à 100 %).',
+    en: 'Invalid discount (0 to 100 %).',
+    ar: 'خصم غير صالح (من 0 إلى 100٪).',
+  },
+  'offers.invalidPrice': {
+    fr: 'Prix ou remise requis.',
+    en: 'A price or a discount is required.',
+    ar: 'السعر أو الخصم مطلوب.',
+  },
+  'offers.notAvailable': {
+    fr: 'Ce produit n’a pas d’offres de quantité.',
+    en: 'This product has no quantity offers.',
+    ar: 'لا توجد عروض كمية لهذا المنتج.',
+  },
+  'offers.unknownOffer': {
+    fr: 'Offre inconnue pour ce produit.',
+    en: 'Unknown offer for this product.',
+    ar: 'عرض غير معروف لهذا المنتج.',
+  },
+  'offers.variantNotFound': {
+    fr: 'Produit introuvable.',
+    en: 'Product not found.',
+    ar: 'المنتج غير موجود.',
+  },
 } as const

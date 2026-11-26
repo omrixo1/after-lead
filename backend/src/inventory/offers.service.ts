@@ -1,0 +1,189 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common'
+import { Prisma } from '@prisma/client'
+import {
+  BUILTIN_OFFER_DISCOUNTS,
+  DEFAULT_OFFER_UNITS,
+  computeOffer,
+  type ComputedOffer,
+  type OfferSpec,
+} from '@afterlead/shared'
+
+import { apiMessage } from '../common/api-text'
+import { PrismaService } from '../prisma/prisma.service'
+
+export type OfferSource = 'override' | 'default' | 'base'
+
+export type VariantOfferSpec = OfferSpec & {
+  /** override = set on the product; default = workspace default %; base = ×1 / no discount configured. */
+  source: OfferSource
+}
+
+export type VariantOffersView = {
+  variantId: string
+  /** Catalog unit price of the variant. */
+  unitPrice: number
+  offers: VariantOfferSpec[]
+}
+
+const MAX_UNITS = 50
+
+const num = (v: Prisma.Decimal | number | null | undefined): number | null =>
+  v == null ? null : Number(v)
+
+/**
+ * Quantity offers of products (EasySell: 1 / 2 / 3 units at a fixed price).
+ * Sizes = the variant's active pack formats (×1 / ×2 / ×3 by default); price = product override, else the workspace
+ * default discount of that size (×2 −20 %, ×3 −30 % until edited), else full price.
+ */
+@Injectable()
+export class OffersService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /** Workspace default discount % per size ≥ 2 (built-in ×2 −20 %, ×3 −30 % until the merchant edits them). */
+  async getDefaults(tenantId: string): Promise<Array<{ units: number; discountPct: number }>> {
+    const rows = await this.prisma.tenantOfferDefault.findMany({ where: { tenantId } })
+    const map = new Map<number, number>(Object.entries(BUILTIN_OFFER_DISCOUNTS).map(([u, p]) => [Number(u), p]))
+    for (const r of rows) map.set(r.units, Number(r.discountPct))
+    return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([units, discountPct]) => ({ units, discountPct }))
+  }
+
+  async setDefaults(tenantId: string, items: Array<{ units: number; discountPct: number }>) {
+    const clean = new Map<number, number>()
+    for (const it of items ?? []) {
+      const units = Math.floor(Number(it?.units))
+      const pct = Number(it?.discountPct)
+      if (!Number.isInteger(units) || units < 2 || units > MAX_UNITS) {
+        throw new BadRequestException(apiMessage('offers.invalidUnits'))
+      }
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        throw new BadRequestException(apiMessage('offers.invalidDiscount'))
+      }
+      clean.set(units, Math.round(pct * 10000) / 10000)
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.tenantOfferDefault.deleteMany({ where: { tenantId, units: { notIn: [...clean.keys()] } } })
+      for (const [units, discountPct] of clean) {
+        await tx.tenantOfferDefault.upsert({
+          where: { tenantId_units: { tenantId, units } },
+          create: { tenantId, units, discountPct },
+          update: { discountPct },
+        })
+      }
+    })
+    return this.getDefaults(tenantId)
+  }
+
+  /**
+   * Offers of plain product variants. Bundles and legacy quantity-offer variants have none (absent from the map): their
+   * quantity is not a choice.
+   */
+  async specsFor(tenantId: string, variantIds: string[]): Promise<Map<string, VariantOffersView>> {
+    const ids = [...new Set(variantIds.filter(Boolean))]
+    const out = new Map<string, VariantOffersView>()
+    if (!ids.length) return out
+    const [variants, overrides, defaults, templates] = await Promise.all([
+      this.prisma.variant.findMany({
+        where: { tenantId, id: { in: ids }, isBundle: false },
+        select: { id: true, price: true },
+      }),
+      this.prisma.variantOffer.findMany({ where: { tenantId, variantId: { in: ids } } }),
+      this.getDefaults(tenantId),
+      this.prisma.wmsPackTemplate.findMany({
+        where: { tenantId, lines: { some: { variantId: { in: ids } } } },
+        select: { active: true, lines: { select: { variantId: true, qty: true } } },
+      }),
+    ])
+    const defaultPct = new Map(defaults.map((d) => [d.units, d.discountPct]))
+    const sizesOf = new Map<string, { any: boolean; active: Set<number> }>()
+    for (const t of templates) {
+      if (t.lines.length !== 1) continue
+      const line = t.lines[0]!
+      const cur = sizesOf.get(line.variantId) ?? { any: false, active: new Set<number>() }
+      cur.any = true
+      if (t.active) cur.active.add(line.qty)
+      sizesOf.set(line.variantId, cur)
+    }
+    const overrideOf = new Map(overrides.map((o) => [`${o.variantId}:${o.units}`, o]))
+    for (const v of variants) {
+      const fmt = sizesOf.get(v.id)
+      const sizes = new Set<number>(fmt?.any ? fmt.active : DEFAULT_OFFER_UNITS)
+      sizes.add(1)
+      const offers: VariantOfferSpec[] = [...sizes]
+        .sort((a, b) => a - b)
+        .map((units) => {
+          const o = overrideOf.get(`${v.id}:${units}`)
+          if (o) {
+            return {
+              units,
+              price: num(o.price),
+              discountPct: num(o.discountPct),
+              source: 'override' as const,
+            }
+          }
+          const pct = units > 1 ? defaultPct.get(units) ?? 0 : 0
+          return { units, price: null, discountPct: pct > 0 ? pct : null, source: pct > 0 ? ('default' as const) : ('base' as const) }
+        })
+      out.set(v.id, { variantId: v.id, unitPrice: Number(v.price), offers })
+    }
+    return out
+  }
+
+  /** One offer of a variant computed on `unitPrice` (the line's price, else the catalog price). */
+  async resolve(
+    tenantId: string,
+    variantId: string,
+    units: number,
+    unitPrice?: number | null,
+  ): Promise<{ computed: ComputedOffer; spec: VariantOfferSpec; unitPrice: number }> {
+    const view = (await this.specsFor(tenantId, [variantId])).get(variantId)
+    if (!view) throw new BadRequestException(apiMessage('offers.notAvailable'))
+    const spec = view.offers.find((o) => o.units === units)
+    if (!spec) throw new BadRequestException(apiMessage('offers.unknownOffer'))
+    const price = unitPrice != null && Number.isFinite(unitPrice) && unitPrice > 0 ? unitPrice : view.unitPrice
+    return { computed: computeOffer(price, spec), spec, unitPrice: price }
+  }
+
+  /** Product override of offers: `reset` returns a size to the workspace default; otherwise a fixed price or a %. */
+  async setVariantOffers(
+    tenantId: string,
+    variantId: string,
+    items: Array<{ units: number; price?: number | null; discountPct?: number | null; reset?: boolean }>,
+  ) {
+    const variant = await this.prisma.variant.findFirst({
+      where: { id: variantId, tenantId },
+      select: { id: true, isBundle: true },
+    })
+    if (!variant) throw new NotFoundException(apiMessage('offers.variantNotFound'))
+    if (variant.isBundle) throw new BadRequestException(apiMessage('offers.notAvailable'))
+    await this.prisma.$transaction(async (tx) => {
+      for (const it of items ?? []) {
+        const units = Math.floor(Number(it?.units))
+        if (!Number.isInteger(units) || units < 1 || units > MAX_UNITS) {
+          throw new BadRequestException(apiMessage('offers.invalidUnits'))
+        }
+        if (it.reset) {
+          await tx.variantOffer.deleteMany({ where: { tenantId, variantId, units } })
+          continue
+        }
+        const hasPrice = it.price != null
+        const price = hasPrice ? Math.round(Number(it.price) * 1000) / 1000 : null
+        const pct = !hasPrice && it.discountPct != null ? Math.round(Number(it.discountPct) * 10000) / 10000 : null
+        if (price != null && (!Number.isFinite(price) || price < 0)) {
+          throw new BadRequestException(apiMessage('offers.invalidPrice'))
+        }
+        if (pct != null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) {
+          throw new BadRequestException(apiMessage('offers.invalidDiscount'))
+        }
+        if (price == null && pct == null) {
+          throw new BadRequestException(apiMessage('offers.invalidPrice'))
+        }
+        await tx.variantOffer.upsert({
+          where: { variantId_units: { variantId, units } },
+          create: { tenantId, variantId, units, price, discountPct: pct },
+          update: { price, discountPct: pct },
+        })
+      }
+    })
+    return (await this.specsFor(tenantId, [variantId])).get(variantId) ?? null
+  }
+}
