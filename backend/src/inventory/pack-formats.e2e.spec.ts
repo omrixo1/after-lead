@@ -368,4 +368,53 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
     const invalid = await call('PUT', `/inventory/wms/handouts/pack-formats/${variantId}`, { sizes: [0, 99] })
     expect(invalid.status).toBe(400)
   })
+  describe('several lines: each line takes its own bag, the order shows the worst status', () => {
+    const linesOf = (...qty: number[]) => qty.map((quantity) => ({ variantId, quantity, unitPrice: 10, title: 'Ski Wax' }))
+    const previewLines = async (...qty: number[]) => {
+      const res = await call('POST', '/inventory/stock/preview', {
+        lines: linesOf(...qty).map((l) => ({ ...l, mappingStatus: 'MAPPED' })),
+      })
+      expect(res.status).toBeLessThan(300)
+      return res.body as { willAwaitStock: boolean; lines: Array<{ index: number; tone: string }> }
+    }
+    async function orderOf(...qty: number[]) {
+      const order = await makeOrder(1)
+      return prisma.order.update({ where: { id: order.id }, data: { lines: linesOf(...qty) } })
+    }
+
+    it('3 units + 2 units, both formats free → one Pack ×3 and one Pack ×2 (a line never borrows another line\'s bag)', async () => {
+      await setFree(3, 1)
+      await setFree(2, 1)
+      await setFree(1, 0)
+      expect(await previewLines(3, 2)).toMatchObject({ willAwaitStock: false, lines: [{ tone: 'green' }, { tone: 'green' }] })
+      const order = await orderOf(3, 2)
+      await confirm(order.id)
+      expect(await sizesOf(order.id)).toEqual([3, 2])
+      expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(OrderStatus.CONFIRMED)
+    })
+
+    it('the preview is cumulative: two lines of 2 with a single free Pack ×2 → the second one waits', async () => {
+      await setFree(3, 0)
+      await setFree(2, 1)
+      await setFree(1, 1)
+      // Each line alone would fit; together the second only finds one single bag left.
+      const res = await previewLines(2, 2)
+      expect(res.willAwaitStock).toBe(true)
+      expect(res.lines.map((l) => l.tone)).toEqual(['green', 'red'])
+    })
+
+    it('the order badge is the worst of its lines: one line without a bag puts the whole order in Awaiting parcel', async () => {
+      await setFree(3, 0)
+      await setFree(2, 1)
+      await setFree(1, 1)
+      const order = await orderOf(2, 2)
+      await confirm(order.id)
+      const row = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+      expect(row.status).toBe(OrderStatus.AWAITING_PARCEL)
+      // « Attente colis » names only what is missing: the 2nd line asks for its own Pack ×2.
+      expect(row.parcelWaitJson).toEqual([expect.objectContaining({ templateId: tpl[2], qty: 1 })])
+      // The line that found its bag keeps it (one bag per line); only the missing one waits.
+      expect(await sizesOf(order.id)).toEqual([2])
+    })
+  })
 })

@@ -351,6 +351,51 @@ export class AnalyticsService {
     const picked = resolvedId
       ? agents.find((a) => a.userId === resolvedId) ?? agents[0] ?? null
       : agents[0] ?? null
+    // Added revenue per agent (lines added in « + Ajouter »: upsell / cross-sell / upgrade), cancelled orders left out.
+    const added = await this.prisma.order.groupBy({
+      by: ['sellChangeAgentId'],
+      where: {
+        tenantId,
+        ...this.storeWhere(filters),
+        sellChangeAgentId: { not: null },
+        status: { not: OrderStatus.CANCELLED },
+        createdAt: { gte: filters.from, lt: filters.to },
+      },
+      _sum: { upsellAmount: true, crossSellAmount: true, upgradeAmount: true },
+    })
+    const addedBy = new Map(added.map((r) => [r.sellChangeAgentId as string, r._sum] as const))
+    // An agent who added lines but logged no call in the period still shows up with his added revenue.
+    const known = new Set(agents.map((a) => String(a.userId)))
+    const extraIds = [...addedBy.keys()].filter((id) => !known.has(id))
+    const extraNames = extraIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: extraIds }, memberships: { some: { tenantId } } },
+          select: { id: true, fullName: true, email: true },
+        })
+      : []
+    const withExtra: Array<Record<string, unknown>> = [
+      ...agents,
+      ...extraNames.map((u) => ({
+        userId: u.id,
+        name: u.fullName ?? u.email,
+        calls: 0,
+        confirmed: 0,
+        delivered: 0,
+        confirmedOrders: 0,
+        deliveryRateOfConfirmed: null,
+      })),
+    ]
+    const agentRows = withExtra.map((a) => {
+      const sum = addedBy.get(String(a.userId))
+      const upsellAmount = num(sum?.upsellAmount)
+      const crossSellAmount = num(sum?.crossSellAmount)
+      return {
+        ...a,
+        upsellAmount,
+        crossSellAmount,
+        addedRevenue: upsellAmount + crossSellAmount + num(sum?.upgradeAmount),
+      }
+    })
     const sell = resolvedId ? await this.agentSellStats(tenantId, filters, resolvedId) : null
     const timing = resolvedId ? await this.agentTiming(tenantId, filters, resolvedId) : null
     const queueDepth = await this.queueDepth(tenantId, resolvedId, filters)
@@ -360,7 +405,7 @@ export class AnalyticsService {
       generatedAt: new Date().toISOString(),
       period: overview.period,
       filtersData: overview.filtersData,
-      agents,
+      agents: agentRows,
       agent: picked,
       agentId: resolvedId,
       sell,
@@ -744,6 +789,7 @@ export class AnalyticsService {
       tenantId,
       ...this.storeWhere(filters),
       sellChangeAgentId: agentId,
+      status: { not: OrderStatus.CANCELLED },
       createdAt: { gte: filters.from, lt: filters.to },
     }
     const agg = await this.prisma.order.aggregate({

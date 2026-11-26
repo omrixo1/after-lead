@@ -7,6 +7,8 @@ export type SellLine = {
   title?: string
   quantity?: number
   unitPrice?: number
+  /** Étiquette posée à l'ajout (« + Ajouter ») : prime sur la classification déduite. */
+  source?: 'upsell' | 'cross_sell' | null
 }
 
 export type SellDelta = {
@@ -31,8 +33,10 @@ function productKey(l: SellLine): string | null {
   return null
 }
 
-function qtyMap(lines: SellLine[]): Map<string, { qty: number; unitPrice: number; productId: string | null }> {
-  const map = new Map<string, { qty: number; unitPrice: number; productId: string | null }>()
+type QtyEntry = { qty: number; unitPrice: number; productId: string | null; source: 'upsell' | 'cross_sell' | null }
+
+function qtyMap(lines: SellLine[]): Map<string, QtyEntry> {
+  const map = new Map<string, QtyEntry>()
   for (const l of lines) {
     const key = lineKey(l)
     const qty = Number(l.quantity ?? 0)
@@ -44,9 +48,10 @@ function qtyMap(lines: SellLine[]): Map<string, { qty: number; unitPrice: number
         qty: prev.qty + qty,
         unitPrice: unitPrice || prev.unitPrice,
         productId: prev.productId ?? productKey(l),
+        source: prev.source ?? l.source ?? null,
       })
     } else {
-      map.set(key, { qty, unitPrice, productId: productKey(l) })
+      map.set(key, { qty, unitPrice, productId: productKey(l), source: l.source ?? null })
     }
   }
   return map
@@ -96,6 +101,13 @@ export function computeSellDelta(original: SellLine[], confirmed: SellLine[]): S
         downSellAmount += (b.qty - a.qty) * (b.unitPrice || a.unitPrice)
       }
       // Même variante, prix unitaire baissé → remise (réduit valueAdded via subtotal)
+      continue
+    }
+
+    // Ligne étiquetée à l'ajout par l'agent : l'étiquette décide (même produit qu'une ligne d'origine = upsell, autre = cross-sell).
+    if (a.source) {
+      if (a.source === 'upsell') upsellAmount += a.qty * a.unitPrice
+      else crossSellAmount += a.qty * a.unitPrice
       continue
     }
 

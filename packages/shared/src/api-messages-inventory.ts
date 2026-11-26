@@ -80,6 +80,16 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Category not found',
     ar: 'الفئة غير موجودة',
   },
+  'inventory.suggestedTooMany': {
+    fr: 'Trois produits suggérés au maximum',
+    en: 'At most three suggested products',
+    ar: 'ثلاثة منتجات مقترحة كحد أقصى',
+  },
+  'inventory.suggestedInvalid': {
+    fr: 'Produit suggéré introuvable ou archivé',
+    en: 'Suggested product not found or archived',
+    ar: 'المنتج المقترح غير موجود أو مؤرشف',
+  },
   'inventory.categoryArchived': {
     fr: 'Catégorie archivée',
     en: 'Category archived',

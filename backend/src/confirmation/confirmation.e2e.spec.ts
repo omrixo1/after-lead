@@ -1827,6 +1827,140 @@ describe('Confirmation queue', () => {
       await call('PUT', `/offers/variants/${waxId}`, { offers: [{ units: 2, reset: true }] }, ownerToken)
       await prisma.tenantOfferDefault.deleteMany({ where: { tenantId } })
     })
+
+    it('lines added in « + Ajouter » are tagged (same product = upsell, other product = cross_sell); points and analytics follow the tags', async () => {
+      const order = await easySellOrder([waxLine()], 39.92)
+      await prisma.order.update({ where: { id: order.id }, data: { originalLines: [waxLine()] as never } })
+      await lockFor(agentAToken, agentAId, order.id)
+      const up = await patch(order.id, { addOffer: { variantId: waxId, units: 1 } })
+      expect(up.status).toBe(200)
+      const both = await patch(order.id, { addOffer: { variantId: gripId, units: 2 } })
+      const card = both.body.order as { lines: Array<{ title: string; source?: string }> }
+      expect(card.lines.map((l) => [l.title, l.source ?? null])).toEqual([
+        ['Ski Wax', null], // the customer's own line carries no tag
+        ['Ski Wax', 'upsell'],
+        ['Grip', 'cross_sell'],
+      ])
+      const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+      expect((stored.lines as Array<{ source?: string }>).map((l) => l.source ?? null)).toEqual([null, 'upsell', 'cross_sell'])
+      // Added revenue per kind (catalog prices, before the offer discount): wax ×1 = 24.95, grip ×2 = 20.
+      expect(Number(stored.upsellAmount)).toBe(24.95)
+      expect(Number(stored.crossSellAmount)).toBe(20)
+      expect(stored.sellChangeAgentId).toBe(agentAId)
+
+      // Analytics › agents: added revenue per agent (upsell + cross-sell), one row per agent.
+      const report = await call('GET', '/analytics/reports/agents?preset=last30d', undefined, ownerToken)
+      expect(report.status).toBe(200)
+      const rows = report.body.agents as Array<{ userId: string; upsellAmount?: number; crossSellAmount?: number; addedRevenue?: number }>
+      const mine = rows.find((r) => r.userId === agentAId)
+      expect(mine).toBeDefined()
+      expect(mine!.upsellAmount).toBeGreaterThanOrEqual(24.95)
+      expect(mine!.crossSellAmount).toBeGreaterThanOrEqual(20)
+      expect(mine!.addedRevenue).toBeGreaterThanOrEqual(44.95)
+
+      // Swapping the offer of a line keeps its tag; removing the line before it shifts nothing else.
+      const switched = await patch(order.id, { offerChange: { lineIndex: 2, units: 3 } })
+      expect((switched.body.order as { lines: Array<{ source?: string }> }).lines[2]!.source).toBe('cross_sell')
+      const removed = await patch(order.id, { removeLine: { lineIndex: 1 } })
+      expect((removed.body.order as { lines: Array<{ source?: string }> }).lines.map((l) => l.source ?? null)).toEqual([null, 'cross_sell'])
+    })
+
+    describe('cross-sell suggestions of « + Ajouter »', () => {
+      let freeA = ''
+      let freeAProduct = ''
+      let freeB = ''
+      let freeBProduct = ''
+      let outProduct = ''
+      let hitProduct = ''
+      let hitVariant = ''
+      const soldIds: string[] = []
+
+      beforeAll(async () => {
+        const mk = async (title: string, extra: Record<string, unknown> = {}, tracked = false) => {
+          const product = await prisma.product.create({ data: { tenantId, title, ...extra } })
+          const variant = await prisma.variant.create({
+            data: { tenantId, productId: product.id, title: 'Default Title', price: 12, inventoryTracked: tracked },
+          })
+          return { product: product.id, variant: variant.id }
+        }
+        const a = await mk('Cross A')
+        const b = await mk('Cross B')
+        const out = await mk('Cross Out', {}, true) // tracked, no stock at all → out of stock
+        const hit = await mk('Cross Hit')
+        ;[freeA, freeAProduct, freeB, freeBProduct, outProduct, hitProduct, hitVariant] = [a.variant, a.product, b.variant, b.product, out.product, hit.product, hit.variant]
+        // Last-30-days sellers: the out-of-stock one sells most, then Cross Hit, then Cross A, then Cross B.
+        // Delivered orders kept out of `orderIds`: the per-test reset cancels those.
+        const sold = async (variantId: string, productId: string, quantity: number) => {
+          n += 1
+          const o = await prisma.order.create({
+            data: {
+              tenantId,
+              source: 'manual',
+              status: OrderStatus.DELIVERED,
+              currency: 'TND',
+              total: quantity * 12,
+              shippingFee: 0,
+              isCod: true,
+              customerName: 'Vendu',
+              customerPhone: `+2169${String(79000000 + n * 7 + orderIds.length).padStart(8, '0')}`,
+              shippingCity: 'Tunis',
+              shippingAddress: '1 rue vendu',
+              shippingGov: 'Tunis',
+              lines: [{ title: 'x', quantity, unitPrice: 12, variantId, productId, mappingStatus: 'MAPPED' }] as never,
+            },
+          })
+          soldIds.push(o.id)
+        }
+        await sold(out.variant, out.product, 900)
+        await sold(hit.variant, hit.product, 800)
+        await sold(a.variant, a.product, 700)
+        await sold(b.variant, b.product, 600)
+      })
+
+      afterAll(async () => {
+        await prisma.order.deleteMany({ where: { id: { in: soldIds } } })
+      })
+
+      const suggest = async (productIds: string[], token = agentAToken) => {
+        const res = await call('GET', `/offers/suggestions?productIds=${productIds.join(',')}`, undefined, token)
+        expect(res.status).toBe(200)
+        return res.body as { source: string; items: Array<{ productId: string; variantId: string; title: string; price: number }> }
+      }
+
+      it('without the admin\'s picks: the top sellers of the last 30 days, minus products already in the order and out-of-stock ones', async () => {
+        const res = await suggest([waxProductId])
+        expect(res.source).toBe('topSellers')
+        expect(res.items.map((i) => i.productId)).toEqual([hitProduct, freeAProduct, freeBProduct]) // « Cross Out » (900) is skipped: no stock
+        expect(res.items[0]).toMatchObject({ variantId: hitVariant, title: 'Cross Hit', price: 12 })
+        // A product already in the order never comes back as a suggestion.
+        const inOrder = await suggest([waxProductId, hitProduct])
+        expect(inOrder.items.map((i) => i.productId)).not.toContain(hitProduct)
+        expect(inOrder.items.map((i) => i.productId).slice(0, 2)).toEqual([freeAProduct, freeBProduct])
+      })
+
+      it('the admin\'s « Produits suggérés » come first (max 3, never itself, active products only)', async () => {
+        expect((await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: [freeBProduct, outProduct, freeAProduct] }, agentAToken)).status).toBe(403)
+        const set = await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: [freeBProduct, outProduct, freeAProduct] }, ownerToken)
+        expect(set.status).toBe(200)
+        expect(set.body.suggestedProductIds).toEqual([freeBProduct, outProduct, freeAProduct])
+        const res = await suggest([waxProductId])
+        expect(res.source).toBe('manual')
+        // Their order is kept; the out-of-stock pick is left out.
+        expect(res.items.map((i) => i.productId)).toEqual([freeBProduct, freeAProduct])
+
+        expect((await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: [freeAProduct, freeBProduct, hitProduct, outProduct] }, ownerToken)).status).toBe(400)
+        expect((await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: ['nope'] }, ownerToken)).status).toBe(400)
+        // Itself is silently dropped.
+        const self = await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: [waxProductId, hitProduct] }, ownerToken)
+        expect(self.body.suggestedProductIds).toEqual([hitProduct])
+
+        // Every pick already in the order (or out of stock) → back to the top sellers.
+        await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: [outProduct] }, ownerToken)
+        expect((await suggest([waxProductId])).source).toBe('topSellers')
+        await call('PATCH', `/inventory/products/${waxProductId}`, { suggestedProductIds: [] }, ownerToken)
+        expect((await prisma.product.findUniqueOrThrow({ where: { id: waxProductId } })).suggestedProductIds).toEqual([])
+      })
+    })
   })
 
   // silence unused if tree-shaken

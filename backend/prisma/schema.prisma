@@ -1847,6 +1847,9 @@ model Product {
   /// Vente sans stock ON = précommande : ingest en PENDING même à 0 dispo.
   /// Ne permet PAS de confirmer / réserver sans stock physique (→ AWAITING_STOCK + confirmedAt).
   sellWithoutStock Boolean @default(false)
+  /// « Produits suggérés » : jusqu'à 3 produits proposés en cross-sell dans « + Ajouter » (file de confirmation).
+  /// Vide = repli sur les 3 meilleures ventes des 30 derniers jours.
+  suggestedProductIds String[] @default([])
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   variants    Variant[]

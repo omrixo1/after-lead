@@ -21,6 +21,32 @@ describe('computeSellDelta', () => {
     expect(d.netValueAdded).toBe(180)
   })
 
+  it('an agent tag decides the class of a NEW line: another variant of an ordered product is an upsell, not a cross-sell', () => {
+    const original = [{ variantId: 'a1', productId: 'pa', quantity: 1, unitPrice: 100 }]
+    const confirmed = [
+      { variantId: 'a1', productId: 'pa', quantity: 1, unitPrice: 100 },
+      // Another colour of the same product, added by the agent in « + Ajouter ».
+      { variantId: 'a2', productId: 'pa', quantity: 2, unitPrice: 40, source: 'upsell' as const },
+      { variantId: 'c', productId: 'pc', quantity: 1, unitPrice: 30, source: 'cross_sell' as const },
+    ]
+    const d = computeSellDelta(original, confirmed)
+    expect(d.upsellAmount).toBe(80)
+    expect(d.crossSellAmount).toBe(30)
+    expect(d.upgradeAmount).toBe(0)
+    expect(d.valueAdded).toBe(110)
+  })
+
+  it('without tags (shop orders, old lines) the classification is unchanged', () => {
+    const original = [{ variantId: 'a1', productId: 'pa', quantity: 1, unitPrice: 100 }]
+    const confirmed = [
+      { variantId: 'a1', productId: 'pa', quantity: 1, unitPrice: 100 },
+      { variantId: 'c', productId: 'pc', quantity: 1, unitPrice: 30 },
+    ]
+    const d = computeSellDelta(original, confirmed)
+    expect(d.upsellAmount).toBe(0)
+    expect(d.crossSellAmount).toBe(30)
+  })
+
   it('returns zeros when unchanged', () => {
     const lines = [{ sku: 'x', quantity: 1, unitPrice: 10 }]
     expect(computeSellDelta(lines, lines)).toEqual({

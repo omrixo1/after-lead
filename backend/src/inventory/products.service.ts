@@ -650,6 +650,8 @@ export class ProductsService {
       title?: string
       description?: string | null
       categoryId?: string | null
+      /** « Produits suggérés » (cross-sell dans « + Ajouter ») : 3 produits actifs au maximum, jamais le produit lui-même. */
+      suggestedProductIds?: string[]
     },
     role?: MembershipRole,
   ) {
@@ -658,6 +660,17 @@ export class ProductsService {
     }
     const product = await this.prisma.product.findFirst({ where: { id, tenantId } })
     if (!product) throw new NotFoundException(apiMessage('inventory.productNotFound'))
+    let suggested: string[] | undefined
+    if (patch.suggestedProductIds !== undefined) {
+      suggested = [...new Set(patch.suggestedProductIds.map((s) => String(s)).filter((s) => s && s !== id))]
+      if (suggested.length > 3) throw new BadRequestException(apiMessage('inventory.suggestedTooMany'))
+      if (suggested.length) {
+        const found = await this.prisma.product.count({
+          where: { tenantId, id: { in: suggested }, status: ProductStatus.ACTIVE },
+        })
+        if (found !== suggested.length) throw new BadRequestException(apiMessage('inventory.suggestedInvalid'))
+      }
+    }
     if (patch.categoryId != null) {
       const category = await this.prisma.productCategory.findFirst({
         where: { id: patch.categoryId, tenantId },
@@ -678,6 +691,7 @@ export class ProductsService {
           ? { description: patch.description?.trim() || null }
           : {}),
         ...(patch.categoryId !== undefined ? { categoryId: patch.categoryId } : {}),
+        ...(suggested !== undefined ? { suggestedProductIds: suggested } : {}),
       },
       select: {
         id: true,
@@ -687,6 +701,7 @@ export class ProductsService {
         status: true,
         sellWithoutStock: true,
         categoryId: true,
+        suggestedProductIds: true,
         updatedAt: true,
       },
     })
@@ -821,7 +836,19 @@ export class ProductsService {
         byWarehouse: summed.byWarehouse,
       }
     })
-    return { ...product, variants, ordersSection }
+    // « Produits suggérés » with their names (kept in the admin's order; archived / deleted ones drop out).
+    const suggestedRows = product.suggestedProductIds.length
+      ? await this.prisma.product.findMany({
+          where: { tenantId, id: { in: product.suggestedProductIds }, status: ProductStatus.ACTIVE },
+          select: { id: true, title: true, imageUrl: true },
+        })
+      : []
+    const suggestedById = new Map(suggestedRows.map((p) => [p.id, p] as const))
+    const suggestedProducts = product.suggestedProductIds.flatMap((sid) => {
+      const row = suggestedById.get(sid)
+      return row ? [row] : []
+    })
+    return { ...product, variants, ordersSection, suggestedProducts }
   }
 
   async patchVariant(

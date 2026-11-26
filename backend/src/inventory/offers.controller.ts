@@ -65,6 +65,15 @@ export class OffersController {
     return { items: [...(await this.offers.availabilityFor(tenantId, ids)).values()] }
   }
 
+  /** Cross-sell products for « + Ajouter » (admin's « Produits suggérés », else top 3 sellers of the last 30 days). */
+  @RequirePermission(...READ)
+  @Get('suggestions')
+  async suggestions(@Req() req: AuthedRequest, @Query('productIds') productIds?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = (productIds ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 50)
+    return this.offers.suggestionsFor(tenantId, ids)
+  }
+
   @RequirePermission(...MANAGE)
   @Put('variants/:variantId')
   async setVariant(

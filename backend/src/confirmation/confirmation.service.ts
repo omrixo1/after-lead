@@ -69,6 +69,7 @@ import {
   parseStatusSlaHours,
 } from './status-sla'
 import { UpsellPointsService } from './upsell-points.service'
+import { carryLineSource, lineSourceFor, originalsOf } from './order-line-source'
 import {
   DEFAULT_CONFIRMATION_SETTINGS,
   DEFAULT_PRIORITY_WEIGHTS,
@@ -754,6 +755,7 @@ export class ConfirmationService {
           productId: l.productId ?? null,
           mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
           lineType: l.lineType ?? 'PRODUCT',
+            ...(l.source ? { source: l.source } : {}),
           ...(Number(l.unitsPerItem) > 1 ? { unitsPerItem: Number(l.unitsPerItem), channelQuantity: Number(l.channelQuantity) || undefined } : {}),
         })),
         subtotal,
@@ -2512,13 +2514,15 @@ export class ConfirmationService {
       const currency = current?.currency || 'TND'
       const oldPcts = effectiveLineDiscountPcts(oldLines, { total: oldTotal, shippingFee: oldFee })
       if (body.offerChange || body.addOffer || body.replaceLine || body.removeLine) {
-        const built = await this.applyOfferOps(tenantId, body, oldLines, oldPcts, currency)
+        const built = await this.applyOfferOps(tenantId, body, oldLines, oldPcts, currency, originalsOf(current?.originalLines, oldLines))
         nextLines = built.lines
         offerPcts = built.pcts
         historyReasons.push(built.note)
       } else if (body.lines && !opts.canEditQuantity) {
         this.assertLinesUntouched(oldLines, oldPcts, body.lines)
       }
+      // A full edit never loses the « Upsell » / « Cross-sell » tags of the lines it keeps.
+      if (body.lines) nextLines = carryLineSource(oldLines, body.lines, originalsOf(current?.originalLines, oldLines))
       const lines = nextLines!
       // Channel discount (EasySell…): follows the edited quantities at the same % per unit; the agent can remove it.
       const disc = offerPcts
@@ -2659,6 +2663,7 @@ export class ConfirmationService {
     oldLines: StoredOrderLine[],
     oldPcts: number[],
     currency: string,
+    originals: StoredOrderLine[],
   ): Promise<{ lines: NormalizedOrderLine[]; pcts: number[]; note: string }> {
     if (!this.offers) throw new BadRequestException(apiMessage('offers.notAvailable'))
     const lines = oldLines.map((l) => ({ ...l })) as unknown as NormalizedOrderLine[]
@@ -2693,9 +2698,11 @@ export class ConfirmationService {
     const newLineOf = (
       variant: Awaited<ReturnType<typeof loadVariant>>,
       computed: ReturnType<typeof computeOffer>,
+      source: StoredOrderLine['source'],
     ) => {
       const variantTitle = variant.title?.trim()
       return {
+        ...(source ? { source } : {}),
         title: variant.product?.title || variant.title || '',
         ...(variantTitle && !/^(default(\s*title)?|d[ée]faut)$/i.test(variantTitle) ? { variantTitle } : {}),
         quantity: computed.units,
@@ -2726,7 +2733,9 @@ export class ConfirmationService {
       const view = (await this.offers.specsFor(tenantId, [variant.id])).get(variant.id)
       const units = view?.offers.some((o) => o.units === Number(old.quantity)) ? Number(old.quantity) : 1
       const computed = await priceOffer(variant.id, units, Number(variant.price))
-      lines[idx] = newLineOf(variant, computed)
+      // Swapping a variant of the same product keeps the line's tag; another product is tagged like a new add.
+      const source = old.productId && old.productId === variant.productId ? old.source : lineSourceFor(variant.productId, originals)
+      lines[idx] = newLineOf(variant, computed, source)
       pcts[idx] = computed.discountPct
       return {
         lines,
@@ -2774,7 +2783,7 @@ export class ConfirmationService {
     const variant = await loadVariant(addVariantId!)
     const computed = await priceOffer(variant.id, units, Number(variant.price))
     const already = oldLines.some((l) => l.variantId === variant.id)
-    lines.push(newLineOf(variant, computed))
+    lines.push(newLineOf(variant, computed, lineSourceFor(variant.productId, originals)))
     pcts.push(computed.discountPct)
     const title = variant.product?.title || variant.title
     return {
@@ -2880,6 +2889,7 @@ export class ConfirmationService {
             productId: l.productId ?? null,
             mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
             lineType: l.lineType ?? 'PRODUCT',
+            ...(l.source ? { source: l.source } : {}),
           })),
           subtotal: money.subtotal,
           shippingFee: money.shippingFee,
@@ -3191,6 +3201,7 @@ export class ConfirmationService {
             mappingStatus:
               l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
             lineType: l.lineType ?? 'PRODUCT',
+            ...(l.source ? { source: l.source } : {}),
             ...(l.isBundle
               ? {
                   isBundle: true as const,

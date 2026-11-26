@@ -1390,15 +1390,20 @@ export class InventoryController {
       title?: string
       description?: string | null
       categoryId?: string | null
+      suggestedProductIds?: string[]
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    if (body?.suggestedProductIds !== undefined && !Array.isArray(body.suggestedProductIds)) {
+      throw new BadRequestException(apiMessage('common.invalid', { field: 'suggestedProductIds' }))
+    }
     if (
       body?.sellWithoutStock == null &&
       body?.status == null &&
       body?.title == null &&
       body?.description === undefined &&
-      body?.categoryId === undefined
+      body?.categoryId === undefined &&
+      body?.suggestedProductIds === undefined
     ) {
       throw new BadRequestException(apiMessage('inventory.nothingToUpdate'))
     }
@@ -1414,6 +1419,7 @@ export class InventoryController {
         ...(body.title != null ? { title: body.title } : {}),
         ...(body.description !== undefined ? { description: body.description } : {}),
         ...(body.categoryId !== undefined ? { categoryId: body.categoryId } : {}),
+        ...(body.suggestedProductIds !== undefined ? { suggestedProductIds: body.suggestedProductIds } : {}),
       },
       req.user.membershipRole ?? undefined,
     )

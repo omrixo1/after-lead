@@ -94,6 +94,15 @@ describe('offer availability (free units + ready bags)', () => {
     expect(await view(await variant({}))).toMatchObject({ tracked: true, available: 0 })
   })
 
+  it('never blocks a pack (bundle) or a legacy quantity-offer variant: they own no shelf stock', async () => {
+    const pack = await variant({})
+    await prisma.variant.update({ where: { id: pack }, data: { isBundle: true } })
+    expect(await view(pack)).toMatchObject({ tracked: false, available: null })
+    const offer = await variant({})
+    await prisma.variant.update({ where: { id: offer }, data: { isQuantityOffer: true, isBundle: true } })
+    expect(await view(offer)).toMatchObject({ tracked: false, available: null })
+  })
+
   it('parcel mode: units locked in reserved bags are not available', async () => {
     await prisma.tenantInventorySettings.update({ where: { tenantId }, data: { reservationMode: 'PARCEL_ONLY' } })
     // The settings are cached for a few seconds in other services; this method reads them directly.

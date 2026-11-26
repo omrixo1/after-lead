@@ -2796,6 +2796,17 @@ export class StockService {
     const shortages: StockShortage[] = []
     const defaultWh = settings.defaultWarehouse?.id ?? null
 
+    const parcelSims: Array<{
+      slot: { index: number }
+      line: StoredOrderLine
+      need: number
+      units: number
+      plain: boolean
+      formats: Array<{ id: string; size: number }>
+      perWh: Map<string, { name: string; free: Map<string, number> }>
+      variantId: string
+    }> = []
+
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index]!
       if (line.lineType === 'CUSTOM' || line.mappingStatus === 'CUSTOM') {
@@ -2907,41 +2918,66 @@ export class StockService {
         cur.free.set(st.templateId, Math.max(0, st.qtyParcels - st.qtyReserved))
         perWh.set(st.warehouseId, cur)
       }
-      let satisfiable = false
-      const byWarehouse = [...perWh].map(([warehouseId, w]) => {
-        const supply = formats.map((f) => ({ key: f.id, size: f.size, free: w.free.get(f.id) ?? 0 }))
-        // Bundle lines need `need` bags of their one template; products are planned over their formats.
-        const ok = plain ? planBags(units, supply) !== null : (supply[0]?.free ?? 0) >= need
-        if (ok) satisfiable = true
-        return {
-          warehouseId,
-          warehouseName: w.name,
-          available: supply.reduce((n, f) => n + f.free, 0),
-          ok,
-        }
-      })
-      const free = byWarehouse.reduce((n, w) => Math.max(n, w.available), 0)
-      if (!satisfiable) {
-        willAwaitStock = true
-        shortages.push({
-          variantId,
-          title: line.title || variantId,
-          sku: null,
-          need,
-          available: free,
-        })
-      }
+      // Lines are simulated in order AFTER the loop: each line takes its own bags, so a later line only sees what the
+      // earlier ones left (same as the real reservation).
+      const slot = { index: linePreviews.length }
       linePreviews.push({
         index,
         variantId,
         mappingStatus: 'MAPPED',
-        tone: satisfiable ? 'green' : 'red',
-        available: free,
+        tone: 'green',
+        available: 0,
         need,
         reorderPoint: null,
         label: 'Colis prêts',
         warehouseId: defaultWh,
-        byWarehouse: byWarehouse.map(({ warehouseId, warehouseName, available }) => ({ warehouseId, warehouseName, available })),
+        byWarehouse: [],
+      })
+      parcelSims.push({ slot, line, need, units, plain, formats, perWh, variantId })
+    }
+    if (parcelSims.length) {
+      // For each warehouse: walk the lines in order; a line that fits takes its bags, one that doesn't takes nothing.
+      const whIds = [...new Set(parcelSims.flatMap((p) => [...p.perWh.keys()]))]
+      const runs = whIds.map((warehouseId) => {
+        const used = new Map<string, number>()
+        const freeOf = (p: (typeof parcelSims)[number], f: { id: string }) =>
+          (p.perWh.get(warehouseId)?.free.get(f.id) ?? 0) - (used.get(f.id) ?? 0)
+        const lineRuns = parcelSims.map((p) => {
+          const supply = p.formats.map((f) => ({ key: f.id, size: f.size, free: Math.max(0, freeOf(p, f)) }))
+          const plan = p.plain ? planBags(p.units, supply) : (supply[0]?.free ?? 0) >= p.need ? [{ key: supply[0]!.key, count: p.need }] : null
+          if (plan) for (const pick of plan) used.set(pick.key, (used.get(pick.key) ?? 0) + pick.count)
+          return { ok: plan !== null, available: supply.reduce((n, f) => n + f.free, 0) }
+        })
+        return { warehouseId, lineRuns, okCount: lineRuns.filter((r) => r.ok).length }
+      })
+      // The order is reserved in ONE warehouse: the default one when it takes every line, else the first that does,
+      // else the one that takes the most lines.
+      const best =
+        runs.find((r) => r.warehouseId === defaultWh && r.okCount === parcelSims.length) ??
+        runs.find((r) => r.okCount === parcelSims.length) ??
+        [...runs].sort((a, b) => b.okCount - a.okCount || Number(b.warehouseId === defaultWh) - Number(a.warehouseId === defaultWh))[0]
+      parcelSims.forEach((p, i) => {
+        const run = best?.lineRuns[i]
+        const ok = run?.ok ?? false
+        const preview = linePreviews[p.slot.index]!
+        preview.tone = ok ? 'green' : 'red'
+        preview.available = run?.available ?? 0
+        preview.warehouseId = best?.warehouseId ?? defaultWh
+        preview.byWarehouse = [...p.perWh].map(([warehouseId, w]) => ({
+          warehouseId,
+          warehouseName: w.name,
+          available: [...w.free.values()].reduce((n, v) => n + v, 0),
+        }))
+        if (!ok) {
+          willAwaitStock = true
+          shortages.push({
+            variantId: p.variantId,
+            title: p.line.title || p.variantId,
+            sku: null,
+            need: p.need,
+            available: run?.available ?? 0,
+          })
+        }
       })
     }
     if (hasUnmappedBlocking) willAwaitStock = true

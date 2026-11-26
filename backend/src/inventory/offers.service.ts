@@ -30,6 +30,18 @@ export type VariantAvailabilityView = {
   readyBags: number[]
 }
 
+/** One cross-sell product of « + Ajouter »: the variant that gets sold, ready to show its own offer chips. */
+export type CrossSellProduct = {
+  productId: string
+  variantId: string
+  title: string
+  variantTitle: string | null
+  imageUrl: string | null
+  sku: string | null
+  /** Catalog unit price of the variant. */
+  price: number
+}
+
 export type VariantOffersView = {
   variantId: string
   /** Catalog unit price of the variant. */
@@ -38,6 +50,10 @@ export type VariantOffersView = {
 }
 
 const MAX_UNITS = 50
+/** Cross-sell suggestions shown at once. */
+export const MAX_SUGGESTIONS = 3
+const TOP_SELLERS_DAYS = 30
+const TOP_SELLERS_TTL_MS = 10 * 60 * 1000
 
 const num = (v: Prisma.Decimal | number | null | undefined): number | null =>
   v == null ? null : Number(v)
@@ -50,6 +66,108 @@ const num = (v: Prisma.Decimal | number | null | undefined): number | null =>
 @Injectable()
 export class OffersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** Best-selling products of the workspace over the last 30 days (units), cached a few minutes per tenant. */
+  private topSellers = new Map<string, { at: number; ids: string[] }>()
+
+  private async topSellerProductIds(tenantId: string): Promise<string[]> {
+    const hit = this.topSellers.get(tenantId)
+    if (hit && Date.now() - hit.at < TOP_SELLERS_TTL_MS) return hit.ids
+    const since = new Date(Date.now() - TOP_SELLERS_DAYS * 24 * 3600 * 1000)
+    const rows = await this.prisma.$queryRaw<Array<{ product_id: string }>>`
+      SELECT v."productId" AS product_id
+      FROM "Order" o
+      CROSS JOIN LATERAL jsonb_array_elements(
+        CASE WHEN jsonb_typeof(o."lines") = 'array' THEN o."lines" ELSE '[]'::jsonb END
+      ) AS elem
+      JOIN "Variant" v ON v.id = NULLIF(elem->>'variantId', '') AND v."tenantId" = ${tenantId}
+      WHERE o."tenantId" = ${tenantId}
+        AND o."createdAt" >= ${since}
+        AND o."status" <> 'CANCELLED'
+      GROUP BY v."productId"
+      ORDER BY SUM((elem->>'quantity')::numeric) DESC
+      LIMIT 12
+    `
+    const ids = rows.map((r) => r.product_id)
+    this.topSellers.set(tenantId, { at: Date.now(), ids })
+    return ids
+  }
+
+  /**
+   * Cross-sell products for « + Ajouter »: the « Produits suggérés » picked on the order's products (up to 3), else the
+   * workspace's top 3 sellers of the last 30 days. Products already in the order and products with no free stock are left
+   * out (a product that sells without stock / is not stock-tracked always qualifies).
+   */
+  async suggestionsFor(
+    tenantId: string,
+    orderProductIds: string[],
+  ): Promise<{ source: 'manual' | 'topSellers'; items: CrossSellProduct[] }> {
+    const inOrder = new Set(orderProductIds.filter(Boolean))
+    const picked = inOrder.size
+      ? await this.prisma.product.findMany({
+          where: { tenantId, id: { in: [...inOrder] } },
+          select: { id: true, suggestedProductIds: true },
+        })
+      : []
+    // Admin picks first, in the order of the order's products.
+    const byId = new Map(picked.map((p) => [p.id, p.suggestedProductIds] as const))
+    const manual = [
+      ...new Set(
+        [...inOrder].flatMap((id) => byId.get(id) ?? []).filter((id) => !inOrder.has(id)),
+      ),
+    ]
+
+    const resolve = async (candidateIds: string[]): Promise<CrossSellProduct[]> => {
+      if (!candidateIds.length) return []
+      const products = await this.prisma.product.findMany({
+        where: { tenantId, id: { in: candidateIds }, status: 'ACTIVE' },
+        select: {
+          id: true,
+          title: true,
+          imageUrl: true,
+          variants: {
+            where: { isQuantityOffer: false },
+            orderBy: { createdAt: 'asc' },
+            take: 12,
+            select: { id: true, title: true, sku: true, price: true, imageUrl: true },
+          },
+        },
+      })
+      const avail = await this.availabilityFor(
+        tenantId,
+        products.flatMap((p) => p.variants.map((v) => v.id)),
+      )
+      const productsById = new Map(products.map((p) => [p.id, p] as const))
+      const out: CrossSellProduct[] = []
+      for (const id of candidateIds) {
+        const p = productsById.get(id)
+        if (!p) continue
+        const v = p.variants.find((x) => {
+          const a = avail.get(x.id)
+          return !a || !a.tracked || (a.available ?? 0) > 0
+        })
+        if (!v) continue // every variant is out of stock
+        const variantTitle = v.title?.trim()
+        out.push({
+          productId: p.id,
+          variantId: v.id,
+          title: p.title,
+          variantTitle:
+            variantTitle && !/^(default(\s*title)?|d[ée]faut)$/i.test(variantTitle) ? variantTitle : null,
+          imageUrl: v.imageUrl || p.imageUrl || null,
+          sku: v.sku ?? null,
+          price: Number(v.price),
+        })
+        if (out.length >= MAX_SUGGESTIONS) break
+      }
+      return out
+    }
+
+    const fromAdmin = await resolve(manual)
+    if (fromAdmin.length) return { source: 'manual', items: fromAdmin }
+    const top = (await this.topSellerProductIds(tenantId)).filter((id) => !inOrder.has(id))
+    return { source: 'topSellers', items: await resolve(top) }
+  }
 
   /** Workspace default discount % per size ≥ 2 (built-in ×2 −20 %, ×3 −30 % until the merchant edits them). */
   async getDefaults(tenantId: string): Promise<Array<{ units: number; discountPct: number }>> {
@@ -232,6 +350,8 @@ export class OffersService {
           id: true,
           inventoryTracked: true,
           requiresShipping: true,
+          isBundle: true,
+          isQuantityOffer: true,
           product: { select: { sellWithoutStock: true } },
           levels: {
             where: { warehouse: { archivedAt: null } },
@@ -266,7 +386,9 @@ export class OffersService {
     }
 
     for (const v of variants) {
-      const tracked = v.inventoryTracked && v.requiresShipping !== false && !v.product.sellWithoutStock
+      // A pack / quantity offer owns no shelf stock (its components are reserved at confirmation): never blocked here.
+      const tracked =
+        v.inventoryTracked && v.requiresShipping !== false && !v.product.sellWithoutStock && !v.isBundle && !v.isQuantityOffer
       let available: number | null = null
       if (tracked) {
         const free = v.levels.reduce((n, l) => n + availableOf(l, channelMode), 0)

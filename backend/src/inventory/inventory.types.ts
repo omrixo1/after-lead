@@ -27,6 +27,9 @@ export type StoredOrderLine = {
   unitsPerItem?: number
   /** Quantité commandée côté canal (avant × unitsPerItem). */
   channelQuantity?: number
+  /** Ligne ajoutée par l'agent depuis « + Ajouter » : même produit qu'une ligne d'origine = upsell, autre produit = cross_sell.
+   * Absent = ligne d'origine (canal / saisie). */
+  source?: 'upsell' | 'cross_sell'
   /** Pack commercial (Variant.isBundle) — composants figés pour UI / retours. */
   isBundle?: boolean
   bundleComponents?: Array<{ variantId: string; qty: number; title?: string }>
