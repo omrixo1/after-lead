@@ -29,7 +29,19 @@ import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { SHIPPING_EDITED_TAG } from '../orders/shipping-tag'
-import { effectiveLineDiscountPcts, lineDiscountAmount, orderDiscountLabel, reapplyChannelDiscount } from '@afterlead/shared'
+import {
+  effectiveLineDiscountPcts,
+  lineDiscountAmount,
+  lineNetPrice,
+  matchLineOffer,
+  orderDiscountLabel,
+  reapplyChannelDiscount,
+  totalLineDiscount,
+  computeOffer,
+  EDIT_QUANTITY_PERMISSION,
+} from '@afterlead/shared'
+import { sanitizePermissionKeys } from '../team/permissions'
+import { OffersService } from '../inventory/offers.service'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -112,6 +124,7 @@ export class ConfirmationService {
     @Optional() private readonly assignments?: AssignmentService,
     @Optional() private readonly upsellPoints?: UpsellPointsService,
     @Optional() private readonly stores?: StoreAccessService,
+    @Optional() private readonly offers?: OffersService,
   ) {
     this.stock?.setQueueEvents(this.queueEvents)
   }
@@ -2360,6 +2373,16 @@ export class ConfirmationService {
     return { ok: true as const, proposedAt: updated.upsellOfferProposedAt!.toISOString() }
   }
 
+  /** Owner / admin, or a team granting « Modifier la quantité librement » (no cache: read once per lines edit). */
+  async canEditQuantity(tenantId: string, userId: string, role: string | null | undefined): Promise<boolean> {
+    if (role === 'OWNER' || role === 'TENANT_ADMIN') return true
+    const rows = await this.prisma.workTeamMember.findMany({
+      where: { userId, team: { tenantId } },
+      select: { team: { select: { permissions: true } } },
+    })
+    return rows.some((r) => sanitizePermissionKeys(r.team.permissions).includes(EDIT_QUANTITY_PERMISSION))
+  }
+
   async patchOrder(
     tenantId: string,
     agentUserId: string,
@@ -2378,7 +2401,17 @@ export class ConfirmationService {
       deliveryNote?: string | null
       internalNote?: string | null
       packageOpen?: boolean | null
+      /** Agent: switch a line to another offer of its product (quantity is never typed). */
+      offerChange?: { lineIndex: number; units: number }
+      /** Agent: add a product with one of its offers. */
+      addOffer?: { variantId: string; units: number }
+      /** Agent: swap a line for another product (upsell). */
+      replaceLine?: { lineIndex: number; variantId: string }
+      /** Agent: remove a line. */
+      removeLine?: { lineIndex: number }
     },
+    /** « Modifier la quantité librement » (owner / admin or team permission): keeps free quantity / price edits of lines. */
+    opts: { canEditQuantity?: boolean } = {},
   ) {
     const lock = await this.prisma.confirmationLock.findFirst({
       where: {
@@ -2463,36 +2496,63 @@ export class ConfirmationService {
         }
       }
     }
-    if (body.lines) {
+    // Quantities are predefined offers (1 / 2 / 3 units at fixed prices): the agent switches offers, never types a
+    // quantity. Free −/+ edits of lines stay for owner / admin or the « Modifier la quantité librement » permission.
+    let nextLines: NormalizedOrderLine[] | undefined = body.lines
+    let offerPcts: number[] | undefined
+    if (body.lines || body.offerChange || body.addOffer || body.replaceLine || body.removeLine) {
       const current = await this.prisma.order.findUnique({
         where: { id: orderId },
         select: { shippingFee: true, total: true, originalLines: true, lines: true, currency: true },
       })
-      // Channel discount (EasySell…): follows the edited quantities at the same % per unit; the agent can remove it.
       const oldLines = Array.isArray(current?.lines) ? (current!.lines as unknown as StoredOrderLine[]) : []
       const oldFee = Number(current?.shippingFee ?? 0)
+      const oldTotal = Number(current?.total ?? 0)
       const feeNow = body.shippingFee != null ? body.shippingFee : oldFee
-      const disc = reapplyChannelDiscount({
-        oldLines,
-        newLines: body.lines,
-        oldTotal: Number(current?.total ?? 0),
-        oldShippingFee: oldFee,
-        newShippingFee: feeNow,
-      })
+      const currency = current?.currency || 'TND'
+      const oldPcts = effectiveLineDiscountPcts(oldLines, { total: oldTotal, shippingFee: oldFee })
+      if (body.offerChange || body.addOffer || body.replaceLine || body.removeLine) {
+        const built = await this.applyOfferOps(tenantId, body, oldLines, oldPcts, currency)
+        nextLines = built.lines
+        offerPcts = built.pcts
+        historyReasons.push(built.note)
+      } else if (body.lines && !opts.canEditQuantity) {
+        this.assertLinesUntouched(oldLines, oldPcts, body.lines)
+      }
+      const lines = nextLines!
+      // Channel discount (EasySell…): follows the edited quantities at the same % per unit; the agent can remove it.
+      const disc = offerPcts
+        ? (() => {
+            const subtotal = Math.round(lines.reduce((sum, l) => sum + Math.round(Number(l.quantity) * Number(l.unitPrice) * 1000) / 1000, 0) * 1000) / 1000
+            const newDiscount = totalLineDiscount(lines, offerPcts)
+            return {
+              pcts: offerPcts,
+              oldDiscount: totalLineDiscount(oldLines, oldPcts),
+              newDiscount,
+              subtotal,
+              total: Math.round((subtotal - newDiscount + Number(feeNow)) * 1000) / 1000,
+            }
+          })()
+        : reapplyChannelDiscount({
+            oldLines,
+            newLines: lines,
+            oldTotal,
+            oldShippingFee: oldFee,
+            newShippingFee: feeNow,
+          })
       const discountLabel = orderDiscountLabel(oldLines)
-      data.lines = body.lines.map((l, i) => ({
+      data.lines = lines.map((l, i) => ({
         ...l,
         channelDiscountPct: disc.pcts[i] ?? 0,
         ...(discountLabel && (disc.pcts[i] ?? 0) > 0 ? { channelDiscountLabel: discountLabel } : {}),
       })) as unknown as Prisma.InputJsonValue
       data.total = new Prisma.Decimal(disc.total)
-      if (Math.abs(disc.newDiscount - disc.oldDiscount) > 0.0005) {
-        const cur = current?.currency || 'TND'
+      if (!offerPcts && Math.abs(disc.newDiscount - disc.oldDiscount) > 0.0005) {
         const fmt = (n: number) => n.toFixed(3)
         historyReasons.push(
           disc.newDiscount <= 0.0005
-            ? `Remise boutique retirée (−${fmt(disc.oldDiscount)} ${cur})`
-            : `Remise boutique recalculée : −${fmt(disc.oldDiscount)} → −${fmt(disc.newDiscount)} ${cur} (même % par unité)`,
+            ? `Remise boutique retirée (−${fmt(disc.oldDiscount)} ${currency})`
+            : `Remise boutique recalculée : −${fmt(disc.oldDiscount)} → −${fmt(disc.newDiscount)} ${currency} (même % par unité)`,
         )
       }
       const original = Array.isArray(current?.originalLines)
@@ -2502,7 +2562,7 @@ export class ConfirmationService {
           : []
       const delta = computeSellDelta(
         original as never,
-        body.lines as never,
+        lines as never,
       )
       data.upsellAmount = new Prisma.Decimal(delta.upsellAmount)
       data.crossSellAmount = new Prisma.Decimal(delta.crossSellAmount)
@@ -2530,7 +2590,7 @@ export class ConfirmationService {
         }
       })
     }
-    if (body.lines) {
+    if (nextLines) {
       await this.transitions.reReserveAfterLineChange({
         tenantId,
         orderId,
@@ -2542,6 +2602,184 @@ export class ConfirmationService {
       })
     }
     return this.orderCard(tenantId, orderId, agentUserId)
+  }
+
+  /** « 2 unités (39.920 TND) » for history lines. */
+  private offerLabel(units: number, price: number, currency: string) {
+    return `${units} ${units > 1 ? 'unités' : 'unité'} (${price.toFixed(3)} ${currency})`
+  }
+
+  /** The agent may only keep, remove or re-discount-never the lines: no new line, no quantity / price change, no discount change. */
+  private assertLinesUntouched(
+    oldLines: StoredOrderLine[],
+    oldPcts: number[],
+    newLines: Array<NormalizedOrderLine & { variantId?: string | null }>,
+  ) {
+    const used = new Set<number>()
+    for (const l of newLines) {
+      let idx = l.variantId
+        ? oldLines.findIndex((o, i) => !used.has(i) && o.variantId === l.variantId)
+        : -1
+      if (idx < 0) {
+        idx = oldLines.findIndex(
+          (o, i) =>
+            !used.has(i) &&
+            !o.variantId &&
+            !l.variantId &&
+            o.title === l.title &&
+            (o.variantTitle ?? null) === (l.variantTitle ?? null),
+        )
+      }
+      const old = idx >= 0 ? oldLines[idx] : undefined
+      if (
+        !old ||
+        Number(l.quantity) !== Number(old.quantity) ||
+        Math.abs(Number(l.unitPrice) - Number(old.unitPrice)) > 0.0005 ||
+        (typeof l.channelDiscountPct === 'number' && l.channelDiscountPct < (oldPcts[idx] ?? 0) - 0.0001)
+      ) {
+        throw new ForbiddenException(apiMessage('confirmation.quantityLocked'))
+      }
+      used.add(idx)
+    }
+  }
+
+  /**
+   * Offer switch / add-with-offer / replace-with-another-product. Rebuilds the stored lines: the line takes the offer's
+   * units and its exact % (so gross × % = the offer price to the millime). A line that is the shop's own offer
+   * (discount matching no offer) is locked: removable only, never recomputed.
+   */
+  private async applyOfferOps(
+    tenantId: string,
+    body: {
+      offerChange?: { lineIndex: number; units: number }
+      addOffer?: { variantId: string; units: number }
+      replaceLine?: { lineIndex: number; variantId: string }
+      removeLine?: { lineIndex: number }
+    },
+    oldLines: StoredOrderLine[],
+    oldPcts: number[],
+    currency: string,
+  ): Promise<{ lines: NormalizedOrderLine[]; pcts: number[]; note: string }> {
+    if (!this.offers) throw new BadRequestException(apiMessage('offers.notAvailable'))
+    const lines = oldLines.map((l) => ({ ...l })) as unknown as NormalizedOrderLine[]
+    const pcts = [...oldPcts]
+
+    const loadVariant = async (variantId: string) => {
+      const variant = await this.prisma.variant.findFirst({
+        where: { id: variantId, tenantId },
+        select: {
+          id: true,
+          title: true,
+          imageUrl: true,
+          productId: true,
+          price: true,
+          product: { select: { title: true, imageUrl: true } },
+        },
+      })
+      if (!variant) throw new NotFoundException(apiMessage('offers.variantNotFound'))
+      return variant
+    }
+    /** Offer of a variant for N units; a variant without offers (bundle / legacy quantity offer) sells 1 at its price. */
+    const priceOffer = async (variantId: string, units: number, price: number) => {
+      const view = (await this.offers!.specsFor(tenantId, [variantId])).get(variantId)
+      if (!view) {
+        if (units !== 1) throw new BadRequestException(apiMessage('offers.unknownOffer'))
+        return computeOffer(price, { units: 1, price: null, discountPct: null })
+      }
+      const spec = view.offers.find((o) => o.units === units)
+      if (!spec) throw new BadRequestException(apiMessage('offers.unknownOffer'))
+      return computeOffer(price, spec)
+    }
+    const newLineOf = (
+      variant: Awaited<ReturnType<typeof loadVariant>>,
+      computed: ReturnType<typeof computeOffer>,
+    ) => {
+      const variantTitle = variant.title?.trim()
+      return {
+        title: variant.product?.title || variant.title || '',
+        ...(variantTitle && !/^(default(\s*title)?|d[ée]faut)$/i.test(variantTitle) ? { variantTitle } : {}),
+        quantity: computed.units,
+        unitPrice: Number(variant.price),
+        ...(variant.imageUrl || variant.product?.imageUrl
+          ? { imageUrl: (variant.imageUrl || variant.product?.imageUrl) as string }
+          : {}),
+        variantId: variant.id,
+        productId: variant.productId,
+        mappingStatus: 'MAPPED',
+      } as unknown as NormalizedOrderLine
+    }
+
+    if (body.removeLine) {
+      const idx = Math.floor(Number(body.removeLine.lineIndex))
+      const old = oldLines[idx]
+      if (!old) throw new NotFoundException(apiMessage('confirmation.lineNotFound'))
+      lines.splice(idx, 1)
+      pcts.splice(idx, 1)
+      return { lines, pcts, note: `Produit retiré : ${old.catalogTitle || old.title} (${Number(old.quantity)} unité(s))` }
+    }
+
+    if (body.replaceLine) {
+      const idx = Math.floor(Number(body.replaceLine.lineIndex))
+      const old = oldLines[idx]
+      if (!old) throw new NotFoundException(apiMessage('confirmation.lineNotFound'))
+      const variant = await loadVariant(String(body.replaceLine.variantId ?? ''))
+      const view = (await this.offers.specsFor(tenantId, [variant.id])).get(variant.id)
+      const units = view?.offers.some((o) => o.units === Number(old.quantity)) ? Number(old.quantity) : 1
+      const computed = await priceOffer(variant.id, units, Number(variant.price))
+      lines[idx] = newLineOf(variant, computed)
+      pcts[idx] = computed.discountPct
+      return {
+        lines,
+        pcts,
+        note: `Produit remplacé : ${old.catalogTitle || old.title} → ${variant.product?.title || variant.title} · ${this.offerLabel(computed.units, computed.price, currency)}`,
+      }
+    }
+
+    const units = Math.floor(Number(body.offerChange?.units ?? body.addOffer?.units))
+    if (!Number.isInteger(units) || units < 1) throw new BadRequestException(apiMessage('offers.invalidUnits'))
+
+    let idx = -1
+    let addVariantId: string | null = null
+    if (body.offerChange) {
+      idx = Math.floor(Number(body.offerChange.lineIndex))
+      if (!oldLines[idx]) throw new NotFoundException(apiMessage('confirmation.lineNotFound'))
+    } else if (body.addOffer) {
+      addVariantId = String(body.addOffer.variantId ?? '')
+      idx = oldLines.findIndex((l) => l.variantId === addVariantId)
+    }
+
+    if (idx >= 0) {
+      const old = oldLines[idx]!
+      if (!old.variantId) throw new ForbiddenException(apiMessage('confirmation.quantityLocked'))
+      const view = (await this.offers.specsFor(tenantId, [old.variantId])).get(old.variantId)
+      if (!view) throw new ForbiddenException(apiMessage('confirmation.quantityLocked'))
+      const computed = view.offers.map((sp) => computeOffer(Number(old.unitPrice), sp))
+      const current = matchLineOffer(
+        { quantity: old.quantity, unitPrice: old.unitPrice, discountPct: oldPcts[idx] },
+        computed,
+      )
+      if (current.kind === 'SHOP') throw new ForbiddenException(apiMessage('confirmation.offerLineLocked'))
+      const target = computed.find((o) => o.units === units)
+      if (!target) throw new BadRequestException(apiMessage('offers.unknownOffer'))
+      lines[idx] = { ...lines[idx]!, quantity: target.units }
+      pcts[idx] = target.discountPct
+      const before = lineNetPrice({ quantity: old.quantity, unitPrice: old.unitPrice, discountPct: oldPcts[idx] })
+      return {
+        lines,
+        pcts,
+        note: `Offre : ${this.offerLabel(Number(old.quantity), before, currency)} → ${this.offerLabel(target.units, target.price, currency)} · ${old.catalogTitle || old.title}`,
+      }
+    }
+
+    const variant = await loadVariant(addVariantId!)
+    const computed = await priceOffer(variant.id, units, Number(variant.price))
+    lines.push(newLineOf(variant, computed))
+    pcts.push(computed.discountPct)
+    return {
+      lines,
+      pcts,
+      note: `Produit ajouté : ${variant.product?.title || variant.title} · ${this.offerLabel(computed.units, computed.price, currency)}`,
+    }
   }
 
   async setDailyGoal(tenantId: string, membershipId: string, goal: number) {

@@ -447,12 +447,24 @@ export class ConfirmationController {
         unitPrice: number
         variantTitle?: string
         imageUrl?: string
+        variantId?: string | null
+        productId?: string | null
+        mappingStatus?: string
+        channelDiscountPct?: number
       }>
+      offerChange?: { lineIndex: number; units: number }
+      addOffer?: { variantId: string; units: number }
+      replaceLine?: { lineIndex: number; variantId: string }
+      removeLine?: { lineIndex: number }
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.stores.assertOrder(await this.stores.scopeForRequest(req.user, tenantId), tenantId, id)
-    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body)
+    // Free quantity / price edits of lines: owner / admin, or the « Modifier la quantité librement » team permission.
+    const canEditQuantity = body.lines
+      ? await this.confirmation.canEditQuantity(tenantId, req.user.sub, req.user.membershipRole)
+      : false
+    return this.confirmation.patchOrder(tenantId, req.user.sub, id, body as never, { canEditQuantity })
   }
 
   @RequirePermission('confirmation.settings')
