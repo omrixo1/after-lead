@@ -790,6 +790,11 @@ export const INVENTORY_API_MESSAGES = {
     en: '{sku}: format ×{size} does not exist for this product',
     ar: '{sku}: الصيغة ×{size} غير موجودة لهذا المنتج',
   },
+  'handout.gapReasonRequired': {
+    fr: 'Écart de {missing} unité(s) : choisissez un motif (perdu, à recompter ou autre)',
+    en: 'Gap of {missing} unit(s): choose a reason (lost, to recount or other)',
+    ar: 'فرق {missing} وحدة: اختر السبب (مفقود، يُعاد عدّه أو آخر)',
+  },
   'handout.noteRequired': {
     fr: 'Écart de {missing} unité(s) : une note est obligatoire pour clôturer',
     en: 'Gap of {missing} unit(s): a note is required to close',

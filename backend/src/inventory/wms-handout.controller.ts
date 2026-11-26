@@ -26,7 +26,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
-import { WmsHandoutService } from './wms-handout.service'
+import { WmsHandoutService, type FinishInput } from './wms-handout.service'
 import { WmsLabelService } from './wms-label.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { WmsPrepackService } from './wms-prepack.service'
@@ -424,6 +424,18 @@ export class WmsHandoutController {
     const { tenantId, userId, canManage } = await this.access(req, id)
     if (!canManage) throw new ForbiddenException(apiMessage('handout.notYours'))
     return this.handouts.returnLines(tenantId, userId, id, body)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE)
+  @TenantRoles(...WMS_OPS)
+  @Post(':id/finish')
+  async finish(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: FinishInput) {
+    const { tenantId, userId, canManage } = await this.access(req, id)
+    if (!canManage) throw new ForbiddenException(apiMessage('handout.notYours'))
+    return this.handouts.finish(tenantId, userId, id, body)
   }
 
   @SkipTenantCheck()

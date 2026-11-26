@@ -30,6 +30,32 @@ import { OffersService } from './offers.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { WMS_TEAM_DEFAULTS, WmsTeamService } from './wms-team.service'
 
+/** Why units are missing at the end of the day (recorded with the closing, on the packer's stats). */
+export const HANDOUT_GAP_REASONS = ['LOST', 'RECOUNT', 'OTHER'] as const
+
+export type FinishLineInput = {
+  variantId: string
+  /** Bags made: `count` bags of `size` (1 = unit, N = pack ×N), on top of what was declared during the day. */
+  bags?: Array<{ size: number; count: number }> | null
+  /** Loose good units handed back (back to the warehouse stock). */
+  good?: number
+  /** Damaged units handed back (→ Endommagé), with a reason. */
+  damaged?: number
+  damageReason?: string | null
+  note?: string | null
+  photoKey?: string | null
+  photoMimeType?: string | null
+}
+export type FinishInput = {
+  lines: FinishLineInput[]
+  /** Shelf for the loose good units (locations ON only; default shelf otherwise). */
+  toLocationId?: string | null
+  /** Required when units are missing. */
+  gapReason?: string | null
+  gapNote?: string | null
+  clientMutationId?: string
+}
+
 export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
 
 type HandoutLineInput = {
@@ -58,6 +84,18 @@ export function heldOf(l: Pick<WmsHandoutLine, 'qtyTaken' | 'qtyPrepacked' | 'qt
 function positiveInt(v: unknown): number {
   const n = Math.trunc(Number(v ?? 0))
   return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/** Bags made at the end of the day, cleaned: positive sizes/counts, one entry per size (summed). */
+function normalizeBags(raw: unknown): Array<{ size: number; count: number }> {
+  if (!Array.isArray(raw)) return []
+  const bySize = new Map<number, number>()
+  for (const b of raw as Array<{ size?: unknown; count?: unknown }>) {
+    const size = positiveInt(b?.size)
+    const count = positiveInt(b?.count)
+    if (size && count) bySize.set(size, (bySize.get(size) ?? 0) + count)
+  }
+  return [...bySize.entries()].map(([size, count]) => ({ size, count })).sort((a, b) => a.size - b.size)
 }
 
 /** Split by format, cleaned: positive sizes/bags, one entry per size (summed), sorted by size. */
@@ -854,45 +892,345 @@ export class WmsHandoutService {
           })
         }
         if (l.damaged > 0) {
-          await this.prepack.moveUnits(tx, {
-            tenantId,
-            warehouseId: h.warehouseId,
+          await this.bookDamaged(tx, h, {
             variantId: l.variantId,
-            fromLocationId: h.locationId,
-            toLocationId: damagedLoc.id,
             qty: l.damaged,
-            reason: storedReason('handoutDamaged', { worker }),
-            actorUserId,
-            handoutId: h.id,
-            toBucket: 'ENDOMMAGE',
-          })
-          await this.stock.markDamagedAtLocation(tx, {
-            variantId: l.variantId,
-            warehouseId: h.warehouseId,
             locationId: damagedLoc.id,
-            qty: l.damaged,
-          })
-          await tx.wmsDamageReport.create({
-            data: {
-              tenantId,
-              warehouseId: h.warehouseId,
-              variantId: l.variantId,
-              locationId: damagedLoc.id,
-              qty: l.damaged,
-              source: WmsDamageSource.HANDOUT_RETURN,
-              reasonCode: String(l.damageReason),
-              note: l.note?.trim().slice(0, 500) || null,
-              photoStorageKey: l.photoKey || null,
-              photoMimeType: l.photoKey ? l.photoMimeType || null : null,
-              handoutId: h.id,
-              reportedByUserId: actorUserId,
-            },
+            worker,
+            actorUserId,
+            reasonCode: String(l.damageReason),
+            note: l.note,
+            photoKey: l.photoKey,
+            photoMimeType: l.photoMimeType,
           })
         }
       }
     })
     this.prepack.notify(tenantId, h.warehouseId)
     return this.detail(tenantId, h.id)
+  }
+
+
+  /** Damaged units: handout location → Endommagé (bucket + damaged counter) + the damage report. */
+  private async bookDamaged(
+    tx: Prisma.TransactionClient,
+    h: WmsHandout,
+    a: {
+      variantId: string
+      qty: number
+      locationId: string
+      worker: string
+      actorUserId: string
+      reasonCode: string
+      note?: string | null
+      photoKey?: string | null
+      photoMimeType?: string | null
+    },
+  ) {
+    await this.prepack.moveUnits(tx, {
+      tenantId: h.tenantId,
+      warehouseId: h.warehouseId,
+      variantId: a.variantId,
+      fromLocationId: h.locationId,
+      toLocationId: a.locationId,
+      qty: a.qty,
+      reason: storedReason('handoutDamaged', { worker: a.worker }),
+      actorUserId: a.actorUserId,
+      handoutId: h.id,
+      toBucket: 'ENDOMMAGE',
+    })
+    await this.stock.markDamagedAtLocation(tx, {
+      variantId: a.variantId,
+      warehouseId: h.warehouseId,
+      locationId: a.locationId,
+      qty: a.qty,
+    })
+    await tx.wmsDamageReport.create({
+      data: {
+        tenantId: h.tenantId,
+        warehouseId: h.warehouseId,
+        variantId: a.variantId,
+        locationId: a.locationId,
+        qty: a.qty,
+        source: WmsDamageSource.HANDOUT_RETURN,
+        reasonCode: a.reasonCode,
+        note: a.note?.trim().slice(0, 500) || null,
+        photoStorageKey: a.photoKey || null,
+        photoMimeType: a.photoKey ? a.photoMimeType || null : null,
+        handoutId: h.id,
+        reportedByUserId: a.actorUserId,
+      },
+    })
+  }
+
+  /** Units the packer did not bring back: written off from his location (« perte dotation »). */
+  private async bookLoss(
+    tx: Prisma.TransactionClient,
+    h: WmsHandout,
+    a: { variantId: string; qty: number; worker: string; actorUserId: string },
+  ) {
+    await this.stock.writeOffAtLocation(tx, {
+      tenantId: h.tenantId,
+      variantId: a.variantId,
+      warehouseId: h.warehouseId,
+      locationId: h.locationId,
+      qty: a.qty,
+    })
+    await tx.inventoryMovement.create({
+      data: {
+        tenantId: h.tenantId,
+        variantId: a.variantId,
+        warehouseId: h.warehouseId,
+        locationFromId: h.locationId,
+        type: InventoryMovementType.ADJUST,
+        qty: -a.qty,
+        fromBucket: 'DISPONIBLE',
+        toBucket: 'RETIRE',
+        handoutId: h.id,
+        ...storedReason('handoutLoss', { worker: a.worker }),
+        actorUserId: a.actorUserId,
+      },
+    })
+  }
+
+  // ——— End of day (one step: bags + loose units + damaged + close) ———
+
+  /**
+   * « Fin de journée »: the packer hands back three things at once — packed bags, loose good units, damaged units.
+   * One transaction: creates the bags (Ready parcels), returns the loose units to the warehouse stock, books the
+   * damaged ones, writes off any gap (reason required) and closes the dotation. The gap stays on the packer's stats.
+   * Units entered above what he still holds are refused (stock cannot be invented here).
+   */
+  async finish(tenantId: string, actorUserId: string, handoutId: string, body: FinishInput) {
+    const mutationId = body?.clientMutationId?.trim() || null
+    const idemKey = `handout:finish:${handoutId}:${mutationId}`
+    if (mutationId) {
+      const cached = await this.readIdempotent(tenantId, actorUserId, idemKey)
+      if (cached) return cached as unknown as Awaited<ReturnType<WmsHandoutService['detail']>>
+    }
+    await this.inventorySettings.assertStockMutationsAllowed(tenantId)
+    const h = await this.load(tenantId, handoutId)
+    this.assertOpen(h)
+    const worker = await this.workerName(tenantId, h.workerUserId).catch(() => h.workerUserId)
+    const labels = await this.prepack.variantLabels(h.lines.map((l) => l.variantId))
+    const input = new Map<string, FinishLineInput>()
+    for (const raw of Array.isArray(body?.lines) ? body.lines : []) {
+      const id = String(raw?.variantId ?? '')
+      if (!id) continue
+      if (!h.lines.some((l) => l.variantId === id)) throw new BadRequestException(apiMessage('inventory.variantNotFound'))
+      input.set(id, raw)
+    }
+
+    type Plan = {
+      line: (typeof h.lines)[number]
+      bags: Array<{ size: number; count: number }>
+      good: number
+      damaged: number
+      gap: number
+      accounted: number
+      raw: FinishLineInput | undefined
+    }
+    const plans: Plan[] = h.lines.map((line) => {
+      const raw = input.get(line.variantId)
+      const bags = normalizeBags(raw?.bags)
+      const good = positiveInt(raw?.good)
+      const damaged = positiveInt(raw?.damaged)
+      const accounted = bags.reduce((n, b) => n + b.size * b.count, 0) + good + damaged
+      const held = heldOf(line)
+      if (accounted > held) {
+        const label = labels.get(line.variantId)
+        throw new BadRequestException(
+          apiMessage('handout.notHeld', { sku: label?.sku || label?.title || line.variantId, worker, held, qty: accounted }),
+        )
+      }
+      if (damaged > 0 && !(HANDOUT_DAMAGE_REASONS as readonly string[]).includes(String(raw?.damageReason))) {
+        throw new BadRequestException(apiMessage('handout.damageReasonRequired'))
+      }
+      if (raw?.photoKey && !raw.photoKey.startsWith(`${tenantId}/`)) {
+        throw new BadRequestException(apiMessage('handout.photoInvalid'))
+      }
+      return { line, bags, good, damaged, gap: held - accounted, accounted, raw }
+    })
+    const missing = plans.reduce((n, p) => n + p.gap, 0)
+    const gapReason = String(body?.gapReason ?? '')
+    const gapNote = body?.gapNote?.trim().slice(0, 900) || null
+    if (missing > 0) {
+      if (!(HANDOUT_GAP_REASONS as readonly string[]).includes(gapReason)) {
+        throw new BadRequestException(apiMessage('handout.gapReasonRequired', { missing }))
+      }
+      if (gapReason === 'OTHER' && !gapNote) throw new BadRequestException(apiMessage('handout.noteRequired', { missing }))
+    }
+    const closeNote = missing > 0 ? `[${gapReason}]${gapNote ? ` ${gapNote}` : ''}`.slice(0, 1000) : null
+
+    // Bag models of the formats being made (single-product bags by size).
+    const bagVariantIds = [...new Set(plans.filter((p) => p.bags.length).map((p) => p.line.variantId))]
+    const templates = new Map<string, { id: string; code: string }>()
+    if (bagVariantIds.length) {
+      await this.prepack.ensureDefaultFormats(tenantId, bagVariantIds, actorUserId)
+      const found = await this.prisma.wmsPackTemplate.findMany({
+        where: {
+          tenantId,
+          active: true,
+          signature: { in: plans.flatMap((p) => p.bags.map((b) => `${p.line.variantId}:${b.size}`)) },
+        },
+        select: { id: true, code: true, signature: true },
+      })
+      for (const t of found) templates.set(t.signature, { id: t.id, code: t.code })
+      for (const p of plans) {
+        const bad = p.bags.find((b) => !templates.has(`${p.line.variantId}:${b.size}`))
+        if (bad) {
+          const label = labels.get(p.line.variantId)
+          throw new BadRequestException(
+            apiMessage('handout.planBadFormat', { sku: label?.sku || label?.title || p.line.variantId, size: bad.size }),
+          )
+        }
+      }
+    }
+    const [prepackLoc, goodTarget, damagedLoc] = await Promise.all([
+      bagVariantIds.length ? this.prepack.prepackLocation(tenantId, h.warehouseId) : Promise.resolve(null),
+      plans.some((p) => p.good > 0)
+        ? this.prepack.assertReturnLocation(tenantId, h.warehouseId, body?.toLocationId ?? null)
+        : Promise.resolve(null),
+      plans.some((p) => p.damaged > 0)
+        ? this.prepack.assertReturnLocation(tenantId, h.warehouseId, null)
+        : Promise.resolve(null),
+    ])
+
+    await this.prisma.$transaction(
+      async (tx) => {
+        const closed = await tx.wmsHandout.updateMany({
+          where: { id: h.id, status: WmsHandoutStatus.OPEN },
+          data: { status: WmsHandoutStatus.CLOSED, closedAt: new Date(), closedByUserId: actorUserId, closeNote },
+        })
+        if (!closed.count) throw new BadRequestException(apiMessage('handout.closed'))
+        for (const p of plans) {
+          const bagUnits = p.bags.reduce((n, b) => n + b.size * b.count, 0)
+          if (bagUnits + p.good + p.damaged + p.gap <= 0) continue
+          const need = bagUnits + p.good + p.damaged + p.gap
+          const n = await tx.$executeRaw`
+            UPDATE "WmsHandoutLine"
+            SET "qtyPrepacked" = "qtyPrepacked" + ${bagUnits}::int,
+                "qtyReturnedGood" = "qtyReturnedGood" + ${p.good}::int,
+                "qtyReturnedDamaged" = "qtyReturnedDamaged" + ${p.damaged}::int,
+                "qtyLost" = "qtyLost" + ${p.gap}::int,
+                "updatedAt" = CURRENT_TIMESTAMP
+            WHERE id = ${p.line.id}
+              AND "qtyTaken" - "qtyPrepacked" - "qtyReturnedGood" - "qtyReturnedDamaged" - "qtyLost" >= ${need}::int
+          `
+          if (!n) {
+            const label = labels.get(p.line.variantId)
+            throw new BadRequestException(
+              apiMessage('handout.notHeld', {
+                sku: label?.sku || label?.title || p.line.variantId,
+                worker,
+                held: heldOf(p.line),
+                qty: need,
+              }),
+            )
+          }
+          for (const b of p.bags) {
+            const tpl = templates.get(`${p.line.variantId}:${b.size}`)!
+            await this.prepack.moveUnits(tx, {
+              tenantId,
+              warehouseId: h.warehouseId,
+              variantId: p.line.variantId,
+              fromLocationId: h.locationId,
+              toLocationId: prepackLoc!.id,
+              qty: b.size * b.count,
+              reason: storedReason('prepackDeclare', { code: tpl.code, parcels: b.count, worker }),
+              actorUserId,
+              handoutId: h.id,
+            })
+            await tx.$executeRaw`
+              INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "updatedAt")
+              VALUES (${`ps_${h.warehouseId.slice(-8)}_${tpl.id}`}, ${tenantId}, ${h.warehouseId}, ${tpl.id}, ${b.count}::int, CURRENT_TIMESTAMP)
+              ON CONFLICT ("warehouseId", "templateId")
+              DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels", "updatedAt" = CURRENT_TIMESTAMP
+            `
+            await tx.wmsPrepackBatch.create({
+              data: {
+                tenantId,
+                warehouseId: h.warehouseId,
+                templateId: tpl.id,
+                kind: 'PACK',
+                parcels: b.count,
+                handoutId: h.id,
+                workerUserId: h.workerUserId,
+                actorUserId,
+              },
+            })
+          }
+          if (p.good > 0) {
+            await this.prepack.moveUnits(tx, {
+              tenantId,
+              warehouseId: h.warehouseId,
+              variantId: p.line.variantId,
+              fromLocationId: h.locationId,
+              toLocationId: goodTarget!.id,
+              qty: p.good,
+              reason: storedReason('handoutReturn', { worker }),
+              actorUserId,
+              handoutId: h.id,
+            })
+          }
+          if (p.damaged > 0) {
+            await this.bookDamaged(tx, h, {
+              variantId: p.line.variantId,
+              qty: p.damaged,
+              locationId: damagedLoc!.id,
+              worker,
+              actorUserId,
+              reasonCode: String(p.raw?.damageReason),
+              note: p.raw?.note,
+              photoKey: p.raw?.photoKey,
+              photoMimeType: p.raw?.photoMimeType,
+            })
+          }
+          if (p.gap > 0) await this.bookLoss(tx, h, { variantId: p.line.variantId, qty: p.gap, worker, actorUserId })
+        }
+      },
+      { timeout: 30_000, maxWait: 10_000 },
+    )
+
+    this.prepack.notify(tenantId, h.warehouseId)
+    if (plans.some((p) => p.bags.length)) {
+      // FIFO promotion of orders waiting for parcels, off the request path (same as a mid-day declaration).
+      void this.inventorySettings
+        .getSettings(tenantId)
+        .then((settings) =>
+          settings.reservationMode === 'PARCEL_ONLY'
+            ? this.prepack.promoteAwaitingParcelFifo(tenantId, h.warehouseId)
+            : undefined,
+        )
+        .catch(() => undefined)
+    }
+    if (this.activity) {
+      await this.activity.append(this.prisma, {
+        tenantId,
+        actorUserId,
+        action: 'wms.handout.close',
+        entityType: 'WmsHandout',
+        entityId: h.id,
+        summaryParams: { worker, missing },
+        description: `Dotation ${worker} clôturée — fin de journée (écart ${missing}${missing > 0 ? `, ${gapReason}` : ''})`,
+        source: AuditSource.WEB,
+        metadata: {
+          module: 'wms',
+          warehouseId: h.warehouseId,
+          missing,
+          gapReason: missing > 0 ? gapReason : null,
+          finish: true,
+          bags: plans.reduce((n, p) => n + p.bags.reduce((m, b) => m + b.count, 0), 0),
+          returnedGood: plans.reduce((n, p) => n + p.good, 0),
+          returnedDamaged: plans.reduce((n, p) => n + p.damaged, 0),
+        },
+      })
+    }
+    const result = await this.detail(tenantId, h.id)
+    if (mutationId) {
+      await this.writeIdempotent(tenantId, actorUserId, idemKey, 'POST', `/inventory/wms/handouts/${handoutId}/finish`, result)
+    }
+    return result
   }
 
   // ——— Close ———
@@ -917,28 +1255,7 @@ export class WmsHandoutService {
         const gap = heldOf(l)
         if (gap <= 0) continue
         await tx.wmsHandoutLine.update({ where: { id: l.id }, data: { qtyLost: { increment: gap } } })
-        await this.stock.writeOffAtLocation(tx, {
-          tenantId,
-          variantId: l.variantId,
-          warehouseId: h.warehouseId,
-          locationId: h.locationId,
-          qty: gap,
-        })
-        await tx.inventoryMovement.create({
-          data: {
-            tenantId,
-            variantId: l.variantId,
-            warehouseId: h.warehouseId,
-            locationFromId: h.locationId,
-            type: InventoryMovementType.ADJUST,
-            qty: -gap,
-            fromBucket: 'DISPONIBLE',
-            toBucket: 'RETIRE',
-            handoutId: h.id,
-            ...storedReason('handoutLoss', { worker }),
-            actorUserId,
-          },
-        })
+        await this.bookLoss(tx, h, { variantId: l.variantId, qty: gap, worker, actorUserId })
       }
     })
     if (this.activity) {

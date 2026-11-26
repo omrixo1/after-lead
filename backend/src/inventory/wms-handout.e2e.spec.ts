@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt'
 
 import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
+import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { StockService } from './stock.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsPickService } from './wms-pick.service'
@@ -553,5 +554,169 @@ describe('Dotations + colis prêts', () => {
       { size: 2, bags: 2, done: 2 },
       { size: 3, bags: 1, done: 0 },
     ])
+  })
+  describe('« Fin de journée » (bags + loose + damaged + close in one step)', () => {
+    let variantD = ''
+    const path = (id: string) => `/inventory/wms/handouts/${id}/finish`
+
+    async function openFor(name: string, qty: number) {
+      const packer = await owner('POST', '/inventory/wms/handouts/workers', { name, phone: '+21620000001' })
+      expect(packer.status).toBe(201)
+      const opened = await owner('POST', '/inventory/wms/handouts', {
+        warehouseId,
+        workerUserId: String(packer.body.userId),
+        lines: [{ variantId: variantD, qty, fromLocationId: defaultLocId }],
+      })
+      expect(opened.status).toBe(201)
+      return { id: String(opened.body.id), workerUserId: String(packer.body.userId) }
+    }
+    const lineOf = (id: string) => prisma.wmsHandoutLine.findFirstOrThrow({ where: { handoutId: id, variantId: variantD } })
+    const tpl = (size: number) =>
+      prisma.wmsPackTemplate.findFirstOrThrow({ where: { tenantId, signature: `${variantD}:${size}` } })
+
+    beforeAll(async () => {
+      const product = await prisma.product.create({ data: { tenantId, title: 'Fin de journée HO' } })
+      variantD = (
+        await prisma.variant.create({
+          data: { tenantId, productId: product.id, title: 'Default', sku: `HO-D-${stamp}`, barcode: `HOD${stamp}` },
+        })
+      ).id
+      await prisma.inventoryLevel.create({
+        data: { variantId: variantD, warehouseId, locationId: defaultLocId, onHand: 100, reserved: 0 },
+      })
+      await prisma.stockLayer.create({
+        data: {
+          tenantId,
+          variantId: variantD,
+          warehouseId,
+          locationId: defaultLocId,
+          receivedAt: new Date('2026-10-01T08:00:00Z'),
+          sourceType: StockLayerSourceType.MIGRATION,
+          qtyReceived: 100,
+          qtyRemaining: 100,
+        },
+      })
+      await prisma.tenantInventorySettings.update({ where: { tenantId }, data: { reservationMode: 'PARCEL_ONLY' } })
+      // Settings are cached 60 s per tenant: a direct DB update must drop the cached view.
+      app.get(TenantMetaCacheService).invalidatePrefix(TenantMetaCacheService.settingsKey(tenantId))
+    })
+
+    it('10 out = 2×Pack×2 + 1×Pack×3 + 2 loose + 1 damaged → reconciled, one transaction, dotation closed', async () => {
+      const promote = jest.spyOn(app.get(WmsPrepackService), 'promoteAwaitingParcelFifo')
+      const h = await openFor('Finisher One', 10)
+      expect((await onHand(variantD, 'STOCK-GENERAL')).onHand).toBe(90)
+
+      const done = await owner('POST', path(h.id), {
+        lines: [
+          {
+            variantId: variantD,
+            bags: [
+              { size: 2, count: 2 },
+              { size: 3, count: 1 },
+            ],
+            good: 2,
+            damaged: 1,
+            damageReason: 'BROKEN',
+            note: 'tombé',
+          },
+        ],
+      })
+      expect({ status: done.status, body: done.body }).toMatchObject({ status: 201 })
+      expect(done.body).toMatchObject({ status: 'CLOSED', closeNote: null })
+      expect(done.body.totals).toMatchObject({ taken: 10, prepacked: 7, returnedGood: 2, returnedDamaged: 1, lost: 0, held: 0 })
+
+      expect((await parcelStock((await tpl(2)).id))?.qtyParcels).toBe(2)
+      expect((await parcelStock((await tpl(3)).id))?.qtyParcels).toBe(1)
+      const batches = await prisma.wmsPrepackBatch.findMany({ where: { handoutId: h.id, kind: 'PACK' } })
+      expect(batches.map((b) => b.parcels).sort()).toEqual([1, 2])
+      // Loose good units are back on the warehouse shelf; the damaged one is flagged Endommagé.
+      const shelf = await onHand(variantD, 'STOCK-GENERAL')
+      expect(shelf.onHand).toBe(90 + 2 + 1)
+      expect(shelf.damaged).toBe(1)
+      expect(await workerLevel(variantD)).toBe(0)
+      const damage = await prisma.wmsDamageReport.findFirstOrThrow({ where: { handoutId: h.id } })
+      expect(damage).toMatchObject({ qty: 1, reasonCode: 'BROKEN' })
+      expect(await prisma.inventoryMovement.count({ where: { handoutId: h.id, reasonCode: 'handoutLoss' } })).toBe(0)
+      // Nothing was lost: every unit is somewhere (shelf, bags, damaged).
+      expect(await totalOnHand(variantD)).toBe(100)
+
+      // FIFO allocation of waiting orders is triggered (PARCEL_ONLY).
+      await new Promise((r) => setTimeout(r, 300))
+      expect(promote).toHaveBeenCalledWith(tenantId, warehouseId)
+      promote.mockRestore()
+
+      // Closed: a second end of day is refused.
+      expect((await owner('POST', path(h.id), { lines: [] })).status).toBe(400)
+    })
+
+    it('a gap needs a reason (OTHER also a note), is booked as lost on the packer stats and closes with the écart', async () => {
+      const h = await openFor('Finisher Two', 10)
+      const payload = { lines: [{ variantId: variantD, bags: [{ size: 2, count: 1 }], good: 3 }] }
+      const before = await totalOnHand(variantD)
+
+      const noReason = await owner('POST', path(h.id), payload)
+      expect(noReason.status).toBe(400)
+      const otherNoNote = await owner('POST', path(h.id), { ...payload, gapReason: 'OTHER' })
+      expect(otherNoNote.status).toBe(400)
+      const bogus = await owner('POST', path(h.id), { ...payload, gapReason: 'WHATEVER' })
+      expect(bogus.status).toBe(400)
+      // Refusals changed nothing.
+      expect(await lineOf(h.id)).toMatchObject({ qtyPrepacked: 0, qtyReturnedGood: 0, qtyLost: 0 })
+      expect((await prisma.wmsHandout.findUniqueOrThrow({ where: { id: h.id } })).status).toBe('OPEN')
+      expect(await totalOnHand(variantD)).toBe(before)
+
+      expect(await worker('POST', path(h.id), { ...payload, gapReason: 'LOST' })).toMatchObject({ status: 403 })
+      const done = await owner('POST', path(h.id), { ...payload, gapReason: 'LOST', gapNote: 'tombés du camion' })
+      expect(done.status).toBe(201)
+      expect(done.body).toMatchObject({ status: 'CLOSED', closeNote: '[LOST] tombés du camion' })
+      expect(done.body.totals).toMatchObject({ taken: 10, prepacked: 2, returnedGood: 3, lost: 5, held: 0 })
+      expect(await prisma.inventoryMovement.count({ where: { handoutId: h.id, reasonCode: 'handoutLoss' } })).toBe(1)
+      expect(await totalOnHand(variantD)).toBe(before - 5)
+
+      const stats = await owner('GET', `/inventory/wms/handouts/packer-stats?warehouseId=${warehouseId}`)
+      const mine = (stats.body.items as Body[]).find((i) => i.workerUserId === h.workerUserId)!
+      expect(mine).toMatchObject({ taken: 10, packed: 2, returned: 3, lost: 5 })
+    })
+
+    it('refuses more units than the packer holds (nothing invented) and rolls everything back on any error', async () => {
+      const h = await openFor('Finisher Three', 10)
+      const before = await totalOnHand(variantD)
+      const stockBefore = (await parcelStock((await tpl(2)).id))?.qtyParcels ?? 0
+
+      const tooMany = await owner('POST', path(h.id), {
+        lines: [{ variantId: variantD, bags: [{ size: 2, count: 2 }], good: 7 }],
+      })
+      expect(tooMany.status).toBe(400)
+      // Valid bags + damaged without reason: the whole step is refused.
+      const noDamageReason = await owner('POST', path(h.id), {
+        lines: [{ variantId: variantD, bags: [{ size: 2, count: 2 }], good: 5, damaged: 1 }],
+      })
+      expect(noDamageReason.status).toBe(400)
+      // Unknown format: refused before anything moves.
+      const badFormat = await owner('POST', path(h.id), {
+        lines: [{ variantId: variantD, bags: [{ size: 9, count: 1 }], good: 1 }],
+      })
+      expect(badFormat.status).toBe(400)
+      expect(await lineOf(h.id)).toMatchObject({ qtyPrepacked: 0, qtyReturnedGood: 0, qtyReturnedDamaged: 0, qtyLost: 0 })
+      expect((await prisma.wmsHandout.findUniqueOrThrow({ where: { id: h.id } })).status).toBe('OPEN')
+      expect((await parcelStock((await tpl(2)).id))?.qtyParcels ?? 0).toBe(stockBefore)
+      expect(await totalOnHand(variantD)).toBe(before)
+
+      // A perfect count closes cleanly with no reason; units left out of the payload entirely are a gap.
+      const exact = await owner('POST', path(h.id), { lines: [{ variantId: variantD, good: 10 }] })
+      expect(exact.status).toBe(201)
+      expect(exact.body.totals).toMatchObject({ returnedGood: 10, lost: 0, held: 0 })
+    })
+
+    it('is idempotent on the client mutation id', async () => {
+      const h = await openFor('Finisher Four', 4)
+      const body = { lines: [{ variantId: variantD, good: 4 }], clientMutationId: `fin-${stamp}` }
+      const first = await owner('POST', path(h.id), body)
+      const second = await owner('POST', path(h.id), body)
+      expect(first.status).toBe(201)
+      expect(second.status).toBe(201)
+      expect(second.body.id).toBe(first.body.id)
+      expect(await prisma.inventoryMovement.count({ where: { handoutId: h.id, reasonCode: 'handoutReturn' } })).toBe(1)
+    })
   })
 })
