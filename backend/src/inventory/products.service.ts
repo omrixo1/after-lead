@@ -313,8 +313,7 @@ export class ProductsService {
         const displayPrice = listing ? Number(listing.price) : Number(v.price)
         offers += 1
         if (v.sku) skus.push(v.sku)
-        if (priceMin == null || displayPrice < priceMin) priceMin = displayPrice
-        if (priceMax == null || displayPrice > priceMax) priceMax = displayPrice
+        // Price range = real variants only: an offer's price is a bundle price, not the item's.
         for (const m of v.mappings) {
           if (m.connection && !seenConn.has(m.connection.id)) {
             seenConn.add(m.connection.id)
