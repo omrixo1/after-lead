@@ -32,6 +32,7 @@ import {
 import { HandoutCloseDialog } from './HandoutCloseDialog'
 import { HandoutDeclareDialog } from './HandoutDeclareDialog'
 import { GapCell, HandoutDrawer } from './HandoutDrawer'
+import { useLocationsOff } from './use-return-locations'
 import { HandoutOpenDialog } from './HandoutOpenDialog'
 import { HandoutReturnDialog } from './HandoutReturnDialog'
 import { printHandoutSlip } from './handout-print'
@@ -274,6 +275,7 @@ export function WmsHandoutsPage({ embedded = false }: { embedded?: boolean }) {
 
 function HandoutTable({ items, onOpen }: { items: HandoutListItem[]; onOpen: (id: string) => void }) {
   const { t } = useI18n()
+  const locationsOff = useLocationsOff()
   return (
     <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
       <table className="w-full min-w-[860px] text-sm">
@@ -313,7 +315,7 @@ function HandoutTable({ items, onOpen }: { items: HandoutListItem[]; onOpen: (id
                     <Avatar name={h.worker.name} size="sm" />
                     <span className="truncate">{h.worker.name}</span>
                   </Button>
-                  <p className="ms-8 font-mono text-xs text-neutral-500">{h.location}</p>
+                  {locationsOff ? null : <p className="ms-8 font-mono text-xs text-neutral-500">{h.location}</p>}
                 </td>
                 <td className="px-3 py-2">
                   <StatusBadge tone={h.status === 'OPEN' ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
@@ -330,7 +332,7 @@ function HandoutTable({ items, onOpen }: { items: HandoutListItem[]; onOpen: (id
                   {h.totals.returnedDamaged}
                 </td>
                 <td className="px-3 py-2 text-end">
-                  <GapCell n={gap} />
+                  <GapCell n={h.status === 'OPEN' ? h.totals.held : gap} open={h.status === 'OPEN'} name={h.worker.name} />
                 </td>
               </tr>
             )

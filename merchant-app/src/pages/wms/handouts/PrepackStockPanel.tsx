@@ -32,7 +32,7 @@ import { usePrepackStock } from './handout-queries'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText, templateContents } from './handout-utils'
 import { PackTemplatesPanel } from './PackTemplatesPanel'
-import { useReturnLocations } from './use-return-locations'
+import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
 /** Colis prêts en stock par modèle et entrepôt; « Défaire » remet les unités en rayon ou en Endommagé. */
 export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: string | null; canManage: boolean }) {
@@ -193,7 +193,8 @@ function UnpackDialogBody({
   const [reason, setReason] = useState<HandoutDamageReason | ''>('')
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const { locations } = useReturnLocations(item?.warehouse.id, item != null)
+  const locationsOff = useLocationsOff()
+  const { locations } = useReturnLocations(item?.warehouse.id, item != null && !locationsOff)
 
   async function submit() {
     if (!token || !item) return
@@ -204,7 +205,7 @@ function UnpackDialogBody({
         warehouseId: item.warehouse.id,
         templateId: item.template.id,
         parcels,
-        toLocationId: damaged ? null : toLocationId || null,
+        toLocationId: damaged || locationsOff ? null : toLocationId || null,
         damaged,
         reasonCode: damaged ? reason || null : null,
         note: note.trim() || null,
@@ -251,7 +252,7 @@ function UnpackDialogBody({
             ))}
           </select>
         </Field>
-      ) : (
+      ) : locationsOff ? null : (
         <Field label={t('wmsHandout.unpack.to')}>
           <select className={control} value={toLocationId} onChange={(e) => setToLocationId(e.target.value)}>
             <option value="">{t('wmsHandout.return.defaultLocation')}</option>

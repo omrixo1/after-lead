@@ -36,6 +36,7 @@ import { cn } from '@/lib/utils'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
 import { looseUnits, plannedUnits, toPlan } from './handout-plan'
 import { bagKindLabel, control, errText, hitTitle } from './handout-utils'
+import { useLocationsOff } from './use-return-locations'
 import { VariantPicker } from './VariantPicker'
 
 type Draft = {
@@ -88,6 +89,7 @@ function OpenBody({
   const { token } = useAuth()
   const scope = useQueryScope()
   const { t } = useI18n()
+  const locationsOff = useLocationsOff()
   const [warehouseId, setWarehouseId] = useState<string>(topUp?.warehouseId ?? defaultWarehouseId ?? warehouses[0]?.id ?? '')
   const [workerId, setWorkerId] = useState(topUp?.worker.userId ?? '')
   const [lines, setLines] = useState<Draft[]>([])
@@ -321,6 +323,13 @@ function OpenBody({
                   <p className="truncate text-sm font-medium">{l.title}</p>
                   {l.sku ? <p className="truncate text-xs text-muted-foreground">{l.sku}</p> : null}
                 </div>
+                {locationsOff ? (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {l.sources && !l.sources.length
+                      ? t('wmsHandout.open.noSource')
+                      : t('wmsHandout.open.stockOnly', { n: physical })}
+                  </span>
+                ) : (
                 <select
                   className={cn(control, 'w-auto min-w-[10rem]')}
                   aria-label={t('wmsHandout.open.from')}
@@ -339,6 +348,7 @@ function OpenBody({
                     </option>
                   ))}
                 </select>
+                )}
                 <QtyInput
                   label={t('wmsHandout.open.qty')}
                   value={l.qty}

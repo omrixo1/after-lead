@@ -12,14 +12,14 @@ import { planText } from './handout-plan'
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 /** Signed handout slip: what the worker took, what came back, what is still missing. */
-export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string): string {
+export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string, showLocation = true): string {
   return buildTablePrintHtml({
     lang,
     title: t('wmsHandout.slip.title', { name: h.worker.name }),
     sections: [
       {
         title: t('wmsHandout.slip.title', { name: h.worker.name }),
-        meta: `${t('wmsHandout.slip.meta', {
+        meta: `${t(showLocation ? 'wmsHandout.slip.meta' : 'wmsHandout.slip.metaNoLocation', {
           warehouse: h.warehouse.name,
           date: h.shiftDate,
           shift: t(`wmsHandout.shift.${h.shift}`),
@@ -64,8 +64,8 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string): string {
   })
 }
 
-export async function printHandoutSlip(t: T, h: HandoutDetail, lang: string) {
-  const res = await printHtmlDocument(handoutSlipHtml(t, h, lang), {
+export async function printHandoutSlip(t: T, h: HandoutDetail, lang: string, showLocation = true) {
+  const res = await printHtmlDocument(handoutSlipHtml(t, h, lang, showLocation), {
     toastMessage: null,
     expectedPages: 1,
     pageSelector: '.sheet',

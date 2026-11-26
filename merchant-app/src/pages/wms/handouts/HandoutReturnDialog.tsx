@@ -26,10 +26,12 @@ import {
 
 import { ErrorNote, Field, QtyInput } from './handout-ui'
 import { control, errText } from './handout-utils'
-import { useReturnLocations } from './use-return-locations'
+import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
 type Row = {
   good: number
+  /** The agent typed « Bon » himself: stop deriving it from « Endommagé ». */
+  goodTouched: boolean
   damaged: number
   reason: HandoutDamageReason | ''
   note: string
@@ -39,7 +41,7 @@ type Row = {
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const PHOTO_MAX = 5 * 1024 * 1024
-const EMPTY: Row = { good: 0, damaged: 0, reason: '', note: '', photo: null, uploading: false }
+const EMPTY: Row = { good: 0, goodTouched: false, damaged: 0, reason: '', note: '', photo: null, uploading: false }
 
 /** Evening return: good units back on a shelf, damaged ones to Endommagé (reason, note, photo). */
 export function HandoutReturnDialog(props: {
@@ -78,11 +80,19 @@ function HandoutReturnDialogBody({
   const [rows, setRows] = useState<Record<string, Row>>({})
   const [toLocationId, setToLocationId] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const { locations } = useReturnLocations(handout?.warehouse.id, open)
+  const locationsOff = useLocationsOff()
+  const { locations } = useReturnLocations(handout?.warehouse.id, open && !locationsOff)
   const lines = (handout?.lines ?? []).filter((l) => l.held > 0)
 
-  const row = (id: string) => rows[id] ?? EMPTY
-  const patch = (id: string, p: Partial<Row>) => setRows((prev) => ({ ...prev, [id]: { ...(prev[id] ?? EMPTY), ...p } }))
+  // Evening flow: bags declared → what is still with the packer is pre-filled as « Bon » (adjust only the exceptions).
+  const held = (id: string) => lines.find((l) => l.variantId === id)?.held ?? 0
+  const defaultRow = (id: string): Row => ({ ...EMPTY, good: held(id) })
+  const row = (id: string) => rows[id] ?? defaultRow(id)
+  const patch = (id: string, p: Partial<Row>) => setRows((prev) => ({ ...prev, [id]: { ...(prev[id] ?? defaultRow(id)), ...p } }))
+  const setDamaged = (id: string, n: number) => {
+    const cur = row(id)
+    patch(id, { damaged: n, ...(cur.goodTouched ? {} : { good: Math.max(0, held(id) - n) }) })
+  }
 
   async function onPhoto(variantId: string, file: File | undefined) {
     if (!token || !file) return
@@ -127,7 +137,7 @@ function HandoutReturnDialogBody({
             variantId: l.variantId,
             good: r.good,
             damaged: r.damaged,
-            toLocationId: toLocationId || null,
+            toLocationId: locationsOff ? null : toLocationId || null,
             damageReason: r.damaged > 0 ? (r.reason as HandoutDamageReason) : null,
             note: r.note.trim() || null,
             photoKey: r.damaged > 0 ? r.photo?.key ?? null : null,
@@ -152,6 +162,7 @@ function HandoutReturnDialogBody({
     </DialogHeader>
     <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
       <div className="flex flex-wrap items-end gap-3">
+        {locationsOff ? null : (
         <Field label={t('wmsHandout.return.to')} className="min-w-[14rem] flex-1">
           <select className={control} value={toLocationId} onChange={(e) => setToLocationId(e.target.value)}>
             <option value="">{t('wmsHandout.return.defaultLocation')}</option>
@@ -164,10 +175,11 @@ function HandoutReturnDialogBody({
               ))}
           </select>
         </Field>
+        )}
         <Button
           variant="secondary"
           onClick={() =>
-            setRows(Object.fromEntries(lines.map((l) => [l.variantId, { ...row(l.variantId), good: l.held, damaged: 0 }])))
+            setRows(Object.fromEntries(lines.map((l) => [l.variantId, { ...row(l.variantId), good: l.held, goodTouched: false, damaged: 0 }])))
           }
         >
           {t('wmsHandout.return.allGood')}
@@ -190,11 +202,11 @@ function HandoutReturnDialogBody({
                 </div>
                 <label className="flex items-center gap-1.5 text-xs">
                   {t('wmsHandout.return.good')}
-                  <QtyInput label={t('wmsHandout.return.good')} value={r.good} max={l.held} invalid={tooMany} onChange={(n) => patch(l.variantId, { good: n })} />
+                  <QtyInput label={t('wmsHandout.return.good')} value={r.good} max={l.held} invalid={tooMany} onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })} />
                 </label>
                 <label className="flex items-center gap-1.5 text-xs">
                   {t('wmsHandout.return.damaged')}
-                  <QtyInput label={t('wmsHandout.return.damaged')} value={r.damaged} max={l.held} invalid={tooMany} onChange={(n) => patch(l.variantId, { damaged: n })} />
+                  <QtyInput label={t('wmsHandout.return.damaged')} value={r.damaged} max={l.held} invalid={tooMany} onChange={(n) => setDamaged(l.variantId, n)} />
                 </label>
               </div>
               {tooMany ? <p className="text-xs text-red-600 dark:text-red-400">{t('wmsHandout.return.over', { n: l.held })}</p> : null}

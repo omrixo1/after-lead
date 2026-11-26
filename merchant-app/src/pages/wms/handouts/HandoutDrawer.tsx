@@ -12,6 +12,7 @@ import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
 import { planText } from './handout-plan'
 import { printHandoutSlip } from './handout-print'
 import { useHandoutDetail } from './handout-queries'
+import { useLocationsOff } from './use-return-locations'
 import { bagKindLabel } from './handout-utils'
 
 const COLS: { key: MessageKey; value: (l: HandoutLine) => number }[] = [
@@ -30,8 +31,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-export function GapCell({ n, className }: { n: number; className?: string }) {
+/**
+ * Écart. While the dotation is open, units still with the packer are normal: neutral « 10 chez Ahmed ».
+ * Red « Manquant N » only once closed (sorti ≠ en colis + retour bon + endommagé).
+ */
+export function GapCell({ n, className, open = false, name = '' }: { n: number; className?: string; open?: boolean; name?: string }) {
   const { t } = useI18n()
+  if (open) {
+    return n > 0 ? (
+      <span className={cn('text-neutral-500 tabular-nums dark:text-neutral-400', className)}>
+        {t('wmsHandout.gap.with', { n, name })}
+      </span>
+    ) : (
+      <span className={cn('text-neutral-400 tabular-nums', className)}>0</span>
+    )
+  }
   return n > 0 ? (
     <span className={cn('font-semibold text-red-600 tabular-nums dark:text-red-400', className)}>
       {t('wmsHandout.missing', { n })}
@@ -62,6 +76,7 @@ export function HandoutDrawer({
   const h = q.data?.id === handoutId ? q.data : undefined
   const gap = h ? h.totals.held + h.totals.lost : 0
   const isOpen = h?.status === 'OPEN'
+  const locationsOff = useLocationsOff()
 
   return (
     <Sheet open={Boolean(handoutId)} onOpenChange={(v) => !v && onClose()}>
@@ -79,7 +94,9 @@ export function HandoutDrawer({
               ? [
                   h.warehouse.name,
                   `${h.shiftDate} · ${t(`wmsHandout.shift.${h.shift}`)}`,
-                  t('wmsHandout.drawer.location', { code: h.location.code }),
+                  locationsOff
+                    ? t('wmsHandout.drawer.with', { name: h.worker.name })
+                    : t('wmsHandout.drawer.location', { code: h.location.code }),
                 ].join(' · ')
               : null}
           </SheetDescription>
@@ -109,7 +126,7 @@ export function HandoutDrawer({
                   </Button>
                 </>
               ) : null}
-              <Button size="sm" variant="ghost" className="ms-auto" onClick={() => void printHandoutSlip(t, h, locale)}>
+              <Button size="sm" variant="ghost" className="ms-auto" onClick={() => void printHandoutSlip(t, h, locale, !locationsOff)}>
                 <Printer className="size-4" />
                 {t('wmsHandout.action.print')}
               </Button>
@@ -118,7 +135,9 @@ export function HandoutDrawer({
             <div
               className={cn(
                 'mx-5 mb-3 rounded-lg border px-3 py-2 text-sm',
-                gap > 0
+                isOpen && h.totals.held > 0
+                  ? 'border-neutral-200 bg-neutral-50 text-neutral-700 dark:border-white/10 dark:bg-white/5 dark:text-neutral-200'
+                  : gap > 0
                   ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300'
                   : 'border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200',
               )}
@@ -155,7 +174,7 @@ export function HandoutDrawer({
                         key={l.id}
                         className={cn(
                           'border-t border-neutral-100 dark:border-white/[0.06]',
-                          l.held + l.lost > 0 && 'bg-red-50/60 dark:bg-red-950/20',
+                          !isOpen && l.held + l.lost > 0 && 'bg-red-50/60 dark:bg-red-950/20',
                         )}
                       >
                         <td className="py-1.5">
@@ -180,7 +199,7 @@ export function HandoutDrawer({
                           </td>
                         ))}
                         <td className="px-2 py-1.5 text-end">
-                          <GapCell n={l.held + l.lost} />
+                          <GapCell n={isOpen ? l.held : l.held + l.lost} open={isOpen} name={h.worker.name} />
                         </td>
                       </tr>
                     ))}
@@ -191,7 +210,7 @@ export function HandoutDrawer({
                       <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedGood}</td>
                       <td className="px-2 py-1.5 text-end tabular-nums">{h.totals.returnedDamaged}</td>
                       <td className="px-2 py-1.5 text-end">
-                        <GapCell n={gap} />
+                        <GapCell n={isOpen ? h.totals.held : gap} open={isOpen} name={h.worker.name} />
                       </td>
                     </tr>
                   </tbody>
