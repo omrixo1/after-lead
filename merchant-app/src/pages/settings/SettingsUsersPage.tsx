@@ -18,12 +18,10 @@ import {
 } from '@/components/ui/sheet'
 import {
   createWorkTeamQuick,
+  createEmployee,
   deleteTeamMember,
   fetchSettingsUsers,
   fetchWorkTeamsDetailed,
-  inviteTeamMember,
-  resetMemberPassword,
-  resendInvitation,
   revokeTeamInvitation,
   saveWorkTeam,
   setMemberAvailability,
@@ -37,7 +35,7 @@ import {
 import { fetchAgentScores, pinAgentTier, type AgentScoreRow } from '@/lib/confirmation-api'
 import { useChannelOptionsQuery, useInventorySettingsQuery } from '@/lib/config-queries'
 import { StoreBadge } from '@/components/layout/StoreSwitcher'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -53,6 +51,12 @@ import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import {
+  GrantAccessDialog,
+  MustChangeToggle,
+  PasswordField,
+  ResetPasswordDialog,
+} from '@/pages/settings/employee-access'
 
 const PAGE_SIZE = 10
 
@@ -61,6 +65,10 @@ type StatusFilter = 'all' | 'active' | 'invited' | 'deleted'
 type Row =
   | { kind: 'member'; member: SettingsUserRow }
   | { kind: 'invite'; invitation: SettingsInvitationRow }
+
+function memberLabel(member: SettingsUserRow): string {
+  return member.user.fullName || member.user.phone || member.user.email || ''
+}
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
@@ -119,8 +127,17 @@ function PresenceDot({ presence }: { presence: 'ONLINE' | 'PAUSE' | 'OFFLINE' })
   )
 }
 
+type EmployeeRole = 'AGENT' | 'PREPARATEUR' | 'COURIER' | 'TENANT_ADMIN'
+
+const EMPLOYEE_ROLE_OPTIONS: Array<{ value: EmployeeRole; label: MessageKey }> = [
+  { value: 'AGENT', label: 'settings.employee.role.agent' },
+  { value: 'PREPARATEUR', label: 'settings.employee.role.preparateur' },
+  { value: 'COURIER', label: 'settings.employee.role.courier' },
+  { value: 'TENANT_ADMIN', label: 'settings.employee.role.admin' },
+]
+
 type DrawerState =
-  | { mode: 'invite' }
+  | { mode: 'add' }
   | { mode: 'edit'; member: SettingsUserRow }
   | null
 
@@ -141,13 +158,10 @@ export function SettingsUsersPage() {
   const [drawer, setDrawer] = useState<DrawerState>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
   const [backupsFor, setBackupsFor] = useState<string | null>(null)
-  const [inviteLink, setInviteLink] = useState<string | null>(null)
-  const inviteLinkShown = useRetainedValue(inviteLink)
+  const [resetFor, setResetFor] = useState<SettingsUserRow | null>(null)
+  const [grantFor, setGrantFor] = useState<SettingsUserRow | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<SettingsUserRow | null>(null)
   const confirmDeleteShown = useRetainedValue(confirmDelete)
-  const [copied, setCopied] = useState(false)
-  const [tempPassword, setTempPassword] = useState<string | null>(null)
-  const tempPasswordShown = useRetainedValue(tempPassword)
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const isOwner =
@@ -205,15 +219,15 @@ export function SettingsUsersPage() {
 
   const rows = useMemo<Row[]>(() => {
     const needle = query.trim().toLowerCase()
-    const match = (name: string, email: string) =>
-      !needle || name.toLowerCase().includes(needle) || email.toLowerCase().includes(needle)
+    const match = (name: string, email: string, phone = '') =>
+      !needle || name.toLowerCase().includes(needle) || email.toLowerCase().includes(needle) || phone.replace(/\s/g, '').includes(needle.replace(/\s/g, ''))
     const out: Row[] = []
     for (const member of members) {
       const deleted = Boolean(member.disabledAt)
       if (statusFilter === 'active' && deleted) continue
       if (statusFilter === 'deleted' && !deleted) continue
       if (statusFilter === 'invited') continue
-      if (!match(member.user.fullName ?? '', member.user.email)) continue
+      if (!match(member.user.fullName ?? '', member.user.email ?? '', member.user.phone ?? '')) continue
       out.push({ kind: 'member', member })
     }
     if (statusFilter === 'all' || statusFilter === 'invited') {
@@ -244,9 +258,9 @@ export function SettingsUsersPage() {
         title={t('settings.users.title')}
         tip={t('settings.users.desc')}
         action={
-          <Button variant="primary" type="button" onClick={() => setDrawer({ mode: 'invite' })}>
+          <Button variant="primary" type="button" onClick={() => setDrawer({ mode: 'add' })}>
             <Plus className="size-4" />
-            {t('settings.users.invite')}
+            {t('settings.employee.add')}
           </Button>
         }
       />
@@ -376,25 +390,7 @@ export function SettingsUsersPage() {
                       onToggle={() => setMenuFor(menuFor === `inv-${row.invitation.id}` ? null : `inv-${row.invitation.id}`)}
                       items={[
                         {
-                          label: t('settings.users.resendInvite'),
-                          onClick: async () => {
-                            if (!token) return
-                            await resendInvitation(token, row.invitation.id)
-                            await reload()
-                          },
-                        },
-                        {
-                          label: t('settings.users.copyInviteLink'),
-                          onClick: async () => {
-                            if (!token) return
-                            const res = await resendInvitation(token, row.invitation.id)
-                            setCopied(false)
-                            setInviteLink(res.inviteLink)
-                            await reload()
-                          },
-                        },
-                        {
-                          label: t('settings.users.cancelInvite'),
+                          label: t('settings.employee.deleteInvite'),
                           danger: true,
                           onClick: async () => {
                             if (!token) return
@@ -411,15 +407,24 @@ export function SettingsUsersPage() {
                   <td className="px-3 py-2.5">
                     <span className="flex items-center gap-2.5">
                       <Avatar
-                        name={row.member.user.fullName ?? row.member.user.email}
-                        email={row.member.user.email}
+                        name={row.member.user.fullName ?? row.member.user.phone ?? ''}
+                        email={row.member.user.email ?? undefined}
                         isAdmin={row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN'}
                         presence={row.member.presence}
                       />
-                      <span className="truncate font-medium">{row.member.user.fullName || row.member.user.email}</span>
+                      <span className="truncate font-medium">{memberLabel(row.member)}</span>
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-neutral-500">{row.member.user.email}</td>
+                  <td className="px-3 py-2.5 text-neutral-500">
+                    {row.member.user.email ??
+                      (row.member.user.hasAppAccess ? (
+                        '—'
+                      ) : (
+                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                          {t('settings.employee.noAppAccess')}
+                        </span>
+                      ))}
+                  </td>
                   <td className="px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
                   <td className="px-3 py-2.5">
                     {(() => {
@@ -462,7 +467,7 @@ export function SettingsUsersPage() {
                         await setMemberAvailability(token, row.member.id, available)
                         await reload()
                       }}
-                      aria-label={t('settings.users.presenceOf', { name: row.member.user.fullName ?? row.member.user.email })}
+                      aria-label={t('settings.users.presenceOf', { name: memberLabel(row.member) })}
                     />
                   </td>
                   <td className="px-3 py-2.5">
@@ -472,7 +477,7 @@ export function SettingsUsersPage() {
                           const backup = members.find((m) => m.user.id === backupId)
                           if (!backup) return null
                           return (
-                            <Avatar key={backupId} size="sm" name={backup.user.fullName ?? backup.user.email} email={backup.user.email} />
+                            <Avatar key={backupId} size="sm" name={memberLabel(backup)} />
                           )
                         })}
                       </span>
@@ -535,14 +540,15 @@ export function SettingsUsersPage() {
                               },
                             ]
                           : []),
-                        {
-                          label: t('settings.users.resetPassword'),
-                          onClick: async () => {
-                            if (!token) return
-                            const res = await resetMemberPassword(token, row.member.id)
-                            setTempPassword(res.temporaryPassword)
-                          },
-                        },
+                        row.member.user.hasAppAccess
+                          ? {
+                              label: t('settings.users.resetPassword'),
+                              onClick: () => setResetFor(row.member),
+                            }
+                          : {
+                              label: t('settings.employee.grantAccess'),
+                              onClick: () => setGrantFor(row.member),
+                            },
                         {
                           label: t('settings.users.deleteUser'),
                           danger: true,
@@ -588,49 +594,18 @@ export function SettingsUsersPage() {
           setDrawer(null)
           await reload()
         }}
-        onInviteCreated={(link) => {
-          setCopied(false)
-          setInviteLink(link)
+        onResetPassword={(member) => {
+          setDrawer(null)
+          setResetFor(member)
+        }}
+        onGrantAccess={(member) => {
+          setDrawer(null)
+          setGrantFor(member)
         }}
       />
 
-      <Dialog open={Boolean(inviteLink)} onOpenChange={(open) => !open && setInviteLink(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
-          {inviteLinkShown ? (
-            <div className="min-h-0 overflow-y-auto p-5">
-              <DialogTitle className="text-[15px] font-semibold">{t('settings.users.inviteLinkTitle')}</DialogTitle>
-              <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                {t('settings.users.inviteLinkBody')}
-              </p>
-              <div className="mt-4 flex gap-2">
-                <input
-                  readOnly
-                  value={inviteLinkShown}
-                  className={cn(sx.control, 'min-w-0 flex-1')}
-                  onFocus={(event) => event.target.select()}
-                />
-                <Button variant="primary" type="button"
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(inviteLinkShown)
-                      setCopied(true)
-                    } catch {
-                      setCopied(false)
-                    }
-                  }}
-                >
-                  {copied ? t('settings.users.copied') : t('settings.users.copyLink')}
-                </Button>
-              </div>
-              <div className="mt-5 flex justify-end">
-                <Button variant="secondary" type="button" onClick={() => setInviteLink(null)}>
-                  {t('common.close')}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <ResetPasswordDialog member={resetFor} onClose={() => setResetFor(null)} onDone={() => void reload()} />
+      <GrantAccessDialog member={grantFor} onClose={() => setGrantFor(null)} onDone={() => void reload()} />
 
       <Dialog open={Boolean(confirmDelete)} onOpenChange={(open) => !open && setConfirmDelete(null)}>
         <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
@@ -638,7 +613,7 @@ export function SettingsUsersPage() {
             <div className="min-h-0 overflow-y-auto p-5">
               <DialogTitle className="text-[15px] font-semibold">{t('settings.users.deleteTitle')}</DialogTitle>
               <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                {t('settings.users.deleteBody', { name: confirmDeleteShown.user.fullName || confirmDeleteShown.user.email })}
+                {t('settings.users.deleteBody', { name: memberLabel(confirmDeleteShown) })}
               </p>
               <div className="mt-5 flex justify-end gap-2">
                 <Button variant="secondary" type="button" onClick={() => setConfirmDelete(null)}>
@@ -666,26 +641,6 @@ export function SettingsUsersPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={Boolean(tempPassword)} onOpenChange={(open) => !open && setTempPassword(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
-          {tempPasswordShown ? (
-            <div className="min-h-0 overflow-y-auto p-5">
-              <DialogTitle className="text-[15px] font-semibold">{t('settings.users.tempPasswordTitle')}</DialogTitle>
-              <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                {t('settings.users.tempPasswordBody')}
-              </p>
-              <p className="mt-3 select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
-                {tempPasswordShown}
-              </p>
-              <div className="mt-5 flex justify-end">
-                <Button variant="primary" type="button" onClick={() => setTempPassword(null)}>
-                  {t('settings.users.done')}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
     </div>
   )
 }
@@ -751,7 +706,7 @@ function BackupsPopover({
   return (
     <span className="block">
         <span className="block px-1 pb-1 text-[12px] font-medium text-neutral-500">
-          {t('settings.users.backupsOf', { name: member.user.fullName || member.user.email })}
+          {t('settings.users.backupsOf', { name: memberLabel(member) })}
         </span>
         <span className="block max-h-48 overflow-y-auto">
           {candidates.map((candidate) => {
@@ -770,8 +725,8 @@ function BackupsPopover({
                     )
                   }
                 />
-                <Avatar size="sm" name={candidate.user.fullName ?? candidate.user.email} email={candidate.user.email} />
-                <span className="min-w-0 flex-1 truncate text-[13px]">{candidate.user.fullName || candidate.user.email}</span>
+                <Avatar size="sm" name={memberLabel(candidate)} />
+                <span className="min-w-0 flex-1 truncate text-[13px]">{memberLabel(candidate)}</span>
               </label>
             )
           })}
@@ -797,21 +752,28 @@ function UserDrawer({
   onTeamsChanged,
   onClose,
   onSaved,
-  onInviteCreated,
+  onResetPassword,
+  onGrantAccess,
 }: {
   state: DrawerState
   teams: WorkTeamDetailed[]
   onTeamsChanged: () => Promise<void>
   onClose: () => void
   onSaved: () => Promise<void>
-  onInviteCreated?: (link: string) => void
+  onResetPassword: (member: SettingsUserRow) => void
+  onGrantAccess: (member: SettingsUserRow) => void
 }) {
   const { token } = useAuth()
   const { t } = useI18n()
   const scope = useQueryScope()
   const queryClient = useQueryClient()
   const wmsEnabled = useInventorySettingsQuery(token, scope).data?.wmsEnabled === true
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [mustChange, setMustChange] = useState(true)
+  const [newRole, setNewRole] = useState<EmployeeRole>('AGENT')
   const [isAdmin, setIsAdmin] = useState(false)
   const [teamIds, setTeamIds] = useState<string[]>([])
   const [newTeamName, setNewTeamName] = useState('')
@@ -832,13 +794,18 @@ function UserDrawer({
     setFormError(null)
     setShowNewTeam(false)
     setNewTeamName('')
-    if (state.mode === 'invite') {
+    if (state.mode === 'add') {
+      setFullName('')
+      setPhone('')
       setEmail('')
+      setPassword('')
+      setMustChange(true)
+      setNewRole('AGENT')
       setIsAdmin(false)
       setTeamIds([])
       setStaffWhIds([])
     } else {
-      setEmail(state.member.user.email)
+      setEmail(state.member.user.email ?? '')
       setIsAdmin(state.member.role === 'OWNER' || state.member.role === 'TENANT_ADMIN')
       setTeamIds(state.member.teams.map((team) => team.id))
       setRestrictStores(state.member.restrictStores === true)
@@ -882,13 +849,21 @@ function UserDrawer({
     setBusy(true)
     setFormError(null)
     try {
-      if (state.mode === 'invite') {
-        const created = await inviteTeamMember(token, {
-          email: email.trim(),
-          role: isAdmin ? 'TENANT_ADMIN' : 'AGENT',
+      if (state.mode === 'add') {
+        if (teamIds.length === 0) {
+          setFormError(t('settings.employee.teamsRequired'))
+          setBusy(false)
+          return
+        }
+        await createEmployee(token, {
+          fullName: fullName.trim(),
+          phone: phone.trim(),
+          ...(email.trim() ? { email: email.trim() } : {}),
+          password,
           teamIds,
+          role: newRole,
+          mustChangePassword: mustChange,
         })
-        onInviteCreated?.(created.inviteLink)
       } else {
         const target = state.member
         const wasAdmin = target.role === 'OWNER' || target.role === 'TENANT_ADMIN'
@@ -951,12 +926,10 @@ function UserDrawer({
           <>
             <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
               <SheetTitle className="text-[16px] font-semibold">
-                {state.mode === 'invite' ? t('settings.users.drawerInviteTitle') : t('settings.users.drawerEditTitle')}
+                {state.mode === 'add' ? t('settings.employee.add') : t('settings.users.drawerEditTitle')}
               </SheetTitle>
               <SheetDescription className="text-[13px] text-neutral-500">
-                {state.mode === 'invite'
-                  ? t('settings.users.drawerInviteDesc')
-                  : t('settings.users.drawerEditDesc')}
+                {state.mode === 'add' ? t('settings.employee.drawerDesc') : t('settings.users.drawerEditDesc')}
               </SheetDescription>
             </SheetHeader>
 
@@ -964,41 +937,105 @@ function UserDrawer({
               {member ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
                   <Avatar
-                    name={member.user.fullName ?? member.user.email}
-                    email={member.user.email}
+                    name={memberLabel(member)}
                     isAdmin={member.role === 'OWNER' || member.role === 'TENANT_ADMIN'}
                     presence={member.presence}
                   />
                   <span className="min-w-0">
-                    <span className="block truncate text-[14px] font-medium">{member.user.fullName || member.user.email}</span>
-                    <span className="block truncate text-[12px] text-neutral-500">{member.user.email}</span>
+                    <span className="block truncate text-[14px] font-medium">{memberLabel(member)}</span>
+                    <span className="block truncate text-[12px] text-neutral-500">
+                      {member.user.hasAppAccess
+                        ? [member.user.phone, member.user.email].filter(Boolean).join(' · ') || '—'
+                        : t('settings.employee.noAppAccess')}
+                    </span>
                   </span>
                 </div>
               ) : (
-                <label className="block">
-                  <span className={sx.label}>
-                    {t('settings.users.email')} <span className="text-red-600">*</span>
-                  </span>
-                  <input
-                    type="email"
-                    className={cn(sx.control, 'mt-1.5')}
-                    value={email}
-                    autoFocus
-                    placeholder={t('settings.users.emailPlaceholder')}
-                    onChange={(event) => setEmail(event.target.value)}
-                  />
-                </label>
+                <div className="space-y-4">
+                  <label className="block">
+                    <span className={sx.label}>
+                      {t('settings.employee.name')} <span className="text-red-600">*</span>
+                    </span>
+                    <input
+                      className={cn(sx.control, 'mt-1.5')}
+                      value={fullName}
+                      autoFocus
+                      autoComplete="off"
+                      maxLength={120}
+                      onChange={(event) => setFullName(event.target.value)}
+                    />
+                  </label>
+                  <label className="block">
+                    <span className={sx.label}>
+                      {t('settings.employee.phone')} <span className="text-red-600">*</span>
+                    </span>
+                    <input
+                      className={cn(sx.control, 'mt-1.5')}
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="off"
+                      value={phone}
+                      placeholder={t('settings.employee.phonePlaceholder')}
+                      onChange={(event) => setPhone(event.target.value)}
+                    />
+                    <span className="mt-1 block text-[12px] text-neutral-500">{t('settings.employee.phoneHelp')}</span>
+                  </label>
+                  <label className="block">
+                    <span className={sx.label}>{t('settings.employee.email')}</span>
+                    <input
+                      type="email"
+                      className={cn(sx.control, 'mt-1.5')}
+                      value={email}
+                      autoComplete="off"
+                      placeholder={t('settings.users.emailPlaceholder')}
+                      onChange={(event) => setEmail(event.target.value)}
+                    />
+                  </label>
+                  <div>
+                    <span className={sx.label}>
+                      {t('settings.employee.password')} <span className="text-red-600">*</span>
+                    </span>
+                    <PasswordField value={password} onChange={setPassword} />
+                  </div>
+                  <MustChangeToggle checked={mustChange} onChange={setMustChange} />
+                  <label className="block">
+                    <span className={sx.label}>{t('settings.employee.role')}</span>
+                    <select
+                      className={cn(sx.control, 'mt-1.5')}
+                      value={newRole}
+                      onChange={(event) => setNewRole(event.target.value as EmployeeRole)}
+                    >
+                      {EMPLOYEE_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {t(opt.label)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
               )}
 
-              <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
-                <div className="min-w-0">
-                  <p className="text-[13px] font-medium">{t('settings.users.admin')}</p>
-                  <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">
-                    {t('settings.users.adminHelp')}
-                  </p>
+              {member ? (
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-medium">{t('settings.users.admin')}</p>
+                    <p className="mt-0.5 text-[12px] leading-5 text-neutral-500">{t('settings.users.adminHelp')}</p>
+                  </div>
+                  <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label={t('settings.users.admin')} />
                 </div>
-                <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label={t('settings.users.admin')} />
-              </div>
+              ) : null}
+
+              {member ? (
+                <div>
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    onClick={() => (member.user.hasAppAccess ? onResetPassword(member) : onGrantAccess(member))}
+                  >
+                    {member.user.hasAppAccess ? t('settings.users.resetPassword') : t('settings.employee.grantAccess')}
+                  </Button>
+                </div>
+              ) : null}
 
               <div>
                 <div className="flex items-center justify-between">
@@ -1071,13 +1108,6 @@ function UserDrawer({
                 </div>
                 {stageHelp ? <p className="mt-2 text-[12px] leading-5 text-neutral-500">{stageHelp}</p> : null}
               </div>
-
-              {!member && wmsEnabled && !isAdmin ? (
-                <div>
-                  <span className={sx.label}>{t('wms.staff.warehouses')}</span>
-                  <p className="mt-1 text-[12px] text-neutral-500">{t('wms.staff.inviteHint')}</p>
-                </div>
-              ) : null}
 
               {member && wmsEnabled && isAdmin ? (
                 <div>
@@ -1218,7 +1248,11 @@ function UserDrawer({
                 {t('common.cancel')}
               </Button>
               <Button variant="primary" type="button"
-                disabled={busy || (state.mode === 'invite' && !email.trim())}
+                disabled={
+                  busy ||
+                  (state.mode === 'add' &&
+                    (!fullName.trim() || !phone.trim() || password.length < 8 || teamIds.length === 0))
+                }
                 onClick={() => void save()}
                 loading={busy}
               >

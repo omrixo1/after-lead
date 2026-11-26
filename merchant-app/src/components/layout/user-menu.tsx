@@ -36,9 +36,10 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
   const navigate = useNavigate()
   const isTopbar = variant === 'topbar'
 
-  const label = user?.email ?? '—'
+  // Phone-only employees have no e-mail: fall back to the phone number.
+  const label = user?.email || user?.phone || '—'
   const displayName = user?.fullName?.trim() || label.split('@')[0] || '—'
-  const initials = user ? initialsFromEmail(user.email) : '—'
+  const initials = user ? initialsFromEmail(user.fullName?.trim() || user.email || user.phone || '?') : '—'
   const role =
     user?.platformRole === 'SUPER_ADMIN'
       ? t('role.super')

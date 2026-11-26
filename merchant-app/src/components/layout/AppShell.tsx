@@ -19,6 +19,7 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { BugReportNavButton } from '@/components/bug-report/BugReportNavButton'
 import { AskAiPanel } from '@/components/ask-ai/ask-ai-panel'
+import { ForcePasswordChangeDialog } from '@/components/auth/ForcePasswordChangeDialog'
 import {
   ShellFrame,
   SidebarBrand,
@@ -612,6 +613,7 @@ export function AppShell() {
           </main>
           <AskAiPanel />
         </div>
+        <ForcePasswordChangeDialog />
       </ShellFrame>
     </SidebarStateProvider>
   )

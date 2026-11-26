@@ -519,7 +519,8 @@ function TeamDrawer({
                     (member) =>
                       !draft.memberUserIds.includes(member.user.id) &&
                       (member.user.fullName ?? '').toLowerCase().includes(memberQuery.toLowerCase()) ||
-                      member.user.email.toLowerCase().includes(memberQuery.toLowerCase()),
+                      (member.user.email ?? '').toLowerCase().includes(memberQuery.toLowerCase()) ||
+                      (member.user.phone ?? '').includes(memberQuery.trim()),
                   )
                   .filter((member) => !draft.memberUserIds.includes(member.user.id))
                   .slice(0, 6)
@@ -534,8 +535,8 @@ function TeamDrawer({
                         setMemberQuery('')
                       }}
                     >
-                      <Avatar size="sm" name={member.user.fullName ?? member.user.email} email={member.user.email} />
-                      <span className="min-w-0 flex-1 truncate text-[13px]">{member.user.fullName || member.user.email}</span>
+                      <Avatar size="sm" name={member.user.fullName || member.user.phone || ''} />
+                      <span className="min-w-0 flex-1 truncate text-[13px]">{member.user.fullName || member.user.phone || ''}</span>
                       <Plus className="size-3.5 text-neutral-400" />
                     </Button>
                   ))}
@@ -547,10 +548,10 @@ function TeamDrawer({
                 if (!member) return null
                 return (
                   <div key={userId} className="flex items-center gap-2 rounded-lg px-1.5 py-1.5">
-                    <Avatar size="sm" name={member.user.fullName ?? member.user.email} email={member.user.email} />
+                    <Avatar size="sm" name={member.user.fullName || member.user.phone || ''} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-medium">{member.user.fullName || member.user.email}</span>
-                      <span className="block truncate text-[11px] text-neutral-400">{member.user.email}</span>
+                      <span className="block truncate text-[13px] font-medium">{member.user.fullName || member.user.phone || ''}</span>
+                      <span className="block truncate text-[11px] text-neutral-400">{member.user.email ?? member.user.phone ?? ''}</span>
                     </span>
                     <IconButton
                       icon={<X className="size-3.5" />}

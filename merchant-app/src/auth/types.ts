@@ -43,6 +43,8 @@ export type AuthUser = {
   /** Boutiques Shopify autorisées (admins non super). */
   assignedShopifyStores?: AssignedShopifyStoreRef[]
   sessionId?: string
+  /** Admin-set / temporary password: must be changed before using the app. */
+  mustChangePassword?: boolean
 }
 
 export type LoginResponse = {

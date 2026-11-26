@@ -79,11 +79,15 @@ export type SettingsUserRow = {
   createdAt: string
   user: {
     id: string
-    email: string
+    /** null = technical address (phone-only employee / floor packer): never displayed. */
+    email: string | null
     fullName: string | null
     phone: string | null
     status: string
     lastLoginAt: string | null
+    /** false = floor packer without app access ("Sans accès app"). */
+    hasAppAccess: boolean
+    mustChangePassword?: boolean
   }
   teams: Array<{ id: string; name: string }>
   presence: 'ONLINE' | 'PAUSE' | 'OFFLINE'
@@ -119,10 +123,46 @@ export function deleteTeamMember(token: string, membershipId: string) {
   return apiFetch<{ ok: true }>(`/team/members/${membershipId}`, { method: 'DELETE', token })
 }
 
-export function resetMemberPassword(token: string, membershipId: string) {
-  return apiFetch<{ temporaryPassword: string }>(`/team/members/${membershipId}/reset-password`, {
+export type EmployeeInput = {
+  fullName: string
+  phone: string
+  email?: string
+  password: string
+  teamIds: string[]
+  role?: MembershipRole
+  mustChangePassword?: boolean
+}
+
+export function createEmployee(token: string, body: EmployeeInput) {
+  return apiFetch<{ ok: true; userId: string; membershipId: string }>('/team/employees', {
     method: 'POST',
     token,
+    body: JSON.stringify(body),
+  })
+}
+
+export function grantMemberAccess(
+  token: string,
+  membershipId: string,
+  body: { phone: string; email?: string; password: string; mustChangePassword?: boolean },
+) {
+  return apiFetch<{ ok: true }>(`/team/members/${membershipId}/grant-access`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
+/** Without `password`, the server generates one and returns it once. */
+export function resetMemberPassword(
+  token: string,
+  membershipId: string,
+  body: { password?: string; mustChangePassword?: boolean } = {},
+) {
+  return apiFetch<{ ok: true; temporaryPassword?: string }>(`/team/members/${membershipId}/reset-password`, {
+    method: 'POST',
+    token,
+    body: JSON.stringify(body),
   })
 }
 

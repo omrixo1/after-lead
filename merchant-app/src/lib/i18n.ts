@@ -19,6 +19,7 @@ import { ORDER_FLOW_I18N } from '@/lib/order-flow-messages'
 import { ETIQUETAGE_I18N } from '@/lib/etiquetage-messages'
 import { ANALYTICS_HUB_I18N } from '@/lib/analytics-hub-messages'
 import { AUTH_I18N } from '@/lib/auth-messages'
+import { EMPLOYEE_I18N } from '@/lib/employee-messages'
 import { GEO_I18N, PRINT_DOC_I18N } from '@afterlead/shared'
 import { STOCK_MOVEMENT_I18N } from '@/lib/stock-movement-messages'
 import { CONFIRMATION_TEAM_I18N } from '@/lib/confirmation-team-messages'
@@ -803,6 +804,7 @@ const messages = {
     ...ANALYTICS_HUB_I18N.fr,
     ...STOCK_MOVEMENT_I18N.fr,
     ...AUTH_I18N.fr,
+    ...EMPLOYEE_I18N.fr,
     ...GEO_I18N.fr,
     ...PRINT_DOC_I18N.fr,
     ...CONFIRMATION_TEAM_I18N.fr,
@@ -4108,6 +4110,7 @@ const messages = {
     ...ANALYTICS_HUB_I18N.en,
     ...STOCK_MOVEMENT_I18N.en,
     ...AUTH_I18N.en,
+    ...EMPLOYEE_I18N.en,
     ...GEO_I18N.en,
     ...PRINT_DOC_I18N.en,
     ...CONFIRMATION_TEAM_I18N.en,
@@ -7410,6 +7413,7 @@ const messages = {
     ...ANALYTICS_HUB_I18N.ar,
     ...STOCK_MOVEMENT_I18N.ar,
     ...AUTH_I18N.ar,
+    ...EMPLOYEE_I18N.ar,
     ...GEO_I18N.ar,
     ...PRINT_DOC_I18N.ar,
     ...CONFIRMATION_TEAM_I18N.ar,
