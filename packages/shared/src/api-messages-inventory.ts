@@ -870,6 +870,11 @@ export const INVENTORY_API_MESSAGES = {
     en: '{ref} is already ready to ship',
     ar: '{ref} جاهز للشحن مسبقًا',
   },
+  'etiquetage.batchBusy': {
+    fr: 'Impossible de créer le lot d’impression, réessayez',
+    en: 'Could not create the print batch, try again',
+    ar: 'تعذّر إنشاء دفعة الطباعة، أعد المحاولة',
+  },
   'etiquetage.noReservedBags': {
     fr: 'Aucun sac réservé pour {ref} — rien à scanner',
     en: 'No reserved bags for {ref} — nothing to scan',

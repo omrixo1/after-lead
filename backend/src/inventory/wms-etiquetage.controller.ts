@@ -20,6 +20,7 @@ import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { WarehouseAccessService } from './warehouse-access.service'
+import { LabelVerificationService } from './label-verification.service'
 import { WmsEtiquetageService } from './wms-etiquetage.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -36,6 +37,7 @@ const WMS_OPS = [
 export class WmsEtiquetageController {
   constructor(
     private readonly etiquetage: WmsEtiquetageService,
+    private readonly verification: LabelVerificationService,
     private readonly warehouseAccess: WarehouseAccessService,
     private readonly tenantContext: TenantContextService,
     private readonly stores: StoreAccessService,
@@ -104,5 +106,69 @@ export class WmsEtiquetageController {
       warehouseId: body?.warehouseId ?? null,
       actorUserId: userId,
     })
+  }
+
+  // ——— Vérification des étiquettes (lots d'impression + scan) ———
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission('wms.pack', 'inventory.adjust', 'manifests.view')
+  @TenantRoles(...WMS_OPS)
+  @Get('verify/batches')
+  async verifyBatches(@Req() req: AuthedRequest) {
+    const { tenantId } = await this.ctx(req)
+    return this.verification.batches(tenantId)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission('wms.pack', 'inventory.adjust', 'manifests.view')
+  @TenantRoles(...WMS_OPS)
+  @Get('verify/progress')
+  async verifyProgress(@Req() req: AuthedRequest, @Query('batchId') batchId?: string) {
+    const { tenantId } = await this.ctx(req)
+    return this.verification.progress(tenantId, batchId?.trim() || null)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission('wms.pack', 'inventory.adjust', 'manifests.view')
+  @TenantRoles(...WMS_OPS)
+  @Get('verify/missing')
+  async verifyMissing(@Req() req: AuthedRequest, @Query('batchId') batchId?: string) {
+    const { tenantId } = await this.ctx(req)
+    return this.verification.missing(tenantId, batchId?.trim() || null)
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @TenantRoles(...WMS_OPS)
+  @Post('verify/scan')
+  async verifyScan(@Req() req: AuthedRequest, @Body() body: { barcode?: string; batchId?: string | null; boutiqueId?: string | null }) {
+    const { tenantId, userId } = await this.ctx(req)
+    const storeIds = this.stores.resolve(await this.stores.scopeForRequest(req.user, tenantId), body?.boutiqueId)
+    return this.verification.scan(tenantId, {
+      barcode: body?.barcode ?? '',
+      batchId: body?.batchId?.trim() || null,
+      userId,
+      storeIds,
+    })
+  }
+
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission('wms.pack', 'inventory.adjust')
+  @TenantRoles(...WMS_OPS)
+  @Post('verify/leave')
+  async verifyLeave(@Req() req: AuthedRequest, @Body() body: { orderIds?: string[] }) {
+    const { tenantId, userId } = await this.ctx(req)
+    await this.stores.assertOrders(await this.stores.scopeForRequest(req.user, tenantId), tenantId, body?.orderIds ?? [])
+    return this.verification.leave(tenantId, userId, body?.orderIds ?? [])
   }
 }

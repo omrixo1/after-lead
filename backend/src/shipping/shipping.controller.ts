@@ -700,7 +700,7 @@ export class ShippingController {
     const ids = Array.isArray(body.orderIds) ? body.orderIds : []
     const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
     if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
-    const result = await this.shipments.getMergedLabelsPdf(tenantId, eligible)
+    const result = await this.shipments.getMergedLabelsPdf(tenantId, eligible, req.user.sub)
     if (result.printedByCarrier) {
       return res.json({
         printedByCarrier: true,
@@ -722,7 +722,7 @@ export class ShippingController {
   @Post('labels/mark-printed')
   async markPrinted(@Req() req: AuthedRequest, @Body() body: { orderIds: string[] }) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.shipments.markPrinted(tenantId, body.orderIds ?? [])
+    return this.shipments.markPrinted(tenantId, body.orderIds ?? [], req.user.sub)
   }
 
   /**
@@ -752,7 +752,7 @@ export class ShippingController {
       marginMm: body.marginMm,
     })
     if (Array.isArray(body.orderIds) && body.orderIds.length) {
-      await this.shipments.markPrinted(tenantId, body.orderIds)
+      await this.shipments.markPrinted(tenantId, body.orderIds, req.user.sub)
     }
     const filename = (body.filename || 'document.pdf').replace(/[^\w.\-]+/g, '_')
     res.setHeader('Content-Type', 'application/pdf')

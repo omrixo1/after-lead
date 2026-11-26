@@ -42,6 +42,7 @@ import { OffersService } from './offers.service'
 import { WmsHandoutService } from './wms-handout.service'
 import { WmsEtiquetageController } from './wms-etiquetage.controller'
 import { WmsEtiquetageService } from './wms-etiquetage.service'
+import { LabelVerificationService } from './label-verification.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { WmsPrepackService } from './wms-prepack.service'
 import { WmsTeamController } from './wms-team.controller'
@@ -100,6 +101,7 @@ import { PdfModule } from '../shipping/pdf.module'
     WmsPrepackService,
     WmsHandoutService,
     WmsEtiquetageService,
+    LabelVerificationService,
     WmsPhotoStorageService,
     WmsLayerInvariantCron,
     CatalogSyncService,
@@ -149,6 +151,8 @@ import { PdfModule } from '../shipping/pdf.module'
     SkuConflictsService,
     WmsPackService,
     WmsPrepackService,
+    WmsEtiquetageService,
+    LabelVerificationService,
     ShopifyCatalogSyncService,
     ProductsService,
     InventoryConsistencyService,

@@ -257,6 +257,43 @@ export class WmsEtiquetageService {
       throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
     }
 
+    const committed = await this.commitReady(tenantId, order, args.actorUserId)
+    if (!committed) {
+      if (
+        order.status === OrderStatus.READY_TO_SHIP ||
+        order.status === OrderStatus.OUT_FOR_DELIVERY ||
+        order.status === OrderStatus.DELIVERED
+      ) {
+        throw new BadRequestException(apiMessage('etiquetage.alreadyReady', { ref }))
+      }
+      throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
+    }
+    const { bagsUsed, serverMs } = committed
+
+    return {
+      ok: true as const,
+      orderId: order.id,
+      externalNumber: order.externalNumber,
+      trackingNumber: order.trackingNumber,
+      bagsUsed,
+      remainingReserved: 0,
+      /** Critical-path timing (lookup + commit). Deferred work excluded. */
+      serverMs,
+      criticalQueries: 2 as const,
+    }
+  }
+
+  /**
+   * Claims the order's RESERVED bags and flips CONFIRMED / PACKING → READY_TO_SHIP in one short transaction,
+   * then finalizes stock moves / history / SSE after the caller has answered. null = nothing was claimed.
+   */
+  async commitReady(
+    tenantId: string,
+    order: { id: string; status: OrderStatus; stageId: string | null },
+    actorUserId: string,
+  ): Promise<{ bagsUsed: number; serverMs: number } | null> {
+    const t0 = performance.now()
+    const args = { actorUserId }
     // Q2 — one short TX: claim bags + parcel stock counters + status flip
     const committed = await this.prisma.$queryRaw<ScanCommitRow[]>`
       WITH claimed AS (
@@ -283,6 +320,15 @@ export class WmsEtiquetageService {
         WHERE s."warehouseId" = c."warehouseId" AND s."templateId" = c."templateId"
         RETURNING s.id
       ),
+      -- The order's printed labels (every batch it is in) count as verified: same round trip.
+      lbl AS (
+        UPDATE "LabelPrintBatchOrder"
+        SET "scannedAt" = CURRENT_TIMESTAMP, "scannedByUserId" = ${args.actorUserId}
+        WHERE "orderId" = ${order.id}
+          AND "scannedAt" IS NULL
+          AND EXISTS (SELECT 1 FROM claimed)
+        RETURNING "batchId"
+      ),
       ord AS (
         UPDATE "Order"
         SET status = 'READY_TO_SHIP'::"OrderStatus",
@@ -307,16 +353,7 @@ export class WmsEtiquetageService {
     `
     const row = committed[0]
     const bagsUsed = Number(row?.bagsUsed ?? 0)
-    if (!bagsUsed) {
-      if (
-        order.status === OrderStatus.READY_TO_SHIP ||
-        order.status === OrderStatus.OUT_FOR_DELIVERY ||
-        order.status === OrderStatus.DELIVERED
-      ) {
-        throw new BadRequestException(apiMessage('etiquetage.alreadyReady', { ref }))
-      }
-      throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
-    }
+    if (!bagsUsed) return null
 
     const claimed = parseClaimed(row?.claimed)
     const serverMs = Math.round(performance.now() - t0)
@@ -340,17 +377,28 @@ export class WmsEtiquetageService {
       )
     })
 
-    return {
-      ok: true as const,
-      orderId: order.id,
-      externalNumber: order.externalNumber,
-      trackingNumber: order.trackingNumber,
-      bagsUsed,
-      remainingReserved: 0,
-      /** Critical-path timing (lookup + commit). Deferred work excluded. */
-      serverMs,
-      criticalQueries: 2 as const,
+    return { bagsUsed, serverMs }
+  }
+
+  /**
+   * « Vérifier par scan » OFF: printing the labels is the gate. Orders of the batch that hold reserved bags go
+   * straight to READY_TO_SHIP (the others are left as they are). Returns the ids that moved.
+   */
+  async readyByPrint(tenantId: string, orderIds: string[], actorUserId: string): Promise<string[]> {
+    if (!orderIds.length) return []
+    const rows = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: orderIds }, status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING] }, cancelled: false },
+      select: { id: true, status: true, stageId: true },
+    })
+    const moved: string[] = []
+    for (const row of rows) {
+      const done = await this.commitReady(tenantId, row, actorUserId).catch((err) => {
+        this.logger.warn(`readyByPrint ${row.id}: ${err instanceof Error ? err.message : String(err)}`)
+        return null
+      })
+      if (done) moved.push(row.id)
     }
+    return moved
   }
 
   /** Stock location moves + audit/SSE — never on the scan critical path. */

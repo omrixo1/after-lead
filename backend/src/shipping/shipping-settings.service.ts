@@ -35,6 +35,8 @@ export type ShippingSettingsView = {
   lotsVerifyRequiredOnPickup: boolean
   /** Agents : autoriser « Mettre en lot » sans scan (défaut false). */
   lotsAllowManualAttachForAgents: boolean
+  /** Colis prêts : vérifier chaque étiquette par scan avant « Prêt à expédier » (défaut true). */
+  verifyLabelsByScan: boolean
 }
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
@@ -129,6 +131,7 @@ export class ShippingSettingsService {
     if (patch.lotsAllowManualAttachForAgents !== undefined) {
       data.lotsAllowManualAttachForAgents = patch.lotsAllowManualAttachForAgents
     }
+    if (patch.verifyLabelsByScan !== undefined) data.verifyLabelsByScan = patch.verifyLabelsByScan
 
     const row = await this.prisma.tenantShippingSettings.upsert({
       where: { tenantId },
@@ -149,6 +152,7 @@ export class ShippingSettingsService {
         lotsAutoPrintOnClose: patch.lotsAutoPrintOnClose ?? true,
         lotsVerifyRequiredOnPickup: patch.lotsVerifyRequiredOnPickup ?? false,
         lotsAllowManualAttachForAgents: patch.lotsAllowManualAttachForAgents ?? false,
+        verifyLabelsByScan: patch.verifyLabelsByScan ?? true,
         updatedAt: new Date(),
       },
       update: { ...data, updatedAt: new Date() },
@@ -183,6 +187,7 @@ export class ShippingSettingsService {
     lotsAutoPrintOnClose?: boolean
     lotsVerifyRequiredOnPickup?: boolean
     lotsAllowManualAttachForAgents?: boolean
+    verifyLabelsByScan?: boolean
   }): ShippingSettingsView {
     const threshold =
       row.costDiscrepancyThresholdTnd != null
@@ -204,6 +209,7 @@ export class ShippingSettingsService {
       lotsAutoPrintOnClose: row.lotsAutoPrintOnClose ?? true,
       lotsVerifyRequiredOnPickup: row.lotsVerifyRequiredOnPickup ?? false,
       lotsAllowManualAttachForAgents: row.lotsAllowManualAttachForAgents === true,
+      verifyLabelsByScan: row.verifyLabelsByScan !== false,
     }
   }
 }

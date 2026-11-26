@@ -893,7 +893,11 @@ export class WmsPrepackService implements OnModuleInit {
 
   /** Per order: the reserved / used parcel, or a matching template with free parcels. */
   async availabilityForOrders(tenantId: string, orders: Array<{ id: string; lines: unknown; warehouseId: string | null }>) {
-    const out = new Map<string, { status: 'RESERVED' | 'USED' | 'AVAILABLE'; code: string; name: string }>()
+    // packQty: 1 = « Unité », N = « Pack ×N » (single-product bag), null for mixed bundles.
+    const out = new Map<
+      string,
+      { status: 'RESERVED' | 'USED' | 'AVAILABLE'; code: string; name: string; packQty: number | null }
+    >()
     if (!orders.length) return out
     const allocations = await this.prisma.wmsPrepackAllocation.findMany({
       where: {
@@ -901,10 +905,19 @@ export class WmsPrepackService implements OnModuleInit {
         orderId: { in: orders.map((o) => o.id) },
         status: { in: [WmsPrepackAllocationStatus.RESERVED, WmsPrepackAllocationStatus.USED] },
       },
-      select: { orderId: true, status: true, template: { select: { code: true, name: true } } },
+      select: {
+        orderId: true,
+        status: true,
+        template: { select: { code: true, name: true, lines: { select: { qty: true } } } },
+      },
     })
     for (const a of allocations) {
-      out.set(a.orderId, { status: a.status as 'RESERVED' | 'USED', code: a.template.code, name: a.template.name })
+      out.set(a.orderId, {
+        status: a.status as 'RESERVED' | 'USED',
+        code: a.template.code,
+        name: a.template.name,
+        packQty: packQtyOf(a.template.lines),
+      })
     }
     const rest = orders
       .filter((o) => !out.has(o.id))
@@ -917,6 +930,7 @@ export class WmsPrepackService implements OnModuleInit {
         signature: true,
         code: true,
         name: true,
+        lines: { select: { qty: true } },
         stocks: { select: { warehouseId: true, qtyParcels: true, qtyReserved: true } },
       },
     })
@@ -927,7 +941,7 @@ export class WmsPrepackService implements OnModuleInit {
       const free = t.stocks
         .filter((s) => !o.warehouseId || s.warehouseId === o.warehouseId)
         .reduce((n, s) => n + s.qtyParcels - s.qtyReserved, 0)
-      if (free > 0) out.set(o.id, { status: 'AVAILABLE', code: t.code, name: t.name })
+      if (free > 0) out.set(o.id, { status: 'AVAILABLE', code: t.code, name: t.name, packQty: packQtyOf(t.lines) })
     }
     return out
   }
@@ -1924,4 +1938,8 @@ export class WmsPrepackService implements OnModuleInit {
     }
     return { promoted }
   }
+}
+
+function packQtyOf(lines: Array<{ qty: number }>): number | null {
+  return lines.length === 1 ? lines[0]!.qty : null
 }

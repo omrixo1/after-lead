@@ -107,6 +107,7 @@ model Tenant {
   bugReports           BugReport[]
   shipmentPrepareJobs  ShipmentPrepareJob[]
   carrierAssignmentRules CarrierAssignmentRule[]
+  labelPrintBatches    LabelPrintBatch[]
 }
 
 model User {
@@ -1088,6 +1089,7 @@ model Order {
   lotRemovalReason  String?
   scanTokens        OrderScanToken[]
   manifestItems     ShippingManifestItem[]
+  labelBatchLinks   LabelPrintBatchOrder[]
   courierCashEntries CourierCashEntry[]
   upsellPointLedgers UpsellPointLedger[]
   prepackAllocations WmsPrepackAllocation[]
@@ -3099,6 +3101,8 @@ model TenantShippingSettings {
   lotsVerifyRequiredOnPickup Boolean    @default(false)
   /// Autoriser les agents à « Mettre en lot » sans scan (OWNER/ADMIN toujours autorisés).
   lotsAllowManualAttachForAgents Boolean @default(false)
+  /// Vérifier par scan (étiquette) avant « Prêt à expédier ». Faux : l'impression passe directement la commande à Prêt à expédier.
+  verifyLabelsByScan       Boolean      @default(true)
   updatedAt                DateTime     @updatedAt
 }
 
@@ -4506,3 +4510,31 @@ model BugReportSeq {
   value Int @default(0)
 }
 
+/// Lot d'impression d'étiquettes (« Lot #12 ») : une impression = un lot. Sert à la vérification par scan.
+model LabelPrintBatch {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Numéro lisible, séquentiel par workspace.
+  number          Int
+  orderCount      Int
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  orders          LabelPrintBatchOrder[]
+
+  @@unique([tenantId, number])
+  @@index([tenantId, createdAt])
+}
+
+model LabelPrintBatchOrder {
+  batchId         String
+  batch           LabelPrintBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  orderId         String
+  order           Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Posé au scan de vérification réussi.
+  scannedAt       DateTime?
+  scannedByUserId String?
+
+  @@id([batchId, orderId])
+  @@index([orderId])
+}

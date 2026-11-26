@@ -20,6 +20,8 @@ import type { StoredOrderLine } from '../inventory/inventory.types'
 import { StockService } from '../inventory/stock.service'
 import { WmsPackService } from '../inventory/wms-pack.service'
 import { WmsPickService } from '../inventory/wms-pick.service'
+import { LabelVerificationService } from '../inventory/label-verification.service'
+import { WmsEtiquetageService } from '../inventory/wms-etiquetage.service'
 import { appendOrderEvents, productIdsFromLines } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
@@ -192,6 +194,8 @@ export class ShipmentService {
     @Optional() private readonly intigoActions?: IntigoActionsService,
     @Optional() private readonly wmsPack?: WmsPackService,
     @Optional() private readonly wmsPick?: WmsPickService,
+    @Optional() private readonly labelVerification?: LabelVerificationService,
+    @Optional() private readonly etiquetage?: WmsEtiquetageService,
   ) {}
 
   /**
@@ -1391,7 +1395,7 @@ export class ShipmentService {
     return { ok: true as const }
   }
 
-  async markPrinted(tenantId: string, orderIds: string[]) {
+  async markPrinted(tenantId: string, orderIds: string[], actorUserId?: string | null) {
     const now = new Date()
     const rows = await this.prisma.order.findMany({
       where: { tenantId, id: { in: orderIds }, shipmentSyncedAt: { not: null } },
@@ -1434,7 +1438,38 @@ export class ShipmentService {
         ])
       }
     })
-    return { updated: rows.length }
+
+    // Colis prêts : une impression = un lot (« Lot #12 »). Avec « Vérifier par scan » (défaut), les commandes restent
+    // « À étiqueter » jusqu'au scan ; sans, l'impression les passe directement à « Prêt à expédier ».
+    let batch: { id: string; number: number; orderCount: number; createdAt: Date } | null = null
+    let verifyByScan = true
+    let movedToReady = 0
+    if (rows.length && this.labelVerification && (await this.isParcelOnly(tenantId))) {
+      const settings = await this.settings.getSettings(tenantId)
+      verifyByScan = settings.verifyLabelsByScan
+      batch = await this.labelVerification.createBatch(
+        tenantId,
+        actorUserId ?? null,
+        rows.map((row) => row.id),
+      )
+      if (!verifyByScan && actorUserId && this.etiquetage) {
+        movedToReady = (
+          await this.etiquetage.readyByPrint(
+            tenantId,
+            rows.map((row) => row.id),
+            actorUserId,
+          )
+        ).length
+      }
+    }
+    return {
+      updated: rows.length,
+      batch: batch
+        ? { id: batch.id, number: batch.number, orderCount: batch.orderCount, createdAt: batch.createdAt.toISOString() }
+        : null,
+      verifyByScan,
+      movedToReady,
+    }
   }
 
   /**
@@ -1815,7 +1850,7 @@ export class ShipmentService {
     }
   }
 
-  async getMergedLabelsPdf(tenantId: string, orderIds: string[]): Promise<{
+  async getMergedLabelsPdf(tenantId: string, orderIds: string[], actorUserId?: string | null): Promise<{
     pdf: Buffer | null
     printedByCarrier: boolean
     orderIds: string[]
@@ -1872,7 +1907,7 @@ export class ShipmentService {
       throw new BadRequestException(apiMessage('shipping.noLabelPdf'))
     }
     const merged = await this.labels.mergePdfs(pdfs)
-    await this.markPrinted(tenantId, used)
+    await this.markPrinted(tenantId, used, actorUserId)
     return { pdf: merged, printedByCarrier: false, orderIds: used, skipped }
   }
 
