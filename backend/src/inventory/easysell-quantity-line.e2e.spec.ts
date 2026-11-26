@@ -184,6 +184,8 @@ describe('EasySell quantity line (variant × N + line discount)', () => {
     expect(lines).toHaveLength(1)
     expect(lines[0]).toMatchObject({ quantity: 3, unitPrice: 29, variantId, mappingStatus: 'MAPPED' })
     expect(lines[0]!.unitsPerItem).toBeUndefined()
+    // The line-level discount allocation is kept as a % of the gross line (12 / 87), so it follows later quantity edits.
+    expect(Number(lines[0]!.channelDiscountPct)).toBeCloseTo(13.7931, 3)
     // The variant is a normal product, never turned into a quantity offer by the order.
     expect((await prisma.variant.findUniqueOrThrow({ where: { id: variantId } })).isQuantityOffer).toBe(false)
 

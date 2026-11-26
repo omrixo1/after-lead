@@ -11,6 +11,8 @@ export type NormalizedOrderLine = {
   /** false = non physique (carte cadeau, digital, requires_shipping=false) :
    * signalé dans la liste, exclu du stock et de l’expédition. */
   requiresShipping?: boolean
+  /** Remise du canal sur cette ligne, en % de sa valeur brute (EasySell / offres de quantité). Le prix unitaire reste avant remise. */
+  channelDiscountPct?: number
 }
 
 export type NormalizedOrder = {

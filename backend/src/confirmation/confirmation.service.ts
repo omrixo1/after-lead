@@ -28,6 +28,7 @@ import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import type { StoredOrderLine } from '../inventory/inventory.types'
+import { effectiveLineDiscountPcts, lineDiscountAmount, reapplyChannelDiscount } from '@afterlead/shared'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -667,6 +668,11 @@ export class ConfirmationService {
     const lines = Array.isArray(row.lines_json) ? (row.lines_json as StoredOrderLine[]) : []
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
     const shippingFee = Number(row.shipping_fee ?? 0)
+    const cardTotal =
+      row.total_amount != null && Number.isFinite(Number(row.total_amount))
+        ? Math.round(Number(row.total_amount) * 1000) / 1000
+        : Math.round((subtotal + shippingFee) * 1000) / 1000
+    const discountPcts = effectiveLineDiscountPcts(lines, { total: cardTotal, shippingFee })
     const raw = row as Record<string, unknown>
     const createdRaw = raw.created_at ?? raw.createdAt
     const updatedRaw = raw.updated_at ?? raw.updatedAt
@@ -719,13 +725,15 @@ export class ConfirmationService {
         promoCode: null,
         currency: row.currency ?? 'TND',
         isCod: row.is_cod !== false,
-        lines: lines.map((l) => ({
+        lines: lines.map((l, i) => ({
           title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
           variantTitle: l.variantTitle ?? null,
           quantity: l.quantity,
           unitPrice: l.unitPrice,
           imageUrl: l.catalogImageUrl || l.imageUrl || null,
           lineTotal: Number(l.quantity) * Number(l.unitPrice),
+          discountPct: discountPcts[i] ?? 0,
+          discountAmount: lineDiscountAmount(l, discountPcts[i] ?? 0),
           variantId: l.variantId ?? null,
           productId: l.productId ?? null,
           mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
@@ -734,7 +742,7 @@ export class ConfirmationService {
         })),
         subtotal,
         shippingFee,
-        total: Math.round((subtotal + shippingFee) * 1000) / 1000,
+        total: cardTotal,
         relatedOrders: [],
         relatedCount: 0,
         probableDuplicate: false,
@@ -2432,15 +2440,35 @@ export class ConfirmationService {
     }
     if (body.shippingFee != null) data.shippingFee = new Prisma.Decimal(body.shippingFee)
     if (body.lines) {
-      data.lines = body.lines as unknown as Prisma.InputJsonValue
-      const sub = body.lines.reduce((s, l) => s + l.quantity * l.unitPrice, 0)
-      const fee = body.shippingFee != null ? body.shippingFee : undefined
       const current = await this.prisma.order.findUnique({
         where: { id: orderId },
-        select: { shippingFee: true, originalLines: true, lines: true },
+        select: { shippingFee: true, total: true, originalLines: true, lines: true, currency: true },
       })
-      if (fee != null) data.total = new Prisma.Decimal(sub + fee)
-      else if (current) data.total = new Prisma.Decimal(sub + Number(current.shippingFee))
+      // Channel discount (EasySell…): follows the edited quantities at the same % per unit; the agent can remove it.
+      const oldLines = Array.isArray(current?.lines) ? (current!.lines as unknown as StoredOrderLine[]) : []
+      const oldFee = Number(current?.shippingFee ?? 0)
+      const feeNow = body.shippingFee != null ? body.shippingFee : oldFee
+      const disc = reapplyChannelDiscount({
+        oldLines,
+        newLines: body.lines,
+        oldTotal: Number(current?.total ?? 0),
+        oldShippingFee: oldFee,
+        newShippingFee: feeNow,
+      })
+      data.lines = body.lines.map((l, i) => ({
+        ...l,
+        channelDiscountPct: disc.pcts[i] ?? 0,
+      })) as unknown as Prisma.InputJsonValue
+      data.total = new Prisma.Decimal(disc.total)
+      if (Math.abs(disc.newDiscount - disc.oldDiscount) > 0.0005) {
+        const cur = current?.currency || 'TND'
+        const fmt = (n: number) => n.toFixed(3)
+        historyReasons.push(
+          disc.newDiscount <= 0.0005
+            ? `Remise boutique retirée (−${fmt(disc.oldDiscount)} ${cur})`
+            : `Remise boutique recalculée : −${fmt(disc.oldDiscount)} → −${fmt(disc.newDiscount)} ${cur} (même % par unité)`,
+        )
+      }
       const original = Array.isArray(current?.originalLines)
         ? (current!.originalLines as Array<Record<string, unknown>>)
         : Array.isArray(current?.lines)
@@ -2534,6 +2562,7 @@ export class ConfirmationService {
     if (opts?.lean) {
       const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
       const money = await this.ensureOrderShippingTotals(tenantId, order, lines)
+      const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
       return {
         empty: false as const,
         order: {
@@ -2569,13 +2598,15 @@ export class ConfirmationService {
           promoCode: order.promoCode,
           currency: order.currency,
           isCod: order.isCod,
-          lines: lines.map((l) => ({
+          lines: lines.map((l, i) => ({
             title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
             variantTitle: l.variantTitle ?? null,
             quantity: l.quantity,
             unitPrice: l.unitPrice,
             imageUrl: l.catalogImageUrl || l.imageUrl || null,
             lineTotal: Number(l.quantity) * Number(l.unitPrice),
+            discountPct: discountPcts[i] ?? 0,
+            discountAmount: lineDiscountAmount(l, discountPcts[i] ?? 0),
             variantId: l.variantId ?? null,
             productId: l.productId ?? null,
             mappingStatus: l.mappingStatus ?? (l.variantId ? 'MAPPED' : 'UNMAPPED'),
@@ -2596,6 +2627,7 @@ export class ConfirmationService {
 
     const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
     const money = await this.ensureOrderShippingTotals(tenantId, order, lines)
+    const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
     const subtotal = money.subtotal
     const shippingFee = money.shippingFee
     if (money.wrote) {
@@ -2876,7 +2908,7 @@ export class ConfirmationService {
         promoCode: order.promoCode,
         currency: order.currency,
         isCod: order.isCod,
-        lines: lines.map((l) => {
+        lines: lines.map((l, i) => {
           const catalog = l.variantId ? catalogByVariant.get(l.variantId) : undefined
           const rawTitle = l.catalogTitle || catalog?.title || l.title
           return {
@@ -2886,6 +2918,8 @@ export class ConfirmationService {
             unitPrice: l.unitPrice,
             imageUrl: l.catalogImageUrl || l.imageUrl || catalog?.imageUrl || null,
             lineTotal: Number(l.quantity) * Number(l.unitPrice),
+            discountPct: discountPcts[i] ?? 0,
+            discountAmount: lineDiscountAmount(l, discountPcts[i] ?? 0),
             variantId: l.variantId ?? null,
             productId: l.productId ?? catalog?.productId ?? null,
             mappingStatus:

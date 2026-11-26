@@ -115,14 +115,27 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
         (Array.isArray(row.properties)
           ? undefined
           : undefined)
+      const quantity = Number(row.quantity ?? 1) || 1
+      const unitPrice = money(row.price)
+      // Line-level discount (discount_allocations, or total_discount) as a % of the gross line.
+      const allocations = Array.isArray(row.discount_allocations) ? (row.discount_allocations as ShopifyMoney[]) : null
+      const lineDiscount = allocations
+        ? allocations.reduce((sum, a) => sum + money(a), 0)
+        : row.total_discount != null
+          ? money(row.total_discount)
+          : null
+      const gross = quantity * unitPrice
+      const channelDiscountPct =
+        lineDiscount != null && gross > 0 ? Math.min(100, Math.round((lineDiscount / gross) * 1_000_000) / 10_000) : undefined
       return {
         externalProductId: row.product_id != null ? String(row.product_id) : undefined,
         externalVariantId: row.variant_id != null ? String(row.variant_id) : undefined,
         sku: row.sku ? String(row.sku) : undefined,
         title: variantTitle && variantTitle !== 'Default Title' ? `${titleBase} — ${variantTitle}` : titleBase,
         variantTitle,
-        quantity: Number(row.quantity ?? 1) || 1,
-        unitPrice: money(row.price),
+        quantity,
+        unitPrice,
+        ...(channelDiscountPct != null ? { channelDiscountPct } : {}),
         imageUrl: image ? String(image) : undefined,
         // Carte cadeau Shopify (gift_card) ou ligne sans expédition : non physique.
         ...(row.gift_card === true || row.requires_shipping === false

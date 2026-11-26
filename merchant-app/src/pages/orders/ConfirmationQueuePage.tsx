@@ -41,6 +41,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
   XCircle,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -123,7 +124,7 @@ import {
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { formatMoney, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
+import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
@@ -1840,19 +1841,57 @@ export function ConfirmationQueuePage() {
     })
   }
 
-  function patchLines(next: ConfirmationOrderCard['lines']) {
-    void patchCurrent({
-      lines: next.map((l) => ({
-        title: l.title,
-        variantTitle: l.variantTitle ?? undefined,
-        quantity: l.quantity,
-        unitPrice: l.unitPrice,
-        imageUrl: l.imageUrl ?? undefined,
-        variantId: l.variantId ?? undefined,
-        productId: l.productId ?? undefined,
-        mappingStatus: l.mappingStatus ?? undefined,
-      })),
+  /** Optimistic card: lines at the same % per unit, so the COD total moves immediately (the server card then wins). */
+  function withDiscountTotals(prev: ConfirmationOrderCard, next: ConfirmationOrderCard['lines']): ConfirmationOrderCard {
+    const lines = next.map((l) => {
+      const pct = l.discountPct ?? 0
+      return {
+        ...l,
+        lineTotal: l.quantity * l.unitPrice,
+        discountPct: pct,
+        discountAmount: lineDiscountAmount(l, pct),
+      }
     })
+    const sum = (rows: ConfirmationOrderCard['lines'], f: (l: ConfirmationOrderCard['lines'][number]) => number) =>
+      rows.reduce((s, l) => s + f(l), 0)
+    const subtotal = sum(lines, (l) => l.lineTotal)
+    const delta =
+      subtotal - prev.subtotal - (sum(lines, (l) => l.discountAmount ?? 0) - sum(prev.lines, (l) => l.discountAmount ?? 0))
+    return { ...prev, lines, subtotal, total: Math.round((prev.total + delta) * 1000) / 1000 }
+  }
+
+  function patchLines(next: ConfirmationOrderCard['lines']) {
+    if (!token || !order) return
+    const prev = order
+    const orderId = order.id
+    setOrder(withDiscountTotals(prev, next))
+    void run(async () => {
+      try {
+        const res = await patchConfirmationOrder(token, orderId, {
+          lines: next.map((l) => ({
+            title: l.title,
+            variantTitle: l.variantTitle ?? undefined,
+            quantity: l.quantity,
+            unitPrice: l.unitPrice,
+            imageUrl: l.imageUrl ?? undefined,
+            variantId: l.variantId ?? undefined,
+            productId: l.productId ?? undefined,
+            mappingStatus: l.mappingStatus ?? undefined,
+            channelDiscountPct: typeof l.discountPct === 'number' ? l.discountPct : undefined,
+          })),
+        })
+        if (res.order) setOrder(res.order)
+      } catch (err) {
+        setOrder(prev)
+        throw err
+      }
+    })
+  }
+
+  /** « Remise boutique » retirée sur une ligne : le total à encaisser remonte immédiatement. */
+  function removeLineDiscount(index: number) {
+    if (!order) return
+    patchLines(order.lines.map((l, i) => (i === index ? { ...l, discountPct: 0 } : l)))
   }
 
   function changeQty(index: number, delta: number) {
@@ -2856,6 +2895,21 @@ export function ConfirmationQueuePage() {
                           ) : null}
                           <p className={cn('mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] leading-snug', dt.secondary, dt.nums)}>
                             <span>{money(line.unitPrice, order.currency)}</span>
+                            {(line.discountPct ?? 0) > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
+                                {t('confirmationQueue.line.shopDiscount', { pct: Number((line.discountPct ?? 0).toFixed(2)) })}
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  aria-label={t('confirmationQueue.line.shopDiscountRemove')}
+                                  title={t('confirmationQueue.line.shopDiscountRemove')}
+                                  onClick={() => removeLineDiscount(i)}
+                                  className="inline-flex size-4 items-center justify-center rounded hover:bg-emerald-100 disabled:opacity-40 dark:hover:bg-emerald-900/50"
+                                >
+                                  <X className="size-3" />
+                                </button>
+                              </span>
+                            ) : null}
                             {stock ? (
                               <span
                                 className={cn(
@@ -2925,7 +2979,12 @@ export function ConfirmationQueuePage() {
                           </button>
                         </div>
                         <span className={cn('w-24 shrink-0 text-right text-[15px] font-semibold', dt.nums, dt.primary)}>
-                          {money(line.lineTotal, order.currency)}
+                          {(line.discountAmount ?? 0) > 0 ? (
+                            <span className={cn('block text-[11px] font-normal line-through', dt.tertiary)}>
+                              {money(line.lineTotal, order.currency)}
+                            </span>
+                          ) : null}
+                          {money(line.lineTotal - (line.discountAmount ?? 0), order.currency)}
                         </span>
                       </li>
                     )

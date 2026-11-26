@@ -7,6 +7,7 @@ export {
   formatMoney,
   formatMoneyAmount,
   formatMoneyCompact,
+  lineDiscountAmount,
   resolveCodTotal,
   resolveDeliveryFee,
   resolveOrderDiscount,

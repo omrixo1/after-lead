@@ -322,6 +322,9 @@ export type ConfirmationOrderCard = {
     unitPrice: number
     imageUrl: string | null
     lineTotal: number
+    /** Remise boutique de la ligne en % de sa valeur brute (suit la quantité) et son montant. */
+    discountPct?: number
+    discountAmount?: number
     variantId?: string | null
     productId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'

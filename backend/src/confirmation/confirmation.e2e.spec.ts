@@ -1265,6 +1265,89 @@ describe('Confirmation queue', () => {
     if (leftoverId) expect(seen.has(leftoverId)).toBe(false)
   }, 180_000)
 
+  it('agent line edit keeps the channel discount at the same % per unit, can remove it, and logs history', async () => {
+    // EasySell-style order: 3 × 29 TND, 12 TND discount (13.7931 %), 7 TND shipping → 82 TND to collect.
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        source: 'manual',
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 82,
+        shippingFee: 7,
+        isCod: true,
+        customerName: 'Remise Client',
+        customerPhone: `+2169${String(77000000 + orderIds.length).padStart(8, '0')}`,
+        shippingCity: 'Tunis',
+        shippingAddress: '1 rue remise',
+        shippingGov: 'Tunis',
+        lines: [
+          { title: 'Cire', quantity: 3, unitPrice: 29, channelDiscountPct: 13.7931, mappingStatus: 'CUSTOM', lineType: 'CUSTOM' },
+        ],
+      },
+    })
+    orderIds.push(order.id)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await prisma.confirmationLock.create({
+      data: {
+        orderId: order.id,
+        tenantId,
+        agentUserId: agentAId,
+        sessionId: sess.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    })
+    const line = (quantity: number, channelDiscountPct?: number) => ({
+      title: 'Cire',
+      quantity,
+      unitPrice: 29,
+      mappingStatus: 'CUSTOM',
+      lineType: 'CUSTOM',
+      ...(channelDiscountPct !== undefined ? { channelDiscountPct } : {}),
+    })
+    const patch = (lines: unknown[]) => call('PATCH', `/confirmation/order/${order.id}`, { lines }, agentAToken)
+    const state = async () => {
+      const o = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+      return { total: Number(o.total), pct: (o.lines as Array<{ channelDiscountPct?: number }>)[0]!.channelDiscountPct }
+    }
+
+    // Quantity 3 → 2: same % per unit, 8 TND off, COD 2 × 29 − 8 + 7 = 57.
+    const down = await patch([line(2, 13.7931)])
+    expect(down.status).toBe(200)
+    const downCard = down.body.order as { total: number; lines: Array<{ discountPct: number; discountAmount: number }> }
+    expect(downCard.lines[0]).toMatchObject({ discountPct: 13.7931, discountAmount: 8 })
+    expect(downCard.total).toBe(57)
+    expect(await state()).toEqual({ total: 57, pct: 13.7931 })
+
+    // A client that does not send the % keeps it (server is authoritative); quantity 4 → 16 TND off.
+    expect((await patch([line(4)])).status).toBe(200)
+    expect(await state()).toEqual({ total: 107, pct: 13.7931 })
+
+    // The % can never be raised by the client.
+    expect((await patch([line(4, 60)])).status).toBe(200)
+    expect(await state()).toEqual({ total: 107, pct: 13.7931 })
+
+    // Removing it (0 %): the COD total goes back to the full price.
+    expect((await patch([line(4, 0)])).status).toBe(200)
+    expect(await state()).toEqual({ total: 123, pct: 0 })
+    // Once removed it stays removed on the next edit.
+    expect((await patch([line(3)])).status).toBe(200)
+    expect(await state()).toEqual({ total: 94, pct: 0 })
+
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId: order.id, reason: { contains: 'Remise boutique' } },
+      orderBy: { enteredAt: 'asc' },
+    })
+    expect(history.map((h) => h.reason)).toEqual([
+      expect.stringContaining('−12.000 → −8.000'),
+      expect.stringContaining('−8.000 → −16.000'),
+      expect.stringContaining('retirée (−16.000'),
+    ])
+  })
+
   // silence unused if tree-shaken
   void agentAId
   void agentBId
