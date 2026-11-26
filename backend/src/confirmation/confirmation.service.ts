@@ -2738,6 +2738,7 @@ export class ConfirmationService {
     const units = Math.floor(Number(body.offerChange?.units ?? body.addOffer?.units))
     if (!Number.isInteger(units) || units < 1) throw new BadRequestException(apiMessage('offers.invalidUnits'))
 
+    // An added offer is always a new line, even for a product already in the cart (3 units + 2 units = 5, two bags).
     let idx = -1
     let addVariantId: string | null = null
     if (body.offerChange) {
@@ -2745,7 +2746,6 @@ export class ConfirmationService {
       if (!oldLines[idx]) throw new NotFoundException(apiMessage('confirmation.lineNotFound'))
     } else if (body.addOffer) {
       addVariantId = String(body.addOffer.variantId ?? '')
-      idx = oldLines.findIndex((l) => l.variantId === addVariantId)
     }
 
     if (idx >= 0) {
@@ -2773,12 +2773,16 @@ export class ConfirmationService {
 
     const variant = await loadVariant(addVariantId!)
     const computed = await priceOffer(variant.id, units, Number(variant.price))
+    const already = oldLines.some((l) => l.variantId === variant.id)
     lines.push(newLineOf(variant, computed))
     pcts.push(computed.discountPct)
+    const title = variant.product?.title || variant.title
     return {
       lines,
       pcts,
-      note: `Produit ajouté : ${variant.product?.title || variant.title} · ${this.offerLabel(computed.units, computed.price, currency)}`,
+      note: already
+        ? `Offre ajoutée : ${computed.units} ${computed.units > 1 ? 'unités' : 'unité'} (+${computed.price.toFixed(3)}) · ${title}`
+        : `Produit ajouté : ${title} · ${this.offerLabel(computed.units, computed.price, currency)}`,
     }
   }
 

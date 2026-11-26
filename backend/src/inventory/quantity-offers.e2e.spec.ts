@@ -633,6 +633,29 @@ describe('Quantity offers', () => {
       expect(item?.bags).toEqual([expect.objectContaining({ code: pack3Code, qty: 1, packQty: 3 })])
     })
 
+    it('two offer lines of the same product reserve their own bag each: 1 × Pack ×3 + 1 × Pack ×2', async () => {
+      const pack2 = await prisma.wmsPackTemplate.findFirstOrThrow({ where: { tenantId: c.tenantId, signature: `${c.baseId}:2` } })
+      expect((await declare(pack2.id, 1)).status).toBe(201) // 2 base units from the 20 held
+      const order = await makeOrder(c, 'B1b', [
+        { variantId: c.baseId, quantity: 3, title: 'Ski Wax' },
+        { variantId: c.baseId, quantity: 2, title: 'Ski Wax' },
+      ])
+      await confirm(c, order.id)
+      const allocations = await allocationsOf(order.id)
+      expect(allocations.map((a) => a.templateId).sort()).toEqual([pack3TplId, pack2.id].sort())
+      const queue = await as(c, 'GET', `/inventory/wms/etiquetage/queue?warehouseId=${c.warehouseId}`)
+      const item = (queue.body.items as Array<{ orderId: string; bags: Array<{ qty: number; packQty: number | null }> }>).find(
+        (i) => i.orderId === order.id,
+      )
+      expect(item?.bags).toHaveLength(2)
+      expect(item?.bags).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ qty: 1, packQty: 3 }),
+          expect.objectContaining({ qty: 1, packQty: 2 }),
+        ]),
+      )
+    })
+
     it('falls back to N single bags when no Pack ×N is free, and shows "3 × Unité"', async () => {
       expect((await declare(unitTplId, 6)).status).toBe(201) // 6 base units from the 20 held
       // Drain every free Pack ×3 bag.

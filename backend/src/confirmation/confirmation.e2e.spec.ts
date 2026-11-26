@@ -1680,10 +1680,36 @@ describe('Confirmation queue', () => {
       const set = await call('PUT', `/offers/variants/${gripId}`, { offers: [{ units: 3, price: 21 }] }, ownerToken)
       expect(set.status).toBe(200)
       const third = await patch(order.id, { addOffer: { variantId: gripId, units: 3 } })
-      // The Grip line already exists: it switches to the ×3 offer (21) instead of adding a second line.
-      expect((third.body.order as { lines: unknown[]; total: number }).lines).toHaveLength(2)
-      expect((third.body.order as { total: number }).total).toBe(60.92)
+      // The Grip line already exists: the ×3 offer (21) is added as a second Grip line, never merged.
+      expect((third.body.order as { lines: unknown[]; total: number }).lines).toHaveLength(3)
+      expect((third.body.order as { total: number }).total).toBe(76.92)
       await prisma.variantOffer.deleteMany({ where: { variantId: gripId } })
+    })
+
+    it('adding offers of a product already in the cart adds lines: 3 units + 2 units = 5, total 52.390 + 39.920', async () => {
+      // EasySell ×3 line at the offer price: 74.85 − 22.46 = 52.39.
+      const order = await easySellOrder([waxLine({ quantity: 3, channelDiscountPct: (22.46 / 74.85) * 100 })], 52.39)
+      await lockFor(agentAToken, agentAId, order.id)
+      const res = await patch(order.id, { addOffer: { variantId: waxId, units: 2 } })
+      expect(res.status).toBe(200)
+      const card = res.body.order as { total: number; lines: Array<{ title: string; quantity: number; discountAmount: number }> }
+      expect(card.lines.map((l) => [l.title, l.quantity])).toEqual([['Ski Wax', 3], ['Ski Wax', 2]])
+      expect(card.lines.reduce((s, l) => s + l.quantity, 0)).toBe(5)
+      expect(card.total).toBe(92.31)
+      const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+      expect(Number(stored.total)).toBe(92.31)
+      expect((stored.lines as Array<{ quantity: number }>).map((l) => l.quantity)).toEqual([3, 2])
+      const history = await prisma.orderStatusHistory.findMany({
+        where: { orderId: order.id, reason: { contains: 'Offre ajoutée' } },
+      })
+      expect(history.map((h) => h.reason)).toEqual(['Offre ajoutée : 2 unités (+39.920) · Ski Wax'])
+
+      // The same offer can be added again; removing one line keeps the other.
+      const again = await patch(order.id, { addOffer: { variantId: waxId, units: 2 } })
+      expect((again.body.order as { total: number; lines: unknown[] }).lines).toHaveLength(3)
+      expect((again.body.order as { total: number }).total).toBe(132.23)
+      const removed = await patch(order.id, { removeLine: { lineIndex: 2 } })
+      expect((removed.body.order as { total: number }).total).toBe(92.31)
     })
 
     it('shop offers (a discount matching no offer) are locked: removable only, never recomputed', async () => {
