@@ -4,7 +4,11 @@
  */
 export const QUANTITY_OFFERS_I18N = {
   fr: {
-    'qoffers.open': 'Ce sont des offres de quantité',
+    'qoffers.open': 'Créer une offre de quantité',
+    'qoffers.block.title': 'Offres de quantité ({count})',
+    'qoffers.block.edit': 'Modifier les offres',
+    'qoffers.block.col.offer': 'Offre',
+    'qoffers.block.col.base': 'Produit de base',
     'qoffers.badge': 'Offre ×{n}',
     'qoffers.derivedTip': 'Les offres n’ont pas de stock : seul le produit de base en a. L’offre devient un colis à l’emballage.',
     'qoffers.offerOf': 'Offre ×{n} de {product}',
@@ -127,7 +131,11 @@ export const QUANTITY_OFFERS_I18N = {
 
   },
   en: {
-    'qoffers.open': 'These are quantity offers',
+    'qoffers.open': 'Create a quantity offer',
+    'qoffers.block.title': 'Quantity offers ({count})',
+    'qoffers.block.edit': 'Edit offers',
+    'qoffers.block.col.offer': 'Offer',
+    'qoffers.block.col.base': 'Base product',
     'qoffers.badge': 'Offer ×{n}',
     'qoffers.derivedTip': 'Offers have no stock: only the base product does. The offer becomes a parcel at packing.',
     'qoffers.offerOf': 'Offer ×{n} of {product}',
@@ -250,7 +258,11 @@ export const QUANTITY_OFFERS_I18N = {
 
   },
   ar: {
-    'qoffers.open': 'هذه عروض كمية',
+    'qoffers.open': 'إنشاء عرض كمية',
+    'qoffers.block.title': 'عروض الكمية ({count})',
+    'qoffers.block.edit': 'تعديل العروض',
+    'qoffers.block.col.offer': 'العرض',
+    'qoffers.block.col.base': 'المنتج الأساسي',
     'qoffers.badge': 'عرض ×{n}',
     'qoffers.derivedTip': 'العروض ليس لها مخزون: المنتج الأساسي وحده له مخزون. يتحول العرض إلى طرد عند التغليف.',
     'qoffers.offerOf': 'عرض ×{n} من {product}',

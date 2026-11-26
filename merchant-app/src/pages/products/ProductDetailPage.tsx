@@ -255,7 +255,7 @@ export function ProductDetailSheet({
       title: String(res.title ?? ''),
       description: String(res.description ?? ''),
     })
-    const variants = (res.variants as VariantRow[]) ?? []
+    const variants = ((res.variants as VariantRow[]) ?? []).filter((v) => !v.isQuantityOffer)
     setSelectedVariantId((prev) => {
       if (prev && variants.some((v) => v.id === prev)) return prev
       return variants[0]?.id ?? null
@@ -301,7 +301,10 @@ export function ProductDetailSheet({
       .catch(() => setAliases([]))
   }, [open, token, selectedVariantId, tab])
 
-  const variants = (data?.variants as VariantRow[]) ?? []
+  // Real variants (own stock) and quantity offers (no stock) are two separate lists.
+  const allVariants = (data?.variants as VariantRow[]) ?? []
+  const variants = allVariants.filter((v) => !v.isQuantityOffer)
+  const offerVariants = allVariants.filter((v) => v.isQuantityOffer)
   const channelLinks = (data?.channelLinks as ChannelLink[]) ?? []
   const ordersSection = data?.ordersSection as OrdersSection | undefined
   const singleDefaultVariant =
@@ -366,8 +369,8 @@ export function ProductDetailSheet({
   // Offers converted without merging still hold units: orphaned until merged into their base.
   const orphanOffers = useMemo<OrphanOffer[]>(
     () =>
-      variants.flatMap((v) => {
-        const base = v.offer ? variants.find((b) => b.id === v.offer!.baseVariantId) : undefined
+      allVariants.flatMap((v) => {
+        const base = v.offer ? allVariants.find((b) => b.id === v.offer!.baseVariantId) : undefined
         if (!v.isQuantityOffer || !v.offer || !base || (v.ownStock?.onHand ?? 0) <= 0) return []
         return [
           {
@@ -380,9 +383,9 @@ export function ProductDetailSheet({
           },
         ]
       }),
-    [variants],
+    [allVariants],
   )
-  const orphanUnits = variants.reduce((sum, v) => sum + (v.isQuantityOffer ? (v.ownStock?.onHand ?? 0) : 0), 0)
+  const orphanUnits = allVariants.reduce((sum, v) => sum + (v.isQuantityOffer ? (v.ownStock?.onHand ?? 0) : 0), 0)
   const mergeableOrphans = orphanOffers.filter((o) => o.units > 0)
 
   const shopifyLink = useMemo(() => {
@@ -390,7 +393,7 @@ export function ProductDetailSheet({
     if (link) {
       return shopifyAdminProductUrl(link.connection?.externalAccountId, link.externalProductId)
     }
-    for (const v of variants) {
+    for (const v of allVariants) {
       for (const m of v.mappings ?? []) {
         if (m.connection?.provider === 'shopify' && m.externalProductId) {
           return shopifyAdminProductUrl(m.connection.externalAccountId, m.externalProductId)
@@ -398,20 +401,20 @@ export function ProductDetailSheet({
       }
     }
     return null
-  }, [channelLinks, variants])
+  }, [channelLinks, allVariants])
 
   const channels = useMemo(() => {
     const map = new Map<string, { name: string; provider: string }>()
     for (const c of channelLinks) {
       if (c.connection) map.set(c.connection.id, c.connection)
     }
-    for (const v of variants) {
+    for (const v of allVariants) {
       for (const m of v.mappings ?? []) {
         if (m.connection?.id) map.set(m.connection.id, m.connection as { name: string; provider: string })
       }
     }
     return [...map.values()]
-  }, [channelLinks, variants])
+  }, [channelLinks, allVariants])
 
   function patchLocalLevel(
     variantId: string,
@@ -726,8 +729,8 @@ export function ProductDetailSheet({
                         {canManage &&
                         token &&
                         id &&
-                        (hasOfferCandidates || variants.some((x) => x.isQuantityOffer)) &&
-                        variants.filter((x) => !x.isBundle || x.isQuantityOffer).length > 1 ? (
+                        (hasOfferCandidates || offerVariants.length > 0) &&
+                        variants.filter((x) => !x.isBundle).length > 0 ? (
                           <button
                             type="button"
                             onClick={() => setOffersOpen(true)}
@@ -763,8 +766,8 @@ export function ProductDetailSheet({
                         <span>
                           <span className="block font-semibold">
                             {t('qoffers.orphan.title', {
-                              title: variants
-                                .filter((v) => v.isQuantityOffer && (v.ownStock?.onHand ?? 0) > 0)
+                              title: offerVariants
+                                .filter((v) => (v.ownStock?.onHand ?? 0) > 0)
                                 .map((v) => v.title)
                                 .join(', '),
                               units: orphanUnits,
@@ -825,12 +828,7 @@ export function ProductDetailSheet({
                           const reservedRaw =
                             v.reserved ?? v.levels?.reduce((s, l) => s + l.reserved, 0) ?? 0
                           const reserved = channelLocked ? 0 : reservedRaw
-                          // Quantity offers have no stock at all: only their base product does.
-                          const available = v.isQuantityOffer
-                            ? 0
-                            : channelLocked
-                              ? onHand
-                              : onHand - reserved
+                          const available = channelLocked ? onHand : onHand - reserved
                           const reorder =
                             v.reorderPoint ??
                             v.levels?.reduce((m, l) => Math.max(m, l.reorderPoint), 0) ??
@@ -845,14 +843,7 @@ export function ProductDetailSheet({
                             >
                               <td className="px-3 py-2.5 font-medium">
                                 {label}
-                                {v.isQuantityOffer && v.offer ? (
-                                  <span
-                                    className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
-                                    title={t('qoffers.noOwnStock')}
-                                  >
-                                    {t('qoffers.badge', { n: v.offer.qty })}
-                                  </span>
-                                ) : v.isBundle ? (
+                                {v.isBundle ? (
                                   <span className="ms-1 text-[10px] font-medium text-neutral-500">
                                     {t('productsUi.detail.pack')}
                                   </span>
@@ -930,21 +921,6 @@ export function ProductDetailSheet({
                                 />
                               </td>
                               <td className="px-3 py-2.5">
-                                {v.isQuantityOffer && v.offer ? (
-                                  <TooltipProvider delayDuration={300}>
-                                    <Tooltip>
-                                      <TooltipTrigger asChild>
-                                        <span className={cn('cursor-help text-[12px] font-medium', dt.secondary)}>
-                                          {t('qoffers.offerOf', {
-                                            n: v.offer.qty,
-                                            product: v.offer.baseProductTitle ?? '',
-                                          })}
-                                        </span>
-                                      </TooltipTrigger>
-                                      <TooltipContent className="max-w-xs">{t('qoffers.derivedTip')}</TooltipContent>
-                                    </Tooltip>
-                                  </TooltipProvider>
-                                ) : (
                                   <TooltipProvider delayDuration={300}>
                                   <Tooltip>
                                     <TooltipTrigger asChild>
@@ -966,14 +942,10 @@ export function ProductDetailSheet({
                                     </TooltipContent>
                                   </Tooltip>
                                 </TooltipProvider>
-                                )}
                               </td>
-                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{v.isQuantityOffer ? '—' : reserved}</td>
-                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{v.isQuantityOffer ? '—' : onHand}</td>
+                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{reserved}</td>
+                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{onHand}</td>
                               <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
-                                {v.isQuantityOffer ? (
-                                  <span className={dt.secondary}>—</span>
-                                ) : (
                                 <InlineNumber
                                   value={reorder}
                                   disabled={!canManage || channelLocked}
@@ -987,7 +959,6 @@ export function ProductDetailSheet({
                                     onUpdated?.()
                                   }}
                                 />
-                                )}
                               </td>
                             </tr>
                           )
@@ -995,6 +966,58 @@ export function ProductDetailSheet({
                       </tbody>
                     </table>
                   </div>
+                  {offerVariants.length > 0 ? (
+                    <div className="mt-4">
+                      <div className="mb-2 flex items-baseline justify-between gap-2">
+                        <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
+                          {t('qoffers.block.title', { count: offerVariants.length })}
+                        </h3>
+                        {canManage ? (
+                          <button
+                            type="button"
+                            onClick={() => setOffersOpen(true)}
+                            className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
+                          >
+                            {t('qoffers.block.edit')}
+                          </button>
+                        ) : null}
+                      </div>
+                      <p className={cn('mb-2 text-[12px] leading-relaxed', dt.secondary)}>{t('qoffers.derivedTip')}</p>
+                      <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
+                        <table className="w-full min-w-[420px] text-left text-[13px]">
+                          <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                            <tr>
+                              <th className="px-3.5 py-3">{t('qoffers.block.col.offer')}</th>
+                              <th className="px-3.5 py-3">SKU</th>
+                              <th className="px-3.5 py-3">{t('productsUi.detail.col.price')}</th>
+                              <th className="px-3.5 py-3">{t('qoffers.block.col.base')}</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {offerVariants.map((v) => (
+                              <tr key={v.id} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                                <td className="px-3 py-2.5 font-medium">
+                                  {v.title}
+                                  {v.offer ? (
+                                    <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                                      {t('qoffers.badge', { n: v.offer.qty })}
+                                    </span>
+                                  ) : null}
+                                </td>
+                                <td className={cn('px-3 py-2.5 font-mono text-[12px]', dt.secondary)}>{v.sku ?? '—'}</td>
+                                <td className={cn('px-3 py-2.5', dt.nums)}>{String(v.price ?? 0)}</td>
+                                <td className={cn('px-3 py-2.5 text-[12px]', dt.secondary)}>
+                                  {v.offer
+                                    ? t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle ?? '' })
+                                    : '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : null}
                   {selectedVariantId && canManage ? (
                     <div className="mt-4 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
                       <p className="text-[12px] font-semibold text-neutral-700 dark:text-neutral-200">
@@ -1317,7 +1340,7 @@ export function ProductDetailSheet({
                   <div className={cn('rounded-xl border p-3', dt.surface, dt.headerLine)}>
                     <h3 className="text-[13px] font-semibold">{t('productsUi.detail.channelMappings')}</h3>
                     <ul className="mt-2 space-y-2 text-[12px]">
-                      {variants.flatMap((v) =>
+                      {allVariants.flatMap((v) =>
                         (v.mappings ?? []).map((m) => (
                           <li
                             key={`${v.id}-${m.externalVariantId}`}
@@ -1343,7 +1366,7 @@ export function ProductDetailSheet({
                           </li>
                         )),
                       )}
-                      {!variants.some((v) => (v.mappings?.length ?? 0) > 0) &&
+                      {!allVariants.some((v) => (v.mappings?.length ?? 0) > 0) &&
                       !channelLinks.length ? (
                         <li className={dt.secondary}>{t('productsUi.detail.noMapping')}</li>
                       ) : null}

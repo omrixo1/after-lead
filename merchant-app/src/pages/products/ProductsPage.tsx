@@ -769,12 +769,15 @@ export function ProductsPage() {
               {items.map((p) => {
                 const open = expanded.has(p.id)
                 const canExpand = p.variantsCount > 1
+                // Quantity offers are not variants: they only show as the "Offres ×N" badge.
+                const realVariants = (p.variants ?? []).filter((v) => !v.isQuantityOffer)
+                const firstReal = realVariants[0]
                 const tone = stockTone(p.available, p.lowStock)
                 const subtitle =
                   p.variantsCount > 1
                     ? t('productsUi.variantsCount', { count: p.variantsCount })
-                    : p.variants?.[0]?.title && !isDefaultVariantTitle(String(p.variants[0].title))
-                      ? p.variants[0].title
+                    : firstReal?.title && !isDefaultVariantTitle(String(firstReal.title))
+                      ? firstReal.title
                       : null
 
                 return (
@@ -950,7 +953,7 @@ export function ProductsPage() {
                     </DataTableRow>
 
                     {open && canExpand
-                      ? (p.variants ?? []).map((v) => {
+                      ? realVariants.map((v) => {
                           const vt = stockTone(v.available, v.lowStock)
                           return (
                             <DataTableRow key={v.id} className="h-12 bg-neutral-50/80 dark:bg-white/[0.02]">
@@ -968,11 +971,7 @@ export function ProductsPage() {
                               </DataTableCell>
                               <DataTableCell>{null}</DataTableCell>
                               <DataTableCell>
-                                {v.isQuantityOffer && v.offer ? (
-                                  <span className={cn('text-[12px]', dt.secondary)} title={t('qoffers.derivedTip')}>
-                                    {t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle })}
-                                  </span>
-                                ) : v.inventoryTracked === false ? (
+                                {v.inventoryTracked === false ? (
                                   <span className={cn('text-[12px]', dt.tertiary)}>{t('productsUi.untracked')}</span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1.5">

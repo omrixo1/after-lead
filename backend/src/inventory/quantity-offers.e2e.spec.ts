@@ -393,6 +393,23 @@ describe('Quantity offers', () => {
       expect(found!.offer).toMatchObject({ qty: 2 })
     })
 
+    it('catalogue: variant count excludes the offers (they only show in offerCount)', async () => {
+      const res = await as(c, 'GET', `/inventory/products?q=${encodeURIComponent('Ski Wax')}`)
+      expect(res.status).toBe(200)
+      const items = ((res.body as { items?: unknown[] }).items ?? (res.body as unknown as unknown[])) as Array<{
+        id: string
+        variantsCount: number
+        offerCount: number
+        variants: Array<{ id: string; isQuantityOffer?: boolean }>
+      }>
+      const product = items.find((p) => p.id === c.productId)
+      expect(product).toBeTruthy()
+      const offers = product!.variants.filter((v) => v.isQuantityOffer).length
+      expect(offers).toBeGreaterThanOrEqual(2)
+      expect(product!.offerCount).toBe(offers)
+      expect(product!.variantsCount).toBe(product!.variants.length - offers)
+    })
+
     it('refuses to hand an offer out in a dotation', async () => {
       const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep QO', phone: '+21620001111' })
       expect(worker.status).toBe(201)

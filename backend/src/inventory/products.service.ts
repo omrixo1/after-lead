@@ -443,7 +443,8 @@ export class ProductsService {
       sellWithoutStock: p.sellWithoutStock,
       categoryId: p.categoryId ?? null,
       category: p.category ?? null,
-      variantsCount: p.variants.length,
+      // Quantity offers are not variants (no stock): they are counted in offerCount.
+      variantsCount: p.variants.length - offers,
       skus,
       priceMin,
       priceMax,
