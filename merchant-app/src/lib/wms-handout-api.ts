@@ -98,6 +98,33 @@ export type PackTemplate = {
   }
 }
 
+/** Pack formats of one variant: one single-product bag model per size (1 = Unité, N = Pack ×N). */
+export type PackFormatsItem = {
+  variantId: string
+  formats: Array<{
+    templateId: string
+    size: number
+    name: string
+    code: string
+    active: boolean
+    parcels: number
+    reserved: number
+    free: number
+  }>
+}
+
+export function fetchPackFormats(token: string, variantIds: string[]) {
+  return apiFetch<{ items: PackFormatsItem[] }>(`${BASE}/pack-formats?variantIds=${encodeURIComponent(variantIds.join(','))}`, { token })
+}
+
+export function savePackFormats(token: string, variantId: string, sizes: number[]) {
+  return apiFetch<{ items: PackFormatsItem[] }>(`${BASE}/pack-formats/${encodeURIComponent(variantId)}`, {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ sizes }),
+  })
+}
+
 export type MineTemplate = PackTemplate & { maxParcels: number }
 
 export type TemplateSuggestion = {
