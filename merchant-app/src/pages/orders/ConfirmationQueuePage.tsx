@@ -139,6 +139,12 @@ import {
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
+import {
+  AddressIncompleteChip,
+  CustomerAddressBlock,
+  type AddressPatch,
+} from '@/pages/orders/CustomerAddressBlock'
+import { addressGaps } from '@/pages/orders/address-gaps'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
@@ -456,16 +462,6 @@ function orderStatusTone(status: string): string {
   return 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-200'
 }
 
-/** Masque parties vides / tirets seuls — jamais « · - ». */
-function formatAddressLine(
-  ...parts: Array<string | null | undefined>
-): string {
-  return parts
-    .map((p) => (p ?? '').trim())
-    .filter((p) => p.length > 0 && p !== '-')
-    .join(' · ')
-}
-
 function displayLineTitle(title: string, variantTitle?: string | null): string {
   const cleanVariant = (variantTitle ?? '').replace(/^Default Title$/i, '').trim()
   let base = (title ?? '').trim()
@@ -597,11 +593,6 @@ function DecisionPanel(props: {
             {copied ? <Check className="size-4 text-emerald-600" /> : <ClipboardCopy className="size-4" />}
           </button>
         </div>
-        {order.phone2 ? (
-          <p className={cn('mt-1 font-mono text-[14px]', dt.secondary, dt.nums)} dir="ltr">
-            {order.phone2}
-          </p>
-        ) : null}
         <div className="mt-3 grid grid-cols-2 gap-2">
           <a
             href={`tel:${order.phoneE164}`}
@@ -1035,9 +1026,6 @@ export function ConfirmationQueuePage() {
   const [historyOpen, setHistoryOpen] = useState(true)
   const [internalNoteOpen, setInternalNoteOpen] = useState(false)
   const [deliveryNoteFocus, setDeliveryNoteFocus] = useState(false)
-  /** Édition inline de l’adresse (clic sur le bloc client). */
-  const [addressEditing, setAddressEditing] = useState(false)
-  const [addressForm, setAddressForm] = useState({ gov: '', city: '', address: '' })
   /** « + Ajouter » popover. Lifted here only to pause background refreshes while it is open. */
   const [addOpen, setAddOpen] = useState(false)
   const addOpenRef = useRef(false)
@@ -2013,6 +2001,32 @@ export function ConfirmationQueuePage() {
     },
   })
 
+  const addressMutation = useMutation({
+    mutationKey: LINE_MUTATION_KEY,
+    scope: { id: 'confirmation-lines' },
+    mutationFn: (v: { orderId: string; patch: AddressPatch }) => patchConfirmationOrder(token!, v.orderId, v.patch),
+    onMutate: (v) => {
+      const cur = orderRef.current
+      if (!cur || cur.id !== v.orderId) return { prev: null }
+      const prev = { shippingAddress: cur.shippingAddress, shippingGov: cur.shippingGov, shippingCity: cur.shippingCity }
+      setLocalOrder({
+        ...cur,
+        ...(v.patch.shippingAddress !== undefined ? { shippingAddress: v.patch.shippingAddress } : {}),
+        ...(v.patch.shippingGov !== undefined ? { shippingGov: v.patch.shippingGov || null } : {}),
+        ...(v.patch.shippingCity !== undefined ? { shippingCity: v.patch.shippingCity } : {}),
+      })
+      return { prev }
+    },
+    onSuccess: (res, v) => {
+      if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
+    },
+    onError: (err, v, ctx) => {
+      toast.error(lineErrorText(err))
+      const cur = orderRef.current
+      if (ctx?.prev && cur && cur.id === v.orderId) setLocalOrder({ ...cur, ...ctx.prev })
+    },
+  })
+
   function trackLineOp(p: Promise<unknown>) {
     const q = p.catch(() => undefined)
     lineOpsRef.current.add(q)
@@ -2188,23 +2202,11 @@ export function ConfirmationQueuePage() {
     }
   }, [token, order?.id, linesKey])
 
-  function startAddressEdit() {
-    if (!order) return
-    setAddressForm({
-      gov: order.shippingGov ?? '',
-      city: order.shippingCity ?? '',
-      address: order.shippingAddress ?? '',
-    })
-    setAddressEditing(true)
-  }
-
-  function saveAddress() {
-    setAddressEditing(false)
-    void patchCurrent({
-      shippingGov: addressForm.gov,
-      shippingCity: addressForm.city,
-      shippingAddress: addressForm.address,
-    })
+  /** Inline address edit: the card changes at once, the page never dims; the server card wins when nothing else is queued. */
+  function saveAddress(patch: AddressPatch) {
+    const cur = orderRef.current
+    if (!token || !cur) return
+    void trackLineOp(addressMutation.mutateAsync({ orderId: cur.id, patch }))
   }
 
   useEffect(() => {
@@ -2744,8 +2746,13 @@ export function ConfirmationQueuePage() {
                       {order.boutique.logo ? (
                         <img src={order.boutique.logo} alt="" className="size-4 rounded-sm object-cover" />
                       ) : null}
-                      <span className="truncate">{order.boutique.name}</span>
+                      <span className="min-w-0 truncate">{order.boutique.name}</span>
                     </>
+                  ) : null}
+                  {addressGaps(order).incomplete ? (
+                    <span className="ms-auto">
+                      <AddressIncompleteChip />
+                    </span>
                   ) : null}
                 </div>
                 {order.boutique?.confirmationScript ? (
@@ -2758,105 +2765,16 @@ export function ConfirmationQueuePage() {
                     </p>
                   </details>
                 ) : null}
-                <p className={cn('text-[20px] font-semibold leading-tight', dt.primary)} dir="auto">
-                  {order.customerName}
-                </p>
-                {addressEditing ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <select
-                      value={addressForm.gov}
-                      onChange={(e) => setAddressForm((f) => ({ ...f, gov: e.target.value }))}
-                      className="h-10 rounded-lg border border-neutral-200 bg-surface-2 px-2 text-[13px] dark:border-white/10"
-                      aria-label={t('confirmationQueue.address.gov')}
-                    >
-                      <option value="">{t('confirmationQueue.address.gov')}</option>
-                      {[...new Set([addressForm.gov, ...governorates].filter(Boolean))].map((g) => (
-                        <option key={g} value={g}>
-                          {govLabel(g)}
-                        </option>
-                      ))}
-                    </select>
-                    <input
-                      value={addressForm.city}
-                      onChange={(e) => setAddressForm((f) => ({ ...f, city: e.target.value }))}
-                      placeholder={t('confirmationQueue.address.city')}
-                      className="h-10 w-36 rounded-lg border border-neutral-200 px-2.5 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-                    />
-                    <input
-                      value={addressForm.address}
-                      onChange={(e) => setAddressForm((f) => ({ ...f, address: e.target.value }))}
-                      placeholder={t('confirmationQueue.address.address')}
-                      className="h-10 min-w-52 flex-1 rounded-lg border border-neutral-200 px-2.5 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-                    />
-                    <Button type="button" size="lg" onClick={saveAddress}>
-                      {t('common.save')}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="lg"
-                      variant="secondary"
-                      onClick={() => setAddressEditing(false)}
-                    >
-                      {t('common.cancel')}
-                    </Button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={startAddressEdit}
-                    title={t('confirmationQueue.address.editHint')}
-                    className={cn(
-                      'mt-0.5 block max-w-full truncate text-left text-[15px] leading-snug underline-offset-2 hover:underline',
-                      dt.meta,
-                    )}
-                    dir="auto"
-                  >
-                    {formatAddressLine(
-                      order.shippingAddress,
-                      govLabel(order.shippingGov),
-                      order.shippingCity,
-                    )}
-                  </button>
-                )}
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  {order.history.count > 0 ? (
-                    <span
-                      className={cn(
-                        'inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium',
-                        order.history.highRisk
-                          ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200'
-                          : 'bg-neutral-100 text-neutral-700 dark:bg-white/[0.07] dark:text-neutral-200',
-                      )}
-                    >
-                      {t('confirmationQueue.customer.returning', {
-                        orders: order.history.count,
-                        returns: (order.history.items ?? []).filter((h) => h.status === 'RETURNED').length,
-                      })}
-                      {order.history.highRisk
-                        ? t('confirmationQueue.customer.returnRate', { rate: order.history.returnRate })
-                        : ''}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center rounded-full bg-neutral-100 px-2 py-0.5 text-[12px] font-medium text-neutral-600 dark:bg-white/[0.07] dark:text-neutral-300">
-                      {t('confirmationQueue.customer.new')}
-                    </span>
-                  )}
-                  {(order.probableDuplicate || (order.phoneOrdersIn48h?.count ?? 0) > 1) ? (
-                    <span className="inline-flex items-center rounded-full bg-red-600 px-2 py-0.5 text-[12px] font-semibold text-white dark:bg-red-500">
-                      {t('orderDrawer.probableDuplicate')}
-                    </span>
-                  ) : null}
-                  {order.externalChangedAt ? (
-                    <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[12px] font-medium text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-                      {t('orderDrawer.changedOnShop')}
-                    </span>
-                  ) : null}
-                  {(order.relatedCount ?? 0) > 0 ? (
-                    <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[12px] font-medium', statusTone.amber)}>
-                      {t('confirmationQueue.customer.relatedCount', { count: order.relatedCount! + 1 })}
-                    </span>
-                  ) : null}
-                </div>
+                <CustomerAddressBlock
+                  key={order.id}
+                  token={token}
+                  order={order}
+                  governorates={governorates}
+                  govLabel={govLabel}
+                  divisions={shipperDivisions}
+                  onDivisionsLoad={setShipperDivisions}
+                  onSave={saveAddress}
+                />
               </div>
 
               {(order.phoneOrdersIn48h?.count ?? 0) > 1 || order.probableDuplicate ? (

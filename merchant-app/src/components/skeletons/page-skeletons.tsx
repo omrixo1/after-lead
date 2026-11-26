@@ -366,11 +366,19 @@ export function ConfirmationQueueSkeleton() {
           ))}
         </div>
         <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
-          <div className="flex items-start gap-3">
-            <SkeletonAvatar size={48} />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-5 w-48" />
-              <Skeleton variant="line" className="w-40" />
+          {/* Customer block: name + badge (h-8) · address, 2 lines (h-10) · gouvernorat · délégation (h-8). */}
+          <div>
+            <div className="flex h-8 items-center gap-2">
+              <Skeleton className="h-5 w-44" />
+              <Skeleton className="h-5 w-24 rounded-full" />
+            </div>
+            <div className="h-10 space-y-1.5 pt-0.5">
+              <Skeleton variant="line" className="w-full" />
+              <Skeleton variant="line" className="w-3/5" />
+            </div>
+            <div className="mt-0.5 flex h-8 items-center gap-2">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-28" />
             </div>
           </div>
           {/* Cart line: thumbnail · name · offer chip · bag badge · price · delete, then « + Ajouter ». */}
