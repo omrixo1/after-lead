@@ -1099,7 +1099,7 @@ export class WmsHandoutService {
     await this.prisma.$transaction(
       async (tx) => {
         const closed = await tx.wmsHandout.updateMany({
-          where: { id: h.id, status: WmsHandoutStatus.OPEN },
+          where: { id: h.id, tenantId, status: WmsHandoutStatus.OPEN },
           data: { status: WmsHandoutStatus.CLOSED, closedAt: new Date(), closedByUserId: actorUserId, closeNote },
         })
         if (!closed.count) throw new BadRequestException(apiMessage('handout.closed'))
