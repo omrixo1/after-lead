@@ -351,7 +351,10 @@ export class LabelVerificationService {
           entityType: args.orderId ? 'Order' : null,
           entityId: args.orderId,
           entityRef: args.ref,
-          summaryKey: `activity.action.shipping.label_scan.${args.outcome}`,
+          summaryKey:
+            args.outcome === 'rejected' && args.reason
+              ? `activity.action.shipping.label_scan.rejected.${args.reason}`
+              : `activity.action.shipping.label_scan.${args.outcome}`,
           summaryParams: {
             ref: args.ref,
             reason: args.reason ?? '',
