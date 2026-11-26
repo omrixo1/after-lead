@@ -247,14 +247,30 @@ try {
   /* non-fatal */
 }
 
+// Own process group: Nest's watcher does not stop its compiled child (dist/main) on SIGTERM, which left an
+// orphan holding :5001 and blocked every restart. Signals go to the whole group instead.
 const child = spawn('npx', ['nest', 'start', '--watch'], {
   cwd: backend,
   env,
   stdio: 'inherit',
+  detached: true,
 })
+const killGroup = (sig) => {
+  try {
+    process.kill(-child.pid, sig)
+  } catch {
+    try {
+      child.kill(sig)
+    } catch {
+      /* gone */
+    }
+  }
+}
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(sig, () => {
-    child.kill(sig)
+    console.warn(`[dev-api] received ${sig} at ${new Date().toISOString()} — stopping nest`)
+    killGroup(sig)
+    setTimeout(() => killGroup('SIGKILL'), 5000).unref()
     try {
       fs.unlinkSync(PID_FILE)
     } catch {
@@ -263,6 +279,9 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   })
 }
 child.on('exit', (code, signal) => {
+  console.warn(`[dev-api] nest exited at ${new Date().toISOString()} code=${code} signal=${signal ?? 'none'}`)
+  // The watcher is gone: never leave its compiled child behind.
+  killGroup('SIGTERM')
   try {
     fs.unlinkSync(PID_FILE)
   } catch {
