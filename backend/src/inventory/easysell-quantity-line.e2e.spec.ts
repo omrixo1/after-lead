@@ -286,4 +286,44 @@ describe('EasySell quantity line (variant × N + line discount)', () => {
     expect(resolveOrderDiscount({ linesSubtotal: 49.9, fee: cod.fee, codTotal: cod.total })).toBe(9.98)
     await prisma.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED } })
   })
+
+  it('setting « Ajouter les frais de livraison aux commandes en livraison gratuite » ON: default fee added at import (OFF keeps the channel total)', async () => {
+    const free = (suffix: number) => {
+      const payload = easySellPayload(`9000${stamp.slice(-6)}${suffix}`, {
+        total_line_items_price: '49.90',
+        total_discounts: '9.98',
+        subtotal_price: '39.92',
+        total_shipping_price_set: { shop_money: { amount: '0.00', currency_code: 'TND' } },
+        shipping_lines: [{ title: 'Livraison gratuite', price: '0.00' }],
+        total_price: '39.92',
+      })
+      Object.assign(payload.line_items[0] as Record<string, unknown>, {
+        quantity: 2,
+        price: '24.95',
+        total_discount: '9.98',
+        discount_allocations: [{ amount: '9.98', discount_application_index: 0 }],
+      })
+      return payload
+    }
+    const setting = (on: boolean) =>
+      prisma.tenantInventorySettings.upsert({
+        where: { tenantId },
+        create: { tenantId, manualOrderShippingFee: 7, addShippingToFreeChannelOrders: on },
+        update: { manualOrderShippingFee: 7, addShippingToFreeChannelOrders: on },
+      })
+
+    await setting(false)
+    const off = await prisma.order.findUniqueOrThrow({ where: { id: (await importPayload(free(5))).order.id } })
+    expect(orderCod(off)).toEqual({ fee: 0, total: 39.92 })
+
+    await setting(true)
+    const on = await prisma.order.findUniqueOrThrow({ where: { id: (await importPayload(free(6))).order.id } })
+    expect(orderCod(on)).toEqual({ fee: 7, total: 46.92 }) // 39.92 + the default 7 TND, shown as the Livraison line
+    // A channel order that already carries a shipping fee is never charged twice.
+    const paid = await prisma.order.findUniqueOrThrow({ where: { id: (await importPayload(easySellPayload(`9000${stamp.slice(-6)}7`))).order.id } })
+    expect(orderCod(paid)).toEqual({ fee: 7, total: 82 })
+
+    await setting(false)
+    await prisma.order.updateMany({ where: { id: { in: [off.id, on.id, paid.id] } }, data: { status: OrderStatus.CANCELLED } })
+  })
 })

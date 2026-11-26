@@ -1993,6 +1993,7 @@ export class InventoryController {
       warehouseSelectionMode: WarehouseSelectionMode | 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
       manualOrderStageId: string | null
       manualOrderShippingFee: number
+      addShippingToFreeChannelOrders: boolean
       qcAlertHours: number
       warehouseReleaseMode: 'AUTO_ON_CONFIRM' | 'BATCH_SCHEDULE' | 'MANUAL'
       warehouseReleaseTimes: string[]

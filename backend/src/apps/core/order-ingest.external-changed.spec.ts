@@ -53,6 +53,8 @@ describe('OrderIngestService externalChanged', () => {
         upsert: jest.fn(),
         create: jest.fn(),
       },
+      // « Add shipping to free channel orders » setting lookup (OFF = untouched).
+      tenantInventorySettings: { findUnique: jest.fn().mockResolvedValue(null) },
     }
     const svc = new OrderIngestService(db as never)
     await svc.upsertFromNormalized({

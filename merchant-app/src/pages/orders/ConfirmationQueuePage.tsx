@@ -510,6 +510,8 @@ function DecisionPanel(props: {
   active: boolean
   copied: boolean
   willAwaitStock: boolean
+  /** PARCEL_ONLY: the wait is « Attente colis » (no free bag for the quantity), never « Attente stock ». */
+  parcelMode: boolean
   chipPanel: ChipPanel
   onChipPanelChange: (p: ChipPanel) => void
   recallMenuOpen: boolean
@@ -541,6 +543,7 @@ function DecisionPanel(props: {
     active,
     copied,
     willAwaitStock,
+    parcelMode,
     chipPanel,
     onChipPanelChange,
     onOutcome,
@@ -627,10 +630,15 @@ function DecisionPanel(props: {
               'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
               willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700',
             )}
-            title={willAwaitStock ? t('confirmationQueue.insufficientToAwait') : t('confirmationQueue.confirmHint')}
+            title={
+              willAwaitStock
+                ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
+                : t('confirmationQueue.confirmHint')
+            }
             onClick={() =>
               onOutcome('confirmed', {
-                confirmStatus: willAwaitStock ? 'AWAITING_STOCK' : 'CONFIRMED',
+                // PARCEL_ONLY: the server reserves the bags or puts the order in « Attente colis » itself.
+                confirmStatus: willAwaitStock && !parcelMode ? 'AWAITING_STOCK' : 'CONFIRMED',
               })
             }
           >
@@ -650,7 +658,7 @@ function DecisionPanel(props: {
               <span className="truncate">
                 {props.okFlash
                   ? t('confirmationQueue.saved')
-                  : `${t('confirmationQueue.confirm')}${willAwaitStock ? t('confirmationQueue.confirmAwaitSuffix') : ''}`}
+                  : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
               </span>
               <OutcomeHint dark>C</OutcomeHint>
           </button>
@@ -680,15 +688,15 @@ function DecisionPanel(props: {
             </DropdownMenuLabel>
             {willAwaitStock ? (
               <div className="mb-1 rounded-md bg-amber-50 px-2.5 py-2 text-[12px] leading-snug text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-                {t('confirmationQueue.insufficientNote')}
+                {t(parcelMode ? 'confirmationQueue.insufficientParcelNote' : 'confirmationQueue.insufficientNote')}
               </div>
             ) : null}
-            {CONFIRM_STATUS_OPTIONS.map((opt, i) => {
+            {CONFIRM_STATUS_OPTIONS.filter((opt) => !(parcelMode && opt.id === 'AWAITING_STOCK')).map((opt, i) => {
               const isDefault =
-                opt.id === (willAwaitStock ? 'AWAITING_STOCK' : 'CONFIRMED')
+                opt.id === (willAwaitStock && !parcelMode ? 'AWAITING_STOCK' : 'CONFIRMED')
               const hint =
                 opt.id === 'CONFIRMED' && willAwaitStock
-                  ? t('confirmationQueue.insufficientToAwait')
+                  ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
                   : t(opt.hint)
               return (
                 <DropdownMenuItem
@@ -2992,7 +3000,7 @@ export function ConfirmationQueuePage() {
                 </ul>
                 {stockPreview?.willAwaitStock ? (
                   <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
-                    {t('confirmationQueue.willAwaitNote')}
+                    {t(stockPreview.reservationMode === 'PARCEL_ONLY' ? 'confirmationQueue.willAwaitParcelNote' : 'confirmationQueue.willAwaitNote')}
                   </p>
                 ) : null}
 
@@ -3106,7 +3114,21 @@ export function ConfirmationQueuePage() {
                         ) : null}
                         <div className="flex items-center justify-between">
                           <span className={dt.secondary}>{t('confirmationQueue.totals.delivery')}</span>
-                          <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(cod.fee, order.currency)}</span>
+                          <span className="flex items-center gap-1.5">
+                            <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(cod.fee, order.currency)}</span>
+                            {cod.fee > 0 && order.source !== 'manual' ? (
+                              <button
+                                type="button"
+                                aria-label={t('confirmationQueue.delivery.removeFee')}
+                                title={t('confirmationQueue.delivery.removeFee')}
+                                disabled={busy}
+                                onClick={() => void patchCurrent({ shippingFee: 0 })}
+                                className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
+                              >
+                                <X className="size-3.5" />
+                              </button>
+                            ) : null}
+                          </span>
                         </div>
                       </>
                     )
@@ -3348,6 +3370,7 @@ export function ConfirmationQueuePage() {
               active={active}
               copied={copied}
               willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+              parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
               recallMenuOpen={recallMenuOpen && !mobileSheet}
@@ -3463,6 +3486,7 @@ export function ConfirmationQueuePage() {
                 active={active}
                 copied={copied}
                 willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+                parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
                 recallMenuOpen={recallMenuOpen && mobileSheet}

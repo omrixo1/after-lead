@@ -128,6 +128,7 @@ export type InventorySettings = {
   stockRuleVersion?: number
   manualOrderStageId?: string | null
   manualOrderShippingFee?: number
+  addShippingToFreeChannelOrders?: boolean
   warehouseSelectionMode: WarehouseSelectionMode
   allowSplitShipment: boolean
   wmsEnabled?: boolean
@@ -267,6 +268,7 @@ export function patchInventorySettings(
     warehouseSelectionMode: WarehouseSelectionMode
     manualOrderStageId: string | null
     manualOrderShippingFee: number
+    addShippingToFreeChannelOrders: boolean
     wmsEnabled: boolean
     wmsPackVerify: boolean
     wmsWavePicking: boolean

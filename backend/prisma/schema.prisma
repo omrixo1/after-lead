@@ -2412,6 +2412,8 @@ model TenantInventorySettings {
   manualOrderStageId String?
   /// Création de commande : frais de livraison par défaut des commandes manuelles (TND).
   manualOrderShippingFee Decimal @default(0) @db.Decimal(12, 3)
+  /// Commandes importées en livraison gratuite : ajoute les frais par défaut (boutique, sinon réglage ci-dessus). Défaut OFF.
+  addShippingToFreeChannelOrders Boolean @default(false)
   /// Compteur séquentiel pour externalNumber des commandes manuelles (#M1, #M2, …).
   manualOrderSeq Int @default(0)
   /// Règle de choix d’entrepôt pour fulfillment.

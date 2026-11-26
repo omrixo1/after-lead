@@ -14,6 +14,7 @@ import {
   SettingsReadonlyBanner,
   SettingsSection,
   SettingsToast,
+  SettingsToggleRow,
   sx,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
@@ -34,6 +35,8 @@ export function SettingsOrderCreationPage() {
   const [savedStageId, setSavedStageId] = useState('')
   const [fee, setFee] = useState('0')
   const [savedFee, setSavedFee] = useState('0')
+  const [addFree, setAddFree] = useState(false)
+  const [savedAddFree, setSavedAddFree] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -52,6 +55,8 @@ export function SettingsOrderCreationPage() {
         const f = String(settings.manualOrderShippingFee ?? 0)
         setFee(f)
         setSavedFee(f)
+        setAddFree(Boolean(settings.addShippingToFreeChannelOrders))
+        setSavedAddFree(Boolean(settings.addShippingToFreeChannelOrders))
       })
       .catch((err: Error) => {
         if (!cancelled) setError(err.message)
@@ -72,7 +77,7 @@ export function SettingsOrderCreationPage() {
     [stages],
   )
 
-  const dirty = stageId !== savedStageId || fee !== savedFee
+  const dirty = stageId !== savedStageId || fee !== savedFee || addFree !== savedAddFree
 
   async function save() {
     if (!token || !canManage) return
@@ -86,6 +91,7 @@ export function SettingsOrderCreationPage() {
       const settings = await patchInventorySettings(token, {
         manualOrderStageId: stageId || null,
         manualOrderShippingFee: feeValue,
+        addShippingToFreeChannelOrders: addFree,
       })
       const sid = settings.manualOrderStageId ?? ''
       setStageId(sid)
@@ -93,6 +99,8 @@ export function SettingsOrderCreationPage() {
       const f = String(settings.manualOrderShippingFee ?? 0)
       setFee(f)
       setSavedFee(f)
+      setAddFree(Boolean(settings.addShippingToFreeChannelOrders))
+      setSavedAddFree(Boolean(settings.addShippingToFreeChannelOrders))
       showSuccess(t('settings.orderCreation.saved'))
     } catch (err) {
       showError(err instanceof Error ? err.message : t('common.error'))
@@ -146,6 +154,16 @@ export function SettingsOrderCreationPage() {
               </span>
             </span>
           </SettingsField>
+        </div>
+
+        <div className="mt-4">
+          <SettingsToggleRow
+            label={t('settings.orderCreation.addFreeShipping')}
+            tip={t('settings.orderCreation.addFreeShippingHelp')}
+            checked={addFree}
+            onCheckedChange={setAddFree}
+            disabled={!canManage}
+          />
         </div>
 
         <div className="mt-6 flex justify-end">

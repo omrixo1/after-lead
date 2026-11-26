@@ -2439,7 +2439,26 @@ export class ConfirmationService {
       data.packageOpen = body.packageOpen
       historyReasons.push(`Ouverture du colis : ${body.packageOpen ? 'oui' : 'non'}`)
     }
-    if (body.shippingFee != null) data.shippingFee = new Prisma.Decimal(body.shippingFee)
+    if (body.shippingFee != null) {
+      const nextFee = Math.max(0, Math.round(Number(body.shippingFee) * 1000) / 1000)
+      data.shippingFee = new Prisma.Decimal(Number.isFinite(nextFee) ? nextFee : 0)
+      const cur = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { shippingFee: true, total: true, currency: true },
+      })
+      if (cur && Number.isFinite(nextFee) && Math.abs(Number(cur.shippingFee) - nextFee) > 0.0005) {
+        const fmt = (n: number) => n.toFixed(3)
+        historyReasons.push(
+          nextFee <= 0.0005
+            ? `Frais de livraison retirés (−${fmt(Number(cur.shippingFee))} ${cur.currency || 'TND'})`
+            : `Frais de livraison : ${fmt(Number(cur.shippingFee))} → ${fmt(nextFee)} ${cur.currency || 'TND'}`,
+        )
+        // Fee-only edit: the amount to collect follows the delivery line (the lines branch below recomputes it itself).
+        if (!body.lines) {
+          data.total = new Prisma.Decimal(Math.round((Number(cur.total) - Number(cur.shippingFee) + nextFee) * 1000) / 1000)
+        }
+      }
+    }
     if (body.lines) {
       const current = await this.prisma.order.findUnique({
         where: { id: orderId },

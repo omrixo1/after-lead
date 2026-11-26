@@ -35,6 +35,34 @@ export class OrderIngestService {
     @Optional() private readonly salesChannels?: SalesChannelsService,
   ) {}
 
+  /**
+   * Channel order with FREE shipping (fee 0): when the tenant turned the setting ON, the default delivery fee (store
+   * override, else the workspace fee) is added to the fee and to the total. The agent sees it as the « Livraison »
+   * line of the confirmation card and can remove it before confirming. Never touches orders that already carry a fee.
+   */
+  private async withFreeShippingFee(
+    db: Prisma.TransactionClient | PrismaService,
+    tenantId: string,
+    order: NormalizedOrder,
+    boutiqueId: string | null,
+  ): Promise<NormalizedOrder> {
+    if (Number(order.shippingFee ?? 0) > 0) return order
+    const needsShipping = (order.lines as Array<{ requiresShipping?: boolean }>).some((l) => l.requiresShipping !== false)
+    if (!needsShipping) return order
+    const settings = await db.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { addShippingToFreeChannelOrders: true, manualOrderShippingFee: true },
+    })
+    if (!settings?.addShippingToFreeChannelOrders) return order
+    const storeFee = boutiqueId
+      ? (await db.boutique.findFirst({ where: { id: boutiqueId, tenantId }, select: { shippingFeeOverride: true } }))
+          ?.shippingFeeOverride
+      : null
+    const fee = Math.round(Number(storeFee ?? settings.manualOrderShippingFee ?? 0) * 1000) / 1000
+    if (!Number.isFinite(fee) || fee <= 0) return order
+    return { ...order, shippingFee: fee, total: Math.round((Number(order.total) + fee) * 1000) / 1000 }
+  }
+
   private asTx(db: Prisma.TransactionClient | PrismaService): Prisma.TransactionClient | undefined {
     // PrismaService has $transaction; TransactionClient does not.
     return typeof (db as PrismaService).$transaction === 'function'
@@ -60,7 +88,8 @@ export class OrderIngestService {
      */
     preferCreate?: boolean
   }): Promise<OrderUpsertResult> {
-    const { tenantId, connectionId, source, order } = input
+    const { tenantId, connectionId, source } = input
+    let order = input.order
     const db = input.db ?? this.prisma
     const inTx = Boolean(input.db)
     if (!order.externalId?.trim()) {
@@ -144,6 +173,10 @@ export class OrderIngestService {
       )
       if (customStageId) ingressStageId = customStageId
     }
+
+    // Réglage « Ajouter les frais de livraison aux commandes en livraison gratuite » (OFF par défaut) : sinon la
+    // commande importée garde EXACTEMENT les frais et le total du canal.
+    order = await this.withFreeShippingFee(db, tenantId, order, channelRef?.boutiqueId ?? null)
 
     // Pas de findUnique (preferCreate) ou ligne absente → upsert ON CONFLICT
     // (safe en TX ; évite P2002/25P02 si orders/updated gagne la course).

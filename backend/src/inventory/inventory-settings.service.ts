@@ -42,6 +42,7 @@ const LOGGED_SETTING_KEYS = [
   'warehouseReleaseTimes',
   'manualOrderStageId',
   'manualOrderShippingFee',
+  'addShippingToFreeChannelOrders',
   'channelInventoryLocationId',
   'stockRules',
 ] as const
@@ -63,6 +64,8 @@ export type InventorySettingsView = {
   manualOrderStageId: string | null
   /** Création de commande : frais de livraison par défaut des manuelles. */
   manualOrderShippingFee: number
+  /** Commandes canal en livraison gratuite : ajouter les frais par défaut à l’import (défaut OFF). */
+  addShippingToFreeChannelOrders: boolean
   warehouseSelectionMode: WarehouseSelectionMode
   /** Expédition fractionnée — bientôt (toujours false). */
   allowSplitShipment: boolean
@@ -140,6 +143,7 @@ export class InventorySettingsService {
       stockRuleVersion: 1,
       manualOrderStageId: null,
       manualOrderShippingFee: 0,
+      addShippingToFreeChannelOrders: false,
       warehouseSelectionMode: WarehouseSelectionMode.DEFAULT,
       lastSourceSwitchAt: null,
       lastSourceSwitchByUserId: null,
@@ -170,6 +174,7 @@ export class InventorySettingsService {
       stockRuleVersion: s.stockRuleVersion,
       manualOrderStageId: s.manualOrderStageId ?? null,
       manualOrderShippingFee: Number(s.manualOrderShippingFee ?? 0),
+      addShippingToFreeChannelOrders: Boolean((s as { addShippingToFreeChannelOrders?: boolean }).addShippingToFreeChannelOrders),
       warehouseSelectionMode: s.warehouseSelectionMode ?? WarehouseSelectionMode.DEFAULT,
       allowSplitShipment: false, // bientôt
       wmsEnabled: 'wmsEnabled' in s ? Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) : false,
@@ -225,6 +230,7 @@ export class InventorySettingsService {
       stockRules: StockRulePreset
       manualOrderStageId: string | null
       manualOrderShippingFee: number
+      addShippingToFreeChannelOrders: boolean
       qcAlertHours: number
       wmsEnabled?: boolean
       wmsPackVerify?: boolean
@@ -315,6 +321,9 @@ export class InventorySettingsService {
         throw new BadRequestException(apiMessage('inventory.invalidDefaultDeliveryFee'))
       }
       data.manualOrderShippingFee = new Prisma.Decimal(patch.manualOrderShippingFee)
+    }
+    if (patch.addShippingToFreeChannelOrders != null) {
+      data.addShippingToFreeChannelOrders = Boolean(patch.addShippingToFreeChannelOrders)
     }
     if (patch.warehouseSelectionMode != null) {
       const mode = patch.warehouseSelectionMode

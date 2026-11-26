@@ -1348,6 +1348,149 @@ describe('Confirmation queue', () => {
     ])
   })
 
+  it('EasySell order (qty 2, QUANTITY DISCOUNT −9.98, free shipping): the confirmation card and the COD label say 39.920', async () => {
+    const { OrderIngestService } = await import('../apps/core/order-ingest.service')
+    const { mapShopifyOrder } = await import('../apps/providers/shopify/shopify-mapper')
+    const { orderCod } = await import('../shipping/cod-amount')
+    const shop = `es-card-${stamp}.myshopify.com`
+    const conn = await prisma.appConnection.create({
+      data: { tenantId, provider: 'shopify', name: shop, externalAccountId: shop, credentialsEnc: 'x', status: 'CONNECTED' },
+    })
+    const payload = {
+      id: `9100${stamp.slice(-8)}`,
+      name: '#ES1056',
+      created_at: new Date().toISOString(),
+      currency: 'TND',
+      financial_status: 'pending',
+      gateway: 'Cash on Delivery (COD)',
+      payment_gateway_names: ['Cash on Delivery (COD)'],
+      total_line_items_price: '49.90',
+      total_discounts: '9.98',
+      subtotal_price: '39.92',
+      total_shipping_price_set: { shop_money: { amount: '0.00', currency_code: 'TND' } },
+      shipping_lines: [{ title: 'Livraison gratuite', price: '0.00' }],
+      total_price: '39.92',
+      discount_applications: [
+        { type: 'automatic', title: 'QUANTITY DISCOUNT', value: '20.0', value_type: 'percentage', allocation_method: 'across', target_selection: 'all', target_type: 'line_item' },
+      ],
+      shipping_address: { first_name: 'Med', last_name: 'Test', phone: '+21692447177', address1: 'Tunis', city: 'Tunis', province: 'Ariana' },
+      line_items: [
+        {
+          id: 1,
+          product_id: 7101,
+          variant_id: 71010,
+          sku: 'ES-WAX2',
+          title: 'Selling Plans Ski Wax',
+          variant_title: 'Default Title',
+          quantity: 2,
+          price: '24.95',
+          total_discount: '9.98',
+          discount_allocations: [{ amount: '9.98', discount_application_index: 0 }],
+          requires_shipping: true,
+        },
+      ],
+    }
+    const up = await app.get(OrderIngestService).upsertFromNormalized({
+      tenantId,
+      connectionId: conn.id,
+      source: 'shopify',
+      preferCreate: true,
+      order: mapShopifyOrder(payload as never),
+    })
+    const orderId = up.order.id
+    orderIds.push(orderId)
+
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await prisma.confirmationLock.create({
+      data: {
+        orderId,
+        tenantId,
+        agentUserId: agentAId,
+        sessionId: sess.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    })
+
+    type Card = {
+      subtotal: number
+      shippingFee: number
+      total: number
+      discountLabel: string | null
+      lines: Array<{ quantity: number; unitPrice: number; discountPct: number; discountAmount: number }>
+    }
+    const expectCard = (card: Card) => {
+      expect(card.lines[0]).toMatchObject({ quantity: 2, unitPrice: 24.95, discountAmount: 9.98 })
+      expect(card.lines[0]!.discountPct).toBeCloseTo(20, 3)
+      expect(card.subtotal).toBe(49.9)
+      expect(card.shippingFee).toBe(0)
+      expect(card.total).toBe(39.92)
+      expect(card.discountLabel).toBe('QUANTITY DISCOUNT')
+    }
+    // 1. the claim path (the card the agent gets from « Appels à confirmer »: held order → lean row)
+    const next = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((next.body.order as { id: string }).id).toBe(orderId)
+    expectCard(next.body.order as Card)
+    // 2. the held card again (page reload) and 3. the full card after an unrelated PATCH (delivery note)
+    const again = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((again.body.order as { id: string }).id).toBe(orderId)
+    expectCard(again.body.order as Card)
+    const patched = await call('PATCH', `/confirmation/order/${orderId}`, { deliveryNote: 'appeler avant' }, agentAToken)
+    expectCard(patched.body.order as Card)
+    // 4. the label / manifest COD amount
+    const stored = await prisma.order.findUniqueOrThrow({ where: { id: orderId } })
+    expect(orderCod(stored)).toEqual({ fee: 0, total: 39.92 })
+    expect(Number(stored.total)).toBe(39.92)
+  })
+
+  it('agent removes the delivery line before confirming: fee 0, total follows, history entry', async () => {
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        source: 'shopify',
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 46.92,
+        shippingFee: 7,
+        isCod: true,
+        customerName: 'Livraison Client',
+        customerPhone: `+2169${String(78000000 + orderIds.length).padStart(8, '0')}`,
+        shippingCity: 'Tunis',
+        shippingAddress: '1 rue livraison',
+        shippingGov: 'Tunis',
+        lines: [
+          { title: 'Cire', quantity: 2, unitPrice: 24.95, channelDiscountPct: 20, mappingStatus: 'CUSTOM', lineType: 'CUSTOM' },
+        ],
+      },
+    })
+    orderIds.push(order.id)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await prisma.confirmationLock.create({
+      data: {
+        orderId: order.id,
+        tenantId,
+        agentUserId: agentAId,
+        sessionId: sess.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    })
+    const res = await call('PATCH', `/confirmation/order/${order.id}`, { shippingFee: 0 }, agentAToken)
+    expect(res.status).toBe(200)
+    const card = res.body.order as { shippingFee: number; total: number; subtotal: number }
+    expect(card).toMatchObject({ shippingFee: 0, total: 39.92, subtotal: 49.9 })
+    const stored = await prisma.order.findUniqueOrThrow({ where: { id: order.id } })
+    expect([Number(stored.shippingFee), Number(stored.total)]).toEqual([0, 39.92])
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId: order.id, reason: { contains: 'Frais de livraison' } },
+    })
+    expect(history).toHaveLength(1)
+  })
+
   // silence unused if tree-shaken
   void agentAId
   void agentBId
