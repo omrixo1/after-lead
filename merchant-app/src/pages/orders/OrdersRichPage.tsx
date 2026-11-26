@@ -306,6 +306,11 @@ type OrderRow = {
   status: Status
   total: string
   fee: string
+  /** Pre-discount lines subtotal, channel discount (0 = none) and its channel name — for drawer / hover breakdown. */
+  subtotalLabel: string
+  discountAmount: number
+  discountLabel: string | null
+  discountText: string
   date: string
   agoUnit: 'minutes' | 'hours' | 'days'
   agoCount: number
@@ -747,6 +752,10 @@ function mapListItem(item: OrderListItem): OrderRow {
       resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).fee,
       item.currency,
     ),
+    subtotalLabel: moneyLabel(item.linesSubtotal ?? 0, item.currency),
+    discountAmount: item.discount ?? 0,
+    discountLabel: item.discountLabel ?? null,
+    discountText: (item.discount ?? 0) > 0 ? `−${moneyLabel(item.discount ?? 0, item.currency)}` : '—',
     date: formatListDate(item.createdAt),
     ...ago,
     sort: new Date(item.createdAt).getTime(),
@@ -4740,7 +4749,7 @@ export function OrdersRichPage() {
                     ) : col.id === 'paidAt' ? (
                       <span className={cn('text-[13px]', dt.tertiary)}>{order.status === 'paid' ? order.date : '—'}</span>
                     ) : col.id === 'discount' ? (
-                      <span className={cn('text-[13px]', dt.tertiary, dt.nums)}>—</span>
+                      <span className={cn('text-[13px]', order.discountAmount > 0 ? dt.secondary : dt.tertiary, dt.nums)}>{order.discountText}</span>
                     ) : col.id === 'transportCode' ? (
                       <span className={cn('font-mono text-[12px]', dt.tertiary)}>—</span>
                     ) : col.id === 'comment' ? (
@@ -4821,6 +4830,16 @@ export function OrdersRichPage() {
                   </li>
                 ) : null}
               </ul>
+            ) : null}
+            {hoverPreview.order.discountAmount > 0 ? (
+              <div className={cn('mt-2 space-y-0.5 border-t border-neutral-100 pt-2 text-[12px] dark:border-white/[0.08]', dt.secondary)}>
+                <p className="flex justify-between"><span>{t('orderDrawer.subtotal')}</span><span className={dt.nums}>{hoverPreview.order.subtotalLabel}</span></p>
+                <p className="flex justify-between">
+                  <span>{t('orderDrawer.discount')}{hoverPreview.order.discountLabel ? ` (${hoverPreview.order.discountLabel})` : ''}</span>
+                  <span className={dt.nums}>{hoverPreview.order.discountText}</span>
+                </p>
+                <p className="flex justify-between"><span>{t('orderDrawer.deliveryFee')}</span><span className={dt.nums}>{hoverPreview.order.fee}</span></p>
+              </div>
             ) : null}
             <p className="mt-2 flex items-baseline justify-between border-t border-neutral-100 pt-2 text-[12px] dark:border-white/[0.08]">
               <span className={dt.secondary}>{hoverPreview.order.id}</span>
@@ -6053,6 +6072,9 @@ export function OrdersRichPage() {
                 status: openOrder.status,
                 total: openOrder.total,
                 fee: openOrder.fee,
+                subtotal: openOrder.subtotalLabel,
+                discount: openOrder.discountAmount > 0 ? openOrder.discountText : null,
+                discountLabel: openOrder.discountLabel,
                 date: openOrder.date,
                 source: openOrder.source,
                 sourceRaw: openOrder.sourceRaw,

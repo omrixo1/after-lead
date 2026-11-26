@@ -67,6 +67,10 @@ export type OrderDrawerRow = {
   status: OrderUiStatus
   total: string
   fee: string
+  subtotal?: string
+  /** Display text (« −9,980 TND ») when the channel gave a discount. */
+  discount?: string | null
+  discountLabel?: string | null
   date: string
   source: string
   sourceRaw?: string | null
@@ -533,6 +537,21 @@ export function OrderDrawer({
                         })
                       )}
                     </ul>
+                    {order.discount ? (
+                      <>
+                        <div className="mt-2 flex justify-between text-[13px]">
+                          <span className="text-neutral-500">{t('orderDrawer.subtotal')}</span>
+                          <span className={dt.nums}>{order.subtotal}</span>
+                        </div>
+                        <div className="mt-1 flex justify-between text-[13px]">
+                          <span className="text-neutral-500">
+                            {t('orderDrawer.discount')}
+                            {order.discountLabel ? ` (${order.discountLabel})` : ''}
+                          </span>
+                          <span className={cn('text-emerald-700 dark:text-emerald-400', dt.nums)}>{order.discount}</span>
+                        </div>
+                      </>
+                    ) : null}
                     <div className="mt-2 flex justify-between text-[13px]">
                       <span className="text-neutral-500">{t('orderDrawer.deliveryFee')}</span>
                       <span className={dt.nums}>{order.fee}</span>

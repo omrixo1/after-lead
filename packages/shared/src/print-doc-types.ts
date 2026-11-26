@@ -37,6 +37,8 @@ export type PrintLabelRow = {
   currency: string
   shippingFee: number
   discount: number
+  /** Channel's name for the discount (« QUANTITY DISCOUNT »…). */
+  discountLabel?: string | null
   totalTtc: number
   totalHt: number
   vatAmount: number

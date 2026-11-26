@@ -13,6 +13,8 @@ export type NormalizedOrderLine = {
   requiresShipping?: boolean
   /** Remise du canal sur cette ligne, en % de sa valeur brute (EasySell / offres de quantité). Le prix unitaire reste avant remise. */
   channelDiscountPct?: number
+  /** Nom de la remise côté canal (« QUANTITY DISCOUNT »…), affichage seulement. */
+  channelDiscountLabel?: string
 }
 
 export type NormalizedOrder = {

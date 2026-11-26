@@ -235,7 +235,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       : ''
 
   const shipping =
-    label.shippingFee > 0
+    label.shippingFee > 0 || label.discount > 0
       ? `<tr>
           <td class="qty-plain">#</td>
           <td class="des-cell">${escapeHtml(tx('printDoc.label.shippingFee'))}</td>
@@ -248,7 +248,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
     label.discount > 0
       ? `<tr>
           <td class="qty-plain">—</td>
-          <td class="des-cell">${escapeHtml(tx('printDoc.discount'))}</td>
+          <td class="des-cell">${escapeHtml(label.discountLabel ? `${tx('printDoc.discount')} (${label.discountLabel})` : tx('printDoc.discount'))}</td>
           <td class="num-cell">−${money(label.discount, d)}</td>
           <td class="num-cell">−${money(label.discount, d)}</td>
         </tr>`
@@ -307,7 +307,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       </colgroup>
       <thead><tr><th>${escapeHtml(tx('printDoc.col.qty'))}</th><th>${escapeHtml(tx('printDoc.col.item'))}</th><th>${escapeHtml(tx('printDoc.col.unitPrice'))}</th><th>${escapeHtml(tx('printDoc.col.total'))}</th></tr></thead>
       <tbody>
-        ${linesHtml}${omitted}${shipping}${discount}
+        ${linesHtml}${omitted}${discount}${shipping}
       </tbody>
     </table>
     <div class="vat-row">

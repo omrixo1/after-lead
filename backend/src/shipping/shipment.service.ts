@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common'
 import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
+import { orderDiscountLabel } from '@afterlead/shared'
 import { InventoryMovementType, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
@@ -1656,6 +1657,7 @@ export class ShipmentService {
         currency: o.currency || 'TND',
         shippingFee,
         discount,
+        discountLabel: discount > 0 ? orderDiscountLabel(Array.isArray(o.lines) ? (o.lines as Array<{ channelDiscountLabel?: string }>) : []) : null,
         totalTtc,
         totalHt,
         vatAmount,

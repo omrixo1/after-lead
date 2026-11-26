@@ -315,6 +315,8 @@ export type ConfirmationOrderCard = {
   promoCode: string | null
   currency: string
   isCod: boolean
+  /** Channel's name for the discount (« QUANTITY DISCOUNT »…), display only. */
+  discountLabel?: string | null
   lines: Array<{
     title: string
     variantTitle: string | null

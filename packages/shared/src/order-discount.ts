@@ -11,6 +11,8 @@ export type DiscountableLine = {
   quantity: number
   unitPrice: number
   channelDiscountPct?: number | null
+  /** Channel's name for the discount (« QUANTITY DISCOUNT », a code…), display only. */
+  channelDiscountLabel?: string | null
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000
@@ -90,4 +92,13 @@ export function reapplyChannelDiscount(args: {
     subtotal,
     total: round3(subtotal - newDiscount + Number(args.newShippingFee)),
   }
+}
+
+/** Channel name of the order's discount (first line that carries one), or null. */
+export function orderDiscountLabel(lines: Array<Pick<DiscountableLine, 'channelDiscountLabel'>>): string | null {
+  for (const l of lines) {
+    const label = typeof l.channelDiscountLabel === 'string' ? l.channelDiscountLabel.trim() : ''
+    if (label) return label.slice(0, 80)
+  }
+  return null
 }

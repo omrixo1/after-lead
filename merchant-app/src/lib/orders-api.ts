@@ -47,6 +47,12 @@ export type OrderListItem = {
   total: number
   currency: string
   shippingFee: number
+  /** Sum of lines (quantity × unit price, before any channel discount). */
+  linesSubtotal?: number
+  /** Channel discount (lines + fee − total), 0 when none. */
+  discount?: number
+  /** Channel's name for the discount (« QUANTITY DISCOUNT »…). */
+  discountLabel?: string | null
   isCod: boolean
   /** Tentatives d’appel sans contact (confirmation). */
   attemptCount?: number

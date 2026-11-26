@@ -21,6 +21,8 @@ export type StoredOrderLine = {
   catalogImageUrl?: string
   /** Remise du canal (EasySell / offres de quantité) en % de la valeur brute de la ligne ; suit la quantité. 0 = retirée par l'agent. */
   channelDiscountPct?: number
+  /** Nom de la remise côté canal (« QUANTITY DISCOUNT »…), affichage seulement. */
+  channelDiscountLabel?: string
   /** Variante canal vendue par N unités (« 2 pièces » → 2) : quantity / unitPrice sont déjà en unités physiques. */
   unitsPerItem?: number
   /** Quantité commandée côté canal (avant × unitsPerItem). */

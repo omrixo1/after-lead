@@ -3087,30 +3087,29 @@ export function ConfirmationQueuePage() {
                       {money(order.subtotal, order.currency)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className={dt.secondary}>{t('confirmationQueue.totals.delivery')}</span>
-                    <span className={cn('tabular-nums', dt.primary, dt.nums)}>
-                      {money(
-                        resolveCodTotal({
-                          total: order.total,
-                          shippingFee: order.shippingFee,
-                        }).fee,
-                        order.currency,
-                      )}
-                    </span>
-                  </div>
                   {(() => {
                     // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
                     const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
                     const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
-                    return discount > 0 ? (
-                      <div className="flex items-center justify-between">
-                        <span className={dt.secondary}>{t('confirmationQueue.totals.discount')}</span>
-                        <span className={cn('tabular-nums text-emerald-700 dark:text-emerald-400', dt.nums)}>
-                          −{money(discount, order.currency)}
-                        </span>
-                      </div>
-                    ) : null
+                    return (
+                      <>
+                        {discount > 0 ? (
+                          <div className="flex items-center justify-between">
+                            <span className={dt.secondary}>
+                              {t('confirmationQueue.totals.discount')}
+                              {order.discountLabel ? ` (${order.discountLabel})` : ''}
+                            </span>
+                            <span className={cn('tabular-nums text-emerald-700 dark:text-emerald-400', dt.nums)}>
+                              −{money(discount, order.currency)}
+                            </span>
+                          </div>
+                        ) : null}
+                        <div className="flex items-center justify-between">
+                          <span className={dt.secondary}>{t('confirmationQueue.totals.delivery')}</span>
+                          <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(cod.fee, order.currency)}</span>
+                        </div>
+                      </>
+                    )
                   })()}
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className={cn('text-[15px] font-semibold', dt.primary)}>

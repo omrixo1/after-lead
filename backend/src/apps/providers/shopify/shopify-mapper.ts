@@ -27,6 +27,26 @@ function money(value: unknown): number {
   return 0
 }
 
+/** Channel name of the discount on a line (REST webhook: discount_applications[index].title / code), or undefined. */
+function lineDiscountLabel(order: Record<string, unknown>, row: Record<string, unknown>): string | undefined {
+  const apps = Array.isArray(order.discount_applications)
+    ? (order.discount_applications as Array<Record<string, unknown>>)
+    : []
+  const nameOf = (a?: Record<string, unknown>) => {
+    const v = a?.title ?? a?.code ?? a?.description
+    return typeof v === 'string' && v.trim() ? v.trim().slice(0, 80) : undefined
+  }
+  const allocations = Array.isArray(row.discount_allocations)
+    ? (row.discount_allocations as Array<Record<string, unknown>>)
+    : []
+  for (const a of allocations) {
+    const label = nameOf(apps[Number(a.discount_application_index)])
+    if (label) return label
+  }
+  const codes = Array.isArray(order.discount_codes) ? (order.discount_codes as Array<Record<string, unknown>>) : []
+  return nameOf(apps[0]) ?? (typeof codes[0]?.code === 'string' ? String(codes[0].code).slice(0, 80) : undefined)
+}
+
 export function mapShopifyOrder(payload: unknown): NormalizedOrder {
   const order = (payload ?? {}) as Record<string, unknown>
   const shipping = (order.shipping_address ?? order.billing_address ?? {}) as Record<string, unknown>
@@ -125,6 +145,7 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
           ? money(row.total_discount)
           : null
       const gross = quantity * unitPrice
+      const discountLabel = lineDiscountLabel(order, row)
       const channelDiscountPct =
         lineDiscount != null && gross > 0 ? Math.min(100, Math.round((lineDiscount / gross) * 1_000_000) / 10_000) : undefined
       return {
@@ -136,6 +157,7 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
         quantity,
         unitPrice,
         ...(channelDiscountPct != null ? { channelDiscountPct } : {}),
+        ...(channelDiscountPct && discountLabel ? { channelDiscountLabel: discountLabel } : {}),
         imageUrl: image ? String(image) : undefined,
         // Carte cadeau Shopify (gift_card) ou ligne sans expédition : non physique.
         ...(row.gift_card === true || row.requires_shipping === false

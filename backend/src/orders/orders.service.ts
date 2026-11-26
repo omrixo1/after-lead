@@ -8,7 +8,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { sanitizeStageNameI18n } from '@afterlead/shared'
+import { orderDiscountLabel, resolveOrderDiscount, sanitizeStageNameI18n } from '@afterlead/shared'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import {
@@ -1147,6 +1147,8 @@ export class OrdersService {
       Boolean(l.variantId && nonPhysicalVariantIds?.has(l.variantId))
     const first = lines[0]
     const qty = lines.reduce((s, l) => s + (Number(l.quantity) || 0), 0)
+    const linesSubtotal =
+      Math.round(lines.reduce((s, l) => s + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0), 0) * 1000) / 1000
     const displayTitle = displayProductTitle(
       first?.catalogTitle || first?.title,
       first?.variantTitle,
@@ -1173,6 +1175,14 @@ export class OrdersService {
       total: Number(row.total),
       currency: row.currency,
       shippingFee: Number(row.shippingFee),
+      // Channel discount: lines are at the pre-discount price, the total is net → discount = lines + fee − total.
+      linesSubtotal: linesSubtotal,
+      discount: resolveOrderDiscount({
+        linesSubtotal,
+        fee: Number(row.shippingFee) || 0,
+        codTotal: Number(row.total),
+      }),
+      discountLabel: orderDiscountLabel(lines),
       isCod: row.isCod,
       attemptCount: typeof row.attemptCount === 'number' ? row.attemptCount : 0,
       warehouseId: row.warehouseId ?? row.warehouse?.id ?? null,

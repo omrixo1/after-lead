@@ -247,4 +247,43 @@ describe('EasySell quantity line (variant × N + line discount)', () => {
     expect(Number(stored.total)).toBe(82)
     await prisma.order.update({ where: { id: stored.id }, data: { status: OrderStatus.CANCELLED } })
   })
+
+  it('COD bug #1056: quantity discount + FREE shipping → shipping 0 (no default fee injected) and COD = channel total 39.920', async () => {
+    // 2 × 24.95 = 49.90 − 9.98 "QUANTITY DISCOUNT" (20 %), shipping free, total 39.92.
+    const payload = easySellPayload(`9000${stamp.slice(-6)}4`, {
+      total_line_items_price: '49.90',
+      total_discounts: '9.98',
+      subtotal_price: '39.92',
+      total_shipping_price_set: { shop_money: { amount: '0.00', currency_code: 'TND' } },
+      shipping_lines: [{ title: 'Livraison gratuite', price: '0.00' }],
+      total_price: '39.92',
+      discount_applications: [
+        { type: 'automatic', title: 'QUANTITY DISCOUNT', value: '20.0', value_type: 'percentage', allocation_method: 'across', target_selection: 'all', target_type: 'line_item' },
+      ],
+    })
+    Object.assign(payload.line_items[0] as Record<string, unknown>, {
+      quantity: 2,
+      price: '24.95',
+      total_discount: '9.98',
+      discount_allocations: [{ amount: '9.98', discount_application_index: 0 }],
+    })
+    // The tenant has a default delivery fee: it must NOT be added to an imported channel order.
+    await prisma.tenantInventorySettings.upsert({
+      where: { tenantId },
+      create: { tenantId, manualOrderShippingFee: 7 },
+      update: { manualOrderShippingFee: 7 },
+    })
+    const res = await importPayload(payload)
+    const order = await prisma.order.findUniqueOrThrow({ where: { id: res.order.id } })
+    const lines = order.lines as Array<Record<string, unknown>>
+    expect(Number(order.shippingFee)).toBe(0)
+    expect(Number(order.total)).toBe(39.92)
+    expect(lines[0]).toMatchObject({ quantity: 2, unitPrice: 24.95, channelDiscountLabel: 'QUANTITY DISCOUNT' })
+    expect(Number(lines[0]!.channelDiscountPct)).toBeCloseTo(20, 3)
+
+    const cod = orderCod(order)
+    expect(cod).toEqual({ fee: 0, total: 39.92 }) // what the courier collects: labels, manifests, Intigo
+    expect(resolveOrderDiscount({ linesSubtotal: 49.9, fee: cod.fee, codTotal: cod.total })).toBe(9.98)
+    await prisma.order.update({ where: { id: order.id }, data: { status: OrderStatus.CANCELLED } })
+  })
 })
