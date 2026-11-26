@@ -74,6 +74,36 @@ export class OffersService {
   }
 
   /**
+   * Pack format sizes of variants (always including ×1): the active single-product bag models, or ×1 / ×2 / ×3 while
+   * the product has no format yet. Same list for offers (confirmation) and the handout split (packer).
+   */
+  async formatSizesOf(tenantId: string, variantIds: string[]): Promise<Map<string, number[]>> {
+    const ids = [...new Set(variantIds.filter(Boolean))]
+    const out = new Map<string, number[]>()
+    if (!ids.length) return out
+    const templates = await this.prisma.wmsPackTemplate.findMany({
+      where: { tenantId, lines: { some: { variantId: { in: ids } } } },
+      select: { active: true, lines: { select: { variantId: true, qty: true } } },
+    })
+    const seen = new Map<string, { any: boolean; active: Set<number> }>()
+    for (const t of templates) {
+      if (t.lines.length !== 1) continue
+      const line = t.lines[0]!
+      const cur = seen.get(line.variantId) ?? { any: false, active: new Set<number>() }
+      cur.any = true
+      if (t.active) cur.active.add(line.qty)
+      seen.set(line.variantId, cur)
+    }
+    for (const id of ids) {
+      const fmt = seen.get(id)
+      const sizes = new Set<number>(fmt?.any ? fmt.active : DEFAULT_OFFER_UNITS)
+      sizes.add(1)
+      out.set(id, [...sizes].sort((a, b) => a - b))
+    }
+    return out
+  }
+
+  /**
    * Offers of plain product variants. Bundles and legacy quantity-offer variants have none (absent from the map): their
    * quantity is not a choice.
    */
@@ -81,35 +111,19 @@ export class OffersService {
     const ids = [...new Set(variantIds.filter(Boolean))]
     const out = new Map<string, VariantOffersView>()
     if (!ids.length) return out
-    const [variants, overrides, defaults, templates] = await Promise.all([
+    const [variants, overrides, defaults, sizesOf] = await Promise.all([
       this.prisma.variant.findMany({
         where: { tenantId, id: { in: ids }, isBundle: false },
         select: { id: true, price: true },
       }),
       this.prisma.variantOffer.findMany({ where: { tenantId, variantId: { in: ids } } }),
       this.getDefaults(tenantId),
-      this.prisma.wmsPackTemplate.findMany({
-        where: { tenantId, lines: { some: { variantId: { in: ids } } } },
-        select: { active: true, lines: { select: { variantId: true, qty: true } } },
-      }),
+      this.formatSizesOf(tenantId, ids),
     ])
     const defaultPct = new Map(defaults.map((d) => [d.units, d.discountPct]))
-    const sizesOf = new Map<string, { any: boolean; active: Set<number> }>()
-    for (const t of templates) {
-      if (t.lines.length !== 1) continue
-      const line = t.lines[0]!
-      const cur = sizesOf.get(line.variantId) ?? { any: false, active: new Set<number>() }
-      cur.any = true
-      if (t.active) cur.active.add(line.qty)
-      sizesOf.set(line.variantId, cur)
-    }
     const overrideOf = new Map(overrides.map((o) => [`${o.variantId}:${o.units}`, o]))
     for (const v of variants) {
-      const fmt = sizesOf.get(v.id)
-      const sizes = new Set<number>(fmt?.any ? fmt.active : DEFAULT_OFFER_UNITS)
-      sizes.add(1)
-      const offers: VariantOfferSpec[] = [...sizes]
-        .sort((a, b) => a - b)
+      const offers: VariantOfferSpec[] = (sizesOf.get(v.id) ?? [...DEFAULT_OFFER_UNITS])
         .map((units) => {
           const o = overrideOf.get(`${v.id}:${units}`)
           if (o) {

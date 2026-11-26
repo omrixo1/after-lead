@@ -21,7 +21,8 @@ import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { NOT_QUANTITY_OFFER, loadOfferInfo, loadOffersOfBases } from './quantity-offers'
 import { withUniqueSkus } from './sku-uniqueness'
 import { WarehouseService } from './warehouse.service'
-import { WmsPrepackService } from './wms-prepack.service'
+import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
+import { OffersService } from './offers.service'
 
 const STATS_CACHE_MS = 60_000
 
@@ -46,6 +47,7 @@ export class ProductsService {
     @Optional()
     @Inject(forwardRef(() => WmsPrepackService))
     private readonly prepack?: WmsPrepackService,
+    @Optional() private readonly offers?: OffersService,
   ) {}
 
   private sumLevels(
@@ -1766,6 +1768,30 @@ export class ProductsService {
       this.prisma,
       rows.filter((r) => !r.isQuantityOffer).map((r) => r.id),
     )
+    // Stock screens (handouts): shelf stock a worker can really be handed (same definition as the handout sources)
+    // and the pack formats of each product (×1 / ×2 / ×3 by default).
+    const plainIds = rows.filter((r) => !r.isQuantityOffer && !r.isBundle).map((r) => r.id)
+    const formatsOf = opts?.stockable && this.offers ? await this.offers.formatSizesOf(tenantId, plainIds) : null
+    const shelfOf = new Map<string, number>()
+    if (opts?.stockable && opts.warehouseId && plainIds.length) {
+      const shelf = await this.prisma.inventoryLevel.findMany({
+        where: {
+          warehouseId: opts.warehouseId,
+          variantId: { in: plainIds },
+          onHand: { gt: 0 },
+          location: {
+            tenantId,
+            active: true,
+            heldByUserId: null,
+            code: { notIn: [PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE] },
+          },
+        },
+        select: { variantId: true, onHand: true, damaged: true, qualityControl: true },
+      })
+      for (const l of shelf) {
+        shelfOf.set(l.variantId, (shelfOf.get(l.variantId) ?? 0) + Math.max(0, l.onHand - l.damaged - l.qualityControl))
+      }
+    }
     const packOptionsOf = (variantId: string) =>
       [...new Set(offersOfBases.filter((o) => o.baseVariantId === variantId && o.qty > 1).map((o) => o.qty))].sort((a, b) => a - b)
     return rows.map((v) => {
@@ -1802,6 +1828,8 @@ export class ProductsService {
         isBundle: v.isBundle,
         isQuantityOffer: v.isQuantityOffer,
         packOptions: packOptionsOf(v.id),
+        ...(formatsOf && !v.isBundle ? { formats: formatsOf.get(v.id) ?? [] } : {}),
+        ...(opts?.stockable && opts.warehouseId && !v.isBundle ? { shelfStock: shelfOf.get(v.id) ?? 0 } : {}),
         offer: offer
           ? {
               baseVariantId: offer.baseVariantId,

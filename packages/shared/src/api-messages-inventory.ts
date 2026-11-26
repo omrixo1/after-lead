@@ -780,6 +780,16 @@ export const INVENTORY_API_MESSAGES = {
     en: '{sku}: only {available} at location {location} ({qty} requested)',
     ar: '{sku}: {available} فقط في الموقع {location} (المطلوب {qty})',
   },
+  'handout.planTooBig': {
+    fr: '{sku} : la répartition par format ({planned}) dépasse la quantité remise ({qty})',
+    en: '{sku}: the split by format ({planned}) exceeds the quantity handed out ({qty})',
+    ar: '{sku}: التوزيع حسب الصيغة ({planned}) يتجاوز الكمية المسلّمة ({qty})',
+  },
+  'handout.planBadFormat': {
+    fr: '{sku} : le format ×{size} n’existe pas pour ce produit',
+    en: '{sku}: format ×{size} does not exist for this product',
+    ar: '{sku}: الصيغة ×{size} غير موجودة لهذا المنتج',
+  },
   'handout.noteRequired': {
     fr: 'Écart de {missing} unité(s) : une note est obligatoire pour clôturer',
     en: 'Gap of {missing} unit(s): a note is required to close',

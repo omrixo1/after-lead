@@ -360,7 +360,7 @@ export class WmsHandoutController {
     body: {
       warehouseId: string
       workerUserId: string
-      lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null }>
+      lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null; packPlan?: Array<{ size: number; bags: number }> | null }>
       clientMutationId?: string
     },
   ) {
@@ -389,7 +389,7 @@ export class WmsHandoutController {
   async addLines(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null }> },
+    @Body() body: { lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null; packPlan?: Array<{ size: number; bags: number }> | null }> },
   ) {
     const { tenantId, userId } = await this.access(req, id)
     return this.handouts.addLines(tenantId, userId, id, body?.lines ?? [])

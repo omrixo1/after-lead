@@ -26,12 +26,20 @@ import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
 import { StockService } from './stock.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
+import { OffersService } from './offers.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { WMS_TEAM_DEFAULTS, WmsTeamService } from './wms-team.service'
 
 export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
 
-type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null }
+type HandoutLineInput = {
+  variantId: string
+  qty: number
+  fromLocationId?: string | null
+  packAs?: number | null
+  /** Packer instruction by format: `bags` bags of `size` (1 = unit, N = pack ×N). The remainder stays loose. */
+  packPlan?: Array<{ size: number; bags: number }> | null
+}
 type ReturnLineInput = {
   variantId: string
   good?: number
@@ -52,6 +60,18 @@ function positiveInt(v: unknown): number {
   return Number.isFinite(n) && n > 0 ? n : 0
 }
 
+/** Split by format, cleaned: positive sizes/bags, one entry per size (summed), sorted by size. */
+function normalizePlan(raw: unknown): Array<{ size: number; bags: number }> {
+  if (!Array.isArray(raw)) return []
+  const bySize = new Map<number, number>()
+  for (const p of raw as Array<{ size?: unknown; bags?: unknown }>) {
+    const size = positiveInt(p?.size)
+    const bags = positiveInt(p?.bags)
+    if (size && bags) bySize.set(size, (bySize.get(size) ?? 0) + bags)
+  }
+  return [...bySize.entries()].map(([size, bags]) => ({ size, bags })).sort((a, b) => a.size - b.size)
+}
+
 /**
  * Dotations : le responsable sort du stock vers « Chez <préparateur> » ; le préparateur en fait
  * des colis prêts ; le soir il rend le reste (bon / endommagé) ; l’écart est clôturé en perte.
@@ -65,6 +85,7 @@ export class WmsHandoutService {
     private readonly inventorySettings: InventorySettingsService,
     private readonly team: WmsTeamService,
     private readonly photos: WmsPhotoStorageService,
+    private readonly offers: OffersService,
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
@@ -141,6 +162,26 @@ export class WmsHandoutService {
     if (h.status !== WmsHandoutStatus.OPEN) throw new BadRequestException(apiMessage('handout.closed'))
   }
 
+  /**
+   * Targets by format of handout lines (empty when none). Tolerates a database that has not received the migration
+   * yet (P2021) so handouts keep working during a deploy window.
+   */
+  private async planOf(lineIds: string[]): Promise<Map<string, Array<{ size: number; bags: number }>>> {
+    const out = new Map<string, Array<{ size: number; bags: number }>>()
+    if (!lineIds.length) return out
+    try {
+      const rows = await this.prisma.wmsHandoutLinePlan.findMany({
+        where: { lineId: { in: lineIds } },
+        orderBy: { size: 'asc' },
+        select: { lineId: true, size: true, bags: true },
+      })
+      for (const r of rows) out.set(r.lineId, [...(out.get(r.lineId) ?? []), { size: r.size, bags: r.bags }])
+    } catch (e) {
+      if ((e as { code?: string })?.code !== 'P2021') throw e
+    }
+    return out
+  }
+
   // ——— Views ———
 
   async detail(tenantId: string, id: string) {
@@ -152,7 +193,11 @@ export class WmsHandoutService {
         warehouse: { select: { id: true, name: true } },
         prepackBatches: {
           orderBy: { createdAt: 'asc' },
-          include: { template: { select: { id: true, code: true, name: true } } },
+          include: {
+            template: {
+              select: { id: true, code: true, name: true, lines: { select: { variantId: true, qty: true } } },
+            },
+          },
         },
         damageReports: { orderBy: { createdAt: 'asc' } },
       },
@@ -168,6 +213,15 @@ export class WmsHandoutService {
       const u = users.find((x) => x.id === uid)
       return u ? u.fullName?.trim() || u.email : null
     }
+    const plans = await this.planOf(h.lines.map((l) => l.id))
+    // Parcels already declared per (product, format): what the packer actually did against the targets.
+    const doneOf = new Map<string, number>()
+    for (const b of h.prepackBatches) {
+      const only = b.template?.lines.length === 1 ? b.template.lines[0]! : null
+      if (b.kind !== 'PACK' || !only) continue
+      const key = `${only.variantId}:${only.qty}`
+      doneOf.set(key, (doneOf.get(key) ?? 0) + b.parcels)
+    }
     const lines = h.lines.map((l) => ({
       id: l.id,
       variantId: l.variantId,
@@ -179,6 +233,7 @@ export class WmsHandoutService {
       lost: l.qtyLost,
       held: heldOf(l),
       packAs: l.packAs,
+      plan: (plans.get(l.id) ?? []).map((p) => ({ ...p, done: doneOf.get(`${l.variantId}:${p.size}`) ?? 0 })),
     }))
     const sum = (k: 'taken' | 'prepacked' | 'returnedGood' | 'returnedDamaged' | 'lost' | 'held') =>
       lines.reduce((s, l) => s + l[k], 0)
@@ -470,6 +525,7 @@ export class WmsHandoutService {
         fromLocationId: l.fromLocationId ?? null,
         // Optional packer instruction: 1 = unit, N = pack ×N (null keeps any earlier instruction).
         packAs: positiveInt(l.packAs) || null,
+        packPlan: normalizePlan(l.packPlan),
       }))
       .filter((l) => l.variantId && l.qty > 0)
     if (!lines.length) throw new BadRequestException(apiMessage('wms.invalidQuantity'))
@@ -490,6 +546,18 @@ export class WmsHandoutService {
     )
     // …and its default formats (Pack ×2, Pack ×3) so the packer can declare any size right away.
     await this.prepack.ensureDefaultFormats(tenantId, [...sku.keys()], actorUserId)
+    // The split by format: only existing formats of the product, never more units than handed out.
+    const formats = lines.some((l) => l.packPlan.length) ? await this.offers.formatSizesOf(tenantId, [...sku.keys()]) : null
+    for (const l of lines) {
+      if (!l.packPlan.length) continue
+      const known = new Set(formats?.get(l.variantId) ?? [1])
+      const bad = l.packPlan.find((p) => !known.has(p.size))
+      if (bad) throw new BadRequestException(apiMessage('handout.planBadFormat', { sku: sku.get(l.variantId)!, size: bad.size }))
+      const planned = l.packPlan.reduce((s, p) => s + p.size * p.bags, 0)
+      if (planned > l.qty) {
+        throw new BadRequestException(apiMessage('handout.planTooBig', { sku: sku.get(l.variantId)!, planned, qty: l.qty }))
+      }
+    }
     const sources = new Map<string, { id: string; code: string }>()
     for (const l of lines) {
       const key = l.fromLocationId ?? ''
@@ -527,6 +595,17 @@ export class WmsHandoutService {
             "packAs" = COALESCE(EXCLUDED."packAs", "WmsHandoutLine"."packAs"),
             "updatedAt" = CURRENT_TIMESTAMP
         `
+        if (l.packPlan.length) {
+          const lineId = `hl_${h.id.slice(-8)}_${l.variantId}`
+          for (const p of l.packPlan) {
+            // A top-up adds to the earlier targets, like the quantity itself.
+            await tx.wmsHandoutLinePlan.upsert({
+              where: { lineId_size: { lineId, size: p.size } },
+              create: { lineId, size: p.size, bags: p.bags },
+              update: { bags: { increment: p.bags } },
+            })
+          }
+        }
       }
     })
     this.prepack.notify(tenantId, h.warehouseId)

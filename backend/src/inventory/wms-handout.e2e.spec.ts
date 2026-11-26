@@ -494,4 +494,62 @@ describe('Dotations + colis prêts', () => {
     expect(tpl!.lines).toEqual([expect.objectContaining({ variantId: variantC, qty: 1 })])
     expect((await onHand(variantC, 'STOCK-GENERAL')).onHand).toBe(40)
   })
+  it('picker shows shelf stock + formats; the split by format is validated, stored and tracked against declared parcels', async () => {
+    const search = await owner(
+      'GET',
+      `/inventory/variants/search?q=${encodeURIComponent('Snowboard HO')}&warehouseId=${warehouseId}&stockable=1`,
+    )
+    const hit = (search.body as unknown as Body[])[0]!
+    // 50 − 10 already handed out to the packer; nothing damaged or in QC.
+    expect(hit).toMatchObject({ shelfStock: 40, formats: [1, 2, 3] })
+    const variantC = String(hit.id)
+    const h = await prisma.wmsHandout.findFirstOrThrow({
+      where: { tenantId, status: 'OPEN', lines: { some: { variantId: variantC } } },
+    })
+    const path = `/inventory/wms/handouts/${h.id}/lines`
+
+    const tooBig = await owner('POST', path, {
+      lines: [{ variantId: variantC, qty: 4, packPlan: [{ size: 3, bags: 2 }] }],
+    })
+    expect(tooBig.status).toBe(400)
+    const badFormat = await owner('POST', path, {
+      lines: [{ variantId: variantC, qty: 20, packPlan: [{ size: 5, bags: 1 }] }],
+    })
+    expect(badFormat.status).toBe(400)
+    expect((await prisma.wmsHandoutLinePlan.count({ where: { line: { handoutId: h.id } } }))).toBe(0)
+
+    // 12 units handed out: 3·1 + 2·2 + 1·3 = 10 planned, the remaining 2 stay loose.
+    const planned = await owner('POST', path, {
+      lines: [
+        {
+          variantId: variantC,
+          qty: 12,
+          packPlan: [
+            { size: 1, bags: 3 },
+            { size: 2, bags: 2 },
+            { size: 3, bags: 1 },
+          ],
+        },
+      ],
+    })
+    expect(planned.status).toBe(201)
+    const line = (planned.body.lines as Body[]).find((l) => l.variantId === variantC)!
+    expect(line).toMatchObject({ taken: 22 })
+    expect(line.plan).toEqual([
+      { size: 1, bags: 3, done: 0 },
+      { size: 2, bags: 2, done: 0 },
+      { size: 3, bags: 1, done: 0 },
+    ])
+
+    // The packer declares 2 × (Pack ×2): done follows, targets stay.
+    const t2 = await prisma.wmsPackTemplate.findFirstOrThrow({ where: { tenantId, signature: `${variantC}:2` } })
+    const declared = await owner('POST', `/inventory/wms/handouts/${h.id}/prepack`, { templateId: t2.id, parcels: 2 })
+    expect(declared.status).toBe(201)
+    const after = ((declared.body.handout as Body).lines as Body[]).find((l) => l.variantId === variantC)!
+    expect(after.plan).toEqual([
+      { size: 1, bags: 3, done: 0 },
+      { size: 2, bags: 2, done: 2 },
+      { size: 3, bags: 1, done: 0 },
+    ])
+  })
 })

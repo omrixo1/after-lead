@@ -2709,8 +2709,22 @@ model WmsHandoutLine {
   packAs             Int?
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
+  /// Consigne par format (« Unité 10 · ×2 20 · ×3 10 ») : voir WmsHandoutLinePlan.
+  plan               WmsHandoutLinePlan[]
 
   @@unique([handoutId, variantId])
+}
+
+/// Consigne du responsable au préparateur : N sacs de format `size` (1 = unité, N = pack ×N) à préparer pour la ligne.
+/// Le reste (qtyTaken − Σ size × bags) est « en vrac ». Cibles pré-remplies à la déclaration du soir.
+model WmsHandoutLinePlan {
+  id     String         @id @default(cuid())
+  lineId String
+  line   WmsHandoutLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  size   Int
+  bags   Int
+
+  @@unique([lineId, size])
 }
 
 /// Offre de quantité d'un produit (EasySell : 1 / 2 / 3 unités à prix fixe). Une ligne = surcharge du produit pour
