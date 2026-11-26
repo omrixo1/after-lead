@@ -35,3 +35,6 @@ merchant-app/test-results/
 # Local env switch backups
 **/.env.bak.*
 merchant-app/.env.bak.*
+
+# Local dev API supervisor (logs, pid, stop file)
+backend/logs/
