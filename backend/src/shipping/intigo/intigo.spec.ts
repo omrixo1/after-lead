@@ -226,7 +226,7 @@ describe('Intigo construction de colis', () => {
     expect((outcomes.get('ord-1') as { error: string }).error).toMatch(/gouvernorat|ville|governorate|city/i)
   })
 
-  it('buildParcelItem : COD = orderCod (fee 0 → +7 TND default, never raw 749.95)', () => {
+  it('buildParcelItem : COD = order total, free shipping (fee 0) never gets the default fee', () => {
     const svc = service(prismaStub().prisma)
     const item = svc.buildParcelItem(
       orderRow({
@@ -237,7 +237,7 @@ describe('Intigo construction de colis', () => {
       svc.settingsOf(ACCOUNT as never),
       { platform: 'afterlead', version: '0.1.0', shop_url: 'boutique.tn' },
     )
-    expect(item.price).toBe(756.95)
+    expect(item.price).toBe(749.95)
   })
 
   it('buildParcelItem : pack/bundle name expands components in description', () => {

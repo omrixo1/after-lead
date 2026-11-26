@@ -45,21 +45,21 @@ export function resolveDeliveryFee(opts: {
   return DEFAULT_DELIVERY_FEE_TND
 }
 
+/**
+ * Amount the courier collects = the order total (already net of discounts, includes the shipping line).
+ * The stored shipping fee is shown as-is: 0 means free shipping. The default delivery fee is never injected here
+ * (it is applied once, when a manual order is created, or explicitly by the "add shipping to free channel orders"
+ * setting at import time) so an imported channel order always collects exactly the channel total.
+ */
 export function resolveCodTotal(opts: {
   total: number
   shippingFee?: number | null
-  channelFee?: number | null
-  settingsDefaultFee?: number | null
 }): { fee: number; total: number } {
   const storedFee = Number(opts.shippingFee)
-  const safeStored = Number.isFinite(storedFee) && storedFee > 0 ? storedFee : 0
-  const fee = resolveDeliveryFee(opts)
+  const fee = Number.isFinite(storedFee) && storedFee > 0 ? Math.round(storedFee * 1000) / 1000 : 0
   const base = Number(opts.total)
-  const safeTotal = Number.isFinite(base) ? base : 0
-  return {
-    fee,
-    total: Math.round((safeTotal - safeStored + fee) * 1000) / 1000,
-  }
+  const total = Number.isFinite(base) ? Math.round(base * 1000) / 1000 : 0
+  return { fee, total }
 }
 
 /**

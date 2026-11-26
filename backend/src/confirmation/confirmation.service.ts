@@ -28,7 +28,7 @@ import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import type { StoredOrderLine } from '../inventory/inventory.types'
-import { effectiveLineDiscountPcts, lineDiscountAmount, reapplyChannelDiscount } from '@afterlead/shared'
+import { effectiveLineDiscountPcts, lineDiscountAmount, orderDiscountLabel, reapplyChannelDiscount } from '@afterlead/shared'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
@@ -725,6 +725,7 @@ export class ConfirmationService {
         promoCode: null,
         currency: row.currency ?? 'TND',
         isCod: row.is_cod !== false,
+        discountLabel: orderDiscountLabel(lines),
         lines: lines.map((l, i) => ({
           title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
           variantTitle: l.variantTitle ?? null,
@@ -2455,9 +2456,11 @@ export class ConfirmationService {
         oldShippingFee: oldFee,
         newShippingFee: feeNow,
       })
+      const discountLabel = orderDiscountLabel(oldLines)
       data.lines = body.lines.map((l, i) => ({
         ...l,
         channelDiscountPct: disc.pcts[i] ?? 0,
+        ...(discountLabel && (disc.pcts[i] ?? 0) > 0 ? { channelDiscountLabel: discountLabel } : {}),
       })) as unknown as Prisma.InputJsonValue
       data.total = new Prisma.Decimal(disc.total)
       if (Math.abs(disc.newDiscount - disc.oldDiscount) > 0.0005) {
@@ -2561,7 +2564,7 @@ export class ConfirmationService {
 
     if (opts?.lean) {
       const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
-      const money = await this.ensureOrderShippingTotals(tenantId, order, lines)
+      const money = this.orderMoney(order, lines)
       const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
       return {
         empty: false as const,
@@ -2598,6 +2601,7 @@ export class ConfirmationService {
           promoCode: order.promoCode,
           currency: order.currency,
           isCod: order.isCod,
+          discountLabel: orderDiscountLabel(lines),
           lines: lines.map((l, i) => ({
             title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
             variantTitle: l.variantTitle ?? null,
@@ -2626,15 +2630,10 @@ export class ConfirmationService {
     }
 
     const lines = Array.isArray(order.lines) ? (order.lines as StoredOrderLine[]) : []
-    const money = await this.ensureOrderShippingTotals(tenantId, order, lines)
+    const money = this.orderMoney(order, lines)
     const discountPcts = effectiveLineDiscountPcts(lines, { total: money.total, shippingFee: money.shippingFee })
     const subtotal = money.subtotal
     const shippingFee = money.shippingFee
-    if (money.wrote) {
-      ;(order as { shippingFee: Prisma.Decimal; total: Prisma.Decimal }).shippingFee =
-        new Prisma.Decimal(shippingFee)
-      ;(order as { total: Prisma.Decimal }).total = new Prisma.Decimal(money.total)
-    }
     const ageMs = Date.now() - order.createdAt.getTime()
 
     const variantIds = [
@@ -2908,6 +2907,7 @@ export class ConfirmationService {
         promoCode: order.promoCode,
         currency: order.currency,
         isCod: order.isCod,
+        discountLabel: orderDiscountLabel(lines),
         lines: lines.map((l, i) => {
           const catalog = l.variantId ? catalogByVariant.get(l.variantId) : undefined
           const rawTitle = l.catalogTitle || catalog?.title || l.title
@@ -2971,49 +2971,23 @@ export class ConfirmationService {
   }
 
   /**
-   * Persist missing shipping fee (Création de commande default) and return the
    * DB-backed money fields — one source of truth for queue card + order list.
+   * The stored shipping fee is the channel's shipping line (0 = free shipping) or the fee set at manual creation /
+   * removed by an agent: it is never re-injected here, so the COD total always equals the stored order total.
    */
-  private async ensureOrderShippingTotals(
-    tenantId: string,
-    order: {
-      id: string
-      shippingFee: Prisma.Decimal | number
-      shippingGov: string | null
-      total: Prisma.Decimal | number
-    },
+  private orderMoney(
+    order: { shippingFee: Prisma.Decimal | number; total: Prisma.Decimal | number },
     lines: StoredOrderLine[],
-  ): Promise<{ subtotal: number; shippingFee: number; total: number; wrote: boolean }> {
+  ): { subtotal: number; shippingFee: number; total: number } {
     const subtotal = lines.reduce((s, l) => s + Number(l.quantity) * Number(l.unitPrice), 0)
     let shippingFee = Number(order.shippingFee)
     let total = Number(order.total)
-    let wrote = false
-    if ((!Number.isFinite(shippingFee) || shippingFee <= 0) && order.shippingGov?.trim()) {
-      const inv = await this.prisma.tenantInventorySettings.findUnique({
-        where: { tenantId },
-        select: { manualOrderShippingFee: true },
-      })
-      const fallback = Number(inv?.manualOrderShippingFee ?? 0)
-      if (fallback > 0) {
-        shippingFee = fallback
-        total = Math.round((subtotal + shippingFee) * 1000) / 1000
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            shippingFee: new Prisma.Decimal(shippingFee),
-            total: new Prisma.Decimal(total),
-          },
-        })
-        wrote = true
-      }
-    }
     if (!Number.isFinite(shippingFee) || shippingFee < 0) shippingFee = 0
     if (!Number.isFinite(total)) total = Math.round((subtotal + shippingFee) * 1000) / 1000
     return {
       subtotal: Math.round(subtotal * 1000) / 1000,
       shippingFee: Math.round(shippingFee * 1000) / 1000,
       total: Math.round(total * 1000) / 1000,
-      wrote,
     }
   }
 

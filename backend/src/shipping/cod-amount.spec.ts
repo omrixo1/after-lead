@@ -16,8 +16,10 @@ const order1026 = {
 }
 
 describe('orderCod', () => {
-  it('adds the default delivery fee when none is stored (756.95, as on the order)', () => {
-    expect(orderCod(order1026)).toEqual({ fee: 7, total: 756.95 })
+  it('never injects the default delivery fee: free shipping (fee 0) collects exactly the stored total', () => {
+    expect(orderCod(order1026)).toEqual({ fee: 0, total: 749.95 })
+    // EasySell #1056: quantity discount + free shipping, channel total 39.920
+    expect(orderCod({ total: 39.92, shippingFee: 0 })).toEqual({ fee: 0, total: 39.92 })
   })
 
   it('keeps a stored fee and the discount already in the total', () => {
@@ -27,12 +29,12 @@ describe('orderCod', () => {
   })
 
   it('sums several orders to the millime', () => {
-    expect(sumCod([order1026, { total: 50.1, shippingFee: 7 }])).toBe(807.05)
+    expect(sumCod([order1026, { total: 50.1, shippingFee: 7 }])).toBe(800.05)
   })
 })
 
 describe('labels and manifest print the COD total', () => {
-  it('label payload: shipping fee 7, total TTC 756.95, no phantom discount', async () => {
+  it('label payload: free shipping stays 0, total TTC = stored total, no phantom discount', async () => {
     const svc = new ShipmentService(
       { tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Vea' }) } } as never,
       {} as never,
@@ -56,7 +58,7 @@ describe('labels and manifest print the COD total', () => {
     }).buildLabelsPayload('t1', [
       { ...order1026, trackingNumber: 'TRK1026', warehouseId: null, warehouse: { name: 'Entrepôt' }, carrier: 'none', carrierAccount: null },
     ])
-    expect(payload.labels[0]).toMatchObject({ shippingFee: 7, totalTtc: 756.95, discount: 0 })
+    expect(payload.labels[0]).toMatchObject({ shippingFee: 0, totalTtc: 749.95, discount: 0 })
   })
 
   it('manifest rows and total use the COD total', async () => {
@@ -82,8 +84,8 @@ describe('labels and manifest print the COD total', () => {
     }
     const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never, {} as never, {} as never)
     const data = await svc.printData('t1', 'm1')
-    expect(data.rows[0].cod).toBe('756.950 TND')
-    expect(data.totalCod).toBe('756.950 TND')
+    expect(data.rows[0].cod).toBe('749.950 TND')
+    expect(data.totalCod).toBe('749.950 TND')
     expect(data).toMatchObject({ hasCarrier: false, carrierName: 'Sans transporteur', warehouseName: 'Entrepôt' })
   })
 

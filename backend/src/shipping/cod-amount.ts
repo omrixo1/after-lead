@@ -4,9 +4,9 @@ import { resolveCodTotal } from '@afterlead/shared'
 type Amount = Prisma.Decimal | number | string | null | undefined
 
 /**
- * Amount to collect on delivery = lines + delivery fee − discount: the « À encaisser »
- * shown on the order (a stored fee of 0 falls back to the default delivery fee).
- * Labels, manifests and carton labels print this, never the raw `order.total`.
+ * Amount to collect on delivery = the order total (net of discounts, shipping line included) — the
+ * « À encaisser » shown on the order. A stored fee of 0 means free shipping: the default fee is never added.
+ * Labels, manifests and carton labels print this, never a recomputed amount.
  */
 export function orderCod(o: { total: Amount; shippingFee?: Amount }): { fee: number; total: number } {
   return resolveCodTotal({ total: Number(o.total ?? 0), shippingFee: Number(o.shippingFee ?? 0) })

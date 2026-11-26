@@ -28,21 +28,14 @@ describe('resolveDeliveryFee', () => {
 })
 
 describe('resolveCodTotal', () => {
-  it('replaces a zero stored fee with the resolved fee in COD total', () => {
-    const { fee, total } = resolveCodTotal({
-      total: 629.95,
-      shippingFee: 0,
-      settingsDefaultFee: 7,
-    })
-    expect(fee).toBe(7)
-    expect(total).toBe(636.95)
+  it('never injects the default fee: free shipping stays 0 and COD = channel total', () => {
+    const { fee, total } = resolveCodTotal({ total: 39.92, shippingFee: 0 })
+    expect(fee).toBe(0)
+    expect(total).toBe(39.92)
   })
 
-  it('keeps total when shipping fee already applied', () => {
-    const { fee, total } = resolveCodTotal({
-      total: 636.95,
-      shippingFee: 7,
-    })
+  it('keeps the stored fee and total as-is', () => {
+    const { fee, total } = resolveCodTotal({ total: 636.95, shippingFee: 7 })
     expect(fee).toBe(7)
     expect(total).toBe(636.95)
   })

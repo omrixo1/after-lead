@@ -78,7 +78,7 @@ describe('Intigo createParcelsForOrders (mocked API, real DB)', () => {
     return { fetchImpl, calls }
   }
 
-  it('sends COD = orderCod (749.95 + default 7 = 756.95) and stores tracking', async () => {
+  it('sends COD = order total (749.95, free shipping: no default fee added) and stores tracking', async () => {
     const order = await prisma.order.create({
       data: {
         tenantId,
@@ -103,7 +103,7 @@ describe('Intigo createParcelsForOrders (mocked API, real DB)', () => {
       }
       if (method === 'POST' && url.includes('batch-by-name')) {
         const parsed = body ? (JSON.parse(body) as { parcels: Array<{ price: number }> }) : { parcels: [] }
-        expect(parsed.parcels[0]?.price).toBe(756.95)
+        expect(parsed.parcels[0]?.price).toBe(749.95)
         return {
           status: 201,
           body: {
