@@ -29,6 +29,8 @@ export type HandoutLine = {
   held: number
   /** Packer instruction « À emballer en »: null = none, 1 = unit, N = pack ×N. */
   packAs: number | null
+  /** Manager's split by format: `bags` bags of `size` (1 = unit); `done` = parcels already declared. */
+  plan: Array<{ size: number; bags: number; done: number }>
 }
 
 export type HandoutDetail = {
@@ -156,7 +158,14 @@ export type HandoutSource = {
   reserved: number
 }
 
-export type HandoutLineInput = { variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null }
+export type HandoutLineInput = {
+  variantId: string
+  qty: number
+  fromLocationId?: string | null
+  packAs?: number | null
+  /** Split by format handed to the packer (the remainder stays loose). */
+  packPlan?: Array<{ size: number; bags: number }> | null
+}
 
 export const HANDOUT_DAMAGE_REASONS = ['BROKEN', 'PACKAGING', 'DEFECT', 'WET', 'OTHER'] as const
 export type HandoutDamageReason = (typeof HANDOUT_DAMAGE_REASONS)[number]

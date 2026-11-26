@@ -34,6 +34,7 @@ import {
 import { cn } from '@/lib/utils'
 
 import { ErrorNote, Field, QtyInput } from './handout-ui'
+import { looseUnits, plannedUnits, toPlan } from './handout-plan'
 import { bagKindLabel, control, errText, hitTitle } from './handout-utils'
 import { VariantPicker } from './VariantPicker'
 
@@ -45,10 +46,10 @@ type Draft = {
   qty: number
   sources: HandoutSource[] | null
   fromLocationId: string | null
-  /** Pack ×N formats this item can be packed in (from its offers). */
-  packOptions: number[]
-  /** Packer instruction « À emballer en »: null = none, 1 = unit, N = pack ×N. */
-  packAs: number | null
+  /** Pack format sizes of this product (1 = unit, N = pack ×N): ×1 / ×2 / ×3 by default. */
+  formats: number[]
+  /** Split by format the packer must prepare (bags per size); the remainder stays loose. */
+  counts: Record<number, number>
 }
 
 /** Morning handout (or top-up): scan / search products, pick the source location, hand them to a worker. */
@@ -137,8 +138,8 @@ function OpenBody({
       qty: 1,
       sources: null,
       fromLocationId: null,
-      packOptions: hit.packOptions ?? [],
-      packAs: null,
+      formats: [...new Set([1, ...(hit.formats ?? [])])].sort((a, b) => a - b),
+      counts: {},
     }
     setLines((prev) => [...prev, draft])
     const sources = await fetchHandoutSources(token, warehouseId, hit.id).catch(() => [] as HandoutSource[])
@@ -149,7 +150,9 @@ function OpenBody({
 
   const physicalOf = (l: Draft) => l.sources?.find((s) => s.locationId === l.fromLocationId)?.physical ?? 0
   const units = useMemo(() => lines.reduce((n, l) => n + l.qty, 0), [lines])
-  const invalid = lines.some((l) => l.qty <= 0 || !l.fromLocationId || l.qty > physicalOf(l))
+  const invalid = lines.some(
+    (l) => l.qty <= 0 || !l.fromLocationId || l.qty > physicalOf(l) || looseUnits(l.qty, l.counts) < 0,
+  )
 
   async function submit() {
     if (!token) return
@@ -163,7 +166,7 @@ function OpenBody({
       variantId: l.variantId,
       qty: l.qty,
       fromLocationId: l.fromLocationId,
-      packAs: l.packAs,
+      packPlan: toPlan(l.counts),
     }))
     try {
       const h = topUp
@@ -303,6 +306,7 @@ function OpenBody({
         onPick={(h) => void addHit(h)}
         autoFocus={Boolean(topUp)}
         inlineResults
+        blockOutOfStock
       />
 
       {lines.length > 0 ? (
@@ -335,29 +339,6 @@ function OpenBody({
                     </option>
                   ))}
                 </select>
-                {l.packOptions.length > 0 ? (
-                  <select
-                    className={cn(control, 'w-auto min-w-[9rem]')}
-                    aria-label={t('wmsHandout.open.packAs')}
-                    title={t('wmsHandout.open.packAs')}
-                    value={l.packAs ?? ''}
-                    onChange={(e) =>
-                      setLines((prev) =>
-                        prev.map((x) =>
-                          x.variantId === l.variantId ? { ...x, packAs: e.target.value ? Number(e.target.value) : null } : x,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="">{t('wmsHandout.open.packAsNone')}</option>
-                    <option value={1}>{bagKindLabel(t, 1)}</option>
-                    {l.packOptions.map((n) => (
-                      <option key={n} value={n}>
-                        {bagKindLabel(t, n)}
-                      </option>
-                    ))}
-                  </select>
-                ) : null}
                 <QtyInput
                   label={t('wmsHandout.open.qty')}
                   value={l.qty}
@@ -381,6 +362,18 @@ function OpenBody({
                     {t('wmsHandout.open.over', { n: physical })}
                   </p>
                 ) : null}
+                {l.formats.length > 1 ? (
+                  <SplitRow
+                    line={l}
+                    onChange={(size, bags) =>
+                      setLines((prev) =>
+                        prev.map((x) =>
+                          x.variantId === l.variantId ? { ...x, counts: { ...x.counts, [size]: bags } } : x,
+                        ),
+                      )
+                    }
+                  />
+                ) : null}
               </li>
             )
           })}
@@ -401,5 +394,42 @@ function OpenBody({
       </Button>
     </DialogFooter>
     </>
+  )
+}
+
+/** « Unité: __  ×2: __  ×3: __ » with a live check: units = 1·a + 2·b + 3·c, the rest stays loose. */
+function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, bags: number) => void }) {
+  const { t } = useI18n()
+  const used = plannedUnits(line.counts)
+  const loose = looseUnits(line.qty, line.counts)
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-surface-1 px-2 py-1.5" role="group" aria-label={t('wmsHandout.plan.title')}>
+      {line.formats.map((size) => {
+        const name = bagKindLabel(t, size) ?? ''
+        return (
+          <label key={size} className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <span>{size === 1 ? name : t('wmsHandout.plan.size', { n: size })}</span>
+            <QtyInput
+              label={t('wmsHandout.plan.formatInput', { format: name })}
+              value={line.counts[size] ?? 0}
+              min={0}
+              invalid={loose < 0}
+              className="w-16"
+              onChange={(n) => onChange(size, n)}
+            />
+          </label>
+        )
+      })}
+      <span
+        className={cn('ms-auto text-xs tabular-nums', loose < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}
+        aria-live="polite"
+      >
+        {loose < 0
+          ? t('wmsHandout.plan.over', { n: -loose })
+          : used > 0
+            ? `${t('wmsHandout.plan.sum', { used, qty: line.qty })} · ${t('wmsHandout.plan.loose', { n: loose })}`
+            : t('wmsHandout.plan.loose', { n: loose })}
+      </span>
+    </div>
   )
 }

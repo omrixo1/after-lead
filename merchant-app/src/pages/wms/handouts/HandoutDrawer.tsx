@@ -9,6 +9,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
 
+import { planText } from './handout-plan'
 import { printHandoutSlip } from './handout-print'
 import { useHandoutDetail } from './handout-queries'
 import { bagKindLabel } from './handout-utils'
@@ -163,7 +164,9 @@ export function HandoutDrawer({
                             <div className="min-w-0">
                               <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
                               {l.variant?.sku ? <p className="truncate text-xs text-neutral-500">{l.variant.sku}</p> : null}
-                              {l.packAs != null ? (
+                              {(l.plan ?? []).length > 0 ? (
+                                <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">{planText(t, l)}</p>
+                              ) : l.packAs != null ? (
                                 <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">
                                   {t('wmsHandout.line.packAs', { kind: bagKindLabel(t, l.packAs) ?? '' })}
                                 </p>

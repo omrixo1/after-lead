@@ -758,6 +758,10 @@ export type VariantSearchHit = {
   isQuantityOffer?: boolean
   /** Pack ×N formats (N ≥ 2) of this item, from its quantity offers. */
   packOptions?: number[]
+  /** Handout picker only: shelf stock a worker can really be handed in the searched warehouse. */
+  shelfStock?: number
+  /** Handout picker only: pack format sizes of the product (always includes 1). */
+  formats?: number[]
   /** « Offre ×N de <produit> » pointer of a quantity offer. */
   offer?: { baseVariantId: string; qty: number; baseProductId: string; baseProductTitle: string } | null
   product: { id: string; title: string; imageUrl: string | null }

@@ -1,0 +1,70 @@
+import type { MessageKey } from '@/lib/i18n'
+import type { HandoutDetail, HandoutLine, PackTemplate } from '@/lib/wms-handout-api'
+
+import { bagKindLabel } from './handout-utils'
+
+type T = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+/** Units covered by a split: units = 1·a + 2·b + 3·c. */
+export function plannedUnits(counts: Record<number, number>): number {
+  return Object.entries(counts).reduce((s, [size, bags]) => s + Number(size) * (bags || 0), 0)
+}
+
+/** Units left loose (negative = the split exceeds the quantity). */
+export function looseUnits(qty: number, counts: Record<number, number>): number {
+  return qty - plannedUnits(counts)
+}
+
+/** Non-empty entries of a split, sorted by size, ready for the API. */
+export function toPlan(counts: Record<number, number>): Array<{ size: number; bags: number }> {
+  return Object.entries(counts)
+    .map(([size, bags]) => ({ size: Number(size), bags: Math.trunc(bags || 0) }))
+    .filter((p) => p.size > 0 && p.bags > 0)
+    .sort((a, b) => a.size - b.size)
+}
+
+/** « Unité 3 · ×2 2 · ×3 1 · Reste en vrac 2 » — the packer instruction printed on the slip. */
+export function planText(t: T, line: Pick<HandoutLine, 'taken' | 'plan'>): string {
+  const plan = line.plan ?? []
+  if (!plan.length) return ''
+  const parts = plan.map((p) => `${bagKindLabel(t, p.size) ?? ''}: ${p.bags}`)
+  const loose = line.taken - plan.reduce((s, p) => s + p.size * p.bags, 0)
+  if (loose > 0) parts.push(`${t('wmsHandout.plan.slipLoose')}: ${loose}`)
+  return parts.join(' · ')
+}
+
+export type DeclareRow = {
+  key: string
+  variantId: string
+  title: string
+  size: number
+  templateId: string
+  code: string
+  /** Bags still to prepare (target − declared), never below 0. */
+  target: number
+}
+
+/** One row per (product, format) of the manager's split that still has bags to prepare and a bag model to declare. */
+export function declareRows(handout: HandoutDetail, templates: PackTemplate[]): DeclareRow[] {
+  const rows: DeclareRow[] = []
+  for (const l of handout.lines) {
+    for (const p of l.plan ?? []) {
+      const target = p.bags - p.done
+      if (target <= 0) continue
+      const tpl = templates.find(
+        (x) => x.active && x.lines.length === 1 && x.lines[0]!.variantId === l.variantId && x.lines[0]!.qty === p.size,
+      )
+      if (!tpl) continue
+      rows.push({
+        key: `${l.variantId}:${p.size}`,
+        variantId: l.variantId,
+        title: l.variant?.title ?? l.variantId,
+        size: p.size,
+        templateId: tpl.id,
+        code: tpl.code,
+        target,
+      })
+    }
+  }
+  return rows
+}

@@ -148,13 +148,15 @@ describe('Dotations + colis prêts', () => {
     await app.get(WmsLocationService).seedWarehouse(tenantId, warehouseId)
     defaultLocId = (await app.get(WmsLocationService).defaultLocationId(tenantId, warehouseId))
     const product = await prisma.product.create({ data: { tenantId, title: 'Crème HO' } })
-    ;[variantA, variantB] = (
-      await Promise.all(
-        ['A', 'B'].map((t) =>
-          prisma.variant.create({ data: { tenantId, productId: product.id, title: t, sku: `HO-${t}-${stamp}`, barcode: `HO${t}${stamp}` } }),
-        ),
-      )
-    ).map((v) => v.id)
+    // Created one after the other: bag-model codes follow variant creation order (concurrent creates made it random).
+    const created: string[] = []
+    for (const t of ['A', 'B']) {
+      const v = await prisma.variant.create({
+        data: { tenantId, productId: product.id, title: t, sku: `HO-${t}-${stamp}`, barcode: `HO${t}${stamp}` },
+      })
+      created.push(v.id)
+    }
+    ;[variantA, variantB] = created as [string, string]
     for (const [variantId, qty, reserved] of [
       [variantA, 100, 2],
       [variantB, 50, 0],

@@ -7,6 +7,8 @@ import { downloadPdfBlob } from '@/lib/shipping-api'
 import { templateLabelsPdf, type HandoutDetail } from '@/lib/wms-handout-api'
 import { printHtmlDocument } from '@/print/run-print'
 
+import { planText } from './handout-plan'
+
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 /** Signed handout slip: what the worker took, what came back, what is still missing. */
@@ -34,7 +36,7 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string): string {
           headers: [
             t('wmsHandout.col.product'),
             'SKU',
-            t('wmsHandout.col.packAs'),
+            t('wmsHandout.col.plan'),
             t('wmsHandout.col.taken'),
             t('wmsHandout.col.prepacked'),
             t('wmsHandout.col.returnedGood'),
@@ -44,8 +46,9 @@ export function handoutSlipHtml(t: T, h: HandoutDetail, lang: string): string {
           rows: h.lines.map((l) => [
             l.variant?.title ?? l.variantId,
             l.variant?.sku ?? '',
-            // Instruction for the packer: pack as unit / pack ×N (printed on the slip).
-            l.packAs == null ? '' : l.packAs === 1 ? t('wmsHandout.bag.unit') : t('wmsHandout.bag.pack', { n: l.packAs }),
+            // Instruction for the packer: bags per format + loose remainder (older handouts: a single pack format).
+            planText(t, l) ||
+              (l.packAs == null ? '' : l.packAs === 1 ? t('wmsHandout.bag.unit') : t('wmsHandout.bag.pack', { n: l.packAs })),
             l.taken,
             l.prepacked,
             l.returnedGood,

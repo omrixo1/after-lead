@@ -1482,6 +1482,8 @@ export class WmsPrepackService implements OnModuleInit {
         isQuantityOffer: false,
         bundleComponents: { none: {} },
       },
+      // Stable order: bag-model codes (PK-00000N) are allotted in this order.
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: { id: true, title: true, product: { select: { title: true } } },
     })
     if (!variants.length) return

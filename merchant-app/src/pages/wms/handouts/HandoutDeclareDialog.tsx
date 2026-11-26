@@ -24,6 +24,7 @@ import {
   type HandoutDetail,
 } from '@/lib/wms-handout-api'
 
+import { declareRows, type DeclareRow } from './handout-plan'
 import { printTemplateLabels } from './handout-print'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText, makeableTemplates, templateContents } from './handout-utils'
@@ -78,6 +79,42 @@ function DeclareBody({
     [templatesQ.data, handout],
   )
   const selected = options.find((o) => o.id === templateId) ?? options[0] ?? null
+  // Manager's targets per format, pre-filled with what is left to prepare; the packer adjusts the real counts.
+  const rows = useMemo(() => declareRows(handout, templatesQ.data ?? []), [handout, templatesQ.data])
+  const [actual, setActual] = useState<Record<string, number>>({})
+  const countOf = (r: DeclareRow) => actual[r.key] ?? r.target
+  const unitsOver = (variantId: string) =>
+    rows.filter((r) => r.variantId === variantId).reduce((s, r) => s + r.size * countOf(r), 0) -
+    (handout.lines.find((l) => l.variantId === variantId)?.held ?? 0)
+  const planBags = rows.reduce((s, r) => s + countOf(r), 0)
+  const planOver = rows.find((r) => unitsOver(r.variantId) > 0)
+
+  async function submitPlan() {
+    if (!token) return
+    setBusy(true)
+    setError(null)
+    let last: HandoutDetail = handout
+    let declared = 0
+    try {
+      for (const r of rows) {
+        const n = countOf(r)
+        if (n <= 0) continue
+        const res = await declareParcels(token, handout.id, { templateId: r.templateId, parcels: n })
+        last = res.handout
+        declared += n
+      }
+      toast.success(t('wmsHandout.declare.planDone', { n: declared }))
+      onDone(last)
+      setActual({})
+      if (noLabels) onClose()
+    } catch (e) {
+      // Some rows may already be booked: refresh, then show the error (never retry blindly).
+      if (declared > 0) onDone(last)
+      setError(errText(e, t('common.error')))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit() {
     if (!token || !selected) return
@@ -156,7 +193,46 @@ function DeclareBody({
             />
           </Field>
         </>
-      ) : templatesQ.isLoading ? null : options.length === 0 ? (
+      ) : (
+        <>
+        {rows.length > 0 ? (
+        <section className="flex flex-col gap-2 rounded-lg border border-surface-border p-3" aria-label={t('wmsHandout.declare.planTitle')}>
+          <div>
+            <h3 className="text-sm font-semibold">{t('wmsHandout.declare.planTitle')}</h3>
+            <p className="text-xs text-muted-foreground">{t('wmsHandout.declare.planHint')}</p>
+          </div>
+          <ul className="flex flex-col gap-1.5">
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-center gap-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">
+                  {r.title} · <span className="font-medium">{bagKindLabel(t, r.size)}</span>
+                </span>
+                <span className="text-xs text-muted-foreground">{t('wmsHandout.declare.planTarget', { n: r.target })}</span>
+                <QtyInput
+                  label={`${r.title} · ${bagKindLabel(t, r.size) ?? ''}`}
+                  value={countOf(r)}
+                  min={0}
+                  invalid={unitsOver(r.variantId) > 0}
+                  onChange={(n) => setActual((prev) => ({ ...prev, [r.key]: n }))}
+                />
+              </li>
+            ))}
+          </ul>
+          {planOver ? (
+            <p className="text-xs text-red-600 dark:text-red-400">
+              {t('wmsHandout.declare.planOver', { title: planOver.title, n: unitsOver(planOver.variantId) })}
+            </p>
+          ) : null}
+          <Button loading={busy} disabled={busy || planBags <= 0 || Boolean(planOver)} onClick={() => void submitPlan()}>
+            {t('wmsHandout.declare.planSubmit', { n: planBags })}
+          </Button>
+        </section>
+        ) : null}
+        {rows.length > 0 && options.length > 0 ? (
+          <h3 className="text-sm font-semibold">{t('wmsHandout.declare.planOther')}</h3>
+        ) : null}
+        {templatesQ.isLoading ? null : options.length === 0 ? (
+          rows.length > 0 ? null :
         <p className="text-sm text-muted-foreground">{t('wmsHandout.declare.none')}</p>
       ) : (
         <>
@@ -197,6 +273,8 @@ function DeclareBody({
               onChange={setParcels}
             />
           </Field>
+        </>
+        )}
         </>
       )}
       {error ? <ErrorNote>{error}</ErrorNote> : null}
