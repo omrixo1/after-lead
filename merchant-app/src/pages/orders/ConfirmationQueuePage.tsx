@@ -2929,7 +2929,9 @@ export function ConfirmationQueuePage() {
                                       : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
                                 )}
                                 title={
-                                  stock
+                                  stock && stockPreview?.reservationMode === 'PARCEL_ONLY'
+                                    ? undefined // availability only, never the stock numbers (agents don't see them)
+                                    : stock
                                     ? [
                                         `${isUnmappedStockLine(stock) ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
                                         ...(stock.byWarehouse ?? []).map(
@@ -2942,9 +2944,9 @@ export function ConfirmationQueuePage() {
                                 {isUnmappedStockLine(stock)
                                   ? t('confirmationQueue.stock.unlinked')
                                   : stockPreview?.reservationMode === 'PARCEL_ONLY'
-                                    ? stock.available != null
-                                      ? t('confirmationQueue.stock.parcels', { count: stock.available })
-                                      : t('confirmationQueue.stock.parcelsNone')
+                                    ? stock.tone === 'red'
+                                      ? t('confirmationQueue.stock.parcelsNone')
+                                      : t('confirmationQueue.stock.parcels')
                                     : stock.tone === 'red'
                                       ? t('confirmationQueue.stock.unavailable')
                                       : stock.available != null
