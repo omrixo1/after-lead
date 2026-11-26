@@ -1491,6 +1491,60 @@ describe('Confirmation queue', () => {
     expect(history).toHaveLength(1)
   })
 
+  it('agent sets the delivery fee to any amount (0 → 7 → 3): total follows, history logged, « Modifié » flag set', async () => {
+    const order = await prisma.order.create({
+      data: {
+        tenantId,
+        source: 'shopify',
+        status: OrderStatus.PENDING,
+        currency: 'TND',
+        total: 39.92,
+        shippingFee: 0,
+        isCod: true,
+        customerName: 'Edit Livraison',
+        customerPhone: `+2169${String(79000000 + orderIds.length).padStart(8, '0')}`,
+        shippingCity: 'Tunis',
+        shippingAddress: '1 rue edit',
+        shippingGov: 'Tunis',
+        lines: [
+          { title: 'Cire', quantity: 2, unitPrice: 24.95, channelDiscountPct: 20, mappingStatus: 'CUSTOM', lineType: 'CUSTOM' },
+        ],
+      },
+    })
+    orderIds.push(order.id)
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const sess = await prisma.confirmationSession.findFirstOrThrow({ where: { agentUserId: agentAId, endedAt: null } })
+    await prisma.confirmationLock.deleteMany({ where: { agentUserId: agentAId } })
+    await prisma.confirmationLock.create({
+      data: {
+        orderId: order.id,
+        tenantId,
+        agentUserId: agentAId,
+        sessionId: sess.id,
+        kind: ConfirmationLockKind.CURRENT,
+        expiresAt: new Date(Date.now() + 10 * 60_000),
+      },
+    })
+    const patch = (shippingFee: number) =>
+      call('PATCH', `/confirmation/order/${order.id}`, { shippingFee }, agentAToken).then(
+        (r) => r.body.order as { shippingFee: number; total: number; shippingFeeEdited: boolean },
+      )
+    const before = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect((before.body.order as { shippingFeeEdited: boolean }).shippingFeeEdited).toBe(false)
+    expect(await patch(7)).toMatchObject({ shippingFee: 7, total: 46.92, shippingFeeEdited: true })
+    expect(await patch(3)).toMatchObject({ shippingFee: 3, total: 42.92, shippingFeeEdited: true })
+    const claimed = await call('GET', '/confirmation/next', undefined, agentAToken)
+    expect(claimed.body.order).toMatchObject({ shippingFee: 3, total: 42.92, shippingFeeEdited: true })
+    const history = await prisma.orderStatusHistory.findMany({
+      where: { orderId: order.id, reason: { contains: 'Frais de livraison' } },
+      orderBy: { enteredAt: 'asc' },
+    })
+    expect(history.map((h) => h.reason)).toEqual([
+      expect.stringContaining('0.000 → 7.000'),
+      expect.stringContaining('7.000 → 3.000'),
+    ])
+  })
+
   // silence unused if tree-shaken
   void agentAId
   void agentBId

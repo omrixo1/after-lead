@@ -326,4 +326,23 @@ describe('EasySell quantity line (variant × N + line discount)', () => {
     await setting(false)
     await prisma.order.updateMany({ where: { id: { in: [off.id, on.id, paid.id] } }, data: { status: OrderStatus.CANCELLED } })
   })
+
+  it('an agent-edited delivery fee survives a channel re-sync (total follows the channel net of its own fee)', async () => {
+    const payload = easySellPayload(`9000${stamp.slice(-6)}8`, {
+      total_discounts: '0.00',
+      total_price: '94.00',
+      discount_applications: [],
+    })
+    ;(payload.line_items[0] as Record<string, unknown>).total_discount = '0.00'
+    ;(payload.line_items[0] as Record<string, unknown>).discount_allocations = []
+    const first = await importPayload(payload) // channel: 87 + 7 shipping = 94
+    await prisma.order.update({
+      where: { id: first.order.id },
+      data: { shippingFee: 0, total: 87, tags: { push: 'shipping:edited' } }, // agent removed the delivery line
+    })
+    await ingest.upsertFromNormalized({ tenantId, connectionId, source: 'shopify', order: mapShopifyOrder(payload) })
+    const stored = await prisma.order.findUniqueOrThrow({ where: { id: first.order.id } })
+    expect([Number(stored.shippingFee), Number(stored.total)]).toEqual([0, 87])
+    await prisma.order.update({ where: { id: stored.id }, data: { status: OrderStatus.CANCELLED } })
+  })
 })

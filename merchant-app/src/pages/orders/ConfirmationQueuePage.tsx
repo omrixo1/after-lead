@@ -37,6 +37,7 @@ import {
   StickyNote,
   Target,
   Trash2,
+  Pencil,
   Truck,
   Users,
   Volume2,
@@ -124,6 +125,7 @@ import {
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
+import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
@@ -1057,6 +1059,12 @@ export function ConfirmationQueuePage() {
     fulfillmentDivision2: '',
   })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
+  /** Delivery fee being edited (pencil on the Livraison line); null = not editing. */
+  const [feeEdit, setFeeEdit] = useState<string | null>(null)
+  const currentOrderId = order?.id
+  useEffect(() => {
+    setFeeEdit(null)
+  }, [currentOrderId])
   const [includeRelated, setIncludeRelated] = useState(false)
   const [deliveryNote, setDeliveryNote] = useState('')
   const [internalNote, setInternalNote] = useState('')
@@ -1847,6 +1855,15 @@ export function ConfirmationQueuePage() {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
     })
+  }
+
+  /** Delivery fee set by the agent (any amount ≥ 0): the server recomputes the total and logs history. */
+  async function saveFee() {
+    if (feeEdit === null) return
+    const value = Number(feeEdit.replace(',', '.'))
+    if (!Number.isFinite(value) || value < 0) return
+    setFeeEdit(null)
+    await patchCurrent({ shippingFee: Math.round(value * 1000) / 1000 })
   }
 
   /** Optimistic card: lines at the same % per unit, so the COD total moves immediately (the server card then wins). */
@@ -3117,19 +3134,81 @@ export function ConfirmationQueuePage() {
                         <div className="flex items-center justify-between">
                           <span className={dt.secondary}>{t('confirmationQueue.totals.delivery')}</span>
                           <span className="flex items-center gap-1.5">
-                            <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(cod.fee, order.currency)}</span>
-                            {cod.fee > 0 && order.source !== 'manual' ? (
-                              <button
-                                type="button"
-                                aria-label={t('confirmationQueue.delivery.removeFee')}
-                                title={t('confirmationQueue.delivery.removeFee')}
-                                disabled={busy}
-                                onClick={() => void patchCurrent({ shippingFee: 0 })}
-                                className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
-                              >
-                                <X className="size-3.5" />
-                              </button>
-                            ) : null}
+                            {feeEdit !== null ? (
+                              <>
+                                <input
+                                  autoFocus
+                                  type="number"
+                                  min={0}
+                                  step="0.001"
+                                  inputMode="decimal"
+                                  aria-label={t('confirmationQueue.delivery.feeInput')}
+                                  value={feeEdit}
+                                  onChange={(e) => setFeeEdit(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') void saveFee()
+                                    if (e.key === 'Escape') setFeeEdit(null)
+                                  }}
+                                  className="h-7 w-24 rounded-md border border-neutral-300 bg-white px-2 text-end text-[13px] tabular-nums outline-none focus:border-neutral-500 dark:border-white/15 dark:bg-[#1c1c1c]"
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={t('common.save')}
+                                  title={t('common.save')}
+                                  disabled={busy}
+                                  onClick={() => void saveFee()}
+                                  className="inline-flex size-6 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-40 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                                >
+                                  <Check className="size-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={t('common.cancel')}
+                                  title={t('common.cancel')}
+                                  onClick={() => setFeeEdit(null)}
+                                  className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-100 dark:hover:bg-white/10"
+                                >
+                                  <X className="size-3.5" />
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                {order.source !== 'manual' ? (
+                                  <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                                    {order.shippingFeeEdited
+                                      ? t('confirmationQueue.delivery.badgeEdited')
+                                      : integrationLabel(order.source ?? '', t)}
+                                  </span>
+                                ) : order.shippingFeeEdited ? (
+                                  <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                                    {t('confirmationQueue.delivery.badgeEdited')}
+                                  </span>
+                                ) : null}
+                                <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(cod.fee, order.currency)}</span>
+                                <button
+                                  type="button"
+                                  aria-label={t('confirmationQueue.delivery.edit')}
+                                  title={t('confirmationQueue.delivery.edit')}
+                                  disabled={busy}
+                                  onClick={() => setFeeEdit(String(cod.fee))}
+                                  className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-40 dark:hover:bg-white/10"
+                                >
+                                  <Pencil className="size-3.5" />
+                                </button>
+                                {cod.fee > 0 ? (
+                                  <button
+                                    type="button"
+                                    aria-label={t('confirmationQueue.delivery.removeFee')}
+                                    title={t('confirmationQueue.delivery.removeFee')}
+                                    disabled={busy}
+                                    onClick={() => void patchCurrent({ shippingFee: 0 })}
+                                    className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
+                                  >
+                                    <X className="size-3.5" />
+                                  </button>
+                                ) : null}
+                              </>
+                            )}
                           </span>
                         </div>
                       </>

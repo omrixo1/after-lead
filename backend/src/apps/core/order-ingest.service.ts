@@ -11,6 +11,7 @@ import { OrderTransitionService } from '../../orders/order-transition.service'
 import { OrdersEventsService } from '../../orders/orders-events.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { SalesChannelsService } from '../../sales-channels/sales-channels.service'
+import { SHIPPING_EDITED_TAG } from '../../orders/shipping-tag'
 import { cleanCustomerName, type NormalizedOrder } from './normalized-order'
 import { canCancelFromExternal, isEditableByExternal, mapExternalStatusHint, orderStatusRank } from './order-status'
 
@@ -353,11 +354,17 @@ export class OrderIngestService {
       nextStatus = OrderStatus.AWAITING_STOCK
     }
 
+    // An agent-edited delivery fee survives channel re-syncs: the total follows the channel net of its own fee.
+    const keepAgentFee = existing.tags.includes(SHIPPING_EDITED_TAG)
+    const syncedFee = keepAgentFee ? Number(existing.shippingFee) : Number(order.shippingFee ?? 0)
+    const syncedTotal = keepAgentFee
+      ? Math.round((Number(order.total) - Number(order.shippingFee ?? 0) + syncedFee) * 1000) / 1000
+      : Number(order.total)
     const fieldPatch = {
       externalNumber: order.externalNumber ?? existing.externalNumber,
       currency: order.currency || existing.currency,
-      total: new Prisma.Decimal(order.total),
-      shippingFee: new Prisma.Decimal(order.shippingFee ?? 0),
+      total: new Prisma.Decimal(syncedTotal),
+      shippingFee: new Prisma.Decimal(syncedFee),
       isCod: true,
       paymentMethod: 'COD',
       ...(order.onlinePaymentDetected && !existing.tags.includes('online_payment')

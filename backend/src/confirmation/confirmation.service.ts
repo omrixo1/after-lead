@@ -28,6 +28,7 @@ import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
 import type { StoredOrderLine } from '../inventory/inventory.types'
+import { SHIPPING_EDITED_TAG } from '../orders/shipping-tag'
 import { effectiveLineDiscountPcts, lineDiscountAmount, orderDiscountLabel, reapplyChannelDiscount } from '@afterlead/shared'
 import { StockService } from '../inventory/stock.service'
 import { appendOrderEvents } from '../orders/order-domain-events'
@@ -658,6 +659,7 @@ export class ConfirmationService {
     shipping_fee?: number | null
     total_amount?: number
     lines_json?: unknown
+    tags?: string[] | null
     created_at?: Date | string
     updated_at?: Date | string
     attempt_count?: number | null
@@ -743,6 +745,7 @@ export class ConfirmationService {
         })),
         subtotal,
         shippingFee,
+        shippingFeeEdited: (row.tags ?? []).includes(SHIPPING_EDITED_TAG),
         total: cardTotal,
         relatedOrders: [],
         relatedCount: 0,
@@ -2444,7 +2447,7 @@ export class ConfirmationService {
       data.shippingFee = new Prisma.Decimal(Number.isFinite(nextFee) ? nextFee : 0)
       const cur = await this.prisma.order.findUnique({
         where: { id: orderId },
-        select: { shippingFee: true, total: true, currency: true },
+        select: { shippingFee: true, total: true, currency: true, tags: true },
       })
       if (cur && Number.isFinite(nextFee) && Math.abs(Number(cur.shippingFee) - nextFee) > 0.0005) {
         const fmt = (n: number) => n.toFixed(3)
@@ -2453,6 +2456,7 @@ export class ConfirmationService {
             ? `Frais de livraison retirés (−${fmt(Number(cur.shippingFee))} ${cur.currency || 'TND'})`
             : `Frais de livraison : ${fmt(Number(cur.shippingFee))} → ${fmt(nextFee)} ${cur.currency || 'TND'}`,
         )
+        if (!cur.tags.includes(SHIPPING_EDITED_TAG)) data.tags = { push: SHIPPING_EDITED_TAG }
         // Fee-only edit: the amount to collect follows the delivery line (the lines branch below recomputes it itself).
         if (!body.lines) {
           data.total = new Prisma.Decimal(Math.round((Number(cur.total) - Number(cur.shippingFee) + nextFee) * 1000) / 1000)
@@ -2637,6 +2641,7 @@ export class ConfirmationService {
           })),
           subtotal: money.subtotal,
           shippingFee: money.shippingFee,
+          shippingFeeEdited: (order.tags ?? []).includes(SHIPPING_EDITED_TAG),
           total: money.total,
           relatedOrders: [],
           relatedCount: 0,
@@ -2954,6 +2959,7 @@ export class ConfirmationService {
         }),
         subtotal: money.subtotal,
         shippingFee: money.shippingFee,
+        shippingFeeEdited: (order.tags ?? []).includes(SHIPPING_EDITED_TAG),
         total: money.total,
         relatedOrders: relatedOrders.map((r) => ({
           id: r.id,

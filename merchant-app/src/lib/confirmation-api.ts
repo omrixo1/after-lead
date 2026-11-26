@@ -338,6 +338,8 @@ export type ConfirmationOrderCard = {
   }>
   subtotal: number
   shippingFee: number
+  /** The agent changed the delivery fee (badge « Modifié »); otherwise it is the channel's. */
+  shippingFeeEdited?: boolean
   total: number
   relatedOrders?: Array<{
     id: string

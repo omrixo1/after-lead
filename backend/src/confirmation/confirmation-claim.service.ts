@@ -50,6 +50,7 @@ type ClaimRow = {
   is_cod?: boolean | null
   shipping_fee?: number | null
   lines_json?: unknown
+  tags?: string[] | null
   created_at?: Date | string
   updated_at?: Date | string
   attempt_count?: number | null
@@ -830,6 +831,7 @@ export class ConfirmationClaimService {
                    o."isCod" AS is_cod,
                    o."shippingFee"::float AS shipping_fee,
                    o.lines AS lines_json,
+                   o.tags AS tags,
                    o."createdAt" AS "createdAt",
                    o."updatedAt" AS "updatedAt",
                    o."attemptCount" AS attempt_count,
@@ -864,6 +866,7 @@ export class ConfirmationClaimService {
                    o."isCod" AS is_cod,
                    o."shippingFee"::float AS shipping_fee,
                    o.lines AS lines_json,
+                   o.tags AS tags,
                    o."createdAt" AS "createdAt",
                    o."updatedAt" AS "updatedAt",
                    o."attemptCount" AS attempt_count,
@@ -918,7 +921,7 @@ export class ConfirmationClaimService {
                    true AS already_held,
                    external_number, status, customer_name, customer_phone2,
                    shipping_address, shipping_city, shipping_notes, delivery_note,
-                   internal_note, currency, is_cod, shipping_fee, lines_json,
+                   internal_note, currency, is_cod, shipping_fee, lines_json, tags,
                    "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at
             FROM held
             UNION ALL
@@ -926,7 +929,7 @@ export class ConfirmationClaimService {
                    phone_norm, false AS already_held,
                    external_number, status, customer_name, customer_phone2,
                    shipping_address, shipping_city, shipping_notes, delivery_note,
-                   internal_note, currency, is_cod, shipping_fee, lines_json,
+                   internal_note, currency, is_cod, shipping_fee, lines_json, tags,
                    "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at
             FROM candidate
             LIMIT 1
@@ -979,7 +982,7 @@ export class ConfirmationClaimService {
           SELECT p.id, p.customer_phone, p.connection_id, p.shipping_gov, p.total_amount, p.claim_tier,
                  p.external_number, p.status, p.customer_name, p.customer_phone2,
                  p.shipping_address, p.shipping_city, p.shipping_notes, p.delivery_note,
-                 p.internal_note, p.currency, p.is_cod, p.shipping_fee, p.lines_json,
+                 p.internal_note, p.currency, p.is_cod, p.shipping_fee, p.lines_json, p.tags,
                  p."createdAt" AS created_at, p."updatedAt" AS updated_at,
                  p.attempt_count, p.recall_count, p.source, p.callback_at
           FROM picked p
