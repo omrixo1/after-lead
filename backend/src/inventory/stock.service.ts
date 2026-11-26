@@ -24,7 +24,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
 import { loadOfferInfo } from './quantity-offers'
-import { prepackSignature } from './wms-prepack-match'
+import { planBags } from './pack-allocation'
 import { StockPushService } from './stock-push.service'
 import {
   availableOf,
@@ -84,6 +84,7 @@ export class StockService {
       warehouseSelectionMode: 'DEFAULT' | 'PRIORITY' | 'PROXIMITY'
       manualOrderStageId: string | null
       manualOrderShippingFee: number
+      addShippingToFreeChannelOrders: boolean
       qcAlertHours: number
       wmsEnabled: boolean
       wmsPackVerify: boolean
@@ -2836,31 +2837,38 @@ export class StockService {
       }
       const need = Math.trunc(Number(line.quantity) || 0)
       const variantId = line.variantId!
-      // « 2 pièces » reserves N single bags of its base (or a free dedicated N× bag first).
+      // « N pièces » (and quantity offers) are served from the product's pack formats: the exact Pack ×N, else the
+      // fewest free bags that add up to N (same rule as the reservation).
       const offer = (await loadOfferInfo(this.prisma, [variantId])).get(variantId)
       const physicalId = offer?.baseVariantId ?? variantId
+      const units = need * (offer?.qty ?? 1)
       const variant = await this.prisma.variant.findFirst({
         where: { id: physicalId, tenantId },
         select: {
           id: true,
+          isBundle: true,
           packTemplateId: true,
           packTemplate: { select: { id: true, active: true } },
+          bundleComponents: { select: { componentVariantId: true }, take: 1 },
         },
       })
-      let templateId =
-        variant?.packTemplate?.active ? variant.packTemplate.id : variant?.packTemplateId ?? null
-      if (!templateId) {
-        const unit = await this.prisma.wmsPackTemplate.findFirst({
+      const plain = Boolean(variant) && !variant!.isBundle && variant!.bundleComponents.length === 0
+      let formats: Array<{ id: string; size: number }> = []
+      if (plain) {
+        const templates = await this.prisma.wmsPackTemplate.findMany({
           where: {
             tenantId,
             active: true,
             lines: { every: { variantId: physicalId }, some: { variantId: physicalId } },
           },
-          select: { id: true, _count: { select: { lines: true } } },
+          select: { id: true, lines: { select: { qty: true } } },
         })
-        if (unit && unit._count.lines === 1) templateId = unit.id
+        formats = templates.filter((t) => t.lines.length === 1).map((t) => ({ id: t.id, size: t.lines[0]!.qty }))
+      } else {
+        const templateId = variant?.packTemplate?.active ? variant.packTemplate.id : variant?.packTemplateId ?? null
+        if (templateId) formats = [{ id: templateId, size: 1 }]
       }
-      if (!templateId) {
+      if (!formats.length) {
         willAwaitStock = true
         shortages.push({
           variantId,
@@ -2883,55 +2891,37 @@ export class StockService {
         })
         continue
       }
-      const stockSelect = {
-        warehouseId: true,
-        qtyParcels: true,
-        qtyReserved: true,
-        warehouse: { select: { name: true } },
-      } as const
       const stocks = await this.prisma.wmsPrepackStock.findMany({
-        where: { tenantId, templateId },
-        select: stockSelect,
+        where: { tenantId, templateId: { in: formats.map((f) => f.id) } },
+        select: {
+          warehouseId: true,
+          templateId: true,
+          qtyParcels: true,
+          qtyReserved: true,
+          warehouse: { select: { name: true } },
+        },
       })
-      let byWarehouse = stocks.map((s) => ({
-        warehouseId: s.warehouseId,
-        warehouseName: s.warehouse?.name ?? s.warehouseId,
-        available: Math.max(0, s.qtyParcels - s.qtyReserved),
-      }))
-      if (offer) {
-        // Offers sellable = free dedicated bags + floor(free single bags / N), per warehouse.
-        const dedicated =
-          offer.qty > 1
-            ? await this.prisma.wmsPackTemplate.findFirst({
-                where: {
-                  tenantId,
-                  active: true,
-                  signature: prepackSignature([{ variantId: offer.baseVariantId, qty: offer.qty }]),
-                },
-                select: { id: true },
-              })
-            : null
-        const dedStocks = dedicated
-          ? await this.prisma.wmsPrepackStock.findMany({
-              where: { tenantId, templateId: dedicated.id },
-              select: stockSelect,
-            })
-          : []
-        const perWh = new Map<string, { name: string; singles: number; ded: number }>()
-        for (const w of byWarehouse) perWh.set(w.warehouseId, { name: w.warehouseName, singles: w.available, ded: 0 })
-        for (const s of dedStocks) {
-          const cur = perWh.get(s.warehouseId) ?? { name: s.warehouse?.name ?? s.warehouseId, singles: 0, ded: 0 }
-          cur.ded = Math.max(0, s.qtyParcels - s.qtyReserved)
-          perWh.set(s.warehouseId, cur)
-        }
-        byWarehouse = [...perWh].map(([warehouseId, w]) => ({
+      const perWh = new Map<string, { name: string; free: Map<string, number> }>()
+      for (const st of stocks) {
+        const cur = perWh.get(st.warehouseId) ?? { name: st.warehouse?.name ?? st.warehouseId, free: new Map<string, number>() }
+        cur.free.set(st.templateId, Math.max(0, st.qtyParcels - st.qtyReserved))
+        perWh.set(st.warehouseId, cur)
+      }
+      let satisfiable = false
+      const byWarehouse = [...perWh].map(([warehouseId, w]) => {
+        const supply = formats.map((f) => ({ key: f.id, size: f.size, free: w.free.get(f.id) ?? 0 }))
+        // Bundle lines need `need` bags of their one template; products are planned over their formats.
+        const ok = plain ? planBags(units, supply) !== null : (supply[0]?.free ?? 0) >= need
+        if (ok) satisfiable = true
+        return {
           warehouseId,
           warehouseName: w.name,
-          available: w.ded + Math.floor(w.singles / offer.qty),
-        }))
-      }
-      const free = byWarehouse.reduce((n, w) => n + w.available, 0)
-      if (free < need) {
+          available: supply.reduce((n, f) => n + f.free, 0),
+          ok,
+        }
+      })
+      const free = byWarehouse.reduce((n, w) => Math.max(n, w.available), 0)
+      if (!satisfiable) {
         willAwaitStock = true
         shortages.push({
           variantId,
@@ -2940,32 +2930,19 @@ export class StockService {
           need,
           available: free,
         })
-        linePreviews.push({
-          index,
-          variantId,
-          mappingStatus: 'MAPPED',
-          tone: 'red',
-          available: free,
-          need,
-          reorderPoint: null,
-          label: 'Colis prêts',
-          warehouseId: defaultWh,
-          byWarehouse,
-        })
-      } else {
-        linePreviews.push({
-          index,
-          variantId,
-          mappingStatus: 'MAPPED',
-          tone: 'green',
-          available: free,
-          need,
-          reorderPoint: null,
-          label: 'Colis prêts',
-          warehouseId: defaultWh,
-          byWarehouse,
-        })
       }
+      linePreviews.push({
+        index,
+        variantId,
+        mappingStatus: 'MAPPED',
+        tone: satisfiable ? 'green' : 'red',
+        available: free,
+        need,
+        reorderPoint: null,
+        label: 'Colis prêts',
+        warehouseId: defaultWh,
+        byWarehouse: byWarehouse.map(({ warehouseId, warehouseName, available }) => ({ warehouseId, warehouseName, available })),
+      })
     }
     if (hasUnmappedBlocking) willAwaitStock = true
     return {

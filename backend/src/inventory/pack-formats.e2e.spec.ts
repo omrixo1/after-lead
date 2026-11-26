@@ -259,10 +259,20 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
     expect(await sizesOf(order.id)).toEqual([3])
   })
 
+  /** Confirmation card preview (drives « Confirmer » vs « Confirmer · attente colis »). */
+  const preview = async (quantity: number) => {
+    const res = await call('POST', '/inventory/stock/preview', {
+      lines: [{ title: 'Ski Wax', quantity, unitPrice: 10, variantId, mappingStatus: 'MAPPED' }],
+    })
+    expect(res.status).toBeLessThan(300)
+    return res.body as { willAwaitStock: boolean; reservationMode: string; lines: Array<{ available: number | null; tone: string }> }
+  }
+
   it('qty 3 with only Pack ×2 + Unité free → both bags (1 × ×2 + 1 × ×1)', async () => {
     await setFree(3, 0)
     await setFree(2, 4)
     await setFree(1, 4)
+    expect(await preview(3)).toMatchObject({ willAwaitStock: false, reservationMode: 'PARCEL_ONLY' })
     const order = await makeOrder(3)
     await confirm(order.id)
     expect(await sizesOf(order.id)).toEqual([2, 1])
@@ -273,6 +283,8 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
     await setFree(3, 0)
     await setFree(1, 0)
     await setFree(2, 5)
+    // The card says « attente colis » (PARCEL_ONLY) before the agent confirms.
+    expect(await preview(3)).toMatchObject({ willAwaitStock: true, reservationMode: 'PARCEL_ONLY' })
     const before = (await stockOf(2)).qtyReserved
     const order = await makeOrder(3)
     await confirm(order.id)
