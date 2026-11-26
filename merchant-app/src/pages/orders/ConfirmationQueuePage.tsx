@@ -2047,8 +2047,14 @@ export function ConfirmationQueuePage() {
   /** Products already in the order (offered first by « + Ajouter »), one entry per variant. */
   const orderProducts: OrderProduct[] = []
   for (const l of order?.lines ?? []) {
-    if (!l.variantId || orderProducts.some((p) => p.variantId === l.variantId)) continue
+    if (!l.variantId) continue
+    const known = orderProducts.find((p) => p.variantId === l.variantId)
+    if (known) {
+      known.unitsInOrder += l.quantity
+      continue
+    }
     orderProducts.push({
+      unitsInOrder: l.quantity,
       variantId: l.variantId,
       productId: l.productId ?? null,
       title: l.title,

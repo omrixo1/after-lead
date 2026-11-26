@@ -47,3 +47,18 @@ export function saveOfferDefaults(token: string, items: OfferDefault[]) {
     body: JSON.stringify({ items }),
   })
 }
+
+/** Stock side of a variant's offers: free units (null = never blocked) and the sizes with a ready bag. */
+export type VariantAvailability = {
+  variantId: string
+  tracked: boolean
+  available: number | null
+  readyBags: number[]
+}
+
+export function fetchOfferAvailability(token: string, variantIds: string[]) {
+  return apiFetch<{ items: VariantAvailability[] }>(
+    `/offers/availability?variantIds=${encodeURIComponent(variantIds.join(','))}`,
+    { token },
+  )
+}

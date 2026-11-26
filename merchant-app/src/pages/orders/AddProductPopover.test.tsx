@@ -23,15 +23,25 @@ const offersByVariant: Record<string, VariantOffers> = {
     ],
   },
 }
+let offersLoading = false
 vi.mock('@/lib/use-variant-offers', () => ({
-  useVariantOffers: () => ({ offersOf: (id: string | null | undefined) => (id ? (offersByVariant[id] ?? null) : null) }),
+  useVariantOffers: () => ({
+    offersOf: (id: string | null | undefined) => (id && !offersLoading ? (offersByVariant[id] ?? undefined) : undefined),
+    isLoading: offersLoading,
+  }),
+}))
+
+// Stock side: `stockByVariant` is rewritten by each test.
+let stockByVariant: Record<string, { variantId: string; tracked: boolean; available: number | null; readyBags: number[] }> = {}
+vi.mock('@/lib/use-offer-availability', () => ({
+  useOfferAvailability: () => ({ availabilityOf: (id: string) => stockByVariant[id], isLoading: false }),
 }))
 
 const t = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}:${Object.entries(params).map(([k, v]) => `${k}=${v}`).join(',')}` : key
 
 const orderProducts: OrderProduct[] = [
-  { variantId: 'wax', productId: 'p1', title: 'Ski Wax', variantTitle: null, imageUrl: null, unitPrice: 24.95 },
+  { variantId: 'wax', productId: 'p1', title: 'Ski Wax', variantTitle: null, imageUrl: null, unitPrice: 24.95, unitsInOrder: 0 },
 ]
 
 function setup(initialOpen = true) {
@@ -64,12 +74,14 @@ function setup(initialOpen = true) {
   return { onPick, states }
 }
 
-const chips = () => [...document.querySelectorAll<HTMLElement>('[data-testid="offer-chip"]')]
+const chips = () => [...document.querySelectorAll<HTMLButtonElement>('[data-testid="offer-chip"]')]
 
 describe('AddProductPopover', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
     searchVariants.mockReset()
+    offersLoading = false
+    stockByVariant = {}
   })
 
   it('empty search → the order products first, each with all its offers as chips', () => {
@@ -111,5 +123,71 @@ describe('AddProductPopover', () => {
     expect(states).toEqual([])
     expect(document.querySelector('[data-testid="add-product-popover"]')).not.toBeNull()
     vi.useRealTimers()
+  })
+  it('a product without configured offers shows ONE « 1 unité · price » chip', () => {
+    // 'plain' has no offers in the catalog (bundle / legacy pack): never the 1/2/3 defaults.
+    orderProducts.push({ variantId: 'plain', productId: 'p9', title: 'Pack cadeau', variantTitle: null, imageUrl: null, unitPrice: 12.5, unitsInOrder: 0 })
+    setup()
+    const rowChips = chips().filter((c) => c.closest('li')?.textContent?.includes('Pack cadeau'))
+    expect(rowChips).toHaveLength(1)
+    expect(rowChips[0]!.textContent).toContain('12.500')
+    orderProducts.pop()
+  })
+
+  it('disables the chips that need more units than the free stock, with « Stock insuffisant · dispo X »', () => {
+    stockByVariant = { wax: { variantId: 'wax', tracked: true, available: 2, readyBags: [] } }
+    const { onPick } = setup()
+    const [one, two, three] = chips()
+    expect(one!.disabled).toBe(false)
+    expect(two!.disabled).toBe(false)
+    expect(three!.disabled).toBe(true)
+    expect(three!.parentElement!.title).toBe('confirmationQueue.add.noStock:count=2')
+    act(() => three!.click())
+    expect(onPick).not.toHaveBeenCalled()
+  })
+
+  it('units already in the order count against the free stock', () => {
+    stockByVariant = { wax: { variantId: 'wax', tracked: true, available: 3, readyBags: [] } }
+    orderProducts[0] = { ...orderProducts[0]!, unitsInOrder: 2 } // 1 left
+    setup()
+    expect(chips().map((c) => c.disabled)).toEqual([false, true, true])
+    expect(chips()[1]!.parentElement!.title).toBe('confirmationQueue.add.noStock:count=1')
+    orderProducts[0] = { ...orderProducts[0]!, unitsInOrder: 0 }
+  })
+
+  it('never blocks an untracked product (available = null)', () => {
+    stockByVariant = { wax: { variantId: 'wax', tracked: false, available: null, readyBags: [] } }
+    setup()
+    expect(chips().every((c) => !c.disabled)).toBe(true)
+  })
+
+  it('green dot on the chip whose Pack ×N is ready (only those), none on disabled chips', () => {
+    stockByVariant = { wax: { variantId: 'wax', tracked: true, available: 2, readyBags: [2, 3] } }
+    setup()
+    const dots = chips().map((c) => Boolean(c.querySelector('[data-testid="offer-chip-bag"]')))
+    // ×3 is ready but the stock (2) cannot cover it: disabled wins, no dot.
+    expect(dots).toEqual([false, true, false])
+    expect(chips()[1]!.parentElement!.title).toBe('confirmationQueue.add.bagReady')
+  })
+
+  it('keyboard skips disabled chips', () => {
+    stockByVariant = { wax: { variantId: 'wax', tracked: true, available: 2, readyBags: [] } }
+    const { onPick } = setup()
+    const input = document.querySelector('input')!
+    for (let i = 0; i < 3; i += 1) {
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      })
+    }
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(onPick.mock.calls[0]![0]).toMatchObject({ units: 2 }) // stays on the last ENABLED chip
+  })
+
+  it('while offers load there is no chip yet (no « 1 unité » flash before the real offers)', () => {
+    offersLoading = true
+    setup()
+    expect(chips()).toHaveLength(0)
   })
 })
