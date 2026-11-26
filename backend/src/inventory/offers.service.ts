@@ -9,6 +9,7 @@ import {
 } from '@afterlead/shared'
 
 import { apiMessage } from '../common/api-text'
+import { availableOf } from './inventory.types'
 import { PrismaService } from '../prisma/prisma.service'
 
 export type OfferSource = 'override' | 'default' | 'base'
@@ -16,6 +17,17 @@ export type OfferSource = 'override' | 'default' | 'base'
 export type VariantOfferSpec = OfferSpec & {
   /** override = set on the product; default = workspace default %; base = ×1 / no discount configured. */
   source: OfferSource
+}
+
+/** Can the product be sold in N units right now, and which bag formats are ready (« Colis prêts »). */
+export type VariantAvailabilityView = {
+  variantId: string
+  /** false = stock is not tracked / product sells without stock: no offer is ever blocked. */
+  tracked: boolean
+  /** Free units (null when not tracked). In parcel mode, units locked in reserved bags are already deducted. */
+  available: number | null
+  /** Sizes N for which a free ready bag « Pack ×N » exists. */
+  readyBags: number[]
 }
 
 export type VariantOffersView = {
@@ -199,5 +211,74 @@ export class OffersService {
       }
     })
     return (await this.specsFor(tenantId, [variantId])).get(variantId) ?? null
+  }
+
+  /**
+   * Stock side of the « + Ajouter » offers: free units per variant and the sizes with a ready bag (single-product
+   * templates with at least one free parcel). Gift cards / untracked products / « sell without stock » are never blocked.
+   */
+  async availabilityFor(tenantId: string, variantIds: string[]): Promise<Map<string, VariantAvailabilityView>> {
+    const ids = [...new Set(variantIds.filter(Boolean))]
+    const out = new Map<string, VariantAvailabilityView>()
+    if (!ids.length) return out
+    const [settings, variants, templates] = await Promise.all([
+      this.prisma.tenantInventorySettings.findUnique({
+        where: { tenantId },
+        select: { stockSourceMode: true, reservationMode: true },
+      }),
+      this.prisma.variant.findMany({
+        where: { tenantId, id: { in: ids } },
+        select: {
+          id: true,
+          inventoryTracked: true,
+          requiresShipping: true,
+          product: { select: { sellWithoutStock: true } },
+          levels: {
+            where: { warehouse: { archivedAt: null } },
+            select: { onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
+          },
+        },
+      }),
+      this.prisma.wmsPackTemplate.findMany({
+        where: { tenantId, active: true, lines: { some: { variantId: { in: ids } } } },
+        select: {
+          lines: { select: { variantId: true, qty: true } },
+          stocks: { select: { qtyParcels: true, qtyReserved: true } },
+        },
+      }),
+    ])
+    const channelMode = settings?.stockSourceMode === 'CHANNEL'
+    const parcelMode = settings?.reservationMode === 'PARCEL_ONLY'
+
+    const readyBags = new Map<string, Set<number>>()
+    const reservedBagUnits = new Map<string, number>()
+    for (const t of templates) {
+      if (t.lines.length !== 1) continue
+      const line = t.lines[0]!
+      const free = t.stocks.reduce((n, st) => n + Math.max(0, st.qtyParcels - st.qtyReserved), 0)
+      const reserved = t.stocks.reduce((n, st) => n + st.qtyReserved, 0)
+      if (free > 0) {
+        const set = readyBags.get(line.variantId) ?? new Set<number>()
+        set.add(line.qty)
+        readyBags.set(line.variantId, set)
+      }
+      reservedBagUnits.set(line.variantId, (reservedBagUnits.get(line.variantId) ?? 0) + reserved * line.qty)
+    }
+
+    for (const v of variants) {
+      const tracked = v.inventoryTracked && v.requiresShipping !== false && !v.product.sellWithoutStock
+      let available: number | null = null
+      if (tracked) {
+        const free = v.levels.reduce((n, l) => n + availableOf(l, channelMode), 0)
+        available = Math.max(0, free - (parcelMode ? reservedBagUnits.get(v.id) ?? 0 : 0))
+      }
+      out.set(v.id, {
+        variantId: v.id,
+        tracked,
+        available,
+        readyBags: [...(readyBags.get(v.id) ?? [])].sort((a, b) => a - b),
+      })
+    }
+    return out
   }
 }

@@ -56,6 +56,15 @@ export class OffersController {
     return { items: [...(await this.offers.specsFor(tenantId, ids)).values()] }
   }
 
+  /** Stock side of the offers (free units, ready bag sizes): used to grey out / mark offer chips. */
+  @RequirePermission(...READ)
+  @Get('availability')
+  async availability(@Req() req: AuthedRequest, @Query('variantIds') variantIds?: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = (variantIds ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 100)
+    return { items: [...(await this.offers.availabilityFor(tenantId, ids)).values()] }
+  }
+
   @RequirePermission(...MANAGE)
   @Put('variants/:variantId')
   async setVariant(
