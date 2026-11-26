@@ -815,6 +815,16 @@ export const INVENTORY_API_MESSAGES = {
     en: 'Parcel template is disabled',
     ar: 'نموذج الطرد معطّل',
   },
+  'prepack.formatHasStock': {
+    fr: 'Le format ×{size} a encore {parcels} colis prêts : défaites-les avant de le retirer',
+    en: 'Format ×{size} still has {parcels} ready parcels: unpack them before removing it',
+    ar: 'الصيغة ×{size} ما زال فيها {parcels} طرود جاهزة: فكّها قبل إزالتها',
+  },
+  'prepack.formatsInvalid': {
+    fr: 'Formats invalides : entiers de 1 à 50',
+    en: 'Invalid formats: whole numbers from 1 to 50',
+    ar: 'صيغ غير صالحة: أعداد صحيحة من 1 إلى 50',
+  },
   'prepack.templateEmpty': {
     fr: 'Ajoutez au moins un produit au modèle',
     en: 'Add at least one product to the template',

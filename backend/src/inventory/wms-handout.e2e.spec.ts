@@ -275,11 +275,16 @@ describe('Dotations + colis prêts', () => {
     expect(mine.status).toBe(200)
     expect((mine.body.handout as Body).id).toBe(handoutId)
     const usable = (mine.body.templates as Body[]).map((t) => [t.code, t.maxParcels])
-    // Handout auto-creates 1×B (PK-000003) alongside the fixtures 1×A and A+B.
+    // Handout auto-creates 1×B (PK-000003) alongside the fixtures 1×A and A+B, plus the default
+    // pack formats ×2 / ×3 of each product (A×2, A×3, B×2, B×3).
     expect(usable).toEqual([
       ['PK-000001', 25],
       ['PK-000002', 5],
       ['PK-000003', 5],
+      ['PK-000004', 12],
+      ['PK-000005', 8],
+      ['PK-000006', 2],
+      ['PK-000007', 1],
     ])
 
     const tooMany = await worker('POST', `/inventory/wms/handouts/${handoutId}/prepack`, { templateId: tplA.id, parcels: 30 })

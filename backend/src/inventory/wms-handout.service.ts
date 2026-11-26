@@ -488,6 +488,8 @@ export class WmsHandoutService {
     await Promise.all(
       [...sku.keys()].map((variantId) => this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)),
     )
+    // …and its default formats (Pack ×2, Pack ×3) so the packer can declare any size right away.
+    await this.prepack.ensureDefaultFormats(tenantId, [...sku.keys()], actorUserId)
     const sources = new Map<string, { id: string; code: string }>()
     for (const l of lines) {
       const key = l.fromLocationId ?? ''
