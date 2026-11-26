@@ -373,20 +373,16 @@ export function ConfirmationQueueSkeleton() {
               <Skeleton variant="line" className="w-40" />
             </div>
           </div>
-          {/* Cart line: offer chip + « + N unités » add buttons. */}
-          <div className="flex items-start gap-3">
-            <Skeleton className="size-12 rounded-lg" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-4 w-44" />
-              <Skeleton className="h-6 w-36 rounded-md" />
-              <div className="flex flex-wrap gap-1.5">
-                <Skeleton className="h-7 w-28 rounded-md" />
-                <Skeleton className="h-7 w-28 rounded-md" />
-                <Skeleton className="h-7 w-28 rounded-md" />
-              </div>
-            </div>
-            <Skeleton className="h-5 w-16" />
+          {/* Cart line: thumbnail · name · offer chip · bag badge · price · delete, then « + Ajouter ». */}
+          <div className="flex h-14 items-center gap-2.5">
+            <Skeleton className="size-10 rounded-lg" />
+            <Skeleton className="h-4 min-w-0 flex-1" />
+            <Skeleton className="h-6 w-20 rounded-md" />
+            <Skeleton className="h-5 w-[92px] rounded-md" />
+            <Skeleton className="h-5 w-24" />
+            <Skeleton className="size-8 rounded-lg" />
           </div>
+          <Skeleton className="h-9 w-24 rounded-lg" />
           <SkeletonForm fields={5} />
           <div className="flex flex-wrap gap-2 pt-2">
             <Skeleton className="h-10 w-28 rounded-lg" />

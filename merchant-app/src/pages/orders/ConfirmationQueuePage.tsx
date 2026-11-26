@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
   BellOff,
@@ -28,7 +29,6 @@ import {
   Plus,
   Printer,
   RefreshCw,
-  Settings2,
   ShoppingBag,
   SkipForward,
   Sparkles,
@@ -79,9 +79,7 @@ import {
 import { useConfirmationSettingsQuery, useOrderSourcesQuery } from '@/lib/config-queries'
 import {
   previewOrderStock,
-  searchVariants,
   type StockPreviewResult,
-  type VariantSearchHit,
 } from '@/lib/inventory-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
@@ -125,28 +123,22 @@ import {
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useMyAccess } from '@/lib/use-my-access'
-import { fetchVariantOffers, type VariantOffers } from '@/lib/offers-api'
-import { useVariantOffers } from '@/lib/use-variant-offers'
-import { LineOfferSelector, LineQuantityControls, OfferAddButtons, OfferPickList } from '@/pages/orders/LineOfferControl'
-import { EDIT_QUANTITY_PERMISSION, computeOffer } from '@afterlead/shared'
+import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
+import { LineOfferChip } from '@/pages/orders/LineOfferControl'
+import { EDIT_QUANTITY_PERMISSION } from '@afterlead/shared'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
-  fetchUpsellOffers,
   fetchUpsellPreview,
-  fetchUpsellSuggestions,
   fetchUpsellSummary,
   recordUpsellOfferEvent,
-  type UpsellOffer,
   type UpsellPreview,
-  type UpsellSuggestion,
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { useGovernorateLabel } from '@/lib/governorate-labels'
-import { isDefaultVariantTitle, SHOPIFY_DEFAULT_VARIANT_TITLE } from '@/lib/variant-display'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
@@ -480,6 +472,7 @@ function displayLineTitle(title: string, variantTitle?: string | null): string {
   base = base
     .replace(/\s*[—–-]\s*Default Title$/i, '')
     .replace(/^Default Title$/i, '')
+    .replace(/^(.+?)\s*[—–-]\s*\1$/i, '$1') // « X — X » (variant named like its product)
     .trim()
   if (!base) return cleanVariant || tr('confirmationQueue.item')
   if (cleanVariant && !base.toLowerCase().includes(cleanVariant.toLowerCase())) {
@@ -503,6 +496,22 @@ function OutcomeHint({ children, dark }: { children: string; dark?: boolean }) {
   )
 }
 
+type CartLine = ConfirmationOrderCard['lines'][number]
+/** A cart line, optionally an optimistic one still being saved. */
+type CartLineView = CartLine & { pending?: boolean }
+/** A deletion waiting inside its undo window (the server removal is sent when it ends). */
+type PendingDelete = {
+  orderId: string
+  /** Index of the line on the server (adds only append, so it stays valid). */
+  index: number
+  line: CartLine
+  timer: number
+  toastId: string | null
+  prevPreview: StockPreviewResult | null
+}
+const LINE_MUTATION_KEY = ['confirmation', 'order-lines'] as const
+const LINE_UNDO_MS = 5000
+
 /**
  * Panneau d’appel et de décision (colonne droite desktop, feuille basse
  * mobile). « Confirmer » confirme en un clic (Confirmée / Attente stock) ;
@@ -516,6 +525,8 @@ function DecisionPanel(props: {
   active: boolean
   copied: boolean
   willAwaitStock: boolean
+  /** No product line: « Confirmer » is disabled (the server rejects it too). */
+  emptyOrder: boolean
   /** PARCEL_ONLY: the wait is « Attente colis » (no free bag for the quantity), never « Attente stock ». */
   parcelMode: boolean
   chipPanel: ChipPanel
@@ -549,6 +560,7 @@ function DecisionPanel(props: {
     active,
     copied,
     willAwaitStock,
+    emptyOrder,
     parcelMode,
     chipPanel,
     onChipPanelChange,
@@ -619,6 +631,7 @@ function DecisionPanel(props: {
         </p>
 
         <div
+          title={emptyOrder ? t('confirmationQueue.emptyOrderHint') : undefined}
           className={cn(
             'flex h-16 w-full overflow-hidden rounded-lg',
             willAwaitStock ? 'bg-amber-600' : 'bg-emerald-600',
@@ -630,16 +643,18 @@ function DecisionPanel(props: {
         >
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || emptyOrder}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
               'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
               willAwaitStock ? 'hover:bg-amber-700' : 'hover:bg-emerald-700',
             )}
             title={
-              willAwaitStock
-                ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
-                : t('confirmationQueue.confirmHint')
+              emptyOrder
+                ? t('confirmationQueue.emptyOrderHint')
+                : willAwaitStock
+                  ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
+                  : t('confirmationQueue.confirmHint')
             }
             onClick={() =>
               onOutcome('confirmed', {
@@ -672,7 +687,7 @@ function DecisionPanel(props: {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                disabled={disabled}
+                disabled={disabled || emptyOrder}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
                   'inline-flex w-12 shrink-0 items-center justify-center border-s border-white/25 text-white transition-colors disabled:opacity-50',
@@ -1023,19 +1038,14 @@ export function ConfirmationQueuePage() {
   /** Édition inline de l’adresse (clic sur le bloc client). */
   const [addressEditing, setAddressEditing] = useState(false)
   const [addressForm, setAddressForm] = useState({ gov: '', city: '', address: '' })
-  /** Line whose −/+ was revealed by « Modifier la quantité » (`orderId:index`); offer lines hide them by default. */
-  const [qtyUnlocked, setQtyUnlocked] = useState<string | null>(null)
-  /** Ajout de produit inline dans le panier. */
+  /** « + Ajouter » popover. Lifted here only to pause background refreshes while it is open. */
   const [addOpen, setAddOpen] = useState(false)
-  const [addQuery, setAddQuery] = useState('')
-  const [addResults, setAddResults] = useState<VariantSearchHit[]>([])
-  /** Product picked in « Ajouter un produit »: its offers are then shown (no quantity input). */
-  const [addPick, setAddPick] = useState<{ hit: VariantSearchHit; offers: VariantOffers | null; loading: boolean } | null>(null)
+  const addOpenRef = useRef(false)
+  useEffect(() => {
+    addOpenRef.current = addOpen
+  }, [addOpen])
   const [upsellPreview, setUpsellPreview] = useState<UpsellPreview | null>(null)
   const [upsellSummary, setUpsellSummary] = useState<UpsellSummary | null>(null)
-  const [offersOpen, setOffersOpen] = useState(false)
-  const [offers, setOffers] = useState<UpsellOffer[]>([])
-  const [offersLoading, setOffersLoading] = useState(false)
   const [endSummary, setEndSummary] = useState<SessionEndSummary | null>(null)
   const [customCallback, setCustomCallback] = useState('')
   const undoToastId = useRef<string | null>(null)
@@ -1043,10 +1053,6 @@ export function ConfirmationQueuePage() {
   const { access: myAccess } = useMyAccess(token)
   /** « Modifier la quantité librement » (owner / admin by default): keeps the −/+ on lines. Agents pick offers. */
   const canEditQuantity = Boolean(myAccess && (myAccess.isAdmin || myAccess.permissions.includes(EDIT_QUANTITY_PERMISSION)))
-  const lineOffers = useVariantOffers(
-    token,
-    (order?.lines ?? []).map((l) => l.variantId ?? '').filter(Boolean),
-  )
   const governorates = sourcesQ.data?.governorates ?? []
   const [soundOn, setSoundOn] = useState(() => {
     try {
@@ -1104,13 +1110,22 @@ export function ConfirmationQueuePage() {
     }
     setDeliveryNote(order.deliveryNote?.trim() || order.shippingNotes?.trim() || '')
     setInternalNote(order.internalNote?.trim() || '')
-  }, [order])
+    // Per order only: a line change (new card object) must not wipe what the agent is typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order?.id])
+
+  /** Changes only when a line really changes — a refreshed card object alone must not refetch/flash the stock badges. */
+  const linesKey = (order?.lines ?? [])
+    .map((l) => `${l.variantId ?? ''}|${l.title}|${l.quantity}|${l.unitPrice}|${l.mappingStatus ?? ''}`)
+    .join(';')
 
   useEffect(() => {
-    if (!token || !order?.lines?.length) {
+    const cur = orderRef.current
+    if (!token || !cur?.lines?.length) {
       setStockPreview(null)
       return
     }
+    const order = cur
     const bundled = prefetchBundleRef.current
     if (bundled?.orderId === order.id && justPromotedIdRef.current === order.id) {
       justPromotedIdRef.current = null
@@ -1139,7 +1154,8 @@ export function ConfirmationQueuePage() {
     return () => {
       cancelled = true
     }
-  }, [token, order])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, order?.id, linesKey, order?.shippingGov])
 
   /** While on N, preload stock + upsell for reserved N+1. */
   useEffect(() => {
@@ -1413,6 +1429,8 @@ export function ConfirmationQueuePage() {
   useConfirmationSse(token, queryScope, {
     enabled: state?.state === 'ACTIVE',
     onAvailable: () => {
+      // « + Ajouter » open: no background refresh until it closes.
+      if (addOpenRef.current) return
       void onQueueSignal()
     },
     pollMs: 30_000,
@@ -1467,6 +1485,7 @@ export function ConfirmationQueuePage() {
     setBusy(true)
     setError(null)
     try {
+      await flushLineOps()
       await op()
     } catch (err) {
       let msg = err instanceof Error ? err.message : t('common.error')
@@ -1573,9 +1592,23 @@ export function ConfirmationQueuePage() {
     },
   ) {
     if (!token || !order) return
-    const current = order
-    if (outcomeInflightRef.current.has(current.id)) return
-    outcomeInflightRef.current.add(current.id)
+    if (outcomeInflightRef.current.has(order.id)) return
+    // Never confirm an empty order (the server rejects it too).
+    if (outcome === 'confirmed' && orderRef.current && orderRef.current.lines.length === 0) {
+      toast.error(t('confirmationQueue.emptyOrderHint'))
+      return
+    }
+    outcomeInflightRef.current.add(order.id)
+    // Pending line changes first: the card (and its updatedAt) must be current for the outcome.
+    if (lineOpsRef.current.size > 0 || pendingDeleteRef.current) {
+      await flushLineOps()
+      if (outcome === 'confirmed' && (orderRef.current?.lines.length ?? 0) === 0) {
+        outcomeInflightRef.current.delete(order.id)
+        toast.error(t('confirmationQueue.emptyOrderHint'))
+        return
+      }
+    }
+    const current = orderRef.current?.id === order.id ? orderRef.current : order
 
     const nextCard = prefetchRef.current
     const bundled = prefetchBundleRef.current
@@ -1900,191 +1933,209 @@ export function ConfirmationQueuePage() {
     return { ...prev, lines, subtotal, total: Math.round((prev.total + delta) * 1000) / 1000 }
   }
 
-  function patchLines(next: ConfirmationOrderCard['lines']) {
-    if (!token || !order) return
-    const prev = order
-    const orderId = order.id
-    setOrder(withDiscountTotals(prev, next))
-    void run(async () => {
-      try {
-        const res = await patchConfirmationOrder(token, orderId, {
-          lines: next.map((l) => ({
-            title: l.title,
-            variantTitle: l.variantTitle ?? undefined,
-            quantity: l.quantity,
-            unitPrice: l.unitPrice,
-            imageUrl: l.imageUrl ?? undefined,
-            variantId: l.variantId ?? undefined,
-            productId: l.productId ?? undefined,
-            mappingStatus: l.mappingStatus ?? undefined,
-            channelDiscountPct: typeof l.discountPct === 'number' ? l.discountPct : undefined,
-          })),
-        })
-        if (res.order) setOrder(res.order)
-      } catch (err) {
-        setOrder(prev)
-        throw err
-      }
-    })
+  // ——— Cart lines: optimistic, serialized, never dims the page ———
+  // A line change updates the card (lines + totals) at once; the server card replaces it only when no other line
+  // change is waiting, so a fast « +2 unités, +3 unités » never flickers. Only the affected line shows a spinner.
+  const queryClient = useQueryClient()
+  const pendingDeleteRef = useRef<PendingDelete | null>(null)
+  const lineOpsRef = useRef(new Set<Promise<unknown>>())
+  const upsellProposedFor = useRef<string | null>(null)
+
+  const lineMutationsInFlight = () => queryClient.isMutating({ mutationKey: LINE_MUTATION_KEY })
+
+  function setLocalOrder(next: ConfirmationOrderCard) {
+    orderRef.current = next
+    setOrder(next)
   }
 
-  /** « Remise boutique » retirée sur une ligne : le total à encaisser remonte immédiatement. */
-  function removeLineDiscount(index: number) {
-    if (!order) return
-    patchLines(order.lines.map((l, i) => (i === index ? { ...l, discountPct: 0 } : l)))
-  }
-
-  function changeQty(index: number, delta: number) {
-    if (!order) return
-    patchLines(
-      order.lines.map((l, i) =>
-        i === index ? { ...l, quantity: Math.max(1, l.quantity + delta) } : l,
-      ),
+  /** The server card wins — except a line whose deletion is still inside its 5 s undo window. */
+  function applyServerCard(card: ConfirmationOrderCard) {
+    if (orderRef.current?.id !== card.id) return
+    const pd = pendingDeleteRef.current
+    setLocalOrder(
+      pd && pd.orderId === card.id ? withDiscountTotals(card, card.lines.filter((_, i) => i !== pd.index)) : card,
     )
   }
 
-  function removeLine(index: number) {
-    if (!token || !order) return
-    const prev = order
-    setOrder(withDiscountTotals(prev, prev.lines.filter((_, i) => i !== index)))
-    void run(async () => {
-      try {
-        const res = await patchConfirmationOrder(token, prev.id, { removeLine: { lineIndex: index } })
-        if (res.order) setOrder(res.order)
-      } catch (err) {
-        setOrder(prev)
-        throw err
-      }
-    })
-  }
-
-  /**
-   * Add one more offer of a product already in the cart as a NEW line (3 units + 2 units = 5): the server prices it,
-   * reserves its own bag (Pack ×N) and logs « Offre ajoutée ». Totals update right away.
-   */
-  function addSameOffer(variantId: string, units: number) {
-    if (!token || !order) return
-    const template = order.lines.find((l) => l.variantId === variantId)
-    const spec = lineOffers.offersOf(variantId)?.offers.find((o) => o.units === units)
-    if (!template || !spec) return
-    const target = computeOffer(template.unitPrice, spec)
-    const prev = order
-    setOrder(
-      withDiscountTotals(prev, [
-        ...prev.lines,
-        { ...template, quantity: units, discountPct: target.discountPct, unitsPerItem: undefined, channelQuantity: undefined },
-      ]),
-    )
-    void run(async () => {
-      try {
-        const res = await patchConfirmationOrder(token, prev.id, { addOffer: { variantId, units } })
-        if (res.order) setOrder(res.order)
-      } catch (err) {
-        setOrder(prev)
-        throw err
-      }
-    })
-  }
-
-  function closeAdd() {
-    setAddOpen(false)
-    setAddQuery('')
-    setAddResults([])
-    setAddPick(null)
-  }
-
-  /** « Ajouter un produit »: pick the product, then one of its offers (no quantity input). */
-  function pickAddProduct(hit: VariantSearchHit) {
+  /** After a failed change while others are queued: reload the card instead of guessing a rollback. */
+  async function healOrder(orderId: string) {
     if (!token) return
-    setAddPick({ hit, offers: null, loading: true })
-    void fetchVariantOffers(token, [hit.id])
-      .then((res) =>
-        setAddPick((cur) => (cur && cur.hit.id === hit.id ? { hit, offers: res.items[0] ?? null, loading: false } : cur)),
-      )
-      .catch(() => setAddPick((cur) => (cur && cur.hit.id === hit.id ? { ...cur, loading: false } : cur)))
+    try {
+      const res = await fetchConfirmationNext(token)
+      if (!res.empty && res.order?.id === orderId) applyServerCard(res.order)
+    } catch {
+      /* the next change or outcome re-syncs */
+    }
   }
 
-  function addWithOffer(hit: VariantSearchHit, units: number) {
-    if (!token || !order) return
-    const orderId = order.id
-    closeAdd()
-    setOffersOpen(false)
-    void run(async () => {
-      const res = await patchConfirmationOrder(token, orderId, { addOffer: { variantId: hit.id, units } })
-      if (res.order) setOrder(res.order)
+  function lineErrorText(err: unknown) {
+    return err instanceof Error && err.message ? err.message : t('common.error')
+  }
+
+  const addLineMutation = useMutation({
+    mutationKey: LINE_MUTATION_KEY,
+    scope: { id: 'confirmation-lines' },
+    mutationFn: (v: { orderId: string; variantId: string; units: number; line: CartLineView }) =>
+      patchConfirmationOrder(token!, v.orderId, { addOffer: { variantId: v.variantId, units: v.units } }),
+    onMutate: (v) => {
+      const cur = orderRef.current
+      if (!cur || cur.id !== v.orderId) return { prev: null }
+      setLocalOrder(withDiscountTotals(cur, [...cur.lines, v.line]))
+      return { prev: cur }
+    },
+    onSuccess: (res, v) => {
+      if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
+    },
+    onError: (err, v, ctx) => {
+      toast.error(lineErrorText(err))
+      if (lineMutationsInFlight() <= 1 && ctx?.prev && orderRef.current?.id === v.orderId) setLocalOrder(ctx.prev)
+      else void healOrder(v.orderId)
+    },
+  })
+
+  const removeLineMutation = useMutation({
+    mutationKey: LINE_MUTATION_KEY,
+    scope: { id: 'confirmation-lines' },
+    mutationFn: (v: { orderId: string; index: number; line: CartLine }) =>
+      patchConfirmationOrder(token!, v.orderId, { removeLine: { lineIndex: v.index } }),
+    onSuccess: (res, v) => {
+      if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
+    },
+    onError: (err, v) => {
+      toast.error(lineErrorText(err))
+      // Not removed on the server: put the line back.
+      const cur = orderRef.current
+      if (cur && cur.id === v.orderId) {
+        const lines = [...cur.lines]
+        lines.splice(Math.min(v.index, lines.length), 0, v.line)
+        setLocalOrder(withDiscountTotals(cur, lines))
+      }
+    },
+  })
+
+  function trackLineOp(p: Promise<unknown>) {
+    const q = p.catch(() => undefined)
+    lineOpsRef.current.add(q)
+    void q.finally(() => lineOpsRef.current.delete(q))
+    return q
+  }
+
+  /** Sends the deletion now (end of the undo window, or anything that needs the server card to be current). */
+  function commitPendingDelete() {
+    const pd = pendingDeleteRef.current
+    if (!pd) return Promise.resolve()
+    window.clearTimeout(pd.timer)
+    if (pd.toastId) toast.dismiss(pd.toastId)
+    pendingDeleteRef.current = null
+    return trackLineOp(removeLineMutation.mutateAsync({ orderId: pd.orderId, index: pd.index, line: pd.line }))
+  }
+
+  /** Waits for every pending line change (before an outcome / any save that reads the card). */
+  async function flushLineOps() {
+    await commitPendingDelete()
+    while (lineOpsRef.current.size) await Promise.all([...lineOpsRef.current])
+  }
+
+  useEffect(() => {
+    // Another order (or leaving the page): the deletion must not stay pending.
+    return () => {
+      void commitPendingDelete()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentOrderId])
+
+  /** Products already in the order (offered first by « + Ajouter »), one entry per variant. */
+  const orderProducts: OrderProduct[] = []
+  for (const l of order?.lines ?? []) {
+    if (!l.variantId || orderProducts.some((p) => p.variantId === l.variantId)) continue
+    orderProducts.push({
+      variantId: l.variantId,
+      productId: l.productId ?? null,
+      title: l.title,
+      variantTitle: l.variantTitle ?? null,
+      imageUrl: l.imageUrl ?? null,
+      unitPrice: l.unitPrice,
     })
   }
 
-  function addOfferLine(offer: UpsellOffer & { replaceLine?: boolean; sourceVariantId?: string | null; kind?: string }) {
-    if (!order || !offer.variant) return
-    const priceBefore =
-      offer.sourceVariantId != null
-        ? order.lines.find((l) => l.variantId === offer.sourceVariantId)?.unitPrice ?? null
-        : null
-    const hit: VariantSearchHit = {
-      id: offer.variant.id,
-      title: offer.variant.variantTitle || SHOPIFY_DEFAULT_VARIANT_TITLE,
-      sku: null,
-      imageUrl: offer.variant.imageUrl,
-      price: offer.variant.unitPrice,
-      available: 1,
-      product: {
-        id: offer.variant.productId || offer.variant.id,
-        title: offer.label || offer.variant.title,
-        imageUrl: offer.variant.imageUrl,
+  /** Delete: the line disappears at once; « Annuler » (5 s) restores it, otherwise the server removal is sent. */
+  function removeLine(index: number) {
+    const cur = orderRef.current
+    if (!token || !cur) return
+    const line = cur.lines[index]
+    if (!line) return
+    void commitPendingDelete() // one undo window at a time
+    const prevPreview = stockPreview
+    setLocalOrder(withDiscountTotals(cur, cur.lines.filter((_, i) => i !== index)))
+    setStockPreview((sp) =>
+      sp
+        ? {
+            ...sp,
+            lines: sp.lines
+              .filter((l) => l.index !== index)
+              .map((l) => (l.index > index ? { ...l, index: l.index - 1 } : l)),
+          }
+        : sp,
+    )
+    const timer = window.setTimeout(() => void commitPendingDelete(), LINE_UNDO_MS)
+    const pending: PendingDelete = { orderId: cur.id, index, line, timer, toastId: null, prevPreview }
+    pendingDeleteRef.current = pending
+    pending.toastId = toast.success(t('confirmationQueue.line.removed'), {
+      durationMs: LINE_UNDO_MS,
+      action: {
+        label: t('confirmationQueue.undo'),
+        onClick: () => {
+          const pd = pendingDeleteRef.current
+          if (!pd) return
+          window.clearTimeout(pd.timer)
+          pendingDeleteRef.current = null
+          const now = orderRef.current
+          if (now && now.id === pd.orderId) {
+            const lines = [...now.lines]
+            lines.splice(Math.min(pd.index, lines.length), 0, pd.line)
+            setLocalOrder(withDiscountTotals(now, lines))
+            setStockPreview(pd.prevPreview)
+          }
+        },
       },
-    }
-    const replaceIdx =
-      offer.replaceLine && offer.sourceVariantId
-        ? order.lines.findIndex((l) => l.variantId === offer.sourceVariantId)
-        : -1
-    if (replaceIdx >= 0 && token) {
-      const orderId = order.id
-      void run(async () => {
-        const res = await patchConfirmationOrder(token, orderId, {
-          replaceLine: { lineIndex: replaceIdx, variantId: hit.id },
-        })
-        if (res.order) setOrder(res.order)
-      })
-    } else {
-      addWithOffer(hit, 1)
-    }
-    if (token) {
-      void recordUpsellOfferEvent(token, {
-        orderId: order.id,
-        outcome: 'ACCEPTED',
-        kind: offer.kind,
-        offerId: offer.id.startsWith('auto-') || offer.id.startsWith('fbt:') ? null : offer.id,
-        sourceVariantId: offer.sourceVariantId ?? null,
-        resultVariantId: offer.variant.id,
-        priceBefore,
-        priceAfter: offer.variant.unitPrice,
-      }).catch(() => undefined)
-    }
-    setOffersOpen(false)
+    })
   }
 
-  /** Recherche produits pour « + Ajouter un produit » (débounce léger). */
+  /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
+  function addProduct(pick: AddProductPick) {
+    const cur = orderRef.current
+    if (!token || !cur) return
+    const line: CartLineView = {
+      title: pick.title,
+      variantTitle: pick.variantTitle,
+      quantity: pick.units,
+      unitPrice: pick.unitPrice,
+      imageUrl: pick.imageUrl,
+      lineTotal: pick.units * pick.unitPrice,
+      discountPct: pick.discountPct,
+      variantId: pick.variantId,
+      productId: pick.productId,
+      mappingStatus: 'MAPPED',
+      // Marks the optimistic line (spinner) until the server card replaces it.
+      pending: true,
+    } as CartLineView
+    void trackLineOp(addLineMutation.mutateAsync({ orderId: cur.id, variantId: pick.variantId, units: pick.units, line }))
+    void recordUpsellOfferEvent(token, {
+      orderId: cur.id,
+      outcome: 'ACCEPTED',
+      kind: pick.upsell ? 'BIGGER_PACK' : 'COMPLEMENT',
+      resultVariantId: pick.variantId,
+      priceAfter: pick.unitPrice,
+    }).catch(() => undefined)
+  }
+
+  // Opening « + Ajouter » counts as the offer being proposed (upsell funnel), once per order.
   useEffect(() => {
-    if (!token || !addOpen || addQuery.trim().length < 2) {
-      setAddResults([])
-      return
-    }
-    let cancelled = false
-    const id = window.setTimeout(() => {
-      void searchVariants(token, addQuery.trim())
-        .then((res) => {
-          if (!cancelled) setAddResults(res.slice(0, 8))
-        })
-        .catch(() => {
-          if (!cancelled) setAddResults([])
-        })
-    }, 250)
-    return () => {
-      cancelled = true
-      window.clearTimeout(id)
-    }
-  }, [token, addOpen, addQuery])
+    if (!addOpen || !token || !order?.id || upsellProposedFor.current === order.id) return
+    upsellProposedFor.current = order.id
+    void markUpsellOfferProposed(token, order.id).catch(() => undefined)
+    void recordUpsellOfferEvent(token, { orderId: order.id, outcome: 'PROPOSED', kind: 'COMPLEMENT' }).catch(() => undefined)
+  }, [addOpen, token, order?.id])
 
   // Upsell summary is session-scoped — fetch once per active session, not per order.
   useEffect(() => {
@@ -2125,92 +2176,7 @@ export function ConfirmationQueuePage() {
       cancelled = true
       window.clearTimeout(id)
     }
-  }, [token, order?.id, order?.lines, order?.subtotal])
-
-  /** Quantity offers above the current ones (« Passer à 3 unités · +12.470 »): the same list the line selectors show. */
-  /** Products of the cart that have offers: their « + N unités » buttons sit under the product's last line. */
-  const offerProducts = (() => {
-    const seen = new Map<string, { variantId: string; title: string; unitPrice: number; lastIndex: number }>()
-    ;(order?.lines ?? []).forEach((line, index) => {
-      if (!line.variantId || !lineOffers.offersOf(line.variantId)) return
-      const cur = seen.get(line.variantId)
-      seen.set(line.variantId, {
-        variantId: line.variantId,
-        title: cur?.title ?? displayLineTitle(line.title, line.variantTitle),
-        unitPrice: cur?.unitPrice ?? line.unitPrice,
-        lastIndex: index,
-      })
-    })
-    return [...seen.values()]
-  })()
-
-  async function openOffers() {
-    if (!token || !order) return
-    setOffersOpen(true)
-    setOffersLoading(true)
-    const productIds = [
-      ...new Set(
-        order.lines
-          .map((l) => l.productId)
-          .filter((id): id is string => Boolean(id)),
-      ),
-    ]
-    try {
-      void markUpsellOfferProposed(token, order.id).catch(() => undefined)
-      void recordUpsellOfferEvent(token, {
-        orderId: order.id,
-        outcome: 'PROPOSED',
-        kind: 'COMPLEMENT',
-      }).catch(() => undefined)
-      const [curated, suggested] = await Promise.all([
-        productIds.length ? fetchUpsellOffers(token, productIds) : Promise.resolve([] as UpsellOffer[]),
-        fetchUpsellSuggestions(token, order.id).catch(() => ({ items: [] as UpsellSuggestion[] })),
-      ])
-      const fromSuggestions: UpsellOffer[] = (suggested.items ?? []).map((s) => ({
-        id: s.id,
-        sourceProductId: '',
-        offerVariantId: s.offerVariantId,
-        label:
-          s.deltaPrice != null && s.deltaPrice > 0
-            ? `${s.label ?? ''} (+${s.deltaPrice.toFixed(3)} TND)`
-            : s.label,
-        kind: s.kind,
-        replaceLine: s.replaceLine,
-        sourceVariantId: s.sourceVariantId,
-        priority: s.priority,
-        variant: s.variant
-          ? {
-              id: s.variant.id,
-              title: s.variant.title,
-              variantTitle: s.variant.variantTitle ?? null,
-              productId: s.variant.productId ?? s.variant.id,
-              unitPrice: s.variant.unitPrice,
-              imageUrl: s.variant.imageUrl,
-            }
-          : {
-              id: s.offerVariantId,
-              title: s.label || s.offerVariantId,
-              variantTitle: null,
-              productId: s.offerVariantId,
-              unitPrice: s.unitPrice ?? 0,
-              imageUrl: null,
-            },
-      }))
-      const seen = new Set<string>()
-      const merged: UpsellOffer[] = []
-      for (const o of [...fromSuggestions, ...curated]) {
-        const key = o.offerVariantId || o.id
-        if (seen.has(key)) continue
-        seen.add(key)
-        merged.push(o)
-      }
-      setOffers(merged)
-    } catch {
-      setOffers([])
-    } finally {
-      setOffersLoading(false)
-    }
-  }
+  }, [token, order?.id, linesKey])
 
   function startAddressEdit() {
     if (!order) return
@@ -2761,18 +2727,17 @@ export function ConfirmationQueuePage() {
             <div className="space-y-3 px-4 py-3">
               {/* Bloc client */}
               <div className="min-w-0">
-                {order.boutique ? (
-                  <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-medium text-neutral-500">
-                    {order.boutique.logo ? (
-                      <img
-                        src={order.boutique.logo}
-                        alt=""
-                        className="size-4 rounded-sm object-cover"
-                      />
-                    ) : null}
-                    <span>{order.boutique.name}</span>
-                  </div>
-                ) : null}
+                {/* Fixed height: the store label never moves what is below it. */}
+                <div className="mb-1.5 flex h-4 items-center gap-1.5 text-[12px] font-medium leading-none text-neutral-500">
+                  {order.boutique ? (
+                    <>
+                      {order.boutique.logo ? (
+                        <img src={order.boutique.logo} alt="" className="size-4 rounded-sm object-cover" />
+                      ) : null}
+                      <span className="truncate">{order.boutique.name}</span>
+                    </>
+                  ) : null}
+                </div>
                 {order.boutique?.confirmationScript ? (
                   <details className="mb-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[13px] dark:border-white/10">
                     <summary className="cursor-pointer font-medium text-neutral-600 dark:text-neutral-300">
@@ -2940,12 +2905,37 @@ export function ConfirmationQueuePage() {
                 <h3 className={cn('mb-1 text-[11px] font-medium uppercase tracking-[0.06em]', dt.secondary)}>
                   {t('orderDrawer.products')}
                 </h3>
-                <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-                  {(order.lines ?? []).map((line, i) => {
-                    const stock = stockPreview?.lines.find((l) => l.index === i)
+                <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]" data-testid="order-lines">
+                  {(order.lines ?? []).map((l, i) => {
+                    const line = l as CartLineView
+                    const stock = stockPreview?.lines.find((sl) => sl.index === i)
+                    const parcelMode = stockPreview?.reservationMode === 'PARCEL_ONLY'
+                    const unmapped = stock ? isUnmappedStockLine(stock) : false
+                    const waiting = Boolean(stock && (unmapped || stock.tone === 'red'))
+                    const hasDiscount = (line.discountAmount ?? 0) > 0
                     return (
-                      <li key={`${line.title}-${i}`} className="flex flex-wrap items-center gap-3 py-2.5">
-                        <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-white/10">
+                      <li
+                        key={`${line.variantId ?? line.title}-${i}`}
+                        data-testid="order-line"
+                        className="flex h-14 items-center gap-2.5"
+                        title={
+                          [
+                            line.unitsPerItem && line.unitsPerItem > 1
+                              ? t('qcand.lineHint', {
+                                  items: line.channelQuantity ?? Math.round(line.quantity / line.unitsPerItem),
+                                  variant: line.variantTitle ?? '',
+                                  units: line.quantity,
+                                })
+                              : '',
+                            line.isBundle && line.bundleComponents?.length
+                              ? line.bundleComponents.map((c) => `${c.qty}× ${c.title || c.variantId.slice(-6)}`).join(' · ')
+                              : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' — ') || undefined
+                        }
+                      >
+                        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-white/10">
                           {line.imageUrl ? (
                             <img src={line.imageUrl} alt="" className="size-full object-cover" />
                           ) : (
@@ -2954,257 +2944,103 @@ export function ConfirmationQueuePage() {
                             </span>
                           )}
                         </div>
-                        <div className="min-w-[150px] flex-1">
-                          <p className={cn('truncate text-[15px] font-medium leading-snug', dt.primary)} dir="auto">
-                            {displayLineTitle(line.title, line.variantTitle)}
-                            {line.isBundle ? (
-                              <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
-                                {t('packs.badge')}
-                              </span>
-                            ) : null}
-                          </p>
-                          {line.unitsPerItem && line.unitsPerItem > 1 ? (
-                            <p className="mt-0.5 text-[12px] text-sky-700 dark:text-sky-300">
-                              {t('qcand.lineHint', {
-                                items: line.channelQuantity ?? Math.round(line.quantity / line.unitsPerItem),
-                                variant: line.variantTitle ?? '',
-                                units: line.quantity,
-                              })}
-                            </p>
+                        <p className={cn('min-w-0 flex-1 truncate text-[14px] font-medium', dt.primary)} dir="auto">
+                          {displayLineTitle(line.title, line.variantTitle)}
+                          {line.isBundle ? (
+                            <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
+                              {t('packs.badge')}
+                            </span>
                           ) : null}
-                          {line.isBundle && line.bundleComponents?.length ? (
-                            <ul className={cn('mt-1 space-y-0.5 text-[12px]', dt.secondary)}>
-                              {line.bundleComponents.map((c) => (
-                                <li key={`${c.variantId}-${c.qty}`}>
-                                  {c.qty}× {c.title || c.variantId.slice(-6)}
-                                </li>
-                              ))}
-                            </ul>
-                          ) : null}
-                          <p className={cn('mt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] leading-snug', dt.secondary, dt.nums)}>
-                            <span>{money(line.unitPrice, order.currency)}</span>
-                            {(line.discountPct ?? 0) > 0 && (canEditQuantity || !lineOffers.offersOf(line.variantId)) ? (
-                              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200">
-                                {t('confirmationQueue.line.shopDiscount', { pct: Number((line.discountPct ?? 0).toFixed(2)) })}
-                                {canEditQuantity ? (
-                                  <button
-                                    type="button"
-                                    disabled={busy}
-                                    aria-label={t('confirmationQueue.line.shopDiscountRemove')}
-                                    title={t('confirmationQueue.line.shopDiscountRemove')}
-                                    onClick={() => removeLineDiscount(i)}
-                                    className="inline-flex size-4 items-center justify-center rounded hover:bg-emerald-100 disabled:opacity-40 dark:hover:bg-emerald-900/50"
-                                  >
-                                    <X className="size-3" />
-                                  </button>
-                                ) : null}
-                              </span>
-                            ) : null}
-                            {stock ? (
-                              <span
-                                className={cn(
-                                  'inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide',
-                                  isUnmappedStockLine(stock)
-                                    ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
-                                    : stock.tone === 'red'
-                                      ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200'
-                                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
-                                )}
-                                title={
-                                  stock && stockPreview?.reservationMode === 'PARCEL_ONLY'
-                                    ? undefined // availability only, never the stock numbers (agents don't see them)
-                                    : stock
-                                    ? [
-                                        `${isUnmappedStockLine(stock) ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
-                                        ...(stock.byWarehouse ?? []).map(
-                                          (w) => `${w.warehouseName}: ${w.available}`,
-                                        ),
-                                      ].join(' · ')
-                                    : undefined
-                                }
-                              >
-                                {isUnmappedStockLine(stock)
-                                  ? t('confirmationQueue.stock.unlinked')
-                                  : stockPreview?.reservationMode === 'PARCEL_ONLY'
-                                    ? stock.tone === 'red'
-                                      ? t('confirmationQueue.stock.parcelsNone')
-                                      : t('confirmationQueue.stock.parcels')
-                                    : stock.tone === 'red'
-                                      ? t('confirmationQueue.stock.unavailable')
-                                      : stock.available != null
-                                        ? t('confirmationQueue.stock.available', { count: stock.available })
-                                        : t('confirmationQueue.stock.availableNoCount')}
-                              </span>
-                            ) : null}
-                          </p>
-                          <LineOfferSelector
-                            line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
-                            offers={lineOffers.offersOf(line.variantId)}
-                            currency={order.currency}
-                            t={t}
-                            formatMoney={money}
-                          />
-                          {line.variantId && offerProducts.some((p) => p.lastIndex === i) ? (
-                            <OfferAddButtons
-                              className="mt-1.5"
-                              offers={lineOffers.offersOf(line.variantId)}
-                              unitPrice={line.unitPrice}
-                              currency={order.currency}
-                              disabled={busy}
-                              t={t}
-                              formatMoney={money}
-                              onAdd={(units) => addSameOffer(line.variantId!, units)}
-                            />
-                          ) : null}
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          <LineQuantityControls
-                            quantity={line.quantity}
-                            canEditQuantity={canEditQuantity}
-                            offerLine={Boolean(lineOffers.offersOf(line.variantId))}
-                            unlocked={qtyUnlocked === `${order.id}:${i}`}
-                            onUnlock={() => setQtyUnlocked(`${order.id}:${i}`)}
-                            disabled={busy}
-                            t={t}
-                            numClassName={cn(dt.primary, dt.nums)}
-                            onDelta={(delta) => changeQty(i, delta)}
-                          />
-                          <button
-                            type="button"
-                            aria-label={t('confirmationQueue.line.remove')}
-                            disabled={busy}
-                            onClick={() => removeLine(i)}
-                            className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
+                        </p>
+                        <LineOfferChip
+                          line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
+                          t={t}
+                        />
+                        {stock ? (
+                          <span
+                            data-testid="line-bag-badge"
+                            className={cn(
+                              'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-[10px] font-bold uppercase tracking-wide',
+                              waiting
+                                ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
+                                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
+                            )}
+                            title={
+                              parcelMode
+                                ? undefined // availability only, never the stock numbers (agents don't see them)
+                                : [
+                                    `${unmapped ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
+                                    ...(stock.byWarehouse ?? []).map((w) => `${w.warehouseName}: ${w.available}`),
+                                  ].join(' · ')
+                            }
                           >
-                            <Trash2 className="size-4" />
-                          </button>
-                        </div>
-                        <span className={cn('w-24 shrink-0 text-right text-[15px] font-semibold', dt.nums, dt.primary)}>
-                          {(line.discountAmount ?? 0) > 0 ? (
-                            <span className={cn('block text-[11px] font-normal line-through', dt.tertiary)}>
+                            {unmapped
+                              ? t('confirmationQueue.stock.unlinked')
+                              : parcelMode
+                                ? waiting
+                                  ? t('confirmationQueue.stock.parcelsWait')
+                                  : t('confirmationQueue.stock.parcels')
+                                : waiting
+                                  ? t('confirmationQueue.stock.unavailable')
+                                  : stock.available != null
+                                    ? t('confirmationQueue.stock.available', { count: stock.available })
+                                    : t('confirmationQueue.stock.availableNoCount')}
+                          </span>
+                        ) : (
+                          <span className="inline-block h-5 w-[92px] shrink-0" aria-hidden />
+                        )}
+                        <span className={cn('w-24 shrink-0 text-right text-[14px] font-semibold', dt.nums, dt.primary)}>
+                          {hasDiscount ? (
+                            <span className={cn('block text-[11px] font-normal leading-none line-through', dt.tertiary)}>
                               {money(line.lineTotal, order.currency)}
                             </span>
                           ) : null}
                           {money(line.lineTotal - (line.discountAmount ?? 0), order.currency)}
                         </span>
+                        <span className="flex size-8 shrink-0 items-center justify-center">
+                          {line.pending ? (
+                            <Spinner className="size-4 text-neutral-400" aria-label={t('confirmationQueue.line.saving')} />
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label={t('confirmationQueue.line.remove')}
+                              onClick={() => removeLine(i)}
+                              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
+                            >
+                              <Trash2 className="size-4" />
+                            </button>
+                          )}
+                        </span>
                       </li>
                     )
                   })}
                 </ul>
-                {stockPreview?.willAwaitStock ? (
-                  <p className="mt-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[12px] text-amber-900 dark:border-amber-900/40 dark:bg-amber-950/40 dark:text-amber-100">
-                    {t(stockPreview.reservationMode === 'PARCEL_ONLY' ? 'confirmationQueue.willAwaitParcelNote' : 'confirmationQueue.willAwaitNote')}
-                  </p>
+                {(order.lines ?? []).length === 0 ? (
+                  <p className={cn('py-3 text-[13px]', dt.secondary)}>{t('confirmationQueue.emptyOrderHint')}</p>
                 ) : null}
 
-                {addOpen ? (
-                  <div className="mt-2 rounded-lg border border-neutral-200 p-2 dark:border-white/10">
-                    {addPick ? (
-                      <div>
-                        <p className={cn('mb-1.5 truncate text-[13px] font-medium', dt.primary)} dir="auto">
-                          {t('offers.pickFor', {
-                            product: `${addPick.hit.product.title}${addPick.hit.title && !isDefaultVariantTitle(addPick.hit.title) ? ` — ${addPick.hit.title}` : ''}`,
-                          })}
-                        </p>
-                        <OfferPickList
-                          offers={addPick.offers}
-                          loading={addPick.loading}
-                          unitPrice={addPick.hit.price ?? 0}
-                          currency={order.currency}
-                          disabled={busy}
-                          t={t}
-                          formatMoney={money}
-                          onPick={(units) => addWithOffer(addPick.hit, units)}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setAddPick(null)}
-                          className="mt-1.5 px-1.5 text-[13px] font-medium text-neutral-500 underline-offset-2 hover:underline"
-                        >
-                          {t('offers.pickBack')}
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                    <input
-                      autoFocus
-                      value={addQuery}
-                      onChange={(e) => setAddQuery(e.target.value)}
-                      placeholder={t('confirmationQueue.add.searchPh')}
-                      className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-                    />
-                    {addResults.length > 0 ? (
-                      <ul className="mt-1.5 divide-y divide-neutral-100 dark:divide-white/[0.06]">
-                        {addResults.map((hit) => (
-                          <li key={hit.id}>
-                            <button
-                              type="button"
-                              onClick={() => pickAddProduct(hit)}
-                              className="flex w-full items-center gap-2.5 px-1.5 py-2 text-left hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
-                            >
-                              <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-white/10">
-                                {hit.imageUrl || hit.product.imageUrl ? (
-                                  <img
-                                    src={hit.imageUrl ?? hit.product.imageUrl ?? ''}
-                                    alt=""
-                                    className="size-full object-cover"
-                                  />
-                                ) : (
-                                  <Package className="size-4 text-neutral-400" />
-                                )}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className={cn('block truncate text-[13px] font-medium', dt.primary)} dir="auto">
-                                  {hit.product.title}
-                                  {hit.title && !isDefaultVariantTitle(hit.title) ? ` — ${hit.title}` : ''}
-                                </span>
-                                <span className={cn('block text-[12px]', dt.secondary, dt.nums)}>
-                                  {hit.sku ? `${hit.sku} · ` : ''}
-                                  {hit.isQuantityOffer && hit.offer
-                                    ? t('qoffers.offerOf', { n: hit.offer.qty, product: hit.offer.baseProductTitle })
-                                    : t('confirmationQueue.add.available', { count: hit.available ?? 0 })}
-                                </span>
-                              </span>
-                              <span className={cn('shrink-0 text-[13px] font-semibold tabular-nums', dt.primary, dt.nums)}>
-                                {money(hit.price ?? 0, order.currency)}
-                              </span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : addQuery.trim().length >= 2 ? (
-                      <p className={cn('px-1.5 py-2 text-[13px]', dt.secondary)}>{t('confirmationQueue.add.none')}</p>
-                    ) : null}
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={closeAdd}
-                      className="mt-1 px-1.5 text-[13px] font-medium text-neutral-500 underline-offset-2 hover:underline"
-                    >
-                      {t('common.close')}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setAddOpen(true)}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-3 text-[13px] font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
-                    >
-                      <Plus className="size-4" />
-                      {t('confirmationQueue.add.button')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void openOffers()}
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300/80 bg-amber-50/70 px-3 text-[13px] font-medium text-amber-900 transition-colors hover:bg-amber-100/80 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 dark:hover:bg-amber-500/15"
-                    >
-                      <Sparkles className="size-4" />
-                      {t('confirmationQueue.offers.propose')}
-                    </button>
-                  </div>
-                )}
+                <div className="mt-2 flex">
+                  <AddProductPopover
+                    token={token}
+                    currency={order.currency}
+                    formatMoney={money}
+                    t={t}
+                    open={addOpen}
+                    onOpenChange={setAddOpen}
+                    orderProducts={orderProducts}
+                    onPick={addProduct}
+                    trigger={
+                      <button
+                        type="button"
+                        data-testid="add-product-button"
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-3 text-[13px] font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
+                      >
+                        <Plus className="size-4" />
+                        {t('confirmationQueue.add.short')}
+                      </button>
+                    }
+                  />
+                </div>
 
                 <div className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-[13px] dark:border-white/[0.06]">
                   <div className="flex items-center justify-between">
@@ -3550,6 +3386,7 @@ export function ConfirmationQueuePage() {
               active={active}
               copied={copied}
               willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+              emptyOrder={(order.lines ?? []).length === 0}
               parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
@@ -3579,7 +3416,8 @@ export function ConfirmationQueuePage() {
             <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
-                disabled={busy || !active}
+                disabled={busy || !active || (order.lines ?? []).length === 0}
+                title={(order.lines ?? []).length === 0 ? t('confirmationQueue.emptyOrderHint') : undefined}
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-white disabled:opacity-50',
@@ -3666,6 +3504,7 @@ export function ConfirmationQueuePage() {
                 active={active}
                 copied={copied}
                 willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
+                emptyOrder={(order.lines ?? []).length === 0}
                 parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
@@ -3692,162 +3531,6 @@ export function ConfirmationQueuePage() {
           </Sheet>
         </div>
       )}
-
-      <Dialog open={offersOpen} onOpenChange={setOffersOpen}>
-        <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-[440px]">
-          <DialogHeader className="space-y-1 border-b border-neutral-100 px-5 py-4 dark:border-white/10">
-            <DialogTitle className="flex items-center gap-2 text-[16px] font-semibold tracking-[-0.02em]">
-              <span className="inline-flex size-8 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--brand-orange)_14%,transparent)] text-[var(--brand-orange)]">
-                <Sparkles className="size-4" />
-              </span>
-              {t('confirmationQueue.offers.propose')}
-            </DialogTitle>
-            <DialogDescription className="text-[13px] text-neutral-500">
-              {t('confirmationQueue.offers.desc')}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="px-5 py-4">
-            {offerProducts.length > 0 && order ? (
-              <div className="mb-3" data-testid="quantity-upsells">
-                <h4 className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
-                  {t('offers.propose.title')}
-                </h4>
-                <ul className="space-y-2">
-                  {offerProducts.map((p) => (
-                    <li key={p.variantId}>
-                      <p className="mb-1 truncate text-[13px] font-medium" dir="auto">
-                        {p.title}
-                      </p>
-                      <OfferAddButtons
-                        offers={lineOffers.offersOf(p.variantId)}
-                        unitPrice={p.unitPrice}
-                        currency={order.currency}
-                        disabled={busy}
-                        t={t}
-                        formatMoney={money}
-                        onAdd={(units) => {
-                          addSameOffer(p.variantId, units)
-                          setOffersOpen(false)
-                        }}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {offersLoading ? (
-              <div className="space-y-2.5" aria-busy="true">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className="flex items-center gap-3 rounded-xl border border-neutral-100 p-3 dark:border-white/10"
-                  >
-                    <div className="size-12 animate-pulse rounded-lg bg-neutral-100 dark:bg-white/10" />
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <div className="h-3.5 w-2/3 animate-pulse rounded bg-neutral-100 dark:bg-white/10" />
-                      <div className="h-3 w-1/3 animate-pulse rounded bg-neutral-50 dark:bg-white/[0.06]" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : offers.length === 0 && offerProducts.length > 0 ? null : offers.length === 0 ? (
-              <div className="flex flex-col items-center px-2 py-6 text-center">
-                <div className="relative mb-4">
-                  <div
-                    aria-hidden
-                    className="absolute inset-0 rounded-full bg-[color-mix(in_srgb,var(--brand-orange)_18%,transparent)] blur-xl"
-                  />
-                  <div className="relative inline-flex size-16 items-center justify-center rounded-2xl border border-neutral-200/80 bg-gradient-to-b from-white to-neutral-50 shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_8px_24px_rgba(0,0,0,0.06)] dark:border-white/10 dark:from-neutral-900 dark:to-neutral-950">
-                    <ShoppingBag className="size-7 text-neutral-400 dark:text-neutral-500" />
-                  </div>
-                </div>
-                <p className="text-[15px] font-semibold tracking-[-0.02em] text-neutral-900 dark:text-white">
-                  {t('confirmationQueue.offers.emptyTitle')}
-                </p>
-                <p className="mt-1.5 max-w-[300px] text-[13px] leading-relaxed text-neutral-500">
-                  {t('confirmationQueue.offers.emptyDesc')}
-                </p>
-                <div className="mt-5 flex w-full flex-col gap-2 sm:flex-row sm:justify-center">
-                  <Button type="button" asChild className="gap-2">
-                    <Link to="/app/settings/confirmation/points" onClick={() => setOffersOpen(false)}>
-                      <Settings2 className="size-3.5" />
-                      {t('confirmationQueue.offers.configure')}
-                    </Link>
-                  </Button>
-                  <Button type="button" variant="outline" onClick={() => setOffersOpen(false)}>
-                    {t('confirmationQueue.offers.later')}
-                  </Button>
-                </div>
-                <p className="mt-4 text-[11px] leading-snug text-neutral-400">
-                  {t('confirmationQueue.offers.path')}
-                </p>
-              </div>
-            ) : (
-              <ul className="max-h-[min(52vh,360px)] space-y-2 overflow-auto pe-0.5">
-                {offers.map((o) => (
-                  <li key={o.id}>
-                    <button
-                      type="button"
-                      disabled={!o.variant || busy}
-                      onClick={() => addOfferLine(o)}
-                      className={cn(
-                        'group flex w-full items-center gap-3 rounded-xl border border-neutral-200/90 bg-white p-2.5 text-start',
-                        ['shadow-[0_1px_0_rgba(0,0,0,0.02)]', 'transition-[transform,background-color,border-color,box-shadow]', 'duration-150'],
-                        'hover:border-neutral-300 hover:bg-neutral-50/80 hover:shadow-sm active:scale-[0.99]',
-                        ['disabled:opacity-50', 'disabled:hover:border-neutral-200/90', 'disabled:hover:bg-white', 'disabled:hover:shadow-none', 'disabled:active:scale-100'],
-                        'dark:border-white/10 dark:bg-white/[0.02] dark:hover:bg-white/[0.05]',
-                      )}
-                    >
-                      {o.variant?.imageUrl ? (
-                        <img
-                          src={o.variant.imageUrl}
-                          alt=""
-                          className="size-12 shrink-0 rounded-lg object-cover ring-1 ring-black/5"
-                        />
-                      ) : (
-                        <span className="inline-flex size-12 shrink-0 items-center justify-center rounded-lg bg-neutral-100 ring-1 ring-black/5 dark:bg-white/10">
-                          <Package className="size-5 text-neutral-400" />
-                        </span>
-                      )}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-semibold tracking-[-0.01em] text-neutral-900 dark:text-white">
-                          {o.label || o.variant?.title || t('confirmationQueue.offers.fallback')}
-                        </span>
-                        {o.sourceProductTitle ? (
-                          <span className="mt-0.5 block truncate text-[11px] text-neutral-400">
-                            {t('confirmationQueue.offers.for', { title: o.sourceProductTitle })}
-                          </span>
-                        ) : null}
-                        {o.variant ? (
-                          <span className="mt-0.5 block text-[12px] font-medium tabular-nums text-neutral-600 dark:text-neutral-300">
-                            {money(o.variant.unitPrice, order?.currency ?? 'TND')}
-                          </span>
-                        ) : (
-                          <span className="mt-0.5 block text-[12px] text-red-600">
-                            {t('confirmationQueue.offers.variantMissing')}
-                          </span>
-                        )}
-                      </span>
-                      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-700 transition-colors group-hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:group-hover:bg-emerald-900/60">
-                        <Plus className="size-4" />
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {offers.length > 0 && !offersLoading ? (
-            <DialogFooter>
-              <Button type="button" variant="secondary" onClick={() => setOffersOpen(false)}>
-                {t('common.close')}
-              </Button>
-            </DialogFooter>
-          ) : null}
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent aria-describedby={undefined} className="max-w-md">
