@@ -19,6 +19,9 @@ import { StockService } from './stock.service'
 import { WmsLocationService } from './wms-location.service'
 import { WmsPickService } from './wms-pick.service'
 
+/** Phones are unique login identifiers: one fresh number per packer and per run. */
+const uniquePhone = (n: number) => `+2162${String((Date.now() % 1_000_000) * 10 + n).padStart(7, '0').slice(-7)}`
+
 jest.setTimeout(180_000)
 
 const prisma = new PrismaClient()
@@ -401,7 +404,7 @@ describe('WMS OFF — simple stock keeps working', () => {
     it('opens a dotation from STOCK-GENERAL to a named worker', async () => {
       const packer = await asParcel('POST', '/inventory/wms/handouts/workers', {
         name: 'Prep WO',
-        phone: '+21620001111',
+        phone: uniquePhone(1),
       })
       expect(packer.status).toBe(201)
       workerId = String(packer.body.userId)
@@ -525,7 +528,7 @@ describe('WMS OFF — simple stock keeps working', () => {
 
   describe('SHELF, locations off: dotation → declare, pack an order, structure endpoints', () => {
     it('dotation → declare pre-packed parcels works in classic mode too (STOCK-GENERAL → COLIS-PRETS)', async () => {
-      const packer = await asShelf('POST', '/inventory/wms/handouts/workers', { name: 'Prep S', phone: '+21620002222' })
+      const packer = await asShelf('POST', '/inventory/wms/handouts/workers', { name: 'Prep S', phone: uniquePhone(2) })
       expect(packer.status).toBe(201)
       const opened = await asShelf('POST', '/inventory/wms/handouts', {
         warehouseId: shelf.warehouseId,
