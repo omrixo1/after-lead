@@ -626,17 +626,19 @@ export function LoginPage() {
 
               <div className="space-y-2">
                 <label htmlFor="login-email" className={fieldLabelClass}>
-                  {t('auth.email')}
+                  {t('auth.identifier')}
                 </label>
                 <Input
                   id="login-email"
-                  type="email"
-                  autoComplete="email"
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   disabled={submitting}
-                  placeholder={t('auth.email')}
+                  placeholder={t('auth.identifier')}
                   aria-invalid={!!error}
                   className={fieldInputClass}
                 />
