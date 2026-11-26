@@ -7,6 +7,9 @@ import { useI18n } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
 import { fetchInventorySettings, patchInventorySettings } from '@/lib/inventory-api'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
+import { fetchOfferDefaults, saveOfferDefaults } from '@/lib/offers-api'
+import { invalidateVariantOffers } from '@/lib/use-variant-offers'
+import { useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
 import {
   SettingsField,
@@ -23,7 +26,11 @@ import {
  * « Création de commande » : défauts appliqués aux commandes créées à la main
  * (étape de départ et frais de livraison). Surchargeables à chaque création.
  */
+/** Sizes whose default discount the merchant can edit (×2 −20 %, ×3 −30 % until changed). */
+const OFFER_DEFAULT_SIZES = [2, 3, 4, 5] as const
+
 export function SettingsOrderCreationPage() {
+  const qc = useQueryClient()
   const { token, user } = useAuth()
   const { t } = useI18n()
   const stageLabel = useStageLabel()
@@ -37,6 +44,9 @@ export function SettingsOrderCreationPage() {
   const [savedFee, setSavedFee] = useState('0')
   const [addFree, setAddFree] = useState(false)
   const [savedAddFree, setSavedAddFree] = useState(false)
+  const [offerPct, setOfferPct] = useState<Record<number, string>>({})
+  const [savedOfferPct, setSavedOfferPct] = useState<Record<number, string>>({})
+  const [savingOffers, setSavingOffers] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
@@ -45,9 +55,13 @@ export function SettingsOrderCreationPage() {
     if (!token) return
     let cancelled = false
     setLoading(true)
-    Promise.all([fetchWorkflow(token), fetchInventorySettings(token)])
-      .then(([workflow, settings]) => {
+    Promise.all([fetchWorkflow(token), fetchInventorySettings(token), fetchOfferDefaults(token).catch(() => ({ items: [] }))])
+      .then(([workflow, settings, defaults]) => {
         if (cancelled) return
+        const pct: Record<number, string> = {}
+        for (const d of defaults.items) pct[d.units] = String(d.discountPct)
+        setOfferPct(pct)
+        setSavedOfferPct(pct)
         setStages(workflow.stages)
         const sid = settings.manualOrderStageId ?? ''
         setStageId(sid)
@@ -78,6 +92,37 @@ export function SettingsOrderCreationPage() {
   )
 
   const dirty = stageId !== savedStageId || fee !== savedFee || addFree !== savedAddFree
+
+  const offersDirty = OFFER_DEFAULT_SIZES.some((n) => (offerPct[n] ?? '') !== (savedOfferPct[n] ?? ''))
+
+  async function saveOffers() {
+    if (!token || !canManage) return
+    const items: Array<{ units: number; discountPct: number }> = []
+    for (const n of OFFER_DEFAULT_SIZES) {
+      const raw = (offerPct[n] ?? '').trim()
+      const value = raw === '' ? (n <= 3 ? 0 : null) : Number(raw.replace(',', '.'))
+      if (value === null) continue
+      if (!Number.isFinite(value) || value < 0 || value > 100) {
+        showError(t('offers.card.error'))
+        return
+      }
+      items.push({ units: n, discountPct: value })
+    }
+    setSavingOffers(true)
+    try {
+      const res = await saveOfferDefaults(token, items)
+      const pct: Record<number, string> = {}
+      for (const d of res.items) pct[d.units] = String(d.discountPct)
+      setOfferPct(pct)
+      setSavedOfferPct(pct)
+      await invalidateVariantOffers(qc)
+      showSuccess(t('offers.settings.saved'))
+    } catch (err) {
+      showError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setSavingOffers(false)
+    }
+  }
 
   async function save() {
     if (!token || !canManage) return
@@ -172,6 +217,38 @@ export function SettingsOrderCreationPage() {
             onClick={() => void save()}
           >
             {saving ? t('common.saving') : t('common.save')}
+          </Button>
+        </div>
+      </SettingsSection>
+
+      <SettingsSection title={t('offers.settings.title')} tip={t('offers.settings.help')}>
+        <div className="grid gap-5 sm:grid-cols-2 md:grid-cols-4">
+          {OFFER_DEFAULT_SIZES.map((n) => (
+            <SettingsField key={n} label={t('offers.settings.row', { units: n })}>
+              <span className="relative block max-w-[160px]">
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step="0.1"
+                  disabled={!canManage}
+                  value={offerPct[n] ?? ''}
+                  onChange={(e) => setOfferPct((cur) => ({ ...cur, [n]: e.target.value }))}
+                  className={cn(sx.control, 'pe-10')}
+                />
+                <span className="pointer-events-none absolute inset-y-0 end-3 flex items-center text-[12px] text-neutral-500">
+                  %
+                </span>
+              </span>
+            </SettingsField>
+          ))}
+        </div>
+        <div className="mt-6 flex justify-end">
+          <Button variant="primary" type="button"
+            disabled={!canManage || !offersDirty || savingOffers}
+            onClick={() => void saveOffers()}
+          >
+            {savingOffers ? t('common.saving') : t('offers.settings.save')}
           </Button>
         </div>
       </SettingsSection>

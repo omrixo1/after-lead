@@ -9,6 +9,7 @@ import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
 import { BRAND_I18N } from '@/lib/brand-messages'
 import { HANDOUT_I18N } from '@/lib/handout-messages'
+import { OFFERS_I18N } from '@/lib/offers-messages'
 import { WMS_WAVE_I18N } from '@/lib/wms-wave-messages'
 import { PACKS_I18N } from '@/lib/packs-messages'
 import { QUANTITY_OFFERS_I18N } from '@/lib/quantity-offers-messages'
@@ -790,6 +791,7 @@ const messages = {
     ...WMS_STATION_I18N.fr,
     ...WMS_TEAM_I18N.fr,
     ...HANDOUT_I18N.fr,
+    ...OFFERS_I18N.fr,
     ...WMS_WAVE_I18N.fr,
     ...PACKS_I18N.fr,
     ...QUANTITY_OFFERS_I18N.fr,
@@ -3000,6 +3002,8 @@ const messages = {
     'teamPerm.confirmation.view_assigned.desc': 'Ne voir que les commandes assignées au membre dans la file.',
     'teamPerm.confirmation.act': 'Confirmer/Annuler',
     'teamPerm.confirmation.act.desc': 'Confirmer, reporter ou annuler après un appel.',
+    'teamPerm.confirmation.edit_quantity': 'Modifier la quantité librement',
+    'teamPerm.confirmation.edit_quantity.desc': 'Garder le −/+ libre sur les lignes ; sans cette permission l’agent choisit une offre prédéfinie (par défaut : propriétaire / admin).',
     'teamPerm.confirmation.settings': 'Réglages',
     'teamPerm.confirmation.settings.desc': 'Modifier les réglages de confirmation.',
     'teamPerm.module.supervision': 'Supervision',
@@ -4092,6 +4096,7 @@ const messages = {
     ...WMS_STATION_I18N.en,
     ...WMS_TEAM_I18N.en,
     ...HANDOUT_I18N.en,
+    ...OFFERS_I18N.en,
     ...WMS_WAVE_I18N.en,
     ...PACKS_I18N.en,
     ...QUANTITY_OFFERS_I18N.en,
@@ -6298,6 +6303,8 @@ const messages = {
     'teamPerm.confirmation.view_assigned.desc': 'Only see orders assigned to the member in the queue.',
     'teamPerm.confirmation.act': 'Confirm/Cancel',
     'teamPerm.confirmation.act.desc': 'Confirm, postpone or cancel after a call.',
+    'teamPerm.confirmation.edit_quantity': 'Edit quantity freely',
+    'teamPerm.confirmation.edit_quantity.desc': 'Keep the free −/+ on lines; without it the agent picks a predefined offer (default: owner / admin).',
     'teamPerm.confirmation.settings': 'Settings',
     'teamPerm.confirmation.settings.desc': 'Edit confirmation settings.',
     'teamPerm.module.supervision': 'Supervision',
@@ -7391,6 +7398,7 @@ const messages = {
     ...WMS_STATION_I18N.ar,
     ...WMS_TEAM_I18N.ar,
     ...HANDOUT_I18N.ar,
+    ...OFFERS_I18N.ar,
     ...WMS_WAVE_I18N.ar,
     ...PACKS_I18N.ar,
     ...QUANTITY_OFFERS_I18N.ar,
@@ -9594,6 +9602,8 @@ const messages = {
     'teamPerm.confirmation.view_assigned.desc': 'عرض الطلبات المُسندة إلى العضو في القائمة فقط.',
     'teamPerm.confirmation.act': 'تأكيد/إلغاء',
     'teamPerm.confirmation.act.desc': 'التأكيد أو التأجيل أو الإلغاء بعد مكالمة.',
+    'teamPerm.confirmation.edit_quantity': 'تعديل الكمية بحرية',
+    'teamPerm.confirmation.edit_quantity.desc': 'إبقاء − / + الحر على السطور؛ بدونه يختار الوكيل عرضًا محددًا مسبقًا (افتراضيًا: المالك / المدير).',
     'teamPerm.confirmation.settings': 'الإعدادات',
     'teamPerm.confirmation.settings.desc': 'تعديل إعدادات التأكيد.',
     'teamPerm.module.supervision': 'الإشراف',

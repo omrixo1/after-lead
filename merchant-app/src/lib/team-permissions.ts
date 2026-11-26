@@ -44,6 +44,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
       { key: 'confirmation.view' },
       { key: 'confirmation.view_assigned' },
       { key: 'confirmation.act' },
+      { key: 'confirmation.edit_quantity' },
       { key: 'confirmation.settings' },
     ],
   },

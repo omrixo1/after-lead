@@ -1,0 +1,49 @@
+import { apiFetch } from '@/lib/api'
+
+export type OfferSource = 'override' | 'default' | 'base'
+
+export type VariantOfferSpec = {
+  units: number
+  /** Fixed price of the N units, or null. */
+  price: number | null
+  /** Discount % on N × unit price, or null. */
+  discountPct: number | null
+  source: OfferSource
+}
+
+export type VariantOffers = {
+  variantId: string
+  /** Catalog unit price of the variant. */
+  unitPrice: number
+  offers: VariantOfferSpec[]
+}
+
+export type OfferDefault = { units: number; discountPct: number }
+
+export function fetchVariantOffers(token: string, variantIds: string[]) {
+  return apiFetch<{ items: VariantOffers[] }>(`/offers/variants?variantIds=${encodeURIComponent(variantIds.join(','))}`, { token })
+}
+
+export function saveVariantOffers(
+  token: string,
+  variantId: string,
+  offers: Array<{ units: number; price?: number | null; discountPct?: number | null; reset?: boolean }>,
+) {
+  return apiFetch<VariantOffers | null>(`/offers/variants/${encodeURIComponent(variantId)}`, {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ offers }),
+  })
+}
+
+export function fetchOfferDefaults(token: string) {
+  return apiFetch<{ items: OfferDefault[] }>('/offers/defaults', { token })
+}
+
+export function saveOfferDefaults(token: string, items: OfferDefault[]) {
+  return apiFetch<{ items: OfferDefault[] }>('/offers/defaults', {
+    method: 'PUT',
+    token,
+    body: JSON.stringify({ items }),
+  })
+}
