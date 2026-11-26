@@ -34,7 +34,7 @@ import { TOKEN_AUDIENCE_ADMIN } from './token-audience'
 
 import { AuthService } from './auth.service'
 import { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
-import { LoginDto } from './dto/login.dto'
+import { LoginDto, PlatformLoginDto } from './dto/login.dto'
 import { RefreshTokenDto } from './dto/refresh-token.dto'
 import { RegisterDto } from './dto/register.dto'
 import { TotpEnableDto, TotpVerifyDto } from './dto/totp.dto'
@@ -111,7 +111,7 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('platform/login')
-  async platformLogin(@Body() dto: LoginDto, @Req() req: Request) {
+  async platformLogin(@Body() dto: PlatformLoginDto, @Req() req: Request) {
     await this.assertTurnstileToken(dto.cfTurnstileToken, req)
     const ip = getClientIp(req)
     return this.auth.adminLogin(dto.email, dto.password, {
@@ -124,7 +124,7 @@ export class AuthController {
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('admin/login')
-  async adminLoginAlias(@Body() dto: LoginDto, @Req() req: Request) {
+  async adminLoginAlias(@Body() dto: PlatformLoginDto, @Req() req: Request) {
     return this.platformLogin(dto, req)
   }
 

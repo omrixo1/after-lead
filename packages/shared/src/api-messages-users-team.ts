@@ -5,6 +5,46 @@ export const USERS_TEAM_API_MESSAGES = {
     en: 'Unknown team',
     ar: 'فريق غير معروف',
   },
+  'team.phoneTaken': {
+    fr: 'Ce numéro de téléphone est déjà utilisé par un autre compte.',
+    en: 'This phone number is already used by another account.',
+    ar: 'رقم الهاتف هذا مستخدم بالفعل في حساب آخر.',
+  },
+  'team.emailTaken': {
+    fr: 'Cette adresse e-mail est déjà utilisée par un autre compte.',
+    en: 'This email address is already used by another account.',
+    ar: 'عنوان البريد الإلكتروني هذا مستخدم بالفعل في حساب آخر.',
+  },
+  'team.teamRequired': {
+    fr: 'Choisissez au moins une équipe.',
+    en: 'Choose at least one team.',
+    ar: 'اختر فريقًا واحدًا على الأقل.',
+  },
+  'team.passwordTooShort': {
+    fr: 'Le mot de passe doit contenir au moins 8 caractères.',
+    en: 'The password must be at least 8 characters.',
+    ar: 'يجب أن تحتوي كلمة المرور على 8 أحرف على الأقل.',
+  },
+  'team.employeeNameRequired': {
+    fr: 'Le nom est obligatoire.',
+    en: 'The name is required.',
+    ar: 'الاسم إلزامي.',
+  },
+  'team.invalidRole': {
+    fr: 'Rôle non autorisé pour un employé.',
+    en: 'Role not allowed for an employee.',
+    ar: 'دور غير مسموح به لموظف.',
+  },
+  'team.noAppAccess': {
+    fr: 'Ce membre n’a pas d’accès à l’application : donnez-lui d’abord un accès (téléphone + mot de passe).',
+    en: 'This member has no app access: give them access first (phone + password).',
+    ar: 'هذا العضو ليس لديه وصول إلى التطبيق: امنحه وصولًا أولًا (هاتف + كلمة مرور).',
+  },
+  'team.alreadyHasAccess': {
+    fr: 'Ce membre a déjà un accès à l’application.',
+    en: 'This member already has app access.',
+    ar: 'هذا العضو لديه وصول إلى التطبيق بالفعل.',
+  },
   'team.alreadyMember': {
     fr: 'Cet utilisateur est déjà membre de l’espace.',
     en: 'This user is already a member of the workspace.',

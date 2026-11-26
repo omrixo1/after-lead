@@ -115,7 +115,10 @@ model User {
   passwordHash String
   googleId     String?   @unique
   fullName     String?
-  phone        String?
+  /// Téléphone normalisé +216XXXXXXXX : identifiant de connexion (unique, comme l’e-mail).
+  phone        String?   @unique
+  /// Mot de passe défini par un admin : à changer à la prochaine connexion.
+  mustChangePassword Boolean @default(false)
   /// Ancien drapeau. Le rôle effectif est `platformRole`.
   isSuperAdmin Boolean   @default(false)
   /// Équipe After Lead. Null = compte marchand.

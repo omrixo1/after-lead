@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -21,6 +22,7 @@ import { randomBytes } from 'crypto'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { normalizeTunisianPhone } from '../common/tn-phone'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -144,7 +146,12 @@ export class WmsHandoutService {
   async createStaffPacker(tenantId: string, body: { name?: string; phone?: string | null }) {
     const name = String(body?.name ?? '').trim().slice(0, 80)
     if (!name) throw new BadRequestException(apiMessage('handout.workerNotFound'))
-    const phone = String(body?.phone ?? '').trim().slice(0, 40) || null
+    // The phone is a login identifier (unique, +216): validated here so a packer can later get app access.
+    const rawPhone = String(body?.phone ?? '').trim()
+    const phone = rawPhone ? normalizeTunisianPhone(rawPhone) : null
+    if (phone && (await this.prisma.user.findUnique({ where: { phone }, select: { id: true } }))) {
+      throw new ConflictException(apiMessage('team.phoneTaken'))
+    }
     const email = `packer.${randomBytes(8).toString('hex')}@${WmsHandoutService.STAFF_PACKER_EMAIL_DOMAIN}`
     const passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 4)
     const user = await this.prisma.user.create({

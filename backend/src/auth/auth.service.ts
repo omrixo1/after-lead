@@ -34,6 +34,8 @@ import {
   type GoogleOAuthIntent,
 } from './google-oauth-state'
 import { JwtAuthCacheService } from './jwt-auth-cache.service'
+import { isPlaceholderEmail, publicEmail } from '../common/staff-email'
+import { normalizeTunisianPhone } from '../common/tn-phone'
 import { revokeUserSessions } from './session-revocation'
 import { TotpService } from './totp.service'
 import type { JwtPayloadUser } from './strategies/jwt.strategy'
@@ -163,17 +165,22 @@ export class AuthService {
     password: string,
     meta?: { userAgent?: string; ip?: string },
   ) {
-    const normalized = email.toLowerCase().trim()
-    const user = await this.prisma.user.findUnique({
-      where: { email: normalized },
-      select: {
-        id: true,
-        passwordHash: true,
-        status: true,
-        platformRole: true,
-        isSuperAdmin: true,
-      },
-    })
+    // `email` is « e-mail ou téléphone » : a phone is normalized (+216) and resolved to its single account.
+    const key = AuthService.loginKey(email)
+    const normalized = key.display
+    const user = key.where
+      ? await this.prisma.user.findUnique({
+          where: key.where,
+          select: {
+            id: true,
+            email: true,
+            passwordHash: true,
+            status: true,
+            platformRole: true,
+            isSuperAdmin: true,
+          },
+        })
+      : null
     const passwordOk = user ? await bcrypt.compare(password, user.passwordHash) : false
     if (!user || !passwordOk) {
       await this.recordMerchantLogin(normalized, user?.id ?? null, false, meta)
@@ -185,7 +192,28 @@ export class AuthService {
         apiMessage('auth.useAdminHost'),
       )
     }
-    return this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_APP, meta)
+    return this.completePasswordLogin(user.email, password, TOKEN_AUDIENCE_APP, meta)
+  }
+
+  /**
+   * « E-mail ou téléphone » → critère de recherche. Un e-mail technique (packer / employé sans e-mail)
+   * n'est jamais un identifiant ; un numéro invalide ne trouve rien (même réponse qu'un mauvais mot de passe).
+   */
+  private static loginKey(raw: string): {
+    display: string
+    where: { email: string } | { phone: string } | null
+  } {
+    const value = (raw ?? '').trim()
+    if (value.includes('@')) {
+      const email = value.toLowerCase()
+      return { display: email, where: isPlaceholderEmail(email) ? null : { email } }
+    }
+    try {
+      const phone = normalizeTunisianPhone(value)
+      return { display: phone, where: { phone } }
+    } catch {
+      return { display: value.slice(0, 64), where: null }
+    }
   }
 
   /** Historique de connexion marchand + alerte e-mail si IP inconnue. */
@@ -1021,6 +1049,7 @@ export class AuthService {
       tenantId: true,
       fullName: true,
       phone: true,
+      mustChangePassword: true,
       totpEnabled: true,
       platformPermissions: { select: { permission: true } },
     } as const
@@ -1260,6 +1289,7 @@ export class AuthService {
       status?: UserStatus
       fullName?: string | null
       phone?: string | null
+      mustChangePassword?: boolean
       platformPermissions?: { permission: string }[]
     },
     membership?: { tenantId: string; role: MembershipRole } | null,
@@ -1271,9 +1301,11 @@ export class AuthService {
         : (user.platformPermissions?.map((row) => row.permission) ?? [])
     return {
       id: user.id,
-      email: user.email,
+      // Technical addresses (phone-only employees) are never exposed.
+      email: publicEmail(user.email) ?? '',
       isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
       platformRole,
+      ...(user.mustChangePassword ? { mustChangePassword: true } : {}),
       ...(user.status ? { status: user.status } : {}),
       permissions,
       ...(membership

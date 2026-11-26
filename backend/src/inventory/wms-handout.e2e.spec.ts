@@ -557,10 +557,14 @@ describe('Dotations + colis prêts', () => {
   })
   describe('« Fin de journée » (bags + loose + damaged + close in one step)', () => {
     let variantD = ''
+    let phoneSeq = 0
     const path = (id: string) => `/inventory/wms/handouts/${id}/finish`
 
     async function openFor(name: string, qty: number) {
-      const packer = await owner('POST', '/inventory/wms/handouts/workers', { name, phone: '+21620000001' })
+      phoneSeq += 1
+      // Phones are unique login identifiers: one per packer.
+      const phone = `+2162${String((Date.now() % 1_000_000) * 10 + phoneSeq).padStart(7, '0').slice(-7)}`
+      const packer = await owner('POST', '/inventory/wms/handouts/workers', { name, phone })
       expect(packer.status).toBe(201)
       const opened = await owner('POST', '/inventory/wms/handouts', {
         warehouseId,

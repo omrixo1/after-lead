@@ -16,6 +16,8 @@ import { createHash, randomBytes } from 'crypto'
 import { AuthService, REFRESH_TOKEN_TTL_MS } from '../auth/auth.service'
 import { TotpService } from '../auth/totp.service'
 import { apiMessage } from '../common/api-text'
+import { publicEmail } from '../common/staff-email'
+import { normalizeTunisianPhone } from '../common/tn-phone'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { PrismaService } from '../prisma/prisma.service'
 
@@ -452,7 +454,7 @@ export class UsersService {
     }
     return {
       id: user.id,
-      email: user.email,
+      email: publicEmail(user.email) ?? '',
       pendingEmail: user.pendingEmail,
       fullName: user.fullName ?? '',
       phone: user.phone ?? '',
@@ -467,14 +469,7 @@ export class UsersService {
 
   /** Téléphone tunisien : 8 chiffres (préfixe +216 accepté). */
   static normalizeTunisianPhone(raw: string): string {
-    const cleaned = raw.replace(/[\s.-]/g, '')
-    const match = /^(\+216|00216)?([24579]\d{7})$/.exec(cleaned)
-    if (!match) {
-      throw new BadRequestException(
-        apiMessage('users.invalidTnPhone'),
-      )
-    }
-    return `+216${match[2]}`
+    return normalizeTunisianPhone(raw)
   }
 
   async updateAccountProfile(
@@ -501,7 +496,15 @@ export class UsersService {
     if (Object.keys(data).length === 0) {
       throw new BadRequestException(apiMessage('users.noChangeProvided'))
     }
-    await this.prisma.user.update({ where: { id: userId }, data })
+    try {
+      await this.prisma.user.update({ where: { id: userId }, data })
+    } catch (e) {
+      // Le téléphone est un identifiant de connexion : unique sur toute la plateforme.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException(apiMessage('team.phoneTaken'))
+      }
+      throw e
+    }
     await this.audit(userId, null, 'account.profile.updated', 'Profil mis à jour', meta)
     return this.getAccount(userId, null)
   }
@@ -621,7 +624,7 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS)
     await this.prisma.user.update({
       where: { id: userId },
-      data: { passwordHash, tokenVersion: { increment: 1 } },
+      data: { passwordHash, mustChangePassword: false, tokenVersion: { increment: 1 } },
     })
     // Déconnexion des autres sessions (sauf l’actuelle si demandé).
     const keepId = dto.keepCurrentSession === false ? undefined : currentSessionId

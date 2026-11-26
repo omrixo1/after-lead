@@ -8,17 +8,19 @@ import {
   NotFoundException,
 } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
-import { MembershipRole, UserStatus } from '@prisma/client'
+import { MembershipRole, Prisma, UserStatus } from '@prisma/client'
 import * as bcrypt from 'bcrypt'
 
 import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import { revokeUserSessions } from '../auth/session-revocation'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { apiMessage } from '../common/api-text'
+import { isPackerPlaceholderEmail, makeEmployeeEmail, publicEmail } from '../common/staff-email'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { auditMetaFromRequest, PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
+import { normalizeTunisianPhone } from '../common/tn-phone'
 import {
   computeEffectiveAccess,
   sanitizePermissionKeys,
@@ -461,7 +463,15 @@ export class TeamService {
           storeAccess: { select: { boutiqueId: true } },
           createdAt: true,
           user: {
-            select: { id: true, email: true, fullName: true, phone: true, status: true, lastLoginAt: true },
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              phone: true,
+              status: true,
+              lastLoginAt: true,
+              mustChangePassword: true,
+            },
           },
         },
       }),
@@ -497,6 +507,8 @@ export class TeamService {
     return {
       members: members.map(({ storeAccess, ...member }) => ({
         ...member,
+        // Technical addresses (floor packers, phone-only employees) are never shown.
+        user: { ...member.user, email: publicEmail(member.user.email), hasAppAccess: !isPackerPlaceholderEmail(member.user.email) },
         storeBoutiqueIds: storeAccess.map((row) => row.boutiqueId),
         teams: teamsByUser.get(member.user.id) ?? [],
         presence: presenceByUser.get(member.user.id) ?? 'OFFLINE',
@@ -593,24 +605,199 @@ export class TeamService {
     return { ok: true }
   }
 
-  /** Réinitialisation par un admin : mot de passe temporaire à transmettre au membre. */
-  async resetPassword(
+  /** Rôles qu’un admin peut donner à la création d’un employé (jamais OWNER). */
+  private static readonly EMPLOYEE_ROLES: MembershipRole[] = [
+    MembershipRole.AGENT,
+    MembershipRole.PREPARATEUR,
+    MembershipRole.COURIER,
+    MembershipRole.TENANT_ADMIN,
+  ]
+
+  private async assertPhoneAndEmailFree(phone: string, email: string | null, exceptUserId?: string) {
+    const other = exceptUserId ? { id: { not: exceptUserId } } : {}
+    const [byPhone, byEmail] = await Promise.all([
+      this.prisma.user.findFirst({ where: { phone, ...other }, select: { id: true } }),
+      email ? this.prisma.user.findFirst({ where: { email, ...other }, select: { id: true } }) : Promise.resolve(null),
+    ])
+    if (byPhone) throw new ConflictException(apiMessage('team.phoneTaken'))
+    if (byEmail) throw new ConflictException(apiMessage('team.emailTaken'))
+  }
+
+  private cleanOptionalEmail(raw: string | undefined): string | null {
+    const email = (raw ?? '').toLowerCase().trim()
+    if (!email) return null
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException(apiMessage('users.invalidEmail'))
+    return email
+  }
+
+  private rethrowUnique(e: unknown): never {
+    // Race with a concurrent creation: the unique indexes are the final word.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+      const target = String((e.meta as { target?: unknown })?.target ?? '')
+      throw new ConflictException(apiMessage(target.includes('phone') ? 'team.phoneTaken' : 'team.emailTaken'))
+    }
+    throw e
+  }
+
+  /**
+   * « Ajouter un employé » : l’admin crée le compte (nom, téléphone, mot de passe, équipes, rôle).
+   * Pas d’invitation. Le mot de passe n’est jamais journalisé ni renvoyé.
+   */
+  async createEmployee(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    input: {
+      fullName: string
+      phone: string
+      email?: string
+      password: string
+      teamIds: string[]
+      role?: MembershipRole
+      mustChangePassword?: boolean
+    },
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const fullName = (input.fullName ?? '').trim()
+    if (!fullName) throw new BadRequestException(apiMessage('team.employeeNameRequired'))
+    if (fullName.length > 120) throw new BadRequestException(apiMessage('users.fullNameLength'))
+    const role = input.role ?? MembershipRole.AGENT
+    if (!TeamService.EMPLOYEE_ROLES.includes(role)) throw new BadRequestException(apiMessage('team.invalidRole'))
+    this.assertCanManageRole(actor.membershipRole!, role)
+    const phone = normalizeTunisianPhone(input.phone ?? '')
+    const email = this.cleanOptionalEmail(input.email)
+    if ((input.password ?? '').length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
+    const teamIds = [...new Set(input.teamIds ?? [])]
+    if (!teamIds.length) throw new BadRequestException(apiMessage('team.teamRequired'))
+    const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
+    if (found !== teamIds.length) throw new BadRequestException(apiMessage('team.unknownTeam'))
+    await this.assertPhoneAndEmailFree(phone, email)
+
+    const passwordHash = await bcrypt.hash(input.password, 12)
+    const mustChange = input.mustChangePassword !== false
+    let created: { userId: string; membershipId: string }
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            email: email ?? makeEmployeeEmail(),
+            passwordHash,
+            fullName,
+            phone,
+            status: UserStatus.ACTIVE,
+            tenantId,
+            mustChangePassword: mustChange,
+            createdById: actor.sub,
+          },
+          select: { id: true },
+        })
+        const membership = await tx.membership.create({
+          data: { userId: user.id, tenantId, role },
+          select: { id: true },
+        })
+        await tx.workTeamMember.createMany({ data: teamIds.map((teamId) => ({ teamId, userId: user.id })) })
+        return { userId: user.id, membershipId: membership.id }
+      })
+    } catch (e) {
+      this.rethrowUnique(e)
+    }
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'TEAM_EMPLOYEE_CREATED',
+      targetType: 'Membership',
+      targetId: created.membershipId,
+      // Never the password (nor its hash).
+      metadata: { userId: created.userId, name: fullName, role, teamIds, hasEmail: Boolean(email), mustChangePassword: mustChange },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Employé ajouté · ${fullName} · ${role}`,
+    })
+    return { ok: true as const, userId: created.userId, membershipId: created.membershipId }
+  }
+
+  /** Floor packer (no app account) → real employee: same user id, so history and stats are kept. */
+  async grantAppAccess(
     actor: JwtPayloadUser,
     tenantId: string,
     membershipId: string,
+    input: { phone: string; email?: string; password: string; mustChangePassword?: boolean },
     meta: { ip: string | null; userAgent: string | null },
   ) {
     const membership = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
-      include: { user: { select: { id: true, email: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true } } },
     })
     if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     this.assertCanManageRole(actor.membershipRole!, membership.role)
-    const temporaryPassword = randomBytes(9).toString('base64url')
-    const passwordHash = await bcrypt.hash(temporaryPassword, 12)
+    if (!isPackerPlaceholderEmail(membership.user.email)) {
+      throw new BadRequestException(apiMessage('team.alreadyHasAccess'))
+    }
+    const phone = normalizeTunisianPhone(input.phone ?? '')
+    const email = this.cleanOptionalEmail(input.email)
+    if ((input.password ?? '').length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
+    await this.assertPhoneAndEmailFree(phone, email, membership.userId)
+    const passwordHash = await bcrypt.hash(input.password, 12)
+    const mustChange = input.mustChangePassword !== false
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: membership.userId },
+          data: {
+            email: email ?? makeEmployeeEmail(),
+            phone,
+            passwordHash,
+            status: UserStatus.ACTIVE,
+            mustChangePassword: mustChange,
+            tokenVersion: { increment: 1 },
+          },
+        })
+        if (membership.disabledAt) await tx.membership.update({ where: { id: membership.id }, data: { disabledAt: null } })
+      })
+    } catch (e) {
+      this.rethrowUnique(e)
+    }
+    this.jwtAuthCache.invalidateUser(membership.userId)
+    this.tenantContext.invalidateUser(membership.userId)
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'TEAM_EMPLOYEE_ACCESS_GRANTED',
+      targetType: 'Membership',
+      targetId: membership.id,
+      metadata: { userId: membership.userId, name: membership.user.fullName, hasEmail: Boolean(email), mustChangePassword: mustChange },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Accès application donné · ${membership.user.fullName ?? ''}`.trim(),
+    })
+    return { ok: true as const }
+  }
+
+  /**
+   * Réinitialisation par un admin : mot de passe choisi (sinon généré, renvoyé une seule fois).
+   * Par défaut le membre devra le changer à sa prochaine connexion. Jamais journalisé.
+   */
+  async resetPassword(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    membershipId: string,
+    input: { password?: string; mustChangePassword?: boolean },
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, tenantId },
+      include: { user: { select: { id: true, email: true, fullName: true } } },
+    })
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
+    this.assertCanManageRole(actor.membershipRole!, membership.role)
+    if (isPackerPlaceholderEmail(membership.user.email)) throw new BadRequestException(apiMessage('team.noAppAccess'))
+    const chosen = input.password?.trim() ? input.password : null
+    if (chosen && chosen.length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
+    const password = chosen ?? randomBytes(9).toString('base64url')
+    const mustChange = input.mustChangePassword !== false
+    const passwordHash = await bcrypt.hash(password, 12)
     await this.prisma.user.update({
       where: { id: membership.userId },
-      data: { passwordHash, tokenVersion: { increment: 1 } },
+      data: { passwordHash, mustChangePassword: mustChange, tokenVersion: { increment: 1 } },
     })
     await revokeUserSessions(this.prisma, membership.userId)
     this.jwtAuthCache.invalidateUser(membership.userId)
@@ -621,11 +808,12 @@ export class TeamService {
       action: 'TEAM_PASSWORD_RESET',
       targetType: 'Membership',
       targetId: membership.id,
-      metadata: { email: membership.user.email },
+      metadata: { userId: membership.userId, name: membership.user.fullName, generated: !chosen, mustChangePassword: mustChange },
       ip: meta.ip,
       userAgent: meta.userAgent,
+      description: `Mot de passe réinitialisé · ${membership.user.fullName ?? ''}`.trim(),
     })
-    return { temporaryPassword }
+    return chosen ? { ok: true as const } : { ok: true as const, temporaryPassword: password }
   }
 
   async setAvailability(tenantId: string, membershipId: string, available: boolean) {

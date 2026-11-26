@@ -26,7 +26,10 @@ import { getClientIp } from '../common/http/client-ip.util'
 
 import {
   AcceptTenantInvitationDto,
+  CreateEmployeeDto,
   CreateTenantInvitationDto,
+  GrantMemberAccessDto,
+  ResetMemberPasswordDto,
   UpdateMembershipRoleDto,
 } from './dto/team.dto'
 import { TeamService } from './team.service'
@@ -59,6 +62,16 @@ export class TeamController {
   async invite(@Req() req: AuthedRequest, @Body() dto: CreateTenantInvitationDto) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.team.invite(req.user, tenantId, dto, this.meta(req))
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @RequirePermission('users.manage')
+  @Post('employees')
+  async createEmployee(@Req() req: AuthedRequest, @Body() dto: CreateEmployeeDto) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.createEmployee(req.user, tenantId, dto, this.meta(req))
   }
 
   @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -130,9 +143,27 @@ export class TeamController {
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
   @RequirePermission('users.manage')
   @Post('members/:membershipId/reset-password')
-  async resetPassword(@Req() req: AuthedRequest, @Param('membershipId') membershipId: string) {
+  async resetPassword(
+    @Req() req: AuthedRequest,
+    @Param('membershipId') membershipId: string,
+    @Body() dto: ResetMemberPasswordDto,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.team.resetPassword(req.user, tenantId, membershipId, this.meta(req))
+    return this.team.resetPassword(req.user, tenantId, membershipId, dto ?? {}, this.meta(req))
+  }
+
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
+  @RequirePermission('users.manage')
+  @Post('members/:membershipId/grant-access')
+  async grantAccess(
+    @Req() req: AuthedRequest,
+    @Param('membershipId') membershipId: string,
+    @Body() dto: GrantMemberAccessDto,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.team.grantAppAccess(req.user, tenantId, membershipId, dto, this.meta(req))
   }
 
   @RequireAudience(TOKEN_AUDIENCE_APP)
