@@ -12,7 +12,7 @@ import {
   missingSenderFieldLabels,
   type TenantCompany,
 } from '@/lib/company-api'
-import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-queries'
+import { useInvalidateConfig, useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
   patchShippingSettings,
@@ -68,6 +68,7 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
     lotsAutoPrintOnClose: s.lotsAutoPrintOnClose !== false,
     lotsVerifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup === true,
     lotsAllowManualAttachForAgents: s.lotsAllowManualAttachForAgents === true,
+    verifyLabelsByScan: s.verifyLabelsByScan !== false,
   }
 }
 
@@ -76,6 +77,8 @@ export function SettingsShippingPage() {
   const { token, user } = useAuth()
   const queryScope = useQueryScope()
   const shippingQ = useShippingSettingsQuery(token, queryScope)
+  const inventoryQ = useInventorySettingsQuery(token, queryScope)
+  const parcelOnly = inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
   const invalidateConfig = useInvalidateConfig()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')
   const dirtyCtx = useSettingsDirty()
@@ -268,6 +271,15 @@ export function SettingsShippingPage() {
               <option value="PDF">PDF</option>
             </select>
           </SettingsField>
+          {parcelOnly ? (
+            <SettingsToggleRow
+              label={t('shippingUi.settings.verifyByScan')}
+              tip={t('shippingUi.settings.verifyByScanHint')}
+              checked={settings.verifyLabelsByScan !== false}
+              disabled={!canManage}
+              onCheckedChange={(v) => setSettings((s) => (s ? { ...s, verifyLabelsByScan: v } : s))}
+            />
+          ) : null}
         </SettingsSection>
 
         <SettingsSection

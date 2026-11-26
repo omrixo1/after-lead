@@ -1,4 +1,6 @@
 import { apiFetch } from '@/lib/api'
+import { appNavigate } from '@/lib/app-navigate'
+import { fetchLabelBatches, type LabelPrintedBatch } from '@/lib/label-verification-api'
 import { getApiFetchBase } from '@/lib/api-base'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { pdfResponseError } from '@/lib/pdf-response'
@@ -23,6 +25,7 @@ import {
   showPrintToast,
 } from '@/print/run-print'
 import type { PrintLabelsPayload, PrintPickingPayload } from '@afterlead/shared'
+import { toast } from '@afterlead/ui'
 
 const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 
@@ -61,6 +64,8 @@ export type ShippingSettings = {
   lotsVerifyRequiredOnPickup?: boolean
   /** Agents : autoriser Mettre en lot sans scan (défaut false). */
   lotsAllowManualAttachForAgents?: boolean
+  /** « Colis prêts » : scan de vérification avant « Prêt à expédier » (défaut true). */
+  verifyLabelsByScan?: boolean
 }
 
 export type CarrierCapabilities = {
@@ -574,14 +579,64 @@ export async function downloadPickingListPdf(
   return res.blob()
 }
 
-export async function markLabelsPrinted(token: string, orderIds: string[]) {
+export type MarkPrintedResult = {
+  updated: number
+  /** Batch created by this print run (PARCEL_ONLY only). */
+  batch?: LabelPrintedBatch | null
+  /** true = the labels must be scanned (Vérification) before « Prêt à expédier ». */
+  verifyByScan?: boolean
+  /** Orders moved straight to « Prêt à expédier » (verification OFF). */
+  movedToReady?: number
+}
+
+export const LABEL_VERIFICATION_PATH = '/app/orders/verification'
+
+/** Tells the user which batch was just printed, with a shortcut to verify it. */
+export function announcePrintedBatch(res: MarkPrintedResult | null | undefined) {
+  if (!res) return
+  if (res.batch && res.verifyByScan !== false) {
+    const batchId = res.batch.id
+    toast.info(tr('labelVerify.toast.batch', { number: res.batch.number, count: res.batch.orderCount }), {
+      durationMs: 9000,
+      action: {
+        label: tr('labelVerify.toast.verify'),
+        onClick: () => appNavigate(`${LABEL_VERIFICATION_PATH}?batch=${encodeURIComponent(batchId)}`),
+      },
+    })
+    return
+  }
+  if (res.movedToReady && res.movedToReady > 0) {
+    toast.success(tr('labelVerify.toast.readyDirect', { count: res.movedToReady }))
+  }
+}
+
+/** PDF mode: the server marks the print run itself; read the batch it just created. */
+export async function announceLatestPrintedBatch(token: string, expectedOrders: number) {
+  try {
+    const { items } = await fetchLabelBatches(token)
+    const latest = items[0]
+    if (!latest || Date.now() - new Date(latest.createdAt).getTime() > 120_000) return
+    if (latest.orderCount !== expectedOrders) return
+    announcePrintedBatch({
+      updated: latest.orderCount,
+      batch: { id: latest.id, number: latest.number, orderCount: latest.orderCount, createdAt: latest.createdAt },
+      verifyByScan: true,
+    })
+  } catch {
+    // Not in « Colis prêts » mode (or offline): nothing to announce.
+  }
+}
+
+export async function markLabelsPrinted(token: string, orderIds: string[]): Promise<MarkPrintedResult> {
   const ids = [...new Set(orderIds.filter(Boolean))]
   if (!ids.length) return { updated: 0 }
-  return apiFetch<{ updated: number }>('/shipping/labels/mark-printed', {
+  const res = await apiFetch<MarkPrintedResult>('/shipping/labels/mark-printed', {
     token,
     method: 'POST',
     body: JSON.stringify({ orderIds: ids }),
   })
+  announcePrintedBatch(res)
+  return res
 }
 
 /** Télécharge un PDF généré côté serveur à partir du même HTML d’impression. */
@@ -672,6 +727,7 @@ async function printLabelsResult(
       })
       downloadPdfBlob(blob, 'bordereaux.pdf')
       showPrintToast(tr('shippingUi.print.pdfDownloadedCount', { count: result.count }))
+      void announceLatestPrintedBatch(token, result.data.labels.length)
       return { kind: 'pdf', count: result.count, printed: true, message: tr('shippingUi.print.pdfDownloaded') }
     }
     const job = await printLabelsPayload(result.data, {

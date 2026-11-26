@@ -13,6 +13,7 @@ import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AuthProvider } from '@/auth/auth-provider'
 import { RequireAuth } from '@/auth/RequireAuth'
+import { setAppNavigate } from '@/lib/app-navigate'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { AskAiProviders } from '@/components/ask-ai/ask-ai-providers'
@@ -26,6 +27,7 @@ import {
   AiChatSkeleton,
   HomePageSkeleton,
   KpiBoardSkeleton,
+  LabelVerificationSkeleton,
   ManifestsPageSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
@@ -72,6 +74,9 @@ const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersWorkspacePage = lazy(() =>
   import('@/pages/orders/OrdersWorkspacePage').then((m) => ({ default: m.OrdersWorkspacePage })),
+)
+const LabelVerificationPage = lazy(() =>
+  import('@/pages/orders/LabelVerificationPage').then((m) => ({ default: m.LabelVerificationPage })),
 )
 const HandoverWorkspacePage = lazy(() =>
   import('@/pages/orders/HandoverWorkspacePage').then((m) => ({ default: m.HandoverWorkspacePage })),
@@ -368,6 +373,7 @@ const returnsFallback = withPagePad(
     doubleLineColumns={[0]}
   />,
 )
+const labelVerificationFallback = withPagePad(<LabelVerificationSkeleton />)
 const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
 const inventoryFallback = withPagePad(
   <TablePageSkeleton
@@ -735,6 +741,16 @@ export const appRoutes: RouteObject[] = [
                   <PermissionGate anyOf={['returns.view']}>
                     <LazyOutlet fallback={returnsFallback}>
                       <ReturnsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'orders/verification',
+                element: (
+                  <PermissionGate anyOf={['wms.pack', 'inventory.adjust']}>
+                    <LazyOutlet fallback={labelVerificationFallback}>
+                      <LabelVerificationPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
@@ -1390,6 +1406,7 @@ export const appRoutes: RouteObject[] = [
 ]
 
 const router = createBrowserRouter(appRoutes)
+setAppNavigate((to) => void router.navigate(to))
 
 export default function App() {
   return <RouterProvider router={router} />

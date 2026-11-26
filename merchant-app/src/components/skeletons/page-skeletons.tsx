@@ -425,6 +425,27 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
   )
 }
 
+/** Vérification des étiquettes : lot + compteur, gros champ de scan, panneau résultat, derniers scans. */
+export function LabelVerificationSkeleton() {
+  return (
+    <div aria-busy="true" className="mx-auto w-full max-w-4xl space-y-4">
+      <PageHeaderSkeleton actions={1} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Skeleton className="h-9 w-64 rounded-lg" />
+        <Skeleton className="h-8 w-36 rounded-lg" />
+      </div>
+      <Skeleton className="h-14 w-full rounded-xl" />
+      <Skeleton className="h-40 w-full rounded-2xl" />
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-32" />
+        {Array.from({ length: 3 }).map((_, i) => (
+          <Skeleton key={i} className="h-10 w-full rounded-md" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Colisage : champ bordereau + bouton, puis la file des commandes à emballer. */
 export function WmsPackStationSkeleton({
   withHeader = true,

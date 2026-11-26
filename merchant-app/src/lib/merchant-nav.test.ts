@@ -27,6 +27,7 @@ const KNOWN_APP_ROUTES = [
   '/app/orders/supervision',
   '/app/orders/returns',
   '/app/orders/manifests',
+  '/app/orders/verification',
   '/app/orders/lots',
   '/app/products',
   '/app/products/:id',
@@ -293,6 +294,18 @@ describe('merchant-nav', () => {
           filterNavByFlags([...warehouse], { lotsEnabled: false, wmsEnabled, parcelOnly }).map((i) => i.id),
         ).toEqual(all)
       }
+    }
+  })
+
+  it('Vérification only shows in « Colis prêts » mode', () => {
+    const item = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.id === 'shipping.verification')
+    expect(item).toHaveLength(1)
+    for (const wmsEnabled of [true, false]) {
+      const flags = { lotsEnabled: false, wmsEnabled }
+      expect(filterNavByFlags(item, { ...flags, parcelOnly: false })).toEqual([])
+      expect(filterNavByFlags(item, { ...flags, parcelOnly: true }).map((i) => i.id)).toEqual([
+        'shipping.verification',
+      ])
     }
   })
 

@@ -25,6 +25,8 @@ export type MerchantNavItem = {
   showInParcelMode?: boolean
   /** true → only if lotsEnabled */
   requireLots?: boolean
+  /** true → only in « Colis prêts » mode (reservationMode PARCEL_ONLY). */
+  requireParcelOnly?: boolean
   /** @deprecated Plus/Moins removed — kept optional for type compat during transition. */
   more?: boolean
   /** Extra module switch (Réglages → Modules). */
@@ -85,6 +87,13 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
 
 /** Expédition — handoff + returns. */
 export const SHIPPING_NAV: MerchantNavItem[] = [
+  {
+    id: 'shipping.verification',
+    to: '/app/orders/verification',
+    labelKey: 'nav.shipping.verification',
+    viewPermission: ['wms.pack', 'inventory.adjust'],
+    requireParcelOnly: true,
+  },
   {
     id: 'shipping.manifests',
     to: '/app/orders/manifests',
@@ -182,6 +191,7 @@ export function filterNavByFlags(
       if (!parcelVisible) return false
     }
     if (item.requireLots === true && !flags.lotsEnabled) return false
+    if (item.requireParcelOnly === true && flags.parcelOnly !== true) return false
     return true
   })
 }

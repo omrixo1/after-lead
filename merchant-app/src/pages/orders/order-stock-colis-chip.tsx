@@ -2,6 +2,7 @@ import type { MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { OrderPrepack } from '@/lib/wms-handout-api'
 import { dt } from '@/components/data-table'
+import { bagKindLabel } from '@/pages/wms/handouts/handout-utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export type ColisChipModel = {
@@ -38,12 +39,19 @@ export function buildColisChip(args: {
       return { tone: 'amber', label: t('orderDrawer.awaitingParcel') }
     }
     if (prepack?.status === 'RESERVED' || prepack?.status === 'USED') {
+      const kind = bagKindLabel(t, prepack.packQty)
+      // « Pack ×2 · PK-000006 » fits the column; the full wording stays in the tooltip.
+      const full = prepack.code
+        ? t('orders.chip.parcelReservedCode', { code: prepack.code })
+        : t('orders.chip.parcelReserved')
       return {
         tone: 'green',
-        label: prepack.code
-          ? t('orders.chip.parcelReservedCode', { code: prepack.code })
-          : t('orders.chip.parcelReserved'),
-        detail: prepack.name,
+        label: kind
+          ? prepack.code
+            ? t('orders.chip.parcelPack', { kind, code: prepack.code })
+            : kind
+          : full,
+        detail: kind ? [full, prepack.name].filter(Boolean).join(' · ') : prepack.name,
       }
     }
     if (prepack?.status === 'AVAILABLE') {
@@ -85,7 +93,7 @@ export function OrderColisStockChip({ chip }: { chip: ColisChipModel | null }) {
   const body = (
     <span
       className={cn(
-        'inline-flex max-w-[11rem] truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
+        'inline-flex max-w-[12rem] truncate rounded-md px-1.5 py-0.5 text-[11px] font-semibold',
         TONE[chip.tone],
       )}
     >

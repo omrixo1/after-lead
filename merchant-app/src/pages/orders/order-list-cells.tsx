@@ -295,16 +295,19 @@ export function OrderTotalCell({
   )
 }
 
-export type OrderFlagTone = 'amber' | 'red' | 'violet' | 'blue' | 'neutral'
+export type OrderFlagTone = 'amber' | 'red' | 'violet' | 'blue' | 'neutral' | 'green'
 
 export type OrderFlag = {
   id: string
   icon: LucideIcon
   tone: OrderFlagTone
   label: string
+  /** Text pill (icon + label) instead of an icon-only chip — for state badges like « Imprimée ». */
+  showLabel?: boolean
 }
 
 const FLAG_TONE: Record<OrderFlagTone, string> = {
+  green: 'bg-emerald-500/12 text-emerald-700 dark:bg-emerald-400/15 dark:text-emerald-300',
   amber: 'bg-amber-500/12 text-amber-700 dark:bg-amber-400/15 dark:text-amber-300',
   red: 'bg-red-500/10 text-red-700 dark:bg-red-400/15 dark:text-red-300',
   violet: 'bg-violet-500/10 text-violet-700 dark:bg-violet-400/15 dark:text-violet-300',
@@ -323,11 +326,13 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
           aria-label={flag.label}
           tabIndex={0}
           className={cn(
-            'inline-flex size-6 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+            'inline-flex h-6 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
+            flag.showLabel ? 'gap-1 px-1.5 text-[11px] font-semibold whitespace-nowrap' : 'size-6',
             FLAG_TONE[flag.tone],
           )}
         >
           <Icon className="size-3.5" strokeWidth={2.25} aria-hidden />
+          {flag.showLabel ? <span aria-hidden>{flag.label}</span> : null}
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">{flag.label}</TooltipContent>
@@ -337,8 +342,10 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
 
 export function OrderFlagsCell({ flags, max = 4 }: { flags: OrderFlag[]; max?: number }) {
   if (!flags.length) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
-  const visible = flags.slice(0, max)
-  const hidden = flags.slice(max)
+  // State badges (text pills) come first so they are never pushed into the « +N » overflow.
+  const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
+  const visible = ordered.slice(0, max)
+  const hidden = ordered.slice(max)
   return (
     <span className="inline-flex items-center gap-1">
       {visible.map((flag) => (

@@ -503,7 +503,7 @@ const TOGGLE_COLS: Array<{
   { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
   { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '120px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '150px', defaultOn: true },
   { id: 'carrier', key: 'orders.col.carrier', width: '110px', defaultOn: false },
   { id: 'lot', key: 'orders.col.lot', width: '120px', defaultOn: false },
   { id: 'brand', key: 'orders.col.brand', width: '110px', defaultOn: false },
@@ -3498,7 +3498,19 @@ export function OrdersRichPage() {
     if ((order.status === 'packing' || order.status === 'ready') && order.shipmentSyncedAt && !order.labelPrintedAt) {
       flags.push({ id: 'notPrinted', icon: Printer, tone: 'amber', label: t('ordersUi.flag.notPrinted') })
     }
-    if ((order.printCount ?? 0) > 1) {
+    if (order.status === 'confirmed' && (order.printCount ?? 0) > 0) {
+      // « À étiqueter »: printing keeps the stage — the badge says the label was printed (×N = reprinted).
+      const printedMany = (order.printCount ?? 0) > 1
+      flags.push({
+        id: 'printed',
+        icon: PrinterCheck,
+        tone: printedMany ? 'amber' : 'green',
+        showLabel: true,
+        label: printedMany
+          ? t('orders.badge.printedMany', { count: order.printCount ?? 0 })
+          : t('orders.badge.printed'),
+      })
+    } else if ((order.printCount ?? 0) > 1) {
       flags.push({
         id: 'reprinted',
         icon: PrinterCheck,

@@ -148,7 +148,13 @@ export type PrepackStock = {
   unitsByVariant: Array<{ variantId: string; qty: number }>
 }
 
-export type OrderPrepack = { status: 'RESERVED' | 'USED' | 'AVAILABLE'; code: string; name: string }
+export type OrderPrepack = {
+  status: 'RESERVED' | 'USED' | 'AVAILABLE'
+  code: string
+  name: string
+  /** Units per bag of the format: 1 = Unité, N = Pack ×N, null = mixed bag. */
+  packQty?: number | null
+}
 
 export type HandoutSource = {
   locationId: string
