@@ -484,6 +484,9 @@ function AgentsReport({
             { key: 'confirmed', label: t('analytics.col.confirmed'), align: 'end', format: 'count' },
             { key: 'delivered', label: t('analytics.col.delivered'), align: 'end', format: 'count' },
             { key: 'deliveryRateOfConfirmed', label: t('analytics.col.deliveryRate'), align: 'end', format: 'pct' },
+            { key: 'upsellAmount', label: t('analytics.sell.upsell'), align: 'end', format: 'money' },
+            { key: 'crossSellAmount', label: t('analytics.sell.crossSell'), align: 'end', format: 'money' },
+            { key: 'addedRevenue', label: t('analytics.sell.addedRevenue'), align: 'end', format: 'money' },
           ]}
           rows={asRows(data.agents).map((a) => ({
             ...a,

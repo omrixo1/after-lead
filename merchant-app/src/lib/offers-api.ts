@@ -62,3 +62,22 @@ export function fetchOfferAvailability(token: string, variantIds: string[]) {
     { token },
   )
 }
+
+/** A cross-sell product of « + Ajouter »: the variant that gets sold, its offers come from /offers/variants. */
+export type CrossSellProduct = {
+  productId: string
+  variantId: string
+  title: string
+  variantTitle: string | null
+  imageUrl: string | null
+  sku: string | null
+  /** Catalog unit price of the variant. */
+  price: number
+}
+
+export function fetchOfferSuggestions(token: string, productIds: string[]) {
+  return apiFetch<{ source: 'manual' | 'topSellers'; items: CrossSellProduct[] }>(
+    `/offers/suggestions?productIds=${encodeURIComponent(productIds.join(','))}`,
+    { token },
+  )
+}

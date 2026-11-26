@@ -2122,6 +2122,10 @@ export function ConfirmationQueuePage() {
       variantId: pick.variantId,
       productId: pick.productId,
       mappingStatus: 'MAPPED',
+      // Same rule as the server: a product the customer ordered = upsell, any other = cross-sell.
+      ...(pick.productId
+        ? { source: cur.lines.some((l) => !l.source && l.productId === pick.productId) ? ('upsell' as const) : ('cross_sell' as const) }
+        : {}),
       // Marks the optimistic line (spinner) until the server card replaces it.
       pending: true,
     } as CartLineView
@@ -2952,6 +2956,19 @@ export function ConfirmationQueuePage() {
                         </div>
                         <p className={cn('min-w-0 flex-1 truncate text-[14px] font-medium', dt.primary)} dir="auto">
                           {displayLineTitle(line.title, line.variantTitle)}
+                          {line.source ? (
+                            <span
+                              data-testid="line-source-tag"
+                              className={cn(
+                                'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
+                                line.source === 'upsell'
+                                  ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-200'
+                                  : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-200',
+                              )}
+                            >
+                              {t(`confirmationQueue.line.tag.${line.source}`)}
+                            </span>
+                          ) : null}
                           {line.isBundle ? (
                             <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
                               {t('packs.badge')}

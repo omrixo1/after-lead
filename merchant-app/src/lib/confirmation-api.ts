@@ -330,6 +330,8 @@ export type ConfirmationOrderCard = {
     variantId?: string | null
     productId?: string | null
     mappingStatus?: 'MAPPED' | 'UNMAPPED'
+    /** Added by the agent in « + Ajouter »: same product as an original line = upsell, another product = cross_sell. */
+    source?: 'upsell' | 'cross_sell'
     /** Shop variant sold as N units ("2 pièces"): quantity is already in physical units. */
     unitsPerItem?: number
     channelQuantity?: number

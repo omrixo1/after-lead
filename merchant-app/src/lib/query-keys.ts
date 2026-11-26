@@ -96,6 +96,9 @@ export const queryKeys = {
     /** Free units + ready bag sizes of variants (« + Ajouter » offer chips). Live stock: never persisted. */
     offerStock: (scope: QueryScope, variantIds: string) =>
       ['confirmation', ...scopePrefix(scope), 'offerStock', variantIds] as const,
+    /** Cross-sell products of « + Ajouter » for the products of an order. Not persisted. */
+    offerSuggestions: (scope: QueryScope, productIds: string) =>
+      ['confirmation', ...scopePrefix(scope), 'offerSuggestions', productIds] as const,
   },
   dashboard: {
     overview: (scope: QueryScope, filters: Record<string, unknown>) =>

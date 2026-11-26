@@ -25,10 +25,18 @@ const offersByVariant: Record<string, VariantOffers> = {
 }
 let offersLoading = false
 vi.mock('@/lib/use-variant-offers', () => ({
-  useVariantOffers: () => ({
-    offersOf: (id: string | null | undefined) => (id && !offersLoading ? (offersByVariant[id] ?? undefined) : undefined),
-    isLoading: offersLoading,
+  // Like the real hook: answers only for the ids it was asked for (a product without offers answers nothing).
+  useVariantOffers: (_token: string | null, ids: string[]) => ({
+    offersOf: (id: string | null | undefined) => (id && ids.includes(id) && !offersLoading ? (offersByVariant[id] ?? undefined) : undefined),
+    isLoading: offersLoading && ids.length > 0,
   }),
+}))
+
+// Cross-sell: rewritten by each test.
+let suggestionItems: Array<{ productId: string; variantId: string; title: string; variantTitle: string | null; imageUrl: string | null; sku: string | null; price: number }> = []
+let suggestionsLoading = false
+vi.mock('@/lib/use-offer-suggestions', () => ({
+  useOfferSuggestions: () => ({ items: suggestionItems, isLoading: suggestionsLoading }),
 }))
 
 // Stock side: `stockByVariant` is rewritten by each test.
@@ -82,13 +90,99 @@ describe('AddProductPopover', () => {
     searchVariants.mockReset()
     offersLoading = false
     stockByVariant = {}
+    suggestionItems = []
+    suggestionsLoading = false
   })
 
   it('empty search → the order products first, each with all its offers as chips', () => {
     setup()
-    expect(document.body.textContent).toContain('confirmationQueue.add.upsell')
+    expect(document.body.textContent).toContain('confirmationQueue.add.thisProduct')
     expect(document.body.textContent).toContain('Ski Wax')
     expect(chips()).toHaveLength(3)
+    // No cross-sell to offer: no « Suggestions » section at all.
+    expect(document.body.textContent).not.toContain('confirmationQueue.add.suggestions')
+  })
+
+  describe('cross-sell « Suggestions »', () => {
+    const grip = { productId: 'p2', variantId: 'grip', title: 'Grip', variantTitle: null, imageUrl: null, sku: null, price: 10 }
+
+    it('empty field → « Ce produit » then « Suggestions », each suggestion with its own offer chips', () => {
+      suggestionItems = [grip]
+      setup()
+      const text = document.body.textContent ?? ''
+      expect(text.indexOf('confirmationQueue.add.thisProduct')).toBeGreaterThanOrEqual(0)
+      expect(text.indexOf('confirmationQueue.add.suggestions')).toBeGreaterThan(text.indexOf('Ski Wax'))
+      expect(text.indexOf('Grip')).toBeGreaterThan(text.indexOf('confirmationQueue.add.suggestions'))
+      const rows = [...document.querySelectorAll('[data-testid="add-product-row"]')]
+      expect(rows).toHaveLength(2)
+      // Grip has no configured offers: ONE « 1 unité » chip at its price.
+      const gripChips = [...rows[1]!.querySelectorAll('[data-testid="offer-chip"]')]
+      expect(gripChips).toHaveLength(1)
+      expect(gripChips[0]!.textContent).toContain('10.000')
+    })
+
+    it('one click on a suggestion chip adds it as a NEW line (cross-sell, not an upsell)', () => {
+      suggestionItems = [grip]
+      const { onPick, states } = setup()
+      act(() => chips().at(-1)!.click())
+      expect(onPick).toHaveBeenCalledTimes(1)
+      expect(onPick.mock.calls[0]![0]).toMatchObject({ variantId: 'grip', productId: 'p2', units: 1, unitPrice: 10, upsell: false })
+      expect(states.at(-1)).toBe(false)
+    })
+
+    it('while the suggestions load: a skeleton under the title, the order products keep their chips (no flash)', () => {
+      suggestionsLoading = true
+      setup()
+      expect(document.querySelector('[data-testid="suggestions-skeleton"]')).not.toBeNull()
+      expect(document.body.textContent).toContain('confirmationQueue.add.suggestions')
+      expect(chips()).toHaveLength(3)
+    })
+
+    it('keyboard walks the order products\' chips then the suggestions\'', () => {
+      suggestionItems = [grip]
+      const { onPick } = setup()
+      const input = document.querySelector('input')!
+      for (let i = 0; i < 3; i += 1) {
+        act(() => {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+        })
+      }
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      // 3 wax chips + 1 grip chip: three ↓ from the first chip lands on the last one.
+      expect(onPick.mock.calls[0]![0]).toMatchObject({ variantId: 'grip' })
+    })
+
+    it('an out-of-stock suggestion has its chip disabled like any other row', () => {
+      suggestionItems = [grip]
+      stockByVariant = { grip: { variantId: 'grip', tracked: true, available: 0, readyBags: [] } }
+      const { onPick } = setup()
+      const last = chips().at(-1)!
+      expect(last.disabled).toBe(true)
+      act(() => last.click())
+      expect(onPick).not.toHaveBeenCalled()
+    })
+
+    it('searching replaces both sections by the results (no suggestions while typing)', async () => {
+      suggestionItems = [grip]
+      vi.useFakeTimers()
+      searchVariants.mockResolvedValue([
+        { id: 'wax', title: 'Default', sku: 'W', price: 24.95, available: 5, product: { id: 'p1', title: 'Ski Wax', imageUrl: null } },
+      ])
+      setup()
+      const input = document.querySelector('input')!
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
+        setter.call(input, 'wax')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        await vi.advanceTimersByTimeAsync(400)
+      })
+      expect(document.body.textContent).not.toContain('confirmationQueue.add.suggestions')
+      expect(document.body.textContent).not.toContain('confirmationQueue.add.thisProduct')
+      expect(document.body.textContent).not.toContain('Grip')
+      vi.useRealTimers()
+    })
   })
 
   it('one click on a chip adds the line with that offer and closes the popover', () => {

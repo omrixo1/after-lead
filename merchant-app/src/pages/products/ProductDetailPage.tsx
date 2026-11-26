@@ -8,6 +8,7 @@ import { PackFormatsCard } from '@/pages/products/PackFormatsCard'
 import { OffersCard } from '@/pages/products/OffersCard'
 import { QuantityOfferMergeDialog, type OrphanOffer } from '@/pages/products/QuantityOfferMergeDialog'
 import { QuantityOffersDialog } from '@/pages/products/QuantityOffersDialog'
+import { SuggestedProductsField, type SuggestedProduct } from '@/pages/products/SuggestedProductsField'
 
 import type { WarehouseStockBreakdown } from '@/lib/inventory-api'
 
@@ -132,6 +133,7 @@ type OrdersSection = {
   reservedMismatch: Array<{ variantId: string; levelReserved: number; sumOpen: number }>
 }
 
+const NO_SUGGESTED: SuggestedProduct[] = []
 const MOVE_FILTER_TYPES = ['RECEIVE', 'ADJUST', 'RESERVE', 'RELEASE', 'SHIP', 'RETURN_IN', 'DAMAGED'] as const
 
 const ORDER_STATUS_TONE: Record<string, string> = {
@@ -1297,6 +1299,17 @@ export function ProductDetailSheet({
                         ))}
                       </select>
                     </label>
+                    {token && id ? (
+                      <SuggestedProductsField
+                        token={token}
+                        productId={id}
+                        canManage={canManage}
+                        initial={(data.suggestedProducts as SuggestedProduct[] | undefined) ?? NO_SUGGESTED}
+                        t={t}
+                        onChanged={() => onUpdated?.()}
+                        onError={(message) => setError(message)}
+                      />
+                    ) : null}
                     {imageUrl ? (
                       <div>
                         <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.image')}</span>

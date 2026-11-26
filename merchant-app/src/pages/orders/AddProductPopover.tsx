@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Package } from 'lucide-react'
 import { Skeleton } from '@afterlead/ui'
 import type { ComputedOffer } from '@afterlead/shared'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
+import type { CrossSellProduct } from '@/lib/offers-api'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import type { MessageKey } from '@/lib/i18n'
 import { useOfferAvailability } from '@/lib/use-offer-availability'
+import { useOfferSuggestions } from '@/lib/use-offer-suggestions'
 import { useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
 
@@ -41,7 +43,10 @@ type Row = {
   subtitle: string | null
   imageUrl: string | null
   unitPrice: number
+  /** The product already has a line in the order (upsell) or not (cross-sell). */
   upsell: boolean
+  /** Where it is listed: the order's own products, a cross-sell suggestion, or a search result. */
+  section: 'order' | 'suggestion' | 'result'
 }
 
 /** Products of the current order, offered first (empty search). */
@@ -68,12 +73,29 @@ function rowFromHit(hit: VariantSearchHit, upsell: boolean): Row {
     imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
     unitPrice: hit.price ?? 0,
     upsell,
+    section: 'result',
+  }
+}
+
+function rowFromSuggestion(p: CrossSellProduct): Row {
+  return {
+    key: `s:${p.variantId}`,
+    variantId: p.variantId,
+    productId: p.productId,
+    title: p.title,
+    variantTitle: p.variantTitle,
+    subtitle: null,
+    imageUrl: p.imageUrl,
+    unitPrice: p.price,
+    upsell: false,
+    section: 'suggestion',
   }
 }
 
 /**
- * « + Ajouter »: the single entry point to add a product to the order. Search on top; with an empty field the products
- * already in the order come first (« Upsell »). Every result shows its offers as chips: one click adds the line and closes.
+ * « + Ajouter »: the single entry point to add a product to the order. Search on top; with an empty field two sections:
+ * « Ce produit » (the order's products, upsell) then « Suggestions » (cross-sell: the admin's picks, else the top sellers).
+ * Every row shows its offers as chips: one click adds the line and closes.
  * Keyboard: ↑/↓ move between offers, Enter adds, Esc closes. Its state (open, search text) lives here so a refresh of the
  * order behind it never resets it.
  */
@@ -136,7 +158,8 @@ export function AddProductPopover({
   }, [token, open, q, searchMode])
 
   const inOrder = useMemo(() => new Set(orderProducts.map((p) => p.variantId)), [orderProducts])
-  const rows: Row[] = useMemo(() => {
+  /** The order's own products (empty field) or the search results. */
+  const primaryRows: Row[] = useMemo(() => {
     if (searchMode) return hits.map((h) => rowFromHit(h, inOrder.has(h.id)))
     return orderProducts.map((p) => ({
       key: p.variantId,
@@ -148,20 +171,36 @@ export function AddProductPopover({
       imageUrl: p.imageUrl,
       unitPrice: p.unitPrice,
       upsell: true,
+      section: 'order' as const,
     }))
   }, [searchMode, hits, orderProducts, inOrder])
 
-  const variantIds = rows.map((r) => r.variantId)
-  const offers = useVariantOffers(open ? token : null, variantIds)
-  const stock = useOfferAvailability(token, variantIds, open)
-  // Chips only appear once both answers are in: a chip never shows enabled and then greys out.
-  const ready = !offers.isLoading && !stock.isLoading
+  // Cross-sell: asked as soon as the popover opens (cached), listed under the order's products while the field is empty.
+  const productIds = useMemo(() => orderProducts.map((p) => p.productId).filter((id): id is string => Boolean(id)), [orderProducts])
+  const suggestions = useOfferSuggestions(token, productIds, open)
+  const suggestionRows: Row[] = useMemo(
+    () => (searchMode ? [] : suggestions.items.map(rowFromSuggestion)),
+    [searchMode, suggestions.items],
+  )
+  const suggestionsLoading = !searchMode && suggestions.isLoading
+  const rows: Row[] = useMemo(() => [...primaryRows, ...suggestionRows], [primaryRows, suggestionRows])
+
+  // Each section answers on its own: the suggestions arriving never makes the order's chips flash back to a skeleton.
+  const offersMain = useVariantOffers(open ? token : null, primaryRows.map((r) => r.variantId))
+  const offersSug = useVariantOffers(open ? token : null, suggestionRows.map((r) => r.variantId))
+  const stockMain = useOfferAvailability(token, primaryRows.map((r) => r.variantId), open)
+  const stockSug = useOfferAvailability(token, suggestionRows.map((r) => r.variantId), open)
+  const readyMain = !offersMain.isLoading && !stockMain.isLoading
+  const readySug = !offersSug.isLoading && !stockSug.isLoading
+  const readyOf = (row: Row) => (row.section === 'suggestion' ? readySug : readyMain)
   const unitsInOrder = useMemo(() => new Map(orderProducts.map((p) => [p.variantId, p.unitsInOrder])), [orderProducts])
+  const offersOf = (row: Row) => (row.section === 'suggestion' ? offersSug : offersMain).offersOf(row.variantId)
+
   /** Offers configured for the product (its pack formats / overrides); a product without any gets one « 1 unité » chip. */
   const chipsOf = (row: Row): ChipView[] => {
-    const avail = stock.availabilityOf(row.variantId)
+    const avail = (row.section === 'suggestion' ? stockSug : stockMain).availabilityOf(row.variantId)
     const free = avail?.tracked && avail.available != null ? Math.max(0, avail.available - (unitsInOrder.get(row.variantId) ?? 0)) : null
-    return offerChoices(offers.offersOf(row.variantId), row.unitPrice).map((offer) => ({
+    return offerChoices(offersOf(row), row.unitPrice).map((offer) => ({
       offer,
       /** Not enough free stock for this many units. */
       disabled: free != null && free < offer.units,
@@ -170,15 +209,21 @@ export function AddProductPopover({
       bagReady: Boolean(avail?.readyBags.includes(offer.units)),
     }))
   }
-  // Every offer chip of every row, in reading order: the keyboard walks this list (disabled chips are skipped).
-  const flat = ready ? rows.flatMap((row) => chipsOf(row).map((chip) => ({ row, ...chip }))) : []
-  const rowKeys = rows.map((r) => r.key).join('|')
+  // Every offer chip of every ready row, in reading order: the keyboard walks this list (disabled chips are skipped).
+  const chipRows = rows.map((row) => ({ row, ready: readyOf(row), chips: readyOf(row) ? chipsOf(row) : [] }))
+  const flat = chipRows.flatMap(({ row, chips }) => chips.map((chip) => ({ row, ...chip })))
+  const rowStarts = chipRows.reduce<number[]>((acc, _r, idx) => {
+    acc.push(idx === 0 ? 0 : acc[idx - 1]! + chipRows[idx - 1]!.chips.length)
+    return acc
+  }, [])
+  // The active chip only resets when the main list changes: suggestions arriving never move the agent's selection.
+  const rowKeys = primaryRows.map((r) => r.key).join('|')
   const firstEnabled = Math.max(0, flat.findIndex((c) => !c.disabled))
 
   useEffect(() => {
     setActive(firstEnabled)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowKeys, open, ready])
+  }, [rowKeys, open, readyMain])
   useEffect(() => {
     if (!open) {
       setQuery('')
@@ -200,7 +245,7 @@ export function AddProductPopover({
       title: row.title,
       variantTitle: row.variantTitle,
       imageUrl: row.imageUrl,
-      unitPrice: offers.offersOf(row.variantId)?.unitPrice || row.unitPrice,
+      unitPrice: offersOf(row)?.unitPrice || row.unitPrice,
       units: offer.units,
       discountPct: offer.discountPct,
       upsell: row.upsell,
@@ -227,12 +272,22 @@ export function AddProductPopover({
     }
   }
 
-  // Index of each row's first chip in the flat keyboard list.
-  const rowStarts = rows.reduce<number[]>((acc, _row, idx) => {
-    acc.push(idx === 0 ? 0 : acc[idx - 1] + chipsOf(rows[idx - 1]).length)
-    return acc
-  }, [])
   const loading = searchMode && searchedFor !== q && hits.length === 0
+  const heading = (label: MessageKey) => (
+    <li
+      role="presentation"
+      className="px-1.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500 first:pt-0.5"
+    >
+      {t(label)}
+    </li>
+  )
+  /** Section title above the first row of « Ce produit » / « Suggestions » (none while searching). */
+  const sectionHeading = (row: Row, idx: number) => {
+    if (searchMode) return null
+    if (row.section === 'order' && idx === 0) return heading('confirmationQueue.add.thisProduct')
+    if (row.section === 'suggestion' && rows[idx - 1]?.section !== 'suggestion') return heading('confirmationQueue.add.suggestions')
+    return null
+  }
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -250,24 +305,28 @@ export function AddProductPopover({
           className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
         />
         <div className="mt-1.5 max-h-[min(55vh,380px)] min-h-[3rem] overflow-y-auto">
-          {!searchMode && rows.length > 0 ? (
-            <p className="px-1.5 pb-1 pt-0.5 text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-500">
-              {t('confirmationQueue.add.upsell')}
-            </p>
-          ) : null}
           {loading ? (
             <div className="space-y-2 p-1.5" aria-busy>
               <Skeleton className="h-12 w-full rounded-lg" />
               <Skeleton className="h-12 w-full rounded-lg" />
             </div>
-          ) : rows.length === 0 ? (
+          ) : rows.length === 0 && !suggestionsLoading ? (
             <p className="px-1.5 py-3 text-[13px] text-neutral-500">
               {searchMode ? t('confirmationQueue.add.none') : t('confirmationQueue.add.hint')}
             </p>
           ) : (
-            <ul id="add-product-list" ref={listRef} role="listbox" className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
+            <ul id="add-product-list" ref={listRef} role="listbox">
               {rows.map((row, rowIdx) => (
-                <li key={row.key} className="flex items-center gap-2.5 px-1.5 py-2">
+                <Fragment key={row.key}>
+                {sectionHeading(row, rowIdx)}
+                <li
+                  data-testid="add-product-row"
+                  className={cn(
+                    'flex items-center gap-2.5 px-1.5 py-2',
+                    // A hairline between rows of a section, none under a section title.
+                    sectionHeading(row, rowIdx) == null && rowIdx > 0 && 'border-t border-neutral-100 dark:border-white/[0.06]',
+                  )}
+                >
                   <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-white/10">
                     {row.imageUrl ? <img src={row.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-4 text-neutral-400" />}
                   </span>
@@ -277,11 +336,11 @@ export function AddProductPopover({
                       {row.variantTitle && row.variantTitle.trim().toLowerCase() !== row.title.trim().toLowerCase() ? ` — ${row.variantTitle}` : ''}
                     </p>
                     {row.subtitle ? <p className="truncate text-[11px] text-neutral-500">{row.subtitle}</p> : null}
-                    <div className="mt-1 flex flex-wrap gap-1.5" aria-busy={!ready}>
-                      {!ready ? (
+                    <div className="mt-1 flex flex-wrap gap-1.5" aria-busy={!chipRows[rowIdx]!.ready}>
+                      {!chipRows[rowIdx]!.ready ? (
                         <Skeleton className="h-7 w-28 rounded-md" />
                       ) : (
-                        chipsOf(row).map(({ offer, disabled, free, bagReady }, chipIdx) => {
+                        chipRows[rowIdx]!.chips.map(({ offer, disabled, free, bagReady }, chipIdx) => {
                           const i = rowStarts[rowIdx] + chipIdx
                           const isActive = i === active && !disabled
                           const label = disabled
@@ -329,7 +388,17 @@ export function AddProductPopover({
                     </div>
                   </div>
                 </li>
+                </Fragment>
               ))}
+              {suggestionsLoading ? (
+                <>
+                  {heading('confirmationQueue.add.suggestions')}
+                  <li role="presentation" aria-busy data-testid="suggestions-skeleton" className="space-y-2 px-1.5 py-1">
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                    <Skeleton className="h-12 w-full rounded-lg" />
+                  </li>
+                </>
+              ) : null}
             </ul>
           )}
         </div>

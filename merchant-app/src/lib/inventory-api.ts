@@ -582,6 +582,8 @@ export function patchProduct(
     title?: string
     description?: string | null
     categoryId?: string | null
+    /** « Produits suggérés » (cross-sell in « + Ajouter »): 3 products at most. */
+    suggestedProductIds?: string[]
   },
 ) {
   return apiFetch<{
