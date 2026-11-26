@@ -37,6 +37,7 @@ import {
   fetchCategories,
   fetchInventorySettings,
   fetchMovements,
+  fetchOfferCandidateCount,
   fetchProductDetail,
   fetchWmsVariantBarcodes,
   patchProduct,
@@ -201,6 +202,8 @@ export function ProductDetailSheet({
   const id = productId
   const [tab, setTab] = useState('stock')
   const [offersOpen, setOffersOpen] = useState(false)
+  // The "these are quantity offers" link only shows when the sync detected offer candidates on this product.
+  const [hasOfferCandidates, setHasOfferCandidates] = useState(false)
   const [mergeOpen, setMergeOpen] = useState(false)
   const [data, setData] = useState<Record<string, unknown> | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -229,6 +232,20 @@ export function ProductDetailSheet({
         source: channelProviderLabel ? `${channelName} (${channelProviderLabel})` : channelName,
       })
     : null
+
+  useEffect(() => {
+    setHasOfferCandidates(false)
+    if (!open || !token || !id || !canManage) return
+    let cancelled = false
+    void fetchOfferCandidateCount(token)
+      .then((res) => {
+        if (!cancelled) setHasOfferCandidates(res.productIds.includes(id))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [open, token, id, canManage])
 
   async function reload() {
     if (!token || !id) return
@@ -706,7 +723,11 @@ export function ProductDetailSheet({
                         {multiVariant ? t('productsUi.detail.variants', { count: variants.length }) : t('productsUi.detail.stockDetail')}
                       </h3>
                       <div className="flex items-center gap-3">
-                        {canManage && token && id && variants.filter((x) => !x.isBundle || x.isQuantityOffer).length > 1 ? (
+                        {canManage &&
+                        token &&
+                        id &&
+                        (hasOfferCandidates || variants.some((x) => x.isQuantityOffer)) &&
+                        variants.filter((x) => !x.isBundle || x.isQuantityOffer).length > 1 ? (
                           <button
                             type="button"
                             onClick={() => setOffersOpen(true)}

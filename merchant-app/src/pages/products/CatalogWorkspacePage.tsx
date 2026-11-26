@@ -28,6 +28,8 @@ export function CatalogWorkspacePage() {
   const canManage = canManageApps(user)
   const [params, setParams] = useSearchParams()
   const [candidates, setCandidates] = useState(0)
+  // Offers tab: candidates, ignored candidates (to reset them) or already-converted offer variants.
+  const [offersTabVisible, setOffersTabVisible] = useState(false)
   const [skuConflicts, setSkuConflicts] = useState(0)
   const tRef = useRef(t)
   tRef.current = t
@@ -37,6 +39,7 @@ export function CatalogWorkspacePage() {
     try {
       const res = await fetchOfferCandidateCount(token)
       setCandidates(res.total)
+      setOffersTabVisible(res.total > 0 || res.ignored > 0 || res.existing > 0)
       return res.total
     } catch {
       return 0
@@ -90,12 +93,15 @@ export function CatalogWorkspacePage() {
   // Bag templates moved to Warehouse › Preparation › Ready parcels.
   if (params.get('tab') === 'modeles') return <Navigate to="/app/wms/preparation?tab=colis-prets" replace />
 
-  const tabs = TABS.map((id) => ({
-    id,
-    label: t(`nav.tab.${id}` as MessageKey),
-    ...(id === 'offres' && candidates > 0 ? { count: candidates } : {}),
-    ...(id === 'conflits' && skuConflicts > 0 ? { count: skuConflicts } : {}),
-  }))
+  // No empty tabs: offers / SKU conflicts only appear when there is something to review or manage.
+  const tabs = TABS.filter((id) => (id === 'offres' ? offersTabVisible : id === 'conflits' ? skuConflicts > 0 : true)).map(
+    (id) => ({
+      id,
+      label: t(`nav.tab.${id}` as MessageKey),
+      ...(id === 'offres' && candidates > 0 ? { count: candidates } : {}),
+      ...(id === 'conflits' && skuConflicts > 0 ? { count: skuConflicts } : {}),
+    }),
+  )
 
   const conflictBanner = skuConflicts > 0 ? (
     <div

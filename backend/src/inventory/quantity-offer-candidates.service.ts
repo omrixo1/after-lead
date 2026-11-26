@@ -257,9 +257,21 @@ export class QuantityOfferCandidatesService {
   }
 
   /** Number of candidate products (badge on the tab, banner after a sync). */
-  async count(tenantId: string): Promise<{ total: number; ready: number; review: number }> {
-    const { items, channel, ready, review } = await this.list(tenantId)
-    return { total: items.length + channel.rows.length, ready, review }
+  async count(tenantId: string): Promise<{
+    total: number
+    ready: number
+    review: number
+    /** Candidates the merchant ignored (the tab stays reachable to reset them). */
+    ignored: number
+    /** Variants already converted to quantity offers (their tab/link stay visible). */
+    existing: number
+    /** Products that have at least one detected candidate (product page link). */
+    productIds: string[]
+  }> {
+    const { items, channel, ready, review, ignored } = await this.list(tenantId)
+    const existing = await this.prisma.variant.count({ where: { tenantId, isQuantityOffer: true } })
+    const productIds = [...new Set([...items.map((p) => p.productId), ...channel.rows.map((r) => r.productId)])]
+    return { total: items.length + channel.rows.length, ready, review, ignored, existing, productIds }
   }
 
   private async channelIsMaster(tenantId: string): Promise<boolean> {

@@ -154,7 +154,10 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
     })
     expect(byProduct.get(ids.huileP)!.items[0]).toMatchObject({ variantId: ids.huile2, baseVariantId: ids.huile1, n: 3, source: 'sku-name', status: 'ready' })
     expect(res).toMatchObject({ ready: 3, review: 0, ignored: 0 })
-    expect(await svc.count(main.tenantId)).toEqual({ total: 3, ready: 3, review: 0 })
+    const counted = await svc.count(main.tenantId)
+    expect(counted).toMatchObject({ total: 3, ready: 3, review: 0, ignored: 0, existing: 0 })
+    // Drives the "no empty tabs" rule and the product-page link: products with a detected candidate.
+    expect([...counted.productIds].sort()).toEqual(res.items.map((p) => p.productId).sort())
 
     // The base can be changed in the same product; a base in another product is offered too.
     expect(byProduct.get(ids.cremeP)!.baseOptions.map((o) => o.id)).toEqual([ids.creme1])

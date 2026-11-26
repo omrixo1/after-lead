@@ -942,7 +942,14 @@ export function fetchOfferCandidates(token: string) {
 }
 
 export function fetchOfferCandidateCount(token: string) {
-  return apiFetch<{ total: number; ready: number; review: number }>('/inventory/quantity-offers/candidates/count', { token })
+  return apiFetch<{
+    total: number
+    ready: number
+    review: number
+    ignored: number
+    existing: number
+    productIds: string[]
+  }>('/inventory/quantity-offers/candidates/count', { token })
 }
 
 export function confirmOfferCandidates(
