@@ -613,14 +613,14 @@ export class TeamService {
     MembershipRole.TENANT_ADMIN,
   ]
 
+  /** Phone and e-mail are global login identifiers (unique across all workspaces). */
   private async assertPhoneAndEmailFree(phone: string, email: string | null, exceptUserId?: string) {
-    const other = exceptUserId ? { id: { not: exceptUserId } } : {}
     const [byPhone, byEmail] = await Promise.all([
-      this.prisma.user.findFirst({ where: { phone, ...other }, select: { id: true } }),
-      email ? this.prisma.user.findFirst({ where: { email, ...other }, select: { id: true } }) : Promise.resolve(null),
+      this.prisma.user.findUnique({ where: { phone }, select: { id: true } }),
+      email ? this.prisma.user.findUnique({ where: { email }, select: { id: true } }) : Promise.resolve(null),
     ])
-    if (byPhone) throw new ConflictException(apiMessage('team.phoneTaken'))
-    if (byEmail) throw new ConflictException(apiMessage('team.emailTaken'))
+    if (byPhone && byPhone.id !== exceptUserId) throw new ConflictException(apiMessage('team.phoneTaken'))
+    if (byEmail && byEmail.id !== exceptUserId) throw new ConflictException(apiMessage('team.emailTaken'))
   }
 
   private cleanOptionalEmail(raw: string | undefined): string | null {
@@ -934,7 +934,7 @@ export class TeamService {
         name: team.name,
         permissions: sanitizePermissionKeys(team.permissions),
         restrictStages: team.restrictStages,
-        members: team.members.map((row) => row.user),
+        members: team.members.map((row) => ({ ...row.user, email: publicEmail(row.user.email) ?? '' })),
         stageAccess: team.stageAccess,
       })),
     }
