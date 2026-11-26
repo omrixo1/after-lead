@@ -338,6 +338,21 @@ export function SettingsWmsPage() {
                   else patchDraft({ wmsEnabled: false })
                 }}
               />
+              {draft.wmsEnabled ? (
+                <SettingsField label={t('settings.inv.wms.issueRule')} tip={t('settings.inv.wms.issueRuleTip')}>
+                  <select
+                    className={sx.control}
+                    disabled={!canManage}
+                    value={draft.wmsIssueRule}
+                    onChange={() => patchDraft({ wmsIssueRule: 'FIFO' })}
+                  >
+                    <option value="FIFO">{t('settings.inv.wms.fifo')}</option>
+                    <option value="FEFO" disabled>
+                      {t('settings.inv.wms.fefoSoon')}
+                    </option>
+                  </select>
+                </SettingsField>
+              ) : null}
               {offPreview ? (
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] dark:border-amber-900/50 dark:bg-amber-950/30">
                   <p className="font-semibold text-amber-950 dark:text-amber-50">{t('settings.inv.wms.off.title')}</p>
@@ -402,9 +417,6 @@ export function SettingsWmsPage() {
                   <ArrowRight className="size-4 rtl:-scale-x-100" />
                 </Link>
               ) : null}
-            </SettingsSection>
-
-            <SettingsSection title={t('settings.inv.wms.opsTitle')} tip={t('settings.inv.wms.opsDesc')}>
               {reservationMode !== 'PARCEL_ONLY' ? (
                 <>
                   <SettingsToggleRow
@@ -423,19 +435,6 @@ export function SettingsWmsPage() {
                   />
                 </>
               ) : null}
-              <SettingsField label={t('settings.inv.wms.issueRule')}>
-                <select
-                  className={sx.control}
-                  disabled={!canManage}
-                  value={draft.wmsIssueRule}
-                  onChange={() => patchDraft({ wmsIssueRule: 'FIFO' })}
-                >
-                  <option value="FIFO">{t('settings.inv.wms.fifo')}</option>
-                  <option value="FEFO" disabled>
-                    {t('settings.inv.wms.fefoSoon')}
-                  </option>
-                </select>
-              </SettingsField>
             </SettingsSection>
           </>
         )

@@ -175,8 +175,15 @@ export class InventorySettingsService {
       wmsEnabled: 'wmsEnabled' in s ? Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) : false,
       wmsPackVerify: 'wmsPackVerify' in s ? Boolean((s as { wmsPackVerify?: boolean }).wmsPackVerify) : false,
       wmsWavePicking: 'wmsWavePicking' in s ? Boolean((s as { wmsWavePicking?: boolean }).wmsWavePicking) : false,
+      // Effective rule: FEFO only applies with Emplacements (WMS) ON; otherwise always FIFO,
+      // whatever value was saved earlier.
       wmsIssueRule:
-        'wmsIssueRule' in s && (s as { wmsIssueRule?: string }).wmsIssueRule === 'FEFO' ? 'FEFO' : 'FIFO',
+        'wmsEnabled' in s &&
+        Boolean((s as { wmsEnabled?: boolean }).wmsEnabled) &&
+        'wmsIssueRule' in s &&
+        (s as { wmsIssueRule?: string }).wmsIssueRule === 'FEFO'
+          ? 'FEFO'
+          : 'FIFO',
       wmsFefo: 'wmsFefo' in s ? Boolean((s as { wmsFefo?: boolean }).wmsFefo) : false,
       reservationMode:
         'reservationMode' in s && (s as { reservationMode?: string }).reservationMode === 'PARCEL_ONLY'

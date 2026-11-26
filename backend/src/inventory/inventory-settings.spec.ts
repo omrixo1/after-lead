@@ -359,4 +359,23 @@ describe('Inventory source mode (After Lead / Boutique)', () => {
       }),
     ).rejects.toThrow(/Connexion introuvable/)
   })
+
+  it('règle de sortie : FIFO forcé quand Emplacements (WMS) est OFF, même si FEFO a été enregistré', async () => {
+    const row = (wmsEnabled: boolean) => ({
+      tenantId: 't1',
+      stockSourceMode: StockSourceMode.AFTER_LEAD,
+      masterConnectionId: null,
+      wmsEnabled,
+      wmsIssueRule: 'FEFO',
+      wmsFefo: true,
+    })
+    const off = makeSettingsService({
+      tenantInventorySettings: { findUnique: jest.fn(async () => row(false)) },
+    })
+    expect((await off.getSettings('t1')).wmsIssueRule).toBe('FIFO')
+    const on = makeSettingsService({
+      tenantInventorySettings: { findUnique: jest.fn(async () => row(true)) },
+    })
+    expect((await on.getSettings('t1')).wmsIssueRule).toBe('FEFO')
+  })
 })
