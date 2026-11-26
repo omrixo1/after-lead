@@ -61,3 +61,14 @@ export function resolveCodTotal(opts: {
     total: Math.round((safeTotal - safeStored + fee) * 1000) / 1000,
   }
 }
+
+/**
+ * Order discount = lines (quantity × unit price) + delivery fee − amount to collect.
+ * Channels (Shopify / EasySell quantity offers…) send the unit price before discount and a net total, so the
+ * discount is what separates the two. Never negative.
+ */
+export function resolveOrderDiscount(opts: { linesSubtotal: number; fee: number; codTotal: number }): number {
+  const raw = Number(opts.linesSubtotal) + Number(opts.fee) - Number(opts.codTotal)
+  if (!Number.isFinite(raw)) return 0
+  return Math.max(0, Math.round(raw * 1000) / 1000)
+}

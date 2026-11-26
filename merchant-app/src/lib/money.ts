@@ -9,4 +9,5 @@ export {
   formatMoneyCompact,
   resolveCodTotal,
   resolveDeliveryFee,
+  resolveOrderDiscount,
 } from '@afterlead/shared'

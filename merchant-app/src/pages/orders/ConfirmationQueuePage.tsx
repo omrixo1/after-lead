@@ -123,7 +123,7 @@ import {
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { formatMoney, resolveCodTotal } from '@/lib/money'
+import { formatMoney, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { formatRelativeAgoIso } from '@/lib/relative-ago'
 import {
@@ -3040,6 +3040,19 @@ export function ConfirmationQueuePage() {
                       )}
                     </span>
                   </div>
+                  {(() => {
+                    // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
+                    const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
+                    const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
+                    return discount > 0 ? (
+                      <div className="flex items-center justify-between">
+                        <span className={dt.secondary}>{t('confirmationQueue.totals.discount')}</span>
+                        <span className={cn('tabular-nums text-emerald-700 dark:text-emerald-400', dt.nums)}>
+                          −{money(discount, order.currency)}
+                        </span>
+                      </div>
+                    ) : null
+                  })()}
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className={cn('text-[15px] font-semibold', dt.primary)}>
                       {t('confirmationQueue.totals.toCollect')}
