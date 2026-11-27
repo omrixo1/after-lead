@@ -45,7 +45,7 @@ export class NotificationsService {
 
     if (input.emailSubject) {
       for (const admin of admins) {
-        await this.trySendEmail(admin.email, input.emailSubject, input.body)
+        if (admin.email) await this.trySendEmail(admin.email, input.emailSubject, input.body)
       }
     }
     return { created: admins.length }
@@ -113,7 +113,7 @@ export class NotificationsService {
 
     if (input.emailSubject) {
       for (const m of members) {
-        await this.trySendEmail(m.user.email, input.emailSubject, input.body)
+        if (m.user.email) await this.trySendEmail(m.user.email, input.emailSubject, input.body)
       }
     }
     return { created: members.length }

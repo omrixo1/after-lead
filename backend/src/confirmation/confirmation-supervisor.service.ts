@@ -44,7 +44,7 @@ export class ConfirmationSupervisorService {
         role: { in: [MembershipRole.AGENT, MembershipRole.TENANT_ADMIN, MembershipRole.OWNER] },
       },
       include: {
-        user: { select: { id: true, fullName: true, email: true } },
+        user: { select: { id: true, fullName: true, email: true, phone: true } },
       },
     })
 
@@ -126,7 +126,7 @@ export class ConfirmationSupervisorService {
       const score = scoreByUser.get(m.userId)
       return {
         userId: m.userId,
-        name: m.user.fullName?.trim() || m.user.email,
+        name: m.user.fullName?.trim() || m.user.email || m.user.phone || '',
         role: m.role,
         status: p?.status ?? AgentPresenceStatus.OFFLINE,
         pauseReason: p?.pauseReason ?? null,

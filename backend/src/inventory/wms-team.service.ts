@@ -399,7 +399,7 @@ export class WmsTeamService {
         FROM packs GROUP BY uid
       ),
       w_short AS (SELECT uid, SUM(qty)::int AS qty FROM shorts GROUP BY uid)
-      SELECT a.uid, COALESCE(NULLIF(u."fullName", ''), u.email, a.uid) AS name, a.first_at, a.last_at,
+      SELECT a.uid, COALESCE(NULLIF(u."fullName", ''), u.email, u.phone, a.uid) AS name, a.first_at, a.last_at,
         a.orders_touched, a.active_ms, a.idle_ms,
         COALESCE(pk.orders, 0) AS orders_picked, COALESCE(pk.items, 0) AS items_picked,
         COALESCE(pa.orders, 0) AS orders_packed, COALESCE(pa.items, 0) AS items_packed,
@@ -459,10 +459,10 @@ export class WmsTeamService {
   private async staff(tenantId: string) {
     const members = await this.prisma.membership.findMany({
       where: { tenantId, disabledAt: null, role: MembershipRole.PREPARATEUR },
-      select: { userId: true, user: { select: { fullName: true, email: true } } },
+      select: { userId: true, user: { select: { fullName: true, email: true, phone: true } } },
     })
     return members
-      .map((m) => ({ userId: m.userId, name: m.user.fullName?.trim() || m.user.email }))
+      .map((m) => ({ userId: m.userId, name: m.user.fullName?.trim() || m.user.email || m.user.phone || '' }))
       .sort((a, b) => a.name.localeCompare(b.name))
   }
 
@@ -574,7 +574,7 @@ export class WmsTeamService {
     const r = await this.resolve(scope, q)
     const shift = r.shift === 'all' ? Prisma.empty : Prisma.sql` AND h.shift = ${r.shift}`
     const rows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT h.id, h."workerUserId" AS uid, COALESCE(NULLIF(u."fullName", ''), u.email, h."workerUserId") AS name,
+      SELECT h.id, h."workerUserId" AS uid, COALESCE(NULLIF(u."fullName", ''), u.email, u.phone, h."workerUserId") AS name,
         to_char(h."shiftDate", 'YYYY-MM-DD') AS day, h.shift, h.status, h."openedAt", h."closedAt", h."closeNote",
         w.id AS wh_id, w.name AS wh_name,
         COALESCE(SUM(l."qtyTaken"), 0)::int AS taken, COALESCE(SUM(l."qtyPrepacked"), 0)::int AS prepacked,
@@ -588,7 +588,7 @@ export class WmsTeamService {
       LEFT JOIN "User" u ON u.id = h."workerUserId"
       WHERE h."tenantId" = ${r.tenantId} AND h."shiftDate" BETWEEN ${r.from}::date AND ${r.to}::date
         ${shift}${this.warehouse(r, raw('h."warehouseId"'))}${this.user(r, raw('h."workerUserId"'))}
-      GROUP BY h.id, u."fullName", u.email, w.id, w.name
+      GROUP BY h.id, u."fullName", u.email, u.phone, w.id, w.name
       ORDER BY h."shiftDate" DESC, name ASC
       LIMIT 500`)
     const today = localDate(r.tz)
@@ -624,7 +624,7 @@ export class WmsTeamService {
       }
     })
     const openRows = await this.prisma.$queryRaw<Record<string, unknown>[]>(Prisma.sql`
-      SELECT h.id, h."workerUserId" AS uid, COALESCE(NULLIF(u."fullName", ''), u.email, h."workerUserId") AS name,
+      SELECT h.id, h."workerUserId" AS uid, COALESCE(NULLIF(u."fullName", ''), u.email, u.phone, h."workerUserId") AS name,
         to_char(h."shiftDate", 'YYYY-MM-DD') AS day, h.shift
       FROM "WmsHandout" h LEFT JOIN "User" u ON u.id = h."workerUserId"
       WHERE h."tenantId" = ${r.tenantId} AND h.status = 'OPEN'${this.warehouse(r, raw('h."warehouseId"'))}

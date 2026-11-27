@@ -194,7 +194,7 @@ export class PlatformAdminService {
 
 function presentAdmin(user: {
   id: string
-  email: string
+  email: string | null
   fullName: string | null
   phone: string | null
   platformRole: PlatformRole | null

@@ -225,7 +225,7 @@ export class UsersService {
     if (!ok) throw new UnauthorizedException(apiMessage('users.currentPasswordWrong'))
 
     const email = dto.email.toLowerCase().trim()
-    if (email === user.email.toLowerCase()) {
+    if (email === user.email?.toLowerCase()) {
       throw new BadRequestException(apiMessage('users.emailAlreadyYours'))
     }
 
@@ -260,7 +260,7 @@ export class UsersService {
       if (!email) {
         throw new BadRequestException(apiMessage('users.invalidEmail'))
       }
-      if (email !== user.email.toLowerCase()) {
+      if (email !== user.email?.toLowerCase()) {
         const taken = await this.prisma.user.findUnique({ where: { email } })
         if (taken) throw new ConflictException(apiMessage('users.emailInUse'))
         data.email = email
@@ -539,7 +539,7 @@ export class UsersService {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newEmail)) {
       throw new BadRequestException(apiMessage('users.invalidEmail'))
     }
-    if (newEmail === user.email.toLowerCase()) {
+    if (newEmail === user.email?.toLowerCase()) {
       throw new BadRequestException(apiMessage('users.emailAlreadyYours'))
     }
     const taken = await this.prisma.user.findUnique({ where: { email: newEmail } })
@@ -562,7 +562,7 @@ export class UsersService {
       'Confirmez votre nouvelle adresse e-mail After Lead',
       `Bonjour,\n\nConfirmez votre nouvelle adresse e-mail en ouvrant ce lien (valable 1 heure) :\n${link}\n\nSi vous n’êtes pas à l’origine de cette demande, ignorez ce message.`,
     )
-    await this.sendMail(
+    if (user.email) await this.sendMail(
       user.email,
       'Demande de changement d’e-mail After Lead',
       `Bonjour,\n\nUne demande de changement d’adresse e-mail vers ${newEmail} a été effectuée sur votre compte. Si ce n’est pas vous, changez votre mot de passe immédiatement.`,
@@ -597,12 +597,12 @@ export class UsersService {
         tokenVersion: { increment: 1 },
       },
     })
-    await this.sendMail(
+    if (oldEmail) await this.sendMail(
       oldEmail,
       'Votre adresse e-mail After Lead a changé',
       `Bonjour,\n\nL’adresse e-mail de votre compte After Lead est désormais ${user.pendingEmail}. Si ce n’est pas vous, contactez le support immédiatement.`,
     )
-    await this.audit(user.id, null, 'account.email.changed', `E-mail changé de ${oldEmail} vers ${user.pendingEmail}`)
+    await this.audit(user.id, null, 'account.email.changed', `E-mail ${oldEmail ? `changé de ${oldEmail}` : 'ajouté'} vers ${user.pendingEmail}`)
     return { email: user.pendingEmail }
   }
 

@@ -54,9 +54,9 @@ export class TotpService {
     })
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true },
+      select: { id: true, email: true },
     })
-    const otpauth = `otpauth://totp/AfterLead%20Admin:${encodeURIComponent(user.email)}?secret=${secret}&issuer=AfterLead%20Admin&algorithm=SHA1&digits=6&period=30`
+    const otpauth = `otpauth://totp/AfterLead%20Admin:${encodeURIComponent(user.email ?? user.id)}?secret=${secret}&issuer=AfterLead%20Admin&algorithm=SHA1&digits=6&period=30`
     return {
       secret,
       otpauthUrl: otpauth,
@@ -115,9 +115,9 @@ export class TotpService {
     })
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true },
+      select: { id: true, email: true },
     })
-    const otpauthUrl = `otpauth://totp/AfterLead:${encodeURIComponent(user.email)}?secret=${secret}&issuer=AfterLead&algorithm=SHA1&digits=6&period=30`
+    const otpauthUrl = `otpauth://totp/AfterLead:${encodeURIComponent(user.email ?? user.id)}?secret=${secret}&issuer=AfterLead&algorithm=SHA1&digits=6&period=30`
     return { secret, otpauthUrl, enabled: false }
   }
 

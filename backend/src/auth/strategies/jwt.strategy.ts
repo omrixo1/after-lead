@@ -126,7 +126,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         : user.platformPermissions.map((row) => row.permission)
     return {
       sub: user.id,
-      email: user.email,
+      email: user.email ?? '',
       sid: payload.sid,
       tokenVersion: user.tokenVersion,
       aud,

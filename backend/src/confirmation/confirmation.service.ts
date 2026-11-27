@@ -3068,7 +3068,7 @@ export class ConfirmationService {
           select: { id: true, fullName: true, email: true },
         })
         const nameById = new Map(
-          users.map((u) => [u.id, u.fullName?.trim() || u.email.split('@')[0] || 'Agent']),
+          users.map((u) => [u.id, u.fullName?.trim() || u.email?.split('@')[0] || 'Agent']),
         )
         for (const [oid, uid] of actorUserIdByOrder) {
           const name = nameById.get(uid)
@@ -3128,7 +3128,7 @@ export class ConfirmationService {
     const attemptAgentName = new Map(
       attemptAgents.map((u) => [
         u.id,
-        u.fullName?.trim() || u.email.split('@')[0] || 'Agent',
+        u.fullName?.trim() || u.email?.split('@')[0] || 'Agent',
       ]),
     )
 
@@ -3332,7 +3332,7 @@ export class ConfirmationService {
         })
       : []
     const nameById = new Map(
-      users.map((u) => [u.id, u.fullName?.trim() || u.email.split('@')[0] || 'Agent']),
+      users.map((u) => [u.id, u.fullName?.trim() || u.email?.split('@')[0] || 'Agent']),
     )
 
     const overdue = rows.filter((r) => r.callbackAt && r.callbackAt <= now).length

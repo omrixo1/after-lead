@@ -112,7 +112,8 @@ model Tenant {
 
 model User {
   id           String    @id @default(uuid())
-  email        String    @unique
+  /// Optionnel : un employé peut n'avoir qu'un téléphone (plusieurs NULL autorisés par l'index unique).
+  email        String?   @unique
   passwordHash String
   googleId     String?   @unique
   fullName     String?

@@ -503,7 +503,7 @@ export class ActivityLogService {
       correlationId: string | null
       requestId: string | null
       changes?: Prisma.JsonValue
-      actor?: { fullName: string | null; email: string } | null
+      actor?: { fullName: string | null; email: string | null } | null
     },
     _revealPii: boolean,
   ) {

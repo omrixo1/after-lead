@@ -34,7 +34,6 @@ import {
   type GoogleOAuthIntent,
 } from './google-oauth-state'
 import { JwtAuthCacheService } from './jwt-auth-cache.service'
-import { isPlaceholderEmail, publicEmail } from '../common/staff-email'
 import { normalizeTunisianPhone } from '../common/tn-phone'
 import { revokeUserSessions } from './session-revocation'
 import { TotpService } from './totp.service'
@@ -192,12 +191,12 @@ export class AuthService {
         apiMessage('auth.useAdminHost'),
       )
     }
-    return this.completePasswordLogin(user.email, password, TOKEN_AUDIENCE_APP, meta)
+    return this.completePasswordLogin({ id: user.id }, password, TOKEN_AUDIENCE_APP, meta)
   }
 
   /**
-   * « E-mail ou téléphone » → critère de recherche. Un e-mail technique (packer / employé sans e-mail)
-   * n'est jamais un identifiant ; un numéro invalide ne trouve rien (même réponse qu'un mauvais mot de passe).
+   * « Téléphone ou e-mail » → critère de recherche (le téléphone est accepté avec ou sans +216 / espaces).
+   * Un numéro invalide ne trouve rien (même réponse qu'un mauvais mot de passe).
    */
   private static loginKey(raw: string): {
     display: string
@@ -206,7 +205,7 @@ export class AuthService {
     const value = (raw ?? '').trim()
     if (value.includes('@')) {
       const email = value.toLowerCase()
-      return { display: email, where: isPlaceholderEmail(email) ? null : { email } }
+      return { display: email, where: { email } }
     }
     try {
       const phone = normalizeTunisianPhone(value)
@@ -330,7 +329,7 @@ export class AuthService {
       )
     }
 
-    const result = await this.completePasswordLogin(normalized, password, TOKEN_AUDIENCE_ADMIN, meta)
+    const result = await this.completePasswordLogin({ email: normalized }, password, TOKEN_AUDIENCE_ADMIN, meta)
     if (!('user' in result)) {
       throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
     }
@@ -349,13 +348,13 @@ export class AuthService {
   }
 
   private async completePasswordLogin(
-    email: string,
+    who: { id: string } | { email: string },
     password: string,
     audience: TokenAudience,
     meta?: { userAgent?: string; ip?: string },
   ) {
     const user = await this.prisma.user.findUnique({
-      where: { email: email.toLowerCase().trim() },
+      where: 'id' in who ? { id: who.id } : { email: who.email.toLowerCase().trim() },
       select: this.authUserSelect(),
     })
     if (!user) throw new UnauthorizedException(apiMessage('auth.invalidCredentials'))
@@ -399,7 +398,7 @@ export class AuthService {
     this.assertCanSignIn(user)
     const ok = await this.totp.verifyMerchantLogin(user.id, code)
     if (!ok) {
-      await this.recordMerchantLogin(user.email, user.id, false, meta)
+      await this.recordMerchantLogin(user.email ?? user.phone ?? user.id, user.id, false, meta)
       throw new UnauthorizedException(apiMessage('auth.invalidCode'))
     }
     return this.issueSession(user, TOKEN_AUDIENCE_APP, meta)
@@ -408,7 +407,7 @@ export class AuthService {
   private async issueSession(
     user: {
       id: string
-      email: string
+      email: string | null
       isSuperAdmin: boolean
       platformRole: PlatformRole | null
       status?: UserStatus
@@ -451,7 +450,7 @@ export class AuthService {
     )
 
     if (audience === TOKEN_AUDIENCE_APP) {
-      await this.recordMerchantLogin(user.email, user.id, true, meta)
+      await this.recordMerchantLogin(user.email ?? user.phone ?? user.id, user.id, true, meta)
     }
 
     // Espace exigeant la 2FA pour les admins : signaler l’activation requise.
@@ -753,7 +752,7 @@ export class AuthService {
   private async issueAppSession(
     user: {
       id: string
-      email: string
+      email: string | null
       isSuperAdmin: boolean
       platformRole: PlatformRole | null
       status: UserStatus
@@ -1085,7 +1084,7 @@ export class AuthService {
   private async accessPayload(
     user: {
       id: string
-      email: string
+      email: string | null
       isSuperAdmin: boolean
       platformRole: PlatformRole | null
       tokenVersion: number
@@ -1107,7 +1106,7 @@ export class AuthService {
           : (user.platformPermissions?.map((row) => row.permission) ?? [])
       return {
         sub: user.id,
-        email: user.email,
+        email: user.email ?? '',
         sid,
         tokenVersion: user.tokenVersion,
         aud: audience,
@@ -1122,7 +1121,7 @@ export class AuthService {
     const active = membership ?? (await this.requireActiveMembership(user.id))
     return {
       sub: user.id,
-      email: user.email,
+      email: user.email ?? '',
       sid,
       tokenVersion: user.tokenVersion,
       aud: audience,
@@ -1283,7 +1282,7 @@ export class AuthService {
   sanitizeUser(
     user: {
       id: string
-      email: string
+      email: string | null
       isSuperAdmin: boolean
       platformRole?: PlatformRole | null
       status?: UserStatus
@@ -1301,8 +1300,8 @@ export class AuthService {
         : (user.platformPermissions?.map((row) => row.permission) ?? [])
     return {
       id: user.id,
-      // Technical addresses (phone-only employees) are never exposed.
-      email: publicEmail(user.email) ?? '',
+      // Phone-only employees have no e-mail (the API keeps a string for existing clients).
+      email: user.email ?? '',
       isSuperAdmin: platformRole === PlatformRole.SUPER_ADMIN,
       platformRole,
       ...(user.mustChangePassword ? { mustChangePassword: true } : {}),

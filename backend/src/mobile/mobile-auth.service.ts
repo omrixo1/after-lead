@@ -110,7 +110,7 @@ export class MobileAuthService {
 
     const payload: JwtPayloadUser = {
       sub: user.id,
-      email: user.email,
+      email: user.email ?? '',
       sid: session.id,
       tokenVersion: user.tokenVersion,
       aud: TOKEN_AUDIENCE_APP,
@@ -193,7 +193,7 @@ export class MobileAuthService {
 
     const payload: JwtPayloadUser = {
       sub: session.user.id,
-      email: session.user.email,
+      email: session.user.email ?? '',
       sid: session.id,
       tokenVersion: session.user.tokenVersion,
       aud: TOKEN_AUDIENCE_APP,
