@@ -203,8 +203,8 @@ describe('PARCEL_ONLY Étiquetage → handover', () => {
   })
 
   it('dotation → declare → confirm → print → scan → remise', async () => {
-    const packer = await owner('POST', '/inventory/wms/handouts/workers', {
-      name: 'Prep PE',
+    const packer = await owner('POST', '/team/employees', {
+      fullName: 'Prep PE',
       phone: '+21620001111',
     })
     expect(packer.status).toBe(201)

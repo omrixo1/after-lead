@@ -11,6 +11,10 @@ import { createSuperAdminAccount } from '../platform-admin/create-super-admin'
 
 jest.setTimeout(90_000)
 
+// The e-mail invitation flow is retired in the product (off by default); this spec still guards its
+// authorization rules for the day it is switched back on.
+process.env.TEAM_INVITATIONS_ENABLED = 'true'
+
 const prisma = new PrismaClient()
 const stamp = `${Date.now()}`
 const password = 'AuthzSep!2026Aa'

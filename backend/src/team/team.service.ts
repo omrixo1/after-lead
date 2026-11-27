@@ -15,7 +15,7 @@ import { JwtAuthCacheService } from '../auth/jwt-auth-cache.service'
 import { revokeUserSessions } from '../auth/session-revocation'
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { apiMessage } from '../common/api-text'
-import { isPackerPlaceholderEmail, makeEmployeeEmail, publicEmail } from '../common/staff-email'
+import { publicEmail } from '../common/staff-email'
 import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { auditMetaFromRequest, PlatformAuditService } from '../platform-admin/platform-audit.service'
@@ -28,6 +28,14 @@ import {
 } from './permissions'
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000
+
+/**
+ * Invitation flow (e-mail link): kept in the code but switched OFF. Employees are created directly
+ * (« Ajouter un employé »: phone + password, no e-mail sent). Set TEAM_INVITATIONS_ENABLED=true to bring it back.
+ */
+export function invitationsEnabled(config: Pick<ConfigService, 'get'>): boolean {
+  return config.get<string>('TEAM_INVITATIONS_ENABLED')?.trim().toLowerCase() === 'true'
+}
 
 function hashInviteToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
@@ -43,6 +51,14 @@ export class TeamService {
     private readonly tenantContext: TenantContextService,
     private readonly stores: StoreAccessService,
   ) {}
+
+  invitationsEnabled(): boolean {
+    return invitationsEnabled(this.config)
+  }
+
+  private assertInvitationsEnabled() {
+    if (!this.invitationsEnabled()) throw new ForbiddenException(apiMessage('team.invitationsDisabled'))
+  }
 
   async list(tenantId: string) {
     const [members, invitations] = await Promise.all([
@@ -96,6 +112,7 @@ export class TeamService {
     input: { email: string; role: MembershipRole; teamIds?: string[] },
     meta: { ip: string | null; userAgent: string | null },
   ) {
+    this.assertInvitationsEnabled()
     const teamIds = [...new Set(input.teamIds ?? [])]
     if (teamIds.length) {
       const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
@@ -309,7 +326,7 @@ export class TeamService {
   ) {
     const membership = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
-      include: { user: { select: { id: true, email: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true } } },
     })
     if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     if (membership.userId === actor.sub) {
@@ -346,9 +363,10 @@ export class TeamService {
       action: 'TEAM_ROLE_UPDATED',
       targetType: 'Membership',
       targetId: membership.id,
-      metadata: { email: membership.user.email, from: membership.role, to: role },
+      metadata: { userId: membership.userId, name: membership.user.fullName, from: membership.role, to: role },
       ip: meta.ip,
       userAgent: meta.userAgent,
+      description: `Rôle modifié · ${membership.user.fullName ?? ''} · ${membership.role} → ${role}`.trim(),
     })
     return { ok: true }
   }
@@ -362,7 +380,7 @@ export class TeamService {
   ) {
     const membership = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
-      include: { user: { select: { id: true, email: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true } } },
     })
     if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     if (membership.userId === actor.sub) {
@@ -392,9 +410,10 @@ export class TeamService {
       action: disabled ? 'TEAM_MEMBER_DISABLED' : 'TEAM_MEMBER_ENABLED',
       targetType: 'Membership',
       targetId: membership.id,
-      metadata: { email: membership.user.email },
+      metadata: { userId: membership.userId, name: membership.user.fullName },
       ip: meta.ip,
       userAgent: meta.userAgent,
+      description: `${disabled ? 'Employé désactivé' : 'Employé réactivé'} · ${membership.user.fullName ?? ''}`.trim(),
     })
     return { ok: true }
   }
@@ -475,11 +494,14 @@ export class TeamService {
           },
         },
       }),
-      this.prisma.tenantInvitation.findMany({
-        where: { tenantId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: 'desc' },
-        select: { id: true, email: true, role: true, teamIds: true, expiresAt: true, createdAt: true },
-      }),
+      // « En attente » no longer exists: invitations are only listed when the legacy flow is switched on.
+      this.invitationsEnabled()
+        ? this.prisma.tenantInvitation.findMany({
+            where: { tenantId, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+            orderBy: { createdAt: 'desc' },
+            select: { id: true, email: true, role: true, teamIds: true, expiresAt: true, createdAt: true },
+          })
+        : Promise.resolve([]),
       this.prisma.agentPresence.findMany({ where: { tenantId }, select: { userId: true, status: true } }),
       this.prisma.membershipBackup.findMany({ where: { tenantId }, select: { userId: true, backupUserId: true } }),
     ])
@@ -507,8 +529,12 @@ export class TeamService {
     return {
       members: members.map(({ storeAccess, ...member }) => ({
         ...member,
-        // Technical addresses (floor packers, phone-only employees) are never shown.
-        user: { ...member.user, email: publicEmail(member.user.email), hasAppAccess: !isPackerPlaceholderEmail(member.user.email) },
+        // No e-mail → null (the UI shows « — »). Floor packers (no login) are the DISABLED accounts.
+        user: {
+          ...member.user,
+          email: publicEmail(member.user.email),
+          hasAppAccess: member.user.status !== UserStatus.DISABLED,
+        },
         storeBoutiqueIds: storeAccess.map((row) => row.boutiqueId),
         teams: teamsByUser.get(member.user.id) ?? [],
         presence: presenceByUser.get(member.user.id) ?? 'OFFLINE',
@@ -518,6 +544,7 @@ export class TeamService {
         ...invitation,
         teams: teams.filter((team) => invitation.teamIds.includes(team.id)),
       })),
+      invitationsEnabled: this.invitationsEnabled(),
       teams,
     }
   }
@@ -528,6 +555,7 @@ export class TeamService {
     invitationId: string,
     meta: { ip: string | null; userAgent: string | null },
   ) {
+    this.assertInvitationsEnabled()
     const invitation = await this.prisma.tenantInvitation.findFirst({
       where: { id: invitationId, tenantId },
     })
@@ -569,6 +597,8 @@ export class TeamService {
     membershipId: string,
     meta: { ip: string | null; userAgent: string | null },
   ) {
+    // Members are never deleted (history is kept): they are deactivated. Legacy removal only behind the flag.
+    if (!invitationsEnabled(this.config)) throw new ForbiddenException(apiMessage('team.deleteDisabled'))
     const membership = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
       include: { user: { select: { id: true, email: true } } },
@@ -614,9 +644,9 @@ export class TeamService {
   ]
 
   /** Phone and e-mail are global login identifiers (unique across all workspaces). */
-  private async assertPhoneAndEmailFree(phone: string, email: string | null, exceptUserId?: string) {
+  private async assertPhoneAndEmailFree(phone: string | null, email: string | null, exceptUserId?: string) {
     const [byPhone, byEmail] = await Promise.all([
-      this.prisma.user.findUnique({ where: { phone }, select: { id: true } }),
+      phone ? this.prisma.user.findUnique({ where: { phone }, select: { id: true } }) : Promise.resolve(null),
       email ? this.prisma.user.findUnique({ where: { email }, select: { id: true } }) : Promise.resolve(null),
     ])
     if (byPhone && byPhone.id !== exceptUserId) throw new ConflictException(apiMessage('team.phoneTaken'))
@@ -640,50 +670,67 @@ export class TeamService {
   }
 
   /**
-   * « Ajouter un employé » : l’admin crée le compte (nom, téléphone, mot de passe, équipes, rôle).
-   * Pas d’invitation. Le mot de passe n’est jamais journalisé ni renvoyé.
+   * THE way to create an employee (« Ajouter un employé » and « Ajouter un préparateur » in Préparation).
+   * - With a password: an active account that logs in with phone (or e-mail) + password. No e-mail is ever sent.
+   * - Without a password: a floor employee with no app access (name + optional phone), listed in dotations.
+   * E-mail is optional and stored as NULL when absent. The password is never logged nor returned.
+   * `canManageUsers` false (e.g. a Préparation manager): only password-less preparateurs may be created.
    */
   async createEmployee(
     actor: JwtPayloadUser,
     tenantId: string,
     input: {
       fullName: string
-      phone: string
+      phone?: string
       email?: string
-      password: string
-      teamIds: string[]
+      password?: string
+      teamIds?: string[]
       role?: MembershipRole
       mustChangePassword?: boolean
     },
     meta: { ip: string | null; userAgent: string | null },
+    opts: { canManageUsers: boolean } = { canManageUsers: true },
   ) {
     const fullName = (input.fullName ?? '').trim()
     if (!fullName) throw new BadRequestException(apiMessage('team.employeeNameRequired'))
     if (fullName.length > 120) throw new BadRequestException(apiMessage('users.fullNameLength'))
-    const role = input.role ?? MembershipRole.AGENT
+    const hasLogin = Boolean((input.password ?? '').length)
+    if (hasLogin && input.password!.length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
+    const role = input.role ?? (hasLogin ? MembershipRole.AGENT : MembershipRole.PREPARATEUR)
     if (!TeamService.EMPLOYEE_ROLES.includes(role)) throw new BadRequestException(apiMessage('team.invalidRole'))
-    this.assertCanManageRole(actor.membershipRole!, role)
-    const phone = normalizeTunisianPhone(input.phone ?? '')
+    if (opts.canManageUsers) {
+      this.assertCanManageRole(actor.membershipRole!, role)
+    } else if (hasLogin || role !== MembershipRole.PREPARATEUR) {
+      throw new ForbiddenException(apiMessage('team.insufficientPermission'))
+    }
+    if (!hasLogin && role !== MembershipRole.PREPARATEUR) throw new BadRequestException(apiMessage('team.passwordTooShort'))
+    const rawPhone = (input.phone ?? '').trim()
+    if (hasLogin && !rawPhone) throw new BadRequestException(apiMessage('team.phoneRequired'))
+    const phone = rawPhone ? normalizeTunisianPhone(rawPhone) : null
     const email = this.cleanOptionalEmail(input.email)
-    if ((input.password ?? '').length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
     const teamIds = [...new Set(input.teamIds ?? [])]
-    if (!teamIds.length) throw new BadRequestException(apiMessage('team.teamRequired'))
-    const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
-    if (found !== teamIds.length) throw new BadRequestException(apiMessage('team.unknownTeam'))
+    if (hasLogin && role !== MembershipRole.PREPARATEUR && !teamIds.length) {
+      throw new BadRequestException(apiMessage('team.teamRequired'))
+    }
+    if (teamIds.length) {
+      const found = await this.prisma.workTeam.count({ where: { tenantId, id: { in: teamIds } } })
+      if (found !== teamIds.length) throw new BadRequestException(apiMessage('team.unknownTeam'))
+    }
     await this.assertPhoneAndEmailFree(phone, email)
 
-    const passwordHash = await bcrypt.hash(input.password, 12)
-    const mustChange = input.mustChangePassword !== false
+    // No password → nobody can log in: random hash, status DISABLED (until « Donner un accès »).
+    const passwordHash = await bcrypt.hash(hasLogin ? input.password! : randomBytes(32).toString('hex'), hasLogin ? 12 : 4)
+    const mustChange = hasLogin && input.mustChangePassword !== false
     let created: { userId: string; membershipId: string }
     try {
       created = await this.prisma.$transaction(async (tx) => {
         const user = await tx.user.create({
           data: {
-            email: email ?? makeEmployeeEmail(),
+            email,
             passwordHash,
             fullName,
             phone,
-            status: UserStatus.ACTIVE,
+            status: hasLogin ? UserStatus.ACTIVE : UserStatus.DISABLED,
             tenantId,
             mustChangePassword: mustChange,
             createdById: actor.sub,
@@ -694,7 +741,7 @@ export class TeamService {
           data: { userId: user.id, tenantId, role },
           select: { id: true },
         })
-        await tx.workTeamMember.createMany({ data: teamIds.map((teamId) => ({ teamId, userId: user.id })) })
+        if (teamIds.length) await tx.workTeamMember.createMany({ data: teamIds.map((teamId) => ({ teamId, userId: user.id })) })
         return { userId: user.id, membershipId: membership.id }
       })
     } catch (e) {
@@ -707,12 +754,133 @@ export class TeamService {
       targetType: 'Membership',
       targetId: created.membershipId,
       // Never the password (nor its hash).
-      metadata: { userId: created.userId, name: fullName, role, teamIds, hasEmail: Boolean(email), mustChangePassword: mustChange },
+      metadata: {
+        userId: created.userId,
+        name: fullName,
+        role,
+        teamIds,
+        hasEmail: Boolean(email),
+        hasLogin,
+        mustChangePassword: mustChange,
+      },
       ip: meta.ip,
       userAgent: meta.userAgent,
       description: `Employé ajouté · ${fullName} · ${role}`,
     })
-    return { ok: true as const, userId: created.userId, membershipId: created.membershipId }
+    return { ok: true as const, userId: created.userId, membershipId: created.membershipId, name: fullName, phone }
+  }
+
+  /** « Modifier » : nom, téléphone, e-mail, équipes (le rôle admin passe par updateRole). Journalisé. */
+  async updateEmployee(
+    actor: JwtPayloadUser,
+    tenantId: string,
+    membershipId: string,
+    input: { fullName?: string; phone?: string | null; email?: string | null; teamIds?: string[] },
+    meta: { ip: string | null; userAgent: string | null },
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { id: membershipId, tenantId },
+      include: {
+        user: { select: { id: true, email: true, phone: true, fullName: true, status: true, platformRole: true } },
+      },
+    })
+    if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
+    this.assertCanManageRole(actor.membershipRole!, membership.role)
+    const user = membership.user
+    if (user.platformRole) throw new ForbiddenException(apiMessage('team.insufficientPermission'))
+
+    const identityChange =
+      input.fullName !== undefined || input.phone !== undefined || input.email !== undefined
+    if (identityChange) {
+      // The phone/e-mail are the account's global login: not editable when another workspace uses the same account.
+      const elsewhere = await this.prisma.membership.count({ where: { userId: user.id, tenantId: { not: tenantId } } })
+      if (elsewhere > 0) throw new ForbiddenException(apiMessage('team.sharedAccount'))
+    }
+
+    const data: Prisma.UserUpdateInput = {}
+    const changed: string[] = []
+    if (input.fullName !== undefined) {
+      const name = input.fullName.trim()
+      if (!name) throw new BadRequestException(apiMessage('team.employeeNameRequired'))
+      if (name.length > 120) throw new BadRequestException(apiMessage('users.fullNameLength'))
+      if (name !== (user.fullName ?? '')) {
+        data.fullName = name
+        changed.push('name')
+      }
+    }
+    let nextPhone = user.phone
+    if (input.phone !== undefined) {
+      const raw = (input.phone ?? '').trim()
+      nextPhone = raw ? normalizeTunisianPhone(raw) : null
+      if (nextPhone !== user.phone) {
+        data.phone = nextPhone
+        changed.push('phone')
+      }
+    }
+    let nextEmail = user.email
+    if (input.email !== undefined) {
+      nextEmail = this.cleanOptionalEmail(input.email ?? undefined)
+      if (nextEmail !== user.email) {
+        data.email = nextEmail
+        changed.push('email')
+      }
+    }
+    if (user.status !== UserStatus.DISABLED && !nextPhone && !nextEmail) {
+      throw new BadRequestException(apiMessage('team.contactRequired'))
+    }
+    await this.assertPhoneAndEmailFree(
+      changed.includes('phone') ? nextPhone : null,
+      changed.includes('email') ? nextEmail : null,
+      user.id,
+    )
+
+    let teamChange: { added: string[]; removed: string[] } | null = null
+    if (input.teamIds !== undefined) {
+      const wanted = [...new Set(input.teamIds)]
+      const teams = await this.prisma.workTeam.findMany({ where: { tenantId }, select: { id: true, name: true } })
+      if (wanted.some((id) => !teams.some((t) => t.id === id))) throw new BadRequestException(apiMessage('team.unknownTeam'))
+      const current = await this.prisma.workTeamMember.findMany({
+        where: { userId: user.id, team: { tenantId } },
+        select: { teamId: true },
+      })
+      const currentIds = current.map((row) => row.teamId)
+      const add = wanted.filter((id) => !currentIds.includes(id))
+      const remove = currentIds.filter((id) => !wanted.includes(id))
+      if (add.length || remove.length) {
+        const nameOf = (id: string) => teams.find((t) => t.id === id)?.name ?? id
+        teamChange = { added: add.map(nameOf), removed: remove.map(nameOf) }
+        changed.push('teams')
+        await this.prisma.$transaction([
+          ...(remove.length ? [this.prisma.workTeamMember.deleteMany({ where: { userId: user.id, teamId: { in: remove } } })] : []),
+          ...(add.length ? [this.prisma.workTeamMember.createMany({ data: add.map((teamId) => ({ teamId, userId: user.id })) })] : []),
+        ])
+      }
+    }
+
+    if (Object.keys(data).length) {
+      try {
+        await this.prisma.user.update({ where: { id: user.id }, data })
+      } catch (e) {
+        this.rethrowUnique(e)
+      }
+    }
+    if (!changed.length) return { ok: true as const, changed }
+    this.jwtAuthCache.invalidateUser(user.id)
+    this.tenantContext.invalidateUser(user.id)
+    const displayName = (data.fullName as string | undefined) ?? user.fullName ?? ''
+    await this.audit.record({
+      actorUserId: actor.sub,
+      tenantId,
+      action: 'TEAM_EMPLOYEE_UPDATED',
+      targetType: 'Membership',
+      targetId: membership.id,
+      // Field names only for login details; team names are not sensitive.
+      metadata: { userId: user.id, name: displayName, changed, ...(teamChange ? { teams: teamChange } : {}) },
+      ip: meta.ip,
+      userAgent: meta.userAgent,
+      description: `Employé modifié · ${displayName} · ${changed.join(', ')}`,
+    })
+    return { ok: true as const, changed }
   }
 
   /** Floor packer (no app account) → real employee: same user id, so history and stats are kept. */
@@ -725,11 +893,11 @@ export class TeamService {
   ) {
     const membership = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
-      include: { user: { select: { id: true, email: true, fullName: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true, status: true } } },
     })
     if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     this.assertCanManageRole(actor.membershipRole!, membership.role)
-    if (!isPackerPlaceholderEmail(membership.user.email)) {
+    if (membership.user.status !== UserStatus.DISABLED) {
       throw new BadRequestException(apiMessage('team.alreadyHasAccess'))
     }
     const phone = normalizeTunisianPhone(input.phone ?? '')
@@ -743,7 +911,7 @@ export class TeamService {
         await tx.user.update({
           where: { id: membership.userId },
           data: {
-            email: email ?? makeEmployeeEmail(),
+            ...(email ? { email } : {}),
             phone,
             passwordHash,
             status: UserStatus.ACTIVE,
@@ -785,11 +953,11 @@ export class TeamService {
   ) {
     const membership = await this.prisma.membership.findFirst({
       where: { id: membershipId, tenantId },
-      include: { user: { select: { id: true, email: true, fullName: true } } },
+      include: { user: { select: { id: true, email: true, fullName: true, status: true } } },
     })
     if (!membership) throw new NotFoundException(apiMessage('confirmation.memberNotFound'))
     this.assertCanManageRole(actor.membershipRole!, membership.role)
-    if (isPackerPlaceholderEmail(membership.user.email)) throw new BadRequestException(apiMessage('team.noAppAccess'))
+    if (membership.user.status === UserStatus.DISABLED) throw new BadRequestException(apiMessage('team.noAppAccess'))
     const chosen = input.password?.trim() ? input.password : null
     if (chosen && chosen.length < 8) throw new BadRequestException(apiMessage('team.passwordTooShort'))
     const password = chosen ?? randomBytes(9).toString('base64url')

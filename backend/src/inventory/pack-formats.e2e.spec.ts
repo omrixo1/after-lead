@@ -207,7 +207,7 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
   })
 
   it('creates the default formats Unité / Pack ×2 / Pack ×3 when the product is handed out', async () => {
-    const worker = await call('POST', '/inventory/wms/handouts/workers', { name: 'Prep PF', phone: '+21620009999' })
+    const worker = await call('POST', '/team/employees', { fullName: 'Prep PF', phone: '+21620009999' })
     expect(worker.status).toBe(201)
     const opened = await call('POST', '/inventory/wms/handouts', {
       warehouseId,

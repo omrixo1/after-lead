@@ -470,12 +470,15 @@ describe('Dotations + colis prêts', () => {
       }),
     ).toBeNull()
 
-    const packer = await owner('POST', '/inventory/wms/handouts/workers', {
-      name: 'Floor Packer',
+    const packer = await owner('POST', '/team/employees', {
+      fullName: 'Floor Packer',
       phone: '+21620000000',
     })
     expect(packer.status).toBe(201)
-    expect(packer.body).toMatchObject({ name: 'Floor Packer', phone: '+21620000000', staffOnly: true })
+    expect(packer.body).toMatchObject({ name: 'Floor Packer', phone: '+21620000000' })
+    // Same endpoint as « Ajouter un employé »: no password → a floor packer with no app login and no e-mail at all.
+    const created = await prisma.user.findUniqueOrThrow({ where: { id: String(packer.body.userId) } })
+    expect(created).toMatchObject({ email: null, status: 'DISABLED' })
     const workers = await owner('GET', '/inventory/wms/handouts/workers')
     expect((workers.body as unknown as Array<{ userId: string }>).some((w) => w.userId === packer.body.userId)).toBe(
       true,
@@ -564,7 +567,7 @@ describe('Dotations + colis prêts', () => {
       phoneSeq += 1
       // Phones are unique login identifiers: one per packer.
       const phone = `+2162${String((Date.now() % 1_000_000) * 10 + phoneSeq).padStart(7, '0').slice(-7)}`
-      const packer = await owner('POST', '/inventory/wms/handouts/workers', { name, phone })
+      const packer = await owner('POST', '/team/employees', { fullName: name, phone })
       expect(packer.status).toBe(201)
       const opened = await owner('POST', '/inventory/wms/handouts', {
         warehouseId,

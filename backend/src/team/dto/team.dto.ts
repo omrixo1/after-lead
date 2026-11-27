@@ -41,39 +41,68 @@ export class AcceptTenantInvitationDto {
   password?: string
 }
 
-/** « Ajouter un employé » : compte créé directement, sans invitation. */
+/**
+ * « Ajouter un employé » / « Ajouter un préparateur » : compte créé directement, sans invitation ni e-mail envoyé.
+ * Avec `password` : accès à l’application (téléphone requis). Sans `password` : préparateur plateau sans accès.
+ */
 export class CreateEmployeeDto {
   @IsString()
   @MaxLength(120)
   fullName!: string
 
   /** Téléphone tunisien (8 chiffres, +216 accepté) : identifiant de connexion. */
+  @IsOptional()
   @IsString()
   @MaxLength(32)
-  phone!: string
+  phone?: string
 
   @IsOptional()
   @IsString()
   @MaxLength(254)
   email?: string
 
+  @IsOptional()
   @IsString()
   @MinLength(8)
   @MaxLength(128)
-  password!: string
+  password?: string
 
+  @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  teamIds!: string[]
+  teamIds?: string[]
 
   @IsOptional()
   @IsEnum(MembershipRole)
   role?: MembershipRole
 
-  /** Défaut : true. */
+  /** Défaut : true (avec mot de passe). */
   @IsOptional()
   @IsBoolean()
   mustChangePassword?: boolean
+}
+
+/** « Modifier » un employé : nom, téléphone, e-mail (vide = aucun), équipes. */
+export class UpdateEmployeeDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  fullName?: string
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  phone?: string | null
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(254)
+  email?: string | null
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  teamIds?: string[]
 }
 
 /** Réinitialisation par un admin : mot de passe choisi, sinon généré. */

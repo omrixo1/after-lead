@@ -314,18 +314,6 @@ export class WmsHandoutController {
     return this.handouts.workers(tenantId)
   }
 
-  /** Floor packer (name + phone) without an app login — appears in the dotation worker list. */
-  @SkipTenantCheck()
-  @RequireAudience(TOKEN_AUDIENCE_APP)
-  @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE)
-  @TenantRoles(...WMS_OPS)
-  @Post('workers')
-  async createWorker(@Req() req: AuthedRequest, @Body() body: { name?: string; phone?: string | null }) {
-    const { tenantId } = await this.ctx(req)
-    return this.handouts.createStaffPacker(tenantId, body ?? {})
-  }
-
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)

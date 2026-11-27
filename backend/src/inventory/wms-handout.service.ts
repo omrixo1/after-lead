@@ -1,6 +1,5 @@
 import {
   BadRequestException,
-  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -17,12 +16,9 @@ import {
   type WmsHandout,
   type WmsHandoutLine,
 } from '@prisma/client'
-import * as bcrypt from 'bcrypt'
-import { randomBytes } from 'crypto'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
-import { normalizeTunisianPhone } from '../common/tn-phone'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
@@ -134,40 +130,10 @@ export class WmsHandoutService {
   private async workerName(tenantId: string, userId: string): Promise<string> {
     const m = await this.prisma.membership.findFirst({
       where: { tenantId, userId, disabledAt: null },
-      select: { user: { select: { fullName: true, email: true } } },
+      select: { user: { select: { fullName: true, email: true, phone: true } } },
     })
     if (!m) throw new BadRequestException(apiMessage('handout.workerNotFound'))
-    return m.user.fullName?.trim() || m.user.email
-  }
-
-  /** Staff packers: name + phone, no app login (User.status = DISABLED). */
-  static readonly STAFF_PACKER_EMAIL_DOMAIN = 'packer.staff.afterlead.local'
-
-  async createStaffPacker(tenantId: string, body: { name?: string; phone?: string | null }) {
-    const name = String(body?.name ?? '').trim().slice(0, 80)
-    if (!name) throw new BadRequestException(apiMessage('handout.workerNotFound'))
-    // The phone is a login identifier (unique, +216): validated here so a packer can later get app access.
-    const rawPhone = String(body?.phone ?? '').trim()
-    const phone = rawPhone ? normalizeTunisianPhone(rawPhone) : null
-    if (phone && (await this.prisma.user.findUnique({ where: { phone }, select: { id: true } }))) {
-      throw new ConflictException(apiMessage('team.phoneTaken'))
-    }
-    const email = `packer.${randomBytes(8).toString('hex')}@${WmsHandoutService.STAFF_PACKER_EMAIL_DOMAIN}`
-    const passwordHash = await bcrypt.hash(randomBytes(32).toString('hex'), 4)
-    const user = await this.prisma.user.create({
-      data: {
-        email,
-        passwordHash,
-        fullName: name,
-        phone,
-        status: UserStatus.DISABLED,
-        tenantId,
-      },
-    })
-    await this.prisma.membership.create({
-      data: { tenantId, userId: user.id, role: MembershipRole.PREPARATEUR },
-    })
-    return { userId: user.id, name, phone, worker: true, staffOnly: true as const }
+    return m.user.fullName?.trim() || m.user.email || m.user.phone || ''
   }
 
   private async shiftNow(tenantId: string) {
@@ -1303,12 +1269,11 @@ export class WmsHandoutService {
     })
     return rows
       .map((m) => {
-        const staffOnly =
-          m.user.status === UserStatus.DISABLED ||
-          m.user.email.endsWith(`@${WmsHandoutService.STAFF_PACKER_EMAIL_DOMAIN}`)
+        // Floor packers have no app login (the account is DISABLED until they are given an access).
+        const staffOnly = m.user.status === UserStatus.DISABLED
         return {
           userId: m.userId,
-          name: m.user.fullName?.trim() || m.user.email,
+          name: m.user.fullName?.trim() || m.user.email || m.user.phone || '',
           phone: m.user.phone,
           worker: m.role === MembershipRole.PREPARATEUR || staffOnly,
           staffOnly,

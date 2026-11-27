@@ -133,7 +133,7 @@ describe('Stock position after closing a packer dotation', () => {
   })
 
   it('open 10 → close with 7 packed / 3 returned / 0 damaged → En main 10, Disponible 10; a reserved ×2 bag engages 2', async () => {
-    const packer = await owner('POST', '/inventory/wms/handouts/workers', { name: 'Ahmed SP', phone: '+21629000111' })
+    const packer = await owner('POST', '/team/employees', { fullName: 'Ahmed SP', phone: '+21629000111' })
     expect(packer.status).toBe(201)
     const opened = await owner('POST', '/inventory/wms/handouts', {
       warehouseId,

@@ -30,6 +30,7 @@ import {
   CreateTenantInvitationDto,
   GrantMemberAccessDto,
   ResetMemberPasswordDto,
+  UpdateEmployeeDto,
   UpdateMembershipRoleDto,
 } from './dto/team.dto'
 import { TeamService } from './team.service'
@@ -64,14 +65,40 @@ export class TeamController {
     return this.team.invite(req.user, tenantId, dto, this.meta(req))
   }
 
+  /**
+   * The single employee-creation endpoint: Réglages › « Ajouter un employé » AND Préparation › « Ajouter un préparateur ».
+   * Members who can only manage dotations (not users) may create password-less preparateurs, nothing else.
+   */
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @TenantRoles(
+    MembershipRole.OWNER,
+    MembershipRole.TENANT_ADMIN,
+    MembershipRole.AGENT,
+    MembershipRole.COURIER,
+    MembershipRole.PREPARATEUR,
+  )
+  @RequirePermission('users.manage', 'wms.handouts.manage')
+  @Post('employees')
+  async createEmployee(@Req() req: AuthedRequest, @Body() dto: CreateEmployeeDto) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const access = await this.team.myAccess(tenantId, req.user.sub, req.user.membershipRole)
+    const canManageUsers = access.isAdmin || access.permissions.includes('users.manage')
+    return this.team.createEmployee(req.user, tenantId, dto, this.meta(req), { canManageUsers })
+  }
+
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
   @TenantRoles(MembershipRole.OWNER, MembershipRole.TENANT_ADMIN, MembershipRole.AGENT, MembershipRole.COURIER)
   @RequirePermission('users.manage')
-  @Post('employees')
-  async createEmployee(@Req() req: AuthedRequest, @Body() dto: CreateEmployeeDto) {
+  @Patch('members/:membershipId')
+  async updateEmployee(
+    @Req() req: AuthedRequest,
+    @Param('membershipId') membershipId: string,
+    @Body() dto: UpdateEmployeeDto,
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.team.createEmployee(req.user, tenantId, dto, this.meta(req))
+    return this.team.updateEmployee(req.user, tenantId, membershipId, dto, this.meta(req))
   }
 
   @RequireAudience(TOKEN_AUDIENCE_APP)

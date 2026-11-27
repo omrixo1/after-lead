@@ -101,7 +101,8 @@ describe('Ajouter un employé (comptes, connexion téléphone, mot de passe)', (
     expect(r.status).toBe(201)
     const user = await prisma.user.findUniqueOrThrow({ where: { id: String(r.body.userId) } })
     expect(user.phone).toBe(`+216${ph(1)}`)
-    expect(user.email.endsWith('@employee.afterlead.local')).toBe(true)
+    // No e-mail given → no e-mail stored (never a made-up address).
+    expect(user.email).toBeNull()
     expect(user.mustChangePassword).toBe(true)
     expect(user.passwordHash).not.toContain('Secret1234')
     const membership = await prisma.membership.findFirstOrThrow({ where: { userId: user.id, tenantId } })
@@ -142,12 +143,12 @@ describe('Ajouter un employé (comptes, connexion téléphone, mot de passe)', (
     expect(byEmail.status).toBeLessThan(300)
   })
 
-  it('rejects a wrong password, an unknown phone, and technical addresses as identifiers', async () => {
+  it('rejects a wrong password, an unknown phone and a made-up address', async () => {
     expect((await loginAs(`+216${ph(1)}`, 'Wrong-pass-1')).status).toBe(401)
     expect((await loginAs('+21620999999', 'Secret1234')).status).toBe(401)
     expect((await loginAs('not a phone', 'Secret1234')).status).toBe(401)
-    const user = await prisma.user.findFirstOrThrow({ where: { phone: `+216${ph(1)}` } })
-    expect((await loginAs(user.email, 'Secret1234')).status).toBe(401)
+    // Legacy technical addresses are not identifiers either.
+    expect((await loginAs('emp.deadbeef@employee.afterlead.local', 'Secret1234')).status).toBe(401)
   })
 
   it('clears mustChangePassword once the employee changes the password', async () => {
@@ -196,12 +197,13 @@ describe('Ajouter un employé (comptes, connexion téléphone, mot de passe)', (
   })
 
   it('converts a floor packer into an employee, keeping the same user (history)', async () => {
-    const packer = await owner('POST', '/inventory/wms/handouts/workers', { name: 'Ahmed', phone: `+216${ph(7)}` })
-    expect(packer.status).toBeLessThan(300)
-    const userId = String((packer.body as { id?: string; userId?: string }).userId ?? (packer.body as { id?: string }).id)
+    // The Préparation « Ajouter un préparateur » flow uses this very endpoint (no password → no app access).
+    const packer = await owner('POST', '/team/employees', { fullName: 'Ahmed', phone: `+216${ph(7)}` })
+    expect(packer.status).toBe(201)
+    const userId = String(packer.body.userId)
     createdUserIds.push(userId)
     const before = await prisma.user.findUniqueOrThrow({ where: { id: userId } })
-    expect(before.email.endsWith('@packer.staff.afterlead.local')).toBe(true)
+    expect(before).toMatchObject({ email: null, status: UserStatus.DISABLED })
 
     const list = await owner('GET', '/team/users')
     const row = (list.body.members as Array<{ id: string; user: { id: string; email: string | null; hasAppAccess: boolean } }>).find((m) => m.user.id === userId)
@@ -216,7 +218,7 @@ describe('Ajouter un employé (comptes, connexion téléphone, mot de passe)', (
     const after = await prisma.user.findUniqueOrThrow({ where: { id: userId } })
     expect(after.id).toBe(userId)
     expect(after.status).toBe(UserStatus.ACTIVE)
-    expect(after.email.endsWith('@employee.afterlead.local')).toBe(true)
+    expect(after.email).toBeNull()
     expect(after.mustChangePassword).toBe(true)
     expect((await loginAs(`+216${ph(7)}`, 'Packer-pass-1')).status).toBeLessThan(300)
     // Already has access now.
@@ -224,21 +226,136 @@ describe('Ajouter un employé (comptes, connexion téléphone, mot de passe)', (
   })
 
   it('refuses a floor packer with an invalid or already used phone', async () => {
-    expect((await owner('POST', '/inventory/wms/handouts/workers', { name: 'Bad', phone: '123' })).status).toBe(400)
-    expect((await owner('POST', '/inventory/wms/handouts/workers', { name: 'Dup', phone: `+216${ph(1)}` })).status).toBe(409)
+    expect((await owner('POST', '/team/employees', { fullName: 'Bad', phone: '123' })).status).toBe(400)
+    expect((await owner('POST', '/team/employees', { fullName: 'Dup', phone: `+216${ph(1)}` })).status).toBe(409)
   })
 
-  it('audits creation, access grant and password reset without any password or hash', async () => {
+  it('Sami: phone only, no e-mail, team Confirmation → logs in with the local number; the list shows no e-mail', async () => {
+    const sami = await create({ fullName: 'Sami', phone: '20 000 002'.replace(/\s/g, ' '), password: 'Sami-pass-2026', teamIds: [teamId] })
+    expect(sami.status).toBe(201)
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: String(sami.body.userId) } })
+    expect(user).toMatchObject({ phone: '+21620000002', email: null, status: UserStatus.ACTIVE })
+    for (const id of ['20000002', '20 000 002', '+216 20 000 002', '+21620000002']) {
+      expect((await loginAs(id, 'Sami-pass-2026')).status).toBeLessThan(300)
+    }
+    const list = await owner('GET', '/team/users')
+    const row = (list.body.members as Array<{ user: { id: string; email: string | null }; teams: Array<{ name: string }> }>).find(
+      (m) => m.user.id === user.id,
+    )
+    expect(row?.user.email).toBeNull()
+    expect(row?.teams.map((t) => t.name)).toEqual(['Confirmation'])
+  })
+
+  it('edits name, phone, e-mail and teams; keeps one login; refuses taken values; audits what changed', async () => {
+    const created = await create({ phone: ph(8), fullName: 'Edit Me' })
+    const membershipId = (await prisma.membership.findFirstOrThrow({ where: { userId: String(created.body.userId), tenantId } })).id
+    const second = await prisma.workTeam.create({ data: { tenantId, name: 'Support', permissions: [] } })
+    const ok = await owner('PATCH', `/team/members/${membershipId}`, {
+      fullName: 'Edited Name',
+      phone: `+216${ph(9)}`,
+      email: `ea.edit.${stamp}@example.com`,
+      teamIds: [second.id],
+    })
+    expect(ok.status).toBe(200)
+    expect(ok.body.changed).toEqual(['name', 'phone', 'email', 'teams'])
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: String(created.body.userId) } })).toMatchObject({
+      fullName: 'Edited Name',
+      phone: `+216${ph(9)}`,
+      email: `ea.edit.${stamp}@example.com`,
+    })
+    expect(await prisma.workTeamMember.findMany({ where: { userId: String(created.body.userId) } })).toEqual([
+      expect.objectContaining({ teamId: second.id }),
+    ])
+    expect((await loginAs(`+216${ph(9)}`, 'Secret1234')).status).toBeLessThan(300)
+    expect((await owner('PATCH', `/team/members/${membershipId}`, { phone: `+216${ph(1)}` })).status).toBe(409)
+    expect((await owner('PATCH', `/team/members/${membershipId}`, { email: `EA.Mail.${stamp}@example.com` })).status).toBe(409)
+    // Cannot remove the only logins.
+    expect((await owner('PATCH', `/team/members/${membershipId}`, { phone: '', email: '' })).status).toBe(400)
+    // E-mail can be cleared while the phone stays.
+    expect((await owner('PATCH', `/team/members/${membershipId}`, { email: '' })).status).toBe(200)
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: String(created.body.userId) } })).email).toBeNull()
+    expect((await owner('PATCH', `/team/members/${membershipId}`, { fullName: '  ' })).status).toBe(400)
+    // An unchanged save is a no-op.
+    expect((await owner('PATCH', `/team/members/${membershipId}`, { fullName: 'Edited Name' })).body.changed).toEqual([])
+    await prisma.workTeamMember.deleteMany({ where: { teamId: second.id } })
+    await prisma.workTeam.delete({ where: { id: second.id } })
+  })
+
+  it('deactivating blocks the login and keeps the history; reactivating restores it; never hard-deleted', async () => {
+    const created = await create({ phone: ph(10), fullName: 'Pause Me' })
+    const userId = String(created.body.userId)
+    const membershipId = (await prisma.membership.findFirstOrThrow({ where: { userId, tenantId } })).id
+    expect((await loginAs(`+216${ph(10)}`, 'Secret1234')).status).toBeLessThan(300)
+    expect((await owner('POST', `/team/${membershipId}/disable`)).status).toBe(201)
+    expect((await loginAs(`+216${ph(10)}`, 'Secret1234')).status).toBeGreaterThanOrEqual(400)
+    const row = ((await owner('GET', '/team/users')).body.members as Array<{ id: string; disabledAt: string | null }>).find(
+      (m) => m.id === membershipId,
+    )
+    expect(row?.disabledAt).toBeTruthy()
+    expect((await owner('POST', `/team/${membershipId}/enable`)).status).toBe(201)
+    expect((await loginAs(`+216${ph(10)}`, 'Secret1234')).status).toBeLessThan(300)
+    // No hard delete (legacy removal is behind the flag, off by default).
+    expect((await owner('DELETE', `/team/members/${membershipId}`)).status).toBe(403)
+    expect(await prisma.user.count({ where: { id: userId } })).toBe(1)
+  })
+
+  it('invitations are switched off (legacy code kept behind TEAM_INVITATIONS_ENABLED)', async () => {
+    expect((await owner('POST', '/team/invitations', { email: `ea.inv.${stamp}@example.com`, role: MembershipRole.AGENT })).status).toBe(403)
+    const list = await owner('GET', '/team/users')
+    expect(list.body.invitationsEnabled).toBe(false)
+    expect(list.body.invitations).toEqual([])
+  })
+
+  it('a Préparation manager without the users permission can only add password-less preparateurs', async () => {
+    const prepTeam = await prisma.workTeam.create({
+      data: { tenantId, name: 'Prépa', permissions: ['wms.handouts.manage'] },
+    })
+    const manager = await create({ fullName: 'Prépa Lead', phone: ph(13), teamIds: [prepTeam.id], mustChangePassword: false })
+    expect(manager.status).toBe(201)
+    const token = String((await loginAs(`+216${ph(13)}`, 'Secret1234')).body.access_token)
+    const asManager = (body: Body) => call(token, 'POST', '/team/employees', body)
+    const packer = await asManager({ fullName: 'Floor Mgr', phone: `+216${ph(11)}` })
+    expect(packer.status).toBe(201)
+    createdUserIds.push(String(packer.body.userId))
+    expect((await asManager({ fullName: 'Nope', phone: `+216${ph(12)}`, password: 'Secret1234', teamIds: [teamId] })).status).toBe(403)
+    expect((await asManager({ fullName: 'Nope', phone: `+216${ph(12)}`, role: MembershipRole.TENANT_ADMIN })).status).toBe(403)
+    await prisma.workTeamMember.deleteMany({ where: { teamId: prepTeam.id } })
+    await prisma.workTeam.delete({ where: { id: prepTeam.id } })
+  })
+
+  it('audits creation, edits, access grant, reset and deactivation without any password or hash', async () => {
     const rows = await prisma.auditLog.findMany({
-      where: { tenantId, action: { in: ['TEAM_EMPLOYEE_CREATED', 'TEAM_EMPLOYEE_ACCESS_GRANTED', 'TEAM_PASSWORD_RESET'] } },
+      where: {
+        tenantId,
+        action: {
+          in: [
+            'TEAM_EMPLOYEE_CREATED',
+            'TEAM_EMPLOYEE_UPDATED',
+            'TEAM_EMPLOYEE_ACCESS_GRANTED',
+            'TEAM_PASSWORD_RESET',
+            'TEAM_MEMBER_DISABLED',
+            'TEAM_MEMBER_ENABLED',
+          ],
+        },
+      },
     })
     const actions = new Set(rows.map((r) => r.action))
-    expect(actions).toEqual(new Set(['TEAM_EMPLOYEE_CREATED', 'TEAM_EMPLOYEE_ACCESS_GRANTED', 'TEAM_PASSWORD_RESET']))
+    expect(actions).toEqual(
+      new Set([
+        'TEAM_EMPLOYEE_CREATED',
+        'TEAM_EMPLOYEE_UPDATED',
+        'TEAM_EMPLOYEE_ACCESS_GRANTED',
+        'TEAM_PASSWORD_RESET',
+        'TEAM_MEMBER_DISABLED',
+        'TEAM_MEMBER_ENABLED',
+      ]),
+    )
+    expect(rows.every((r) => Boolean(r.description))).toBe(true)
     for (const row of rows) {
       expect(row.actorUserId).toBeTruthy()
       expect(row.createdAt).toBeInstanceOf(Date)
       const blob = JSON.stringify(row)
-      for (const secret of ['Secret1234', 'Chosen-pass-9', 'Packer-pass-1', 'Brand-new-pass-1', '$2b$', '$2a$']) {
+      for (const secret of ['Secret1234', 'Chosen-pass-9', 'Packer-pass-1', 'Brand-new-pass-1', 'Sami-pass-2026', '$2b$', '$2a$']) {
         expect(blob).not.toContain(secret)
       }
     }

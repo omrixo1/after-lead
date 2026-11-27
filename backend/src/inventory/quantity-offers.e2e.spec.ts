@@ -411,7 +411,7 @@ describe('Quantity offers', () => {
     })
 
     it('refuses to hand an offer out in a dotation', async () => {
-      const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep QO', phone: '+21620001111' })
+      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep QO', phone: '+21620001111' })
       expect(worker.status).toBe(201)
       const res = await as(c, 'POST', '/inventory/wms/handouts', {
         warehouseId: c.warehouseId,
@@ -447,7 +447,7 @@ describe('Quantity offers', () => {
         ],
       })
       expect(applied.status).toBeLessThan(300)
-      const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep QP', phone: '+21620002222' })
+      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep QP', phone: '+21620002222' })
       expect(worker.status).toBe(201)
       const opened = await as(c, 'POST', '/inventory/wms/handouts', {
         warehouseId: c.warehouseId,
@@ -542,7 +542,7 @@ describe('Quantity offers', () => {
         ],
       })
       expect(applied.status).toBeLessThan(300)
-      const worker = await as(c, 'POST', '/inventory/wms/handouts/workers', { name: 'Prep BM', phone: '+21620003333' })
+      const worker = await as(c, 'POST', '/team/employees', { fullName: 'Prep BM', phone: '+21620003333' })
       expect(worker.status).toBe(201)
       workerId = String(worker.body.userId)
     })

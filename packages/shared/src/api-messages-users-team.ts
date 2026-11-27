@@ -5,6 +5,31 @@ export const USERS_TEAM_API_MESSAGES = {
     en: 'Unknown team',
     ar: 'فريق غير معروف',
   },
+  'team.deleteDisabled': {
+    fr: 'Un employé n’est jamais supprimé : désactivez-le pour bloquer sa connexion (l’historique est conservé).',
+    en: 'An employee is never deleted: deactivate them to block their login (history is kept).',
+    ar: 'لا يُحذف الموظف أبدًا: عطّله لمنع دخوله (يُحتفظ بالسجل).',
+  },
+  'team.phoneRequired': {
+    fr: 'Le téléphone est obligatoire : il sert d’identifiant de connexion.',
+    en: 'The phone number is required: it is the login.',
+    ar: 'رقم الهاتف إلزامي: فهو معرّف تسجيل الدخول.',
+  },
+  'team.contactRequired': {
+    fr: 'Gardez au moins un identifiant de connexion : téléphone ou e-mail.',
+    en: 'Keep at least one login: phone or e-mail.',
+    ar: 'احتفظ بمعرّف دخول واحد على الأقل: الهاتف أو البريد الإلكتروني.',
+  },
+  'team.sharedAccount': {
+    fr: 'Ce compte appartient aussi à un autre espace de travail : ses identifiants ne peuvent pas être modifiés ici.',
+    en: 'This account also belongs to another workspace: its login details cannot be changed here.',
+    ar: 'هذا الحساب ينتمي أيضًا إلى مساحة عمل أخرى: لا يمكن تعديل بيانات دخوله من هنا.',
+  },
+  'team.invitationsDisabled': {
+    fr: 'Les invitations sont désactivées : ajoutez l’employé directement (téléphone + mot de passe).',
+    en: 'Invitations are turned off: add the employee directly (phone + password).',
+    ar: 'الدعوات معطّلة: أضف الموظف مباشرة (الهاتف + كلمة المرور).',
+  },
   'team.phoneTaken': {
     fr: 'Ce numéro de téléphone est déjà utilisé par un autre compte.',
     en: 'This phone number is already used by another account.',

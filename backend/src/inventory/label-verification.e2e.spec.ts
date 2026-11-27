@@ -246,7 +246,7 @@ describe('Label verification scan (PARCEL_ONLY)', () => {
     owner('POST', '/inventory/wms/etiquetage/verify/scan', { barcode, batchId }).then((r) => r.body as Body & { progress: { scanned: number; total: number } })
 
   it('print keeps À étiqueter and creates numbered batches; the scan is the gate', async () => {
-    const packer = await owner('POST', '/inventory/wms/handouts/workers', { name: 'Prep LV', phone: '+21620002222' })
+    const packer = await owner('POST', '/team/employees', { fullName: 'Prep LV', phone: '+21620002222' })
     expect(packer.status).toBe(201)
     const opened = await owner('POST', '/inventory/wms/handouts', {
       warehouseId,

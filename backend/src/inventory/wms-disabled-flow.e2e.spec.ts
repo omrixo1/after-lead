@@ -402,8 +402,8 @@ describe('WMS OFF — simple stock keeps working', () => {
     let templateId = ''
 
     it('opens a dotation from STOCK-GENERAL to a named worker', async () => {
-      const packer = await asParcel('POST', '/inventory/wms/handouts/workers', {
-        name: 'Prep WO',
+      const packer = await asParcel('POST', '/team/employees', {
+        fullName: 'Prep WO',
         phone: uniquePhone(1),
       })
       expect(packer.status).toBe(201)
@@ -528,7 +528,7 @@ describe('WMS OFF — simple stock keeps working', () => {
 
   describe('SHELF, locations off: dotation → declare, pack an order, structure endpoints', () => {
     it('dotation → declare pre-packed parcels works in classic mode too (STOCK-GENERAL → COLIS-PRETS)', async () => {
-      const packer = await asShelf('POST', '/inventory/wms/handouts/workers', { name: 'Prep S', phone: uniquePhone(2) })
+      const packer = await asShelf('POST', '/team/employees', { fullName: 'Prep S', phone: uniquePhone(2) })
       expect(packer.status).toBe(201)
       const opened = await asShelf('POST', '/inventory/wms/handouts', {
         warehouseId: shelf.warehouseId,
