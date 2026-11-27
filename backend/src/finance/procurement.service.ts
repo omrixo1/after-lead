@@ -25,6 +25,7 @@ import {
   type CostAllocationMethod,
 } from './finance-math'
 import { dinarsToMillimes, money } from './money'
+import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 
 type Actor = { userId: string; role: MembershipRole }
 
@@ -896,6 +897,7 @@ export class ProcurementService {
     const levels = await this.prisma.inventoryLevel.findMany({
       where: {
         variant: { tenantId, inventoryTracked: true, requiresShipping: true, isBundle: false },
+        ...NOT_HELD_LEVEL,
       },
       include: {
         variant: {

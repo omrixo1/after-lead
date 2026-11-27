@@ -10,6 +10,7 @@ import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
 import { channelAvailable } from './mapping-units'
 import { loadOfferInfo, loadOffersOfBases, offerAvailable } from './quantity-offers'
+import { LEVEL_LOCATION_SELECT, loadBagEngaged, positionOf, type BagEngaged } from './stock-position'
 import {
   pushKey,
   pushScopeState,
@@ -166,16 +167,21 @@ export class StockPushService {
     })
     // Quantity offer: no stock of its own; the channel gets floor(base available / N).
     const offer = (await loadOfferInfo(this.prisma, [variantId])).get(variantId)
+    let bag: BagEngaged | null = null
     for (const mapping of mappings) {
       if (!mapping.inventoryItemId) continue
       for (const [externalLocationId, warehouseId] of locationEntries) {
+        // THE stock rule (stock-position.ts): units inside ready bags count (En main), units with a packer do not,
+        // bags reserved by orders are engaged, QC / damaged / safety stock are not sellable. Never negative.
+        const stockVariantId = offer?.baseVariantId ?? variantId
         const levels = await this.prisma.inventoryLevel.findMany({
-          where: { variantId: offer?.baseVariantId ?? variantId, warehouseId },
-          select: { onHand: true, reserved: true },
+          where: { variantId: stockVariantId, warehouseId },
+          include: LEVEL_LOCATION_SELECT,
         })
-        const onHand = levels.reduce((s, l) => s + l.onHand, 0)
-        const reserved = levels.reduce((s, l) => s + l.reserved, 0)
-        const units = offer ? offerAvailable(onHand - reserved, offer.qty) : onHand - reserved
+        bag ??= await loadBagEngaged(this.prisma, connection.tenantId)
+        const position = positionOf(levels, { bagEngaged: bag.of(warehouseId, stockVariantId) })
+        const sellable = Math.max(0, position.available)
+        const units = offer ? offerAvailable(sellable, offer.qty) : sellable
         // Channel variant sold as N units ("2 pièces"): the shop gets whole items, floor(available / N).
         const available = channelAvailable(units, mapping.unitsPerItem)
         const key = pushKey(mapping.inventoryItemId, externalLocationId)

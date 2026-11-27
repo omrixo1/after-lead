@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common'
 
 import { PrismaService } from '../prisma/prisma.service'
 import { ProductsService } from './products.service'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 export type CatalogSyncStatus = 'linked' | 'unlinked' | 'failed'
 
@@ -62,7 +63,7 @@ export class CatalogSyncOverviewService {
             isBundle: true,
             product: { select: { id: true, title: true, imageUrl: true } },
             levels: {
-              where: { warehouse: { archivedAt: null } },
+              where: { warehouse: { archivedAt: null }, ...NOT_HELD_LEVEL },
               select: { onHand: true, reserved: true },
             },
           },

@@ -11,6 +11,7 @@ import type { SkuConflictKind } from './quantity-offer-candidates'
 import { MAX_OFFER_QUANTITY } from './quantity-offer-parse'
 import { QuantityOffersService } from './quantity-offers.service'
 import { assertSkusFree, lockSkus } from './sku-uniqueness'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 export type SkuConflictVariantDto = {
   variantId: string
@@ -83,7 +84,7 @@ export class SkuConflictsService {
 
     const [levels, mappings] = await Promise.all([
       this.prisma.inventoryLevel.findMany({
-        where: { variantId: { in: ids }, warehouse: { archivedAt: null } },
+        where: { variantId: { in: ids }, warehouse: { archivedAt: null }, ...NOT_HELD_LEVEL },
         select: { variantId: true, onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
       }),
       this.prisma.productMapping.findMany({

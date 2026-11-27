@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service'
 import { availableOf, type StockShortage } from './inventory.types'
 import { InventorySettingsService } from './inventory-settings.service'
+import { NOT_HELD_LEVEL, loadBagEngaged, type BagEngaged } from './stock-position'
 import { WarehouseService } from './warehouse.service'
 
 type Tx = Prisma.TransactionClient
@@ -34,14 +35,22 @@ export type WarehousePickFail = {
   }>
 }
 
-/** Summed levels per warehouse → variant (all locations). */
-export type LevelsByWarehouse = Map<string, Map<string, { onHand: number; reserved: number }>>
+/**
+ * Summed levels per warehouse → variant (all locations, without open dotations). `unavailable` = QC + damaged + safety
+ * stock; the ready bags reserved by orders (Colis prêts uniquement) are added to `reserved` — see stock-position.ts.
+ */
+export type LevelsByWarehouse = Map<
+  string,
+  Map<string, { onHand: number; reserved: number; unavailable?: number }>
+>
 
 export type PickPreload = {
   settings?: Awaited<ReturnType<InventorySettingsService['getSettings']>>
   candidates?: Warehouse[]
   /** Must cover every demanded variant for the warehouses it lists. */
   levels?: LevelsByWarehouse
+  /** Ready bags reserved by orders (Colis prêts uniquement); loaded once for a batch. */
+  bag?: BagEngaged | null
 }
 
 @Injectable()
@@ -147,6 +156,13 @@ export class WarehouseSelectionService {
 
     const perWarehouse: WarehousePickFail['perWarehouse'] = []
 
+    // Units of ready bags reserved by orders: only « Colis prêts uniquement » (loaded once per check).
+    const bag: BagEngaged | null =
+      args.preloaded?.bag !== undefined
+        ? args.preloaded.bag
+        : !channelMode && settings.reservationMode === 'PARCEL_ONLY'
+          ? await loadBagEngaged(db, args.tenantId)
+          : null
     for (const wh of candidates) {
       const shortages: StockShortage[] = []
       const demandEntries = [...args.demand.entries()].filter(
@@ -155,7 +171,7 @@ export class WarehouseSelectionService {
       // One levels query per warehouse (remote RTT) unless locking inside a tx.
       const levelsByVariant = new Map<
         string,
-        { onHand: number; reserved: number } | null
+        { onHand: number; reserved: number; unavailable?: number } | null
       >()
       const preloadedLevels = args.preloaded?.levels?.get(wh.id)
       if (preloadedLevels && !(args.tx && args.lockLevel)) {
@@ -165,42 +181,53 @@ export class WarehouseSelectionService {
           where: {
             warehouseId: wh.id,
             variantId: { in: demandEntries.map(([id]) => id) },
+            ...NOT_HELD_LEVEL,
           },
         })
         for (const row of rows) {
           const prev = levelsByVariant.get(row.variantId)
+          const unavailable = (row.qualityControl ?? 0) + (row.damaged ?? 0) + (row.safetyStock ?? 0)
           if (!prev) {
             levelsByVariant.set(row.variantId, {
               onHand: row.onHand,
               reserved: row.reserved,
+              unavailable,
             })
           } else {
             levelsByVariant.set(row.variantId, {
               onHand: prev.onHand + row.onHand,
               reserved: prev.reserved + row.reserved,
+              unavailable: (prev.unavailable ?? 0) + unavailable,
             })
           }
         }
       }
       for (const [variantId, need] of demandEntries) {
-        let level: { onHand: number; reserved: number } | null
+        let level: { onHand: number; reserved: number; unavailable?: number } | null
         if (args.tx && args.lockLevel) {
           // The default-location row is the mutex that serialises reservations…
           await args.lockLevel(args.tx, variantId, wh.id)
           // …but stock put away in bins lives on other rows: availability is the
           // whole warehouse (same sums as the non-tx path / the stock screens).
           const agg = await args.tx.inventoryLevel.aggregate({
-            where: { variantId, warehouseId: wh.id },
-            _sum: { onHand: true, reserved: true },
+            where: { variantId, warehouseId: wh.id, ...NOT_HELD_LEVEL },
+            _sum: { onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
           })
-          level = { onHand: agg._sum.onHand ?? 0, reserved: agg._sum.reserved ?? 0 }
+          level = {
+            onHand: agg._sum.onHand ?? 0,
+            reserved: agg._sum.reserved ?? 0,
+            unavailable:
+              (agg._sum.qualityControl ?? 0) + (agg._sum.damaged ?? 0) + (agg._sum.safetyStock ?? 0),
+          }
         } else {
           level = levelsByVariant.get(variantId) ?? null
         }
-        const available = availableOf(
-          { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
-          channelMode,
-        )
+        // Same rule as the stock screens: bags reserved by orders (Colis prêts uniquement) are engaged,
+        // QC / damaged / safety stock are not sellable; units on an open dotation are not counted at all.
+        const bagUnits = bag && !channelMode ? bag.of(wh.id, variantId) : 0
+        const available = channelMode
+          ? availableOf({ onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 }, true)
+          : (level?.onHand ?? 0) - (level?.reserved ?? 0) - bagUnits - (level?.unavailable ?? 0)
         if (available < need.qty) {
           shortages.push({
             variantId,
@@ -234,13 +261,14 @@ export class WarehouseSelectionService {
     if (!warehouseIds.length || !variantIds.length) return out
     const rows = await this.prisma.inventoryLevel.groupBy({
       by: ['warehouseId', 'variantId'],
-      where: { warehouseId: { in: warehouseIds }, variantId: { in: variantIds } },
-      _sum: { onHand: true, reserved: true },
+      where: { warehouseId: { in: warehouseIds }, variantId: { in: variantIds }, ...NOT_HELD_LEVEL },
+      _sum: { onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
     })
     for (const row of rows) {
       out.get(row.warehouseId)?.set(row.variantId, {
         onHand: row._sum.onHand ?? 0,
         reserved: row._sum.reserved ?? 0,
+        unavailable: (row._sum.qualityControl ?? 0) + (row._sum.damaged ?? 0) + (row._sum.safetyStock ?? 0),
       })
     }
     return out

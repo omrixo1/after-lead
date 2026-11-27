@@ -17,6 +17,7 @@ import {
 } from './ai-access.types'
 import { maskPhones, wrapUntrustedData } from './ai-masking'
 import { searchHelpDocs } from './help-docs'
+import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 
 export type AiToolActor = {
   tenantId: string
@@ -430,6 +431,7 @@ export class AiToolsService {
         productId: true,
         product: { select: { id: true, title: true } },
         levels: {
+          where: NOT_HELD_LEVEL,
           select: {
             onHand: true,
             reserved: true,

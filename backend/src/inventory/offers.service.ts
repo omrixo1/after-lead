@@ -11,6 +11,7 @@ import {
 import { apiMessage } from '../common/api-text'
 import { availableOf } from './inventory.types'
 import { PrismaService } from '../prisma/prisma.service'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 export type OfferSource = 'override' | 'default' | 'base'
 
@@ -354,7 +355,7 @@ export class OffersService {
           isQuantityOffer: true,
           product: { select: { sellWithoutStock: true } },
           levels: {
-            where: { warehouse: { archivedAt: null } },
+            where: { warehouse: { archivedAt: null }, ...NOT_HELD_LEVEL },
             select: { onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
           },
         },

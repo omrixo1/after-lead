@@ -33,7 +33,16 @@ function makeService(opts?: {
   /** Quantity offers: offer variant → its base and N (bundleComponent rows of isQuantityOffer variants). */
   offers?: Array<{ offerVariantId: string; baseVariantId: string; qty: number }>
   /** Per-variant levels (default: onHand 10, reserved 3 for any variant). */
-  levels?: Record<string, Array<{ onHand: number; reserved: number }>>
+  levels?: Record<
+    string,
+    Array<{
+      onHand: number
+      reserved: number
+      qualityControl?: number
+      damaged?: number
+      location?: { code: string; heldByUserId: string | null }
+    }>
+  >
   /** Shopify inventory item per ERP variant (default item-1 for any variant). */
   itemByVariant?: Record<string, string>
   /** ProductMapping.unitsPerItem of the channel variant (default 1). */
@@ -127,6 +136,21 @@ describe('StockPushService.pushVariantNow', () => {
       },
     ])
     expect(readStockPushConfig(connection.settings).lastPushed['item-1@loc1']?.quantity).toBe(7)
+  })
+
+  it('même règle que les écrans stock : colis prêts comptés, unités chez un préparateur exclues, QC / endommagé retirés', async () => {
+    const { service, writes } = makeService({
+      levels: {
+        var1: [
+          { onHand: 3, reserved: 0, qualityControl: 0, damaged: 1, location: { code: 'STOCK-GENERAL', heldByUserId: null } },
+          { onHand: 7, reserved: 0, location: { code: 'COLIS-PRETS', heldByUserId: null } },
+          { onHand: 10, reserved: 0, location: { code: 'CHEZ-AHMED', heldByUserId: 'u1' } },
+        ],
+      },
+    })
+    await service.pushVariantNow('t1', 'var1')
+    // 3 loose + 7 in bags = 10 en main, − 1 damaged = 9; the 10 units with the packer never count, 0 is never pushed from bags.
+    expect(writes[0]).toMatchObject({ quantity: 9 })
   })
 
   it('idempotent : une quantité déjà poussée n’est pas réécrite (sauf forcé)', async () => {

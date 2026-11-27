@@ -20,6 +20,7 @@ import {
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { NOT_QUANTITY_OFFER, loadOfferInfo, loadOffersOfBases } from './quantity-offers'
 import { withUniqueSkus } from './sku-uniqueness'
+import { LEVEL_LOCATION_SELECT, loadBagEngaged, positionOf, type BagEngaged } from './stock-position'
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { OffersService } from './offers.service'
@@ -50,6 +51,11 @@ export class ProductsService {
     @Optional() private readonly offers?: OffersService,
   ) {}
 
+  /**
+   * Stock of one variant from its location levels, ONE rule (see stock-position.ts): En main = warehouse
+   * units (loose + in bags, without open dotations), Engagé = loose reservations + reserved bags,
+   * Disponible = En main − Engagé − QC − Endommagé − Sécurité. `byWarehouse` has ONE row per warehouse.
+   */
   private sumLevels(
     levels: Array<{
       onHand: number
@@ -61,38 +67,49 @@ export class ProductsService {
       reorderPoint: number
       warehouseId?: string
       warehouse?: { id: string; name: string } | null
+      location?: { code: string; heldByUserId: string | null } | null
     }>,
     channelMode = false,
+    bagEngagedOf?: (warehouseId: string) => number,
   ) {
-    const byWarehouse = levels.map((l) => ({
-      warehouseId: l.warehouseId ?? l.warehouse?.id ?? '',
-      warehouseName: l.warehouse?.name ?? 'Entrepôt',
-      onHand: l.onHand,
-      reserved: channelMode ? 0 : l.reserved,
-      qualityControl: l.qualityControl ?? 0,
-      damaged: l.damaged ?? 0,
-      safetyStock: l.safetyStock ?? 0,
-      incoming: l.incoming ?? 0,
-      available: availableOf(
-        {
-          onHand: l.onHand,
-          reserved: l.reserved,
-          qualityControl: l.qualityControl ?? 0,
-          damaged: l.damaged ?? 0,
-          safetyStock: l.safetyStock ?? 0,
-        },
-        channelMode,
-      ),
-      reorderPoint: l.reorderPoint,
-    }))
+    const groups = new Map<string, { name: string; levels: typeof levels; reorderPoint: number }>()
+    for (const l of levels) {
+      const id = l.warehouseId ?? l.warehouse?.id ?? ''
+      const g = groups.get(id) ?? { name: l.warehouse?.name ?? 'Entrepôt', levels: [], reorderPoint: 0 }
+      g.levels.push(l)
+      g.reorderPoint = Math.max(g.reorderPoint, l.reorderPoint)
+      groups.set(id, g)
+    }
+    const byWarehouse = [...groups.entries()].map(([warehouseId, g]) => {
+      const pos = positionOf(g.levels, { channelMode, bagEngaged: bagEngagedOf?.(warehouseId) ?? 0 })
+      return {
+        warehouseId,
+        warehouseName: g.name,
+        onHand: pos.onHand,
+        inBags: pos.inBags,
+        withPacker: pos.withPacker,
+        reserved: channelMode ? 0 : pos.reserved,
+        reservedBags: pos.reservedBags,
+        qualityControl: pos.qualityControl,
+        damaged: pos.damaged,
+        safetyStock: pos.safetyStock,
+        incoming: pos.incoming,
+        available: pos.available,
+        reorderPoint: g.reorderPoint,
+      }
+    })
+    const sum = (f: (r: (typeof byWarehouse)[number]) => number) => byWarehouse.reduce((n, r) => n + f(r), 0)
     return {
-      onHand: byWarehouse.reduce((s, r) => s + r.onHand, 0),
-      reserved: byWarehouse.reduce((s, r) => s + r.reserved, 0),
-      qualityControl: byWarehouse.reduce((s, r) => s + r.qualityControl, 0),
-      damaged: byWarehouse.reduce((s, r) => s + r.damaged, 0),
-      safetyStock: byWarehouse.reduce((s, r) => s + r.safetyStock, 0),
-      incoming: byWarehouse.reduce((s, r) => s + r.incoming, 0),
-      available: byWarehouse.reduce((s, r) => s + r.available, 0),
+      onHand: sum((r) => r.onHand),
+      inBags: sum((r) => r.inBags),
+      withPacker: sum((r) => r.withPacker),
+      reserved: sum((r) => r.reserved),
+      reservedBags: sum((r) => r.reservedBags),
+      qualityControl: sum((r) => r.qualityControl),
+      damaged: sum((r) => r.damaged),
+      safetyStock: sum((r) => r.safetyStock),
+      incoming: sum((r) => r.incoming),
+      available: sum((r) => r.available),
       reorderPoint: byWarehouse.reduce((m, r) => Math.max(m, r.reorderPoint), 0),
       byWarehouse: byWarehouse.filter((r) => r.warehouseId),
     }
@@ -176,7 +193,7 @@ export class ProductsService {
             include: {
               levels: {
                 where: { warehouse: { archivedAt: null } },
-                include: { warehouse: { select: { id: true, name: true } } },
+                include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
               },
               mappings: {
                 where: { active: true },
@@ -208,8 +225,9 @@ export class ProductsService {
         )
       }),
     )
+    const bag = await loadBagEngaged(this.prisma, args.tenantId)
     let items = rows.map((p) =>
-      this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId, externalBases }),
+      this.mapListItem(p, { channelMode, masterConnectionId, boutiqueId: args.boutiqueId, externalBases, bag }),
     )
 
     if (args.lowStock) items = items.filter((i) => i.lowStock && (i.available ?? 0) > 0)
@@ -266,9 +284,14 @@ export class ProductsService {
       levels: Array<{
         onHand: number
         reserved: number
+        qualityControl?: number
+        damaged?: number
+        safetyStock?: number
+        incoming?: number
         reorderPoint: number
         warehouseId?: string
         warehouse?: { id: string; name: string } | null
+        location?: { code: string; heldByUserId: string | null } | null
       }>
       mappings: Array<{
         connectionId?: string
@@ -288,12 +311,15 @@ export class ProductsService {
     boutiqueId?: string
     /** Product of bases living in another product (see externalBaseTitles). */
     externalBases?: Map<string, { productId: string; productTitle: string }>
+    /** Units of ready bags reserved by orders (Colis prêts uniquement). */
+    bag?: BagEngaged
   }) {
     const channelMode = Boolean(opts?.channelMode)
     const masterId = opts?.masterConnectionId ?? null
     const boutiqueId = opts?.boutiqueId
     let onHand = 0
     let reserved = 0
+    let availableSum = 0
     let stockValue = 0
     const skus: string[] = []
     const channels: Array<{ id: string; name: string; provider: string }> = []
@@ -350,7 +376,7 @@ export class ProductsService {
           brands: (v.brandListings ?? []).map((l) => ({ id: l.boutique.id, name: l.boutique.name, logo: l.boutique.logo })),
         }
       }
-      const summed = this.sumLevels(v.levels, channelMode)
+      const summed = this.sumLevels(v.levels, channelMode, (wh) => opts?.bag?.of(wh, v.id) ?? 0)
       const vOnHand = summed.onHand
       const vReserved = summed.reserved
       const mappedToMaster =
@@ -365,12 +391,9 @@ export class ProductsService {
           hasLocalLevel: v.levels.length > 0,
           mappedToMaster,
         })
-      // Boutique: available = onHand (pas de reserved local) ; Non suivi → pas de qty
-      const vAvailable = !inventoryTracked
-        ? null
-        : channelMode
-          ? vOnHand
-          : vOnHand - vReserved
+      // Boutique: available = onHand (pas de reserved local) ; Non suivi → pas de qty.
+      // Sinon : la même règle que l'Inventaire (En main − Engagé − QC − Endommagé − Sécurité).
+      const vAvailable = !inventoryTracked ? null : channelMode ? vOnHand : summed.available
       const reorderPoint = summed.reorderPoint
       const price = Number(v.price)
       const cost = v.costPrice != null ? Number(v.costPrice) : null
@@ -379,6 +402,7 @@ export class ProductsService {
       if (inventoryTracked) {
         onHand += vOnHand
         reserved += channelMode ? 0 : vReserved
+        availableSum += vAvailable ?? 0
         if (cost != null && Number.isFinite(cost) && cost > 0) {
           stockValue += cost * vOnHand
         }
@@ -425,10 +449,7 @@ export class ProductsService {
 
     const trackedCount = p.variants.length - untracked - offers
     // Pas de variante suivie → pas de qty produit (évite faux « Rupture » à 0).
-    const available =
-      trackedCount <= 0
-        ? null
-        : availableOf({ onHand, reserved }, channelMode)
+    const available = trackedCount <= 0 ? null : availableSum
     const lowStock =
       trackedCount > 0 &&
       (lowVariants > 0 ||
@@ -509,6 +530,7 @@ export class ProductsService {
       costPrice: number | null
       onHand: number
       reserved: number
+      unavailable: number
       reorderPoint: number
       levels: number
       mappedToMaster: boolean
@@ -530,11 +552,14 @@ export class ProductsService {
         SELECT il."variantId",
                SUM(il."onHand")::int AS "onHand",
                SUM(il."reserved")::int AS "reserved",
+               SUM(il."qualityControl" + il."damaged" + il."safetyStock")::int AS "unavailable",
                GREATEST(MAX(il."reorderPoint"), 0)::int AS "reorderPoint",
                COUNT(*)::int AS "levels"
         FROM "InventoryLevel" il
         JOIN "Warehouse" w ON w.id = il."warehouseId"
+        JOIN "WarehouseLocation" wl ON wl.id = il."locationId"
         WHERE w."tenantId" = ${tenantId} AND w."archivedAt" IS NULL
+          AND wl."heldByUserId" IS NULL
         GROUP BY il."variantId"
       ),
       r AS (
@@ -543,6 +568,7 @@ export class ProductsService {
                v."costPrice"::float8 AS "costPrice",
                COALESCE(lv."onHand", 0) AS "onHand",
                COALESCE(lv."reserved", 0) AS "reserved",
+               COALESCE(lv."unavailable", 0) AS "unavailable",
                COALESCE(lv."reorderPoint", 0) AS "reorderPoint",
                COALESCE(lv."levels", 0) AS "levels",
                (v.id IS NOT NULL AND EXISTS (
@@ -569,6 +595,7 @@ export class ProductsService {
     `
     const channelMode = data.mode === StockSourceMode.CHANNEL
     const masterConnectionId = channelMode ? data.master : null
+    const bag = await loadBagEngaged(this.prisma, tenantId)
 
     const byProduct = new Map<string, { title: string; variants: Row[] }>()
     for (const row of data.rows) {
@@ -584,6 +611,7 @@ export class ProductsService {
     for (const p of byProduct.values()) {
       let onHand = 0
       let reserved = 0
+      let availableSum = 0
       let low = false
       let trackedAny = false
       for (const v of p.variants) {
@@ -598,7 +626,8 @@ export class ProductsService {
         if (!inventoryTracked) continue
         trackedAny = true
         const oh = v.onHand
-        const rs = channelMode ? 0 : v.reserved
+        const rs = channelMode ? 0 : v.reserved + bag.ofAny(v.variantId ?? '')
+        const unavailable = channelMode ? 0 : v.unavailable
         onHand += oh
         reserved += rs
         const cost = v.costPrice
@@ -606,14 +635,15 @@ export class ProductsService {
           if (cost != null && Number.isFinite(cost) && cost > 0) stockValue += cost * oh
           else stockValueMissingCosts = true
         }
-        const avail = availableOf({ onHand: oh, reserved: rs }, channelMode)
+        const avail = oh - rs - unavailable
+        availableSum += avail
         if (avail > 0 && avail <= v.reorderPoint) low = true
       }
       if (!trackedAny && p.variants.length > 0) {
         // Produits non suivis : exclus des KPIs stock
         continue
       }
-      const available = availableOf({ onHand, reserved }, channelMode)
+      const available = availableSum
       if (available <= 0) outOfStock += 1
       else if (low) lowStock += 1
     }
@@ -760,7 +790,7 @@ export class ProductsService {
           include: {
             levels: {
               where: { warehouse: { archivedAt: null } },
-              include: { warehouse: { select: { id: true, name: true, code: true } } },
+              include: { warehouse: { select: { id: true, name: true, code: true } }, ...LEVEL_LOCATION_SELECT },
             },
             mappings: {
               include: {
@@ -789,7 +819,10 @@ export class ProductsService {
 
     const variantIds = product.variants.map((v) => v.id)
     const ordersSection = await this.ordersForVariants(tenantId, variantIds)
-    const summedById = new Map(product.variants.map((v) => [v.id, this.sumLevels(v.levels, channelMode)] as const))
+    const bag = await loadBagEngaged(this.prisma, tenantId)
+    const summedById = new Map(
+      product.variants.map((v) => [v.id, this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))] as const),
+    )
     const offerInfo = await loadOfferInfo(this.prisma, variantIds)
     const externalBases = await this.externalBaseTitles(
       [...offerInfo.values()].map((o) => o.baseVariantId).filter((id) => !summedById.has(id)),
@@ -1136,7 +1169,7 @@ export class ProductsService {
             warehouse: { archivedAt: null },
             ...(whFilter ? { warehouseId: whFilter } : {}),
           },
-          include: { warehouse: { select: { id: true, name: true } } },
+          include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
         },
         mappings: {
           where: { active: true },
@@ -1177,6 +1210,7 @@ export class ProductsService {
       }
     }
 
+    const bag = await loadBagEngaged(this.prisma, args.tenantId)
     const ids = variants.map((v) => v.id)
     const lastMoves =
       ids.length === 0
@@ -1200,6 +1234,12 @@ export class ProductsService {
       available: number | null
       reserved: number
       onHand: number
+      /** Of En main: units inside ready bags (Colis prêts). */
+      inBags: number
+      /** Units with a packer (open dotation): not in En main, not disponible. */
+      withPacker: number
+      /** Of Engagé: units of ready bags reserved by orders. */
+      reservedBags: number
       qualityControl: number
       damaged: number
       reorderPoint: number
@@ -1212,6 +1252,8 @@ export class ProductsService {
         warehouseId: string
         warehouseName: string
         onHand: number
+        inBags: number
+        withPacker: number
         reserved: number
         qualityControl: number
         damaged: number
@@ -1230,7 +1272,7 @@ export class ProductsService {
         hasLocalLevel: v.levels.length > 0,
         mappedToMaster,
       })
-      const summed = this.sumLevels(v.levels, channelMode)
+      const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))
       const onHand = summed.onHand
       const reserved = channelMode ? 0 : summed.reserved
       const reorderPoint = summed.reorderPoint
@@ -1258,6 +1300,9 @@ export class ProductsService {
         available,
         reserved,
         onHand,
+        inBags: summed.inBags,
+        withPacker: summed.withPacker,
+        reservedBags: summed.reservedBags,
         qualityControl: summed.qualityControl,
         damaged: summed.damaged,
         reorderPoint,
@@ -1328,11 +1373,12 @@ export class ProductsService {
             warehouse: { archivedAt: null },
             ...(warehouseId ? { warehouseId } : {}),
           },
-          include: { warehouse: { select: { id: true, name: true } } },
+          include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
         },
         mappings: { where: { active: true }, select: { connectionId: true } },
       },
     })
+    const bag = await loadBagEngaged(this.prisma, tenantId)
 
     let unitsOnHand = 0
     let stockValue = 0
@@ -1353,10 +1399,9 @@ export class ProductsService {
       })
       if (!inventoryTracked) continue
       trackedProductIds.add(v.productId)
-      const summed = this.sumLevels(v.levels, channelMode)
+      const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))
       const onHand = summed.onHand
-      const reserved = channelMode ? 0 : summed.reserved
-      const available = availableOf({ onHand, reserved }, channelMode)
+      const available = summed.available
       unitsOnHand += onHand
       const cost = v.costPrice != null ? Number(v.costPrice) : null
       if (onHand > 0) {
@@ -1742,8 +1787,9 @@ export class ProductsService {
     const needle = q.trim()
     const levelInclude = {
       where: { warehouse: { archivedAt: null } },
-      include: { warehouse: { select: { id: true, name: true } } },
+      include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
     } as const
+    const bag = await loadBagEngaged(this.prisma, tenantId)
     const exact = await this.prisma.variant.findMany({
       where: {
         tenantId,
@@ -1823,24 +1869,18 @@ export class ProductsService {
       [...new Set(offersOfBases.filter((o) => o.baseVariantId === variantId && o.qty > 1).map((o) => o.qty))].sort((a, b) => a - b)
     return rows.map((v) => {
       const offer = offerInfo.get(v.id)
-      const byWarehouse = offer
-        ? []
-        : v.levels.map((l) => {
-            const reserved = channelMode ? 0 : l.reserved
-            return {
-              warehouseId: l.warehouseId,
-              warehouseName: l.warehouse?.name ?? 'Entrepôt',
-              onHand: l.onHand,
-              reserved,
-              available: availableOf({ onHand: l.onHand, reserved }, channelMode),
-            }
-          })
+      const summed = offer ? null : this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))
+      const byWarehouse = (summed?.byWarehouse ?? []).map((w) => ({
+        warehouseId: w.warehouseId,
+        warehouseName: w.warehouseName,
+        onHand: w.onHand,
+        reserved: w.reserved,
+        available: w.available,
+      }))
       const scoped = opts?.warehouseId
         ? byWarehouse.filter((w) => w.warehouseId === opts.warehouseId)
         : byWarehouse
-      const onHand = scoped.reduce((s, l) => s + (l.onHand ?? 0), 0)
-      const reserved = scoped.reduce((s, l) => s + (l.reserved ?? 0), 0)
-      const available = offer ? null : availableOf({ onHand, reserved }, channelMode)
+      const available = offer ? null : scoped.reduce((s, w) => s + w.available, 0)
       return {
         id: v.id,
         title: v.title,

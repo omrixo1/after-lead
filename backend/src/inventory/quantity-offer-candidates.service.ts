@@ -20,6 +20,7 @@ import {
 } from './channel-units.service'
 import { MAX_OFFER_QUANTITY } from './quantity-offer-parse'
 import { OFFER_BLOCKING_STATUSES, QuantityOffersService } from './quantity-offers.service'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 export type CandidateItemDto = {
   variantId: string
@@ -124,7 +125,7 @@ export class QuantityOfferCandidatesService {
     const ids = [...new Set(variantIds)]
     if (!ids.length) return out
     const levels = await this.prisma.inventoryLevel.findMany({
-      where: { variantId: { in: ids }, warehouse: { archivedAt: null } },
+      where: { variantId: { in: ids }, warehouse: { archivedAt: null }, ...NOT_HELD_LEVEL },
       select: { variantId: true, onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
     })
     for (const l of levels) {

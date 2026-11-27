@@ -9,6 +9,7 @@ import { StockPushService } from './stock-push.service'
 import { StockService } from './stock.service'
 import { normalizePrepackLines, prepackSignature } from './wms-prepack-match'
 import { WmsPrepackService } from './wms-prepack.service'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 /** Orders in these statuses hold (or are about to hold) stock computed from the current catalog. */
 export const OFFER_BLOCKING_STATUSES = [
@@ -121,7 +122,7 @@ export class QuantityOffersService {
     const out = new Map<string, StockFact[]>()
     if (!variantIds.length) return out
     const levels = await this.prisma.inventoryLevel.findMany({
-      where: { variantId: { in: variantIds }, warehouse: { archivedAt: null } },
+      where: { variantId: { in: variantIds }, warehouse: { archivedAt: null }, ...NOT_HELD_LEVEL },
       select: {
         variantId: true,
         warehouseId: true,

@@ -32,6 +32,13 @@ import {
   type StockShortage,
   type StoredOrderLine,
 } from './inventory.types'
+import {
+  LEVEL_LOCATION_SELECT,
+  NOT_HELD_LEVEL,
+  loadBagEngaged,
+  positionOf,
+  type BagEngaged,
+} from './stock-position'
 import { isGiftCardProduct, isPhysicalVariant } from './gift-card'
 import { InventorySettingsService } from './inventory-settings.service'
 import { providerWarehouseRole } from './provider-warehouse'
@@ -301,6 +308,33 @@ export class StockService {
   }
 
   /**
+   * Stock position of a variant in a warehouse by THE rule (see stock-position.ts): used by every order stock
+   * indicator so a bag reserved by an order is engaged and units on an open dotation are not available.
+   */
+  private async positionAt(
+    variantId: string,
+    warehouseId: string,
+    channelMode: boolean,
+    bag: BagEngaged | null,
+  ) {
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: { variantId, warehouseId },
+      include: LEVEL_LOCATION_SELECT,
+    })
+    return {
+      ...positionOf(levels, { channelMode, bagEngaged: bag?.of(warehouseId, variantId) ?? 0 }),
+      reorderPoint: levels.reduce((m, l) => Math.max(m, l.reorderPoint), 0),
+      hasLevel: levels.length > 0,
+    }
+  }
+
+  private async bagEngagedFor(tenantId: string, channelMode: boolean): Promise<BagEngaged | null> {
+    if (channelMode) return null
+    const settings = await this.getSettings(tenantId)
+    return settings.reservationMode === 'PARCEL_ONLY' ? loadBagEngaged(this.prisma, tenantId) : null
+  }
+
+  /**
    * Compartiments agrégés de TOUS les emplacements d’un entrepôt pour une variante
    * (stock rangé en casiers, RECV-IN, staging… — pas seulement STOCK-GENERAL).
    */
@@ -309,8 +343,9 @@ export class StockService {
     variantId: string,
     warehouseId: string,
   ): Promise<{ onHand: number; reserved: number; qualityControl: number; damaged: number; safetyStock: number }> {
+    // Units on an open dotation (« Chez <préparateur> ») are not warehouse stock: never counted here.
     const agg = await tx.inventoryLevel.aggregate({
-      where: { variantId, warehouseId },
+      where: { variantId, warehouseId, ...NOT_HELD_LEVEL },
       _sum: { onHand: true, reserved: true, qualityControl: true, damaged: true, safetyStock: true },
     })
     return {
@@ -1994,6 +2029,7 @@ export class StockService {
     const lines = (Array.isArray(order.lines) ? order.lines : []) as StoredOrderLine[]
     const demand = await this.expandDemand(tenantId, lines)
     const warehouses = await this.warehouses.listActiveOrdered(tenantId)
+    const bag = await this.bagEngagedFor(tenantId, channelMode)
     const options = []
     for (const wh of warehouses) {
       const pick = await this.warehouseSelection.pickForDemand({
@@ -2004,11 +2040,7 @@ export class StockService {
       })
       let minAvailable: number | null = null
       for (const [variantId] of demand) {
-        const level = await this.findLevelAtWarehouse(variantId, wh.id)
-        const avail = availableOf(
-          { onHand: level?.onHand ?? 0, reserved: level?.reserved ?? 0 },
-          channelMode,
-        )
+        const avail = (await this.positionAt(variantId, wh.id, channelMode, bag)).available
         if (minAvailable == null || avail < minAvailable) minAvailable = avail
       }
       options.push({
@@ -2097,6 +2129,7 @@ export class StockService {
     const levels = await perfStep('preview.levels', () =>
       this.warehouseSelection.loadLevels([...warehouseIds], [...variantIds]),
     )
+    const bag = settings.reservationMode === 'PARCEL_ONLY' && !channelMode ? await loadBagEngaged(this.prisma, tenantId) : null
 
     const orders = await mapLimit(orderIds, REQUEST_DB_CONCURRENCY, async (orderId) => {
       const order = byId.get(orderId)
@@ -2129,7 +2162,7 @@ export class StockService {
             demand,
             forceWarehouseId: effectiveWarehouseId ?? undefined,
             channelMode,
-            preloaded: { settings, candidates, levels },
+            preloaded: { settings, candidates, levels, bag },
           }),
         )
         stockOk = pick.ok
@@ -2560,19 +2593,25 @@ export class StockService {
         warehouse: { tenantId, archivedAt: null },
         ...(opts?.warehouseId ? { warehouseId: opts.warehouseId } : {}),
       },
-      include: { warehouse: { select: { id: true, name: true } } },
+      include: { warehouse: { select: { id: true, name: true } }, ...LEVEL_LOCATION_SELECT },
     })
+    const bag = await this.bagEngagedFor(tenantId, channelMode)
     const map = new Map<string, LevelView>()
     for (const id of variantIds) {
-      const rows = levels.filter((l) => l.variantId === id)
-      const byWarehouse = rows.map((l) => ({
-        warehouseId: l.warehouseId,
-        warehouseName: l.warehouse?.name ?? whName.get(l.warehouseId) ?? l.warehouseId,
-        onHand: l.onHand,
-        reserved: channelMode ? 0 : l.reserved,
-        available: availableOf(l, channelMode),
-        reorderPoint: l.reorderPoint,
-      }))
+      // One row per warehouse (its locations summed by THE stock rule).
+      const perWh = new Map<string, typeof levels>()
+      for (const l of levels) if (l.variantId === id) perWh.set(l.warehouseId, [...(perWh.get(l.warehouseId) ?? []), l])
+      const byWarehouse = [...perWh.entries()].map(([warehouseId, rows]) => {
+        const pos = positionOf(rows, { channelMode, bagEngaged: bag?.of(warehouseId, id) ?? 0 })
+        return {
+          warehouseId,
+          warehouseName: rows[0]?.warehouse?.name ?? whName.get(warehouseId) ?? warehouseId,
+          onHand: pos.onHand,
+          reserved: channelMode ? 0 : pos.reserved,
+          available: pos.available,
+          reorderPoint: rows.reduce((m, r) => Math.max(m, r.reorderPoint), 0),
+        }
+      })
       const onHand = byWarehouse.reduce((s, r) => s + r.onHand, 0)
       const reserved = byWarehouse.reduce((s, r) => s + r.reserved, 0)
       const available = byWarehouse.reduce((s, r) => s + r.available, 0)
@@ -2613,6 +2652,7 @@ export class StockService {
     })
     const pickedWhId = pick.ok ? pick.warehouseId : null
     const warehouses = await this.warehouses.listActiveOrdered(tenantId)
+    const bag = await this.bagEngagedFor(tenantId, channelMode)
 
     const linePreviews: Array<{
       index: number
@@ -2683,21 +2723,17 @@ export class StockService {
       for (const [variantId, need] of demand) {
         totalNeed += need.qty
         for (const wh of warehouses) {
-          const level = await this.findLevelAtWarehouse(variantId, wh.id)
-          const available = level
-            ? availableOf(level, channelMode)
-            : 0
+          const pos = await this.positionAt(variantId, wh.id, channelMode, bag)
+          const available = pos.hasLevel ? pos.available : 0
           const prev = byWarehouseAgg.get(wh.id)
           byWarehouseAgg.set(wh.id, {
             warehouseName: wh.name,
             available: Math.min(prev?.available ?? available, available),
           })
         }
-        const levelAtPick = pickedWhId
-          ? await this.findLevelAtWarehouse(variantId, pickedWhId)
-          : null
-        const available = levelAtPick ? availableOf(levelAtPick, channelMode) : 0
-        const reorderPoint = levelAtPick?.reorderPoint ?? settings.defaultReorderPoint ?? 0
+        const atPick = pickedWhId ? await this.positionAt(variantId, pickedWhId, channelMode, bag) : null
+        const available = atPick?.hasLevel ? atPick.available : 0
+        const reorderPoint = atPick?.hasLevel ? atPick.reorderPoint : (settings.defaultReorderPoint ?? 0)
         if (minAvail == null || available < minAvail) minAvail = available
         if (reorderPoint > maxReorder) maxReorder = reorderPoint
         if (available < need.qty) {

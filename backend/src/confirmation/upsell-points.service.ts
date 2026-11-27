@@ -22,6 +22,7 @@ import {
   type ProductBonusRule,
   type UpsellRuleSnapshot,
 } from './upsell-points.scoring'
+import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 
 @Injectable()
 export class UpsellPointsService {
@@ -1075,6 +1076,7 @@ export class UpsellPointsService {
             where: {
               variantId: { in: componentIds },
               warehouse: { tenantId, archivedAt: null },
+              ...NOT_HELD_LEVEL,
             },
             select: { variantId: true, onHand: true, reserved: true },
           })

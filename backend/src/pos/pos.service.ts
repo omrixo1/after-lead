@@ -24,6 +24,7 @@ import {
 } from '../tenant/tenant-seed'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { computeChangeDue, computePosDiscount, roundMoney, type PosDiscountKind } from './pos-math'
+import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 
 export type PosPaymentMethod = 'CASH' | 'OTHER'
 
@@ -235,18 +236,16 @@ export class PosService {
           },
         },
         levels: {
-          where: { warehouseId },
+          where: { warehouseId, ...NOT_HELD_LEVEL },
           select: { onHand: true, reserved: true },
-          take: 1,
         },
       },
     })
 
     return {
       items: variants.map((v) => {
-        const level = v.levels[0]
-        const onHand = Number(level?.onHand ?? 0)
-        const reserved = Number(level?.reserved ?? 0)
+        const onHand = v.levels.reduce((n, l) => n + Number(l.onHand), 0)
+        const reserved = v.levels.reduce((n, l) => n + Number(l.reserved), 0)
         const available = onHand - reserved
         return {
           variantId: v.id,
@@ -353,9 +352,8 @@ export class PosService {
             },
           },
           levels: {
-            where: { warehouseId: register.warehouseId },
+            where: { warehouseId: register.warehouseId, ...NOT_HELD_LEVEL },
             select: { onHand: true, reserved: true },
-            take: 1,
           },
         },
       })
@@ -366,8 +364,9 @@ export class PosService {
         throw new ForbiddenException(apiMessage('pos.priceEditForbidden'))
       }
 
-      const level = variant.levels[0]
-      const available = Number(level?.onHand ?? 0) - Number(level?.reserved ?? 0)
+      const available =
+        variant.levels.reduce((n, l) => n + Number(l.onHand), 0) -
+        variant.levels.reduce((n, l) => n + Number(l.reserved), 0)
       const allowOos = register.allowSellWithoutStock || variant.product.sellWithoutStock
       if (available < quantity && !allowOos) {
         throw new BadRequestException(

@@ -10,6 +10,7 @@ import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { ProductsService } from './products.service'
 import { WmsPrepackService } from './wms-prepack.service'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 export type PackComponentInput = { componentVariantId: string; qty: number }
 
@@ -337,6 +338,7 @@ export class PacksService {
         warehouseId,
         variantId: { in: variantIds },
         warehouse: { tenantId },
+        ...NOT_HELD_LEVEL,
       },
       select: { variantId: true, onHand: true, reserved: true },
     })

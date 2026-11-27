@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { withUniqueSkus } from './sku-uniqueness'
 import { StockService } from './stock.service'
 import { brandListingTitle } from './brand-listing.util'
+import { NOT_HELD_LEVEL } from './stock-position'
 
 export type ImportProductRow = {
   line: number
@@ -350,7 +351,7 @@ export class ProductCatalogWriteService {
           orderBy: { createdAt: 'asc' },
           include: {
             levels: {
-              where: { warehouse: { archivedAt: null } },
+              where: { warehouse: { archivedAt: null }, ...NOT_HELD_LEVEL },
               select: { onHand: true, reserved: true },
             },
           },
