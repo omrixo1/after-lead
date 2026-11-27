@@ -19,16 +19,18 @@ import {
 import {
   createWorkTeamQuick,
   createEmployee,
-  deleteTeamMember,
+  disableTeamMember,
+  enableTeamMember,
   fetchSettingsUsers,
   fetchWorkTeamsDetailed,
   revokeTeamInvitation,
-  saveWorkTeam,
   setMemberAvailability,
   setMemberBackups,
   setMemberStores,
+  updateEmployeeMember,
   updateTeamRole,
   type SettingsInvitationRow,
+  type EmployeeUpdate,
   type SettingsUserRow,
   type WorkTeamDetailed,
 } from '@/lib/team-api'
@@ -60,7 +62,7 @@ import {
 
 const PAGE_SIZE = 10
 
-type StatusFilter = 'all' | 'active' | 'invited' | 'deleted'
+type StatusFilter = 'all' | 'active' | 'invited' | 'deactivated'
 
 type Row =
   | { kind: 'member'; member: SettingsUserRow }
@@ -149,6 +151,8 @@ export function SettingsUsersPage() {
   const [members, setMembers] = useState<SettingsUserRow[]>([])
   const [scores, setScores] = useState<Map<string, AgentScoreRow>>(new Map())
   const [invitations, setInvitations] = useState<SettingsInvitationRow[]>([])
+  // The e-mail invitation flow is retired (kept server-side behind TEAM_INVITATIONS_ENABLED): hidden unless the server says it is on.
+  const [invitationsEnabled, setInvitationsEnabled] = useState(false)
   const [teamsDetailed, setTeamsDetailed] = useState<WorkTeamDetailed[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -160,8 +164,8 @@ export function SettingsUsersPage() {
   const [backupsFor, setBackupsFor] = useState<string | null>(null)
   const [resetFor, setResetFor] = useState<SettingsUserRow | null>(null)
   const [grantFor, setGrantFor] = useState<SettingsUserRow | null>(null)
-  const [confirmDelete, setConfirmDelete] = useState<SettingsUserRow | null>(null)
-  const confirmDeleteShown = useRetainedValue(confirmDelete)
+  const [confirmDeactivate, setConfirmDeactivate] = useState<SettingsUserRow | null>(null)
+  const confirmDeactivateShown = useRetainedValue(confirmDeactivate)
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const isOwner =
@@ -175,7 +179,8 @@ export function SettingsUsersPage() {
       fetchAgentScores(token).catch(() => null),
     ])
     setMembers(usersRes.members)
-    setInvitations(usersRes.invitations)
+    setInvitations(usersRes.invitations ?? [])
+    setInvitationsEnabled(usersRes.invitationsEnabled === true)
     setTeamsDetailed(teamsRes.teams)
     if (scoresRes) {
       setScores(new Map(scoresRes.scores.map((row) => [row.userId, row])))
@@ -223,21 +228,21 @@ export function SettingsUsersPage() {
       !needle || name.toLowerCase().includes(needle) || email.toLowerCase().includes(needle) || phone.replace(/\s/g, '').includes(needle.replace(/\s/g, ''))
     const out: Row[] = []
     for (const member of members) {
-      const deleted = Boolean(member.disabledAt)
-      if (statusFilter === 'active' && deleted) continue
-      if (statusFilter === 'deleted' && !deleted) continue
+      const deactivated = Boolean(member.disabledAt)
+      if (statusFilter === 'active' && deactivated) continue
+      if (statusFilter === 'deactivated' && !deactivated) continue
       if (statusFilter === 'invited') continue
       if (!match(member.user.fullName ?? '', member.user.email ?? '', member.user.phone ?? '')) continue
       out.push({ kind: 'member', member })
     }
-    if (statusFilter === 'all' || statusFilter === 'invited') {
+    if (invitationsEnabled && (statusFilter === 'all' || statusFilter === 'invited')) {
       for (const invitation of invitations) {
         if (!match('', invitation.email)) continue
         out.push({ kind: 'invite', invitation })
       }
     }
     return out
-  }, [members, invitations, query, statusFilter])
+  }, [members, invitations, invitationsEnabled, query, statusFilter])
 
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
@@ -316,8 +321,10 @@ export function SettingsUsersPage() {
         >
           <FilterSelectItem value="all">{t('settings.users.status.all')}</FilterSelectItem>
           <FilterSelectItem value="active">{t('settings.users.status.active')}</FilterSelectItem>
-          <FilterSelectItem value="invited">{t('settings.users.status.invited')}</FilterSelectItem>
-          <FilterSelectItem value="deleted">{t('settings.users.status.deleted')}</FilterSelectItem>
+          {invitationsEnabled ? (
+            <FilterSelectItem value="invited">{t('settings.users.status.invited')}</FilterSelectItem>
+          ) : null}
+          <FilterSelectItem value="deactivated">{t('settings.users.status.deactivated')}</FilterSelectItem>
         </FilterSelect>
         <div className="relative w-full max-w-sm">
           <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-neutral-400" />
@@ -413,18 +420,19 @@ export function SettingsUsersPage() {
                         presence={row.member.presence}
                       />
                       <span className="truncate font-medium">{memberLabel(row.member)}</span>
-                    </span>
-                  </td>
-                  <td className="px-3 py-2.5 text-neutral-500">
-                    {row.member.user.email ??
-                      (row.member.user.hasAppAccess ? (
-                        '—'
-                      ) : (
-                        <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                      {row.member.disabledAt ? (
+                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                          {t('settings.employee.deactivatedBadge')}
+                        </span>
+                      ) : null}
+                      {!row.member.user.hasAppAccess ? (
+                        <span className="shrink-0 rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
                           {t('settings.employee.noAppAccess')}
                         </span>
-                      ))}
+                      ) : null}
+                    </span>
                   </td>
+                  <td className="px-3 py-2.5 text-neutral-500">{row.member.user.email || '—'}</td>
                   <td className="px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
                   <td className="px-3 py-2.5">
                     {(() => {
@@ -549,11 +557,24 @@ export function SettingsUsersPage() {
                               label: t('settings.employee.grantAccess'),
                               onClick: () => setGrantFor(row.member),
                             },
-                        {
-                          label: t('settings.users.deleteUser'),
-                          danger: true,
-                          onClick: () => setConfirmDelete(row.member),
-                        },
+                        row.member.disabledAt
+                          ? {
+                              label: t('settings.employee.reactivate'),
+                              onClick: async () => {
+                                if (!token) return
+                                try {
+                                  await enableTeamMember(token, row.member.id)
+                                  await reload()
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : t('common.error'))
+                                }
+                              },
+                            }
+                          : {
+                              label: t('settings.employee.deactivate'),
+                              danger: true,
+                              onClick: () => setConfirmDeactivate(row.member),
+                            },
                       ]}
                     />
                   </td>
@@ -607,16 +628,16 @@ export function SettingsUsersPage() {
       <ResetPasswordDialog member={resetFor} onClose={() => setResetFor(null)} onDone={() => void reload()} />
       <GrantAccessDialog member={grantFor} onClose={() => setGrantFor(null)} onDone={() => void reload()} />
 
-      <Dialog open={Boolean(confirmDelete)} onOpenChange={(open) => !open && setConfirmDelete(null)}>
+      <Dialog open={Boolean(confirmDeactivate)} onOpenChange={(open) => !open && setConfirmDeactivate(null)}>
         <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
-          {confirmDeleteShown ? (
+          {confirmDeactivateShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
-              <DialogTitle className="text-[15px] font-semibold">{t('settings.users.deleteTitle')}</DialogTitle>
+              <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.deactivateTitle')}</DialogTitle>
               <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                {t('settings.users.deleteBody', { name: memberLabel(confirmDeleteShown) })}
+                {t('settings.employee.deactivateBody', { name: memberLabel(confirmDeactivateShown) })}
               </p>
               <div className="mt-5 flex justify-end gap-2">
-                <Button variant="secondary" type="button" onClick={() => setConfirmDelete(null)}>
+                <Button variant="secondary" type="button" onClick={() => setConfirmDeactivate(null)}>
                   {t('common.cancel')}
                 </Button>
                 <Button
@@ -624,16 +645,16 @@ export function SettingsUsersPage() {
                   onClick={async () => {
                     if (!token) return
                     try {
-                      await deleteTeamMember(token, confirmDeleteShown.id)
-                      setConfirmDelete(null)
+                      await disableTeamMember(token, confirmDeactivateShown.id)
+                      setConfirmDeactivate(null)
                       await reload()
                     } catch (err) {
                       setError(err instanceof Error ? err.message : t('common.error'))
-                      setConfirmDelete(null)
+                      setConfirmDeactivate(null)
                     }
                   }}
                 >
-                  {t('common.delete')}
+                  {t('settings.employee.deactivate')}
                 </Button>
               </div>
             </div>
@@ -805,6 +826,8 @@ function UserDrawer({
       setTeamIds([])
       setStaffWhIds([])
     } else {
+      setFullName(state.member.user.fullName ?? '')
+      setPhone(state.member.user.phone ?? '')
       setEmail(state.member.user.email ?? '')
       setIsAdmin(state.member.role === 'OWNER' || state.member.role === 'TENANT_ADMIN')
       setTeamIds(state.member.teams.map((team) => team.id))
@@ -866,6 +889,21 @@ function UserDrawer({
         })
       } else {
         const target = state.member
+        if (!fullName.trim()) {
+          setFormError(t('settings.employee.nameRequired'))
+          setBusy(false)
+          return
+        }
+        // Identity + teams in one call; only the fields that changed (a shared account's login is not editable).
+        const patch: EmployeeUpdate = {}
+        if (fullName.trim() !== (target.user.fullName ?? '')) patch.fullName = fullName.trim()
+        if (phone.trim() !== (target.user.phone ?? '')) patch.phone = phone.trim()
+        if (email.trim() !== (target.user.email ?? '')) patch.email = email.trim()
+        const currentTeamIds = target.teams.map((team) => team.id)
+        if (teamIds.length !== currentTeamIds.length || teamIds.some((id) => !currentTeamIds.includes(id))) {
+          patch.teamIds = teamIds
+        }
+        if (Object.keys(patch).length) await updateEmployeeMember(token, target.id, patch)
         const wasAdmin = target.role === 'OWNER' || target.role === 'TENANT_ADMIN'
         const role: MembershipRole = isAdmin
           ? target.role === 'OWNER'
@@ -892,23 +930,6 @@ function UserDrawer({
           const { setWmsStaff } = await import('@/lib/inventory-api')
           await setWmsStaff(token, target.user.id, staffWhIds)
           if (scope) void queryClient.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
-        }
-        // Synchronise l’appartenance aux équipes.
-        for (const team of teams) {
-          const has = team.members.some((m) => m.id === target.user.id)
-          const wants = teamIds.includes(team.id)
-          if (has === wants) continue
-          const memberUserIds = wants
-            ? [...team.members.map((m) => m.id), target.user.id]
-            : team.members.filter((m) => m.id !== target.user.id).map((m) => m.id)
-          await saveWorkTeam(token, {
-            id: team.id,
-            name: team.name,
-            memberUserIds,
-            permissions: team.permissions,
-            restrictStages: team.restrictStages,
-            stageAccess: team.stageAccess,
-          })
         }
       }
       await onSaved()
@@ -950,7 +971,8 @@ function UserDrawer({
                     </span>
                   </span>
                 </div>
-              ) : (
+              ) : null}
+              {
                 <div className="space-y-4">
                   <label className="block">
                     <span className={sx.label}>
@@ -967,7 +989,7 @@ function UserDrawer({
                   </label>
                   <label className="block">
                     <span className={sx.label}>
-                      {t('settings.employee.phone')} <span className="text-red-600">*</span>
+                      {t('settings.employee.phone')}{!member || !email.trim() ? <span className="text-red-600"> *</span> : null}
                     </span>
                     <input
                       className={cn(sx.control, 'mt-1.5')}
@@ -991,6 +1013,8 @@ function UserDrawer({
                       onChange={(event) => setEmail(event.target.value)}
                     />
                   </label>
+                  {member ? null : (
+                  <>
                   <div>
                     <span className={sx.label}>
                       {t('settings.employee.password')} <span className="text-red-600">*</span>
@@ -1012,8 +1036,10 @@ function UserDrawer({
                       ))}
                     </select>
                   </label>
+                  </>
+                  )}
                 </div>
-              )}
+              }
 
               {member ? (
                 <div className="flex items-center justify-between gap-4 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">

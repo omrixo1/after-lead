@@ -16,12 +16,12 @@ import {
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
+import { createEmployee } from '@/lib/team-api'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { ApiError } from '@/lib/api'
 import {
   addHandoutLines,
-  createHandoutWorker,
   fetchHandout,
   fetchHandoutSources,
   fetchHandoutWorkers,
@@ -112,7 +112,12 @@ function OpenBody({
     if (!token || !packerName.trim()) return
     setPackerBusy(true)
     try {
-      const w = await createHandoutWorker(token, { name: packerName.trim(), phone: packerPhone.trim() || null })
+      // Same endpoint as Réglages › « Ajouter un employé » (no password = floor preparateur without app access).
+      const w = await createEmployee(token, {
+        fullName: packerName.trim(),
+        role: 'PREPARATEUR',
+        ...(packerPhone.trim() ? { phone: packerPhone.trim() } : {}),
+      })
       await workersQ.refetch()
       setWorkerId(w.userId)
       setPackerName('')

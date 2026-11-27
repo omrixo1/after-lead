@@ -383,10 +383,6 @@ export function fetchHandoutWorkers(token: string) {
   return apiFetch<HandoutWorker[]>(`${BASE}/workers`, { token })
 }
 
-export function createHandoutWorker(token: string, body: { name: string; phone?: string | null }) {
-  return post<HandoutWorker>(token, '/workers', body)
-}
-
 export function ensureMissingPackTemplates(token: string) {
   return post<{
     created: number

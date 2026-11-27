@@ -110,7 +110,9 @@ export type SettingsInvitationRow = {
 export function fetchSettingsUsers(token: string) {
   return apiFetch<{
     members: SettingsUserRow[]
+    /** Always empty unless the legacy invitation flow is switched on (TEAM_INVITATIONS_ENABLED). */
     invitations: SettingsInvitationRow[]
+    invitationsEnabled: boolean
     teams: Array<{ id: string; name: string }>
   }>('/team/users', { token })
 }
@@ -123,19 +125,38 @@ export function deleteTeamMember(token: string, membershipId: string) {
   return apiFetch<{ ok: true }>(`/team/members/${membershipId}`, { method: 'DELETE', token })
 }
 
+/**
+ * The one employee-creation endpoint (Réglages « Ajouter un employé » and Préparation « Ajouter un préparateur »).
+ * With `password`: an active account (phone and/or e-mail + password). Without: a floor preparateur, no app access.
+ */
 export type EmployeeInput = {
   fullName: string
-  phone: string
+  phone?: string
   email?: string
-  password: string
-  teamIds: string[]
+  password?: string
+  teamIds?: string[]
   role?: MembershipRole
   mustChangePassword?: boolean
 }
 
 export function createEmployee(token: string, body: EmployeeInput) {
-  return apiFetch<{ ok: true; userId: string; membershipId: string }>('/team/employees', {
-    method: 'POST',
+  return apiFetch<{ ok: true; userId: string; membershipId: string; name: string; phone: string | null }>(
+    '/team/employees',
+    { method: 'POST', token, body: JSON.stringify(body) },
+  )
+}
+
+/** « Modifier » : only the fields that changed. `email: ''` clears the e-mail. */
+export type EmployeeUpdate = {
+  fullName?: string
+  phone?: string
+  email?: string
+  teamIds?: string[]
+}
+
+export function updateEmployeeMember(token: string, membershipId: string, body: EmployeeUpdate) {
+  return apiFetch<{ ok: true; changed: string[] }>(`/team/members/${membershipId}`, {
+    method: 'PATCH',
     token,
     body: JSON.stringify(body),
   })
