@@ -5,6 +5,10 @@ export type WarehouseStockBreakdown = {
   warehouseId: string
   warehouseName: string
   onHand: number
+  /** Of En main: units inside ready bags. */
+  inBags?: number
+  /** Units with a packer (open dotation): not in En main, not disponible. */
+  withPacker?: number
   reserved: number
   qualityControl?: number
   damaged?: number
@@ -1123,6 +1127,12 @@ export type StockVariantRow = {
   available: number | null
   reserved: number
   onHand: number
+  /** Of En main: units inside ready bags (Colis prêts). */
+  inBags?: number
+  /** Units with a packer (open dotation): not in En main, not disponible until the dotation is closed. */
+  withPacker?: number
+  /** Of Engagé: units of ready bags reserved by orders. */
+  reservedBags?: number
   /** Articles rentrés en attente de décision (non vendables). */
   qualityControl?: number
   /** Articles endommagés en attente de rebut (non vendables). */

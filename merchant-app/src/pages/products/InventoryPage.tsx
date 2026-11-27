@@ -973,7 +973,14 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                       <span className={dt.secondary}>—</span>
                     )}
                   </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.reserved}</td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                    {r.reserved}
+                    {(r.reservedBags ?? 0) > 0 ? (
+                      <span className={cn('block text-[11px] font-normal', dt.tertiary)}>
+                        {t('productsUi.inv.committedBags', { n: r.reservedBags ?? 0 })}
+                      </span>
+                    ) : null}
+                  </td>
                   <td
                     className="px-3 py-2 text-end"
                     onClick={(e) => e.stopPropagation()}
@@ -995,7 +1002,19 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                       </span>
                     )}
                   </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>{r.onHand}</td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                    {r.onHand}
+                    {(r.inBags ?? 0) > 0 ? (
+                      <span className={cn('block text-[11px] font-normal', dt.tertiary)}>
+                        {t('productsUi.inv.inBags', { n: r.inBags ?? 0 })}
+                      </span>
+                    ) : null}
+                    {(r.withPacker ?? 0) > 0 ? (
+                      <span className="block text-[11px] font-normal text-amber-600 dark:text-amber-400">
+                        {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
+                      </span>
+                    ) : null}
+                  </td>
                   <td className="px-3 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     {!channelLocked && canManage ? (
                       <input
