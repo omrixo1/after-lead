@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import type { HandoutDetail, HandoutLine } from '@/lib/wms-handout-api'
 
 import { closeNoteText } from './handout-finish'
-import { planText } from './handout-plan'
+import { declaredDiffersFromPlan, declaredText, planText } from './handout-plan'
 import { printHandoutSlip } from './handout-print'
 import { useHandoutDetail } from './handout-queries'
 import { useLocationsOff } from './use-return-locations'
@@ -178,7 +178,18 @@ export function HandoutDrawer({
                             <div className="min-w-0">
                               <p className="truncate font-medium">{l.variant?.title ?? l.variantId}</p>
                               {l.variant?.sku ? <p className="truncate text-xs text-neutral-500">{l.variant.sku}</p> : null}
-                              {(l.plan ?? []).length > 0 ? (
+                              {!isOpen && (l.declared ?? []).length > 0 ? (
+                                <p
+                                  className="truncate text-xs font-medium text-sky-700 dark:text-sky-300"
+                                  title={
+                                    (l.plan ?? []).length > 0 && declaredDiffersFromPlan(l)
+                                      ? t('wmsHandout.line.plannedTip', { plan: planText(t, l) })
+                                      : undefined
+                                  }
+                                >
+                                  {declaredText(t, l)}
+                                </p>
+                              ) : (l.plan ?? []).length > 0 ? (
                                 <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">{planText(t, l)}</p>
                               ) : l.packAs != null ? (
                                 <p className="truncate text-xs font-medium text-sky-700 dark:text-sky-300">

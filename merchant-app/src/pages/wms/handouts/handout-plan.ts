@@ -33,6 +33,23 @@ export function planText(t: T, line: Pick<HandoutLine, 'taken' | 'plan'>): strin
   return parts.join(' · ')
 }
 
+/** « Unité: 3 · Pack ×2: 2 » — the bags the packer really declared (closed handout). Empty when none. */
+export function declaredText(t: T, line: Pick<HandoutLine, 'declared'>): string {
+  return (line.declared ?? [])
+    .filter((d) => d.bags > 0)
+    .map((d) => `${bagKindLabel(t, d.size) ?? ''}: ${d.bags}`)
+    .join(' · ')
+}
+
+/** True when what was declared differs from the morning plan (then the plan is shown as « Prévu »). */
+export function declaredDiffersFromPlan(line: Pick<HandoutLine, 'plan' | 'declared'>): boolean {
+  const plan = new Map((line.plan ?? []).filter((p) => p.bags > 0).map((p) => [p.size, p.bags]))
+  const decl = new Map((line.declared ?? []).filter((d) => d.bags > 0).map((d) => [d.size, d.bags]))
+  if (plan.size !== decl.size) return true
+  for (const [size, bags] of plan) if (decl.get(size) !== bags) return true
+  return false
+}
+
 export type DeclareRow = {
   key: string
   variantId: string

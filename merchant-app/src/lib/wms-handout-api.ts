@@ -31,6 +31,8 @@ export type HandoutLine = {
   packAs: number | null
   /** Manager's split by format: `bags` bags of `size` (1 = unit); `done` = parcels already declared. */
   plan: Array<{ size: number; bags: number; done: number }>
+  /** Bags really declared by the packer per format (what the handout detail shows once closed). */
+  declared?: Array<{ size: number; bags: number }>
 }
 
 export type HandoutDetail = {

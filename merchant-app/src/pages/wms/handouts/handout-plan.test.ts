@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import type { HandoutDetail, PackTemplate } from '@/lib/wms-handout-api'
 
-import { declareRows, looseUnits, planText, plannedUnits, toPlan } from './handout-plan'
+import { declareRows, declaredDiffersFromPlan, declaredText, looseUnits, planText, plannedUnits, toPlan } from './handout-plan'
 import { handoutSlipHtml } from './handout-print'
 
 const t = (key: string, vars?: Record<string, string | number>) => {
@@ -41,6 +41,25 @@ describe('split by format', () => {
     expect(planText(t as never, line)).toBe('Unité: 5 · ×2: 10 · ×3: 5 · En vrac: 10')
     expect(planText(t as never, { taken: 40, plan: line.plan })).toBe('Unité: 5 · ×2: 10 · ×3: 5')
     expect(planText(t as never, { taken: 10, plan: [] })).toBe('')
+  })
+})
+
+describe('what was declared at closure', () => {
+  it('lists the bags really declared, not the morning plan', () => {
+    const line = {
+      plan: [
+        { size: 1, bags: 5, done: 3 },
+        { size: 2, bags: 5, done: 2 },
+      ],
+      declared: [
+        { size: 1, bags: 3 },
+        { size: 2, bags: 2 },
+      ],
+    }
+    expect(declaredText(t as never, line)).toBe('Unité: 3 · ×2: 2')
+    expect(declaredDiffersFromPlan(line)).toBe(true)
+    expect(declaredDiffersFromPlan({ plan: [{ size: 2, bags: 2, done: 2 }], declared: [{ size: 2, bags: 2 }] })).toBe(false)
+    expect(declaredText(t as never, { declared: [] })).toBe('')
   })
 })
 

@@ -279,6 +279,11 @@ export class WmsHandoutService {
       held: heldOf(l),
       packAs: l.packAs,
       plan: (plans.get(l.id) ?? []).map((p) => ({ ...p, done: doneOf.get(`${l.variantId}:${p.size}`) ?? 0 })),
+      // What the packer really declared, whatever the morning plan said (shown once the handout is closed).
+      declared: [...doneOf.entries()]
+        .filter(([key]) => key.startsWith(`${l.variantId}:`))
+        .map(([key, bags]) => ({ size: Number(key.slice(l.variantId.length + 1)), bags }))
+        .sort((a, b) => a.size - b.size),
     }))
     const sum = (k: 'taken' | 'prepacked' | 'returnedGood' | 'returnedDamaged' | 'lost' | 'held') =>
       lines.reduce((s, l) => s + l[k], 0)
