@@ -60,6 +60,7 @@ import {
   type StatusTone,
 } from '@/components/data-table'
 import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
+import { LabelScanModal } from '@/pages/orders/LabelScanModal'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
@@ -978,6 +979,22 @@ export function OrdersRichPage() {
   const packStation =
     inventorySettingsQ.data?.wmsEnabled === true || inventorySettingsQ.data?.wmsPackVerify === true
   const parcelOnly = inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY'
+  // « Scanner les colis » modal: driven by ?scan=1 so a refresh or the old Vérification link reopens it.
+  const scanOpen = parcelOnly && searchParams.get('scan') === '1'
+  const setScanOpen = useCallback(
+    (next: boolean) => {
+      setSearchParams(
+        (prev) => {
+          const out = new URLSearchParams(prev)
+          if (next) out.set('scan', '1')
+          else out.delete('scan')
+          return out
+        },
+        { replace: true },
+      )
+    },
+    [setSearchParams],
+  )
   const reservationMode = parcelOnly ? 'PARCEL_ONLY' : 'SHELF'
   const warehouseReleaseMode =
     inventorySettingsQ.data?.warehouseReleaseMode === 'AUTO_ON_CONFIRM' ||
@@ -4292,6 +4309,11 @@ export function OrdersRichPage() {
             </button>
           ) : null}
           <div className="ms-auto flex shrink-0 items-center gap-1.5">
+            {parcelOnly && (stage === 'toLabel' || stage === 'confirmed') ? (
+              <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}><ScanLine />
+                {t('scanDispatch.button')}
+              </Button>
+            ) : null}
             {stagePrimaryLabel() ? (
               <Button
                 type="button"
@@ -6171,6 +6193,17 @@ export function OrdersRichPage() {
         onAction={(a, id) => executeOrderAction(a, id, 'drawer')}
         onCarrierActionDone={() => void loadOrders({ silent: true })}
       />
+
+      {scanOpen ? (
+        <LabelScanModal
+          open
+          onOpenChange={(next) => {
+            setScanOpen(next)
+            if (!next) void loadOrders({ silent: true })
+          }}
+          onOrdersChanged={() => void loadOrders({ silent: true })}
+        />
+      ) : null}
 
       <AssignToLotDialog
         open={assignLotOpen}

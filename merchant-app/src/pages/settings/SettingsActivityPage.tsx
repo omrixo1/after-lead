@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 
+import { Link } from 'react-router-dom'
 import { AsyncBoundary, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import {
@@ -737,6 +738,14 @@ export function ActivityHistoryPanel({
         <li key={row.id} className="rounded-lg border border-neutral-100 px-3 py-2 dark:border-white/10">
           <div className="text-[12px] text-neutral-500">{relativeTime(row.occurredAt, locale)}</div>
           <div className="text-[13px]">{summarize(row, t as never)}</div>
+          {typeof row.summaryParams?.manifestId === 'string' ? (
+            <Link
+              to={`/app/orders/manifests?manifest=${encodeURIComponent(row.summaryParams.manifestId)}`}
+              className="mt-1 inline-block text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
+            >
+              {t('scanDispatch.history.openBordereau', { code: String(row.summaryParams.code ?? '') })}
+            </Link>
+          ) : null}
         </li>
       ))}
     </ul>

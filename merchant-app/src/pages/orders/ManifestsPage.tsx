@@ -9,6 +9,7 @@ import { ManifestsPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button, IconButton } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { addManifestItem } from '@/lib/scan-api'
+import { postBordereauPrinted } from '@/lib/scan-dispatch-api'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { MANIFEST_STATUS_KEYS } from '@/pages/orders/order-actions'
 import {
@@ -164,6 +165,8 @@ export function ManifestsPage() {
     try {
       const { data } = await loadPrintData(m)
       await printManifestPayload(data)
+      // A bordereau (scan → send): the print is written to the history of its orders.
+      if (data.bordereau) void postBordereauPrinted(token!, m.id).catch(() => undefined)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('shippingUi.manifests.printError'))
     } finally {

@@ -21,6 +21,7 @@ import {
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { CarrierLabelToggles } from '@/pages/settings/CarrierLabelToggles'
 import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import { cn } from '@/lib/utils'
@@ -273,12 +274,15 @@ export function SettingsShippingPage() {
           </SettingsField>
           {parcelOnly ? (
             <SettingsToggleRow
-              label={t('shippingUi.settings.verifyByScan')}
-              tip={t('shippingUi.settings.verifyByScanHint')}
+              label={t('scanDispatch.settings.requireScan')}
+              tip={t('scanDispatch.settings.requireScanHint')}
               checked={settings.verifyLabelsByScan !== false}
               disabled={!canManage}
               onCheckedChange={(v) => setSettings((s) => (s ? { ...s, verifyLabelsByScan: v } : s))}
             />
+          ) : null}
+          {parcelOnly ? (
+            <CarrierLabelToggles token={token} canManage={canManage} onSaved={showSuccess} onError={showError} />
           ) : null}
         </SettingsSection>
 

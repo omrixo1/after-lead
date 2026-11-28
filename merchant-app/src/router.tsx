@@ -27,7 +27,6 @@ import {
   AiChatSkeleton,
   HomePageSkeleton,
   KpiBoardSkeleton,
-  LabelVerificationSkeleton,
   ManifestsPageSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
@@ -74,9 +73,6 @@ const SignupCompletePage = lazy(() => import('@/pages/auth/SignupCompletePage'))
 const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersWorkspacePage = lazy(() =>
   import('@/pages/orders/OrdersWorkspacePage').then((m) => ({ default: m.OrdersWorkspacePage })),
-)
-const LabelVerificationPage = lazy(() =>
-  import('@/pages/orders/LabelVerificationPage').then((m) => ({ default: m.LabelVerificationPage })),
 )
 const HandoverWorkspacePage = lazy(() =>
   import('@/pages/orders/HandoverWorkspacePage').then((m) => ({ default: m.HandoverWorkspacePage })),
@@ -373,7 +369,6 @@ const returnsFallback = withPagePad(
     doubleLineColumns={[0]}
   />,
 )
-const labelVerificationFallback = withPagePad(<LabelVerificationSkeleton />)
 const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
 const inventoryFallback = withPagePad(
   <TablePageSkeleton
@@ -746,14 +741,9 @@ export const appRoutes: RouteObject[] = [
                 ),
               },
               {
+                // Old « Expédition › Vérification »: the scan now lives in the « À étiqueter » tab of the orders list.
                 path: 'orders/verification',
-                element: (
-                  <PermissionGate anyOf={['wms.pack', 'inventory.adjust']}>
-                    <LazyOutlet fallback={labelVerificationFallback}>
-                      <LabelVerificationPage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
+                element: <Navigate to="/app/orders?stage=toLabel&scan=1" replace />,
               },
               {
                 path: 'orders/manifests',

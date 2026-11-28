@@ -6,7 +6,6 @@ import {
   MapPin,
   Package,
   RefreshCw,
-  ScanBarcode,
   Settings,
   ShoppingCart,
   Store,
@@ -59,12 +58,6 @@ function buildCrumbs(): Crumb[] {
       moduleKey: 'nav.shipping',
       pageKey: 'nav.orders.manifests',
       icon: ClipboardList,
-    },
-    {
-      prefix: '/app/orders/verification',
-      moduleKey: 'nav.shipping',
-      pageKey: 'nav.shipping.verification',
-      icon: ScanBarcode,
     },
     {
       prefix: '/app/orders/lots',

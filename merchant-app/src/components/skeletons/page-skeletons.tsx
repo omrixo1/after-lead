@@ -425,22 +425,23 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
   )
 }
 
-/** Vérification des étiquettes : lot + compteur, gros champ de scan, panneau résultat, derniers scans. */
-export function LabelVerificationSkeleton() {
+/** Modal « Scanner les colis » : compteur, gros champ de scan, liste des colis, pied d'envoi. */
+export function LabelScanSkeleton() {
   return (
-    <div aria-busy="true" className="mx-auto w-full max-w-4xl space-y-4">
-      <PageHeaderSkeleton actions={1} />
+    <div aria-busy="true" className="flex w-full flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Skeleton className="h-9 w-64 rounded-lg" />
-        <Skeleton className="h-8 w-36 rounded-lg" />
+        <Skeleton className="h-7 w-56 rounded-lg" />
+        <Skeleton className="h-5 w-32" />
       </div>
       <Skeleton className="h-14 w-full rounded-xl" />
-      <Skeleton className="h-40 w-full rounded-2xl" />
       <div className="space-y-2">
-        <Skeleton className="h-4 w-32" />
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-10 w-full rounded-md" />
+        {Array.from({ length: 4 }).map((_, i) => (
+          <Skeleton key={i} className="h-14 w-full rounded-lg" />
         ))}
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-10 w-56 rounded-lg" />
+        <Skeleton className="h-10 w-48 rounded-lg" />
       </div>
     </div>
   )

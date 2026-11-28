@@ -1,6 +1,5 @@
 import { apiFetch } from '@/lib/api'
 import { appNavigate } from '@/lib/app-navigate'
-import { fetchLabelBatches, type LabelPrintedBatch } from '@/lib/label-verification-api'
 import { getApiFetchBase } from '@/lib/api-base'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { pdfResponseError } from '@/lib/pdf-response'
@@ -64,7 +63,7 @@ export type ShippingSettings = {
   lotsVerifyRequiredOnPickup?: boolean
   /** Agents : autoriser Mettre en lot sans scan (défaut false). */
   lotsAllowManualAttachForAgents?: boolean
-  /** « Colis prêts » : scan de vérification avant « Prêt à expédier » (défaut true). */
+  /** « Colis prêts » : « Scan obligatoire avant envoi » depuis « À étiqueter » (défaut true). */
   verifyLabelsByScan?: boolean
 }
 
@@ -95,6 +94,10 @@ export type CarrierAccount = {
   capabilities: CarrierCapabilities
   hasCredentials: boolean
   createdAt: string
+  /** « Étiquette transporteur requise ». */
+  labelRequired?: boolean
+  /** Sandbox carrier (« Mode test »). */
+  testMode?: boolean
 }
 
 export type CarrierAssignmentRule = {
@@ -281,6 +284,7 @@ export function patchCarrierAccount(
     isDefault: boolean
     active: boolean
     credentials: Record<string, unknown>
+    labelRequired: boolean
   }>,
 ) {
   return apiFetch<CarrierAccount>(`/shipping/accounts/${id}`, {
@@ -581,50 +585,22 @@ export async function downloadPickingListPdf(
 
 export type MarkPrintedResult = {
   updated: number
-  /** Batch created by this print run (PARCEL_ONLY only). */
-  batch?: LabelPrintedBatch | null
-  /** true = the labels must be scanned (Vérification) before « Prêt à expédier ». */
-  verifyByScan?: boolean
-  /** Orders moved straight to « Prêt à expédier » (verification OFF). */
-  movedToReady?: number
+  /** Batch created by this print run (« Colis prêts » only). */
+  batch?: { id: string; number: number; orderCount: number; createdAt: string } | null
 }
 
-export const LABEL_VERIFICATION_PATH = '/app/orders/verification'
+export const SCAN_PARCELS_PATH = '/app/orders?stage=toLabel&scan=1'
 
-/** Tells the user which batch was just printed, with a shortcut to verify it. */
-export function announcePrintedBatch(res: MarkPrintedResult | null | undefined) {
-  if (!res) return
-  if (res.batch && res.verifyByScan !== false) {
-    const batchId = res.batch.id
-    toast.info(tr('labelVerify.toast.batch', { number: res.batch.number, count: res.batch.orderCount }), {
-      durationMs: 9000,
-      action: {
-        label: tr('labelVerify.toast.verify'),
-        onClick: () => appNavigate(`${LABEL_VERIFICATION_PATH}?batch=${encodeURIComponent(batchId)}`),
-      },
-    })
-    return
-  }
-  if (res.movedToReady && res.movedToReady > 0) {
-    toast.success(tr('labelVerify.toast.readyDirect', { count: res.movedToReady }))
-  }
-}
-
-/** PDF mode: the server marks the print run itself; read the batch it just created. */
-export async function announceLatestPrintedBatch(token: string, expectedOrders: number) {
-  try {
-    const { items } = await fetchLabelBatches(token)
-    const latest = items[0]
-    if (!latest || Date.now() - new Date(latest.createdAt).getTime() > 120_000) return
-    if (latest.orderCount !== expectedOrders) return
-    announcePrintedBatch({
-      updated: latest.orderCount,
-      batch: { id: latest.id, number: latest.number, orderCount: latest.orderCount, createdAt: latest.createdAt },
-      verifyByScan: true,
-    })
-  } catch {
-    // Not in « Colis prêts » mode (or offline): nothing to announce.
-  }
+/** After a print run in « Colis prêts »: a shortcut to scan the parcels and send them. */
+export function announcePrintedBatch(count: number) {
+  if (count <= 0) return
+  toast.info(tr('scanDispatch.printedToast', { count }), {
+    durationMs: 9000,
+    action: {
+      label: tr('scanDispatch.printedToast.action'),
+      onClick: () => appNavigate(SCAN_PARCELS_PATH),
+    },
+  })
 }
 
 export async function markLabelsPrinted(token: string, orderIds: string[]): Promise<MarkPrintedResult> {
@@ -635,7 +611,7 @@ export async function markLabelsPrinted(token: string, orderIds: string[]): Prom
     method: 'POST',
     body: JSON.stringify({ orderIds: ids }),
   })
-  announcePrintedBatch(res)
+  if (res.batch) announcePrintedBatch(res.batch.orderCount)
   return res
 }
 
@@ -649,7 +625,7 @@ export async function downloadHtmlPdf(
     marginMm?: number
     orderIds?: string[]
   },
-): Promise<Blob> {
+): Promise<Blob & { batchCount?: number }> {
   const base = getApiFetchBase()
   const res = await fetch(`${base}/shipping/print-jobs/html-pdf`, {
     method: 'POST',
@@ -660,7 +636,10 @@ export async function downloadHtmlPdf(
     body: JSON.stringify(body),
   })
   if (!res.ok) throw await pdfResponseError(res)
-  return res.blob()
+  const blob: Blob & { batchCount?: number } = await res.blob()
+  const batchCount = Number(res.headers.get('X-Label-Batch-Count'))
+  if (Number.isFinite(batchCount) && batchCount > 0) blob.batchCount = batchCount
+  return blob
 }
 
 /**
@@ -727,7 +706,7 @@ async function printLabelsResult(
       })
       downloadPdfBlob(blob, 'bordereaux.pdf')
       showPrintToast(tr('shippingUi.print.pdfDownloadedCount', { count: result.count }))
-      void announceLatestPrintedBatch(token, result.data.labels.length)
+      if (blob.batchCount) announcePrintedBatch(blob.batchCount)
       return { kind: 'pdf', count: result.count, printed: true, message: tr('shippingUi.print.pdfDownloaded') }
     }
     const job = await printLabelsPayload(result.data, {
@@ -931,10 +910,16 @@ export type ManifestPrintData = {
     address?: string
     cod: string
     qrUrl?: string | null
+    brand?: string
+    /** Physical parcels of the order (bordereau only). */
+    parcels?: number
   }>
   totalParcels: number
   totalCod: string
   generatedAt: string
+  documentLocale?: 'fr' | 'en' | 'ar'
+  /** Present on a bordereau (BRD-…, created by a send from « À étiqueter »). */
+  bordereau?: { storeName: string; preparedBy: string; totalPieces: number }
 }
 
 export function fetchManifestPrintData(token: string, id: string) {

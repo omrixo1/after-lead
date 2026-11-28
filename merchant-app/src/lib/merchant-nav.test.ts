@@ -117,6 +117,8 @@ const KNOWN_APP_ROUTES = [
 
 /** Pages atteignables hors sidebar (deep-link / redirect / détail). */
 const DEEP_LINK_WHITELIST = new Set<string>([
+  // Redirect only (old « Vérification » bookmarks → orders list with the scan modal open).
+  '/app/orders/verification',
   '/app/ai',
   '/app/ai/:conversationId',
   '/app/pos/encaisser',
@@ -297,16 +299,9 @@ describe('merchant-nav', () => {
     }
   })
 
-  it('Vérification only shows in « Colis prêts » mode', () => {
-    const item = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).filter((i) => i.id === 'shipping.verification')
-    expect(item).toHaveLength(1)
-    for (const wmsEnabled of [true, false]) {
-      const flags = { lotsEnabled: false, wmsEnabled }
-      expect(filterNavByFlags(item, { ...flags, parcelOnly: false })).toEqual([])
-      expect(filterNavByFlags(item, { ...flags, parcelOnly: true }).map((i) => i.id)).toEqual([
-        'shipping.verification',
-      ])
-    }
+  it('the label scan lives in the « À étiqueter » tab: no « Vérification » menu item any more', () => {
+    const ids = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).map((i) => i.id)
+    expect(ids).not.toContain('shipping.verification')
   })
 
   it('plain-language labels (FR / EN / AR)', () => {
