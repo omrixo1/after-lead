@@ -11,6 +11,15 @@ const line = (variantId: string, productId: string, extra: Partial<StoredOrderLi
 })
 
 describe('order line source (Upsell / Cross-sell tag)', () => {
+  it('originals stored at ingest without a productId take it from the current line of the same variant (1 → 2 units = upsell)', () => {
+    const stored = [{ title: 'Wax', quantity: 1, unitPrice: 10, variantId: 'wax-1' }] as StoredOrderLine[]
+    const current = [line('wax-1', 'wax', { quantity: 2 })]
+    const originals = originalsOf(stored, current)
+    expect(originalUnitsByProduct(originals)).toEqual({ wax: 1 })
+    expect(lineSourceFor('wax', originals, { units: 2, others: [] })).toBe('upsell')
+    expect(lineSourceFor('wax', originals, { units: 1, others: [] })).toBeUndefined()
+  })
+
   const originals = [line('wax-1', 'wax')]
 
   it('same product as an original line = upsell, another product = cross_sell, unknown product = no tag', () => {

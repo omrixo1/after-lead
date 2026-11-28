@@ -170,7 +170,18 @@ export class OffersService {
     const fromAdmin = await resolve(manual)
     if (fromAdmin.length) return { source: 'manual', items: fromAdmin }
     const top = (await this.topSellerProductIds(tenantId)).filter((id) => !inOrder.has(id))
-    return { source: 'topSellers', items: await resolve(top) }
+    const sellers = await resolve(top)
+    if (sellers.length >= MAX_SUGGESTIONS) return { source: 'topSellers', items: sellers }
+    // A workspace that sells few products (a new one, a test one): complete with the in-stock catalogue.
+    const taken = new Set([...inOrder, ...sellers.map((s) => s.productId)])
+    const catalogue = await this.prisma.product.findMany({
+      where: { tenantId, status: 'ACTIVE', id: { notIn: [...taken] } },
+      orderBy: { createdAt: 'desc' },
+      take: 12,
+      select: { id: true },
+    })
+    const filler = await resolve(catalogue.map((p) => p.id))
+    return { source: 'topSellers', items: [...sellers, ...filler].slice(0, MAX_SUGGESTIONS) }
   }
 
   /** Workspace default discount % per size ≥ 2 (built-in ×2 −20 %, ×3 −30 % until the merchant edits them). */

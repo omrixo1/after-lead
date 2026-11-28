@@ -8,8 +8,15 @@ export type LineSource = NonNullable<StoredOrderLine['source']>
  * added by an agent.
  */
 export function originalsOf(originalLines: unknown, currentLines: StoredOrderLine[]): StoredOrderLine[] {
-  if (Array.isArray(originalLines)) return originalLines as StoredOrderLine[]
-  return currentLines.filter((l) => !l.source)
+  if (!Array.isArray(originalLines)) return currentLines.filter((l) => !l.source)
+  // Lines stored at ingest carry the variant but not always the product: take it from the current lines (same variant).
+  const productOfVariant = new Map<string, string>()
+  for (const l of currentLines) if (l.variantId && l.productId) productOfVariant.set(l.variantId, l.productId)
+  return (originalLines as StoredOrderLine[]).map((o) =>
+    !o.productId && o.variantId && productOfVariant.has(o.variantId)
+      ? { ...o, productId: productOfVariant.get(o.variantId) }
+      : o,
+  )
 }
 
 /** Units of each product the order arrived with (productId → units). */

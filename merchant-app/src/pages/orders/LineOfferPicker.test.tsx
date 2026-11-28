@@ -63,6 +63,8 @@ describe('LineOfferPicker (offer chip of a line)', () => {
     const options = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="line-offer-option"]')]
     expect(options).toHaveLength(3)
     expect(options.map((o) => o.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false'])
+    // Only the current offer carries a check mark (never drawn, then hidden, on the others).
+    expect(options.map((o) => Boolean(o.querySelector('[data-testid="line-offer-check"]')))).toEqual([false, true, false])
     await act(async () => {
       options[2]!.click()
     })

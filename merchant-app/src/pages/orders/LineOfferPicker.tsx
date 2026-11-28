@@ -97,7 +97,11 @@ export function LineOfferPicker({
                       current && 'font-semibold',
                     )}
                   >
-                    <Check className={cn('size-3.5 shrink-0', current ? 'opacity-100' : 'opacity-0')} aria-hidden />
+                    {current ? (
+                      <Check data-testid="line-offer-check" className="size-3.5 shrink-0" aria-hidden />
+                    ) : (
+                      <span className="size-3.5 shrink-0" aria-hidden />
+                    )}
                     <span className="min-w-0 flex-1 truncate">{unitsLabel(t, offer.units)}</span>
                     {offer.discountPct > 0 ? (
                       <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
