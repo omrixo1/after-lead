@@ -14,8 +14,11 @@ import {
 import { buildPosReceiptHtml } from './pos-receipt'
 import { buildSampleLabelPayload } from './sample-label'
 
-const sample = () =>
-  buildSampleLabelPayload({ senderName: 'Shop', senderPhone: '98111222', senderAddress: 'Rue 1', senderMf: 'MF/1' })
+const sample = () => {
+  const base = buildSampleLabelPayload({ senderName: 'Shop', senderPhone: '98111222', senderAddress: 'Rue 1', senderMf: 'MF/1' })
+  // The barcode carries the short code; the long tracking number stays as text.
+  return { ...base, labels: base.labels.map((l) => ({ ...l, barcodeCode: 'AL1042A' })) }
+}
 
 const manifest = (documentLocale?: PrintManifestPayload['documentLocale']): PrintManifestPayload => ({
   type: 'manifest',
@@ -35,26 +38,52 @@ describe('printed documents follow the workspace document language', () => {
   it('labels default to French, left-to-right', () => {
     const html = buildLabelsPrintHtml(sample())
     expect(html).toContain('<html lang="fr" dir="ltr">')
-    expect(html).toContain('Bon de livraison N° AL79TN1042')
+    expect(html).toContain('Suivi : AL79TN1042')
     expect(html).toContain('Ouverture du colis : oui')
-    expect(html).toContain('Frais de livraison')
+    expect(html).toContain('Montant à payer : 79,000 TND')
+    // The label carries no HT / TVA line (that stays on invoices) and no invisible bidi marker.
+    expect(html).not.toMatch(/\bTVA\b|\bHT\b/)
+    expect(html).not.toMatch(/[\u2066-\u2069]/)
   })
 
   it('labels in English', () => {
     const html = buildLabelsPrintHtml({ ...sample(), documentLocale: 'en' })
     expect(html).toContain('<html lang="en" dir="ltr">')
-    expect(html).toContain('Delivery note No. AL79TN1042')
+    expect(html).toContain('Tracking: AL79TN1042')
     expect(html).toContain('Package may be opened: yes')
-    expect(html).toContain('Delivery fee')
-    expect(html).not.toContain('Bon de livraison')
+    expect(html).toContain('Amount due: 79.000 TND')
+    expect(html).not.toContain('Montant à payer')
+    expect(html).not.toMatch(/[\u2066-\u2069]/)
   })
 
-  it('labels in Arabic are right-to-left with Arabic governorate names', () => {
+  it('labels in Arabic are right-to-left with Arabic governorate names; LTR runs are isolated with <bdi>, not invisible characters', () => {
     const html = buildLabelsPrintHtml({ ...sample(), documentLocale: 'ar' })
     expect(html).toContain('<html lang="ar" dir="rtl">')
-    expect(html).toContain('وصل تسليم رقم AL79TN1042')
+    expect(html).toContain('المبلغ المطلوب')
     expect(html).toContain('سوسة')
-    expect(html).not.toContain('Bon de livraison')
+    expect(html).toContain('<bdi dir="ltr">')
+    expect(html).not.toContain('Montant à payer')
+    expect(html).not.toMatch(/[\u2066-\u2069]/)
+  })
+
+  it('no document of a French / English workspace carries invisible bidi characters', () => {
+    const picking: PrintPickingPayload = {
+      type: 'picking',
+      warehouseName: 'WH',
+      documentLocale: 'fr',
+      generatedAt: '2026-11-11T10:00:00.000Z',
+      aggregated: [{ title: 'Produit', sku: null, qty: 2, locationCode: 'A-01-02', fifoHint: 'FIFO 01/11/26' }],
+      orders: [],
+    }
+    for (const html of [
+      buildLabelsPrintHtml(sample()),
+      buildPickingPrintHtml(picking),
+      buildPickingPrintHtml({ ...picking, documentLocale: 'en' }),
+      buildManifestPrintHtml(manifest()),
+      buildManifestPrintHtml(manifest('en')),
+    ]) {
+      expect(html).not.toMatch(/[\u2066-\u2069]/)
+    }
   })
 
   it('picking list labels several warehouses in the document language', () => {
@@ -81,7 +110,7 @@ describe('printed documents follow the workspace document language', () => {
       aggregated: [{ title: 'منتج', sku: null, qty: 2, locationCode: 'A-01-02', fifoHint: 'FIFO 01/11/26' }],
       orders: [],
     }
-    expect(buildPickingPrintHtml(data)).toContain('2× منتج \u2066@ A-01-02 — FIFO 01/11/26\u2069')
+    expect(buildPickingPrintHtml(data)).toContain('2× منتج <bdi dir="ltr">@ A-01-02 — FIFO 01/11/26</bdi>')
   })
 
   it('manifest: signatures always, QR column only with inline QR codes', () => {
@@ -133,15 +162,6 @@ describe('printed documents follow the workspace document language', () => {
     const html = buildManifestPrintHtml({ ...manifest(), generatedAt: '2026-11-11T13:34:06.000Z' }, { timeZone: 'Africa/Tunis' })
     expect(html).toContain('14:34:06')
     expect(html).not.toMatch(/\b(AM|PM)\b/)
-  })
-
-  it('Arabic label keeps the sender tax ID in reading order', () => {
-    const html = buildLabelsPrintHtml({
-      ...sample(),
-      sender: { ...sample().sender, mf: '1234567/A/M/000' },
-      documentLocale: 'ar',
-    })
-    expect(html).toContain('\u20661234567/A/M/000\u2069')
   })
 
   it('lot label uses the document language, including the no-carrier fallback', () => {

@@ -17,11 +17,11 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import {
   patchShippingSettings,
   type LabelFormat,
-  type PrintMode,
   type ShippingSettings,
 } from '@/lib/shipping-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { CarrierLabelToggles } from '@/pages/settings/CarrierLabelToggles'
+import { ScannerTestBox } from '@/pages/settings/ScannerTestBox'
 import { ShippingCarriersTab } from '@/pages/settings/ShippingCarriersTab'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import { cn } from '@/lib/utils'
@@ -254,24 +254,6 @@ export function SettingsShippingPage() {
               ))}
             </select>
           </SettingsField>
-          <SettingsField
-            label={t('shippingUi.settings.printMode')}
-            tip={t('shippingUi.settings.printModeHelp')}
-          >
-            <select
-              className={sx.control}
-              disabled={!canManage}
-              value={settings.printMode === 'PDF' ? 'PDF' : 'BROWSER'}
-              onChange={(e) =>
-                setSettings((s) =>
-                  s ? { ...s, printMode: e.target.value as PrintMode } : s,
-                )
-              }
-            >
-              <option value="BROWSER">{t('shippingUi.settings.printBrowser')}</option>
-              <option value="PDF">PDF</option>
-            </select>
-          </SettingsField>
           {parcelOnly ? (
             <SettingsToggleRow
               label={t('scanDispatch.settings.requireScan')}
@@ -284,6 +266,13 @@ export function SettingsShippingPage() {
           {parcelOnly ? (
             <CarrierLabelToggles token={token} canManage={canManage} onSaved={showSuccess} onError={showError} />
           ) : null}
+        </SettingsSection>
+
+        <SettingsSection
+          title={t('shippingUi.settings.scanTest.title')}
+          tip={t('shippingUi.settings.scanTest.help')}
+        >
+          <ScannerTestBox />
         </SettingsSection>
 
         <SettingsSection
@@ -325,15 +314,6 @@ export function SettingsShippingPage() {
           title={t('shippingUi.settings.labelOptions')}
           tip={t('shippingUi.settings.labelOptionsHelp')}
         >
-          <SettingsToggleRow
-            label={t('shippingUi.settings.showHtVat')}
-            tip={t('shippingUi.settings.showHtVatHelp')}
-            checked={settings.showHtVat !== false}
-            disabled={!canManage}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, showHtVat: v } : s))
-            }
-          />
           <SettingsField
             label={t('shippingUi.settings.packageOpen')}
             tip={t('shippingUi.settings.packageOpenHelp')}

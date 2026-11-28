@@ -6,7 +6,6 @@ import {
   buildBordereauxPrintHtml,
   buildManifestPrintHtml,
   buildPickingPrintHtml,
-  type PrintLabelsPayload,
   type PrintManifestPayload,
   type PrintPickingPayload,
 } from '@afterlead/shared'
@@ -430,13 +429,6 @@ async function runPrintJob(html: string, opts: PrintHtmlOptions): Promise<PrintJ
   return { printed: true, count }
 }
 
-function chunkArray<T>(items: T[], size: number): T[][] {
-  if (size <= 0) return [items]
-  const out: T[][] = []
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size))
-  return out
-}
-
 async function confirmNextBatch(current: number, total: number): Promise<boolean> {
   if (total <= 1) return true
   return new Promise((resolve) => {
@@ -478,71 +470,6 @@ async function confirmNextBatch(current: number, total: number): Promise<boolean
     row.append(next, cancel)
     card.append(title, row)
   })
-}
-
-/**
- * Imprime un payload labels en lots de PRINT_BATCH_SIZE.
- * Retourne printed=true si au moins un lot a été envoyé à l’imprimante.
- */
-export async function printLabelsPayload(
-  data: PrintLabelsPayload,
-  opts?: {
-    logoDataUrl?: string | null
-    onAfterPrint?: (orderIds: string[]) => void
-    silent?: boolean
-  },
-): Promise<PrintJobResult> {
-  if (!data.labels.length) {
-    showToast(tr('shippingUi.print.noLabels'))
-    return { printed: false, count: 0, error: 'empty' }
-  }
-
-  const batches = chunkArray(data.labels, PRINT_BATCH_SIZE)
-  let printedAny = false
-  let totalPrinted = 0
-  const allPrintedIds: string[] = []
-
-  for (let i = 0; i < batches.length; i++) {
-    const batch = batches[i]!
-    const ok = await confirmNextBatch(i + 1, batches.length)
-    if (!ok) break
-
-    const payload: PrintLabelsPayload = { ...data, labels: batch }
-    const html = buildLabelsPrintHtml(payload, { logoDataUrl: opts?.logoDataUrl })
-    debugLog(`html ready (${batch.length} labels, batch ${i + 1}/${batches.length})`)
-
-    const result = await printHtmlDocument(html, {
-      expectedPages: batch.length,
-      pageSelector: '.label',
-      toastMessage:
-        batches.length > 1
-          ? tr('shippingUi.print.labelsBatch', { count: batch.length, current: i + 1, total: batches.length })
-          : tr('shippingUi.print.labels', { count: batch.length }),
-      silent: opts?.silent,
-      onAfterPrint: () => {
-        const ids = batch.map((l) => l.orderId)
-        allPrintedIds.push(...ids)
-        opts?.onAfterPrint?.(ids)
-      },
-    })
-    if (result.printed || result.openedPreview) {
-      printedAny = result.printed || printedAny
-      totalPrinted += batch.length
-      // Si aperçu : on considère le job « envoyé » côté UX ; mark-printed
-      // reste déclenché via onAfterPrint du cleanup (timeout) ou explicitement.
-      if (result.openedPreview && !result.printed) {
-        const ids = batch.map((l) => l.orderId)
-        allPrintedIds.push(...ids)
-        opts?.onAfterPrint?.(ids)
-      }
-    } else if (result.error) {
-      hideProgress()
-      return { printed: printedAny, count: totalPrinted, error: result.error }
-    }
-  }
-
-  hideProgress()
-  return { printed: printedAny || allPrintedIds.length > 0, count: totalPrinted || data.labels.length }
 }
 
 export async function printPickingPayload(data: PrintPickingPayload): Promise<PrintJobResult> {

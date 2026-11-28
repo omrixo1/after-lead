@@ -5,7 +5,6 @@ import type { OrderStatusApi } from '@/lib/orders-api'
 import { pdfResponseError } from '@/lib/pdf-response'
 import {
   skippedFromHeader,
-  skippedIds,
   type ExpectedStatusMap,
   type SkippedOrder,
 } from '@/lib/skipped-orders'
@@ -15,14 +14,7 @@ import {
   NO_SHIPMENT_LABEL_MESSAGE,
   NO_SHIPMENT_LABEL_PARCEL_FRAGMENT,
 } from '@/lib/shipping-error-patterns'
-import {
-  buildLabelsPrintHtml,
-  openPrintPreview,
-  printHtmlDocument,
-  printLabelsPayload,
-  printPickingPayload,
-  showPrintToast,
-} from '@/print/run-print'
+import { printPickingPayload } from '@/print/run-print'
 import type { PrintLabelsPayload, PrintPickingPayload } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 
@@ -252,6 +244,14 @@ export function patchShippingSettings(token: string, body: Partial<ShippingSetti
 
 export function fetchCarrierAccounts(token: string) {
   return apiFetch<{ items: CarrierAccount[] }>('/shipping/accounts', { token })
+}
+
+/** Carrier the order will go to and whether it needs a délégation (nothing is persisted). */
+export function fetchOrderCarrierPreview(token: string, orderId: string) {
+  return apiFetch<{ carrierId: string | null; carrierName: string | null; requireDelegation: boolean }>(
+    `/shipping/orders/${encodeURIComponent(orderId)}/carrier-preview`,
+    { token },
+  )
 }
 
 export function fetchCarrierAdapters(token: string) {
@@ -490,68 +490,6 @@ export async function downloadLabelsPdf(token: string, orderIds: string[], expec
   return { kind: 'pdf' as const, blob: await res.blob(), skipped: skippedFromHeader(res) }
 }
 
-export type LabelsPrintJobResult = (
-  | { kind: 'labels'; data: PrintLabelsPayload; count: number }
-  | { kind: 'carrier_pdf'; printedByCarrier: true; message?: string; orderIds?: string[] }
-  | { kind: 'carrier_html'; html: string; count: number }
-  | { kind: 'pdf'; blob: Blob }
-) & {
-  /** Orders not printed because their status changed (sent with `expectedStatus`). */
-  skipped: SkippedOrder[]
-}
-
-/** Données HTML bordereaux (auth) — ou PDF carrier / téléchargement. */
-export async function createLabelsPrintJob(
-  token: string,
-  orderIds: string[],
-  expectedStatus?: ExpectedStatusMap,
-): Promise<LabelsPrintJobResult> {
-  const base = getApiFetchBase()
-  const res = await fetch(`${base}/shipping/print-jobs/labels`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ orderIds, expectedStatus }),
-  })
-  if (!res.ok) throw await pdfResponseError(res)
-  const ct = res.headers.get('content-type') || ''
-  if (ct.includes('application/json')) {
-    const data = (await res.json()) as {
-      kind?: string
-      count?: number
-      data?: PrintLabelsPayload
-      html?: string
-      printedByCarrier?: boolean
-      message?: string | string[]
-      orderIds?: string[]
-      skipped?: SkippedOrder[]
-    }
-    const skipped = data.skipped ?? []
-    const msg = Array.isArray(data.message)
-      ? data.message.join(' ')
-      : data.message || tr('shippingUi.print.error')
-    if (data.kind === 'labels' && data.data) {
-      return { kind: 'labels', data: data.data, count: data.count ?? data.data.labels.length, skipped }
-    }
-    if (data.kind === 'carrier_html' && data.html) {
-      return { kind: 'carrier_html', html: data.html, count: data.count ?? orderIds.length - skipped.length, skipped }
-    }
-    if (data.printedByCarrier || data.kind === 'carrier_pdf') {
-      return {
-        kind: 'carrier_pdf',
-        printedByCarrier: true,
-        message: typeof data.message === 'string' ? data.message : msg,
-        orderIds: data.orderIds,
-        skipped,
-      }
-    }
-    throw new Error(msg || 'Réponse impression inattendue')
-  }
-  return { kind: 'pdf', blob: await res.blob(), skipped: skippedFromHeader(res) }
-}
-
 export async function createPickingPrintJob(
   token: string,
   body: { warehouseId?: string; orderIds?: string[]; statuses?: string[]; expectedStatus?: ExpectedStatusMap },
@@ -592,7 +530,7 @@ export type MarkPrintedResult = {
   batch?: { id: string; number: number; orderCount: number; createdAt: string } | null
 }
 
-export const SCAN_PARCELS_PATH = '/app/orders?stage=toLabel&scan=1'
+export const SCAN_PARCELS_PATH = '/app/orders/expedier'
 
 /** After a print run in « Colis prêts »: a shortcut to scan the parcels and send them. */
 export function announcePrintedBatch(count: number) {
@@ -646,9 +584,9 @@ export async function downloadHtmlPdf(
 }
 
 /**
- * Impression bordereaux via iframe HTML (srcdoc) + print() — jamais window.print() app.
- * markPrinted uniquement après afterprint (ou PDF téléchargé).
- * Mode PDF (réglages) → génération Playwright serveur.
+ * Labels: the server builds ONE PDF (one label per page, exact paper size, no blank page) and records the print; it
+ * opens in a new tab, to print at 100 % (no browser « fit to page »). The tab is opened before the request so that
+ * the pop-up blocker lets it through; when the browser blocks it anyway the file is downloaded instead.
  */
 export async function printLabelsFromClick(
   token: string,
@@ -661,94 +599,61 @@ export async function printLabelsFromClick(
   printed?: boolean
   skipped: SkippedOrder[]
 }> {
-  const result = await createLabelsPrintJob(token, orderIds, opts?.expectedStatus)
-  const gone = skippedIds(result.skipped)
-  const job = await printLabelsResult(
-    token,
-    result,
-    orderIds.filter((id) => !gone.has(id)),
-    opts,
-  )
-  return { ...job, skipped: result.skipped }
-}
-
-async function printLabelsResult(
-  token: string,
-  result: LabelsPrintJobResult,
-  orderIds: string[],
-  opts?: { printMode?: PrintMode; openPreview?: boolean },
-): Promise<{
-  kind: 'labels' | 'carrier_pdf' | 'pdf'
-  count?: number
-  message?: string
-  printed?: boolean
-}> {
-  if (result.kind === 'labels') {
-    let mode = opts?.printMode
-    if (!mode) {
-      try {
-        const s = await fetchShippingSettings(token)
-        mode = s.printMode === 'PDF' ? 'PDF' : 'BROWSER'
-      } catch {
-        mode = 'BROWSER'
+  const tab = openPendingPdfTab()
+  try {
+    const base = getApiFetchBase()
+    const res = await fetch(`${base}/shipping/print-jobs/labels-pdf`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderIds, expectedStatus: opts?.expectedStatus }),
+    })
+    if (!res.ok) throw await pdfResponseError(res)
+    if ((res.headers.get('content-type') || '').includes('application/json')) {
+      const data = (await res.json()) as { message?: string | string[]; skipped?: SkippedOrder[] }
+      tab?.close()
+      return {
+        kind: 'carrier_pdf',
+        message: Array.isArray(data.message) ? data.message.join(' ') : data.message || tr('shippingUi.print.printedByCarrier'),
+        skipped: data.skipped ?? [],
       }
     }
-    const html = buildLabelsPrintHtml(result.data)
-    if (opts?.openPreview) {
-      openPrintPreview(html)
-      showPrintToast(tr('shippingUi.print.previewOpened'))
-      return { kind: 'labels', count: result.count, printed: false }
-    }
-    if (mode === 'PDF') {
-      const blob = await downloadHtmlPdf(token, {
-        html,
-        filename: 'bordereaux.pdf',
-        pageSize: '100mm 150mm',
-        marginMm: 0,
-        orderIds: result.data.labels.map((l) => l.orderId),
-      })
-      downloadPdfBlob(blob, 'bordereaux.pdf')
-      showPrintToast(tr('shippingUi.print.pdfDownloadedCount', { count: result.count }))
-      if (blob.batchCount) announcePrintedBatch(blob.batchCount)
-      return { kind: 'pdf', count: result.count, printed: true, message: tr('shippingUi.print.pdfDownloaded') }
-    }
-    const job = await printLabelsPayload(result.data, {
-      onAfterPrint: (ids) => {
-        void markLabelsPrinted(token, ids).catch(() => undefined)
-      },
-    })
-    return {
-      kind: 'labels',
-      count: job.count || result.count,
-      printed: job.printed,
-      message: job.error,
-    }
+    const skipped = skippedFromHeader(res)
+    const count = Number(res.headers.get('X-Label-Count')) || orderIds.length - skipped.length
+    const batchCount = Number(res.headers.get('X-Label-Batch-Count'))
+    const blob = await res.blob()
+    showPdfInTab(tab, blob, 'etiquettes.pdf')
+    if (Number.isFinite(batchCount) && batchCount > 0) announcePrintedBatch(batchCount)
+    return { kind: 'pdf', count, printed: true, message: tr('shippingUi.print.pdfOpened', { count }), skipped }
+  } catch (err) {
+    tab?.close()
+    throw err
   }
-  if (result.kind === 'carrier_html') {
-    const job = await printHtmlDocument(result.html, {
-      expectedPages: result.count,
-      toastMessage: tr('shippingUi.print.labels', { count: result.count }),
-      onAfterPrint: () => {
-        void markLabelsPrinted(token, orderIds).catch(() => undefined)
-      },
-    })
-    return { kind: 'labels', count: result.count, printed: job.printed }
+}
+
+/** A blank tab opened synchronously from the click, filled with the PDF once the server has built it. */
+export function openPendingPdfTab(): Window | null {
+  try {
+    const tab = window.open('', '_blank')
+    if (!tab) return null
+    tab.document.title = tr('shippingUi.print.generating')
+    tab.document.body.style.cssText = 'margin:0;display:grid;place-items:center;height:100vh;font:16px system-ui,sans-serif;color:#444'
+    tab.document.body.textContent = tr('shippingUi.print.generating')
+    return tab
+  } catch {
+    return null
   }
-  if (result.kind === 'carrier_pdf') {
-    return {
-      kind: 'carrier_pdf',
-      message: result.message || tr('shippingUi.print.printedByCarrier'),
-    }
+}
+
+/** Shows the PDF in the pending tab (or downloads it when the browser blocked the tab). */
+export function showPdfInTab(tab: Window | null, blob: Blob, filename: string) {
+  if (!tab || tab.closed) {
+    downloadPdfBlob(blob, filename)
+    toast.info(tr('shippingUi.print.popupBlocked'), { durationMs: 9000 })
+    return
   }
-  // PDF carrier fourni : téléchargement (pas window.open)
-  downloadPdfBlob(result.blob, 'bordereaux.pdf')
-  void markLabelsPrinted(token, orderIds).catch(() => undefined)
-  return {
-    kind: 'pdf',
-    count: orderIds.length,
-    printed: true,
-    message: tr('shippingUi.print.carrierPdf'),
-  }
+  const url = URL.createObjectURL(blob)
+  tab.location.replace(url)
+  window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000)
 }
 
 /** `job`: a picking job already requested (fetched while another print runs). */
@@ -893,6 +798,19 @@ export async function downloadManifestPdf(token: string, id: string) {
   const res = await fetch(`${base}/shipping/manifests/${id}/pdf`, { headers })
   if (!res.ok) throw await pdfResponseError(res)
   return res.blob()
+}
+
+/**
+ * The bordereaux of a send (one per carrier) as ONE PDF in a tab. `tab`: a tab opened from the click that started the
+ * send (the browser lets it through); without one the PDF is downloaded instead.
+ */
+export async function openManifestsPdf(token: string, ids: string[], tab: Window | null) {
+  const base = getApiFetchBase()
+  const res = await fetch(`${base}/shipping/manifests-pdf?ids=${encodeURIComponent(ids.join(','))}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw await pdfResponseError(res)
+  showPdfInTab(tab, await res.blob(), 'bordereau.pdf')
 }
 
 export type ManifestPrintData = {

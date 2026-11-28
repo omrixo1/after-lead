@@ -26,7 +26,44 @@ describe('buildLabelsPrintHtml', () => {
     expect(html).toContain('Shop &lt;Test&gt;')
     expect(html).not.toContain('fonts.googleapis.com')
     expect(html).not.toContain('erp-print-root')
-    expect(html).toContain('Bon de livraison')
+    expect(html).toContain('AL79TN1042')
+  })
+
+  it('no text below 7pt anywhere on the label', () => {
+    const html = buildLabelsPrintHtml(
+      buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' }),
+    )
+    const sizes = [...html.matchAll(/font-size:\s*([\d.]+)(pt|px|mm)/g)]
+    expect(sizes.length).toBeGreaterThan(5)
+    for (const [, value, unit] of sizes) {
+      const pt = unit === 'pt' ? Number(value) : unit === 'px' ? Number(value) * 0.75 : Number(value) * 2.835
+      expect(pt).toBeGreaterThanOrEqual(7)
+    }
+  })
+
+  it('the client block is the biggest text: name 12pt, phone 16pt bold, address and zone 10pt bold', () => {
+    const html = buildLabelsPrintHtml(
+      buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' }),
+    )
+    const rule = (selector: string) => new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(html)?.[1] ?? ''
+    const bold = /font-weight:\s*(700|800|900)/
+    expect(rule('.client-name')).toMatch(/font-size:\s*12pt/)
+    expect(rule('.client-phone')).toMatch(/font-size:\s*16pt/)
+    expect(rule('.client-phone')).toMatch(bold)
+    for (const sel of ['.client-addr', '.client-zone']) {
+      expect(rule(sel)).toMatch(/font-size:\s*10pt/)
+      expect(rule(sel)).toMatch(bold)
+    }
+    expect(rule('.pay-bar')).toMatch(/font-size:\s*14pt/)
+  })
+
+  it('A4 prints four labels per sheet, A6 prints the label at 105×148 mm', () => {
+    const base = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    const labels = Array.from({ length: 5 }, (_, i) => ({ ...base.labels[0]!, orderId: `o${i}`, ref: `#${i}` }))
+    const sheets = buildLabelsPrintHtml({ ...base, labels, labelFormat: 'A4_4' })
+    expect(sheets).toMatch(/@page\s*\{\s*size:\s*A4/)
+    expect(sheets.match(/class="sheet"/g)).toHaveLength(2)
+    expect(buildLabelsPrintHtml({ ...base, labelFormat: 'A4_1' })).toMatch(/@page\s*\{\s*size:\s*105mm\s+148mm/)
   })
 
   it('injecte un logo data URL si fourni', () => {

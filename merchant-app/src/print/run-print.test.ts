@@ -13,7 +13,6 @@ import {
   PRINT_LOAD_WAIT_MS,
   PRINT_STEP_WAIT_MS,
   printHtmlDocument,
-  printLabelsPayload,
   withAutoPrintScript,
 } from './run-print'
 import {
@@ -204,32 +203,9 @@ describe('printHtmlDocument (iframe)', () => {
     ])
     expect(document.querySelectorAll('iframe[data-erp-print]')).toHaveLength(0)
   })
-
-  it('printLabelsPayload génère le HTML puis print()', async () => {
-    const { print } = mockIframePrint()
-    const data = buildSampleLabelPayload({
-      senderName: 'S',
-      senderPhone: '98',
-      senderAddress: 'A',
-      senderMf: '',
-    })
-    const started = Date.now()
-    const result = await printLabelsPayload(data, { silent: true })
-    expect(Date.now() - started).toBeLessThan(2000)
-    expect(print).toHaveBeenCalled()
-    expect(result.printed).toBe(true)
-    expect(result.count).toBe(1)
-  })
 })
 
 describe('prepare + reprint reach print()', () => {
-  const labelPayload = (ids: string[]) => {
-    const base = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
-    return {
-      ...base,
-      labels: ids.map((orderId, i) => ({ ...base.labels[0]!, orderId, trackingNumber: `T${i}`, ref: `#10${i}` })),
-    }
-  }
   const pickingPayload: PrintPickingPayload = {
     type: 'picking',
     warehouseName: 'Entrepôt principal',
@@ -248,9 +224,13 @@ describe('prepare + reprint reach print()', () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       if (url.endsWith('/shipping/print-jobs/picking')) return json(pickingPayload)
-      if (url.endsWith('/shipping/print-jobs/labels')) {
+      if (url.endsWith('/shipping/print-jobs/labels-pdf')) {
+        // Labels come back as ONE server-built PDF (the server also records the print).
         const { orderIds } = JSON.parse(String(init?.body)) as { orderIds: string[] }
-        return json({ kind: 'labels', count: orderIds.length, data: labelPayload(orderIds) })
+        return new Response(new Blob(['%PDF-1.4'], { type: 'application/pdf' }), {
+          status: 200,
+          headers: { 'content-type': 'application/pdf', 'X-Label-Count': String(orderIds.length) },
+        })
       }
       return json({ updated: 0 })
     })
@@ -264,39 +244,58 @@ describe('prepare + reprint reach print()', () => {
     vi.restoreAllMocks()
   })
 
-  it('prepare 2 orders with both boxes ticked: picking list, then labels, both reach print()', async () => {
-    mockApi()
-    const { print, frames } = mockIframePrint()
+  function mockTab() {
+    const tab = { closed: false, close: vi.fn(), document: { title: '', body: { style: {}, textContent: '' } }, location: { replace: vi.fn() } }
+    vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:labels' }))
+    return tab
+  }
+
+  it('prepare 2 orders with both boxes ticked: the picking list prints, the labels open as one PDF in a new tab', async () => {
+    const fetchMock = mockApi()
+    const { print } = mockIframePrint()
+    const tab = mockTab()
     const outcome = await printAfterPrepare('tok', ['o1', 'o2'], { picking: true, labels: true, printMode: 'BROWSER' })
     expect(outcome.pickingError).toBeUndefined()
     expect(outcome.labelsError).toBeUndefined()
-    expect(outcome.labels).toMatchObject({ kind: 'labels', printed: true, count: 2 })
-    expect(print).toHaveBeenCalledTimes(2)
-    const [pickingHtml, labelsHtml] = print.mock.calls.map((c) => String(c[0]))
-    expect(countPrintPages(pickingHtml!, '.doc')).toBe(1)
-    expect(pickingHtml).toContain('#1002')
-    expect(countPrintPages(labelsHtml!, '.label')).toBe(2)
-    expect(frames).toHaveLength(2)
+    expect(outcome.labels).toMatchObject({ kind: 'pdf', printed: true, count: 2 })
+    // The only hidden-iframe print left is the picking list: labels never go through window.print().
+    expect(print).toHaveBeenCalledTimes(1)
+    expect(countPrintPages(String(print.mock.calls[0]![0]), '.doc')).toBe(1)
+    expect(tab.location.replace).toHaveBeenCalledWith('blob:labels')
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/shipping/print-jobs/labels-pdf'))).toBe(true)
   })
 
   it('a failing picking job does not stop the labels', async () => {
     const fetchMock = mockApi()
     fetchMock.mockImplementationOnce(async () => new Response('boom', { status: 500 }))
-    const { print } = mockIframePrint()
+    mockIframePrint()
+    const tab = mockTab()
     const outcome = await printAfterPrepare('tok', ['o1', 'o2'], { picking: true, labels: true, printMode: 'BROWSER' })
     expect(outcome.pickingError).toBeTruthy()
-    expect(print).toHaveBeenCalledTimes(1)
-    expect(countPrintPages(String(print.mock.calls[0]![0]), '.label')).toBe(2)
+    expect(outcome.labels).toMatchObject({ kind: 'pdf', count: 2 })
+    expect(tab.location.replace).toHaveBeenCalled()
   })
 
-  it('Réimprimer le bordereau: the label reaches print()', async () => {
+  it('Réimprimer le bordereau: one PDF in a new tab, the print is recorded by the server (no client mark-printed)', async () => {
     const fetchMock = mockApi()
     const { print } = mockIframePrint()
+    const tab = mockTab()
     const res = await printLabelsFromClick('tok', ['o1'], { printMode: 'BROWSER' })
-    expect(res).toMatchObject({ kind: 'labels', printed: true, count: 1 })
-    expect(print).toHaveBeenCalledTimes(1)
-    expect(countPrintPages(String(print.mock.calls[0]![0]), '.label')).toBe(1)
-    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/shipping/labels/mark-printed'))).toBe(true)
+    expect(res).toMatchObject({ kind: 'pdf', printed: true, count: 1 })
+    expect(print).not.toHaveBeenCalled()
+    expect(tab.location.replace).toHaveBeenCalledWith('blob:labels')
+    expect(fetchMock.mock.calls.some(([u]) => String(u).endsWith('/shipping/labels/mark-printed'))).toBe(false)
+  })
+
+  it('the pop-up blocker refused the tab: the PDF is downloaded instead, nothing is lost', async () => {
+    mockApi()
+    vi.spyOn(window, 'open').mockReturnValue(null)
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:labels', revokeObjectURL: () => undefined }))
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+    const res = await printLabelsFromClick('tok', ['o1'])
+    expect(res).toMatchObject({ kind: 'pdf', printed: true })
+    expect(click).toHaveBeenCalledTimes(1)
   })
 })
 
