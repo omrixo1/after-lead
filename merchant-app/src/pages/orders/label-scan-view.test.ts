@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
+import type { ScanIndexEntry, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
 import {
   applyScanResult,
   bagsFormat,
@@ -10,6 +10,9 @@ import {
   isFixable,
   isResultView,
   oneLine,
+  parseLabelBarcode,
+  resolveLocalScan,
+  sameScanOutcome,
   removeScanItem,
   resultHeadline,
   ScannerGuard,
@@ -257,3 +260,55 @@ describe('ScannerGuard: a scanner can never press « Confirmer l’envoi »', ()
     expect(g.isBlocked(6_450)).toBe(false)
   })
 })
+
+describe('instant local scan (answered on the screen, confirmed by the server after)', () => {
+  const entry = (over: Partial<ScanIndexEntry> = {}): ScanIndexEntry => ({
+    orderId: 'o1',
+    trackingNumber: 'AL100',
+    ref: '#1055',
+    externalNumber: '#1055',
+    labelVersion: 2,
+    precreated: false,
+    titles: ['Wax'],
+    item: item(),
+    ...over,
+  })
+  const none = new Set<string>()
+
+  it('parses the barcode version (AL100~2 → code AL100, version 2; no suffix → 1)', () => {
+    expect(parseLabelBarcode('AL100~2')).toEqual({ code: 'AL100', version: 2 })
+    expect(parseLabelBarcode(' AL100 ')).toEqual({ code: 'AL100', version: 1 })
+  })
+
+  it('a listed, current label is OK at once: the line is added to the count', () => {
+    const res = resolveLocalScan(state(), [entry()], 'AL100~2', none)
+    expect(res?.result).toBe('ok')
+    expect(res && res.result === 'ok' ? res.scannedCount : 0).toBe(1)
+  })
+
+  it('an older label version is refused (label_stale), a second scan is a duplicate', () => {
+    expect(resolveLocalScan(state(), [entry()], 'AL100~1', none)).toMatchObject({ result: 'rejected', reason: 'label_stale' })
+    expect(resolveLocalScan(state({ items: [item()] }), [entry()], 'AL100~2', none)?.result).toBe('duplicate')
+    expect(resolveLocalScan(state(), [entry()], 'AL100~2', new Set(['o1']))?.result).toBe('duplicate')
+  })
+
+  it('« Ne scanner que » another carrier: rejected with its name, nothing added', () => {
+    const res = resolveLocalScan(state({ filterCarrierAccountId: 'other' }), [entry()], 'AL100~2', none)
+    expect(res).toMatchObject({ result: 'rejected', reason: 'other_carrier', carrierName: 'Intigo' })
+  })
+
+  it('cannot tell (unknown code, a send running) → null: the server answers', () => {
+    expect(resolveLocalScan(state(), [entry()], 'ZZZ', none)).toBeNull()
+    expect(resolveLocalScan(state({ sending: true }), [entry()], 'AL100~2', none)).toBeNull()
+  })
+
+  it('the server answer wins when it differs from what the screen showed', () => {
+    const local = resolveLocalScan(state(), [entry()], 'AL100~2', none)!
+    const same: ScanResult = { result: 'ok', item: item(), titles: [], printedCount: 3, scannedCount: 1 }
+    const redIssue: ScanResult = { ...same, item: item({ issue: { code: 'delegation', severity: 'error', message: 'x' } as never }) }
+    expect(sameScanOutcome(local, same)).toBe(true)
+    expect(sameScanOutcome(local, redIssue)).toBe(false)
+    expect(sameScanOutcome(local, { result: 'duplicate', orderId: 'o1', ref: '#1055', printedCount: 3, scannedCount: 1 })).toBe(false)
+  })
+})
+

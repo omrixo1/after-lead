@@ -27,6 +27,7 @@ export type ScanIssueCode =
   | 'phone'
   | 'address'
   | 'zone'
+  | 'delegation'
   | 'cod'
   | 'changed'
   | 'sent_carrier'
@@ -114,6 +115,22 @@ export type ScanMissingItem = {
 
 export function fetchScanState(token: string) {
   return apiFetch<ScanState>(BASE, { token })
+}
+
+/** A printed label the screen can answer for at once (the line that would be added + what identifies the label). */
+export type ScanIndexEntry = {
+  orderId: string
+  trackingNumber: string | null
+  ref: string
+  externalNumber: string | null
+  labelVersion: number
+  precreated: boolean
+  titles: string[]
+  item: ScanItem
+}
+
+export function fetchScanIndex(token: string) {
+  return apiFetch<{ truncated: boolean; entries: ScanIndexEntry[] }>(`${BASE}/index`, { token })
 }
 
 export function fetchScanMissing(token: string) {

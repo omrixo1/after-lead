@@ -37,14 +37,14 @@ export function CarrierLabelToggles({
 
   if (!accounts.length) return null
 
-  async function toggle(account: CarrierAccount, labelRequired: boolean) {
+  async function toggle(account: CarrierAccount, key: 'labelRequired' | 'requireDelegation', value: boolean) {
     if (!token) return
-    setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, labelRequired } : a)))
+    setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, [key]: value } : a)))
     try {
-      await patchCarrierAccount(token, account.id, { labelRequired })
+      await patchCarrierAccount(token, account.id, { [key]: value })
       onSaved(t('shippingUi.settings.saved'))
     } catch (e) {
-      setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, labelRequired: !labelRequired } : a)))
+      setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, [key]: !value } : a)))
       onError(e instanceof Error ? e.message : t('common.error'))
     }
   }
@@ -52,14 +52,22 @@ export function CarrierLabelToggles({
   return (
     <>
       {accounts.map((account) => (
-        <SettingsToggleRow
-          key={account.id}
-          label={`${t('scanDispatch.settings.labelRequired')} · ${account.name}`}
-          tip={t('scanDispatch.settings.labelRequiredHint')}
-          checked={account.labelRequired === true}
-          disabled={!canManage}
-          onCheckedChange={(v) => void toggle(account, v)}
-        />
+        <div key={account.id}>
+          <SettingsToggleRow
+            label={`${t('scanDispatch.settings.labelRequired')} · ${account.name}`}
+            tip={t('scanDispatch.settings.labelRequiredHint')}
+            checked={account.labelRequired === true}
+            disabled={!canManage}
+            onCheckedChange={(v) => void toggle(account, 'labelRequired', v)}
+          />
+          <SettingsToggleRow
+            label={`${t('scanDispatch.settings.requireDelegation')} · ${account.name}`}
+            tip={t('scanDispatch.settings.requireDelegationHint')}
+            checked={account.requireDelegation !== false}
+            disabled={!canManage}
+            onCheckedChange={(v) => void toggle(account, 'requireDelegation', v)}
+          />
+        </div>
       ))}
     </>
   )

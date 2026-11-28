@@ -34,6 +34,14 @@ describe('scan precheck', () => {
     expect(precheckOrder({ ...ok, shippingGov: null, shippingCity: '' }, { coveredGovs: null })?.code).toBe('zone')
   })
 
+  it('delegation: a missing city is red by default and passes when the carrier does not require it', () => {
+    const noCity = { ...ok, shippingGov: 'Tunis', shippingCity: '' }
+    expect(precheckOrder(noCity, { coveredGovs: null })).toMatchObject({ code: 'delegation', severity: 'error' })
+    expect(precheckOrder({ ...noCity, shippingCity: '   ' }, { coveredGovs: null })?.code).toBe('delegation')
+    expect(precheckOrder(noCity, { coveredGovs: null, requireDelegation: false })).toBeNull()
+    expect(issueSentence({ code: 'delegation', severity: 'error' }, 'Intigo')).toContain('Délégation manquante')
+  })
+
   it('zone: the carrier list wins when it is known', () => {
     const covered = new Set(['Tunis', 'Ariana'])
     expect(isZoneCovered('Tunis', null, covered)).toBe(true)
@@ -73,7 +81,7 @@ describe('scan precheck', () => {
   })
 
   it('every issue has one plain sentence that says what to do', () => {
-    const codes = ['cancelled', 'stage', 'sent', 'no_bags', 'phone', 'address', 'zone', 'cod', 'changed'] as const
+    const codes = ['cancelled', 'stage', 'sent', 'no_bags', 'phone', 'address', 'zone', 'delegation', 'cod', 'changed'] as const
     for (const code of codes) {
       const text = issueSentence({ code, severity: 'error', stage: 'X' }, 'Intigo')
       expect(text.length).toBeGreaterThan(10)

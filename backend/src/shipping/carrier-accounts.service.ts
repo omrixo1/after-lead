@@ -37,6 +37,14 @@ export type CarrierAccountView = {
   labelRequired: boolean
   /** Sandbox carrier (« Mode test »): fake tracking numbers, no real parcel. */
   testMode: boolean
+  /** « Délégation obligatoire »: an order without a city / délégation is red in the scan check. Default: required. */
+  requireDelegation: boolean
+}
+
+/** Carrier setting « Délégation obligatoire » (default: required). */
+export function carrierRequiresDelegation(settingsJson: unknown): boolean {
+  const s = (settingsJson && typeof settingsJson === 'object' ? settingsJson : {}) as Record<string, unknown>
+  return s.requireDelegation !== false
 }
 
 /** Carrier setting « Étiquette transporteur requise »: the account's own choice, else what the carrier does by default. */
@@ -157,6 +165,7 @@ export class CarrierAccountsService {
       isDefault?: boolean
       active?: boolean
       labelRequired?: boolean
+      requireDelegation?: boolean
     },
   ): Promise<CarrierAccountView> {
     this.assertManager(role)
@@ -181,8 +190,14 @@ export class CarrierAccountsService {
         ...(body.warehouseId !== undefined ? { warehouseId: body.warehouseId } : {}),
         ...(body.isDefault != null ? { isDefault: body.isDefault } : {}),
         ...(body.active != null ? { active: body.active } : {}),
-        ...(body.labelRequired != null
-          ? { settingsJson: { ...prevSettings, labelRequired: body.labelRequired } }
+        ...(body.labelRequired != null || body.requireDelegation != null
+          ? {
+              settingsJson: {
+                ...prevSettings,
+                ...(body.labelRequired != null ? { labelRequired: body.labelRequired } : {}),
+                ...(body.requireDelegation != null ? { requireDelegation: body.requireDelegation } : {}),
+              },
+            }
           : {}),
       },
       include: { warehouse: { select: { id: true, name: true } } },
@@ -363,6 +378,7 @@ export class CarrierAccountsService {
         labels: adapter?.capabilities.labels ?? { provided: false, printedByCarrier: false },
       }),
       testMode: r.carrierKey === MOCK_CARRIER_KEY,
+      requireDelegation: carrierRequiresDelegation(r.settingsJson),
     }
   }
 }

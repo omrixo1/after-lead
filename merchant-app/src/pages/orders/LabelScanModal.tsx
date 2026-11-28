@@ -24,6 +24,7 @@ import {
   FilterSelect,
   FilterSelectItem,
   Input,
+  Spinner,
   toast,
 } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
@@ -35,6 +36,7 @@ import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import {
   deleteScanItem,
+  fetchScanIndex,
   fetchScanMissing,
   fetchScanState,
   patchScanItem,
@@ -48,6 +50,7 @@ import {
   type ScanCarrier,
   type ScanItem,
   type ScanMissingItem,
+  type ScanResult,
   type ScanState,
 } from '@/lib/scan-dispatch-api'
 import { scanBeep } from '@/lib/scan-sounds'
@@ -70,8 +73,10 @@ import {
   oneLine,
   removeScanItem,
   replaceScanItem,
+  resolveLocalScan,
   resultHeadline,
   isActivatable,
+  sameScanOutcome,
   ScannerGuard,
   scanFeedback,
   sendProgress,
@@ -144,9 +149,26 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     // Bounded polling, only while a send runs: the progress « 8/12 envoyés ».
-    refetchInterval: (q) => ((q.state.data as ScanState | undefined)?.sending ? 1500 : false),
+    refetchInterval: (q) => ((q.state.data as ScanState | undefined)?.sending ? 700 : false),
   })
   const state = stateQ.data
+
+  // The printed labels, loaded once on open: a scan is answered from them at once (sound, flash, line) and the
+  // server confirms right after. A label the list does not know goes to the server as before.
+  const indexKey = useMemo(() => (scope ? queryKeys.orders.scanIndex(scope) : null), [scope])
+  const indexQ = useQuery({
+    queryKey: indexKey ?? ['orders', 'scanIndex', 'idle'],
+    queryFn: () => fetchScanIndex(token!),
+    enabled: open && Boolean(token && indexKey),
+    staleTime: 0,
+  })
+  const indexEntries = indexQ.data?.entries
+  const stateRef = useRef<ScanState | undefined>(undefined)
+  stateRef.current = state
+  const indexRef = useRef(indexEntries)
+  indexRef.current = indexEntries
+  /** Orders added on screen whose server confirmation is still on its way. */
+  const consumed = useRef(new Set<string>())
 
   const [showMissing, setShowMissing] = useState(false)
   const missingQ = useQuery({
@@ -235,8 +257,9 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
 
   const refreshState = useCallback(async () => {
     if (missingKey) void qc.invalidateQueries({ queryKey: missingKey })
+    if (indexKey) void qc.invalidateQueries({ queryKey: indexKey })
     if (stateKey) await qc.invalidateQueries({ queryKey: stateKey })
-  }, [qc, stateKey, missingKey])
+  }, [qc, stateKey, missingKey, indexKey])
 
   const pushNote = useCallback((note: ScanNote) => {
     seq.current += 1
@@ -261,23 +284,54 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
   }, [])
 
+  /** Sound + flash + banner + line highlight for one scan outcome (shown at once, then again only if the server disagrees). */
+  const present = useCallback(
+    (res: ScanResult) => {
+      const fb = scanFeedback(t, res)
+      // Three distinct sounds: ok / already scanned / error, so the packer need not look at the screen.
+      scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
+      fire(fb.tone)
+      setBanner(fb.banner)
+      if (res.result === 'ok') markRecent(res.item.orderId)
+      if (fb.note) pushNote(fb.note)
+    },
+    [t, fire, markRecent, pushNote],
+  )
+
   const submitScan = useCallback(
     (raw: string) => {
       const barcode = raw.trim()
       if (!token || !barcode) return
+      // Instant answer from the printed labels already on screen (no server round trip).
+      const current = stateRef.current
+      const local =
+        current && indexRef.current ? resolveLocalScan(current, indexRef.current, barcode, consumed.current) : null
+      if (local) {
+        present(local)
+        if (local.result === 'ok') {
+          consumed.current.add(local.item.orderId)
+          setState((prev) => applyScanResult(prev, local))
+        }
+      }
       // One scan at a time: a USB scanner can fire several in a row, the order must be kept.
       chain.current = chain.current.then(async () => {
         try {
           const res = await postScan(token, { barcode, boutiqueId })
-          const fb = scanFeedback(t, res)
-          // Three distinct sounds: ok / already scanned / error, so the packer need not look at the screen.
-          scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
-          fire(fb.tone)
-          setBanner(fb.banner)
+          if (local?.result === 'ok') consumed.current.delete(local.item.orderId)
+          if (local && sameScanOutcome(local, res)) {
+            // The server agrees with what was shown: only its exact line / counters are taken.
+            setState((prev) => applyScanResult(prev, res))
+            return
+          }
+          // The server disagrees (or the screen could not tell): its answer is the truth.
+          if (local?.result === 'ok') setState((prev) => removeScanItem(prev, local.item.orderId))
+          present(res)
           setState((prev) => applyScanResult(prev, res))
-          if (res.result === 'ok') markRecent(res.item.orderId)
-          if (fb.note) pushNote(fb.note)
         } catch {
+          if (local?.result === 'ok') {
+            consumed.current.delete(local.item.orderId)
+            setState((prev) => removeScanItem(prev, local.item.orderId))
+          }
           scanBeep('err')
           fire('err')
           const text = t('scanDispatch.error')
@@ -286,7 +340,7 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, markRecent, pushNote],
+    [token, boutiqueId, t, setState, fire, present, pushNote],
   )
 
   function onSubmitScan(e: React.FormEvent) {
@@ -1040,6 +1094,7 @@ function ScanLineRow({
   const carrierName = item.carrier?.name ?? ''
   const failed = item.status === 'FAILED'
   const sent = item.status === 'SENT'
+  const sendingNow = item.status === 'SENDING'
   const error = failed || item.issue?.severity === 'error'
   const warn = !error && item.issue?.severity === 'warn'
   const tone: ScanTone = error ? 'err' : warn ? 'warn' : 'ok'
@@ -1059,7 +1114,9 @@ function ScanLineRow({
       )}
     >
       <div className="flex items-center gap-3 px-3 py-2">
-        {error ? (
+        {sendingNow ? (
+          <Spinner className="size-5 shrink-0 text-neutral-500" />
+        ) : error ? (
           <XCircle className="size-5 shrink-0 text-red-600" aria-hidden />
         ) : warn ? (
           <AlertTriangle className="size-5 shrink-0 text-amber-600" aria-hidden />
@@ -1071,6 +1128,7 @@ function ScanLineRow({
           <div className="truncate font-medium">{item.customerName}</div>
           <div className="truncate text-[12px] opacity-70">
             {item.governorate ?? '—'}
+            {sendingNow ? ` · ${t('scanDispatch.line.sending', { carrier: carrierName })}` : ''}
             {sent && item.trackingNumber ? ` · ${t('scanDispatch.line.tracking', { tracking: item.trackingNumber })}` : ''}
           </div>
         </div>

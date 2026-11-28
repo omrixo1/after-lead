@@ -27,6 +27,7 @@ export const PREPARE_JOB_CHUNK = 25
 export const PREPARE_JOB_MAX_IDS = 5_000
 export const PREPARE_ITEM_STUCK_MS = 2 * 60_000
 export const PREPARE_RETRY_BASE_MS = 5_000
+const KICK_DELAY_MS = 50
 
 /** Backoff base for a transient carrier error while sending a scanned batch (tests set it to 0). */
 function scanRetryDelayMs(): number {
@@ -355,6 +356,11 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     if (this.kickTimer) return
     this.kickTimer = setTimeout(() => {
       this.kickTimer = null
+      // A drain is already running (cron): try again right after it instead of waiting for the next cron tick.
+      if (this.busy) {
+        this.kickSoon()
+        return
+      }
       const tenantIds = isProductionRuntime() ? null : [...this.kickTenants]
       this.kickTenants.clear()
       void this.drain(8, tenantIds).catch((err) =>
@@ -362,7 +368,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
           `prepare kick: ${err instanceof Error ? err.message : String(err)}`,
         ),
       )
-    }, 50)
+    }, KICK_DELAY_MS)
     this.kickTimer.unref?.()
   }
 

@@ -19,6 +19,7 @@ import { OrderTransitionService } from '../orders/order-transition.service'
 import { WmsLocationService } from '../inventory/wms-location.service'
 import { MockCarrierAdapter } from './carrier/adapters/mock-carrier.adapter'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
+import { OrderCarrierBackfillService } from './order-carrier-backfill.service'
 import { ScanDispatchService } from './scan-dispatch.service'
 import { ShipmentService } from './shipment.service'
 
@@ -414,6 +415,22 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const listed = await owner('GET', '/shipping/scan-dispatch/bordereaux')
     expect((listed.body.items as Body[]).map((i) => i.code)).toEqual([`BRD-${day}-001`])
 
+    // 8b · The bordereau belongs to the orders' warehouse (never « Sans entrepôt »); an empty open manifest is not listed.
+    const ordersWarehouse = (await orderOf(a!)).warehouseId
+    expect(ordersWarehouse).toBe(warehouseId)
+    const stored = await prisma.shippingManifest.findUnique({ where: { id: after.bordereaux[0]!.id }, select: { warehouseId: true } })
+    expect(stored?.warehouseId).toBe(warehouseId)
+    const emptyManifest = await prisma.shippingManifest.create({
+      data: { tenantId, code: `EMPTY-${day}`, status: 'OPEN', scanTokenHash: `empty-${day}-${Date.now()}` },
+      select: { id: true },
+    })
+    const manifests = await owner('GET', '/shipping/manifests')
+    const listedIds = (manifests.body.items as Body[]).map((m) => m.id)
+    expect(listedIds).toContain(after.bordereaux[0]!.id)
+    expect((manifests.body.items as Body[]).find((m) => m.id === after.bordereaux[0]!.id)).toMatchObject({ warehouse: { id: warehouseId } })
+    expect(listedIds).not.toContain(String(emptyManifest.id))
+    await prisma.shippingManifest.delete({ where: { id: String(emptyManifest.id) } })
+
     // 9 · Idempotent: sending an order already at the carrier reuses its shipment (no second parcel).
     const again = await app.get(ShipmentService).sendScannedOrder(tenantId, a!, {
       carrierAccountId: carrierId,
@@ -765,6 +782,41 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(created.status).toBe(400)
     const batch = await owner('POST', '/shipping/scan/batch', { action: 'add_to_manifest', orderIds: [id] })
     expect(batch.status).toBe(400)
+  })
+
+  it('mark-printed records the print in ONE batched transaction (no interactive tx that the pooler can time out)', async () => {
+    const ids = await Promise.all(['MP1', 'MP2', 'MP3'].map(confirmedOrder))
+    const res = await owner('POST', '/shipping/print-jobs/labels', { orderIds: ids })
+    expect(res.status).toBeLessThan(300)
+    const prisma2 = app.get(ShipmentService)['prisma'] as { $transaction: (...a: unknown[]) => unknown }
+    const spy = jest.spyOn(prisma2, '$transaction')
+    const marked = await owner('POST', '/shipping/labels/mark-printed', { orderIds: ids })
+    expect(marked.status).toBeLessThan(300)
+    // The order updates + one event per order go in a single batched transaction; the only interactive one left is the
+    // print-batch number (3 statements), never one INSERT per order.
+    const batched = spy.mock.calls.filter(([arg]) => Array.isArray(arg))
+    const interactive = spy.mock.calls.filter(([arg]) => !Array.isArray(arg))
+    expect(batched).toHaveLength(1)
+    expect(interactive.length).toBeLessThanOrEqual(1)
+    spy.mockRestore()
+    for (const id of ids) {
+      const o = await orderOf(id)
+      expect(o.labelPrintedAt).not.toBeNull()
+      expect(o.printCount).toBeGreaterThanOrEqual(1)
+    }
+    const events = await prisma.orderEvent.count({ where: { orderId: { in: ids }, type: 'order.label_printed' } })
+    expect(events).toBe(ids.length)
+  })
+
+  it('backfill: orders confirmed before the carrier feature get the workspace carrier; nothing else is touched', async () => {
+    const [a, b] = await Promise.all(['BF1', 'BF2'].map(confirmedOrder))
+    await prisma.order.updateMany({ where: { id: { in: [a!, b!] } }, data: { assignedCarrierAccountId: null } })
+    const backfill = app.get(OrderCarrierBackfillService)
+    expect(await backfill.backfillTenant(tenantId)).toBeGreaterThanOrEqual(2)
+    expect((await orderOf(a!)).assignedCarrierAccountId).not.toBeNull()
+    expect((await orderOf(b!)).assignedCarrierAccountId).not.toBeNull()
+    // Idempotent: a second pass has nothing left to do.
+    expect(await backfill.backfillTenant(tenantId)).toBe(0)
   })
 
   it('« Scan obligatoire avant envoi » OFF: all printed labels can be added without scanning', async () => {

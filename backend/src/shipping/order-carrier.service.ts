@@ -6,7 +6,7 @@ import { apiMessage } from '../common/api-text'
 import { CARRIER_NONE, isInternalDeliveryEnabled } from '../common/feature-flags'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { CarrierAccountsService } from './carrier-accounts.service'
+import { CarrierAccountsService, carrierRequiresDelegation } from './carrier-accounts.service'
 import { assertCarrierCallAllowed, MOCK_CARRIER_KEY } from './carrier-guard'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { IntigoService } from './intigo/intigo.service'
@@ -18,6 +18,8 @@ export type OrderCarrierRef = {
   carrierKey: string
   /** The carrier's own label / tracking barcode is required: the parcel is created at the carrier BEFORE printing. */
   labelFirst: boolean
+  /** The carrier needs a city / délégation on the order (per-carrier rule, default: required). */
+  requireDelegation: boolean
 }
 
 export type CarrierChoice = OrderCarrierRef & { isDefault: boolean; labelRequired: boolean; testMode: boolean }
@@ -82,7 +84,13 @@ export class OrderCarrierService implements OnModuleInit {
   }
 
   private ref(a: AccountRow): OrderCarrierRef {
-    return { id: a.id, name: a.name, carrierKey: a.carrierKey, labelFirst: this.labelFirst(a) }
+    return {
+      id: a.id,
+      name: a.name,
+      carrierKey: a.carrierKey,
+      labelFirst: this.labelFirst(a),
+      requireDelegation: carrierRequiresDelegation(a.settingsJson),
+    }
   }
 
   /** Active carriers an order can be assigned to / a parcel sent to (connected, or sandbox / in-house). */
@@ -107,6 +115,7 @@ export class OrderCarrierService implements OnModuleInit {
           name: a.name,
           carrierKey: a.carrierKey,
           labelFirst: row ? this.labelFirst(row) : false,
+          requireDelegation: a.requireDelegation,
           isDefault: a.isDefault,
           labelRequired: a.labelRequired,
           testMode: a.testMode,

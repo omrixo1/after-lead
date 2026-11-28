@@ -19,6 +19,8 @@ export type ScanIssueCode =
   | 'phone'
   | 'address'
   | 'zone'
+  /** City / délégation missing while the carrier requires it. */
+  | 'delegation'
   | 'cod'
   | 'changed'
 
@@ -68,7 +70,7 @@ export function isZoneCovered(
 /** What the packer must fix before this order can leave (null = ready). Order of the checks = order of urgency. */
 export function precheckOrder(
   o: PrecheckOrder,
-  opts: { coveredGovs: ReadonlySet<string> | null; sent?: boolean },
+  opts: { coveredGovs: ReadonlySet<string> | null; sent?: boolean; requireDelegation?: boolean },
 ): ScanIssue | null {
   if (opts.sent) return { code: 'sent', severity: 'error' }
   if (o.cancelled || o.status === 'CANCELLED') return { code: 'cancelled', severity: 'error' }
@@ -79,6 +81,7 @@ export function precheckOrder(
   if (!isValidTnPhone(o.customerPhone)) return { code: 'phone', severity: 'error' }
   if (!(o.shippingAddress ?? '').trim()) return { code: 'address', severity: 'error' }
   if (!isZoneCovered(o.shippingGov, o.shippingCity, opts.coveredGovs)) return { code: 'zone', severity: 'error' }
+  if (opts.requireDelegation !== false && !(o.shippingCity ?? '').trim()) return { code: 'delegation', severity: 'error' }
   if (o.isCod && !(o.cod > 0)) return { code: 'cod', severity: 'error' }
   return null
 }
@@ -118,6 +121,8 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
       return 'Adresse manquante : ajoutez-la.'
     case 'zone':
       return `Zone non couverte par ${carrierName} : corrigez le gouvernorat ou changez de transporteur.`
+    case 'delegation':
+      return 'Délégation manquante : renseignez la ville / délégation.'
     case 'cod':
       return 'Montant à encaisser à 0 : corrigez la commande.'
     case 'changed':

@@ -64,6 +64,7 @@ export const queryKeys = {
       ['orders', ...scopePrefix(scope), 'detail', id] as const,
     /** « Scanner les colis » draft batch (per user); under `orders` so order SSE events refresh it. */
     scanDispatch: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanDispatch'] as const,
+    scanIndex: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanIndex'] as const,
     scanMissing: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanMissing'] as const,
     /** Orders waiting at the pack station; under `orders` so order SSE events refresh it. */
     packQueue: (scope: QueryScope, warehouseId: string | null) =>

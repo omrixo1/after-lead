@@ -1,6 +1,6 @@
 import { bagKindLabel } from '@/pages/wms/handouts/handout-utils'
 import type { MessageKey } from '@/lib/i18n'
-import type { ScanBag, ScanIssue, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
+import type { ScanBag, ScanIndexEntry, ScanIssue, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
@@ -34,9 +34,9 @@ export function issueText(t: T, issue: ScanIssue, carrierName: string): string {
   })
 }
 
-/** Lines the packer can fix in place (phone, address, zone); the others are removed or fixed on the order. */
+/** Lines the packer can fix in place (phone, address, zone, délégation); the others are removed or fixed on the order. */
 export function isFixable(issue: ScanIssue | null): boolean {
-  return issue?.code === 'phone' || issue?.code === 'address' || issue?.code === 'zone'
+  return issue?.code === 'phone' || issue?.code === 'address' || issue?.code === 'zone' || issue?.code === 'delegation'
 }
 
 export type ScanNote = { tone: Exclude<ScanTone, 'ok'>; text: string }
@@ -93,6 +93,83 @@ export function applyScanResult(state: ScanState, res: ScanResult): ScanState {
   if (res.result !== 'ok') return { ...state, ...counts }
   const others = state.items.filter((i) => i.orderId !== res.item.orderId)
   return { ...state, ...counts, items: [res.item, ...others] }
+}
+
+/** `AL…~2` → { code: 'AL…', version: 2 } (same rule as the server). */
+export function parseLabelBarcode(raw: string): { code: string; version: number } {
+  const m = /^(.+)~(\d{1,3})$/.exec(raw.trim())
+  if (!m) return { code: raw.trim(), version: 1 }
+  return { code: m[1]!, version: Math.max(1, Number(m[2])) }
+}
+
+function stateCounts(state: ScanState) {
+  return { printedCount: state.printedCount, scannedCount: state.items.length }
+}
+
+/**
+ * The answer to a scan, worked out on the screen from the labels the server listed (no round trip): the packer sees
+ * and hears it at once. Null = the screen cannot tell (unknown code, order not in the list, a send running): the
+ * server answers. The server still confirms every scan afterwards and its answer wins.
+ */
+export function resolveLocalScan(
+  state: ScanState,
+  entries: readonly ScanIndexEntry[],
+  barcode: string,
+  consumed: ReadonlySet<string>,
+): ScanResult | null {
+  const raw = barcode.trim()
+  if (!raw || state.sending) return null
+  const parsed = parseLabelBarcode(raw)
+  const entry = entries.find(
+    (e) =>
+      (e.trackingNumber != null && e.trackingNumber === parsed.code) ||
+      (e.externalNumber != null && e.externalNumber === raw) ||
+      e.orderId === raw,
+  )
+  if (!entry) {
+    // Scanned again after being added: a duplicate, without asking the server.
+    const known = state.items.find((i) => i.trackingNumber === parsed.code || i.ref === raw || i.orderId === raw)
+    if (known && known.status !== 'SENT') {
+      return { result: 'duplicate', orderId: known.orderId, ref: known.ref, ...stateCounts(state) }
+    }
+    return null
+  }
+  const existing = state.items.find((i) => i.orderId === entry.orderId)
+  if ((existing && existing.status !== 'SENT') || consumed.has(entry.orderId)) {
+    return { result: 'duplicate', orderId: entry.orderId, ref: entry.ref, ...stateCounts(state) }
+  }
+  if (entry.trackingNumber === parsed.code && !entry.precreated && parsed.version !== entry.labelVersion) {
+    return { result: 'rejected', orderId: entry.orderId, ref: entry.ref, reason: 'label_stale', ...stateCounts(state) }
+  }
+  const carrier = entry.item.carrier
+  if (!carrier) return null
+  if (state.filterCarrierAccountId && state.filterCarrierAccountId !== carrier.id) {
+    return {
+      result: 'rejected',
+      orderId: entry.orderId,
+      ref: entry.ref,
+      reason: 'other_carrier',
+      carrierName: carrier.name,
+      ...stateCounts(state),
+    }
+  }
+  return {
+    result: 'ok',
+    item: { ...entry.item, scannedAt: new Date().toISOString() },
+    titles: entry.titles,
+    printedCount: state.printedCount,
+    scannedCount: state.items.length + 1,
+  }
+}
+
+/** Same outcome (kind and, for a line, the same order and severity) = the server agrees with what the screen showed. */
+export function sameScanOutcome(local: ScanResult, server: ScanResult): boolean {
+  if (local.result !== server.result) return false
+  if (local.result === 'ok' && server.result === 'ok') {
+    return local.item.orderId === server.item.orderId && local.item.issue?.severity === server.item.issue?.severity
+  }
+  if (local.result === 'rejected' && server.result === 'rejected') return local.reason === server.reason
+  return true
 }
 
 export function removeScanItem(state: ScanState, orderId: string): ScanState {

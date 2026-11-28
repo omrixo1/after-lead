@@ -96,6 +96,8 @@ export type CarrierAccount = {
   createdAt: string
   /** « Étiquette transporteur requise ». */
   labelRequired?: boolean
+  /** « Délégation obligatoire » (default true). */
+  requireDelegation?: boolean
   /** Sandbox carrier (« Mode test »). */
   testMode?: boolean
 }
@@ -285,6 +287,7 @@ export function patchCarrierAccount(
     active: boolean
     credentials: Record<string, unknown>
     labelRequired: boolean
+    requireDelegation: boolean
   }>,
 ) {
   return apiFetch<CarrierAccount>(`/shipping/accounts/${id}`, {

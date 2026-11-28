@@ -68,6 +68,13 @@ export class ScanDispatchController {
   }
 
   @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @Get('index')
+  async index(@Req() req: AuthedRequest) {
+    const { tenantId, userId, storeIds } = await this.ctx(req)
+    return this.dispatch.index(tenantId, userId, storeIds)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
   @Post('scan')
   async scan(@Req() req: AuthedRequest, @Body() body: { barcode?: string; boutiqueId?: string | null }) {
     const { tenantId, userId, storeIds } = await this.ctx(req, body?.boutiqueId)
