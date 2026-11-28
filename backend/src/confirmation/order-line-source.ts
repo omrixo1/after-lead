@@ -12,13 +12,32 @@ export function originalsOf(originalLines: unknown, currentLines: StoredOrderLin
   return currentLines.filter((l) => !l.source)
 }
 
+/** Units of each product the order arrived with (productId → units). */
+export function originalUnitsByProduct(originals: StoredOrderLine[]): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const o of originals) if (o.productId) out[o.productId] = (out[o.productId] ?? 0) + Number(o.quantity || 0)
+  return out
+}
+
 /**
- * Tag of a NEW line: same product as an original line = upsell (more of / another format of what the customer ordered),
- * a different product = cross_sell. A line whose product is unknown (custom line) gets no tag.
+ * Tag of a line the agent adds or re-prices:
+ * - a product the customer did not order = cross_sell;
+ * - a product the customer ordered: no tag while the order holds no more units of it than it arrived with (a product
+ *   removed and added back again is just the original), upsell as soon as it holds more;
+ * - an unknown product (custom line) gets no tag.
+ * `ctx` = the units of this line and the OTHER lines of the order; without it any ordered product counts as upsell.
  */
-export function lineSourceFor(productId: string | null | undefined, originals: StoredOrderLine[]): LineSource | undefined {
+export function lineSourceFor(
+  productId: string | null | undefined,
+  originals: StoredOrderLine[],
+  ctx?: { units: number; others: StoredOrderLine[] },
+): LineSource | undefined {
   if (!productId) return undefined
-  return originals.some((o) => o.productId === productId) ? 'upsell' : 'cross_sell'
+  const original = originalUnitsByProduct(originals)[productId]
+  if (original === undefined) return 'cross_sell'
+  if (!ctx) return 'upsell'
+  const total = ctx.units + ctx.others.filter((l) => l.productId === productId).reduce((n, l) => n + Number(l.quantity || 0), 0)
+  return total <= original ? undefined : 'upsell'
 }
 
 /**
@@ -39,7 +58,10 @@ export function carryLineSource<L extends Partial<StoredOrderLine>>(
       const kept = oldLines[idx]!.source
       return kept ? { ...l, source: kept } : l
     }
-    const source = lineSourceFor(l.productId, originals)
+    const source = lineSourceFor(l.productId, originals, {
+      units: Number(l.quantity || 0),
+      others: newLines.filter((x) => x !== l) as StoredOrderLine[],
+    })
     return source ? { ...l, source } : l
   })
 }

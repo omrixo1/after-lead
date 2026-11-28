@@ -317,6 +317,8 @@ export type ConfirmationOrderCard = {
   isCod: boolean
   /** Channel's name for the discount (« QUANTITY DISCOUNT »…), display only. */
   discountLabel?: string | null
+  /** Units of each product the order arrived with (productId → units): the upsell / cross-sell tag rule. */
+  originalUnits?: Record<string, number>
   lines: Array<{
     title: string
     variantTitle: string | null

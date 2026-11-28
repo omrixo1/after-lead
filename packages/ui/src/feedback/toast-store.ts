@@ -15,6 +15,8 @@ export type ToastItem = {
   /** When tone is loading, resolve to this tone later via update. */
   sticky?: boolean
   action?: ToastAction
+  /** Called once when the toast goes away (timeout, close button, replaced, cleared) — e.g. to commit an undoable change. */
+  onClose?: () => void
 }
 
 type Listener = () => void
@@ -56,6 +58,11 @@ export type PushToastInput = {
   id?: string
   sticky?: boolean
   action?: ToastAction
+  onClose?: () => void
+}
+
+function closed(removed: ToastItem[]) {
+  for (const t of removed) t.onClose?.()
 }
 
 export function pushToast(input: PushToastInput): string {
@@ -80,8 +87,10 @@ export function pushToast(input: PushToastInput): string {
     durationMs: input.durationMs ?? DEFAULT_DURATION[input.tone],
     sticky: input.sticky ?? input.tone === 'loading',
     action: input.action,
+    onClose: input.onClose,
   }
-  items = [next, ...items].slice(0, MAX_VISIBLE + 2)
+  const before = [next, ...items]
+  items = before.slice(0, MAX_VISIBLE + 2)
   // Keep only MAX_VISIBLE non-sticky + allow loading
   if (items.length > MAX_VISIBLE) {
     const sticky = items.filter((t) => t.sticky || t.tone === 'loading')
@@ -89,6 +98,7 @@ export function pushToast(input: PushToastInput): string {
     items = [...sticky, ...rest].slice(0, MAX_VISIBLE)
   }
   emit()
+  closed(before.filter((t) => !items.includes(t)))
   return id
 }
 
@@ -115,16 +125,20 @@ export function updateToast(
 }
 
 export function dismissToast(id: string): void {
+  const gone = items.filter((t) => t.id === id)
   items = items.filter((t) => t.id !== id)
   emit()
+  closed(gone)
 }
 
 export function clearToasts(): void {
+  const gone = items
   items = []
   emit()
+  closed(gone)
 }
 
-type ToastOptions = { durationMs?: number; action?: ToastAction }
+type ToastOptions = { durationMs?: number; action?: ToastAction; onClose?: () => void }
 
 /** Imperative API used across apps. */
 export const toast = {

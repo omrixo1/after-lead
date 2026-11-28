@@ -121,6 +121,21 @@ describe('AddProductPopover', () => {
       expect(gripChips[0]!.textContent).toContain('10.000')
     })
 
+    it('a product already in the order is never suggested (it is « Ce produit »)', () => {
+      suggestionItems = [{ ...grip, productId: 'p1', variantId: 'wax-2', title: 'Ski Wax 2' }, grip]
+      setup()
+      const rows = [...document.querySelectorAll('[data-testid="add-product-row"]')]
+      expect(rows).toHaveLength(2) // Ski Wax (order) + Grip (suggestion); the other Ski Wax variant is filtered out
+      expect(document.body.textContent).not.toContain('Ski Wax 2')
+    })
+
+    it('the product name shows once even when its variant repeats it', () => {
+      suggestionItems = [{ ...grip, title: 'Selling Plans Ski Wax', variantTitle: 'Selling Plans Ski Wax — Selling Plans Ski Wax' }]
+      setup()
+      const text = document.body.textContent ?? ''
+      expect(text.match(/Selling Plans Ski Wax/g)).toHaveLength(1)
+    })
+
     it('one click on a suggestion chip adds it as a NEW line (cross-sell, not an upsell)', () => {
       suggestionItems = [grip]
       const { onPick, states } = setup()

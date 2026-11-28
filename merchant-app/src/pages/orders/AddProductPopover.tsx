@@ -6,7 +6,7 @@ import type { ComputedOffer } from '@afterlead/shared'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
 import type { CrossSellProduct } from '@/lib/offers-api'
-import { isDefaultVariantTitle } from '@/lib/variant-display'
+import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
 import type { MessageKey } from '@/lib/i18n'
 import { useOfferAvailability } from '@/lib/use-offer-availability'
 import { useOfferSuggestions } from '@/lib/use-offer-suggestions'
@@ -179,8 +179,14 @@ export function AddProductPopover({
   const productIds = useMemo(() => orderProducts.map((p) => p.productId).filter((id): id is string => Boolean(id)), [orderProducts])
   const suggestions = useOfferSuggestions(token, productIds, open)
   const suggestionRows: Row[] = useMemo(
-    () => (searchMode ? [] : suggestions.items.map(rowFromSuggestion)),
-    [searchMode, suggestions.items],
+    () =>
+      searchMode
+        ? []
+        : suggestions.items
+            // Cross-sell only: a product already in the order is « Ce produit », never a suggestion.
+            .filter((p) => !inOrder.has(p.variantId) && !(p.productId && productIds.includes(p.productId)))
+            .map(rowFromSuggestion),
+    [searchMode, suggestions.items, inOrder, productIds],
   )
   const suggestionsLoading = !searchMode && suggestions.isLoading
   const rows: Row[] = useMemo(() => [...primaryRows, ...suggestionRows], [primaryRows, suggestionRows])
@@ -332,8 +338,7 @@ export function AddProductPopover({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-medium" dir="auto">
-                      {row.title}
-                      {row.variantTitle && row.variantTitle.trim().toLowerCase() !== row.title.trim().toLowerCase() ? ` — ${row.variantTitle}` : ''}
+                      {displayProductTitle(row.title, row.variantTitle)}
                     </p>
                     {row.subtitle ? <p className="truncate text-[11px] text-neutral-500">{row.subtitle}</p> : null}
                     <div className="mt-1 flex flex-wrap gap-1.5" aria-busy={!chipRows[rowIdx]!.ready}>

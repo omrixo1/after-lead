@@ -17,4 +17,11 @@ describe('variant display', () => {
     expect(displayProductTitle('Hoodie', 'Défaut', 'Item')).toBe('Hoodie')
     expect(displayProductTitle('Hoodie', 'Rouge')).toBe('Hoodie — Rouge')
   })
+
+  it('shows the product name once: « X — X », « X — X — X », a variant named like its product', () => {
+    expect(displayProductTitle('Selling Plans Ski Wax — Selling Plans Ski Wax')).toBe('Selling Plans Ski Wax')
+    expect(displayProductTitle('Selling Plans Ski Wax - Selling Plans Ski Wax', 'Selling Plans Ski Wax')).toBe('Selling Plans Ski Wax')
+    expect(displayProductTitle('Selling Plans Ski Wax', 'Selling Plans Ski Wax — Selling Plans Ski Wax')).toBe('Selling Plans Ski Wax')
+    expect(displayProductTitle('Selling Plans Ski Wax', 'Large')).toBe('Selling Plans Ski Wax — Large')
+  })
 })

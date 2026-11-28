@@ -69,7 +69,7 @@ import {
   parseStatusSlaHours,
 } from './status-sla'
 import { UpsellPointsService } from './upsell-points.service'
-import { carryLineSource, lineSourceFor, originalsOf } from './order-line-source'
+import { carryLineSource, lineSourceFor, originalsOf, originalUnitsByProduct } from './order-line-source'
 import {
   DEFAULT_CONFIRMATION_SETTINGS,
   DEFAULT_PRIORITY_WEIGHTS,
@@ -626,10 +626,18 @@ export class ConfirmationService {
         if (claimed.leanRow?.status) {
           const card = this.leanCardFromClaimRow(claimed.leanRow)
           const siblingIds = claimed.siblingOrderIds ?? []
+          // The store label is part of the first card (never popping in after it): one indexed lookup.
+          const boutique = await this.prisma.order
+            .findFirst({
+              where: { id: claimed.currentOrderId, tenantId },
+              select: { boutique: { select: { id: true, name: true, logo: true, confirmationScript: true } } },
+            })
+            .then((r) => r?.boutique ?? null)
           return {
             ...card,
             order: {
               ...card.order,
+              boutique,
               relatedOrders: siblingIds.map((id) => ({ id })),
               relatedCount: siblingIds.length,
             },
@@ -2734,7 +2742,10 @@ export class ConfirmationService {
       const units = view?.offers.some((o) => o.units === Number(old.quantity)) ? Number(old.quantity) : 1
       const computed = await priceOffer(variant.id, units, Number(variant.price))
       // Swapping a variant of the same product keeps the line's tag; another product is tagged like a new add.
-      const source = old.productId && old.productId === variant.productId ? old.source : lineSourceFor(variant.productId, originals)
+      const source = lineSourceFor(variant.productId, originals, {
+        units: computed.units,
+        others: oldLines.filter((_, i) => i !== idx),
+      })
       lines[idx] = newLineOf(variant, computed, source)
       pcts[idx] = computed.discountPct
       return {
@@ -2770,7 +2781,13 @@ export class ConfirmationService {
       if (current.kind === 'SHOP') throw new ForbiddenException(apiMessage('confirmation.offerLineLocked'))
       const target = computed.find((o) => o.units === units)
       if (!target) throw new BadRequestException(apiMessage('offers.unknownOffer'))
-      lines[idx] = { ...lines[idx]!, quantity: target.units }
+      // More units than the order arrived with = upsell; back to the original units = no tag.
+      const { source: _oldSource, ...rest } = lines[idx]! as unknown as StoredOrderLine
+      const source = lineSourceFor(old.productId, originals, {
+        units: target.units,
+        others: oldLines.filter((_, i) => i !== idx),
+      })
+      lines[idx] = { ...rest, ...(source ? { source } : {}), quantity: target.units } as unknown as NormalizedOrderLine
       pcts[idx] = target.discountPct
       const before = lineNetPrice({ quantity: old.quantity, unitPrice: old.unitPrice, discountPct: oldPcts[idx] })
       return {
@@ -2783,7 +2800,9 @@ export class ConfirmationService {
     const variant = await loadVariant(addVariantId!)
     const computed = await priceOffer(variant.id, units, Number(variant.price))
     const already = oldLines.some((l) => l.variantId === variant.id)
-    lines.push(newLineOf(variant, computed, lineSourceFor(variant.productId, originals)))
+    lines.push(
+      newLineOf(variant, computed, lineSourceFor(variant.productId, originals, { units: computed.units, others: oldLines })),
+    )
     pcts.push(computed.discountPct)
     const title = variant.product?.title || variant.title
     return {
@@ -2876,6 +2895,7 @@ export class ConfirmationService {
           currency: order.currency,
           isCod: order.isCod,
           discountLabel: orderDiscountLabel(lines),
+          originalUnits: originalUnitsByProduct(originalsOf(order.originalLines, lines)),
           lines: lines.map((l, i) => ({
             title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
             variantTitle: l.variantTitle ?? null,
@@ -3184,6 +3204,7 @@ export class ConfirmationService {
         currency: order.currency,
         isCod: order.isCod,
         discountLabel: orderDiscountLabel(lines),
+        originalUnits: originalUnitsByProduct(originalsOf(order.originalLines, lines)),
         lines: lines.map((l, i) => {
           const catalog = l.variantId ? catalogByVariant.get(l.variantId) : undefined
           const rawTitle = l.catalogTitle || catalog?.title || l.title

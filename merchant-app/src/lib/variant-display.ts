@@ -12,23 +12,27 @@ export function variantSubtitle(variantTitle: string | null | undefined): string
   return (variantTitle ?? '').trim() || null
 }
 
-/** Titre produit affiché — jamais « Default Title » (seul ou en suffixe). `fallback` when both are empty. */
+/**
+ * Product name + variant, each distinct part once: « X — X », « X — X — X » or a variant named like its product show
+ * the name a single time. « Default Title » (alone or as a part) never shows. `fallback` when nothing is left.
+ */
 export function displayProductTitle(
   title: string | null | undefined,
   variantTitle?: string | null,
   fallback = '',
 ): string {
-  const cleanVariant = variantSubtitle(variantTitle)
-  let base = (title ?? '').trim()
-  base = base
-    .replace(/\s*[—–-]\s*Default Title$/i, '')
-    .replace(/^Default Title$/i, '')
-    .trim()
-  if (!base) return cleanVariant || fallback
-  if (cleanVariant && !base.toLowerCase().includes(cleanVariant.toLowerCase())) {
-    return `${base} — ${cleanVariant}`
+  let shown = ''
+  const out: string[] = []
+  for (const part of [title, variantTitle]) {
+    for (const seg of (part ?? '').split(/\s+[—–-]\s+/)) {
+      const s = seg.trim()
+      if (!s || isDefaultVariantTitle(s)) continue
+      if (shown.includes(s.toLowerCase())) continue
+      shown += `|${s.toLowerCase()}`
+      out.push(s)
+    }
   }
-  return base
+  return out.join(' — ') || fallback
 }
 
 /** Libellé produit (+ variante seulement si utile). */

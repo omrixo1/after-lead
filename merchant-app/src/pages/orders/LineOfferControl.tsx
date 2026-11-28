@@ -23,23 +23,28 @@ export function offerChoices(offers: VariantOffers | null | undefined, unitPrice
     : [computeOffer(unitPrice, { units: 1, price: null, discountPct: null })]
 }
 
-/** « 2 unités −20 % »: the offer of a cart line, read-only (quantity changes only by adding / deleting lines). */
-export function LineOfferChip({ line, t, className }: { line: OfferLine; t: T; className?: string }) {
-  const pct = Number(((line.discountPct ?? 0)).toFixed(1))
+/** One look for the offer of every line: a grey chip, the discount in green inside it. */
+export const OFFER_CHIP_CLASS =
+  'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md bg-neutral-100 px-1.5 py-0.5 text-[12px] font-semibold tabular-nums text-neutral-700 dark:bg-white/10 dark:text-neutral-200'
+
+/** « 2 unités −20 % » (the −20 % in green), the content of every offer chip. */
+export function OfferChipLabel({ line, t }: { line: OfferLine; t: T }) {
+  const pct = Number((line.discountPct ?? 0).toFixed(1))
   return (
-    <span
-      data-testid="offer-current"
-      aria-label={t('offers.current')}
-      className={cn(
-        'inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-[12px] font-semibold tabular-nums',
-        pct > 0
-          ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200'
-          : 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-200',
-        className,
-      )}
-    >
+    <>
       {unitsLabel(t, line.quantity)}
-      {pct > 0 ? <span className="font-medium opacity-80">{t('offers.discountBadge', { pct })}</span> : null}
+      {pct > 0 ? (
+        <span className="font-semibold text-emerald-700 dark:text-emerald-400">{t('offers.discountBadge', { pct })}</span>
+      ) : null}
+    </>
+  )
+}
+
+/** The offer of a cart line, read-only (locked lines: shop offer, bundle, no catalog link). */
+export function LineOfferChip({ line, t, className }: { line: OfferLine; t: T; className?: string }) {
+  return (
+    <span data-testid="offer-current" aria-label={t('offers.current')} className={cn(OFFER_CHIP_CLASS, className)}>
+      <OfferChipLabel line={line} t={t} />
     </span>
   )
 }

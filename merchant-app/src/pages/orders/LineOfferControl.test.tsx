@@ -54,6 +54,14 @@ describe('confirmation line offers', () => {
     expect(host.querySelectorAll('button')).toHaveLength(0)
   })
 
+  it('one chip style for every line: grey chip, the discount in green inside it', () => {
+    const plain = render(<LineOfferChip line={{ quantity: 1, unitPrice: 24.95 }} t={t as never} />).querySelector('[data-testid="offer-current"]')!
+    const disc = render(<LineOfferChip line={{ quantity: 2, unitPrice: 24.95, discountPct: 20 }} t={t as never} />).querySelector('[data-testid="offer-current"]')!
+    expect(disc.className).toBe(plain.className)
+    expect(disc.className).toContain('bg-neutral-100')
+    expect(disc.querySelector('.text-emerald-700')?.textContent).toContain('pct=20')
+  })
+
   it('no discount → no percentage on the chip', () => {
     const host = render(<LineOfferChip line={{ quantity: 1, unitPrice: 24.95 }} t={t as never} />)
     expect(host.textContent).not.toContain('pct=')

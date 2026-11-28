@@ -123,9 +123,12 @@ import {
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useMyAccess } from '@/lib/use-my-access'
+import { displayProductTitle } from '@/lib/variant-display'
+import { lineSourceTag } from '@/lib/line-source'
 import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
 import { LineOfferChip } from '@/pages/orders/LineOfferControl'
-import { EDIT_QUANTITY_PERMISSION } from '@afterlead/shared'
+import { EDIT_QUANTITY_PERMISSION, type ComputedOffer } from '@afterlead/shared'
+import { LineOfferPicker } from '@/pages/orders/LineOfferPicker'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -463,18 +466,7 @@ function orderStatusTone(status: string): string {
 }
 
 function displayLineTitle(title: string, variantTitle?: string | null): string {
-  const cleanVariant = (variantTitle ?? '').replace(/^Default Title$/i, '').trim()
-  let base = (title ?? '').trim()
-  base = base
-    .replace(/\s*[—–-]\s*Default Title$/i, '')
-    .replace(/^Default Title$/i, '')
-    .replace(/^(.+?)\s*[—–-]\s*\1$/i, '$1') // « X — X » (variant named like its product)
-    .trim()
-  if (!base) return cleanVariant || tr('confirmationQueue.item')
-  if (cleanVariant && !base.toLowerCase().includes(cleanVariant.toLowerCase())) {
-    return `${base} — ${cleanVariant}`
-  }
-  return base
+  return displayProductTitle(title, variantTitle, tr('confirmationQueue.item'))
 }
 
 type ChipPanel = 'none' | 'cancel'
@@ -501,12 +493,12 @@ type PendingDelete = {
   /** Index of the line on the server (adds only append, so it stays valid). */
   index: number
   line: CartLine
-  timer: number
   toastId: string | null
   prevPreview: StockPreviewResult | null
 }
 const LINE_MUTATION_KEY = ['confirmation', 'order-lines'] as const
-const LINE_UNDO_MS = 5000
+/** Undo window after removing a product: the toast stays 6 s (paused while hovered), then the removal is sent. */
+const LINE_UNDO_MS = 6000
 
 /**
  * Panneau d’appel et de décision (colonne droite desktop, feuille basse
@@ -1940,9 +1932,9 @@ export function ConfirmationQueuePage() {
   function applyServerCard(card: ConfirmationOrderCard) {
     if (orderRef.current?.id !== card.id) return
     const pd = pendingDeleteRef.current
-    setLocalOrder(
-      pd && pd.orderId === card.id ? withDiscountTotals(card, card.lines.filter((_, i) => i !== pd.index)) : card,
-    )
+    // The store label never disappears when a card without it (fast path) replaces one that had it.
+    const next = card.boutique ? card : { ...card, boutique: orderRef.current.boutique ?? card.boutique }
+    setLocalOrder(pd && pd.orderId === card.id ? withDiscountTotals(next, next.lines.filter((_, i) => i !== pd.index)) : next)
   }
 
   /** After a failed change while others are queued: reload the card instead of guessing a rollback. */
@@ -2001,6 +1993,21 @@ export function ConfirmationQueuePage() {
     },
   })
 
+  const offerChangeMutation = useMutation({
+    mutationKey: LINE_MUTATION_KEY,
+    scope: { id: 'confirmation-lines' },
+    mutationFn: (v: { orderId: string; index: number; units: number }) =>
+      patchConfirmationOrder(token!, v.orderId, { offerChange: { lineIndex: v.index, units: v.units } }),
+    onSuccess: (res, v) => {
+      if (res.order && res.order.id === v.orderId && lineMutationsInFlight() <= 1) applyServerCard(res.order)
+    },
+    onError: (err, v) => {
+      toast.error(lineErrorText(err))
+      // The server kept the old offer: reload the card rather than guess.
+      void healOrder(v.orderId)
+    },
+  })
+
   const addressMutation = useMutation({
     mutationKey: LINE_MUTATION_KEY,
     scope: { id: 'confirmation-lines' },
@@ -2038,9 +2045,8 @@ export function ConfirmationQueuePage() {
   function commitPendingDelete() {
     const pd = pendingDeleteRef.current
     if (!pd) return Promise.resolve()
-    window.clearTimeout(pd.timer)
+    pendingDeleteRef.current = null // first: dismissing the toast closes it, which must not commit twice
     if (pd.toastId) toast.dismiss(pd.toastId)
-    pendingDeleteRef.current = null
     return trackLineOp(removeLineMutation.mutateAsync({ orderId: pd.orderId, index: pd.index, line: pd.line }))
   }
 
@@ -2097,17 +2103,19 @@ export function ConfirmationQueuePage() {
           }
         : sp,
     )
-    const timer = window.setTimeout(() => void commitPendingDelete(), LINE_UNDO_MS)
-    const pending: PendingDelete = { orderId: cur.id, index, line, timer, toastId: null, prevPreview }
+    const pending: PendingDelete = { orderId: cur.id, index, line, toastId: null, prevPreview }
     pendingDeleteRef.current = pending
     pending.toastId = toast.success(t('confirmationQueue.line.removed'), {
       durationMs: LINE_UNDO_MS,
+      // The toast owns the clock (it pauses while hovered): when it goes away, the removal is sent.
+      onClose: () => {
+        if (pendingDeleteRef.current === pending) void commitPendingDelete()
+      },
       action: {
         label: t('confirmationQueue.undo'),
         onClick: () => {
           const pd = pendingDeleteRef.current
           if (!pd) return
-          window.clearTimeout(pd.timer)
           pendingDeleteRef.current = null
           const now = orderRef.current
           if (now && now.id === pd.orderId) {
@@ -2121,10 +2129,34 @@ export function ConfirmationQueuePage() {
     })
   }
 
+  /** Offer chip of a line: the line takes another of its product's offers at once (optimistic), the server confirms. */
+  function changeLineOffer(index: number, offer: ComputedOffer) {
+    if (!token || !orderRef.current) return
+    void commitPendingDelete() // a removal inside its undo window is sent first: indexes stay valid
+    const cur = orderRef.current
+    const old = cur?.lines[index]
+    if (!cur || !old) return
+    const others = cur.lines.filter((_, i) => i !== index)
+    const tag = lineSourceTag(old.productId, offer.units, others, cur.originalUnits)
+    const { source: _previousTag, ...rest } = old as CartLineView
+    const line: CartLineView = {
+      ...rest,
+      quantity: offer.units,
+      discountPct: offer.discountPct,
+      ...(tag ? { source: tag } : {}),
+      pending: true,
+    }
+    setLocalOrder(withDiscountTotals(cur, cur.lines.map((l, i) => (i === index ? line : l))))
+    void trackLineOp(offerChangeMutation.mutateAsync({ orderId: cur.id, index, units: offer.units }))
+  }
+
   /** « + Ajouter »: one product with one of its offers, as a NEW line (3 units + 2 units = 5, one bag each). */
   function addProduct(pick: AddProductPick) {
+    if (!token || !orderRef.current) return
+    // A removal still inside its undo window is sent first (one ordered queue): adding the product back = the original.
+    void commitPendingDelete()
     const cur = orderRef.current
-    if (!token || !cur) return
+    if (!cur) return
     const line: CartLineView = {
       title: pick.title,
       variantTitle: pick.variantTitle,
@@ -2136,10 +2168,11 @@ export function ConfirmationQueuePage() {
       variantId: pick.variantId,
       productId: pick.productId,
       mappingStatus: 'MAPPED',
-      // Same rule as the server: a product the customer ordered = upsell, any other = cross-sell.
-      ...(pick.productId
-        ? { source: cur.lines.some((l) => !l.source && l.productId === pick.productId) ? ('upsell' as const) : ('cross_sell' as const) }
-        : {}),
+      // Same rule as the server (product ordered: tag only when it holds more units than ordered).
+      ...(() => {
+        const tag = lineSourceTag(pick.productId, pick.units, cur.lines, cur.originalUnits)
+        return tag ? { source: tag } : {}
+      })(),
       // Marks the optimistic line (spinner) until the server card replaces it.
       pending: true,
     } as CartLineView
@@ -2893,10 +2926,23 @@ export function ConfirmationQueuePage() {
                             </span>
                           ) : null}
                         </p>
-                        <LineOfferChip
-                          line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
-                          t={t}
-                        />
+                        {line.variantId && !line.isBundle && !line.pending ? (
+                          <LineOfferPicker
+                            token={token}
+                            variantId={line.variantId}
+                            line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
+                            unitsInOrder={orderProducts.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
+                            currency={order.currency}
+                            formatMoney={money}
+                            t={t}
+                            onPick={(offer) => changeLineOffer(i, offer)}
+                          />
+                        ) : (
+                          <LineOfferChip
+                            line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
+                            t={t}
+                          />
+                        )}
                         {stock ? (
                           <span
                             data-testid="line-bag-badge"

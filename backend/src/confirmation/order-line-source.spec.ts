@@ -1,5 +1,5 @@
 import type { StoredOrderLine } from '../inventory/inventory.types'
-import { carryLineSource, lineSourceFor, originalsOf } from './order-line-source'
+import { carryLineSource, lineSourceFor, originalsOf, originalUnitsByProduct } from './order-line-source'
 
 const line = (variantId: string, productId: string, extra: Partial<StoredOrderLine> = {}): StoredOrderLine => ({
   title: variantId,
@@ -17,6 +17,19 @@ describe('order line source (Upsell / Cross-sell tag)', () => {
     expect(lineSourceFor('wax', originals)).toBe('upsell')
     expect(lineSourceFor('grip', originals)).toBe('cross_sell')
     expect(lineSourceFor(null, originals)).toBeUndefined()
+  })
+
+  it('a product the customer ordered and the agent adds back = no tag; more units of it = upsell; other product = cross_sell', () => {
+    const two = [line('wax-1', 'wax', { quantity: 2 })]
+    // removed the original line, added "2 unités" again → just the original
+    expect(lineSourceFor('wax', two, { units: 2, others: [] })).toBeUndefined()
+    expect(lineSourceFor('wax', two, { units: 1, others: [] })).toBeUndefined()
+    // original line still there + 1 more → upsell
+    expect(lineSourceFor('wax', two, { units: 1, others: two })).toBe('upsell')
+    // removed the original, added 3 units → more than ordered → upsell
+    expect(lineSourceFor('wax', two, { units: 3, others: [] })).toBe('upsell')
+    expect(lineSourceFor('grip', two, { units: 1, others: two })).toBe('cross_sell')
+    expect(originalUnitsByProduct([...two, line('g', 'grip', { quantity: 3 })])).toEqual({ wax: 2, grip: 3 })
   })
 
   it('originals: the stored originalLines, else the current lines the agent did not add', () => {
