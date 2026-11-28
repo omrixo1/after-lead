@@ -124,6 +124,8 @@ export type OrderListItem = {
     available: number
   }> | null
   stockHoldReason?: string | null
+  /** Order is in an open scan batch (« En cours d'envoi par … »). */
+  scanLock?: { by: string | null; status: string } | null
   /** Manques de colis prêts (Attente colis). */
   parcelWait?: Array<{
     templateId: string | null

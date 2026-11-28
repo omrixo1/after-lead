@@ -39,6 +39,7 @@ import {
   Rows3,
   Rows4,
   ScanLine,
+  Lock,
   Search,
   StickyNote,
   X,
@@ -61,6 +62,7 @@ import {
 } from '@/components/data-table'
 import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
 import { LabelScanModal } from '@/pages/orders/LabelScanModal'
+import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
@@ -366,6 +368,7 @@ type OrderRow = {
   labelPrintedAt?: string | null
   printCount?: number
   stockHoldReason?: string | null
+  scanLock?: { by: string | null; status: string } | null
   parcelWait?: Array<{
     templateId: string | null
     name: string
@@ -800,6 +803,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     labelPrintedAt: item.labelPrintedAt ?? null,
     printCount: item.printCount ?? 0,
     stockHoldReason: item.stockHoldReason ?? null,
+    scanLock: item.scanLock ?? null,
     parcelWait: item.parcelWait ?? null,
     shortages: item.shortages ?? null,
     stageId: item.stageId ?? null,
@@ -2421,6 +2425,7 @@ export function OrdersRichPage() {
       }
       case 'cancel': {
         if (!window.confirm(t('ordersUi.cancelOrderConfirm'))) return
+        if (order.scanLock && !window.confirm(scanLockCancelText(t, order.scanLock))) return
         const reason = window.prompt(t('ordersUi.cancelReasonPrompt')) ?? undefined
         void applyApiStatus(orderId, 'CANCELLED', source, reason || undefined)
         if (source !== 'bulk' && autoAdvance) advancePending(orderId)
@@ -2516,6 +2521,8 @@ export function OrdersRichPage() {
     }
     if (action.destructive && action.id === 'cancel') {
       if (!window.confirm(t('ordersUi.cancelOrdersConfirm', { count: ids.length }))) return
+      const locked = orders.filter((o) => selected.has(o.internalId) && o.scanLock)
+      if (locked.length > 0 && !window.confirm(scanLockCancelText(t, locked[0].scanLock!))) return
     }
     if (action.id === 'cancel_shipment') {
       if (!window.confirm(t('ordersUi.cancelShipmentsConfirm', { count: ids.length }))) return
@@ -4679,17 +4686,28 @@ export function OrdersRichPage() {
                     ) : col.id === 'flags' ? (
                       <OrderFlagsCell flags={orderFlags(order)} />
                     ) : col.id === 'stockHold' ? (
-                      <OrderColisStockChip
-                        chip={buildColisChip({
-                          parcelOnly,
-                          status: order.status,
-                          parcelWait: order.parcelWait,
-                          shortages: order.shortages,
-                          stockHoldReason: order.stockHoldReason,
-                          prepack: prepackByOrderId[order.internalId] ?? null,
-                          t,
-                        })}
-                      />
+                      <div className="flex flex-col items-start gap-1">
+                        <OrderColisStockChip
+                          chip={buildColisChip({
+                            parcelOnly,
+                            status: order.status,
+                            parcelWait: order.parcelWait,
+                            shortages: order.shortages,
+                            stockHoldReason: order.stockHoldReason,
+                            prepack: prepackByOrderId[order.internalId] ?? null,
+                            t,
+                          })}
+                        />
+                        {order.scanLock ? (
+                          <span
+                            className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/15 dark:text-amber-200"
+                            title={scanLockText(t, order.scanLock)}
+                          >
+                            <Lock className="size-3" aria-hidden />
+                            {scanLockText(t, order.scanLock)}
+                          </span>
+                        ) : null}
+                      </div>
                     ) : col.id === 'gov' ? (
                       <LocationCell governorate={govLabel(order.governorate)} city={order.city} />
                     ) : col.id === 'total' ? (

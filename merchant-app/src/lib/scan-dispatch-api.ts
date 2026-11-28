@@ -8,6 +8,19 @@ export type ScanBag = { packQty: number | null; qty: number; name: string }
 
 export type ScanItemStatus = 'SCANNED' | 'SENDING' | 'SENT' | 'FAILED'
 
+/** What blocks (`error`: never sent) or deserves a look (`warn`: still sent) on a scanned order. */
+export type ScanIssueCode =
+  | 'cancelled'
+  | 'stage'
+  | 'sent'
+  | 'no_bags'
+  | 'phone'
+  | 'address'
+  | 'zone'
+  | 'cod'
+  | 'changed'
+export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string }
+
 export type ScanItem = {
   orderId: string
   ref: string
@@ -23,6 +36,7 @@ export type ScanItem = {
   lastError: string | null
   trackingNumber: string | null
   scannedAt: string
+  issue: ScanIssue | null
 }
 
 export type ScanCarrier = {
@@ -112,24 +126,35 @@ export function postAddPrinted(token: string) {
   return apiFetch<{ added: number }>(`${BASE}/add-printed`, { token, method: 'POST' })
 }
 
-export function postScanSend(token: string, carrierAccountId: string) {
-  return apiFetch<{ jobId: string; total: number }>(`${BASE}/send`, {
+export function putScanCarrier(token: string, carrierAccountId: string) {
+  return apiFetch<{ carrierAccountId: string }>(`${BASE}/carrier`, {
     token,
-    method: 'POST',
+    method: 'PUT',
     body: JSON.stringify({ carrierAccountId }),
   })
 }
 
-export function postScanRetry(token: string, body: { carrierAccountId?: string; orderId?: string }) {
-  return apiFetch<{ jobId: string; total: number }>(`${BASE}/retry`, {
+/** `sendKey` identifies one confirmation: a double click or a repeated request never sends twice. */
+export function postScanSend(token: string, body: { carrierAccountId: string; sendKey: string }) {
+  return apiFetch<{ jobId: string; total: number; skipped: number; alreadyRunning: boolean }>(`${BASE}/send`, {
     token,
     method: 'POST',
     body: JSON.stringify(body),
   })
 }
 
-export function postScanClose(token: string) {
-  return apiFetch<{ closed: boolean }>(`${BASE}/close`, { token, method: 'POST' })
+/** A line refused by the carrier is ready again (it is sent with the next confirmation). */
+export function postScanRetry(token: string, body: { orderId?: string }) {
+  return apiFetch<{ reset: number }>(`${BASE}/retry`, { token, method: 'POST', body: JSON.stringify(body) })
+}
+
+/** « Terminer »: the lines in error move to a new batch. `discard`: start from scratch. */
+export function postScanClose(token: string, body: { discard?: boolean } = {}) {
+  return apiFetch<{ closed: boolean; carried: number }>(`${BASE}/close`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 /** The print of a bordereau is written to the history of its orders. */

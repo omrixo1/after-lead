@@ -3,12 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle,
   Camera,
+  Check,
   CheckCircle2,
   Pencil,
   Printer,
   RotateCcw,
   ScanLine,
   Truck,
+  WifiOff,
   X,
   XCircle,
 } from 'lucide-react'
@@ -42,7 +44,9 @@ import {
   postScanClose,
   postScanRetry,
   postScanSend,
+  putScanCarrier,
   type ScanItem,
+  type ScanMissingItem,
   type ScanState,
 } from '@/lib/scan-dispatch-api'
 import { scanBeep } from '@/lib/scan-sounds'
@@ -57,14 +61,24 @@ import {
   bagsFormat,
   BIG_FORMAT_MS,
   cleanRef,
+  initialStep,
+  isFixable,
+  isResultView,
+  issueText,
   oneLine,
   pickCarrier,
   removeScanItem,
   replaceScanItem,
+  resultHeadline,
+  isActivatable,
+  ScannerGuard,
   scanFeedback,
   sendProgress,
   summarizeItems,
+  type BatchSummary,
+  type ScanBanner,
   type ScanNote,
+  type ScanStep,
   type ScanTone,
 } from '@/pages/orders/label-scan-view'
 
@@ -74,25 +88,39 @@ const TONE_PANEL: Record<ScanTone, string> = {
   err: 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100',
 }
 
+const TONE_FLASH: Record<ScanTone, string> = {
+  ok: 'bg-emerald-500',
+  warn: 'bg-amber-500',
+  err: 'bg-red-500',
+}
+
 /** Scans are ignored when the camera reads the same code twice in a row within this window. */
 const CAMERA_REPEAT_MS = 2500
+const FLASH_MS = 550
 
 type Props = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Called when orders moved (after a send, a retry): the orders list reloads. */
+  /** Called when orders moved (after a send): the orders list reloads. */
   onOrdersChanged?: () => void
 }
 
 type Note = ScanNote & { key: number }
-
-type Busy = 'send' | 'retry' | 'add' | 'close' | 'labels' | `bord:${string}`
-
+type Busy = 'send' | 'retry' | 'close' | 'labels' | 'add' | 'carrier' | 'resume' | `bord:${string}`
 type Guarded = <T>(kind: Busy, fn: () => Promise<T>, errorKey: MessageKey) => Promise<T | undefined>
 
+function newSendKey(): string {
+  try {
+    return crypto.randomUUID()
+  } catch {
+    return `k${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+  }
+}
+
 /**
- * « Scanner les colis »: scan the printed parcels of « À étiqueter », send the batch to a carrier, print the bordereau.
- * The batch is a server-side draft per user, so closing or refreshing never loses it.
+ * « Scanner les colis »: 1 Transporteur → 2 Scanner → 3 Envoyer.
+ * Every scan is checked at once for the chosen carrier; the batch lives on the server, so closing the window,
+ * refreshing or losing the network never loses work; sending runs on the server and can be reopened at any time.
  */
 export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
   const { t } = useI18n()
@@ -109,8 +137,10 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     queryFn: () => fetchScanState(token!),
     enabled: open && Boolean(token && stateKey),
     staleTime: 0,
-    refetchOnWindowFocus: false,
-    // Bounded polling, only while a send is running: the progress « 8/12 envoyés ».
+    // Back on the tab or the network: lines are read again (an order may have been cancelled or edited meanwhile).
+    refetchOnWindowFocus: true,
+    refetchOnReconnect: true,
+    // Bounded polling, only while a send runs: the progress « 8/12 envoyés ».
     refetchInterval: (q) => ((q.state.data as ScanState | undefined)?.sending ? 1500 : false),
   })
   const state = stateQ.data
@@ -123,33 +153,71 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     staleTime: 0,
   })
 
+  const [step, setStep] = useState<ScanStep | null>(null)
+  const [askResume, setAskResume] = useState(false)
   const [code, setCode] = useState('')
   const [cameraOn, setCameraOn] = useState(false)
-  const [flash, setFlash] = useState<{ tone: ScanTone; n: number } | null>(null)
-  const [bigOrderId, setBigOrderId] = useState<string | null>(null)
+  const [flash, setFlash] = useState<{ tone: ScanTone; n: number; fading: boolean } | null>(null)
+  const [banner, setBanner] = useState<ScanBanner | null>(null)
+  const [recentId, setRecentId] = useState<string | null>(null)
   const [notes, setNotes] = useState<Note[]>([])
-  const [carrierPick, setCarrierPick] = useState<string | null>(null)
   const [fixingId, setFixingId] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy | null>(null)
 
+  const bodyRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const chain = useRef<Promise<void>>(Promise.resolve())
   const seq = useRef(0)
-  const bigTimer = useRef<number | null>(null)
+  const recentTimer = useRef<number | null>(null)
+  const flashTimers = useRef<number[]>([])
   const lastCamera = useRef<{ code: string; at: number }>({ code: '', at: 0 })
   const wasSending = useRef(false)
+  const sendKey = useRef(newSendKey())
+  const confirming = useRef(false)
+  const guard = useRef(new ScannerGuard())
 
-  const focusInput = useCallback(() => {
+  const items = state?.items ?? []
+  const summary = useMemo(() => summarizeItems(items), [items])
+  const carriers = state?.carriers ?? []
+  const carrier = pickCarrier(carriers, null, state?.carrierAccountId ?? null)
+  const carrierName = carrier?.name ?? ''
+  const sending = Boolean(state?.sending)
+  const resultView = state ? isResultView(state) : false
+  const locked = sending || resultView
+  const progress = state ? sendProgress(state) : null
+  const bordereaux = state?.bordereaux ?? []
+
+  /** Step 2 keeps the scan field focused (scanner, no mouse); the others park the focus on a neutral element. */
+  const focusScan = useCallback(() => {
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }, [])
+  const focusNeutral = useCallback(() => {
+    window.setTimeout(() => bodyRef.current?.focus(), 0)
+  }, [])
+
+  // Where to open: result / progress, the « resume ? » question, or straight to scanning.
+  useEffect(() => {
+    if (!state || step !== null) return
+    const init = initialStep(state)
+    setStep(init.step)
+    setAskResume(init.askResume)
+  }, [state, step])
+
+  // A send started elsewhere (another tab) or finished: follow it.
+  useEffect(() => {
+    if (state && (state.sending || resultView) && step !== null && step !== 3) setStep(3)
+  }, [state, resultView, step])
 
   useEffect(() => {
-    if (open) focusInput()
-  }, [open, focusInput])
+    if (!open || step === null) return
+    if (step === 2 && !askResume) focusScan()
+    else focusNeutral()
+  }, [open, step, askResume, focusScan, focusNeutral])
 
   useEffect(
     () => () => {
-      if (bigTimer.current) window.clearTimeout(bigTimer.current)
+      if (recentTimer.current) window.clearTimeout(recentTimer.current)
+      for (const id of flashTimers.current) window.clearTimeout(id)
     },
     [],
   )
@@ -162,20 +230,32 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     [qc, stateKey],
   )
 
-  const refreshState = useCallback(() => {
-    if (stateKey) void qc.invalidateQueries({ queryKey: stateKey })
+  const refreshState = useCallback(async () => {
     if (missingKey) void qc.invalidateQueries({ queryKey: missingKey })
+    if (stateKey) await qc.invalidateQueries({ queryKey: stateKey })
   }, [qc, stateKey, missingKey])
 
   const pushNote = useCallback((note: ScanNote) => {
     seq.current += 1
-    setNotes((prev) => [{ ...note, key: seq.current }, ...prev].slice(0, 20))
+    setNotes((prev) => [{ ...note, key: seq.current }, ...prev].slice(0, 12))
   }, [])
 
-  const showBig = useCallback((orderId: string) => {
-    setBigOrderId(orderId)
-    if (bigTimer.current) window.clearTimeout(bigTimer.current)
-    bigTimer.current = window.setTimeout(() => setBigOrderId(null), BIG_FORMAT_MS)
+  // Full-width flash: shows at once, then fades out.
+  const fire = useCallback((tone: ScanTone) => {
+    for (const id of flashTimers.current) window.clearTimeout(id)
+    seq.current += 1
+    const n = seq.current
+    setFlash({ tone, n, fading: false })
+    flashTimers.current = [
+      window.setTimeout(() => setFlash((f) => (f && f.n === n ? { ...f, fading: true } : f)), 40),
+      window.setTimeout(() => setFlash((f) => (f && f.n === n ? null : f)), FLASH_MS),
+    ]
+  }, [])
+
+  const markRecent = useCallback((orderId: string) => {
+    setRecentId(orderId)
+    if (recentTimer.current) window.clearTimeout(recentTimer.current)
+    recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
   }, [])
 
   const submitScan = useCallback(
@@ -186,30 +266,32 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
       chain.current = chain.current.then(async () => {
         try {
           const res = await postScan(token, { barcode, boutiqueId })
-          const fb = scanFeedback(t, res)
-          scanBeep(fb.tone)
-          seq.current += 1
-          setFlash({ tone: fb.tone, n: seq.current })
+          const fb = scanFeedback(t, res, carrierName)
+          // Three distinct sounds: ok / already scanned / error, so the packer need not look at the screen.
+          scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
+          fire(fb.tone)
+          setBanner(fb.banner)
           setState((prev) => applyScanResult(prev, res))
-          if (res.result === 'ok') showBig(res.item.orderId)
+          if (res.result === 'ok') markRecent(res.item.orderId)
           if (fb.note) pushNote(fb.note)
         } catch {
           scanBeep('err')
-          seq.current += 1
-          setFlash({ tone: 'err', n: seq.current })
-          pushNote({ tone: 'err', text: t('scanDispatch.error') })
+          fire('err')
+          const text = t('scanDispatch.error')
+          setBanner({ tone: 'err', title: text, detail: '' })
+          pushNote({ tone: 'err', text })
         }
       })
     },
-    [token, boutiqueId, t, setState, showBig, pushNote],
+    [token, boutiqueId, t, carrierName, setState, fire, markRecent, pushNote],
   )
 
-  function onSubmit(e: React.FormEvent) {
+  function onSubmitScan(e: React.FormEvent) {
     e.preventDefault()
     const value = code
     setCode('')
     submitScan(value)
-    focusInput()
+    focusScan()
   }
 
   function onCameraDecode(text: string) {
@@ -219,28 +301,12 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     submitScan(text)
   }
 
-  const items = state?.items ?? []
-  const summary = useMemo(() => summarizeItems(items), [items])
-  const carriers = state?.carriers ?? []
-  const carrier = pickCarrier(carriers, carrierPick, state?.carrierAccountId ?? null)
-  const progress = state ? sendProgress(state) : null
-  const sending = Boolean(state?.sending)
-  const bordereaux = state?.bordereaux ?? []
-
-  // A send finished: reload the orders (they moved to « Prêt à expédier ») and tell how it went.
+  // A send finished: reload the orders (they moved to « Prêt à expédier »).
   useEffect(() => {
     if (!state) return
-    if (wasSending.current && !state.sending) {
-      onOrdersChanged?.()
-      const ok = state.items.filter((i) => i.status === 'SENT').length
-      const failed = state.items.filter((i) => i.status === 'FAILED').length
-      if (ok > 0) {
-        toast.success(t('scanDispatch.sentSummary', { count: ok, carrier: carrier?.name ?? '' }))
-      }
-      if (failed > 0) toast.error(t('scanDispatch.failedSummary', { count: failed }))
-    }
+    if (wasSending.current && !state.sending) onOrdersChanged?.()
     wasSending.current = state.sending
-  }, [state, carrier?.name, onOrdersChanged, t])
+  }, [state, onOrdersChanged])
 
   const run: Guarded = async (kind, fn, errorKey) => {
     setBusy(kind)
@@ -251,24 +317,38 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
       return undefined
     } finally {
       setBusy(null)
-      focusInput()
     }
   }
 
-  async function onSend() {
-    if (!token || !carrier) return
-    const res = await run('send', () => postScanSend(token, carrier.id), 'scanDispatch.sendError')
-    if (res) refreshState()
+  // ——— step 1 ———
+
+  async function onPickCarrier(id: string) {
+    if (!token || id === carrier?.id || locked) return
+    const res = await run('carrier', () => putScanCarrier(token, id), 'scanDispatch.step1.error')
+    if (!res) return
+    if (items.length > 0) toast.info(t('scanDispatch.step1.changed'))
+    await refreshState()
   }
 
-  async function onRetry(orderId?: string) {
+  // ——— step 2 ———
+
+  async function onRemove(orderId: string) {
     if (!token) return
-    const res = await run(
-      'retry',
-      () => postScanRetry(token, { carrierAccountId: carrier?.id, orderId }),
-      'scanDispatch.retryError',
-    )
-    if (res) refreshState()
+    try {
+      await deleteScanItem(token, orderId)
+      setState((prev) => removeScanItem(prev, orderId))
+      if (showMissing && missingKey) void qc.invalidateQueries({ queryKey: missingKey })
+    } catch {
+      toast.error(t('scanDispatch.removeError'))
+    }
+    focusScan()
+  }
+
+  async function onRetryLine(orderId: string) {
+    if (!token) return
+    const res = await run('retry', () => postScanRetry(token, { orderId }), 'scanDispatch.retryError')
+    if (res) await refreshState()
+    focusScan()
   }
 
   async function onAddPrinted() {
@@ -276,20 +356,49 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     const res = await run('add', () => postAddPrinted(token), 'scanDispatch.addAllPrinted.error')
     if (res) {
       toast.success(t('scanDispatch.addAllPrinted.done', { count: res.added }))
-      refreshState()
+      await refreshState()
     }
+    focusScan()
   }
 
-  async function onRemove(orderId: string) {
-    if (!token) return
-    try {
-      await deleteScanItem(token, orderId)
-      setState((prev) => removeScanItem(prev, orderId))
-      if (showMissing) void qc.invalidateQueries({ queryKey: missingKey ?? [] })
-    } catch {
-      toast.error(t('scanDispatch.removeError'))
+  async function onResume(discard: boolean) {
+    if (discard) {
+      if (!token) return
+      const res = await run('resume', () => postScanClose(token, { discard: true }), 'scanDispatch.resume.error')
+      if (!res) return
+      setNotes([])
+      setBanner(null)
+      await refreshState()
     }
-    focusInput()
+    setAskResume(false)
+  }
+
+  // ——— step 3 ———
+
+  async function goConfirm() {
+    if (summary.ready === 0) return
+    // New intent, new key: a double click on « Confirmer » reuses it, so it can only send once.
+    sendKey.current = newSendKey()
+    setStep(3)
+    await refreshState()
+  }
+
+  async function onConfirm() {
+    if (!token || !carrier || confirming.current) return
+    // A scanner's Enter must never confirm a send.
+    if (guard.current.isBlocked(Date.now())) return
+    confirming.current = true
+    setBusy('send')
+    try {
+      await postScanSend(token, { carrierAccountId: carrier.id, sendKey: sendKey.current })
+      await refreshState()
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.sendError'))
+      await refreshState()
+    } finally {
+      confirming.current = false
+      setBusy(null)
+    }
   }
 
   async function onPrintBordereau(id: string) {
@@ -311,29 +420,78 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     await run('labels', () => printLabelsFromClick(token, summary.sentOrderIds), 'scanDispatch.printCarrierLabelsError')
   }
 
-  async function onNewBatch() {
+  /** « Terminer »: the sent lines go to the history; the lines in error move to a new, small batch. */
+  async function onFinish() {
     if (!token) return
-    const res = await run('close', () => postScanClose(token), 'scanDispatch.error')
-    if (res) {
-      setNotes([])
-      setShowMissing(false)
-      refreshState()
+    const res = await run('close', () => postScanClose(token), 'scanDispatch.result.finishError')
+    if (!res) return
+    setNotes([])
+    setBanner(null)
+    await refreshState()
+    if (res.carried > 0) {
+      setAskResume(false)
+      setStep(2)
+    } else {
+      onOpenChange(false)
     }
   }
 
-  const canSend = Boolean(carrier) && summary.toSend > 0 && !sending && busy === null
-  const allDone = items.length > 0 && summary.toSend === 0 && summary.sending === 0 && summary.failed === 0
+  // ——— keyboard: a scanner can never press a button ———
+
+  function onKeyDownCapture(e: React.KeyboardEvent) {
+    const blocked = guard.current.onKey(e.key, Date.now())
+    const onButton = isActivatable(e.target)
+    if (blocked && onButton) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
+  }
+
+  function onKeyUpCapture(e: React.KeyboardEvent) {
+    if ((e.key === 'Enter' || e.key === ' ') && guard.current.isBlocked(Date.now())) {
+      const onButton = isActivatable(e.target)
+      if (onButton) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+  }
+
+  const canStepTo = (target: ScanStep) => {
+    if (locked || askResume) return false
+    if (target === 3) return summary.ready > 0
+    return true
+  }
+
+  function goStep(target: ScanStep) {
+    if (!canStepTo(target) || target === step) return
+    if (target === 3) void goConfirm()
+    else setStep(target)
+  }
+
+  const offline = stateQ.isError && Boolean(state)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="h-[min(92vh,860px)] max-w-5xl bg-surface-2 sm:max-w-5xl"
-        onOpenAutoFocus={(e) => {
-          e.preventDefault()
-          focusInput()
-        }}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onKeyDownCapture={onKeyDownCapture}
+        onKeyUpCapture={onKeyUpCapture}
       >
-        <DialogHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-800">
+        {flash ? (
+          <div
+            key={flash.n}
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute inset-0 z-20 transition-opacity duration-500',
+              TONE_FLASH[flash.tone],
+              flash.fading ? 'opacity-0' : 'opacity-40',
+            )}
+          />
+        ) : null}
+
+        <DialogHeader className="shrink-0 gap-3 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-800">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
               <ScanLine className="size-4" aria-hidden />
@@ -344,7 +502,7 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
                 </span>
               ) : null}
             </DialogTitle>
-            {state ? (
+            {state && step === 2 && !askResume ? (
               <div className="flex items-center gap-3 text-[13px]">
                 <span className="font-semibold tabular-nums">
                   {t('scanDispatch.counter', { scanned: state.scannedCount, printed: state.printedCount })}
@@ -359,256 +517,109 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
               </div>
             ) : null}
           </div>
-          <p className="text-[12px] text-neutral-500">{t('scanDispatch.subtitle')}</p>
+          <Stepper
+            step={step ?? 2}
+            carrierName={carrierName}
+            canStepTo={canStepTo}
+            onStep={goStep}
+            hidden={!state || askResume}
+          />
         </DialogHeader>
 
-        {stateQ.isPending || !state ? (
+        {stateQ.isPending || !state || step === null ? (
           <div className="min-h-0 flex-1 overflow-y-auto p-5">
             {stateQ.isError ? (
-              <p className="text-sm text-red-600">{t('scanDispatch.error')}</p>
+              <p className="text-sm text-red-600">{t('scanDispatch.offline')}</p>
             ) : (
               <LabelScanSkeleton />
             )}
           </div>
         ) : (
           <>
-            <div className="shrink-0 space-y-3 px-5 pt-4">
-              <form onSubmit={onSubmit} className="flex items-center gap-2">
-                <Input
-                  ref={inputRef}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  placeholder={t('scanDispatch.scan.placeholder')}
-                  aria-label={t('scanDispatch.scan.label')}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                  spellCheck={false}
-                  className="h-14 flex-1 font-mono text-lg"
-                  onBlur={() => {
-                    // A scanner types into the focused field: take the focus back unless the user went to another control.
-                    window.setTimeout(() => {
-                      const a = document.activeElement
-                      if (!a || a === document.body) inputRef.current?.focus()
-                    }, 0)
-                  }}
-                />
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  className="h-14"
-                  aria-pressed={cameraOn}
-                  onClick={() => setCameraOn((v) => !v)}
-                ><Camera />
-                  {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
-                </Button>
-              </form>
-              {cameraOn ? (
-                <QrCameraPane
-                  active={cameraOn}
-                  elementId="label-scan-camera"
-                  onDecode={onCameraDecode}
-                  className="mx-auto max-h-56 max-w-sm overflow-hidden rounded-lg"
-                />
-              ) : null}
-              {flash ? (
-                <div
-                  key={flash.n}
-                  aria-hidden
-                  className={cn(
-                    'h-1.5 rounded-full animate-in fade-in',
-                    flash.tone === 'ok' && 'bg-emerald-500',
-                    flash.tone === 'warn' && 'bg-amber-500',
-                    flash.tone === 'err' && 'bg-red-500',
-                  )}
-                />
-              ) : (
-                <div className="h-1.5 rounded-full bg-neutral-200 dark:bg-neutral-800" aria-hidden />
-              )}
-            </div>
-
-            <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3" aria-live="polite">
-              {showMissing ? (
-                <div className="space-y-2">
-                  <h3 className="text-[13px] font-semibold">
-                    {t('scanDispatch.missing.title', { count: missingQ.data?.total ?? 0 })}
-                  </h3>
-                  {missingQ.isPending ? (
-                    <LabelScanSkeleton />
-                  ) : missingQ.isError ? (
-                    <p className="text-sm text-red-600">{t('scanDispatch.missing.error')}</p>
-                  ) : missingQ.data.items.length === 0 ? (
-                    <p className="text-sm text-neutral-500">{t('scanDispatch.missing.empty')}</p>
-                  ) : (
-                    missingQ.data.items.map((m) => (
-                      <div
-                        key={m.orderId}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
-                      >
-                        <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
-                        <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
-                        <span className="text-neutral-500">{m.governorate ?? '—'}</span>
-                        <span className="tabular-nums">{formatMoney(m.cod)}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              ) : (
-                <>
-                  {notes.map((n) => (
-                    <div
-                      key={n.key}
-                      className={cn(
-                        'flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium',
-                        TONE_PANEL[n.tone],
-                      )}
-                    >
-                      {n.tone === 'err' ? (
-                        <XCircle className="size-4 shrink-0" aria-hidden />
-                      ) : (
-                        <AlertTriangle className="size-4 shrink-0" aria-hidden />
-                      )}
-                      <span className="min-w-0 flex-1">{n.text}</span>
-                      <button
-                        type="button"
-                        className="shrink-0 rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
-                        aria-label={t('scanDispatch.dismiss')}
-                        onClick={() => setNotes((prev) => prev.filter((x) => x.key !== n.key))}
-                      >
-                        <X className="size-3.5" aria-hidden />
-                      </button>
-                    </div>
-                  ))}
-                  {items.length === 0 && notes.length === 0 ? (
-                    <div className="flex flex-col items-center gap-2 py-12 text-neutral-500">
-                      <ScanLine className="size-8" aria-hidden />
-                      <p className="text-sm">{state.printedCount === 0 ? t('scanDispatch.list.empty') : t('scanDispatch.waiting')}</p>
-                    </div>
-                  ) : null}
-                  {items.map((item) => (
-                    <ScanLineRow
-                      key={item.orderId}
-                      item={item}
-                      big={bigOrderId === item.orderId}
-                      fixing={fixingId === item.orderId}
-                      disabled={sending}
-                      onRemove={() => void onRemove(item.orderId)}
-                      onRetry={() => void onRetry(item.orderId)}
-                      onFix={() => setFixingId((cur) => (cur === item.orderId ? null : item.orderId))}
-                      onFixed={(next) => {
-                        setState((prev) => replaceScanItem(prev, next))
-                        setFixingId(null)
-                        focusInput()
-                      }}
-                    />
-                  ))}
-                </>
-              )}
-            </div>
-
-            <div className="shrink-0 space-y-3 border-t border-neutral-200 bg-card px-5 py-3 dark:border-neutral-800">
-              {sending && progress ? (
-                <div className="space-y-1" role="status">
-                  <div className="flex items-center gap-2 text-[13px] font-medium">
-                    <Truck className="size-4" aria-hidden />
-                    {t('scanDispatch.progress', { done: progress.done, total: progress.total })}
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
-                    <div
-                      className="h-full rounded-full bg-emerald-500 transition-[width]"
-                      style={{ width: `${progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
-                    />
-                  </div>
-                </div>
-              ) : null}
-
-              {summary.sent > 0 && !sending ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {bordereaux.map((b) => (
-                    <Button
-                      key={b.id}
-                      type="button"
-                      variant="secondary"
-                      loading={busy === `bord:${b.id}`}
-                      onClick={() => void onPrintBordereau(b.id)}
-                    ><Printer />
-                      {bordereaux.length > 1
-                        ? t('scanDispatch.printBordereauCode', { code: b.code })
-                        : t('scanDispatch.printBordereau')}
-                    </Button>
-                  ))}
-                  {carrier?.labelRequired ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      loading={busy === 'labels'}
-                      onClick={() => void onPrintCarrierLabels()}
-                    ><Printer />
-                      {t('scanDispatch.printCarrierLabels', { carrier: carrier.name })}
-                    </Button>
-                  ) : null}
-                  {bordereaux.length === 1 ? (
-                    <span className="text-[12px] text-neutral-500">{bordereaux[0]!.code}</span>
-                  ) : null}
-                </div>
-              ) : null}
-
-              <div className="flex flex-wrap items-center gap-2">
-                {carriers.length === 0 ? (
-                  <span className="text-[13px] text-amber-700 dark:text-amber-300">{t('scanDispatch.carrier.none')}</span>
-                ) : (
-                  <FilterSelect
-                    className="w-56 text-[13px] font-medium"
-                    aria-label={t('scanDispatch.carrier.label')}
-                    value={carrier?.id ?? ''}
-                    onValueChange={(v) => setCarrierPick(v)}
-                    disabled={sending}
-                  >
-                    {carriers.map((c) => (
-                      <FilterSelectItem key={c.id} value={c.id}>
-                        {c.testMode ? `${c.name} · ${t('scanDispatch.testMode')}` : c.name}
-                      </FilterSelectItem>
-                    ))}
-                  </FilterSelect>
-                )}
-                {!state.requireScan && !sending ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    loading={busy === 'add'}
-                    onClick={() => void onAddPrinted()}
-                  >
-                    {t('scanDispatch.addAllPrinted')}
-                  </Button>
-                ) : null}
-                <div className="ms-auto flex flex-wrap items-center gap-2">
-                  {summary.failed > 0 && !sending ? (
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      loading={busy === 'retry'}
-                      onClick={() => void onRetry()}
-                    ><RotateCcw />
-                      {t('scanDispatch.retryAll', { count: summary.failed })}
-                    </Button>
-                  ) : null}
-                  {allDone ? (
-                    <Button type="button" variant="secondary" loading={busy === 'close'} onClick={() => void onNewBatch()}>
-                      {t('scanDispatch.newBatch')}
-                    </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="lg"
-                    disabled={!canSend}
-                    loading={busy === 'send' || sending}
-                    onClick={() => void onSend()}
-                  ><Truck />
-                    {t('scanDispatch.send', { carrier: carrier?.name ?? '…', count: summary.toSend })}
-                  </Button>
-                </div>
+            {offline ? (
+              <div className="flex shrink-0 items-center gap-2 border-b border-amber-300 bg-amber-50 px-5 py-2 text-[13px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+                <WifiOff className="size-4" aria-hidden />
+                {t('scanDispatch.offline')}
               </div>
+            ) : null}
+
+            <div ref={bodyRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+              {askResume ? (
+                <ResumeGate
+                  count={items.length}
+                  busy={busy === 'resume'}
+                  onResume={() => void onResume(false)}
+                  onDiscard={() => void onResume(true)}
+                />
+              ) : step === 1 ? (
+                <CarrierStep
+                  carriers={state.carriers}
+                  selectedId={carrier?.id ?? null}
+                  busy={busy === 'carrier'}
+                  onPick={(id) => void onPickCarrier(id)}
+                />
+              ) : step === 2 ? (
+                <ScanStepView
+                  state={state}
+                  carrierName={carrierName}
+                  code={code}
+                  setCode={setCode}
+                  inputRef={inputRef}
+                  onSubmit={onSubmitScan}
+                  cameraOn={cameraOn}
+                  setCameraOn={setCameraOn}
+                  onCameraDecode={onCameraDecode}
+                  banner={banner}
+                  notes={notes}
+                  dismissNote={(key) => setNotes((prev) => prev.filter((n) => n.key !== key))}
+                  showMissing={showMissing}
+                  missing={missingQ}
+                  recentId={recentId}
+                  fixingId={fixingId}
+                  setFixingId={setFixingId}
+                  onRemove={(id) => void onRemove(id)}
+                  onRetry={(id) => void onRetryLine(id)}
+                  onFixed={(item) => {
+                    setState((prev) => replaceScanItem(prev, item))
+                    setFixingId(null)
+                    focusScan()
+                  }}
+                  onAddPrinted={() => void onAddPrinted()}
+                  addBusy={busy === 'add'}
+                  refocus={focusScan}
+                />
+              ) : (
+                <SendStepView
+                  state={state}
+                  summary={summary}
+                  carrierName={carrierName}
+                  resultView={resultView}
+                  sending={sending}
+                  progress={progress}
+                />
+              )}
             </div>
+
+            <StepFooter
+              step={step}
+              askResume={askResume}
+              summary={summary}
+              carrierLabelRequired={Boolean(carrier?.labelRequired)}
+              resultView={resultView}
+              sending={sending}
+              bordereaux={bordereaux}
+              busy={busy}
+              hasCarrier={Boolean(carrier)}
+              onNext={() => {
+                if (step === 1) setStep(2)
+                else void goConfirm()
+              }}
+              onBack={() => setStep(2)}
+              onConfirm={() => void onConfirm()}
+              onPrintBordereau={(id) => void onPrintBordereau(id)}
+              onPrintLabels={() => void onPrintCarrierLabels()}
+              onFinish={() => void onFinish()}
+            />
           </>
         )}
       </DialogContent>
@@ -616,65 +627,433 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
   )
 }
 
+// ——————————————————————————— stepper ———————————————————————————
+
+function Stepper({
+  step,
+  carrierName,
+  canStepTo,
+  onStep,
+  hidden,
+}: {
+  step: ScanStep
+  carrierName: string
+  canStepTo: (s: ScanStep) => boolean
+  onStep: (s: ScanStep) => void
+  hidden: boolean
+}) {
+  const { t } = useI18n()
+  if (hidden) return null
+  const steps: Array<{ n: ScanStep; label: string; sub?: string }> = [
+    { n: 1, label: t('scanDispatch.step.carrier'), sub: carrierName },
+    { n: 2, label: t('scanDispatch.step.scan') },
+    { n: 3, label: t('scanDispatch.step.send') },
+  ]
+  return (
+    <ol className="flex items-center gap-2" aria-label={t('scanDispatch.step.aria')}>
+      {steps.map((s, i) => {
+        const active = s.n === step
+        const done = s.n < step
+        const enabled = canStepTo(s.n)
+        return (
+          <li key={s.n} className="flex min-w-0 flex-1 items-center gap-2">
+            <button
+              type="button"
+              disabled={!enabled && !active}
+              aria-current={active ? 'step' : undefined}
+              onClick={() => onStep(s.n)}
+              className={cn(
+                'flex min-w-0 flex-1 items-center gap-2 rounded-lg border px-3 py-2 text-start transition-colors',
+                active
+                  ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-50 dark:bg-neutral-50 dark:text-neutral-900'
+                  : 'border-neutral-200 bg-white text-neutral-700 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200',
+                !enabled && !active && 'opacity-50',
+              )}
+            >
+              <span
+                className={cn(
+                  'flex size-6 shrink-0 items-center justify-center rounded-full text-[12px] font-bold',
+                  active ? 'bg-white/20' : done ? 'bg-emerald-100 text-emerald-700' : 'bg-neutral-100 dark:bg-neutral-800',
+                )}
+              >
+                {done ? <Check className="size-3.5" aria-hidden /> : s.n}
+              </span>
+              <span className="min-w-0 truncate text-[13px] font-semibold">
+                {s.label}
+                {s.sub ? <span className="ms-1 font-normal opacity-70">· {s.sub}</span> : null}
+              </span>
+            </button>
+            {i < steps.length - 1 ? <span aria-hidden className="h-px w-3 shrink-0 bg-neutral-300 dark:bg-neutral-700" /> : null}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+
+// ——————————————————————————— resume ———————————————————————————
+
+function ResumeGate({
+  count,
+  busy,
+  onResume,
+  onDiscard,
+}: {
+  count: number
+  busy: boolean
+  onResume: () => void
+  onDiscard: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 py-10 text-center">
+      <ScanLine className="size-10 text-neutral-500" aria-hidden />
+      <div className="space-y-1">
+        <h3 className="text-2xl font-bold">{t('scanDispatch.resume.title', { count })}</h3>
+        <p className="text-[14px] text-neutral-500">{t('scanDispatch.resume.hint')}</p>
+      </div>
+      <div className="flex flex-wrap items-center justify-center gap-3">
+        <Button type="button" variant="secondary" size="lg" className="h-12 px-6" loading={busy} onClick={onDiscard}>
+          {t('scanDispatch.resume.no')}
+        </Button>
+        <Button type="button" size="lg" className="h-12 px-8 text-base" onClick={onResume}>
+          {t('scanDispatch.resume.yes')}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+// ——————————————————————————— step 1 ———————————————————————————
+
+function CarrierStep({
+  carriers,
+  selectedId,
+  busy,
+  onPick,
+}: {
+  carriers: ScanState['carriers']
+  selectedId: string | null
+  busy: boolean
+  onPick: (id: string) => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex-1 space-y-4 overflow-y-auto px-5 py-6">
+      <div className="space-y-1">
+        <h3 className="text-lg font-semibold">{t('scanDispatch.step1.title')}</h3>
+        <p className="text-[13px] text-neutral-500">{t('scanDispatch.step1.hint')}</p>
+      </div>
+      {carriers.length === 0 ? (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-[14px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          {t('scanDispatch.carrier.none')}
+        </p>
+      ) : (
+        <div role="radiogroup" aria-label={t('scanDispatch.carrier.label')} className="grid gap-3 sm:grid-cols-2">
+          {carriers.map((c) => {
+            const selected = c.id === selectedId
+            return (
+              <button
+                key={c.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={busy}
+                onClick={() => onPick(c.id)}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl border-2 px-4 py-4 text-start transition-colors',
+                  selected
+                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/30'
+                    : 'border-neutral-200 bg-white hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-900',
+                )}
+              >
+                <Truck className="size-6 shrink-0 text-neutral-600 dark:text-neutral-300" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[16px] font-semibold">{c.name}</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    {c.isDefault ? (
+                      <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800">
+                        {t('scanDispatch.step1.default')}
+                      </span>
+                    ) : null}
+                    {c.testMode ? (
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                        {t('scanDispatch.testMode')}
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+                {selected ? <CheckCircle2 className="size-6 shrink-0 text-emerald-600" aria-hidden /> : null}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ——————————————————————————— step 2 ———————————————————————————
+
+function ScanStepView({
+  state,
+  carrierName,
+  code,
+  setCode,
+  inputRef,
+  onSubmit,
+  cameraOn,
+  setCameraOn,
+  onCameraDecode,
+  banner,
+  notes,
+  dismissNote,
+  showMissing,
+  missing,
+  recentId,
+  fixingId,
+  setFixingId,
+  onRemove,
+  onRetry,
+  onFixed,
+  onAddPrinted,
+  addBusy,
+  refocus,
+}: {
+  state: ScanState
+  carrierName: string
+  code: string
+  setCode: (v: string) => void
+  inputRef: React.RefObject<HTMLInputElement | null>
+  onSubmit: (e: React.FormEvent) => void
+  cameraOn: boolean
+  setCameraOn: (v: boolean | ((p: boolean) => boolean)) => void
+  onCameraDecode: (text: string) => void
+  banner: ScanBanner | null
+  notes: Note[]
+  dismissNote: (key: number) => void
+  showMissing: boolean
+  missing: { data?: { items: ScanMissingItem[]; total: number }; isPending: boolean; isError: boolean }
+  recentId: string | null
+  fixingId: string | null
+  setFixingId: (fn: (cur: string | null) => string | null) => void
+  onRemove: (orderId: string) => void
+  onRetry: (orderId: string) => void
+  onFixed: (item: ScanItem) => void
+  onAddPrinted: () => void
+  addBusy: boolean
+  refocus: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <>
+      <div className="shrink-0 space-y-3 px-5 pt-4">
+        <form onSubmit={onSubmit} className="flex items-center gap-2">
+          <Input
+            ref={inputRef}
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder={t('scanDispatch.scan.placeholder')}
+            aria-label={t('scanDispatch.scan.label')}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="h-14 flex-1 font-mono text-lg"
+            onBlur={() => {
+              // A scanner types into the focused field: take the focus back unless the user went to another control.
+              window.setTimeout(() => {
+                const a = document.activeElement
+                if (!a || a === document.body) inputRef.current?.focus()
+              }, 0)
+            }}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            size="lg"
+            className="h-14"
+            aria-pressed={cameraOn}
+            onClick={() => {
+              setCameraOn((v) => !v)
+              refocus()
+            }}
+          >
+            <Camera />
+            {cameraOn ? t('scanDispatch.scan.cameraOff') : t('scanDispatch.scan.camera')}
+          </Button>
+        </form>
+        {cameraOn ? (
+          <QrCameraPane
+            active={cameraOn}
+            elementId="label-scan-camera"
+            onDecode={onCameraDecode}
+            className="mx-auto max-h-56 max-w-sm overflow-hidden rounded-lg"
+          />
+        ) : null}
+        {banner ? (
+          <div
+            role="status"
+            className={cn(
+              'rounded-xl border-2 px-5 py-4 text-center animate-in fade-in zoom-in-95',
+              TONE_PANEL[banner.tone],
+            )}
+          >
+            <div className={cn('font-extrabold leading-tight tracking-tight', banner.tone === 'ok' ? 'text-5xl' : 'text-2xl')}>
+              {banner.title}
+            </div>
+            {banner.detail ? <div className="mt-1 text-[14px] font-medium opacity-80">{banner.detail}</div> : null}
+          </div>
+        ) : null}
+        {!state.requireScan ? (
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" size="sm" loading={addBusy} onClick={onAddPrinted}>
+              {t('scanDispatch.addAllPrinted')}
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 py-3" aria-live="polite">
+        {showMissing ? (
+          <div className="space-y-2">
+            <h3 className="text-[13px] font-semibold">
+              {t('scanDispatch.missing.title', { count: missing.data?.total ?? 0 })}
+            </h3>
+            {missing.isPending ? (
+              <LabelScanSkeleton />
+            ) : missing.isError ? (
+              <p className="text-sm text-red-600">{t('scanDispatch.missing.error')}</p>
+            ) : !missing.data || missing.data.items.length === 0 ? (
+              <p className="text-sm text-neutral-500">{t('scanDispatch.missing.empty')}</p>
+            ) : (
+              missing.data.items.map((m) => (
+                <div
+                  key={m.orderId}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+                >
+                  <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
+                  <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
+                  <span className="text-neutral-500">{m.governorate ?? '—'}</span>
+                  <span className="tabular-nums">{formatMoney(m.cod)}</span>
+                </div>
+              ))
+            )}
+          </div>
+        ) : (
+          <>
+            {notes.map((n) => (
+              <div
+                key={n.key}
+                className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium', TONE_PANEL[n.tone])}
+              >
+                {n.tone === 'err' ? (
+                  <XCircle className="size-4 shrink-0" aria-hidden />
+                ) : (
+                  <AlertTriangle className="size-4 shrink-0" aria-hidden />
+                )}
+                <span className="min-w-0 flex-1">{n.text}</span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
+                  aria-label={t('scanDispatch.dismiss')}
+                  onClick={() => dismissNote(n.key)}
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ))}
+            {state.items.length === 0 && notes.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 py-12 text-neutral-500">
+                <ScanLine className="size-8" aria-hidden />
+                <p className="text-sm">{state.printedCount === 0 ? t('scanDispatch.list.empty') : t('scanDispatch.waiting')}</p>
+              </div>
+            ) : null}
+            {state.items.map((item) => (
+              <ScanLineRow
+                key={item.orderId}
+                item={item}
+                carrierName={carrierName}
+                recent={recentId === item.orderId}
+                fixing={fixingId === item.orderId}
+                onRemove={() => onRemove(item.orderId)}
+                onRetry={() => onRetry(item.orderId)}
+                onFix={() => setFixingId((cur) => (cur === item.orderId ? null : item.orderId))}
+                onFixed={onFixed}
+              />
+            ))}
+          </>
+        )}
+      </div>
+    </>
+  )
+}
+
 function ScanLineRow({
   item,
-  big,
+  carrierName,
+  recent,
   fixing,
-  disabled,
   onRemove,
   onRetry,
   onFix,
   onFixed,
+  readOnly,
 }: {
   item: ScanItem
-  big: boolean
-  fixing: boolean
-  disabled: boolean
-  onRemove: () => void
-  onRetry: () => void
-  onFix: () => void
-  onFixed: (item: ScanItem) => void
+  carrierName: string
+  recent?: boolean
+  fixing?: boolean
+  onRemove?: () => void
+  onRetry?: () => void
+  onFix?: () => void
+  onFixed?: (item: ScanItem) => void
+  readOnly?: boolean
 }) {
   const { t } = useI18n()
   const failed = item.status === 'FAILED'
-  const format = bagsFormat(t, item.bags)
+  const sent = item.status === 'SENT'
+  const error = failed || item.issue?.severity === 'error'
+  const warn = !error && item.issue?.severity === 'warn'
+  const tone: ScanTone = error ? 'err' : warn ? 'warn' : 'ok'
+  const reason = failed
+    ? t('scanDispatch.failed.line', { carrier: carrierName, reason: oneLine(item.lastError ?? '') })
+    : item.issue
+      ? issueText(t, item.issue, carrierName)
+      : null
+  const fixable = failed || isFixable(item.issue)
 
   return (
     <div
       className={cn(
-        'rounded-lg border bg-white text-[13px] dark:bg-neutral-900',
-        failed
-          ? TONE_PANEL.err
-          : big
-            ? cn(TONE_PANEL.ok, 'animate-in fade-in zoom-in-95')
-            : 'border-neutral-200 dark:border-neutral-800',
+        'rounded-lg border text-[13px]',
+        sent ? 'border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900' : TONE_PANEL[tone],
+        recent && 'ring-2 ring-emerald-500',
       )}
     >
       <div className="flex items-center gap-3 px-3 py-2">
-        <StatusIcon status={item.status} />
+        {error ? (
+          <XCircle className="size-5 shrink-0 text-red-600" aria-hidden />
+        ) : warn ? (
+          <AlertTriangle className="size-5 shrink-0 text-amber-600" aria-hidden />
+        ) : (
+          <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-hidden />
+        )}
         <span className="w-16 shrink-0 font-mono font-semibold">#{cleanRef(item.ref)}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{item.customerName}</div>
-          <div className="truncate text-[12px] text-neutral-500">
+          <div className="truncate text-[12px] opacity-70">
             {item.governorate ?? '—'}
-            {item.status === 'SENT' && item.trackingNumber
-              ? ` · ${t('scanDispatch.line.tracking', { tracking: item.trackingNumber })}`
-              : ''}
+            {sent && item.trackingNumber ? ` · ${t('scanDispatch.line.tracking', { tracking: item.trackingNumber })}` : ''}
           </div>
         </div>
-        {big ? (
-          <span className="shrink-0 text-2xl font-extrabold leading-none tracking-tight">{format}</span>
-        ) : (
-          <span className="shrink-0 text-[12px] font-semibold text-neutral-600 dark:text-neutral-300">{format}</span>
-        )}
+        <span className={cn('shrink-0 font-bold', recent ? 'text-xl' : 'text-[12px]')}>{bagsFormat(t, item.bags)}</span>
         <span className="w-28 shrink-0 text-end font-medium tabular-nums">
           {item.cod > 0 ? t('scanDispatch.line.cod', { amount: formatMoney(item.cod) }) : t('scanDispatch.line.noCod')}
         </span>
-        {item.status === 'SCANNED' || failed ? (
+        {!readOnly && !sent && onRemove ? (
           <button
             type="button"
-            disabled={disabled}
-            className="shrink-0 rounded p-1 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-40 dark:hover:bg-white/10"
+            className="shrink-0 rounded p-1 opacity-70 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
             aria-label={t('scanDispatch.remove')}
             title={t('scanDispatch.remove')}
             onClick={onRemove}
@@ -685,33 +1064,29 @@ function ScanLineRow({
           <span className="size-6 shrink-0" aria-hidden />
         )}
       </div>
-      {failed ? (
-        <div className="flex flex-wrap items-center gap-2 border-t border-red-200 px-3 py-2 dark:border-red-900">
-          <span className="min-w-0 flex-1 text-[12px] font-medium">{oneLine(item.lastError ?? t('scanDispatch.status.FAILED'))}</span>
-          <Button type="button" size="sm" variant="secondary" onClick={onFix} disabled={disabled}><Pencil />
-            {t('scanDispatch.fix')}
-          </Button>
-          <Button type="button" size="sm" variant="secondary" onClick={onRetry} disabled={disabled}><RotateCcw />
-            {t('scanDispatch.retry')}
-          </Button>
+      {reason ? (
+        <div className="flex flex-wrap items-center gap-2 border-t border-current/15 px-3 py-2">
+          <span className="min-w-0 flex-1 text-[13px] font-semibold">{reason}</span>
+          {!readOnly && fixable && onFix ? (
+            <Button type="button" size="sm" variant="secondary" onClick={onFix}>
+              <Pencil />
+              {t('scanDispatch.fix')}
+            </Button>
+          ) : null}
+          {!readOnly && failed && onRetry ? (
+            <Button type="button" size="sm" variant="secondary" onClick={onRetry}>
+              <RotateCcw />
+              {t('scanDispatch.retry')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
-      {failed && fixing ? <FixForm item={item} onSaved={onFixed} onCancel={onFix} /> : null}
+      {!readOnly && fixing && fixable && onFix && onFixed ? <FixForm item={item} onSaved={onFixed} onCancel={onFix} /> : null}
     </div>
   )
 }
 
-function StatusIcon({ status }: { status: ScanItem['status'] }) {
-  const { t } = useI18n()
-  const label = t(`scanDispatch.status.${status}`)
-  if (status === 'SENT' || status === 'SCANNED') {
-    return <CheckCircle2 className="size-5 shrink-0 text-emerald-600" aria-label={label} />
-  }
-  if (status === 'SENDING') return <Truck className="size-5 shrink-0 text-neutral-500" aria-label={label} />
-  return <XCircle className="size-5 shrink-0 text-red-600" aria-label={label} />
-}
-
-/** Fix what the carrier refused (usually phone or address) without leaving the modal. */
+/** Fix what is wrong (phone, address, zone) without leaving the modal. */
 function FixForm({
   item,
   onSaved,
@@ -749,7 +1124,7 @@ function FixForm({
   }
 
   return (
-    <div className="grid gap-3 border-t border-red-200 bg-white/60 p-3 text-neutral-900 dark:border-red-900 dark:bg-neutral-900/60 dark:text-neutral-100 sm:grid-cols-2">
+    <div className="grid gap-3 border-t border-current/15 bg-white/70 p-3 text-neutral-900 dark:bg-neutral-900/70 dark:text-neutral-100 sm:grid-cols-2">
       <p className="text-[12px] font-semibold sm:col-span-2">{t('scanDispatch.fix.title', { ref: cleanRef(item.ref) })}</p>
       <label className="space-y-1 text-[12px] font-medium">
         {t('scanDispatch.fix.phone')}
@@ -757,12 +1132,7 @@ function FixForm({
       </label>
       <div className="space-y-1 text-[12px] font-medium">
         {t('scanDispatch.fix.gov')}
-        <FilterSelect
-          className="w-full text-[13px]"
-          aria-label={t('scanDispatch.fix.gov')}
-          value={gov}
-          onValueChange={setGov}
-        >
+        <FilterSelect className="w-full text-[13px]" aria-label={t('scanDispatch.fix.gov')} value={gov} onValueChange={setGov}>
           {TN_GOVERNORATES.map((g) => (
             <FilterSelectItem key={g} value={g}>
               {g}
@@ -786,6 +1156,216 @@ function FixForm({
           {t('scanDispatch.fix.save')}
         </Button>
       </div>
+    </div>
+  )
+}
+
+// ——————————————————————————— step 3 ———————————————————————————
+
+function SendStepView({
+  state,
+  summary,
+  carrierName,
+  resultView,
+  sending,
+  progress,
+}: {
+  state: ScanState
+  summary: BatchSummary
+  carrierName: string
+  resultView: boolean
+  sending: boolean
+  progress: { done: number; total: number } | null
+}) {
+  const { t } = useI18n()
+
+  if (sending) {
+    const pct = progress && progress.total ? (progress.done / progress.total) * 100 : 0
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 py-10 text-center" role="status">
+        <Truck className="size-10 text-neutral-500" aria-hidden />
+        <h3 className="text-3xl font-bold tabular-nums">
+          {progress ? t('scanDispatch.progress', { done: progress.done, total: progress.total }) : t('scanDispatch.confirm.sending')}
+        </h3>
+        <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
+          <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${pct}%` }} />
+        </div>
+        <p className="text-[13px] text-neutral-500">{t('scanDispatch.confirm.keepOpen')}</p>
+      </div>
+    )
+  }
+
+  if (resultView) {
+    const failedLines = state.items.filter((i) => i.status === 'FAILED' || (i.status === 'SCANNED' && i.issue?.severity === 'error'))
+    const sentLines = state.items.filter((i) => i.status === 'SENT')
+    const hasErrors = failedLines.length > 0
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 space-y-1 px-6 py-6 text-center">
+          <h3 className={cn('text-4xl font-extrabold tracking-tight', hasErrors ? 'text-neutral-900 dark:text-neutral-50' : 'text-emerald-600')}>
+            {resultHeadline(t, summary)}
+          </h3>
+          {hasErrors ? <p className="text-[14px] text-neutral-500">{t('scanDispatch.result.failedHint')}</p> : null}
+        </div>
+        <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-5 pb-3">
+          {failedLines.map((i) => (
+            <ScanLineRow key={i.orderId} item={i} carrierName={carrierName} readOnly />
+          ))}
+          {sentLines.map((i) => (
+            <ScanLineRow key={i.orderId} item={i} carrierName={carrierName} readOnly />
+          ))}
+        </div>
+      </div>
+    )
+  }
+
+  // Confirmation: one screen, no surprises.
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 py-10 text-center">
+      <h3 className="text-sm font-semibold uppercase tracking-wide text-neutral-500">{t('scanDispatch.confirm.title')}</h3>
+      <div className="text-4xl font-extrabold tracking-tight">
+        {t('scanDispatch.confirm.summary', { count: summary.ready, carrier: carrierName })}
+      </div>
+      <div className="text-2xl font-bold tabular-nums">{t('scanDispatch.confirm.cod', { amount: formatMoney(summary.readyCod) })}</div>
+      {summary.blocked > 0 ? (
+        <p className="rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-[14px] font-semibold text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100">
+          {summary.blocked === 1
+            ? t('scanDispatch.confirm.errors.one')
+            : t('scanDispatch.confirm.errors', { count: summary.blocked })}
+        </p>
+      ) : null}
+      {summary.changed > 0 ? (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-[13px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          {t('scanDispatch.confirm.changed', { count: summary.changed })}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+// ——————————————————————————— footer: one primary button per step ———————————————————————————
+
+function StepFooter({
+  step,
+  askResume,
+  summary,
+  carrierLabelRequired,
+  resultView,
+  sending,
+  bordereaux,
+  busy,
+  hasCarrier,
+  onNext,
+  onBack,
+  onConfirm,
+  onPrintBordereau,
+  onPrintLabels,
+  onFinish,
+}: {
+  step: ScanStep
+  askResume: boolean
+  summary: BatchSummary
+  carrierLabelRequired: boolean
+  resultView: boolean
+  sending: boolean
+  bordereaux: ScanState['bordereaux']
+  busy: Busy | null
+  hasCarrier: boolean
+  onNext: () => void
+  onBack: () => void
+  onConfirm: () => void
+  onPrintBordereau: (id: string) => void
+  onPrintLabels: () => void
+  onFinish: () => void
+}) {
+  const { t } = useI18n()
+  if (askResume) return null
+  const primary = 'h-12 min-w-44 px-6 text-base'
+
+  let left: React.ReactNode = null
+  let right: React.ReactNode = null
+
+  if (step === 1) {
+    right = (
+      <Button type="button" size="lg" className={primary} disabled={!hasCarrier || busy === 'carrier'} onClick={onNext}>
+        {t('scanDispatch.next')}
+      </Button>
+    )
+  } else if (step === 2) {
+    left =
+      summary.blocked > 0 ? (
+        <span className="text-[13px] font-semibold text-red-700 dark:text-red-300">
+          {t('scanDispatch.step2.blocked', { count: summary.blocked })}
+        </span>
+      ) : summary.ready === 0 ? (
+        <span className="text-[13px] text-neutral-500">{t('scanDispatch.step2.none')}</span>
+      ) : null
+    right = (
+      <Button type="button" size="lg" className={primary} disabled={summary.ready === 0 || !hasCarrier} onClick={onNext}>
+        {t('scanDispatch.next.count', { count: summary.ready })}
+      </Button>
+    )
+  } else if (sending) {
+    right = (
+      <Button type="button" size="lg" className={primary} disabled loading>
+        {t('scanDispatch.confirm.sending')}
+      </Button>
+    )
+  } else if (resultView) {
+    const hasErrors = summary.failed + summary.blocked > 0
+    left = (
+      <Button type="button" variant="ghost" size="lg" className="h-12" loading={busy === 'close'} onClick={onFinish}>
+        {hasErrors ? t('scanDispatch.result.fixErrors') : t('scanDispatch.result.finish')}
+      </Button>
+    )
+    right = (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {carrierLabelRequired && summary.sent > 0 ? (
+          <Button type="button" variant="secondary" size="lg" className="h-12" loading={busy === 'labels'} onClick={onPrintLabels}>
+            <Printer />
+            {t('scanDispatch.printCarrierLabels')}
+          </Button>
+        ) : null}
+        {bordereaux.map((b) => (
+          <Button
+            key={b.id}
+            type="button"
+            size="lg"
+            className={primary}
+            loading={busy === `bord:${b.id}`}
+            onClick={() => onPrintBordereau(b.id)}
+          >
+            <Printer />
+            {bordereaux.length > 1 ? t('scanDispatch.printBordereauCode', { code: b.code }) : t('scanDispatch.printBordereau')}
+          </Button>
+        ))}
+      </div>
+    )
+  } else {
+    left = (
+      <Button type="button" variant="secondary" size="lg" className="h-12" disabled={busy === 'send'} onClick={onBack}>
+        {t('scanDispatch.back')}
+      </Button>
+    )
+    right = (
+      <Button
+        type="button"
+        size="lg"
+        className={primary}
+        disabled={summary.ready === 0 || busy !== null || !hasCarrier}
+        loading={busy === 'send'}
+        onClick={onConfirm}
+      >
+        <Truck />
+        {t('scanDispatch.confirm.button')}
+      </Button>
+    )
+  }
+
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-neutral-200 bg-card px-5 py-3 dark:border-neutral-800">
+      <div className="min-w-0">{left}</div>
+      <div className="shrink-0">{right}</div>
     </div>
   )
 }

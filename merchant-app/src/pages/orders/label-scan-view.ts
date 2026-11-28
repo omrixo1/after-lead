@@ -1,12 +1,13 @@
 import { bagKindLabel } from '@/pages/wms/handouts/handout-utils'
 import type { MessageKey } from '@/lib/i18n'
-import type { ScanBag, ScanCarrier, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
+import type { ScanBag, ScanCarrier, ScanIssue, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 export type ScanTone = 'ok' | 'warn' | 'err'
+export type ScanStep = 1 | 2 | 3
 
-/** How long the big « Pack ×2 » stays on a freshly scanned line, so the packer checks the bag. */
+/** How long the line of a fresh scan stays highlighted. */
 export const BIG_FORMAT_MS = 2000
 
 /** « 1057 » from « #1057 » (the UI adds the # itself). */
@@ -24,35 +25,63 @@ export function bagsFormat(t: T, bags: ScanBag[]): string {
     .join(' + ')
 }
 
+/** The one plain sentence for a line that cannot go (or should be checked) — every one says what to do. */
+export function issueText(t: T, issue: ScanIssue, carrierName: string): string {
+  return t(`scanDispatch.issue.${issue.code}` as MessageKey, { carrier: carrierName, stage: issue.stage ?? '—' })
+}
+
+/** Lines the packer can fix in place (phone, address, zone); the others are removed or fixed on the order. */
+export function isFixable(issue: ScanIssue | null): boolean {
+  return issue?.code === 'phone' || issue?.code === 'address' || issue?.code === 'zone'
+}
+
 export type ScanNote = { tone: Exclude<ScanTone, 'ok'>; text: string }
 
-/** What the packer sees for a scan: tone (sound + flash) and, for refusals / duplicates, the red / orange line. */
-export function scanFeedback(t: T, res: ScanResult): { tone: ScanTone; note: ScanNote | null } {
+/** The big message after a scan: what the packer must see (and hear) even without reading the list. */
+export type ScanBanner = { tone: ScanTone; title: string; detail: string }
+
+/** What the packer sees for a scan: tone (sound + flash), the banner and, for refusals / duplicates, the line. */
+export function scanFeedback(
+  t: T,
+  res: ScanResult,
+  carrierName: string,
+): { tone: ScanTone; note: ScanNote | null; banner: ScanBanner } {
   switch (res.result) {
-    case 'ok':
-      return { tone: 'ok', note: null }
-    case 'duplicate':
+    case 'ok': {
+      const format = bagsFormat(t, res.item.bags).toUpperCase()
+      const detail = [`#${cleanRef(res.item.ref)}`, res.item.customerName, res.item.governorate ?? '']
+        .filter(Boolean)
+        .join(' · ')
+      if (res.item.issue?.severity === 'error') {
+        // Added to the list, but red: it will not be sent until it is fixed or removed.
+        const text = issueText(t, res.item.issue, carrierName)
+        return { tone: 'err', note: null, banner: { tone: 'err', title: text, detail } }
+      }
+      return { tone: 'ok', note: null, banner: { tone: 'ok', title: format, detail } }
+    }
+    case 'duplicate': {
+      const text = t('scanDispatch.dup.ref', { ref: cleanRef(res.ref) })
       return {
         tone: 'warn',
-        note: { tone: 'warn', text: `${t('scanDispatch.dup')} · ${t('scanDispatch.dup.ref', { ref: cleanRef(res.ref) })}` },
+        note: { tone: 'warn', text },
+        banner: { tone: 'warn', title: t('scanDispatch.banner.dup'), detail: text },
       }
-    case 'rejected':
-      return {
-        tone: 'err',
-        note: {
-          tone: 'err',
-          text: t(`scanDispatch.reject.${res.reason}` as MessageKey, {
-            ref: cleanRef(res.ref),
-            stage: res.stage ?? '—',
-          }),
-        },
-      }
-    case 'unknown':
-      return { tone: 'err', note: { tone: 'err', text: t('scanDispatch.unknown', { code: res.barcode }) } }
+    }
+    case 'rejected': {
+      const text = t(`scanDispatch.reject.${res.reason}` as MessageKey, {
+        ref: cleanRef(res.ref),
+        stage: res.stage ?? '—',
+      })
+      return { tone: 'err', note: { tone: 'err', text }, banner: { tone: 'err', title: text, detail: '' } }
+    }
+    case 'unknown': {
+      const text = t('scanDispatch.unknown', { code: res.barcode })
+      return { tone: 'err', note: { tone: 'err', text }, banner: { tone: 'err', title: text, detail: '' } }
+    }
   }
 }
 
-/** The state after a scan: a new OK line goes on top (newest first), the counters follow the server. */
+/** The state after a scan: a new line goes on top (newest first), the counters follow the server. */
 export function applyScanResult(state: ScanState, res: ScanResult): ScanState {
   const counts = { printedCount: res.printedCount, scannedCount: res.scannedCount }
   if (res.result !== 'ok') return { ...state, ...counts }
@@ -70,8 +99,14 @@ export function replaceScanItem(state: ScanState, item: ScanItem): ScanState {
 }
 
 export type BatchSummary = {
-  /** Lines the send button will take (scanned, not sent yet). */
-  toSend: number
+  /** Lines the confirmation will send (ready, orange ones included). */
+  ready: number
+  /** Lines that will NOT be sent: red, or refused by the carrier. */
+  blocked: number
+  /** Ready lines whose order changed since the scan (orange). */
+  changed: number
+  /** COD total of the ready lines. */
+  readyCod: number
   sending: number
   sent: number
   failed: number
@@ -80,18 +115,32 @@ export type BatchSummary = {
 }
 
 export function summarizeItems(items: ScanItem[]): BatchSummary {
-  const sentOrderIds: string[] = []
-  const out = { toSend: 0, sending: 0, sent: 0, failed: 0 }
+  const out: BatchSummary = {
+    ready: 0,
+    blocked: 0,
+    changed: 0,
+    readyCod: 0,
+    sending: 0,
+    sent: 0,
+    failed: 0,
+    sentOrderIds: [],
+  }
   for (const i of items) {
-    if (i.status === 'SCANNED') out.toSend += 1
-    else if (i.status === 'SENDING') out.sending += 1
-    else if (i.status === 'FAILED') out.failed += 1
-    else {
+    if (i.status === 'SENDING') out.sending += 1
+    else if (i.status === 'SENT') {
       out.sent += 1
-      sentOrderIds.push(i.orderId)
+      out.sentOrderIds.push(i.orderId)
+    } else if (i.status === 'FAILED') {
+      out.failed += 1
+      out.blocked += 1
+    } else if (i.issue?.severity === 'error') out.blocked += 1
+    else {
+      out.ready += 1
+      out.readyCod += i.cod
+      if (i.issue?.severity === 'warn') out.changed += 1
     }
   }
-  return { ...out, sentOrderIds }
+  return out
 }
 
 /** « 8/12 envoyés »: orders of the running job that are done (sent or refused), over the job's total. */
@@ -110,8 +159,92 @@ export function pickCarrier(carriers: ScanCarrier[], picked: string | null, sugg
   )
 }
 
-/** The raw API refusal of a carrier is kept as is; this only trims it for a one-line display. */
+/** The carrier's own words, kept as is but trimmed to one line. */
 export function oneLine(message: string, max = 160): string {
   const flat = message.replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+}
+
+/**
+ * Where the modal opens: a send in progress or its result → step 3; a saved batch → ask to resume (step 2 once
+ * accepted); nothing yet → step 2 when a carrier is preselected, else step 1.
+ */
+export function initialStep(state: ScanState): { step: ScanStep; askResume: boolean } {
+  const summary = summarizeItems(state.items)
+  if (state.sending || summary.sent > 0) return { step: 3, askResume: false }
+  if (state.items.length > 0) return { step: 2, askResume: true }
+  return { step: state.carriers.length > 0 ? 2 : 1, askResume: false }
+}
+
+/** The modal shows a finished send (not the confirmation): the batch holds lines that already reached the carrier. */
+export function isResultView(state: ScanState): boolean {
+  return !state.sending && state.items.some((i) => i.status === 'SENT')
+}
+
+/** Result headline: « 10 envoyés ✓ · 2 en erreur ». */
+export function resultHeadline(t: T, summary: BatchSummary): string {
+  if (summary.sent === 0) return t('scanDispatch.result.none', { failed: summary.blocked })
+  const failed = summary.blocked
+  return failed > 0
+    ? t('scanDispatch.result.both', { ok: summary.sent, failed })
+    : t('scanDispatch.result.ok', { ok: summary.sent })
+}
+
+/**
+ * A barcode scanner types like a very fast keyboard and ends with Enter. If that Enter lands on a focused button
+ * (« Confirmer l'envoi »), it would click it: so Enter / Space on a button are refused for a moment after a burst of
+ * quick keystrokes. Humans never type 3 keys under 60 ms apart.
+ */
+export class ScannerGuard {
+  private times: number[] = []
+  private blockedUntil = 0
+
+  static readonly GAP_MS = 60
+  static readonly BURST_KEYS = 3
+  static readonly HOLD_MS = 500
+
+  /** Feed every keydown. Returns true when this key must not activate a button. */
+  onKey(key: string, now: number): boolean {
+    if (key.length === 1 && key !== ' ') {
+      this.times = [...this.times.filter((x) => now - x < 400), now].slice(-12)
+      if (this.burstAt(now)) this.blockedUntil = now + ScannerGuard.HOLD_MS
+      return false
+    }
+    if (key === 'Enter' || key === ' ') return this.burstAt(now) || now < this.blockedUntil
+    return false
+  }
+
+  /** True while a scanner burst is (or was just) typing: a click made now was not made by a person. */
+  isBlocked(now: number): boolean {
+    return this.burstAt(now) || now < this.blockedUntil
+  }
+
+  private burstAt(now: number): boolean {
+    const recent = this.times.filter((x) => now - x < 400)
+    if (recent.length < ScannerGuard.BURST_KEYS) return false
+    let run = 1
+    for (let i = recent.length - 1; i > 0; i -= 1) {
+      if (recent[i]! - recent[i - 1]! <= ScannerGuard.GAP_MS) {
+        run += 1
+        if (run >= ScannerGuard.BURST_KEYS && now - recent[recent.length - 1]! <= ScannerGuard.GAP_MS * 2) return true
+      } else break
+    }
+    return false
+  }
+}
+
+/** Badge on the orders list: « En cours d'envoi par Dali ». */
+export function scanLockText(t: T, lock: { by: string | null }): string {
+  return lock.by ? t('scanDispatch.lock', { name: lock.by }) : t('scanDispatch.lock.unknown')
+}
+
+/** Second confirmation when cancelling an order that sits in someone's open batch. */
+export function scanLockCancelText(t: T, _lock: { by: string | null }): string {
+  return t('scanDispatch.lock.cancelConfirm')
+}
+
+/** True when a key press lands on something a key can activate (button, radio card, link). */
+export function isActivatable(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false
+  return target.closest('button') !== null || target.closest('a') !== null || target.closest('[role=radio]') !== null
 }
