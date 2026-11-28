@@ -810,8 +810,19 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
 
   it('backfill: orders confirmed before the carrier feature get the workspace carrier; nothing else is touched', async () => {
     const [a, b] = await Promise.all(['BF1', 'BF2'].map(confirmedOrder))
+    // The confirmation assigns the carrier in the background: let it land first, then strip it (the pre-feature state).
+    for (let i = 0; i < 40; i += 1) {
+      const n = await prisma.order.count({ where: { id: { in: [a!, b!] }, assignedCarrierAccountId: { not: null } } })
+      if (n === 2) break
+      await new Promise((r) => setTimeout(r, 100))
+    }
     await prisma.order.updateMany({ where: { id: { in: [a!, b!] } }, data: { assignedCarrierAccountId: null } })
     const backfill = app.get(OrderCarrierBackfillService)
+    // The report (dry run) lists them and writes nothing.
+    const plan = await backfill.plan(tenantId)
+    expect(plan.eligible).toBeGreaterThanOrEqual(2)
+    expect(Object.values(plan.byCarrier).reduce((n, c) => n + c, 0)).toBe(plan.eligible - plan.unresolved)
+    expect((await orderOf(a!)).assignedCarrierAccountId).toBeNull()
     expect(await backfill.backfillTenant(tenantId)).toBeGreaterThanOrEqual(2)
     expect((await orderOf(a!)).assignedCarrierAccountId).not.toBeNull()
     expect((await orderOf(b!)).assignedCarrierAccountId).not.toBeNull()
