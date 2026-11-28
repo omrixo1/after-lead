@@ -24,6 +24,7 @@ import {
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
+import { StepTimer } from '../common/step-timer'
 import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
 import { dbTrafficMeter } from '../prisma/db-traffic-meter'
@@ -550,9 +551,20 @@ export class ConfirmationService {
       excludeOrderId?: string
     },
   ) {
-    // Target ≤3 DB RTTs: (1) session (2) claim CTE (3) lean order card.
-    // Settings/prefs cached; presence/prefetch/history deferred off the hot path.
-    const session = await this.requireActiveSession(tenantId, agentUserId)
+    // Target ≤3 DB RTTs: (1) session (2) claim CTE (3) siblings read. Settings/prefs/store cached; presence,
+    // sibling locks, the N+1 prefetch and history are all off the hot path.
+    const timer = new StepTimer('confirmation.next', this.logger)
+    // Everything a cold cache needs is asked at once (one round trip of wall time, not four in a row).
+    const quiet = <T,>(p: Promise<T>) => {
+      p.catch(() => undefined)
+      return p
+    }
+    const sessionP = quiet(this.requireActiveSession(tenantId, agentUserId))
+    const settingsP = quiet(opts?.settings ? Promise.resolve(opts.settings) : this.getSettingsCached(tenantId))
+    const prefsP = quiet(this.getPrefsCached(tenantId, agentUserId))
+    const boutiquesP = quiet(this.boutiquesOf(tenantId))
+    const session = await sessionP
+    timer.mark('session')
     if (session.pausedAt) {
       throw new BadRequestException(apiMessage('confirmation.sessionPausedBeforeCall'))
     }
@@ -568,7 +580,8 @@ export class ConfirmationService {
       )
     }
 
-    const settings = opts?.settings ?? (await this.getSettingsCached(tenantId))
+    const settings = await settingsP
+    timer.mark('settings')
     if (settings.maxPerHour != null && settings.maxPerHour > 0) {
       const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
       const recent = await this.prisma.confirmationAttempt.findMany({
@@ -593,7 +606,8 @@ export class ConfirmationService {
       }
     }
 
-    const prefs = await this.getPrefsCached(tenantId, agentUserId)
+    const prefs = await prefsP
+    timer.mark('prefs')
 
     // Retry claim/card: a just-postponed or stale lock must not 400 the agent — drop & reclaim.
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -616,23 +630,26 @@ export class ConfirmationService {
         settings,
         sweepExpired: false,
         // Prefetch fills in background inside claimNext — never block first card.
-        fillPrefetch: true,
+        fillPrefetch: false,
         excludeOrderId: opts?.excludeOrderId,
       })
+      timer.mark('claim+siblings')
       if (!claimed.currentOrderId) {
-        return this.emptyQueueResult(tenantId, agentUserId, prefs)
+        const empty = await this.emptyQueueResult(tenantId, agentUserId, prefs)
+        timer.mark('emptyResult')
+        timer.done('empty')
+        return empty
       }
       try {
         if (claimed.leanRow?.status) {
           const card = this.leanCardFromClaimRow(claimed.leanRow)
           const siblingIds = claimed.siblingOrderIds ?? []
-          // The store label is part of the first card (never popping in after it): one indexed lookup.
-          const boutique = await this.prisma.order
-            .findFirst({
-              where: { id: claimed.currentOrderId, tenantId },
-              select: { boutique: { select: { id: true, name: true, logo: true, confirmationScript: true } } },
-            })
-            .then((r) => r?.boutique ?? null)
+          // The store label is part of the first card (never popping in after it); stores are cached.
+          const boutique = claimed.leanRow.boutique_id
+            ? ((await boutiquesP).get(claimed.leanRow.boutique_id) ?? null)
+            : null
+          timer.mark('boutique')
+          timer.done()
           return {
             ...card,
             order: {
@@ -641,12 +658,11 @@ export class ConfirmationService {
               relatedOrders: siblingIds.map((id) => ({ id })),
               relatedCount: siblingIds.length,
             },
-            prefetch: claimed.prefetchedOrderId
-              ? { id: claimed.prefetchedOrderId }
-              : null,
+            // The N+1 card is fetched separately (GET /confirmation/prefetch) once this one is on screen.
+            prefetch: null,
           }
         }
-        return await this.nextWithPrefetch(
+        const card = await this.nextWithPrefetch(
           tenantId,
           agentUserId,
           session.id,
@@ -655,6 +671,9 @@ export class ConfirmationService {
           null,
           { lean: true },
         )
+        timer.mark('card')
+        timer.done('fallback')
+        return card
       } catch (err) {
         if (!(err instanceof BadRequestException)) throw err
         await this.prisma.confirmationLock.deleteMany({ where: { orderId: claimed.currentOrderId } })
@@ -777,6 +796,49 @@ export class ConfirmationService {
         history: { count: 0, returnRate: 0, highRisk: false, items: [] },
       },
       prefetch: null,
+    }
+  }
+
+  private readonly boutiqueCache = new Map<string, { at: number; byId: Map<string, { id: string; name: string; logo: string | null; confirmationScript: string | null }> }>()
+
+  /** The workspace's stores (name, logo, call script), cached a minute: the first card never waits for them. */
+  private async boutiquesOf(tenantId: string) {
+    const hit = this.boutiqueCache.get(tenantId)
+    if (hit && Date.now() - hit.at < 60_000) return hit.byId
+    const rows = await this.prisma.boutique.findMany({
+      where: { tenantId },
+      select: { id: true, name: true, logo: true, confirmationScript: true },
+    })
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    this.boutiqueCache.set(tenantId, { at: Date.now(), byId })
+    return byId
+  }
+
+  /**
+   * The order after the current one (N+1), reserved for this agent and returned as a full card so the app can show it
+   * the instant the current one is done. Called by the app while the agent works; `order: null` when none is available.
+   */
+  async prefetchCard(tenantId: string, agentUserId: string) {
+    const timer = new StepTimer('confirmation.prefetch', this.logger)
+    const session = await this.requireActiveSession(tenantId, agentUserId)
+    if (session.pausedAt) return { order: null }
+    const [settings, prefs] = await Promise.all([this.getSettingsCached(tenantId), this.getPrefsCached(tenantId, agentUserId)])
+    timer.mark('settings')
+    const id = await this.claim.ensurePrefetch({ tenantId, agentUserId, session, prefs, settings })
+    timer.mark('reserve')
+    if (!id) {
+      timer.done('none')
+      return { order: null }
+    }
+    try {
+      const card = await this.orderCard(tenantId, id, agentUserId, settings)
+      timer.mark('card')
+      timer.done()
+      return { order: card.empty ? null : card.order }
+    } catch (err) {
+      if (!(err instanceof BadRequestException)) throw err
+      await this.prisma.confirmationLock.deleteMany({ where: { orderId: id } })
+      return { order: null }
     }
   }
 
@@ -2521,8 +2583,9 @@ export class ConfirmationService {
       const feeNow = body.shippingFee != null ? body.shippingFee : oldFee
       const currency = current?.currency || 'TND'
       const oldPcts = effectiveLineDiscountPcts(oldLines, { total: oldTotal, shippingFee: oldFee })
+      const originals = await this.originalsFor(tenantId, current?.originalLines, oldLines)
       if (body.offerChange || body.addOffer || body.replaceLine || body.removeLine) {
-        const built = await this.applyOfferOps(tenantId, body, oldLines, oldPcts, currency, originalsOf(current?.originalLines, oldLines))
+        const built = await this.applyOfferOps(tenantId, body, oldLines, oldPcts, currency, originals)
         nextLines = built.lines
         offerPcts = built.pcts
         historyReasons.push(built.note)
@@ -2530,7 +2593,7 @@ export class ConfirmationService {
         this.assertLinesUntouched(oldLines, oldPcts, body.lines)
       }
       // A full edit never loses the « Upsell » / « Cross-sell » tags of the lines it keeps.
-      if (body.lines) nextLines = carryLineSource(oldLines, body.lines, originalsOf(current?.originalLines, oldLines))
+      if (body.lines) nextLines = carryLineSource(oldLines, body.lines, originals)
       const lines = nextLines!
       // Channel discount (EasySell…): follows the edited quantities at the same % per unit; the agent can remove it.
       const disc = offerPcts
@@ -2653,6 +2716,21 @@ export class ConfirmationService {
       }
       used.add(idx)
     }
+  }
+
+  /** Lines the order arrived with, each product known (ingest stores the variant; the product is read when missing). */
+  private async originalsFor(tenantId: string, originalLines: unknown, currentLines: StoredOrderLine[]) {
+    const originals = originalsOf(originalLines, currentLines)
+    const missing = [...new Set(originals.filter((o) => !o.productId && o.variantId).map((o) => o.variantId as string))]
+    if (!missing.length) return originals
+    const rows = await this.prisma.variant.findMany({
+      where: { id: { in: missing }, tenantId },
+      select: { id: true, productId: true },
+    })
+    const productOf = new Map(rows.map((r) => [r.id, r.productId]))
+    return originals.map((o) =>
+      !o.productId && o.variantId && productOf.has(o.variantId) ? { ...o, productId: productOf.get(o.variantId) } : o,
+    )
   }
 
   /**
@@ -2849,7 +2927,7 @@ export class ConfirmationService {
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     // Garde-fou : ne jamais servir une carte hors file (ex. SHIPPED sous lock zombie).
     if (!this.isStillQueueEligible(order)) {
-      await this.prisma.confirmationLock.deleteMany({ where: { orderId } })
+      await this.prisma.confirmationLock.deleteMany({ where: { orderId, tenantId } })
       throw new BadRequestException(
         apiMessage('confirmation.alreadyStatusLeftQueue', { orderStatus: order.status }),
       )

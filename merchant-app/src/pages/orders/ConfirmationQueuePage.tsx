@@ -92,6 +92,7 @@ import {
   confirmationHeartbeat,
   endConfirmationSession,
   fetchConfirmationNext,
+  fetchConfirmationPrefetch,
   fetchConfirmationSession,
   newOutcomeMutationId,
   OUTCOME_LABEL_KEYS,
@@ -1208,9 +1209,13 @@ export function ConfirmationQueuePage() {
     (res: ConfirmationNextResponse, opts?: { announce?: boolean; keepOrderIfMissing?: boolean }) => {
       setIdle(idleFrom(res))
       const blocked = rejectBlockRef.current
-      const nextPrefetch =
-        res.prefetch && !res.empty && !blocked.has(res.prefetch.id) ? res.prefetch : null
-      setPrefetch(nextPrefetch)
+      // /next no longer carries the N+1 card (it is fetched on its own): keep the one we hold, unless it is now current.
+      const served = !res.empty ? res.order?.id : null
+      setPrefetch((held) => {
+        const fromServer = res.prefetch && !res.empty && !blocked.has(res.prefetch.id) && res.prefetch.lines ? res.prefetch : null
+        const keep = fromServer ?? held
+        return keep && keep.id !== served && !blocked.has(keep.id) ? keep : null
+      })
       if (!res.empty && res.order) {
         if (blocked.has(res.order.id)) {
           // Keep current card when server tries to re-serve a rejected order.
@@ -1255,25 +1260,29 @@ export function ConfirmationQueuePage() {
     [token, refreshSession, applyNextPayload],
   )
 
-  /** After optimistic promote: refill N+1 without touching the current card. */
+  /** Fetches (and reserves) N+1 in the background so the next order shows instantly. Never touches the current card. */
   const refillPrefetch = useCallback(async () => {
     if (!token) return
     try {
-      const res = await fetchConfirmationNext(token)
-      setIdle(idleFrom(res))
-      const nextPrefetch =
-        res.prefetch && !res.empty && !rejectBlockRef.current.has(res.prefetch.id)
-          ? res.prefetch
-          : null
-      setPrefetch(nextPrefetch)
-      // If server current drifted from UI, heal — unless that order is blocked after a reject.
-      if (!res.empty && res.order && orderRef.current && res.order.id !== orderRef.current.id) {
-        if (!rejectBlockRef.current.has(res.order.id)) setOrder(res.order)
-      }
+      const res = await fetchConfirmationPrefetch(token)
+      const card = res.order
+      const keep =
+        card && !rejectBlockRef.current.has(card.id) && card.id !== orderRef.current?.id ? card : null
+      setPrefetch((held) => keep ?? (held && held.id !== orderRef.current?.id ? held : null))
     } catch {
       /* non-fatal */
     }
   }, [token])
+
+  // While the agent works on an order, N+1 is loaded in the background (once per current order).
+  const prefetchAskedFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!order?.id || !token || state?.state !== 'ACTIVE') return
+    if (prefetchRef.current && prefetchRef.current.id !== order.id) return
+    if (prefetchAskedFor.current === order.id) return
+    prefetchAskedFor.current = order.id
+    void refillPrefetch()
+  }, [order?.id, token, state?.state, refillPrefetch])
 
   const onQueueSignal = useCallback(async () => {
     const s = stateRef.current
@@ -1282,7 +1291,8 @@ export function ConfirmationQueuePage() {
       return
     }
     if (orderRef.current) {
-      // En cours d’appel : maj compteur restantes seulement
+      // En cours d’appel : maj compteur restantes seulement; a new order may now fill the empty N+1 slot.
+      if (!prefetchRef.current) void refillPrefetch()
       await refreshSession()
       return
     }

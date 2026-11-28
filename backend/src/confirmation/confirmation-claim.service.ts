@@ -57,6 +57,9 @@ type ClaimRow = {
   recall_count?: number | null
   source?: string | null
   callback_at?: Date | string | null
+  boutique_id?: string | null
+  /** Other open orders of the same customer (candidates, filtered by normalized phone in JS). */
+  sibling_rows?: Array<{ id: string; phone: string }> | null
 }
 
 @Injectable()
@@ -313,61 +316,101 @@ export class ConfirmationClaimService {
     // Freeze before siblings/prefetch so X-Db-Queries stays ≤3 (CTE path only).
     dbTrafficMeter.freezeRequest()
 
-    // Use a normal $transaction (not $interactiveTransaction): interactive sessions on
-    // the Supabase pooler routinely took 10–30 s and blocked /confirmation/next.
+    // The agent's phone lock was taken by the claim CTE itself, so no colleague can claim this customer's other
+    // orders. Listing them is one plain read; the sibling LOCK rows (an interactive transaction: many pooler round
+    // trips) are written after the response, never while the agent waits.
     let siblingOrderIds: string[] = []
     if (phoneNormalized) {
       try {
-        siblingOrderIds = await this.prisma.$transaction(
-          async (tx) => {
-            await this.lockPhoneAndSiblings(tx, {
-              tenantId: args.tenantId,
-              agentUserId: args.agentUserId,
-              sessionId: args.session.id,
-              primaryOrderId: claimed!.id,
-              phoneNormalized,
-            })
-            const sibs = await tx.confirmationLock.findMany({
-              where: {
-                agentUserId: args.agentUserId,
-                kind: ConfirmationLockKind.SIBLING,
-                expiresAt: { gt: new Date() },
-              },
-              select: { orderId: true },
-            })
-            return sibs.map((s) => s.orderId)
-          },
-          { timeout: 5_000 },
-        )
-      } catch (err) {
-        this.logger.warn(
-          `sibling lock after CTE: ${err instanceof Error ? err.message : String(err)}`,
-        )
-      }
-    }
-
-    let prefetchedOrderId: string | null = null
-    if (args.fillPrefetch !== false) {
-      try {
-        prefetchedOrderId = await this.tryPrefetch({
-          ...args,
-          excludeOrderId: claimed.id,
-          excludePhone: phoneNormalized,
-          multiStore: 0,
+        // The claim statement already listed them (no extra round trip); the rules path reads them separately.
+        siblingOrderIds = Array.isArray(claimed.sibling_rows)
+          ? claimed.sibling_rows.filter((r) => normalizeTnPhone(r.phone) === phoneNormalized).map((r) => r.id)
+          : await this.findSiblingIds(args.tenantId, claimed.id, phoneNormalized)
+        void this.lockSiblingsInBackground({
+          tenantId: args.tenantId,
+          agentUserId: args.agentUserId,
+          sessionId: args.session.id,
+          primaryOrderId: claimed.id,
+          phoneNormalized,
         })
       } catch (err) {
-        this.logger.warn(
-          `prefetch after CTE: ${err instanceof Error ? err.message : String(err)}`,
-        )
+        this.logger.warn(`siblings after CTE: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
 
+    // The next order (N+1) is reserved after the response too: the app asks for it separately (`ensurePrefetch`).
     return {
       currentOrderId: claimed.id,
-      prefetchedOrderId,
+      prefetchedOrderId: null,
       leanRow: claimed,
       siblingOrderIds,
     }
+  }
+
+  /** Other open orders of the same customer (same normalized phone), up to 20. One read, no lock. */
+  private async findSiblingIds(tenantId: string, primaryOrderId: string, phoneNormalized: string): Promise<string[]> {
+    const rows = await this.prisma.order.findMany({
+      where: {
+        tenantId,
+        isCod: true,
+        unreachableAt: null,
+        needsReviewAt: null,
+        id: { not: primaryOrderId },
+        OR: [{ status: OrderStatus.PENDING }, { status: OrderStatus.POSTPONED, callbackAt: { lte: new Date() } }],
+        customerPhone: { contains: phoneNormalized.slice(-8) },
+      },
+      select: { id: true, customerPhone: true },
+      take: 20,
+    })
+    return rows.filter((r) => normalizeTnPhone(r.customerPhone) === phoneNormalized).map((r) => r.id)
+  }
+
+  private lockSiblingsInBackground(args: {
+    tenantId: string
+    agentUserId: string
+    sessionId: string
+    primaryOrderId: string
+    phoneNormalized: string
+  }): void {
+    void this.prisma
+      .$transaction(
+        async (tx) => {
+          await this.lockPhoneAndSiblings(tx, args)
+        },
+        { timeout: 5_000 },
+      )
+      .catch((err) => this.logger.warn(`sibling lock: ${err instanceof Error ? err.message : String(err)}`))
+  }
+
+  /**
+   * Reserves the order after the one the agent is on (PREFETCH lock) unless one is already held. Returns its id, or
+   * null when nothing else can be given right now. Called by the app while the agent works on the current order.
+   */
+  async ensurePrefetch(args: {
+    tenantId: string
+    agentUserId: string
+    session: ConfirmationSession
+    prefs: ConfirmationPrefs
+    settings: TenantConfirmationSettingsDto
+  }): Promise<string | null> {
+    const [held, current] = await Promise.all([
+      this.prisma.confirmationLock.findFirst({
+        where: { tenantId: args.tenantId, agentUserId: args.agentUserId, kind: ConfirmationLockKind.PREFETCH, expiresAt: { gt: new Date() } },
+        select: { orderId: true },
+      }),
+      this.prisma.confirmationLock.findFirst({
+        where: { tenantId: args.tenantId, agentUserId: args.agentUserId, kind: ConfirmationLockKind.CURRENT, expiresAt: { gt: new Date() } },
+        select: { orderId: true, phoneNormalized: true },
+      }),
+    ])
+    if (held) return held.orderId
+    if (!current) return null
+    return this.tryPrefetch({
+      ...args,
+      excludeOrderId: current.orderId,
+      excludePhone: current.phoneNormalized,
+      multiStore: 0,
+    })
   }
 
   /**
@@ -837,7 +880,8 @@ export class ConfirmationClaimService {
                    o."attemptCount" AS attempt_count,
                    o."recallCount" AS recall_count,
                    o.source AS source,
-                   o."callbackAt" AS callback_at
+                   o."callbackAt" AS callback_at,
+                   o."boutiqueId" AS boutique_id
             FROM "ConfirmationLock" cl
             JOIN "Order" o ON o.id = cl."orderId"
             CROSS JOIN _agent_lock
@@ -872,7 +916,8 @@ export class ConfirmationClaimService {
                    o."attemptCount" AS attempt_count,
                    o."recallCount" AS recall_count,
                    o.source AS source,
-                   o."callbackAt" AS callback_at
+                   o."callbackAt" AS callback_at,
+                   o."boutiqueId" AS boutique_id
             FROM "Order" o
             LEFT JOIN "Boutique" b ON b.id = o."boutiqueId"
             CROSS JOIN _agent_lock
@@ -922,7 +967,7 @@ export class ConfirmationClaimService {
                    external_number, status, customer_name, customer_phone2,
                    shipping_address, shipping_city, shipping_notes, delivery_note,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
-                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at
+                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id
             FROM held
             UNION ALL
             SELECT id, customer_phone, connection_id, shipping_gov, total_amount, claim_tier,
@@ -930,7 +975,7 @@ export class ConfirmationClaimService {
                    external_number, status, customer_name, customer_phone2,
                    shipping_address, shipping_city, shipping_notes, delivery_note,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
-                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at
+                   "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id
             FROM candidate
             LIMIT 1
           ),
@@ -984,7 +1029,23 @@ export class ConfirmationClaimService {
                  p.shipping_address, p.shipping_city, p.shipping_notes, p.delivery_note,
                  p.internal_note, p.currency, p.is_cod, p.shipping_fee, p.lines_json, p.tags,
                  p."createdAt" AS created_at, p."updatedAt" AS updated_at,
-                 p.attempt_count, p.recall_count, p.source, p.callback_at
+                 p.attempt_count, p.recall_count, p.source, p.callback_at, p.boutique_id,
+                 (
+                   SELECT COALESCE(json_agg(json_build_object('id', sb.id, 'phone', sb."customerPhone")), '[]'::json)
+                   FROM (
+                     SELECT s.id, s."customerPhone"
+                     FROM "Order" s
+                     WHERE s."tenantId" = $1
+                       AND p.phone_norm <> ''
+                       AND s."isCod" = true
+                       AND s."unreachableAt" IS NULL
+                       AND s."needsReviewAt" IS NULL
+                       AND s.id <> p.id
+                       AND (s.status = 'PENDING' OR (s.status = 'POSTPONED' AND s."callbackAt" <= ${this.sqlNow}))
+                       AND s."customerPhone" LIKE '%' || right(regexp_replace(p.customer_phone, '[^0-9]', '', 'g'), 8) || '%'
+                     LIMIT 20
+                   ) sb
+                 ) AS sibling_rows
           FROM picked p
           WHERE p.already_held
              OR EXISTS (SELECT 1 FROM lock_upsert)

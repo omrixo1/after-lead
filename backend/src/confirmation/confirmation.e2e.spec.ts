@@ -346,7 +346,17 @@ describe('Confirmation queue', () => {
     const next = await call('GET', '/confirmation/next', undefined, agentAToken)
     expect(next.status).toBe(200)
     const currentId = (next.body.order as { id: string } | null)?.id
-    const prefetchId = (next.body.prefetch as { id: string } | null)?.id
+    // The hot path no longer waits for N+1: /next answers with the current card only…
+    expect(next.body.prefetch ?? null).toBeNull()
+    // …and N+1 is reserved + returned as a FULL card by its own call (the app asks while the agent works).
+    const pre = await call('GET', '/confirmation/prefetch', undefined, agentAToken)
+    expect(pre.status).toBe(200)
+    const preCard = pre.body.order as { id: string; lines?: unknown[] } | null
+    const prefetchId = preCard?.id
+    expect(Array.isArray(preCard?.lines)).toBe(true)
+    // Asking again returns the same reserved order (idempotent).
+    const preAgain = await call('GET', '/confirmation/prefetch', undefined, agentAToken)
+    expect((preAgain.body.order as { id: string } | null)?.id).toBe(prefetchId)
     const currentCard = next.body.order as { id: string; updatedAt?: string; phoneE164?: string } | null
     expect(currentId).toBeTruthy()
     expect(prefetchId).toBeTruthy()
@@ -1940,6 +1950,15 @@ describe('Confirmation queue', () => {
         const inOrder = await suggest([waxProductId, hitProduct])
         expect(inOrder.items.map((i) => i.productId)).not.toContain(hitProduct)
         expect(inOrder.items.map((i) => i.productId).slice(0, 2)).toEqual([freeAProduct, freeBProduct])
+      })
+
+      it('fewer than 3 top sellers left: the list is completed with in-stock catalogue products (never one in the order, never out of stock)', async () => {
+        const res = await suggest([waxProductId, hitProduct, freeAProduct])
+        const ids = res.items.map((i) => i.productId)
+        expect(ids[0]).toBe(freeBProduct)
+        expect(ids.length).toBeLessThanOrEqual(3)
+        for (const id of [waxProductId, hitProduct, freeAProduct, outProduct]) expect(ids).not.toContain(id)
+        expect(new Set(ids).size).toBe(ids.length)
       })
 
       it('the admin\'s « Produits suggérés » come first (max 3, never itself, active products only)', async () => {

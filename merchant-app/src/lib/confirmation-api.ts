@@ -588,6 +588,11 @@ export function fetchConfirmationNext(token: string) {
   return apiFetch<ConfirmationNextResponse>('/confirmation/next', { token })
 }
 
+/** The order after the current one (N+1), reserved and fully loaded: shown the instant the current one is done. */
+export function fetchConfirmationPrefetch(token: string) {
+  return apiFetch<{ order: ConfirmationOrderCard | null }>('/confirmation/prefetch', { token })
+}
+
 /** SSE file d’appels — Auth Bearer. Relance automatiquement via le caller. */
 export function openConfirmationStream(
   token: string,

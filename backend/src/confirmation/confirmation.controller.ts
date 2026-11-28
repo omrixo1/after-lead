@@ -220,6 +220,14 @@ export class ConfirmationController {
     return this.confirmation.next(tenantId, req.user.sub)
   }
 
+  /** The next order after the current one, reserved and fully loaded (the app calls it while the agent works). */
+  @RequirePermission('confirmation.view', 'confirmation.view_assigned')
+  @Get('prefetch')
+  async prefetch(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.confirmation.prefetchCard(tenantId, req.user.sub)
+  }
+
   @RequirePermission('confirmation.view', 'confirmation.view_assigned')
   @Post('heartbeat')
   async heartbeat(@Req() req: AuthedRequest) {
