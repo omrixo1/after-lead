@@ -43,6 +43,7 @@ export function CustomerAddressBlock({
   govLabel,
   divisions,
   onDivisionsLoad,
+  focusCityWhenMissing = false,
   onSave,
 }: {
   token: string | null
@@ -62,6 +63,8 @@ export function CustomerAddressBlock({
   govLabel: (g: string | null | undefined) => string
   divisions: ShipperDivisions | null
   onDivisionsLoad: (d: ShipperDivisions) => void
+  /** The order's carrier needs a délégation: the empty field takes the focus (no click needed). */
+  focusCityWhenMissing?: boolean
   onSave: (patch: AddressPatch) => void
 }) {
   const { t } = useI18n()
@@ -280,7 +283,7 @@ export function CustomerAddressBlock({
               placeholder={t('confirmationQueue.address.delegation')}
               aria-label={t('confirmationQueue.address.delegation')}
               list={delegationOptions.length ? 'address-delegations' : undefined}
-              autoFocus={editing === 'city'}
+              autoFocus={editing === 'city' || (focusCityWhenMissing && forced === 'city')}
               className={cn(inputCls('city', 'h-8'), 'w-40')}
               dir="auto"
             />

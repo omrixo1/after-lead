@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
   BellOff,
@@ -50,6 +50,8 @@ import { AnimatePresence, motion } from 'motion/react'
 import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { queryKeys } from '@/lib/query-keys'
+import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
 import { fetchShipperDivisions } from '@/lib/shipper-api'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
@@ -148,7 +150,7 @@ import {
   CustomerAddressBlock,
   type AddressPatch,
 } from '@/pages/orders/CustomerAddressBlock'
-import { addressGaps } from '@/pages/orders/address-gaps'
+import { addressGaps, blank } from '@/pages/orders/address-gaps'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
@@ -516,6 +518,8 @@ function DecisionPanel(props: {
   willAwaitStock: boolean
   /** No product line: « Confirmer » is disabled (the server rejects it too). */
   emptyOrder: boolean
+  /** The order's carrier needs a délégation and it is empty: « Confirmer » is disabled. */
+  delegationMissing: boolean
   /** PARCEL_ONLY: the wait is « Attente colis » (no free bag for the quantity), never « Attente stock ». */
   parcelMode: boolean
   chipPanel: ChipPanel
@@ -550,6 +554,7 @@ function DecisionPanel(props: {
     copied,
     willAwaitStock,
     emptyOrder,
+    delegationMissing,
     parcelMode,
     chipPanel,
     onChipPanelChange,
@@ -627,7 +632,7 @@ function DecisionPanel(props: {
         >
           <button
             type="button"
-            disabled={disabled || emptyOrder}
+            disabled={disabled || emptyOrder || delegationMissing}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
               'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
@@ -636,7 +641,9 @@ function DecisionPanel(props: {
             title={
               emptyOrder
                 ? t('confirmationQueue.emptyOrderHint')
-                : willAwaitStock
+                : delegationMissing
+                  ? t('confirmationQueue.delegationMissingHint')
+                  : willAwaitStock
                   ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
                   : t('confirmationQueue.confirmHint')
             }
@@ -663,7 +670,9 @@ function DecisionPanel(props: {
               <span className="truncate">
                 {props.okFlash
                   ? t('confirmationQueue.saved')
-                  : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
+                  : delegationMissing
+                    ? t('confirmationQueue.delegationMissing')
+                    : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
               </span>
               <OutcomeHint dark>C</OutcomeHint>
           </button>
@@ -671,7 +680,7 @@ function DecisionPanel(props: {
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                disabled={disabled || emptyOrder}
+                disabled={disabled || emptyOrder || delegationMissing}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
                   'inline-flex w-12 shrink-0 items-center justify-center border-s border-white/25 text-white transition-colors disabled:opacity-50',
@@ -1047,6 +1056,21 @@ export function ConfirmationQueuePage() {
   const okFlashTimer = useRef<number | null>(null)
   const motionEnabled = useMotionEnabled()
   const orderRef = useRef<ConfirmationOrderCard | null>(null)
+  // The order's carrier (rules by gouvernorat, store, default) and whether it needs a délégation: « Confirmer » waits for it.
+  const carrierPreviewQ = useQuery({
+    queryKey: queryScope
+      ? queryKeys.config.settings(
+          queryScope,
+          `carrierPreview:${order?.id ?? ''}:${order?.shippingGov ?? ''}:${order?.shippingCity ?? ''}`,
+        )
+      : ['config', 'settings', 'carrierPreview', 'disabled'],
+    queryFn: () => fetchOrderCarrierPreview(token!, order!.id),
+    enabled: Boolean(token && queryScope && order?.id),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+  const delegationRequired = carrierPreviewQ.data?.requireDelegation === true
+  const delegationMissing = delegationRequired && Boolean(order) && blank(order?.shippingCity)
   const stateRef = useRef<ConfirmationSessionState | null>(null)
   const baseTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'After Lead')
   const [editForm, setEditForm] = useState({
@@ -1583,6 +1607,11 @@ export function ConfirmationQueuePage() {
   ) {
     if (!token || !order) return
     if (outcomeInflightRef.current.has(order.id)) return
+    // A carrier that needs a délégation: never confirm without it (the field is already open and focused).
+    if (outcome === 'confirmed' && delegationRequired && blank((orderRef.current?.id === order.id ? orderRef.current : order).shippingCity)) {
+      toast.error(t('confirmationQueue.delegationMissingHint'))
+      return
+    }
     // Never confirm an empty order (the server rejects it too).
     if (outcome === 'confirmed' && orderRef.current && orderRef.current.lines.length === 0) {
       toast.error(t('confirmationQueue.emptyOrderHint'))
@@ -1820,6 +1849,10 @@ export function ConfirmationQueuePage() {
 
   async function onSaveCustomer(thenConfirm?: boolean) {
     if (!token || !order) return
+    if (thenConfirm && delegationRequired && blank(editForm.shippingCity)) {
+      toast.error(t('confirmationQueue.delegationMissingHint'))
+      return
+    }
     await run(async () => {
       let lines: unknown = undefined
       if (canEditQuantity && editForm.linesJson.trim()) {
@@ -1841,6 +1874,7 @@ export function ConfirmationQueuePage() {
         fulfillmentDivision2: editForm.fulfillmentDivision2 || null,
       })
       setOrder(res.order)
+      orderRef.current = res.order
       setEditOpen(false)
       if (thenConfirm) {
         await onOutcome('confirmed')
@@ -2816,6 +2850,7 @@ export function ConfirmationQueuePage() {
                   govLabel={govLabel}
                   divisions={shipperDivisions}
                   onDivisionsLoad={setShipperDivisions}
+                  focusCityWhenMissing={delegationRequired}
                   onSave={saveAddress}
                 />
               </div>
@@ -3384,6 +3419,7 @@ export function ConfirmationQueuePage() {
               copied={copied}
               willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
+              delegationMissing={delegationMissing}
               parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
@@ -3413,8 +3449,14 @@ export function ConfirmationQueuePage() {
             <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
-                disabled={busy || !active || (order.lines ?? []).length === 0}
-                title={(order.lines ?? []).length === 0 ? t('confirmationQueue.emptyOrderHint') : undefined}
+                disabled={busy || !active || (order.lines ?? []).length === 0 || delegationMissing}
+                title={
+                  (order.lines ?? []).length === 0
+                    ? t('confirmationQueue.emptyOrderHint')
+                    : delegationMissing
+                      ? t('confirmationQueue.delegationMissingHint')
+                      : undefined
+                }
                 onClick={() => void onOutcome('confirmed')}
                 className={cn(
                   'inline-flex h-12 min-w-0 items-center justify-center gap-1 rounded-lg px-1 text-[13px] font-semibold text-white disabled:opacity-50',
@@ -3422,7 +3464,7 @@ export function ConfirmationQueuePage() {
                 )}
               >
                 <CheckCircle2 className="size-4 shrink-0 max-[479px]:hidden" />
-                {t('confirmationQueue.confirm')}
+                {delegationMissing ? t('confirmationQueue.delegationMissing') : t('confirmationQueue.confirm')}
               </button>
               <button
                 type="button"
@@ -3502,6 +3544,7 @@ export function ConfirmationQueuePage() {
                 copied={copied}
                 willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
+              delegationMissing={delegationMissing}
                 parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}

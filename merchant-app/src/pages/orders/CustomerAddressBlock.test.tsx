@@ -28,7 +28,7 @@ const complete: Order = {
   history: { count: 0 },
 }
 
-function mount(order: Order, onSave = vi.fn()) {
+function mount(order: Order, onSave = vi.fn(), focusCityWhenMissing = false) {
   const host = document.createElement('div')
   document.body.appendChild(host)
   act(() => {
@@ -40,6 +40,7 @@ function mount(order: Order, onSave = vi.fn()) {
         govLabel={(g) => g ?? ''}
         divisions={null}
         onDivisionsLoad={() => undefined}
+        focusCityWhenMissing={focusCityWhenMissing}
         onSave={onSave}
       />,
     )
@@ -79,6 +80,15 @@ describe('CustomerAddressBlock', () => {
     expect($('customer-phone2')!.textContent).toContain('+21620111222')
     expect($('address-incomplete')).toBeNull()
     expect(document.querySelector('input,select')).toBeNull()
+  })
+
+  it('a missing délégation takes the focus only when the carrier requires it', () => {
+    const noCity = { ...complete, shippingCity: '' }
+    mount(noCity, vi.fn(), true)
+    expect(document.activeElement).toBe($('address-city-input'))
+    document.body.innerHTML = ''
+    mount(noCity, vi.fn(), false)
+    expect(document.activeElement).not.toBe($('address-city-input'))
   })
 
   it('name and the new-customer badge share one line', () => {
