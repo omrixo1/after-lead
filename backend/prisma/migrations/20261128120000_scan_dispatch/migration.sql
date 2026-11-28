@@ -11,6 +11,7 @@ CREATE TABLE "ShipmentScanBatch" (
     "carrierAccountId" TEXT,
     "prepareJobId" TEXT,
     "manifestId" TEXT,
+    "sendKey" TEXT,
     "closedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -27,6 +28,7 @@ CREATE TABLE "ShipmentScanBatchItem" (
     "scannedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "scannedByUserId" TEXT,
     "sentAt" TIMESTAMP(3),
+    "snapshot" TEXT,
 
     CONSTRAINT "ShipmentScanBatchItem_pkey" PRIMARY KEY ("batchId","orderId")
 );

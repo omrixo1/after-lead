@@ -3321,6 +3321,8 @@ model ShipmentScanBatch {
   prepareJobId     String?
   /// Bordereau créé par l'envoi.
   manifestId       String?
+  /// Clé d'idempotence du dernier envoi confirmé (un double clic / un rechargement ne renvoie jamais deux fois).
+  sendKey          String?
   closedAt         DateTime?
   createdAt        DateTime                @default(now())
   updatedAt        DateTime                @updatedAt
@@ -3341,6 +3343,8 @@ model ShipmentScanBatchItem {
   scannedAt       DateTime                   @default(now())
   scannedByUserId String?
   sentAt          DateTime?
+  /// Empreinte de la commande au scan (téléphone, adresse, zone, montant) : détecte une modification ailleurs.
+  snapshot        String?
 
   @@id([batchId, orderId])
   @@index([orderId])

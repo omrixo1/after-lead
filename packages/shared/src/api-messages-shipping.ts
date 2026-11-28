@@ -526,9 +526,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'قائمة الأولوية لا تطابق القواعد الحالية',
   },
   'scanDispatch.sendInProgress': {
-    fr: 'Un envoi est déjà en cours pour ce lot',
-    en: 'A send is already in progress for this batch',
-    ar: 'هناك إرسال جارٍ لهذه الدفعة',
+    fr: 'Un envoi est en cours : attendez la fin avant de continuer',
+    en: 'A send is in progress: wait for it to finish',
+    ar: 'هناك إرسال جارٍ: انتظر حتى ينتهي',
   },
   'scanDispatch.itemNotFound': {
     fr: 'Cette commande n’est pas dans le lot',
@@ -551,9 +551,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'شركة النقل غير موجودة أو معطّلة أو غير متصلة',
   },
   'scanDispatch.nothingToSend': {
-    fr: 'Aucune commande à envoyer',
-    en: 'No order to send',
-    ar: 'لا توجد طلبات للإرسال',
+    fr: 'Aucun colis valide à envoyer : corrigez les lignes en rouge',
+    en: 'No valid parcel to send: fix the red lines',
+    ar: 'لا توجد طرود صالحة للإرسال: صحّح الأسطر الحمراء',
   },
   'scanDispatch.nothingToCorrect': {
     fr: 'Rien à corriger',

@@ -28,14 +28,41 @@ export class MockCarrierAdapter implements CarrierAdapter {
   readonly displayName = 'Transporteur test'
   readonly capabilities = CAPABILITIES
 
+  /** Parcels « created at the carrier », by order: what a real carrier looks up by reference before creating. */
+  private readonly parcels = new Map<string, string>()
+  private readonly timeouts = new Map<string, number>()
+
+  /** Test helper: how many parcels exist at this sandbox carrier. */
+  parcelCount(): number {
+    return this.parcels.size
+  }
+
   async createShipment(order: CarrierOrderInput, _ctx: CreateShipmentContext): Promise<CreateShipmentResult> {
+    const known = this.parcels.get(order.id)
     const address = order.shippingAddress?.trim() ?? ''
     const phone = (order.customerPhone ?? '').replace(/\D/g, '')
-    if (address.length < 5) throw new Error('Adresse incomplète (transporteur test)')
-    if (phone.length < 8) throw new Error('Téléphone invalide (transporteur test)')
-    if (order.shippingNotes?.includes('[test-carrier-fail]')) throw new Error('Refus simulé (transporteur test)')
-    const trackingNumber = `TST${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`
-    return { trackingNumber, carrierRef: trackingNumber }
+    if (!known) {
+      if (address.length < 5) throw new Error('Adresse incomplète (transporteur test)')
+      if (phone.length < 8) throw new Error('Téléphone invalide (transporteur test)')
+      if (order.shippingNotes?.includes('[test-carrier-fail]')) throw new Error('Refus simulé (transporteur test)')
+    }
+    const created = known ?? this.newTracking()
+    // Idempotent like the real carriers: the order id is the reference, a parcel is never created twice.
+    this.parcels.set(order.id, created)
+    // « [test-carrier-timeout:N] »: the parcel is created but the answer is lost, N times in a row.
+    const m = /\[test-carrier-timeout(?::(\d+))?\]/.exec(order.shippingNotes ?? '')
+    if (m) {
+      const done = this.timeouts.get(order.id) ?? 0
+      if (done < Number(m[1] ?? 1)) {
+        this.timeouts.set(order.id, done + 1)
+        throw new Error('timeout : pas de réponse du transporteur test')
+      }
+    }
+    return { trackingNumber: created, carrierRef: created }
+  }
+
+  private newTracking() {
+    return `TST${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString('hex').toUpperCase()}`
   }
 
   async cancelShipment(): Promise<void> {

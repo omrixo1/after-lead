@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   Patch,
+  Put,
   Post,
   Query,
   Req,
@@ -106,26 +107,33 @@ export class ScanDispatchController {
 
   @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
   @Post('close')
-  async close(@Req() req: AuthedRequest) {
+  async close(@Req() req: AuthedRequest, @Body() body: { discard?: boolean }) {
     const { tenantId, userId } = await this.ctx(req)
-    return this.dispatch.close(tenantId, userId)
+    return this.dispatch.close(tenantId, userId, { discard: body?.discard === true })
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @Put('carrier')
+  async carrier(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string }) {
+    const { tenantId, userId } = await this.ctx(req)
+    return this.dispatch.setCarrier(tenantId, userId, body?.carrierAccountId ?? '')
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('send')
-  async send(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string }) {
+  async send(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string; sendKey?: string }) {
     const { tenantId, userId } = await this.ctx(req)
-    return this.dispatch.send(tenantId, userId, { carrierAccountId: body?.carrierAccountId ?? '' })
+    return this.dispatch.send(tenantId, userId, {
+      carrierAccountId: body?.carrierAccountId ?? '',
+      ...(typeof body?.sendKey === 'string' && body.sendKey.trim() ? { sendKey: body.sendKey.trim().slice(0, 80) } : {}),
+    })
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('retry')
-  async retry(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string; orderId?: string }) {
+  async retry(@Req() req: AuthedRequest, @Body() body: { orderId?: string }) {
     const { tenantId, userId } = await this.ctx(req)
-    return this.dispatch.retry(tenantId, userId, {
-      ...(body?.carrierAccountId ? { carrierAccountId: body.carrierAccountId } : {}),
-      ...(body?.orderId ? { orderId: body.orderId } : {}),
-    })
+    return this.dispatch.retry(tenantId, userId, { ...(body?.orderId ? { orderId: body.orderId } : {}) })
   }
 
   @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')

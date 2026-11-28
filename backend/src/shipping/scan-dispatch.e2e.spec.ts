@@ -17,6 +17,7 @@ import { AppModule } from '../app.module'
 import { TurnstileService } from '../auth/turnstile.service'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { WmsLocationService } from '../inventory/wms-location.service'
+import { MockCarrierAdapter } from './carrier/adapters/mock-carrier.adapter'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { ScanDispatchService } from './scan-dispatch.service'
 import { ShipmentService } from './shipment.service'
@@ -275,8 +276,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     )
 
   /** Sends the batch and runs the background job to its end (cron does this in production). */
-  async function sendAndDrain(path: 'send' | 'retry', body: Body = {}) {
-    const res = await owner('POST', `/shipping/scan-dispatch/${path}`, { carrierAccountId: carrierId, ...body })
+  async function sendAndDrain(body: Body = {}) {
+    const res = await owner('POST', '/shipping/scan-dispatch/send', { carrierAccountId: carrierId, ...body })
     expect(res.status).toBeLessThan(300)
     const jobId = String(res.body.jobId)
     await app.get(ShipmentPrepareQueueService).processUntilIdle(jobId)
@@ -292,8 +293,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     return jobId
   }
 
-  async function reserveBags() {
-    const packer = await owner('POST', '/team/employees', { fullName: 'Prep LV', phone: '+21620002222' })
+  async function reserveBags(phone = '+21620002222') {
+    const packer = await owner('POST', '/team/employees', { fullName: 'Prep LV', phone })
     expect(packer.status).toBe(201)
     const opened = await owner('POST', '/inventory/wms/handouts', {
       warehouseId,
@@ -379,7 +380,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect((await owner('POST', '/shipping/scan-dispatch/add-printed')).status).toBe(400)
 
     // 7 · Send: the test carrier creates one shipment per order, they move to « Prêt à expédier » with their tracking.
-    await sendAndDrain('send')
+    await sendAndDrain()
     const sentA = await orderOf(a!)
     const sentB = await orderOf(b!)
     for (const o of [sentA, sentB]) {
@@ -458,7 +459,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(await scan('#LVG2')).toMatchObject({ result: 'ok' })
     expect(await scan('#LVH2')).toMatchObject({ result: 'ok' })
 
-    await sendAndDrain('send')
+    await sendAndDrain()
     const mid = await state()
     const byId = new Map(mid.items.map((i) => [i.orderId, i]))
     expect(byId.get(g)).toMatchObject({ status: 'SENT' })
@@ -469,7 +470,10 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
 
     // The failed line cannot be removed while sending, but can be while failed; fix it and retry.
     await prisma.order.update({ where: { id: h }, data: { shippingNotes: null } })
-    await sendAndDrain('retry', { orderId: h })
+    // « Réessayer » only makes the line ready again; the next confirmation sends it (the carrier is asked first).
+    expect((await owner('POST', '/shipping/scan-dispatch/retry', { orderId: h })).body).toMatchObject({ reset: 1 })
+    expect((await state()).items.find((i) => i.orderId === h)).toMatchObject({ status: 'SCANNED', lastError: null })
+    await sendAndDrain()
     const end = await state()
     expect(end.items.map((i) => i.status)).toEqual(['SENT', 'SENT'])
     expect((await orderOf(h)).status).toBe(OrderStatus.READY_TO_SHIP)
@@ -481,6 +485,173 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
       where: { tenantId, entityId: h, summaryKey: 'activity.action.shipping.send.failed' },
     })
     expect(failedLog).toBeTruthy()
+  })
+
+  type StateItem = Body & {
+    orderId: string
+    status: string
+    lastError: string | null
+    issue: { code: string; severity: string } | null
+  }
+  const stateItems = async () => (await state()).items as unknown as StateItem[]
+  const issueOf = async (id: string) => (await stateItems()).find((i) => i.orderId === id)?.issue?.code ?? null
+
+  it('validates at scan time: wrong phone / zone / address are red, an order cancelled mid-batch is red, red lines are never sent, totals = sent only', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620003333')
+    const [v1, v2, v3, v4, v5, v6] = await Promise.all(['V1', 'V2', 'V3', 'V4', 'V5', 'V6'].map(confirmedOrder))
+    await prisma.order.update({ where: { id: v2! }, data: { shippingGov: 'Atlantis', shippingCity: 'Nowhere' } })
+    await prisma.order.update({ where: { id: v3! }, data: { customerPhone: '123' } })
+    await prisma.order.update({ where: { id: v5! }, data: { shippingAddress: '  ' } })
+    await prisma.order.update({ where: { id: v6! }, data: { total: 0, shippingFee: 0 } })
+    await printBatch([v1!, v2!, v3!, v4!, v5!, v6!])
+
+    // Each scan is checked right away: green for V1, one plain reason for the others.
+    const results = new Map<string, Body>()
+    for (const ref of ['V1', 'V2', 'V3', 'V4', 'V5', 'V6']) {
+      results.set(ref, (await scan(`#LV${ref}`)) as Body)
+      expect(results.get(ref)).toMatchObject({ result: 'ok' })
+    }
+    const issueCode = (ref: string) => ((results.get(ref)!.item as Body).issue as Body | null)?.code ?? null
+    expect(issueCode('V1')).toBeNull()
+    expect(issueCode('V2')).toBe('zone')
+    expect(issueCode('V3')).toBe('phone')
+    expect(issueCode('V5')).toBe('address')
+    expect(issueCode('V6')).toBe('cod')
+
+    // The order list tells everybody the order sits in someone's open batch.
+    const list = await owner('GET', '/orders?pageSize=100')
+    const rows = list.body.items as Array<Body & { id: string; scanLock: { by: string } | null }>
+    expect(rows.find((r) => r.id === v1)?.scanLock).toMatchObject({ by: 'LV Owner' })
+
+    // An agent cancels V4 while it sits in the batch: its line turns red on the next read.
+    await app.get(OrderTransitionService).transition(v4!, OrderStatus.CANCELLED, {
+      tenantId,
+      actorUserId: ownerId,
+      source: 'system',
+      reason: 'test',
+    })
+    expect(await issueOf(v4!)).toBe('cancelled')
+    // V1's address is edited elsewhere: still sendable, but flagged (orange).
+    await prisma.order.update({ where: { id: v1! }, data: { shippingAddress: '12 rue Modifiée' } })
+    expect(await stateItems().then((l) => l.find((i) => i.orderId === v1)?.issue)).toMatchObject({
+      code: 'changed',
+      severity: 'warn',
+    })
+
+    // « Corriger » fixes V3 in place: green again.
+    const fixed = await owner('PATCH', `/shipping/scan-dispatch/items/${v3}`, { customerPhone: '90111222' })
+    expect(fixed.status).toBeLessThan(300)
+    expect((fixed.body.item as Body).issue).toBeNull()
+
+    // Changing the carrier is stored and the lines are read again against it.
+    const other = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'test', name: 'Transporteur test 2', credentialsEnc: '', active: true },
+    })
+    expect((await owner('PUT', '/shipping/scan-dispatch/carrier', { carrierAccountId: other.id })).status).toBeLessThan(300)
+    expect((await state()).carrierAccountId).toBe(other.id)
+    expect((await owner('PUT', '/shipping/scan-dispatch/carrier', { carrierAccountId: carrierId })).status).toBeLessThan(300)
+
+    // Confirm: only V1 (orange) and V3 (fixed) go; the four red lines stay in the batch, untouched.
+    const res = await owner('POST', '/shipping/scan-dispatch/send', { carrierAccountId: carrierId, sendKey: 'k-validate' })
+    expect(res.status).toBeLessThan(300)
+    expect(res.body).toMatchObject({ total: 2, skipped: 4 })
+    await app.get(ShipmentPrepareQueueService).processUntilIdle(String(res.body.jobId))
+    for (let i = 0; i < 60; i += 1) {
+      const made = await prisma.shippingManifest.count({ where: { tenantId, scanBatchId: String((await state()).batchId) } })
+      if (made > 0) break
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await app.get(ScanDispatchService).flushAudit()
+    expect((await orderOf(v1!)).status).toBe(OrderStatus.READY_TO_SHIP)
+    expect((await orderOf(v3!)).status).toBe(OrderStatus.READY_TO_SHIP)
+    for (const id of [v2!, v5!, v6!]) expect((await orderOf(id)).status).toBe(OrderStatus.CONFIRMED)
+    expect((await orderOf(v4!)).status).toBe(OrderStatus.CANCELLED)
+    const after = await stateItems()
+    expect(after.filter((i) => i.status === 'SENT')).toHaveLength(2)
+    expect(after.filter((i) => i.status === 'SCANNED').map((i) => i.issue?.code).sort()).toEqual(
+      ['address', 'cancelled', 'cod', 'zone'],
+    )
+
+    // The bordereau counts the two sent orders only (27 + 27), never the red lines.
+    const st = await state()
+    const sheet = await owner('GET', `/shipping/manifests/${st.bordereaux[0]!.id}/print-data`)
+    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54.000 TND' })
+    expect((sheet.body.rows as Body[]).map((r) => r.ref).sort()).toEqual(['#LVV1', '#LVV3'])
+    await prisma.carrierAccount.delete({ where: { id: other.id } })
+  })
+
+  it('a carrier timeout never creates a parcel twice; a double click sends once; the work survives a refresh', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620004444')
+    const mock = app.get(MockCarrierAdapter)
+    const [t1, t2, t3] = await Promise.all(['T1', 'T2', 'T3'].map(confirmedOrder))
+    // T1 loses the carrier's answer once, T3 three times (= every attempt); both parcels exist at the carrier.
+    await prisma.order.update({ where: { id: t1! }, data: { shippingNotes: '[test-carrier-timeout]' } })
+    await prisma.order.update({ where: { id: t3! }, data: { shippingNotes: '[test-carrier-timeout:3]', total: 100 } })
+    await printBatch([t1!, t2!, t3!])
+    for (const ref of ['T1', 'T2', 'T3']) expect(await scan(`#LV${ref}`)).toMatchObject({ result: 'ok' })
+    const before = mock.parcelCount()
+
+    // Refresh mid-batch: a fresh read gives back the same three lines (nothing lives in the browser).
+    expect((await stateItems()).map((i) => i.orderId).sort()).toEqual([t1!, t2!, t3!].sort())
+
+    // Double click (and a second tab): one job, one parcel per order.
+    const key = { carrierAccountId: carrierId, sendKey: 'k-double' }
+    const [first, second] = await Promise.all([
+      owner('POST', '/shipping/scan-dispatch/send', key),
+      owner('POST', '/shipping/scan-dispatch/send', key),
+    ])
+    const third = await owner('POST', '/shipping/scan-dispatch/send', { carrierAccountId: carrierId })
+    for (const r of [first, second, third]) expect(r.status).toBeLessThan(300)
+    expect(second.body.jobId).toBe(first.body.jobId)
+    expect(third.body.jobId).toBe(first.body.jobId)
+    const batchId = String((await state()).batchId)
+    expect(await prisma.shipmentPrepareJob.count({ where: { tenantId, scanBatchId: batchId } })).toBe(1)
+
+    // The job runs on the server: T1's lost answer is retried and finds its parcel; T3 runs out of attempts.
+    await app.get(ShipmentPrepareQueueService).processUntilIdle(String(first.body.jobId))
+    for (let i = 0; i < 60; i += 1) {
+      const job = await prisma.shipmentPrepareJob.findUniqueOrThrow({ where: { id: String(first.body.jobId) } })
+      if (job.status === 'COMPLETED') break
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    await app.get(ScanDispatchService).flushAudit()
+    const mid = await stateItems()
+    const byId = new Map(mid.map((i) => [i.orderId, i]))
+    expect(byId.get(t1!)).toMatchObject({ status: 'SENT' })
+    expect(byId.get(t2!)).toMatchObject({ status: 'SENT' })
+    expect(byId.get(t3!)).toMatchObject({ status: 'FAILED' })
+    expect(String(byId.get(t3!)!.lastError)).toMatch(/Pas de réponse/)
+    expect(String(byId.get(t3!)!.lastError)).not.toMatch(/timeout|api|payload|job/i)
+    expect(mock.parcelCount() - before).toBe(3)
+    const bordereaux = (await state()).bordereaux
+    expect(bordereaux).toHaveLength(1)
+    // The same key after the end (refresh + click again) is still the same, finished job: nothing is sent again.
+    const again = await owner('POST', '/shipping/scan-dispatch/send', key)
+    expect(again.body.jobId).toBe(first.body.jobId)
+    expect(mock.parcelCount() - before).toBe(3)
+    const sheet = await owner('GET', `/shipping/manifests/${bordereaux[0]!.id}/print-data`)
+    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54.000 TND' })
+
+    // « Terminer »: the sent lines stay in the history, the error line moves to a new, small batch.
+    const closed = await owner('POST', '/shipping/scan-dispatch/close', {})
+    expect(closed.body).toMatchObject({ closed: true, carried: 1 })
+    const carried = await state()
+    expect(carried.items.map((i) => i.orderId)).toEqual([t3!])
+    expect(carried.items[0]).toMatchObject({ status: 'FAILED' })
+    expect(carried.bordereaux).toEqual([])
+
+    // Retry + confirm: the carrier already has T3's parcel, no second one is created.
+    expect((await owner('POST', '/shipping/scan-dispatch/retry', { orderId: t3 })).body).toMatchObject({ reset: 1 })
+    await sendAndDrain({ sendKey: 'k-retry' })
+    expect((await orderOf(t3!)).status).toBe(OrderStatus.READY_TO_SHIP)
+    expect((await orderOf(t3!)).trackingNumber).toMatch(/^TST/)
+    expect(mock.parcelCount() - before).toBe(3)
+    const last = await state()
+    expect(last.bordereaux).toHaveLength(1)
+    const lastSheet = await owner('GET', `/shipping/manifests/${last.bordereaux[0]!.id}/print-data`)
+    expect(lastSheet.body).toMatchObject({ totalParcels: 1, totalCod: '100.000 TND' })
   })
 
   it('« Scan obligatoire avant envoi » OFF: all printed labels can be added without scanning', async () => {

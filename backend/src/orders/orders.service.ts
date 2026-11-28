@@ -228,6 +228,18 @@ export class OrdersService {
     ]
     // Doublon probable : même téléphone sur une autre commande des dernières 48 h (règle de getById).
     const pagePhones = [...new Set(rows.map((r) => r.customerPhone).filter(Boolean))]
+    // « En cours d'envoi par … »: orders sitting in someone's open scan batch (only « À étiqueter » rows can be).
+    const lockIds = rows.filter((r) => r.status === 'CONFIRMED' && r.labelPrintedAt).map((r) => r.id)
+    const locksPromise = lockIds.length
+      ? this.prisma.$queryRaw<Array<{ orderId: string; fullName: string | null; status: string }>>`
+          SELECT i."orderId", u."fullName", i."status"::text AS status
+          FROM "ShipmentScanBatchItem" i
+          JOIN "ShipmentScanBatch" b ON b.id = i."batchId"
+          LEFT JOIN "User" u ON u.id = b."userId"
+          WHERE b."tenantId" = ${args.tenantId} AND b."closedAt" IS NULL
+            AND i."orderId" = ANY(${lockIds}::text[]) AND i."status"::text IN ('SCANNED', 'SENDING', 'FAILED')
+        `.catch(() => [])
+      : Promise.resolve([] as Array<{ orderId: string; fullName: string | null; status: string }>)
     // One round trip for both page enrichments (non-physical badge + probable duplicate).
     let nonPhysicalRows: Array<{ id: string }> = []
     let phonePeers: Array<{ id: string; customerPhone: string }> = []
@@ -261,11 +273,13 @@ export class OrdersService {
       peersByPhone.set(peer.customerPhone, ids)
     }
 
+    const scanLocks = new Map((await locksPromise).map((l) => [l.orderId, { by: l.fullName ?? '', status: l.status }]))
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
       return {
         ...this.toListRow(row, nonPhysicalVariantIds),
         probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
+        scanLock: scanLocks.get(row.id) ?? null,
       }
     })
 

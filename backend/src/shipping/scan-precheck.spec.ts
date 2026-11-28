@@ -1,0 +1,70 @@
+import { isValidTnPhone, isZoneCovered, issueSentence, orderSnapshot, precheckOrder, type PrecheckOrder } from './scan-precheck'
+
+const ok: PrecheckOrder = {
+  status: 'CONFIRMED',
+  cancelled: false,
+  customerPhone: '+21690111222',
+  shippingAddress: '10 rue de Test',
+  shippingGov: 'Tunis',
+  shippingCity: 'Bardo',
+  isCod: true,
+  cod: 27,
+}
+
+describe('scan precheck', () => {
+  it('accepts an order the carrier can take', () => {
+    expect(precheckOrder(ok, { coveredGovs: null })).toBeNull()
+  })
+
+  it('phone: 8 digits, with or without +216 / 0', () => {
+    expect(isValidTnPhone('90111222')).toBe(true)
+    expect(isValidTnPhone('+216 90 111 222')).toBe(true)
+    expect(isValidTnPhone('090111222')).toBe(true)
+    expect(isValidTnPhone('9011122')).toBe(false)
+    expect(isValidTnPhone('')).toBe(false)
+    expect(precheckOrder({ ...ok, customerPhone: '123' }, { coveredGovs: null })?.code).toBe('phone')
+  })
+
+  it('address, cod and zone', () => {
+    expect(precheckOrder({ ...ok, shippingAddress: '   ' }, { coveredGovs: null })?.code).toBe('address')
+    expect(precheckOrder({ ...ok, cod: 0 }, { coveredGovs: null })?.code).toBe('cod')
+    // Not cash on delivery: no amount to collect.
+    expect(precheckOrder({ ...ok, isCod: false, cod: 0 }, { coveredGovs: null })).toBeNull()
+    expect(precheckOrder({ ...ok, shippingGov: 'Atlantis', shippingCity: 'Nowhere' }, { coveredGovs: null })?.code).toBe('zone')
+    expect(precheckOrder({ ...ok, shippingGov: null, shippingCity: '' }, { coveredGovs: null })?.code).toBe('zone')
+  })
+
+  it('zone: the carrier list wins when it is known', () => {
+    const covered = new Set(['Tunis', 'Ariana'])
+    expect(isZoneCovered('Tunis', null, covered)).toBe(true)
+    expect(isZoneCovered('Sfax', null, covered)).toBe(false)
+    expect(isZoneCovered('Sfax', null, null)).toBe(true)
+    // The city is a fallback when the governorate is empty.
+    expect(isZoneCovered('', 'Ariana', covered)).toBe(true)
+  })
+
+  it('cancelled and moved orders are blocked before anything else', () => {
+    expect(precheckOrder({ ...ok, cancelled: true, customerPhone: '1' }, { coveredGovs: null })?.code).toBe('cancelled')
+    const moved = precheckOrder({ ...ok, status: 'READY_TO_SHIP', stageName: 'Prêt à expédier' }, { coveredGovs: null })
+    expect(moved).toMatchObject({ code: 'stage', stage: 'Prêt à expédier', severity: 'error' })
+    expect(precheckOrder(ok, { coveredGovs: null, sent: true })?.code).toBe('sent')
+  })
+
+  it('the fingerprint changes with what the carrier receives, not with noise', () => {
+    const a = orderSnapshot(ok)
+    expect(orderSnapshot({ ...ok, customerPhone: '+216 90 111 222' })).toBe(a)
+    expect(orderSnapshot({ ...ok, shippingAddress: ' 10 RUE de test ' })).toBe(a)
+    expect(orderSnapshot({ ...ok, shippingAddress: '11 rue de Test' })).not.toBe(a)
+    expect(orderSnapshot({ ...ok, cod: 30 })).not.toBe(a)
+  })
+
+  it('every issue has one plain sentence that says what to do', () => {
+    const codes = ['cancelled', 'stage', 'sent', 'no_bags', 'phone', 'address', 'zone', 'cod', 'changed'] as const
+    for (const code of codes) {
+      const text = issueSentence({ code, severity: 'error', stage: 'X' }, 'Intigo')
+      expect(text.length).toBeGreaterThan(10)
+      expect(text).not.toMatch(/api|payload|job/i)
+    }
+    expect(issueSentence({ code: 'zone', severity: 'error' }, 'Intigo')).toContain('Intigo')
+  })
+})
