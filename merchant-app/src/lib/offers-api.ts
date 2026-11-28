@@ -9,6 +9,8 @@ export type VariantOfferSpec = {
   /** Discount % on N × unit price, or null. */
   discountPct: number | null
   source: OfferSource
+  /** A size every product has (Unité, workspace default offers): cannot be removed per product. */
+  workspaceDefault?: boolean
 }
 
 export type VariantOffers = {

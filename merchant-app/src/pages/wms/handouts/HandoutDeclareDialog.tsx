@@ -123,7 +123,7 @@ function DeclareBody({
     const beforePrepacked = handout.totals.prepacked
     try {
       const res = await declareParcels(token, handout.id, { templateId: selected.id, parcels })
-      toast.success(t('wmsHandout.declare.done', { parcels, code: res.label.code }))
+      toast.success(t('wmsHandout.declare.done', { parcels, name: res.label.name }))
       onDone(res.handout)
       if (noLabels) {
         onClose()
@@ -140,7 +140,7 @@ function DeclareBody({
             toast.success(
               t('wmsHandout.declare.done', {
                 parcels: fresh.totals.prepacked - beforePrepacked,
-                code: selected.code,
+                name: selected.name,
               }),
             )
             if (noLabels) onClose()
@@ -181,11 +181,11 @@ function DeclareBody({
       {label ? (
         <>
           <p className="text-sm">
-            <span className="font-mono font-semibold">{label.code}</span> — {label.name}
+            <span className="font-semibold">{label.name}</span>
           </p>
-          <Field label={t('wmsHandout.tpl.labels.count')}>
+          <Field label={t('wmsHandout.declare.labelsCount')}>
             <QtyInput
-              label={t('wmsHandout.tpl.labels.count')}
+              label={t('wmsHandout.declare.labelsCount')}
               value={label.count}
               min={1}
               max={500}
@@ -247,7 +247,7 @@ function DeclareBody({
             >
               {options.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {[bagKindLabel(t, o.packQty), o.name].filter(Boolean).join(' · ')} — {o.code}
+                  {[bagKindLabel(t, o.packQty), o.name].filter(Boolean).join(' · ')}
                 </option>
               ))}
             </select>

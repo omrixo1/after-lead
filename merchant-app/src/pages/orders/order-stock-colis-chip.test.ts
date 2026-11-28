@@ -8,30 +8,35 @@ const t = (key: MessageKey, vars?: Record<string, string | number>) => translate
 const base = { parcelOnly: true, status: 'confirmed', t }
 
 describe('buildColisChip — reserved bag', () => {
-  it('shortens to « Pack ×2 · PK-000006 » and keeps the full wording in the tooltip', () => {
+  it('reads « Pack ×2 réservé » with no bag code anywhere', () => {
     const chip = buildColisChip({
       ...base,
-      prepack: { status: 'RESERVED', code: 'PK-000006', name: 'Ski Wax ×2', packQty: 2 },
+      prepack: { status: 'RESERVED', name: 'Ski Wax ×2', packQty: 2 },
     })
-    expect(chip?.label).toBe('Pack ×2 · PK-000006')
-    expect(chip?.detail).toContain('Colis prêt réservé')
-    expect(chip?.detail).toContain('Ski Wax ×2')
+    expect(chip).toMatchObject({ tone: 'green', label: 'Pack ×2 réservé', detail: 'Ski Wax ×2' })
   })
 
-  it('single unit reads « Unité · code »', () => {
-    const chip = buildColisChip({
-      ...base,
-      prepack: { status: 'RESERVED', code: 'PK-000007', name: 'Ski Wax', packQty: 1 },
-    })
-    expect(chip?.label).toBe('Unité · PK-000007')
+  it('single unit reads « Unité réservée »', () => {
+    const chip = buildColisChip({ ...base, prepack: { status: 'RESERVED', name: 'Ski Wax', packQty: 1 } })
+    expect(chip?.label).toBe('Unité réservée')
   })
 
-  it('mixed bag (no packQty) keeps the previous label', () => {
-    const chip = buildColisChip({
-      ...base,
-      prepack: { status: 'USED', code: 'PK-000008', name: 'Mixte', packQty: null },
-    })
-    expect(chip?.label).toContain('PK-000008')
+  it('mixed bag (no packQty) is a generic reserved parcel', () => {
+    const chip = buildColisChip({ ...base, prepack: { status: 'USED', name: 'Mixte', packQty: null } })
+    expect(chip?.label).toBe('Colis prêt réservé ✓')
     expect(chip?.detail).toBe('Mixte')
+  })
+})
+
+describe('buildColisChip — waiting for a parcel', () => {
+  it('is the orange « Attente colis »; the missing bags are in the tooltip', () => {
+    const chip = buildColisChip({
+      ...base,
+      status: 'parcel',
+      parcelWait: [{ name: 'Ski Wax × 3', qty: 1 }],
+    })
+    expect(chip?.tone).toBe('amber')
+    expect(chip?.label).toBe('Attente colis')
+    expect(chip?.detail).toBe('Il manque 1 × Ski Wax × 3')
   })
 })

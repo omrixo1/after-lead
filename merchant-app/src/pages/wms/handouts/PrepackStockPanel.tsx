@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { PackageOpen } from 'lucide-react'
+import { MoreHorizontal, PackageOpen } from 'lucide-react'
 import {
   Button,
   Checkbox,
@@ -11,13 +11,13 @@ import {
   DialogHeader,
   DialogTitle,
   EmptyState,
-  KpiCard,
   toast,
 } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
-import { useI18n } from '@/lib/i18n'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
@@ -30,124 +30,100 @@ import {
 
 import { usePrepackStock } from './handout-queries'
 import { ErrorNote, Field, QtyInput } from './handout-ui'
-import { bagKindLabel, control, errText, templateContents } from './handout-utils'
-import { PackTemplatesPanel } from './PackTemplatesPanel'
+import { bagKindLabel, control, errText } from './handout-utils'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
-/** Colis prêts en stock par modèle et entrepôt; « Défaire » remet les unités en rayon ou en Endommagé. */
+/**
+ * Colis prêts: ONE table. A row per product holding ready bags, a column per size (Unité, ×2, ×3… = that product's
+ * offers). Cell = free bags (big) + « X réservés » (small); « Défaire » lives in the cell's ⋯ menu.
+ */
 export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: string | null; canManage: boolean }) {
   const scope = useQueryScope()
   const qc = useQueryClient()
   const { t } = useI18n()
   const q = usePrepackStock(warehouseId)
-  const [unpack, setUnpack] = useState<PrepackStockItem | null>(null)
+  const [unpack, setUnpack] = useState<{ cell: PrepackStockItem; product: string } | null>(null)
 
   if (q.isLoading) return <TablePageSkeleton />
   const items = q.data?.items ?? []
   const sum = (k: 'parcels' | 'free' | 'reserved') => items.reduce((n, i) => n + i[k], 0)
-  const grouped = groupPrepackStock(items)
+  const grouped = groupPrepackStock(items, q.data?.formatSizes ?? [])
+  const manyWarehouses = new Set(items.map((i) => i.warehouse.id)).size > 1
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-3 gap-2">
-        <KpiCard label={t('wmsHandout.stock.totalParcels')} value={sum('parcels')} />
-        <KpiCard label={t('wmsHandout.stock.totalFree')} value={sum('free')} />
-        <KpiCard label={t('wmsHandout.stock.totalReserved')} value={sum('reserved')} />
-      </div>
+      <p
+        className="rounded-xl border border-surface-border bg-surface-2 px-3 py-2 text-[13px] text-neutral-600 shadow-card dark:text-neutral-300"
+        data-testid="prepack-summary"
+      >
+        {t('wmsHandout.stock.summary', { total: sum('parcels'), free: sum('free'), reserved: sum('reserved') })}
+      </p>
       {items.length === 0 ? (
         <EmptyState icon={PackageOpen} title={t('wmsHandout.stock.empty.title')} description={t('wmsHandout.stock.empty.body')} />
       ) : (
-        <>
-          {grouped.rows.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-              <table className="w-full min-w-[640px] text-sm">
-                <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-                  <tr>
-                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.stock.col.product')}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.stock.col.warehouse')}</th>
-                    {grouped.sizes.map((size) => (
-                      <th key={size} className="px-3 py-2 text-end font-medium">
-                        {bagKindLabel(t, size)}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {grouped.rows.map((row) => (
-                    <tr key={row.key} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                      <td className="px-3 py-2 font-medium">{row.product}</td>
-                      <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">{row.warehouse}</td>
-                      {grouped.sizes.map((size) => {
-                        const cell = row.cells.get(size)
-                        return (
-                          <td key={size} className="px-3 py-2 text-end tabular-nums">
-                            {cell ? (
-                              <div className="flex flex-col items-end gap-0.5">
-                                <span className="font-semibold" title={cell.template.code}>
-                                  {t('wmsHandout.stock.cell.free', { n: cell.free })}
-                                </span>
-                                <span className={cn('text-xs', cell.reserved ? 'text-neutral-600 dark:text-neutral-300' : 'text-neutral-400')}>
-                                  {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
-                                </span>
-                                {canManage ? (
-                                  <Button size="sm" variant="secondary" disabled={cell.free <= 0} onClick={() => setUnpack(cell)}>
-                                    {t('wmsHandout.stock.unpack')}
+        <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
+          <table className="w-full min-w-[520px] text-sm">
+            <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+              <tr>
+                <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.stock.col.product')}</th>
+                {grouped.sizes.map((size) => (
+                  <th key={size} className="px-3 py-2 text-center font-medium">
+                    {bagKindLabel(t, size)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {grouped.rows.map((row) => (
+                <tr key={row.key} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                  <td className="px-3 py-2 font-medium">
+                    {row.product}
+                    {manyWarehouses ? <span className="block text-xs font-normal text-neutral-500">{row.warehouse}</span> : null}
+                  </td>
+                  {grouped.sizes.map((size) => {
+                    const cell = row.cells.get(size)
+                    return (
+                      <td key={size} className="px-3 py-2 text-center tabular-nums" data-testid={`prepack-cell-${size}`}>
+                        {cell ? (
+                          <div className="relative inline-flex min-w-12 flex-col items-center">
+                            <span className="text-lg font-semibold leading-tight">{cell.free}</span>
+                            <span className={cn('text-xs', cell.reserved ? 'text-neutral-600 dark:text-neutral-300' : 'text-neutral-400')}>
+                              {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
+                            </span>
+                            {canManage ? (
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="absolute -end-7 top-0 text-neutral-500"
+                                    aria-label={t('wmsHandout.stock.cellActions')}
+                                  >
+                                    <MoreHorizontal className="size-4" />
                                   </Button>
-                                ) : null}
-                              </div>
-                            ) : (
-                              <span className="text-neutral-300">—</span>
-                            )}
-                          </td>
-                        )
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-          {grouped.mixed.length > 0 ? (
-            <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-              <p className="px-3 pt-2 text-xs font-medium uppercase tracking-[0.04em] text-neutral-500">{t('wmsHandout.stock.mixed')}</p>
-              <table className="w-full min-w-[720px] text-sm">
-                <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
-                  <tr>
-                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.stock.col.template')}</th>
-                    <th className="px-3 py-2 text-start font-medium">{t('wmsHandout.stock.col.warehouse')}</th>
-                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.stock.col.parcels')}</th>
-                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.stock.col.reserved')}</th>
-                    <th className="px-3 py-2 text-end font-medium">{t('wmsHandout.stock.col.free')}</th>
-                    {canManage ? <th className="px-3 py-2" /> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {grouped.mixed.map((i) => (
-                    <tr key={`${i.warehouse.id}:${i.template.id}`} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                      <td className="px-3 py-2">
-                        <p className="font-medium">
-                          <span className="font-mono">{i.template.code}</span> — {i.template.name}
-                        </p>
-                        <p className="text-xs text-neutral-500">{templateContents(i.template)}</p>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem
+                                    disabled={cell.free <= 0}
+                                    onSelect={() => setUnpack({ cell, product: row.product })}
+                                  >
+                                    {t('wmsHandout.stock.unpack')}
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span className="text-neutral-300">—</span>
+                        )}
                       </td>
-                      <td className="px-3 py-2 text-neutral-600 dark:text-neutral-300">{i.warehouse.name}</td>
-                      <td className="px-3 py-2 text-end tabular-nums">{i.parcels}</td>
-                      <td className={cn('px-3 py-2 text-end tabular-nums', !i.reserved && 'text-neutral-400')}>{i.reserved}</td>
-                      <td className="px-3 py-2 text-end font-semibold tabular-nums">{i.free}</td>
-                      {canManage ? (
-                        <td className="px-3 py-2 text-end">
-                          <Button size="sm" variant="secondary" disabled={i.free <= 0} onClick={() => setUnpack(i)}>
-                            {t('wmsHandout.stock.unpack')}
-                          </Button>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <UnpackDialog
         item={unpack}
@@ -156,18 +132,17 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
           if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.wmsHandouts(scope) })
         }}
       />
-      <PackTemplatesPanel warehouseId={warehouseId} />
     </div>
   )
 }
 
-function UnpackDialog(props: { item: PrepackStockItem | null; onClose: () => void; onDone: () => void }) {
+function UnpackDialog(props: { item: UnpackTarget | null; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={props.item != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
       <DialogContent className="max-w-md bg-surface-2">
         {props.item != null ? (
-          <UnpackDialogBody key={`${props.item.warehouse.id}:${props.item.template.id}`} {...props} busy={busy} setBusy={setBusy} />
+          <UnpackDialogBody key={`${props.item.cell.warehouse.id}:${props.item.cell.template.id}`} {...props} busy={busy} setBusy={setBusy} />
         ) : null}
       </DialogContent>
     </Dialog>
@@ -181,7 +156,7 @@ function UnpackDialogBody({
   busy,
   setBusy,
 }: {
-  item: PrepackStockItem | null
+  item: UnpackTarget | null
   onClose: () => void
   onDone: () => void
 } & { busy: boolean; setBusy: (b: boolean) => void }) {
@@ -194,16 +169,18 @@ function UnpackDialogBody({
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const locationsOff = useLocationsOff()
-  const { locations } = useReturnLocations(item?.warehouse.id, item != null && !locationsOff)
+  const cell = item?.cell ?? null
+  const unitsPerBag = cell ? cell.template.lines.reduce((n, l) => n + l.qty, 0) : 1
+  const { locations } = useReturnLocations(cell?.warehouse.id, cell != null && !locationsOff)
 
   async function submit() {
-    if (!token || !item) return
+    if (!token || !cell) return
     setBusy(true)
     setError(null)
     try {
       await unpackParcels(token, {
-        warehouseId: item.warehouse.id,
-        templateId: item.template.id,
+        warehouseId: cell.warehouse.id,
+        templateId: cell.template.id,
         parcels,
         toLocationId: damaged || locationsOff ? null : toLocationId || null,
         damaged,
@@ -223,20 +200,25 @@ function UnpackDialogBody({
   return (
     <>
     <DialogHeader className="px-4 pt-4">
-      <DialogTitle>{t('wmsHandout.unpack.title', { code: item?.template.code ?? '' })}</DialogTitle>
-      <DialogDescription>{item ? templateContents(item.template) : null}</DialogDescription>
+      <DialogTitle>{t('wmsHandout.unpack.title')}</DialogTitle>
+      <DialogDescription>{item?.product ?? null}</DialogDescription>
     </DialogHeader>
     <div className="flex flex-col gap-3 px-4 pb-4">
-      <Field label={t('wmsHandout.unpack.parcels')} hint={t('wmsHandout.unpack.max', { n: item?.free ?? 0 })}>
+      <Field label={t('wmsHandout.unpack.parcels')} hint={t('wmsHandout.unpack.max', { n: cell?.free ?? 0 })}>
         <QtyInput
           label={t('wmsHandout.unpack.parcels')}
           value={parcels}
           min={1}
-          max={item?.free}
-          invalid={item != null && parcels > item.free}
+          max={cell?.free}
+          invalid={cell != null && parcels > cell.free}
           onChange={setParcels}
         />
       </Field>
+      {cell ? (
+        <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm font-medium dark:bg-white/[0.05]" data-testid="unpack-confirm">
+          {unpackSummary(t, parcels, unitsPerBag)}
+        </p>
+      ) : null}
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={damaged} onCheckedChange={(v) => setDamaged(v === true)} />
         {t('wmsHandout.unpack.damaged')}
@@ -277,7 +259,7 @@ function UnpackDialogBody({
       </Button>
       <Button
         loading={busy}
-        disabled={busy || !item || parcels < 1 || parcels > item.free || (damaged && !reason)}
+        disabled={busy || !cell || parcels < 1 || parcels > cell.free || (damaged && !reason)}
         onClick={() => void submit()}
       >
         {t('wmsHandout.unpack.submit')}
@@ -287,31 +269,46 @@ function UnpackDialogBody({
   )
 }
 
-/** Single-product bags grouped by product (and warehouse) with one column per format; mixed packs apart. */
-export function groupPrepackStock(items: PrepackStockItem[]) {
+type UnpackTarget = { cell: PrepackStockItem; product: string }
+
+type Translate = (key: MessageKey, vars?: Record<string, string | number>) => string
+
+/** « 2 sacs ×2 → 4 unités en vrac » — what unpacking does, in plain words. */
+export function unpackSummary(t: Translate, bags: number, unitsPerBag: number): string {
+  const kind = unitsPerBag === 1 ? t('wmsHandout.bag.unit') : t('wmsHandout.bag.short', { n: unitsPerBag })
+  const units = bags * unitsPerBag
+  return `${t(bags === 1 ? 'wmsHandout.unpack.bags.one' : 'wmsHandout.unpack.bags.other', { n: bags })} ${kind} → ${t(
+    units === 1 ? 'wmsHandout.unpack.units.one' : 'wmsHandout.unpack.units.other',
+    { n: units },
+  )}`
+}
+
+/**
+ * One table for every ready bag: a row per product (and warehouse), a column per size. The sizes are the offers of the
+ * listed products (`formatSizes`) plus any size that holds bags; mixed packs sit in their own row, « Unité » column.
+ */
+export function groupPrepackStock(items: PrepackStockItem[], formatSizes: Array<{ variantId: string; sizes: number[] }> = []) {
   const rows = new Map<string, { key: string; product: string; warehouse: string; cells: Map<number, PrepackStockItem> }>()
-  const mixed: PrepackStockItem[] = []
-  const sizes = new Set<number>([1, 2, 3])
+  const sizes = new Set<number>([1])
+  const offerSizes = new Map(formatSizes.map((f) => [f.variantId, f.sizes]))
   for (const i of items) {
     const line = i.template.lines.length === 1 ? i.template.lines[0]! : null
-    if (!line || i.template.packQty == null) {
-      mixed.push(i)
-      continue
-    }
-    const key = `${i.warehouse.id}:${line.variantId}`
+    const single = line != null && i.template.packQty != null
+    const key = single ? `${i.warehouse.id}:${line.variantId}` : `${i.warehouse.id}:mixed:${i.template.id}`
     const row = rows.get(key) ?? {
       key,
-      product: line.variant?.title ?? i.template.name,
+      product: single ? (line.variant?.title ?? i.template.name) : i.template.name,
       warehouse: i.warehouse.name,
       cells: new Map<number, PrepackStockItem>(),
     }
-    row.cells.set(i.template.packQty, i)
+    const size = single ? i.template.packQty! : 1
+    row.cells.set(size, i)
     rows.set(key, row)
-    sizes.add(i.template.packQty)
+    sizes.add(size)
+    if (single) for (const n of offerSizes.get(line.variantId) ?? []) sizes.add(n)
   }
   return {
     rows: [...rows.values()].sort((a, b) => a.product.localeCompare(b.product) || a.warehouse.localeCompare(b.warehouse)),
     sizes: [...sizes].sort((a, b) => a - b),
-    mixed,
   }
 }

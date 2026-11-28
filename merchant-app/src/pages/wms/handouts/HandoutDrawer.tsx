@@ -229,8 +229,9 @@ export function HandoutDrawer({
                 <ul className="space-y-1 text-sm">
                   {h.batches.map((b) => (
                     <li key={b.id} className="flex items-center gap-2">
-                      <span className="font-mono font-medium">{t('wmsHandout.drawer.batch', { parcels: b.parcels, code: b.template.code })}</span>
-                      <span className="min-w-0 flex-1 truncate text-neutral-500">{b.template.name}</span>
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {t('wmsHandout.drawer.batch', { parcels: b.parcels, name: b.template.name })}
+                      </span>
                       <span className="tabular-nums text-xs text-neutral-500">{formatAppTime(b.createdAt)}</span>
                     </li>
                   ))}

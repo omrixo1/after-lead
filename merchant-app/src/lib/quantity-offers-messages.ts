@@ -28,7 +28,7 @@ export const QUANTITY_OFFERS_I18N = {
     'qoffers.pickBase': 'Choisir…',
     'qoffers.pack': 'Pack',
     'qoffers.parcel.help':
-      'Colis prêts : un modèle de sac « Pack ×N » est créé automatiquement pour chaque offre. Une commande de l’offre réserve 1 sac Pack ×N, sinon N sacs unitaires, sinon elle attend un colis.',
+      'Colis prêts : un sac « Pack ×N » est préparé automatiquement pour chaque offre. Une commande de l’offre réserve 1 sac Pack ×N, sinon N sacs unitaires, sinon elle attend un colis.',
     'qoffers.merge.title': 'Fusionner le stock des offres dans le produit de base',
     'qoffers.merge.help':
       'Le stock actuel des offres est déplacé vers le produit de base, avec une entrée dans l’historique de stock. Sans fusion, il reste sur les offres et n’est plus utilisé.',
@@ -155,7 +155,7 @@ export const QUANTITY_OFFERS_I18N = {
     'qoffers.pickBase': 'Choose…',
     'qoffers.pack': 'Pack',
     'qoffers.parcel.help':
-      'Ready parcels: a “Pack ×N” bag model is created automatically for each offer. An order for the offer reserves 1 Pack ×N bag, otherwise N single bags, otherwise it waits for a parcel.',
+      'Ready bags: a « Pack ×N » bag is prepared automatically for each offer. An order for the offer reserves 1 Pack ×N bag, else N single bags, else it waits for a bag.',
     'qoffers.merge.title': 'Merge the offers’ stock into the base product',
     'qoffers.merge.help':
       'The offers’ current stock is moved to the base product, with an entry in the stock history. Without merging, it stays on the offers and is no longer used.',
@@ -282,7 +282,7 @@ export const QUANTITY_OFFERS_I18N = {
     'qoffers.pickBase': 'اختر…',
     'qoffers.pack': 'باقة',
     'qoffers.parcel.help':
-      'الطرود الجاهزة: يُنشأ تلقائيًا نموذج كيس «باقة ×N» لكل عرض. يحجز طلب العرض كيس باقة ×N واحدًا، وإلا N أكياس منفردة، وإلا ينتظر طردًا.',
+      'الأكياس الجاهزة: يُجهَّز كيس «باقة ×N» تلقائيًا لكل عرض. يحجز الطلب كيس باقة ×N واحدًا، وإلا N أكياس مفردة، وإلا ينتظر كيسًا.',
     'qoffers.merge.title': 'دمج مخزون العروض في المنتج الأساسي',
     'qoffers.merge.help':
       'يُنقل المخزون الحالي للعروض إلى المنتج الأساسي مع تسجيله في سجل المخزون. بدون دمج يبقى على العروض ولا يُستخدم بعد الآن.',

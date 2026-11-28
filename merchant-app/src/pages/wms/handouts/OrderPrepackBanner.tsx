@@ -33,7 +33,7 @@ export function OrderPrepackBanner({ orderId, passed }: { orderId: string; passe
     <div className="mb-3 flex w-full flex-wrap items-center gap-3 rounded-xl border border-violet-300 bg-violet-50 px-3 py-2 text-sm text-violet-950 dark:border-violet-900/60 dark:bg-violet-950/30 dark:text-violet-100">
       <PackageCheck className="size-5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">{t(prepackLabelKey(prepack), { code: prepack.code })}</p>
+        <p className="font-semibold">{t(prepackLabelKey(prepack))}</p>
         <p className="text-xs opacity-80">{prepack.name}</p>
         <p className="mt-0.5 text-xs">{t('wmsHandout.prepack.hint')}</p>
       </div>

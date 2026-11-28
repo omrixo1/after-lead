@@ -13,7 +13,7 @@ export function OrderPrepackChip({ orderId, canBeAvailable }: { orderId: string;
       title={prepack.name}
       className="rounded-md bg-violet-100 px-1.5 py-0.5 text-xs font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200"
     >
-      {t(prepackLabelKey(prepack), { code: prepack.code })}
+      {t(prepackLabelKey(prepack))}
     </span>
   )
 }

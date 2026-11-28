@@ -1,5 +1,4 @@
-import { Link, Navigate, useSearchParams } from 'react-router-dom'
-import { Settings2 } from 'lucide-react'
+import { Navigate, useSearchParams } from 'react-router-dom'
 
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import { useAuth } from '@/auth/auth-context'
@@ -47,15 +46,6 @@ export function WmsPreparationPage() {
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
       <UrlTabs
         tabs={tabs}
-        actions={
-          <Link
-            to="/app/settings/inventaire/entrepot"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-medium text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-300 dark:hover:bg-white/10 dark:hover:text-neutral-50"
-          >
-            <Settings2 className="size-3.5" />
-            {t('wmsWave.reservationSettings')}
-          </Link>
-        }
       >
         {(active) => {
           if (parcelOnly) {

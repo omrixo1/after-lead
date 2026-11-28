@@ -2,7 +2,6 @@ import type { MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import type { OrderPrepack } from '@/lib/wms-handout-api'
 import { dt } from '@/components/data-table'
-import { bagKindLabel } from '@/pages/wms/handouts/handout-utils'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export type ColisChipModel = {
@@ -26,40 +25,25 @@ export function buildColisChip(args: {
 
   if (parcelOnly) {
     if (status === 'parcel' || (parcelWait?.length ?? 0) > 0) {
-      if (parcelWait?.length) {
-        const detail = parcelWait
-          .map((w) => t('orders.chip.parcelMissingItem', { count: w.qty, name: w.name }))
-          .join(', ')
-        return {
-          tone: 'amber',
-          label: t('orders.chip.parcelMissing', { detail }),
-          detail,
-        }
-      }
-      return { tone: 'amber', label: t('orderDrawer.awaitingParcel') }
+      // « Attente colis » (orange); what is missing stays in the tooltip.
+      const detail = parcelWait?.length
+        ? t('orders.chip.parcelMissing', {
+            detail: parcelWait.map((w) => t('orders.chip.parcelMissingItem', { count: w.qty, name: w.name })).join(', '),
+          })
+        : null
+      return { tone: 'amber', label: t('orders.parcelShort'), detail }
     }
     if (prepack?.status === 'RESERVED' || prepack?.status === 'USED') {
-      const kind = bagKindLabel(t, prepack.packQty)
-      // « Pack ×2 · PK-000006 » fits the column; the full wording stays in the tooltip.
-      const full = prepack.code
-        ? t('orders.chip.parcelReservedCode', { code: prepack.code })
-        : t('orders.chip.parcelReserved')
+      const n = prepack.packQty
+      // « Pack ×2 réservé » / « Unité réservée » (green). Bag codes are internal: never shown.
       return {
         tone: 'green',
-        label: kind
-          ? prepack.code
-            ? t('orders.chip.parcelPack', { kind, code: prepack.code })
-            : kind
-          : full,
-        detail: kind ? [full, prepack.name].filter(Boolean).join(' · ') : prepack.name,
+        label: n == null ? t('orders.chip.parcelReserved') : n === 1 ? t('orders.chip.unitReserved') : t('orders.chip.packReserved', { n }),
+        detail: prepack.name,
       }
     }
     if (prepack?.status === 'AVAILABLE') {
-      return {
-        tone: 'violet',
-        label: t('orders.chip.parcelReservedCode', { code: prepack.code }),
-        detail: prepack.name,
-      }
+      return { tone: 'violet', label: t('orders.chip.parcelAvailable'), detail: prepack.name }
     }
     if (status === 'confirmed' || status === 'packing' || status === 'ready') {
       return { tone: 'neutral', label: t('orders.chip.noPackTemplate') }

@@ -3,7 +3,6 @@ export const WMS_WAVE_I18N = {
   fr: {
     'wmsWave.board.title': 'Préparation',
     'wmsWave.board.subtitle': 'Pilotez le volume par vagues — pas commande par commande.',
-    'wmsWave.reservationSettings': 'Mode de réservation',
     'wmsWave.kpi.labelOnly': 'Colis prêts',
     'wmsWave.kpi.mono': 'Mono-article',
     'wmsWave.kpi.multi': 'Multi-articles',
@@ -67,7 +66,6 @@ export const WMS_WAVE_I18N = {
   en: {
     'wmsWave.board.title': 'Preparation',
     'wmsWave.board.subtitle': 'Run volume in waves — not order by order.',
-    'wmsWave.reservationSettings': 'Reservation mode',
     'wmsWave.kpi.labelOnly': 'Ready parcels',
     'wmsWave.kpi.mono': 'Single-item',
     'wmsWave.kpi.multi': 'Multi-item',
@@ -131,7 +129,6 @@ export const WMS_WAVE_I18N = {
   ar: {
     'wmsWave.board.title': 'التحضير',
     'wmsWave.board.subtitle': 'أدِر الحجم بالموجات — وليس طلباً بطلب.',
-    'wmsWave.reservationSettings': 'وضع الحجز',
     'wmsWave.kpi.labelOnly': 'طرود جاهزة',
     'wmsWave.kpi.mono': 'صنف واحد',
     'wmsWave.kpi.multi': 'أصناف متعددة',

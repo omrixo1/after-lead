@@ -118,11 +118,11 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationModeDone': 'Basculement terminé ({done}/{total} commandes)',
     'settings.inv.wms.reservationProgress': 'Reprise en arrière-plan : {done}/{total} commandes',
     'settings.inv.wms.reservationPreview':
-      'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans modèle',
+      'Contrôle : {shelf} cmd réservées rayon · {parcels} cmd colis · {picks} tâches pick · {missing} sans sac',
     'settings.inv.wms.reservationPreviewShort': '{shelf} rayon · {parcels} colis · {picks} picks',
     'settings.inv.wms.reservationApply': 'Appliquer',
-    'settings.inv.wms.reservationCreateTemplates': 'Créer les modèles manquants',
-    'settings.inv.wms.reservationTemplatesCreated': '{n} modèle(s) créé(s)',
+    'settings.inv.wms.reservationCreateTemplates': 'Préparer les sacs manquants',
+    'settings.inv.wms.reservationTemplatesCreated': '{n} sac(s) préparé(s)',
 
     'settings.inv.codes.wmsOff': 'Activez le WMS pour définir le format des codes d’emplacement.',
     'settings.inv.codes.openWms': 'Ouvrir Entrepôt (WMS)',
@@ -241,11 +241,11 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationModeDone': 'Switch finished ({done}/{total} orders)',
     'settings.inv.wms.reservationProgress': 'Background progress: {done}/{total} orders',
     'settings.inv.wms.reservationPreview':
-      'Check: {shelf} shelf-reserved orders · {parcels} parcel orders · {picks} pick tasks · {missing} without template',
+      'Check: {shelf} shelf-reserved orders · {parcels} bag orders · {picks} pick tasks · {missing} without a bag',
     'settings.inv.wms.reservationPreviewShort': '{shelf} shelf · {parcels} parcels · {picks} picks',
     'settings.inv.wms.reservationApply': 'Apply',
-    'settings.inv.wms.reservationCreateTemplates': 'Create missing templates',
-    'settings.inv.wms.reservationTemplatesCreated': '{n} template(s) created',
+    'settings.inv.wms.reservationCreateTemplates': 'Prepare missing bags',
+    'settings.inv.wms.reservationTemplatesCreated': '{n} bag(s) prepared',
 
     'settings.inv.codes.wmsOff': 'Enable WMS to set the location code format.',
     'settings.inv.codes.openWms': 'Open Warehouse (WMS)',
@@ -364,11 +364,11 @@ export const SETTINGS_INVENTORY_I18N = {
     'settings.inv.wms.reservationModeDone': 'اكتمل التبديل ({done}/{total} طلبات)',
     'settings.inv.wms.reservationProgress': 'التقدّم في الخلفية: {done}/{total} طلبات',
     'settings.inv.wms.reservationPreview':
-      'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات طرود · {picks} مهام تحضير · {missing} بلا نموذج',
+      'فحص: {shelf} طلبات محجوزة من الرف · {parcels} طلبات أكياس · {picks} مهام التقاط · {missing} بدون كيس',
     'settings.inv.wms.reservationPreviewShort': '{shelf} رف · {parcels} طرود · {picks} تحضير',
     'settings.inv.wms.reservationApply': 'تطبيق',
-    'settings.inv.wms.reservationCreateTemplates': 'إنشاء النماذج الناقصة',
-    'settings.inv.wms.reservationTemplatesCreated': 'تم إنشاء {n} نموذجًا',
+    'settings.inv.wms.reservationCreateTemplates': 'تجهيز الأكياس الناقصة',
+    'settings.inv.wms.reservationTemplatesCreated': 'تم تجهيز {n} كيس',
 
     'settings.inv.codes.wmsOff': 'فعّل WMS لتحديد صيغة رموز المواقع.',
     'settings.inv.codes.openWms': 'فتح المستودع (WMS)',

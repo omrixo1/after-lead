@@ -399,9 +399,6 @@ export function WmsEtiquetagePanel() {
                               {t('wmsEtiquetage.bagsDetail', { count: b.qty, kind: bagKindLabel(t, b.packQty) ?? b.name })}
                             </span>
                             {b.packQty != null ? <span className="text-xs text-neutral-600 dark:text-neutral-300">{b.name}</span> : null}
-                            <span className="font-mono text-[11px] text-neutral-500">
-                              {t('wmsEtiquetage.bagsCode', { code: b.code })}
-                            </span>
                           </li>
                         ))}
                       </ul>

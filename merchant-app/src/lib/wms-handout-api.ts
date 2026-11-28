@@ -102,40 +102,7 @@ export type PackTemplate = {
   }
 }
 
-/** Pack formats of one variant: one single-product bag model per size (1 = Unité, N = Pack ×N). */
-export type PackFormatsItem = {
-  variantId: string
-  formats: Array<{
-    templateId: string
-    size: number
-    name: string
-    code: string
-    active: boolean
-    parcels: number
-    reserved: number
-    free: number
-  }>
-}
-
-export function fetchPackFormats(token: string, variantIds: string[]) {
-  return apiFetch<{ items: PackFormatsItem[] }>(`${BASE}/pack-formats?variantIds=${encodeURIComponent(variantIds.join(','))}`, { token })
-}
-
-export function savePackFormats(token: string, variantId: string, sizes: number[]) {
-  return apiFetch<{ items: PackFormatsItem[] }>(`${BASE}/pack-formats/${encodeURIComponent(variantId)}`, {
-    method: 'PUT',
-    token,
-    body: JSON.stringify({ sizes }),
-  })
-}
-
 export type MineTemplate = PackTemplate & { maxParcels: number }
-
-export type TemplateSuggestion = {
-  orders: number
-  name: string
-  lines: Array<{ variantId: string; qty: number; variant: HandoutVariant | null }>
-}
 
 export type PrepackStockItem = {
   warehouse: { id: string; name: string }
@@ -147,12 +114,15 @@ export type PrepackStockItem = {
 
 export type PrepackStock = {
   items: PrepackStockItem[]
+  /** Sizes (Unité, ×2, ×3, …) each listed product offers: the table's columns. */
+  formatSizes?: Array<{ variantId: string; sizes: number[] }>
   unitsByVariant: Array<{ variantId: string; qty: number }>
 }
 
 export type OrderPrepack = {
   status: 'RESERVED' | 'USED' | 'AVAILABLE'
-  code: string
+  /** Internal bag-format code: never displayed. */
+  code?: string
   name: string
   /** Units per bag of the format: 1 = Unité, N = Pack ×N, null = mixed bag. */
   packQty?: number | null
@@ -401,22 +371,6 @@ export function uploadHandoutPhoto(token: string, body: { mimeType: string; cont
 
 export function fetchPackTemplates(token: string, includeInactive = false) {
   return apiFetch<PackTemplate[]>(`${BASE}/templates${includeInactive ? '?all=1' : ''}`, { token })
-}
-
-export function fetchTemplateSuggestions(token: string) {
-  return apiFetch<{ days: number; items: TemplateSuggestion[] }>(`${BASE}/templates/suggestions`, { token })
-}
-
-export function createPackTemplate(token: string, body: { name?: string | null; lines: Array<{ variantId: string; qty: number }> }) {
-  return post<PackTemplate>(token, '/templates', body)
-}
-
-export function updatePackTemplate(token: string, id: string, body: { name?: string | null; active?: boolean }) {
-  return apiFetch<PackTemplate>(`${BASE}/templates/${encodeURIComponent(id)}`, {
-    method: 'PATCH',
-    token,
-    body: JSON.stringify(body),
-  })
 }
 
 export function fetchPrepackStock(token: string, warehouseId?: string | null) {

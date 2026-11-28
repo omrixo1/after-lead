@@ -4,7 +4,6 @@ import { AlertTriangle, ExternalLink, Package } from 'lucide-react'
 import { Skeleton, SkeletonTable, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
-import { PackFormatsCard } from '@/pages/products/PackFormatsCard'
 import { OffersCard } from '@/pages/products/OffersCard'
 import { QuantityOfferMergeDialog, type OrphanOffer } from '@/pages/products/QuantityOfferMergeDialog'
 import { QuantityOffersDialog } from '@/pages/products/QuantityOffersDialog'
@@ -1351,13 +1350,6 @@ export function ProductDetailSheet({
                       }}
                     />
                   ) : null}
-
-                  <PackFormatsCard
-                    variants={variants.filter((v) => !v.isBundle).map((v) => ({ id: v.id, title: v.title }))}
-                    singleDefault={singleDefaultVariant}
-                    canManage={canManage}
-                    surfaceClassName={cn(dt.surface, dt.headerLine)}
-                  />
 
                   <OffersCard
                     variants={variants.filter((v) => !v.isBundle).map((v) => ({ id: v.id, title: v.title }))}

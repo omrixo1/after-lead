@@ -205,11 +205,6 @@ export function PacksPage() {
                 >
                   <td className="px-3 py-2.5">
                     <span className="font-medium text-neutral-900 dark:text-neutral-100">{row.title}</span>
-                    {row.packTemplate ? (
-                      <span className="mt-0.5 block font-mono text-[11px] text-neutral-400">
-                        {t('packs.template', { code: row.packTemplate.code })}
-                      </span>
-                    ) : null}
                   </td>
                   <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-300">
                     {row.boutique?.name ?? '—'}

@@ -22,7 +22,7 @@ export const OFFERS_I18N = {
     'offers.propose.none': 'Aucune autre offre de quantité sur ce panier.',
     'offers.card.title': 'Offres',
     'offers.card.hint':
-      'Quantités prédéfinies proposées aux agents de confirmation (formats d’emballage ×1 / ×2 / ×3). Remise par défaut de l’espace, ou prix propre à ce produit.',
+      'Quantités proposées aux agents de confirmation. Chaque offre crée automatiquement son sac prêt (Unité, ×2, ×3, ×4…). Remise par défaut de l’espace, ou prix propre à ce produit.',
     'offers.card.units': 'Offre',
     'offers.card.price': 'Prix',
     'offers.card.discount': 'Remise',
@@ -37,6 +37,11 @@ export const OFFERS_I18N = {
     'offers.card.save': 'Enregistrer',
     'offers.card.cancel': 'Annuler',
     'offers.card.reset': 'Revenir au défaut',
+    'offers.card.add': 'Ajouter une offre',
+    'offers.card.addUnits': 'Quantité',
+    'offers.card.remove': 'Retirer l’offre',
+    'offers.card.removeFor': 'Retirer l’offre ×{units}',
+    'offers.card.unitsInvalid': 'Quantité entre 2 et 50, pas déjà proposée.',
     'offers.card.error': 'Impossible d’enregistrer l’offre.',
     'offers.settings.title': 'Offres de quantité',
     'offers.settings.help':
@@ -64,7 +69,7 @@ export const OFFERS_I18N = {
     'offers.propose.none': 'No other quantity offer on this basket.',
     'offers.card.title': 'Offers',
     'offers.card.hint':
-      'Predefined quantities offered to confirmation agents (pack formats ×1 / ×2 / ×3). Workspace default discount, or a price specific to this product.',
+      'Quantities offered to confirmation agents. Each offer automatically creates its ready bag (Unit, ×2, ×3, ×4…). Workspace default discount, or a price specific to this product.',
     'offers.card.units': 'Offer',
     'offers.card.price': 'Price',
     'offers.card.discount': 'Discount',
@@ -79,6 +84,11 @@ export const OFFERS_I18N = {
     'offers.card.save': 'Save',
     'offers.card.cancel': 'Cancel',
     'offers.card.reset': 'Back to default',
+    'offers.card.add': 'Add an offer',
+    'offers.card.addUnits': 'Quantity',
+    'offers.card.remove': 'Remove offer',
+    'offers.card.removeFor': 'Remove the ×{units} offer',
+    'offers.card.unitsInvalid': 'Quantity between 2 and 50, not already offered.',
     'offers.card.error': 'Could not save the offer.',
     'offers.settings.title': 'Quantity offers',
     'offers.settings.help':
@@ -106,7 +116,7 @@ export const OFFERS_I18N = {
     'offers.propose.none': 'لا توجد عروض كمية أخرى في هذه السلة.',
     'offers.card.title': 'العروض',
     'offers.card.hint':
-      'كميات محددة مسبقًا تُعرض على وكلاء التأكيد (صيغ التغليف ×1 / ×2 / ×3). خصم افتراضي للمساحة أو سعر خاص بهذا المنتج.',
+      'كميات تُعرض على وكلاء التأكيد. كل عرض ينشئ كيسه الجاهز تلقائيًا (وحدة، ×2، ×3، ×4…). خصم افتراضي للمساحة أو سعر خاص بهذا المنتج.',
     'offers.card.units': 'العرض',
     'offers.card.price': 'السعر',
     'offers.card.discount': 'الخصم',
@@ -121,6 +131,11 @@ export const OFFERS_I18N = {
     'offers.card.save': 'حفظ',
     'offers.card.cancel': 'إلغاء',
     'offers.card.reset': 'العودة إلى الافتراضي',
+    'offers.card.add': 'إضافة عرض',
+    'offers.card.addUnits': 'الكمية',
+    'offers.card.remove': 'إزالة العرض',
+    'offers.card.removeFor': 'إزالة العرض ×{units}',
+    'offers.card.unitsInvalid': 'كمية بين 2 و50، غير معروضة مسبقًا.',
     'offers.card.error': 'تعذّر حفظ العرض.',
     'offers.settings.title': 'عروض الكمية',
     'offers.settings.help':
