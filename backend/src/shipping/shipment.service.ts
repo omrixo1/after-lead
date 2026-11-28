@@ -51,7 +51,9 @@ import type {
 } from './print-payload.types'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
-import { isLabelStale, labelBarcode, parseLabelBarcode } from './label-barcode'
+import { isLabelStale, labelBarcode, labelCodeConditions, parseLabelBarcode } from './label-barcode'
+import { labelOrderBase } from '@afterlead/shared'
+import { code128LabelSvg } from './barcode-svg'
 import { OrderCarrierService } from './order-carrier.service'
 
 const LABEL_ORDER_INCLUDE = {
@@ -1153,10 +1155,8 @@ export class ShipmentService {
           where: {
             tenantId,
             OR: [
-              { externalNumber: cleaned },
               { externalNumber: `#${cleaned}` },
-              { id: cleaned },
-              { trackingNumber: parseLabelBarcode(cleaned).code },
+              ...labelCodeConditions(cleaned),
               // Code de scan transporteur (ex. nid Intigo stocké en carrierRef).
               { carrierRef: cleaned },
             ],
@@ -1716,6 +1716,40 @@ export class ShipmentService {
   }
 
   /**
+   * Labels as ONE PDF (one label per page, exact paper size, no trailing blank page) generated here, opened by the
+   * client in a new tab. Printed labels are recorded on success — never on the client's say-so.
+   */
+  async printLabelsPdf(
+    tenantId: string,
+    orderIds: string[],
+    actorUserId?: string | null,
+  ): Promise<
+    | { kind: 'pdf'; pdf: Buffer; count: number; batchCount: number | null }
+    | { kind: 'carrier_pdf'; orderIds: string[] }
+  > {
+    const job = await this.createLabelsPrintJob(tenantId, orderIds)
+    if (job.kind === 'carrier_pdf') return { kind: 'carrier_pdf', orderIds: job.orderIds }
+    if (job.kind === 'download_pdf') {
+      // getMergedLabelsPdf already recorded the print.
+      return { kind: 'pdf', pdf: job.pdf, count: job.orderIds.length, batchCount: null }
+    }
+    let pdf: Buffer
+    let ids: string[]
+    let count: number
+    if (job.kind === 'carrier_html') {
+      pdf = await this.labels.renderCarrierHtmlPdf(job.html)
+      ids = [...new Set(orderIds)]
+      count = job.count
+    } else {
+      pdf = await this.labels.renderLabelsPdf(job.data)
+      ids = job.data.labels.map((l) => l.orderId)
+      count = job.count
+    }
+    const marked = await this.markPrinted(tenantId, ids, actorUserId)
+    return { kind: 'pdf', pdf, count, batchCount: marked.batch?.orderCount ?? null }
+  }
+
+  /**
    * Before printing in « À étiqueter »: assigns the carrier of every order that has none (an order that still has none
    * blocks the print: « Choisissez un transporteur »), then creates the parcel at the carriers that require their own
    * label / tracking barcode. Idempotent: an order already created at its carrier is left alone.
@@ -1882,12 +1916,38 @@ export class ShipmentService {
     const decimals = settings.labelDecimals === 2 ? 2 : 3
     const maxLines = 8
 
+    // Two orders of the workspace with the same number cannot share a short code: those use the id-based one.
+    const numbers = [...new Set(orders.map((o) => labelOrderBase(o.externalNumber)).filter((x): x is string => !!x))]
+    const sameNumber = numbers.length
+      ? await this.prisma.order.findMany({
+          where: {
+            tenantId,
+            OR: numbers.flatMap((n) => [
+              { externalNumber: { equals: `#${n}`, mode: 'insensitive' as const } },
+              { externalNumber: { equals: n, mode: 'insensitive' as const } },
+            ]),
+          },
+          select: { externalNumber: true },
+        })
+      : []
+    const perNumber = new Map<string, number>()
+    for (const r of sameNumber) {
+      const b = labelOrderBase(r.externalNumber)
+      if (b) perNumber.set(b, (perNumber.get(b) ?? 0) + 1)
+    }
+
     const labels: PrintLabelRow[] = await mapLimit(orders, REQUEST_DB_CONCURRENCY, async (o) => {
       const sender = await resolveOrderSender(o)
       const vatRate = sender.vatRate || 19
       const tracking = await perfStep('labels.tracking', () => this.ensureCode128Tracking(tenantId, o))
       // Encodes the label version: a label reprinted after a carrier change no longer matches the old one.
-      const barcodeValue = labelBarcode(tracking, o.labelVersion)
+      const base = labelOrderBase(o.externalNumber)
+      const barcodeValue = labelBarcode({
+        externalNumber: o.externalNumber,
+        id: o.id,
+        labelVersion: o.labelVersion,
+        clash: base ? (perNumber.get(base) ?? 0) > 1 : false,
+      })
       const issued = tokens.get(o.id) ?? (await this.scanTokens.ensureForPrint(tenantId, o.id))
       const parsed = this.parsePrintLines(o.lines)
       const { fee: shippingFee, total: totalTtc } = orderCod(o)
@@ -1900,7 +1960,7 @@ export class ShipmentService {
       const [qrSvg, barcodeSvg] = await perfStep('labels.svg', () =>
         Promise.all([
           this.labels.toSvg('qrcode', issued.url, { scale: 4, widthMm: 25 }),
-          this.labels.toSvg('code128', barcodeValue, { height: 10 }),
+          code128LabelSvg(barcodeValue),
         ]),
       )
       if (!qrSvg || !barcodeSvg) {
@@ -1919,7 +1979,9 @@ export class ShipmentService {
       return {
         orderId: o.id,
         ref: o.externalNumber ?? o.id.slice(-8),
-        trackingNumber: barcodeValue,
+        // Printed as text only: the barcode carries the short code.
+        trackingNumber: tracking,
+        barcodeCode: barcodeValue,
         carrierName:
           assignedCarriers.get(o.id)?.name?.trim() || o.carrierAccount?.name?.trim() || undefined,
         bagFormat: bagFormats.get(o.id) ?? null,

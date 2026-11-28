@@ -1,5 +1,7 @@
 import fs from 'node:fs'
 
+import { PDFDocument } from 'pdf-lib'
+
 import type { PrismaService } from '../prisma/prisma.service'
 import { WmsLabelService } from '../inventory/wms-label.service'
 import { HtmlPdfService } from './html-pdf.service'
@@ -43,6 +45,26 @@ describeChromium('LabelPdfService (Chromium)', () => {
     expect(await pdfPageCount(frPdf)).toBe(1)
     expect(await pdfPageCount(arPdf)).toBe(2)
   }, 60_000)
+
+  it('formats: exact paper size per page and no trailing blank page (100×150, A6, 4 per A4)', async () => {
+    const barcodeSvg = await labels.toSvg('code128', 'AL1055A', { height: 10 })
+    const base = sampleLabelsPayload({ trackingNumber: 'AL1055A', barcodeSvg })
+    const many = (n: number) => Array.from({ length: n }, (_, i) => ({ ...base.labels[0]!, orderId: `o${i}`, ref: String(1000 + i) }))
+    const mm = (pt: number) => Math.round((pt * 25.4) / 72)
+    const sizes = async (pdf: Buffer) => {
+      const doc = await PDFDocument.load(pdf)
+      return doc.getPages().map((p) => ({ w: mm(p.getWidth()), h: mm(p.getHeight()) }))
+    }
+    const thermal = await labels.renderLabelsPdf({ ...base, labelFormat: 'A6_THERMAL', labels: many(3) })
+    expect(await sizes(thermal)).toEqual(Array(3).fill({ w: 100, h: 150 }))
+    const a6 = await labels.renderLabelsPdf({ ...base, labelFormat: 'A4_1', labels: many(2) })
+    expect(await sizes(a6)).toEqual(Array(2).fill({ w: 105, h: 148 }))
+    // 4 per A4 sheet: 4 labels = 1 page, 5 labels = 2 pages (never an empty trailing page)
+    const four = await labels.renderLabelsPdf({ ...base, labelFormat: 'A4_4', labels: many(4) })
+    expect(await sizes(four)).toEqual([{ w: 210, h: 297 }])
+    const five = await labels.renderLabelsPdf({ ...base, labelFormat: 'A4_4', labels: many(5) })
+    expect(await sizes(five)).toEqual(Array(2).fill({ w: 210, h: 297 }))
+  }, 120_000)
 
   it('picking list, manifest and QR cover sheet', async () => {
     const qrSvg = await labels.toSvg('qrcode', 'https://app.test/s/m_tok', { scale: 3, widthMm: 25 })

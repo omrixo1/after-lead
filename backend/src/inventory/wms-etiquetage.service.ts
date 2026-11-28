@@ -19,6 +19,8 @@ import { OrderChangeHooks } from '../orders/order-change-hooks.service'
 import { OrderOutboxService } from '../orders/order-outbox.service'
 import { firstEnabledStageId } from '../orders/order-stages'
 import { PrismaService } from '../prisma/prisma.service'
+import { parseLabelBarcode } from '../shipping/label-barcode'
+import { normalizeScanInput } from '@afterlead/shared'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -236,10 +238,11 @@ export class WmsEtiquetageService {
   ) {
     const t0 = performance.now()
     await this.assertParcelOnly(tenantId) // cached settings → 0 RTT when warm
-    const label = args.labelBarcode.trim()
+    const label = normalizeScanInput(args.labelBarcode)
     if (!label) throw new BadRequestException(apiMessage('common.required', { field: 'labelBarcode' }))
 
     const warehouseId = args.warehouseId?.trim() || null
+    const parsedLabel = parseLabelBarcode(label)
 
     // Q1 — indexed lookup (trackingNumber index today; externalNumber index via pending migration)
     const found = await this.prisma.$queryRaw<ScanLookupRow[]>`
@@ -252,9 +255,16 @@ export class WmsEtiquetageService {
       FROM "Order" o
       WHERE o."tenantId" = ${tenantId}
         AND (
-          o."trackingNumber" = ${label}
+          o."trackingNumber" = ${parsedLabel.code}
           OR o."externalNumber" = ${label}
           OR o.id = ${label}
+          ${
+            parsedLabel.short?.kind === 'number'
+              ? Prisma.sql`OR UPPER(o."externalNumber") IN (${`#${parsedLabel.short.base}`}, ${parsedLabel.short.base})`
+              : parsedLabel.short?.kind === 'id'
+                ? Prisma.sql`OR o.id LIKE ${`%${parsedLabel.short.tail}`}`
+                : Prisma.empty
+          }
         )
         ${warehouseId ? Prisma.sql`AND o."warehouseId" = ${warehouseId}` : Prisma.empty}
       LIMIT 1

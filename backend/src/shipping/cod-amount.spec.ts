@@ -38,6 +38,7 @@ describe('labels and manifest print the COD total', () => {
     const svc = new ShipmentService(
       {
         tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Vea' }) },
+        order: { findMany: jest.fn().mockResolvedValue([{ externalNumber: '#1026' }]) },
         wmsPrepackAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       } as never,
       {} as never,

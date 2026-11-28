@@ -712,6 +712,14 @@ export class ManifestShippingService {
     })
   }
 
+  /** Several bordereaux (one per carrier) as ONE document, in the order given. */
+  async pdfMany(tenantId: string, manifestIds: string[]): Promise<Buffer> {
+    const ids = [...new Set(manifestIds.filter(Boolean))]
+    const parts: Buffer[] = []
+    for (const id of ids) parts.push(await this.pdf(tenantId, id))
+    return parts.length === 1 ? parts[0]! : this.labels.mergePdfs(parts)
+  }
+
   async issueManifestQr(tenantId: string, manifestId: string) {
     const m = await this.get(tenantId, manifestId)
     const raw = randomBytes(18).toString('base64url')

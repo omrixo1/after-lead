@@ -82,8 +82,8 @@ describe('Shipping Phase 1', () => {
     it('merge plusieurs PDF de bordereaux (template partagé)', async () => {
       const a = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'ALA1' }))
       const b = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'ALB2' }))
-      expect(renderedHtml.htmls.at(-2)).toContain('Bon de livraison N° ALA1')
-      expect(renderedHtml.htmls.at(-1)).toContain('Bon de livraison N° ALB2')
+      expect(renderedHtml.htmls.at(-2)).toContain('<div class="bc-code" dir="ltr">ALA1</div>')
+      expect(renderedHtml.htmls.at(-1)).toContain('<div class="bc-code" dir="ltr">ALB2</div>')
       const merged = await labels.mergePdfs([a, b])
       expect(merged.subarray(0, 4).toString()).toBe('%PDF')
       expect(await pdfPageCount(merged)).toBe(2)
@@ -95,7 +95,8 @@ describe('Shipping Phase 1', () => {
       )
       const doc = renderedHtml.htmls.at(-1)!
       expect(doc).toContain('<html lang="ar" dir="rtl">')
-      expect(doc).toContain('وصل تسليم رقم ALAR1')
+      expect(doc).toContain('<div class="bc-code" dir="ltr">ALAR1</div>')
+      expect(doc).toContain('المبلغ المطلوب')
       expect(doc).toContain('باجة')
     })
 
@@ -109,9 +110,9 @@ describe('Shipping Phase 1', () => {
       const before = renderedHtml.htmls.length
       const pdf = await labels.renderLabelsPdf(batch)
       const renders = renderedHtml.htmls.slice(before)
-      expect(renders.map((h) => h.split('Bon de livraison N° ').length - 1)).toEqual([50, 50, 20])
-      expect(renders[0]).toContain('Bon de livraison N° ALX0<')
-      expect(renders[2]).toContain('Bon de livraison N° ALX119<')
+      expect(renders.map((h) => h.split('<article class="label">').length - 1)).toEqual([50, 50, 20])
+      expect(renders[0]).toContain('dir="ltr">ALX0<')
+      expect(renders[2]).toContain('dir="ltr">ALX119<')
       expect(await pdfPageCount(pdf)).toBe(3)
     })
   })
@@ -752,7 +753,9 @@ describe('Shipping Phase 1', () => {
         ],
         sections: [],
       })
-      expect(renderedHtml.htmls.at(-1)).toContain('2× P \u2066@ A-01-02 — FIFO 01/11/26\u2069')
+      expect(renderedHtml.htmls.at(-1)).toContain('2× P @ A-01-02 — FIFO 01/11/26')
+      // French documents carry no invisible bidi controls (isolation is CSS-only, and only where Arabic is mixed in).
+      expect(renderedHtml.htmls.at(-1)).not.toMatch(/[\u2066\u2069]/)
       const label = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'AL1' }))
       const merged = await labels.mergePdfs([picking, label])
       expect(merged.subarray(0, 4).toString()).toBe('%PDF')

@@ -34,7 +34,8 @@ import {
 import { MOCK_CARRIER_KEY } from './carrier-guard'
 import { ShipmentService } from './shipment.service'
 import { ShippingSettingsService } from './shipping-settings.service'
-import { isLabelStale, parseLabelBarcode } from './label-barcode'
+import { normalizeScanInput } from '@afterlead/shared'
+import { isLabelStale, labelCodeConditions, parseLabelBarcode, pickLabelMatch } from './label-barcode'
 import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
 import { issueSentence, orderSnapshot, precheckOrder, type ScanIssue } from './scan-precheck'
 
@@ -80,6 +81,7 @@ export type ScanResult =
   | { result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string }
   | { result: 'unknown'; barcode: string }
 
+const TO_PRINT_LIMIT = 1000
 const MISSING_LIMIT = 300
 const INDEX_LIMIT = 1_500
 const ITEM_LIMIT = 1_000
@@ -543,6 +545,59 @@ export class ScanDispatchService implements OnModuleInit {
     }
   }
 
+  /**
+   * Step 1 of « Expédier »: every order of « À étiqueter » whose label still has to come out of the printer — never
+   * printed, or printed for an older version (carrier changed since). Already printed, up-to-date ones are excluded.
+   */
+  async toPrint(tenantId: string, storeIds?: string[]) {
+    await this.assertParcelOnly(tenantId)
+    const rows = await this.prisma.order.findMany({
+      where: { tenantId, status: OrderStatus.CONFIRMED, cancelled: false, ...this.storeFilter(storeIds) },
+      orderBy: { createdAt: 'asc' },
+      take: TO_PRINT_LIMIT,
+      select: { id: true, labelPrintedAt: true, labelVersion: true, labelPrintedVersion: true },
+    })
+    const fresh: string[] = []
+    const stale: string[] = []
+    for (const r of rows) {
+      if (!r.labelPrintedAt) fresh.push(r.id)
+      else if (r.labelPrintedVersion !== r.labelVersion) stale.push(r.id)
+    }
+    return { orderIds: [...fresh, ...stale], newCount: fresh.length, reprintCount: stale.length }
+  }
+
+  /** « Réimprimer… »: labels already printed and still waiting in « À étiqueter » (to pick the ones to print again). */
+  async printedList(tenantId: string, storeIds?: string[]) {
+    await this.assertParcelOnly(tenantId)
+    const where: Prisma.OrderWhereInput = {
+      tenantId,
+      status: OrderStatus.CONFIRMED,
+      cancelled: false,
+      labelPrintedAt: { not: null },
+      ...this.storeFilter(storeIds),
+    }
+    const [orders, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        orderBy: { labelPrintedAt: 'desc' },
+        take: MISSING_LIMIT,
+        select: ORDER_SELECT,
+      }),
+      this.prisma.order.count({ where }),
+    ])
+    return {
+      total,
+      items: orders.map((o) => ({
+        orderId: o.id,
+        ref: orderRef(o),
+        customerName: o.customerName,
+        governorate: o.shippingGov,
+        cod: orderCod(o).total,
+        currency: o.currency,
+      })),
+    }
+  }
+
   /** « Voir les manquants »: printed, still in « À étiqueter », not in the batch. */
   async missing(tenantId: string, userId: string, storeIds?: string[]) {
     await this.assertParcelOnly(tenantId)
@@ -645,7 +700,8 @@ export class ScanDispatchService implements OnModuleInit {
     userId: string,
     args: { barcode: string; storeIds?: string[] },
   ): Promise<ScanResult & { printedCount: number; scannedCount: number }> {
-    const barcode = args.barcode.trim()
+    // What the USB scanner typed, cleaned (AZERTY digits, prefix / suffix, case): « &é"'B » is still « 1234B ».
+    const barcode = normalizeScanInput(args.barcode)
     if (!barcode) throw new BadRequestException(apiMessage('common.required', { field: 'barcode' }))
 
     const withCounts = async (r: ScanResult, batchId: string | null) => ({
@@ -659,10 +715,9 @@ export class ScanDispatchService implements OnModuleInit {
     const parsed = parseLabelBarcode(barcode)
     const [, order, current, sending] = await Promise.all([
       this.assertParcelOnly(tenantId),
-      this.prisma.order.findFirst({
-        where: { tenantId, OR: [{ trackingNumber: parsed.code }, { externalNumber: barcode }, { id: barcode }] },
-        select: ORDER_SELECT,
-      }),
+      this.prisma.order
+        .findMany({ where: { tenantId, OR: labelCodeConditions(barcode) }, select: ORDER_SELECT, take: 10 })
+        .then(pickLabelMatch),
       this.openBatch(tenantId, userId),
       this.prisma.shipmentScanBatchItem.count({
         where: { status: ShipmentScanItemStatus.SENDING, batch: { tenantId, userId, closedAt: null } },
@@ -704,12 +759,8 @@ export class ScanDispatchService implements OnModuleInit {
     const atCarrier = this.sentAtCarrier(order)
     if (atCarrier) return reject('sent_carrier', undefined, atCarrier)
     // The label in hand is an older version (the carrier changed since it was printed): reprint it.
-    if (
-      order.trackingNumber === parsed.code &&
-      !order.labelPrecreatedAt &&
-      order.labelPrintedAt &&
-      parsed.version !== order.labelVersion
-    ) {
+    const readsLabel = Boolean(parsed.short) || order.trackingNumber === parsed.code
+    if (readsLabel && !order.labelPrecreatedAt && order.labelPrintedAt && parsed.version !== order.labelVersion) {
       return reject('label_stale')
     }
 

@@ -628,6 +628,31 @@ export class ShippingController {
   }
 
   /**
+   * Which carrier this order will go to and whether it needs a délégation (read-only, nothing is persisted).
+   * Used by the confirmation screen to block « Confirmer » while the délégation is missing.
+   */
+  @RequirePermission('confirmation.act', 'delivery.view', 'orders.manage')
+  @Get('orders/:orderId/carrier-preview')
+  async orderCarrierPreview(@Req() req: AuthedRequest, @Param('orderId') orderId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrdersStore(req, tenantId, [orderId])
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        assignedCarrierAccountId: true,
+        warehouseId: true,
+        shippingGov: true,
+        shippingCity: true,
+        boutiqueId: true,
+      },
+    })
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    const ref = (await this.orderCarriers.resolveMany(tenantId, [order])).get(order.id) ?? null
+    return { carrierId: ref?.id ?? null, carrierName: ref?.name ?? null, requireDelegation: ref ? ref.requireDelegation : false }
+  }
+
+  /**
    * « Changer de transporteur » (one order or in bulk, orders still in « À étiqueter »). A printed label becomes
    * « à réimprimer »; orders being sent or already sent come back as `skipped`.
    */
@@ -680,6 +705,36 @@ export class ShippingController {
     setSkippedHeader(res, skipped)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', 'attachment; filename="bordereaux.pdf"')
+    return res.send(result.pdf)
+  }
+
+  /** Labels as a PDF built on the server (one label per page); opened in a new tab by the client. */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('print-jobs/labels-pdf')
+  async createLabelsPdf(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds: string[]; expectedStatus?: Record<string, OrderStatus> },
+    @Res() res: Response,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? body.orderIds : []
+    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
+    if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
+    const result = await this.shipments.printLabelsPdf(tenantId, eligible, req.user.sub)
+    if (result.kind === 'carrier_pdf') {
+      return res.json({
+        kind: 'carrier_pdf',
+        printedByCarrier: true,
+        ...apiMessage('shipping.labelsPrintedByCarrier'),
+        orderIds: result.orderIds,
+        skipped,
+      })
+    }
+    setSkippedHeader(res, skipped)
+    res.setHeader('X-Label-Count', String(result.count))
+    if (result.batchCount) res.setHeader('X-Label-Batch-Count', String(result.batchCount))
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'inline; filename="etiquettes.pdf"')
     return res.send(result.pdf)
   }
 
@@ -1125,6 +1180,20 @@ export class ShippingController {
     await this.scanDispatch.logBordereauPrinted(tenantId, req.user.sub, id)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', `attachment; filename="manifeste-${id}.pdf"`)
+    return res.send(pdf)
+  }
+
+  /** The bordereaux of a send (one per carrier) as one PDF, opened in a tab (inline). */
+  @RequirePermission('manifests.view')
+  @Get('manifests-pdf')
+  async manifestsPdf(@Req() req: AuthedRequest, @Query('ids') ids: string, @Res() res: Response) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const list = (ids ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20)
+    if (!list.length) throw new BadRequestException(apiMessage('common.required', { field: 'ids' }))
+    const pdf = await this.manifests.pdfMany(tenantId, list)
+    for (const id of list) await this.scanDispatch.logBordereauPrinted(tenantId, req.user.sub, id)
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', 'inline; filename="bordereau.pdf"')
     return res.send(pdf)
   }
 

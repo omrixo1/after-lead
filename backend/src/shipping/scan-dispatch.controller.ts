@@ -61,6 +61,20 @@ export class ScanDispatchController {
   }
 
   @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @Get('to-print')
+  async toPrint(@Req() req: AuthedRequest) {
+    const { tenantId, storeIds } = await this.ctx(req)
+    return this.dispatch.toPrint(tenantId, storeIds)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
+  @Get('printed')
+  async printed(@Req() req: AuthedRequest) {
+    const { tenantId, storeIds } = await this.ctx(req)
+    return this.dispatch.printedList(tenantId, storeIds)
+  }
+
+  @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
   @Get('missing')
   async missing(@Req() req: AuthedRequest) {
     const { tenantId, userId, storeIds } = await this.ctx(req)

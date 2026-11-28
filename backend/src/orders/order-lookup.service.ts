@@ -14,7 +14,7 @@ import { ScanTokenService } from '../scan/scan-token.service'
 import { buildLookupGuidance, type LookupGuidance } from './order-lookup.guidance'
 import { OrdersService } from './orders.service'
 import { buildShipmentTimeline } from './shipment-timeline'
-import { parseLabelBarcode } from '../shipping/label-barcode'
+import { labelCodeConditions } from '../shipping/label-barcode'
 
 export type OrderLookupResult =
   | ({
@@ -248,12 +248,7 @@ export class OrderLookupService {
     const byExt = await this.prisma.order.findFirst({
       where: {
         tenantId,
-        OR: [
-          { externalNumber: cleaned },
-          { externalNumber: `#${cleaned}` },
-          { id: cleaned },
-          { trackingNumber: parseLabelBarcode(cleaned).code },
-        ],
+        OR: [{ externalNumber: `#${cleaned}` }, ...labelCodeConditions(cleaned)],
       },
       select: { id: true },
     })

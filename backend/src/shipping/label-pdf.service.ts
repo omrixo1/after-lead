@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common'
 import {
   buildLabelsPrintHtml,
+  labelPageSpec,
   buildManifestPrintHtml,
   buildPickingPrintHtml,
   buildQrCoverSheetHtml,
@@ -18,6 +19,29 @@ import { pdfRendererMode } from './pdf-renderer'
 /** Server-rendered dates follow the merchants' time zone, not the container's (UTC). */
 const DOCUMENT_TIME_ZONE = 'Africa/Tunis'
 
+/** Exact paper of each label format (mm). Chromium rounds a page to whole CSS pixels (100 mm → 99.8 mm). */
+const PAGE_MM: Record<string, { w: number; h: number }> = {
+  A6_THERMAL: { w: 100, h: 150 },
+  A4_1: { w: 105, h: 148 },
+  A4_4: { w: 210, h: 297 },
+}
+const PT_PER_MM = 72 / 25.4
+
+/** Sets every page to the exact size (content stays anchored to the top-left corner). */
+export async function setExactPageSize(pdf: Buffer, mm: { w: number; h: number }): Promise<Buffer> {
+  const { PDFDocument } = await import('pdf-lib')
+  const doc = await PDFDocument.load(pdf)
+  const w = mm.w * PT_PER_MM
+  const h = mm.h * PT_PER_MM
+  for (const page of doc.getPages()) {
+    const { width, height } = page.getSize()
+    if (Math.abs(width - w) < 0.05 && Math.abs(height - h) < 0.05) continue
+    page.setMediaBox(0, height - h, w, h)
+    page.setCropBox(0, height - h, w, h)
+  }
+  return Buffer.from(await doc.save())
+}
+
 /** Shipping labels carry a QR + a Code128 each: the heaviest pages, so the smallest chunks. */
 const LABELS_PER_RENDER = 50
 
@@ -33,15 +57,28 @@ export class LabelPdfService {
     private readonly legacy: LegacyPdfService,
   ) {}
 
-  /** All labels of the payload in one document, rendered LABELS_PER_RENDER at a time. */
-  renderLabelsPdf(data: PrintLabelsPayload): Promise<Buffer> {
+  /** A carrier-provided HTML document (signed bordereau) as a PDF at the exact 100×150 mm label size. */
+  async renderCarrierHtmlPdf(html: string): Promise<Buffer> {
+    const pdf = await this.htmlPdf.htmlToPdf(html, { pageSize: '100mm 150mm', marginMm: 0 })
+    return setExactPageSize(pdf, PAGE_MM.A6_THERMAL)
+  }
+
+  /**
+   * All labels of the payload in one document, rendered LABELS_PER_RENDER at a time: one label per page (or four per A4
+   * sheet), at the exact paper size of the workspace's label format, no trailing blank page.
+   */
+  async renderLabelsPdf(data: PrintLabelsPayload): Promise<Buffer> {
     if (pdfRendererMode() === 'legacy') return this.legacy.renderLabelsPdf(data)
-    return this.htmlPdf.htmlToPdfChunked(
+    const spec = labelPageSpec(data.labelFormat)
+    // A4 sheets hold four labels: chunk on whole sheets.
+    const perRender = Math.max(spec.perPage, Math.floor(LABELS_PER_RENDER / spec.perPage) * spec.perPage)
+    const pdf = await this.htmlPdf.htmlToPdfChunked(
       data.labels,
-      LABELS_PER_RENDER,
+      perRender,
       (labels) => buildLabelsPrintHtml({ ...data, labels }),
-      { pageSize: '100mm 150mm', marginMm: 0 },
+      { pageSize: spec.page, marginMm: 0 },
     )
+    return setExactPageSize(pdf, PAGE_MM[data.labelFormat] ?? PAGE_MM.A6_THERMAL)
   }
 
   renderPickingListPdf(data: PrintPickingPayload): Promise<Buffer> {

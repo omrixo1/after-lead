@@ -843,4 +843,64 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(st.items.map((i) => i.orderId)).toEqual(expect.arrayContaining([j, k]))
     await owner('PATCH', '/shipping/settings', { verifyLabelsByScan: true })
   })
+
+  it('short label code: AL + number + version letter, scanned as typed by an AZERTY scanner; « à imprimer » excludes printed labels; a stale version letter is red', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620007777')
+    const second = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'test', name: 'Transporteur C', credentialsEnc: '', active: true },
+    })
+    const numbered = async (n: string, externalNumber: string) => {
+      const id = await confirmedOrder(n)
+      await prisma.order.update({ where: { id }, data: { externalNumber } })
+      return id
+    }
+    const x1 = await numbered('S1', '#2055')
+    const x2 = await numbered('S2', '#2056')
+    // Two orders sharing a number cannot share a short code: both fall back to the id-based one (letters + digits).
+    const c1 = await numbered('S3', '#2077')
+    const c2 = await numbered('S4', '2077')
+
+    // « À imprimer »: everything confirmed and not printed yet, no selection needed.
+    const toPrint = async () =>
+      (await owner('GET', '/shipping/scan-dispatch/to-print')).body as Body & { orderIds: string[]; newCount: number }
+    expect((await toPrint()).orderIds).toEqual(expect.arrayContaining([x1, x2, c1, c2]))
+
+    const printed = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [x1, x2, c1, c2] })
+    expect(printed.status).toBeLessThan(300)
+    const codes = new Map(
+      ((printed.body.data as Body).labels as Array<{ orderId: string; barcodeCode: string }>).map((l) => [l.orderId, l.barcodeCode]),
+    )
+    expect(codes.get(x1)).toBe('AL2055A')
+    expect(codes.get(x2)).toBe('AL2056A')
+    for (const id of [c1, c2]) expect(codes.get(id)).toMatch(/^ALX[0-9A-Z]{7}A$/)
+    expect(codes.get(c1)).not.toBe(codes.get(c2))
+    expect((await owner('POST', '/shipping/labels/mark-printed', { orderIds: [x1, x2, c1, c2] })).status).toBeLessThan(300)
+    const after = (await toPrint()).orderIds
+    for (const id of [x1, x2, c1, c2]) expect(after).not.toContain(id)
+
+    // Scans: as printed, lower case, and as an AZERTY scanner types the digits (prefix + CR ignored).
+    expect(await scan(']C0AL\u00e9\u00e0((A\r')).toMatchObject({ result: 'ok' }) // AL2055A typed on AZERTY
+    expect(await scan('al2055a')).toMatchObject({ result: 'duplicate' })
+    expect(await scan(codes.get(c1)!)).toMatchObject({ result: 'ok' })
+
+    // A carrier change after printing makes version B the valid one: the old A label is red, the reprinted B is accepted.
+    expect((await owner('POST', '/shipping/orders/carrier', { orderIds: [x2], carrierAccountId: second.id })).body).toMatchObject({ reprint: [x2] })
+    expect((await toPrint()).orderIds).toContain(x2)
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    expect(await scan('AL2056A')).toMatchObject({ result: 'rejected', reason: 'label_stale' })
+    await printBatch([x2])
+    expect(await scan('AL2056B')).toMatchObject({ result: 'ok' })
+  })
+
+  it('carrier preview for the confirmation screen: the carrier an order will go to and whether it needs a délégation', async () => {
+    const id = await confirmedOrder('PV')
+    const res = await owner('GET', `/shipping/orders/${id}/carrier-preview`)
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ carrierId: expect.any(String), requireDelegation: true })
+    await owner('PATCH', `/shipping/accounts/${String(res.body.carrierId)}`, { requireDelegation: false })
+    const off = await owner('GET', `/shipping/orders/${id}/carrier-preview`)
+    expect(off.body).toMatchObject({ requireDelegation: false })
+    expect((await owner('GET', '/shipping/orders/does-not-exist/carrier-preview')).status).toBe(404)
+  })
 })
