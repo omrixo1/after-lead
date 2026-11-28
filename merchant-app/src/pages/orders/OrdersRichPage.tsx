@@ -497,6 +497,29 @@ type ToggleColId =
   | 'vat'
   | 'deliverAt'
 
+/** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
+const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
+  client: { weight: 23, min: 210 },
+  products: { weight: 21, min: 170 },
+  gov: { weight: 13, min: 110 },
+}
+
+/** Pixel widths of the stretching columns for a table area of `boxW` px (`reservedPx` = select + actions columns). */
+function flexibleColumnWidths(cols: Array<{ id: string; width: string }>, boxW: number, reservedPx: number): Map<string, string> {
+  const out = new Map<string, string>()
+  if (boxW <= 0) return out
+  const flex = cols.filter((c) => FLEX_COLUMNS[c.id])
+  if (!flex.length) return out
+  const fixed = cols.filter((c) => !FLEX_COLUMNS[c.id]).reduce((n, c) => n + (c.width.endsWith('px') ? Number.parseInt(c.width, 10) : 0), 0)
+  const room = Math.max(0, boxW - fixed - reservedPx)
+  const weights = flex.reduce((n, c) => n + FLEX_COLUMNS[c.id]!.weight, 0)
+  for (const c of flex) {
+    const { weight, min } = FLEX_COLUMNS[c.id]!
+    out.set(c.id, `${Math.max(min, Math.floor((room * weight) / weights))}px`)
+  }
+  return out
+}
+
 const TOGGLE_COLS: Array<{
   id: ToggleColId
   key: MessageKey
@@ -2083,6 +2106,15 @@ export function OrdersRichPage() {
     () => pageRows.filter((o) => selected.has(o.internalId)),
     [pageRows, selected],
   )
+  /** Carrier cell / row menu on a selected row while several rows are selected: the change applies to the whole selection. */
+  const openCarrierDialogForRow = (orderId: string, currentId: string | null) => {
+    if (selected.size > 1 && selected.has(orderId)) {
+      const carrierIds = new Set(selectedOrders.map((o) => o.assignedCarrier?.id ?? ''))
+      openCarrierDialog([...selected], carrierIds.size === 1 ? ([...carrierIds][0] || null) : null)
+      return
+    }
+    openCarrierDialog([orderId], currentId)
+  }
   const bulkActions = useMemo(
     () =>
       intersectOrderActions(
@@ -2157,6 +2189,19 @@ export function OrdersRichPage() {
   }
 
   const activeCols = TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
+  // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
+  // (more columns than fit = horizontal scroll, never a crushed client or product column).
+  const tableBoxRef = useRef<HTMLDivElement | null>(null)
+  const [tableBoxW, setTableBoxW] = useState(0)
+  useEffect(() => {
+    const el = tableBoxRef.current
+    if (!el) return
+    setTableBoxW(el.clientWidth)
+    const ro = new ResizeObserver(([entry]) => setTableBoxW(Math.round(entry?.contentRect.width ?? 0)))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const columnPx = flexibleColumnWidths(activeCols, tableBoxW, 52 + 48)
   /** Colonne select un peu plus large quand groupé, pour décaler les checkboxes enfant sans clip. */
   const selectColWidthPx = readyLotGroups ? 52 : 40
   const columns: DataColumn[] = [
@@ -2165,7 +2210,7 @@ export function OrdersRichPage() {
     ) },
     ...activeCols.map((c) => ({
       id: c.id,
-      width: c.width,
+      width: columnPx.get(c.id) ?? c.width,
       align: c.align,
       sticky: c.sticky,
       header:
@@ -4482,7 +4527,7 @@ export function OrdersRichPage() {
           </div>
         </div>
 
-        <div className={cn('min-h-0 flex-1 overflow-auto', selected.size > 0 && 'pb-20')}>
+        <div ref={tableBoxRef} className={cn('min-h-0 flex-1 overflow-auto', selected.size > 0 && 'pb-20')}>
         <DataTable
           bare
           density={tableDensity}
@@ -4755,7 +4800,7 @@ export function OrdersRichPage() {
                           aria-label={t('orderCarrier.edit.aria', { ref: order.id })}
                           onClick={(e) => {
                             e.stopPropagation()
-                            openCarrierDialog([order.internalId], order.assignedCarrier?.id ?? null)
+                            openCarrierDialogForRow(order.internalId, order.assignedCarrier?.id ?? null)
                           }}
                         >
                           {order.assignedCarrier ? (
