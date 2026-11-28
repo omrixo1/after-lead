@@ -17,12 +17,11 @@ import {
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
-import { isInternalDeliveryEnabled } from '../common/feature-flags'
+import { CARRIER_NONE } from '../common/feature-flags'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { CarrierAccountsService } from './carrier-accounts.service'
 import { orderCod } from './cod-amount'
 import { ManifestShippingService } from './manifest-shipping.service'
 import {
@@ -34,10 +33,22 @@ import {
 } from './shipment-prepare-queue.service'
 import { ShipmentService } from './shipment.service'
 import { ShippingSettingsService } from './shipping-settings.service'
+import { isLabelStale, parseLabelBarcode } from './label-barcode'
+import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
 import { issueSentence, orderSnapshot, precheckOrder, type ScanIssue } from './scan-precheck'
 
 /** Why a scanned parcel is refused (the screen translates it; nothing is added to the batch). */
-export type ScanRejectReason = 'cancelled' | 'stage' | 'sent' | 'not_printed' | 'other_store' | 'no_bags'
+export type ScanRejectReason =
+  | 'cancelled'
+  | 'stage'
+  | 'sent'
+  | 'sent_carrier'
+  | 'not_printed'
+  | 'other_store'
+  | 'no_bags'
+  | 'no_carrier'
+  | 'label_stale'
+  | 'other_carrier'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
@@ -56,6 +67,8 @@ export type ScanDispatchItem = {
   lastError: string | null
   trackingNumber: string | null
   scannedAt: string
+  /** Carrier the parcel goes to (null = none assigned: the line is red). */
+  carrier: { id: string; name: string; carrierKey: string } | null
   /** What blocks (error) or deserves a look (warn) before sending to the chosen carrier; null = ready. */
   issue: ScanIssue | null
 }
@@ -63,7 +76,7 @@ export type ScanDispatchItem = {
 export type ScanResult =
   | { result: 'ok'; item: ScanDispatchItem; titles: string[] }
   | { result: 'duplicate'; orderId: string; ref: string }
-  | { result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string }
+  | { result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string }
   | { result: 'unknown'; barcode: string }
 
 const MISSING_LIMIT = 300
@@ -91,6 +104,13 @@ const ORDER_SELECT = {
   externalNumber: true,
   trackingNumber: true,
   labelPrintedAt: true,
+  labelVersion: true,
+  labelPrintedVersion: true,
+  labelPrecreatedAt: true,
+  assignedCarrierAccountId: true,
+  carrier: true,
+  shipmentSyncedAt: true,
+  carrierAccount: { select: { name: true } },
   customerName: true,
   customerPhone: true,
   shippingGov: true,
@@ -127,7 +147,7 @@ export class ScanDispatchService implements OnModuleInit {
     private readonly queue: ShipmentPrepareQueueService,
     @Inject(ShipmentService) private readonly shipments: ShipmentService,
     private readonly manifests: ManifestShippingService,
-    private readonly accounts: CarrierAccountsService,
+    private readonly orderCarriers: OrderCarrierService,
     private readonly shippingSettings: ShippingSettingsService,
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
@@ -279,7 +299,16 @@ export class ScanDispatchService implements OnModuleInit {
     return new Map([...grouped].map(([orderId, list]) => [orderId, this.bagsOf(list)]))
   }
 
-  private precheckInput(order: ScanOrder) {
+  /** The carrier that already holds a parcel of this order and was not created by this flow (old flow): its name. */
+  private sentAtCarrier(order: ScanOrder): string | null {
+    const atCarrier = Boolean(
+      order.shipmentSyncedAt && order.trackingNumber && order.carrier && order.carrier !== CARRIER_NONE,
+    )
+    if (!atCarrier || order.labelPrecreatedAt) return null
+    return order.carrierAccount?.name ?? order.carrier ?? '—'
+  }
+
+  private precheckInput(order: ScanOrder, carrier: OrderCarrierRef | null) {
     return {
       status: order.status,
       cancelled: order.cancelled,
@@ -290,34 +319,45 @@ export class ScanDispatchService implements OnModuleInit {
       isCod: order.isCod,
       cod: orderCod(order).total,
       stageName: order.stage?.name ?? null,
+      sentAtCarrier: this.sentAtCarrier(order),
+      carrierMissing: !carrier,
+      labelStale: isLabelStale(order),
     }
   }
 
   /** Fingerprint stored with the line: what the carrier would receive at scan time. */
   private snapshotOf(order: ScanOrder) {
-    return orderSnapshot(this.precheckInput(order))
+    return orderSnapshot(this.precheckInput(order, null))
   }
 
-  /** Governorates the carrier delivers (Intigo: its synchronised regions); null = no list known. */
-  private async coveredGovsFor(carrierKey: string | null): Promise<ReadonlySet<string> | null> {
-    if (carrierKey !== 'intigo') return null
-    // tenant-scope-ignore: carrier regions are a shared catalogue of the carrier, not tenant data
-    const rows = await this.prisma.carrierRegion.findMany({
-      where: { carrierKey, matchedGov: { not: null }, matchKind: { not: 'unmatched' } },
-      select: { matchedGov: true },
-      distinct: ['matchedGov'],
-    })
-    return rows.length ? new Set(rows.map((r) => r.matchedGov as string)) : null
+  /** Governorates each carrier delivers (Intigo: its synchronised regions); null = no list known. */
+  private async coveredByKey(carrierKeys: Iterable<string | null>): Promise<Map<string | null, ReadonlySet<string> | null>> {
+    const out = new Map<string | null, ReadonlySet<string> | null>()
+    for (const key of new Set(carrierKeys)) {
+      if (key !== 'intigo') {
+        out.set(key, null)
+        continue
+      }
+      // tenant-scope-ignore: carrier regions are a shared catalogue of the carrier, not tenant data
+      const rows = await this.prisma.carrierRegion.findMany({
+        where: { carrierKey: key, matchedGov: { not: null }, matchKind: { not: 'unmatched' } },
+        select: { matchedGov: true },
+        distinct: ['matchedGov'],
+      })
+      out.set(key, rows.length ? new Set(rows.map((r) => r.matchedGov as string)) : null)
+    }
+    return out
   }
 
   private issueOf(
     order: ScanOrder,
     row: { status: ShipmentScanItemStatus; snapshot: string | null },
     bags: ScanBag[],
+    carrier: OrderCarrierRef | null,
     coveredGovs: ReadonlySet<string> | null,
   ): ScanIssue | null {
     if (row.status === ShipmentScanItemStatus.SENT || row.status === ShipmentScanItemStatus.SENDING) return null
-    const input = this.precheckInput(order)
+    const input = this.precheckInput(order, carrier)
     const base = precheckOrder(input, { coveredGovs })
     if (base) return base
     if (!bags.length) return { code: 'no_bags', severity: 'error' }
@@ -335,6 +375,7 @@ export class ScanDispatchService implements OnModuleInit {
       snapshot?: string | null
     },
     bags: ScanBag[],
+    carrier: OrderCarrierRef | null,
     coveredGovs: ReadonlySet<string> | null = null,
   ): ScanDispatchItem {
     return {
@@ -352,7 +393,8 @@ export class ScanDispatchService implements OnModuleInit {
       lastError: row.lastError,
       trackingNumber: row.trackingNumber,
       scannedAt: row.scannedAt.toISOString(),
-      issue: this.issueOf(order, { status: row.status, snapshot: row.snapshot ?? null }, bags, coveredGovs),
+      carrier: carrier ? { id: carrier.id, name: carrier.name, carrierKey: carrier.carrierKey } : null,
+      issue: this.issueOf(order, { status: row.status, snapshot: row.snapshot ?? null }, bags, carrier, coveredGovs),
     }
   }
 
@@ -362,48 +404,6 @@ export class ScanDispatchService implements OnModuleInit {
       batchId ? this.prisma.shipmentScanBatchItem.count({ where: { batchId } }) : 0,
     ])
     return { printedCount: printed, scannedCount: scanned }
-  }
-
-  /** Carriers the batch can be sent to (active, connected), with the one to preselect. */
-  private async carrierChoices(tenantId: string, userId: string, firstOrder: ScanOrder | null) {
-    const all = await this.accounts.list(tenantId)
-    const carriers = all.filter(
-      (a) =>
-        a.active &&
-        (isInternalDeliveryEnabled() || a.carrierKey !== 'internal') &&
-        (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'),
-    )
-    const ids = new Set(carriers.map((c) => c.id))
-    let suggested: string | null = null
-    const last = await this.prisma.shipmentScanBatch.findFirst({
-      where: { tenantId, userId, carrierAccountId: { not: null } },
-      orderBy: { updatedAt: 'desc' },
-      select: { carrierAccountId: true },
-    })
-    if (last?.carrierAccountId && ids.has(last.carrierAccountId)) suggested = last.carrierAccountId
-    if (!suggested && firstOrder) {
-      const ruled = await this.accounts
-        .resolveForOrder(tenantId, firstOrder.warehouseId, null, {
-          warehouseId: firstOrder.warehouseId,
-          shippingGov: firstOrder.shippingGov,
-          shippingCity: firstOrder.shippingCity,
-          boutiqueId: firstOrder.boutiqueId,
-        })
-        .catch(() => null)
-      if (ruled && ids.has(ruled.id)) suggested = ruled.id
-    }
-    if (!suggested) suggested = carriers.find((c) => c.isDefault)?.id ?? carriers[0]?.id ?? null
-    return {
-      suggested,
-      carriers: carriers.map((c) => ({
-        id: c.id,
-        name: c.name,
-        carrierKey: c.carrierKey,
-        isDefault: c.isDefault,
-        labelRequired: c.labelRequired,
-        testMode: c.testMode,
-      })),
-    }
   }
 
   /** Everything the modal shows: the user's batch, counters, carriers, the setting. */
@@ -438,23 +438,47 @@ export class ScanDispatchService implements OnModuleInit {
         ? this.prisma.shippingManifest.findMany({
             where: { tenantId, scanBatchId: batch.id },
             orderBy: { createdAt: 'asc' },
-            select: { id: true, code: true, carrierAccountId: true, _count: { select: { items: true } } },
+            select: {
+              id: true,
+              code: true,
+              carrierAccountId: true,
+              carrierAccount: { select: { name: true } },
+              _count: { select: { items: true } },
+            },
           })
         : [],
       this.shippingSettings.getSettings(tenantId),
       this.counts(tenantId, batch?.id ?? null, storeIds),
-      this.carrierChoices(tenantId, userId, orders[0] ?? null),
+      this.orderCarriers.choices(tenantId),
     ])
-    const carrierName = new Map(choices.carriers.map((c) => [c.id, c.name]))
-    const carrierAccountId =
-      batch?.carrierAccountId && carrierName.has(batch.carrierAccountId) ? batch.carrierAccountId : choices.suggested
-    const carrierKey = choices.carriers.find((c) => c.id === carrierAccountId)?.carrierKey ?? null
-    const coveredGovs = await this.coveredGovsFor(carrierKey)
+    const carrierName = new Map(choices.map((c) => [c.id, c.name]))
+    // Each parcel is checked against ITS carrier (assigned before printing), not against one carrier for the batch.
+    const carriersByOrder = await this.orderCarriers.resolveMany(
+      tenantId,
+      orders.map((o) => ({
+        id: o.id,
+        assignedCarrierAccountId: o.assignedCarrierAccountId,
+        warehouseId: o.warehouseId,
+        shippingGov: o.shippingGov,
+        shippingCity: o.shippingCity,
+        boutiqueId: o.boutiqueId,
+      })),
+    )
+    const covered = await this.coveredByKey([...carriersByOrder.values()].map((c) => c?.carrierKey ?? null))
     const items: ScanDispatchItem[] = []
     for (const r of rows) {
       const o = byId.get(r.orderId)
       if (!o) continue
-      items.push(this.toItem(o, r, (r.status === 'SENT' ? sentBags : pendingBags).get(r.orderId) ?? [], coveredGovs))
+      const carrier = carriersByOrder.get(o.id) ?? null
+      items.push(
+        this.toItem(
+          o,
+          r,
+          (r.status === 'SENT' ? sentBags : pendingBags).get(r.orderId) ?? [],
+          carrier,
+          covered.get(carrier?.carrierKey ?? null) ?? null,
+        ),
+      )
     }
     return {
       batchId: batch?.id ?? null,
@@ -475,11 +499,13 @@ export class ScanDispatchService implements OnModuleInit {
         id: m.id,
         code: m.code,
         orderCount: m._count.items,
-        carrierName: (m.carrierAccountId ? carrierName.get(m.carrierAccountId) : null) ?? null,
+        carrierName: m.carrierAccount?.name ?? null,
       })),
       requireScan: settings.verifyLabelsByScan,
-      carriers: choices.carriers,
-      carrierAccountId,
+      carriers: choices.map((c) => ({ id: c.id, name: c.name, carrierKey: c.carrierKey })),
+      /** « Ne scanner que »: only this carrier's parcels are accepted (null = all carriers). */
+      filterCarrierAccountId:
+        batch?.carrierAccountId && carrierName.has(batch.carrierAccountId) ? batch.carrierAccountId : null,
     }
   }
 
@@ -534,8 +560,10 @@ export class ScanDispatchService implements OnModuleInit {
       ...(await this.counts(tenantId, batchId, args.storeIds)),
     })
 
+    // A label reprinted after a carrier change reads « TRACKING~2 »: the version tells which label is in hand.
+    const parsed = parseLabelBarcode(barcode)
     const order = await this.prisma.order.findFirst({
-      where: { tenantId, OR: [{ trackingNumber: barcode }, { externalNumber: barcode }, { id: barcode }] },
+      where: { tenantId, OR: [{ trackingNumber: parsed.code }, { externalNumber: barcode }, { id: barcode }] },
       select: ORDER_SELECT,
     })
     const current = await this.openBatch(tenantId, userId)
@@ -550,17 +578,24 @@ export class ScanDispatchService implements OnModuleInit {
       return withCounts({ result: 'unknown', barcode }, current?.id ?? null)
     }
     const ref = orderRef(order)
-    const reject = (reason: ScanRejectReason, stage?: string) => {
+    const reject = (reason: ScanRejectReason, stage?: string, carrierName?: string) => {
       this.audit({
         tenantId,
         userId,
         orderId: order.id,
         ref,
         kind: `scan.rejected.${reason}`,
-        params: { ref, stage: stage ?? '' },
+        params: { ref, stage: stage ?? '', carrier: carrierName ?? '' },
       })
       return withCounts(
-        { result: 'rejected', orderId: order.id, ref, reason, ...(stage ? { stage } : {}) },
+        {
+          result: 'rejected',
+          orderId: order.id,
+          ref,
+          reason,
+          ...(stage ? { stage } : {}),
+          ...(carrierName ? { carrierName } : {}),
+        },
         current?.id ?? null,
       )
     }
@@ -569,6 +604,18 @@ export class ScanDispatchService implements OnModuleInit {
       return reject('other_store')
     }
     if (order.cancelled || order.status === OrderStatus.CANCELLED) return reject('cancelled')
+    // Already at a carrier (old flow): red « Déjà envoyé à … », never sent again.
+    const atCarrier = this.sentAtCarrier(order)
+    if (atCarrier) return reject('sent_carrier', undefined, atCarrier)
+    // The label in hand is an older version (the carrier changed since it was printed): reprint it.
+    if (
+      order.trackingNumber === parsed.code &&
+      !order.labelPrecreatedAt &&
+      order.labelPrintedAt &&
+      parsed.version !== order.labelVersion
+    ) {
+      return reject('label_stale')
+    }
 
     if (current) {
       const dup = await this.prisma.shipmentScanBatchItem.findUnique({
@@ -595,8 +642,29 @@ export class ScanDispatchService implements OnModuleInit {
     })
     if (!allocations.length) return reject('no_bags')
 
+    const carriers = await this.orderCarriers.resolveMany(tenantId, [
+      {
+        id: order.id,
+        assignedCarrierAccountId: order.assignedCarrierAccountId,
+        warehouseId: order.warehouseId,
+        shippingGov: order.shippingGov,
+        shippingCity: order.shippingCity,
+        boutiqueId: order.boutiqueId,
+      },
+    ])
+    const carrier = carriers.get(order.id) ?? null
+    if (!carrier) return reject('no_carrier')
+    // « Ne scanner que : X »: a parcel of another carrier is set aside, not added.
+    if (current?.carrierAccountId && current.carrierAccountId !== carrier.id) {
+      return reject('other_carrier', undefined, carrier.name)
+    }
+    if (order.assignedCarrierAccountId !== carrier.id) {
+      await this.prisma.order.updateMany({
+        where: { id: order.id, tenantId },
+        data: { assignedCarrierAccountId: carrier.id },
+      })
+    }
     const batch = await this.openOrCreateBatch(tenantId, userId)
-    const carrier = await this.batchCarrier(tenantId, userId, batch, order)
     const row = await this.prisma.shipmentScanBatchItem.upsert({
       where: { batchId_orderId: { batchId: batch.id, orderId: order.id } },
       create: { batchId: batch.id, orderId: order.id, scannedByUserId: userId, snapshot: this.snapshotOf(order) },
@@ -605,49 +673,28 @@ export class ScanDispatchService implements OnModuleInit {
     this.audit({ tenantId, userId, orderId: order.id, ref, kind: 'scan.ok', params: { ref } })
     const lines = (Array.isArray(order.lines) ? order.lines : []) as unknown as StoredOrderLine[]
     const titles = [...new Set(lines.map((l) => (l.title ?? '').trim()).filter(Boolean))]
-    const covered = await this.coveredGovsFor(carrier?.carrierKey ?? null)
+    const covered = (await this.coveredByKey([carrier.carrierKey])).get(carrier.carrierKey) ?? null
     return withCounts(
-      { result: 'ok', item: this.toItem(order, row, this.bagsOf(allocations), covered), titles },
+      { result: 'ok', item: this.toItem(order, row, this.bagsOf(allocations), carrier, covered), titles },
       batch.id,
     )
   }
 
   /**
-   * The carrier the batch is validated against: the one chosen in step 1, else the suggestion (last used, assignment
-   * rule, default), remembered on the batch so every later scan is checked against the same carrier.
+   * « Ne scanner que : X » (optional): only the parcels of this carrier are accepted while it is set, the others are
+   * refused as « Autre transporteur » and set aside. Null = every carrier (default). Saved with the batch.
    */
-  private async batchCarrier(
-    tenantId: string,
-    userId: string,
-    batch: { id: string; carrierAccountId: string | null },
-    firstOrder: ScanOrder | null,
-  ) {
-    if (batch.carrierAccountId) {
-      const account = await this.prisma.carrierAccount.findFirst({
-        where: { id: batch.carrierAccountId, tenantId, active: true },
-        select: { id: true, name: true, carrierKey: true },
-      })
-      if (account) return account
-    }
-    const choices = await this.carrierChoices(tenantId, userId, firstOrder)
-    const picked = choices.carriers.find((c) => c.id === choices.suggested) ?? null
-    if (picked) {
-      await this.prisma.shipmentScanBatch.update({ where: { id: batch.id }, data: { carrierAccountId: picked.id } })
-    }
-    return picked ? { id: picked.id, name: picked.name, carrierKey: picked.carrierKey } : null
-  }
-
-  /** Step 1: the carrier of the batch. Every line is re-validated against it on the next read. */
-  async setCarrier(tenantId: string, userId: string, carrierAccountId: string) {
+  async setFilter(tenantId: string, userId: string, carrierAccountId: string | null) {
     await this.assertParcelOnly(tenantId)
-    const account = await this.assertCarrier(tenantId, carrierAccountId)
+    if (carrierAccountId) {
+      const choices = await this.orderCarriers.choices(tenantId)
+      if (!choices.some((c) => c.id === carrierAccountId)) {
+        throw new BadRequestException(apiMessage('scanDispatch.carrierInvalid'))
+      }
+    }
     const batch = await this.openOrCreateBatch(tenantId, userId)
-    const sending = await this.prisma.shipmentScanBatchItem.count({
-      where: { batchId: batch.id, status: ShipmentScanItemStatus.SENDING },
-    })
-    if (sending) throw new BadRequestException(apiMessage('scanDispatch.sendInProgress'))
-    await this.prisma.shipmentScanBatch.update({ where: { id: batch.id }, data: { carrierAccountId: account.id } })
-    return { carrierAccountId: account.id }
+    await this.prisma.shipmentScanBatch.update({ where: { id: batch.id }, data: { carrierAccountId } })
+    return { filterCarrierAccountId: carrierAccountId }
   }
 
   /** ✕ on a line: the order leaves the batch (not while it is being sent / already sent). */
@@ -716,9 +763,21 @@ export class ScanDispatchService implements OnModuleInit {
       data: { status: ShipmentScanItemStatus.SCANNED, lastError: null, snapshot: this.snapshotOf(order) },
     })
     const bags = await this.bagsByOrder(tenantId, [orderId], WmsPrepackAllocationStatus.RESERVED)
-    const carrier = await this.batchCarrier(tenantId, userId, batch, order)
-    const covered = await this.coveredGovsFor(carrier?.carrierKey ?? null)
-    return { item: this.toItem(order, row, bags.get(orderId) ?? [], covered) }
+    const carrier =
+      (
+        await this.orderCarriers.resolveMany(tenantId, [
+          {
+            id: order.id,
+            assignedCarrierAccountId: order.assignedCarrierAccountId,
+            warehouseId: order.warehouseId,
+            shippingGov: order.shippingGov,
+            shippingCity: order.shippingCity,
+            boutiqueId: order.boutiqueId,
+          },
+        ])
+      ).get(order.id) ?? null
+    const covered = (await this.coveredByKey([carrier?.carrierKey ?? null])).get(carrier?.carrierKey ?? null) ?? null
+    return { item: this.toItem(order, row, bags.get(orderId) ?? [], carrier, covered) }
   }
 
   /** « Ajouter toutes les étiquettes imprimées » — only when « Scan obligatoire avant envoi » is OFF. */
@@ -746,18 +805,6 @@ export class ScanDispatchService implements OnModuleInit {
 
   // ——— send ———
 
-  private async assertCarrier(tenantId: string, carrierAccountId: string) {
-    const account = await this.prisma.carrierAccount.findFirst({
-      where: { id: carrierAccountId, tenantId, active: true },
-      select: { id: true, name: true, carrierKey: true, credentialsEnc: true },
-    })
-    if (!account) throw new BadRequestException(apiMessage('scanDispatch.carrierInvalid'))
-    if (!account.credentialsEnc && account.carrierKey !== 'test' && account.carrierKey !== 'internal') {
-      throw new BadRequestException(apiMessage('scanDispatch.carrierInvalid'))
-    }
-    return account
-  }
-
   /** One send at a time per batch (double click, two tabs): the second caller waits and then sees the first one's job. */
   private readonly sendLocks = new Map<string, Promise<unknown>>()
 
@@ -778,9 +825,8 @@ export class ScanDispatchService implements OnModuleInit {
    * since the scan); red lines are never sent and stay in the batch. The same `sendKey` (double click, refresh, retry
    * of the request) never sends twice: it answers with the job already created.
    */
-  async send(tenantId: string, userId: string, args: { carrierAccountId: string; sendKey?: string }) {
+  async send(tenantId: string, userId: string, args: { sendKey?: string }) {
     await this.assertParcelOnly(tenantId)
-    const account = await this.assertCarrier(tenantId, args.carrierAccountId)
     const first = await this.openBatch(tenantId, userId)
     if (!first) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
     return this.withSendLock(first.id, async () => {
@@ -807,16 +853,19 @@ export class ScanDispatchService implements OnModuleInit {
         : []
       const byId = new Map(orders.map((o) => [o.id, o]))
       const bags = await this.bagsByOrder(tenantId, [...byId.keys()], WmsPrepackAllocationStatus.RESERVED)
-      const covered = await this.coveredGovsFor(account.carrierKey)
+      // Every parcel goes to ITS carrier: the groups are formed by the carrier assigned to each order.
+      const carriers = await this.orderCarriers.ensureAssigned(tenantId, [...byId.keys()])
+      const covered = await this.coveredByKey([...carriers.values()].map((c) => c?.carrierKey ?? null))
       const eligible: string[] = []
       for (const r of rows) {
         const o = byId.get(r.orderId)
         if (!o) continue
-        const issue = this.issueOf(o, r, bags.get(o.id) ?? [], covered)
+        const carrier = carriers.get(o.id) ?? null
+        const issue = this.issueOf(o, r, bags.get(o.id) ?? [], carrier, covered.get(carrier?.carrierKey ?? null) ?? null)
         if (!issue || issue.severity === 'warn') eligible.push(o.id)
       }
       if (!eligible.length) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
-      const res = await this.enqueue(tenantId, userId, batch.id, account.id, eligible, args.sendKey)
+      const res = await this.enqueue(tenantId, userId, batch.id, eligible, args.sendKey)
       return { ...res, skipped: rows.length - eligible.length, alreadyRunning: false }
     })
   }
@@ -845,7 +894,6 @@ export class ScanDispatchService implements OnModuleInit {
     tenantId: string,
     userId: string,
     batchId: string,
-    carrierAccountId: string,
     orderIds: string[],
     sendKey?: string,
   ) {
@@ -861,12 +909,11 @@ export class ScanDispatchService implements OnModuleInit {
       tenantId,
       orderIds,
       actorUserId: userId,
-      carrierAccountId,
       scanBatchId: batchId,
     })
     await this.prisma.shipmentScanBatch.update({
       where: { id: batchId },
-      data: { carrierAccountId, prepareJobId: job.jobId, sendKey: sendKey ?? null },
+      data: { prepareJobId: job.jobId, sendKey: sendKey ?? null },
     })
     return { jobId: job.jobId, total: job.total }
   }
@@ -876,16 +923,9 @@ export class ScanDispatchService implements OnModuleInit {
   private async processJob(job: PrepareJobRow, items: ClaimedPrepareItem[]): Promise<PrepareItemOutcome[]> {
     const outcomes: PrepareItemOutcome[] = []
     const startedAt = Date.now()
-    const carrierAccountId = job.carrierAccountId
     const batchId = job.scanBatchId
     const userId = job.createdByUserId || 'system'
-    const carrier = carrierAccountId
-      ? await this.prisma.carrierAccount.findUnique({
-          where: { id: carrierAccountId },
-          select: { name: true, carrierKey: true },
-        })
-      : null
-    const covered = await this.coveredGovsFor(carrier?.carrierKey ?? null)
+    const coverCache = new Map<string | null, ReadonlySet<string> | null>()
 
     for (const item of items) {
       if (Date.now() - startedAt > CHUNK_BUDGET_MS) {
@@ -898,13 +938,40 @@ export class ScanDispatchService implements OnModuleInit {
         select: ORDER_SELECT,
       })
       const ref = order ? orderRef(order) : item.orderId.slice(0, 10)
+      // The parcel goes to the carrier assigned to its order (each group to its own carrier).
+      const carrier = order
+        ? ((
+            await this.orderCarriers.resolveMany(job.tenantId, [
+              {
+                id: order.id,
+                assignedCarrierAccountId: order.assignedCarrierAccountId,
+                warehouseId: order.warehouseId,
+                shippingGov: order.shippingGov,
+                shippingCity: order.shippingCity,
+                boutiqueId: order.boutiqueId,
+              },
+            ])
+          ).get(order.id) ?? null)
+        : null
       try {
-        if (!carrierAccountId) throw new Error('Transporteur manquant')
+        if (!order) throw new NonRetryable('Commande introuvable')
+        if (!coverCache.has(carrier?.carrierKey ?? null)) {
+          coverCache.set(
+            carrier?.carrierKey ?? null,
+            (await this.coveredByKey([carrier?.carrierKey ?? null])).get(carrier?.carrierKey ?? null) ?? null,
+          )
+        }
         // Last look: the order may have changed between « Confirmer » and this call. An orange line still goes out.
-        const blocked = order ? precheckOrder(this.precheckInput(order), { coveredGovs: covered }) : null
-        if (blocked) throw new NonRetryable(issueSentence(blocked, carrier?.name ?? ''))
+        const blocked = precheckOrder(this.precheckInput(order, carrier), {
+          coveredGovs: coverCache.get(carrier?.carrierKey ?? null) ?? null,
+        })
+        if (blocked || !carrier) {
+          throw new NonRetryable(
+            issueSentence(blocked ?? { code: 'no_carrier', severity: 'error' }, carrier?.name ?? ''),
+          )
+        }
         const sent = await this.shipments.sendScannedOrder(job.tenantId, item.orderId, {
-          carrierAccountId,
+          carrierAccountId: carrier.id,
           actorUserId: userId,
         })
         if (batchId) {
@@ -925,7 +992,7 @@ export class ScanDispatchService implements OnModuleInit {
           ref,
           kind: 'send.ok',
           params: { ref, carrier: sent.carrierName, tracking: sent.trackingNumber },
-          metadata: { carrierAccountId, previousTracking: sent.previousTracking, created: sent.created },
+          metadata: { carrierAccountId: carrier.id, previousTracking: sent.previousTracking, created: sent.created },
         })
         outcomes.push({ itemId: item.id, outcome: 'ok', trackingNumber: sent.trackingNumber })
       } catch (err) {
@@ -953,7 +1020,7 @@ export class ScanDispatchService implements OnModuleInit {
             ref,
             kind: 'send.failed',
             params: { ref, carrier: carrier?.name ?? '', reason },
-            metadata: { carrierAccountId, reason },
+            metadata: { carrierAccountId: carrier?.id ?? null, reason },
           })
         }
         outcomes.push({ itemId: item.id, outcome: retry ? 'retry' : 'fail', reason })
@@ -963,9 +1030,9 @@ export class ScanDispatchService implements OnModuleInit {
     return outcomes
   }
 
-  /** The job is over: one bordereau for the orders that reached the carrier (failures are not on it). */
+  /** The job is over: ONE bordereau per carrier, holding the orders that reached it (failures are not on it). */
   private async finalizeJob(job: PrepareJobRow) {
-    if (!job.scanBatchId || !job.carrierAccountId) return
+    if (!job.scanBatchId) return
     // Safety net: an item the queue gave up on (infrastructure error, retries exhausted) must not stay « sending ».
     const gaveUp = await this.prisma.shipmentPrepareJobItem.findMany({
       where: { jobId: job.id, tenantId: job.tenantId, status: 'FAILED' },
@@ -984,32 +1051,46 @@ export class ScanDispatchService implements OnModuleInit {
     const orderIds = ok.map((r) => r.orderId)
     if (!orderIds.length) return
     const userId = job.createdByUserId || 'system'
-    const manifest = await this.manifests.createBordereau(job.tenantId, {
-      carrierAccountId: job.carrierAccountId,
-      scanBatchId: job.scanBatchId,
-      createdById: userId,
-      orderIds,
-    })
-    if (!manifest) return
-    await this.prisma.shipmentScanBatch.update({
-      where: { id: job.scanBatchId },
-      data: { manifestId: manifest.id },
-    })
     const orders = await this.prisma.order.findMany({
       where: { tenantId: job.tenantId, id: { in: orderIds } },
-      select: { id: true, externalNumber: true, trackingNumber: true },
+      select: { id: true, externalNumber: true, trackingNumber: true, carrierAccountId: true },
     })
+    // Group by the carrier each parcel was really created at.
+    const groups = new Map<string, string[]>()
     for (const o of orders) {
-      const ref = orderRef(o)
-      this.audit({
-        tenantId: job.tenantId,
-        userId,
-        orderId: o.id,
-        ref,
-        kind: 'bordereau.created',
-        params: { ref, code: manifest.code, manifestId: manifest.id },
-        metadata: { manifestId: manifest.id, code: manifest.code },
+      if (!o.carrierAccountId) continue
+      groups.set(o.carrierAccountId, [...(groups.get(o.carrierAccountId) ?? []), o.id])
+    }
+    const refOf = new Map(orders.map((o) => [o.id, orderRef(o)]))
+    for (const [carrierAccountId, ids] of groups) {
+      // Already done for this carrier (finalize re-run): never a second bordereau for the same send.
+      const already = await this.prisma.shippingManifestItem.count({
+        where: { orderId: { in: ids }, manifest: { tenantId: job.tenantId, scanBatchId: job.scanBatchId, carrierAccountId } },
       })
+      if (already >= ids.length) continue
+      const manifest = await this.manifests.createBordereau(job.tenantId, {
+        carrierAccountId,
+        scanBatchId: job.scanBatchId,
+        createdById: userId,
+        orderIds: ids,
+      })
+      if (!manifest) continue
+      await this.prisma.shipmentScanBatch.update({
+        where: { id: job.scanBatchId },
+        data: { manifestId: manifest.id },
+      })
+      for (const orderId of ids) {
+        const ref = refOf.get(orderId) ?? orderId.slice(0, 10)
+        this.audit({
+          tenantId: job.tenantId,
+          userId,
+          orderId,
+          ref,
+          kind: 'bordereau.created',
+          params: { ref, code: manifest.code, manifestId: manifest.id },
+          metadata: { manifestId: manifest.id, code: manifest.code },
+        })
+      }
     }
   }
 

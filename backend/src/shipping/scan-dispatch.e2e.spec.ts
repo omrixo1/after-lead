@@ -111,6 +111,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
         data: { tenantId, carrierKey: 'test', name: 'Transporteur test', credentialsEnc: '', active: true },
       })
     ).id
+    // « Transporteur par défaut »: every confirmed order gets this carrier unless a rule or a choice says otherwise.
+    await prisma.tenantShippingSettings.update({ where: { tenantId }, data: { defaultCarrierAccountId: carrierId } })
 
     const hash = await bcrypt.hash(password, 4)
     const ownerUser = await prisma.user.create({
@@ -152,7 +154,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
         variantId,
         warehouseId,
         locationId: defaultLocId,
-        onHand: 50,
+        onHand: 200,
         reserved: 0,
       },
     })
@@ -164,8 +166,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
         locationId: defaultLocId,
         receivedAt: new Date('2026-10-01T08:00:00Z'),
         sourceType: StockLayerSourceType.MIGRATION,
-        qtyReceived: 50,
-        qtyRemaining: 50,
+        qtyReceived: 200,
+        qtyRemaining: 200,
       },
     })
 
@@ -271,13 +273,14 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
           printedCount: number
           scannedCount: number
           bordereaux: Array<{ id: string; code: string; orderCount: number }>
-          carriers: Array<{ id: string; testMode: boolean }>
+          carriers: Array<{ id: string; name: string; carrierKey: string }>
+          filterCarrierAccountId: string | null
         },
     )
 
   /** Sends the batch and runs the background job to its end (cron does this in production). */
   async function sendAndDrain(body: Body = {}) {
-    const res = await owner('POST', '/shipping/scan-dispatch/send', { carrierAccountId: carrierId, ...body })
+    const res = await owner('POST', '/shipping/scan-dispatch/send', { ...body })
     expect(res.status).toBeLessThan(300)
     const jobId = String(res.body.jobId)
     await app.get(ShipmentPrepareQueueService).processUntilIdle(jobId)
@@ -344,8 +347,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     // 2 · The modal state: nothing scanned yet, the test carrier is offered and marked « Mode test ».
     const empty = await state()
     expect(empty).toMatchObject({ scannedCount: 0, printedCount: 4, requireScan: true, sending: false })
-    expect(empty.carriers).toEqual([expect.objectContaining({ id: carrierId, testMode: true })])
-    expect(empty.carrierAccountId).toBe(carrierId)
+    expect(empty.carriers).toEqual([expect.objectContaining({ id: carrierId, carrierKey: 'test' })])
+    expect(empty.filterCarrierAccountId).toBeNull()
 
     // 3 · Scans: OK adds to the list with the bag format; duplicate / unknown / refusals are not counted.
     const ok = await scan(provisionalA)
@@ -544,16 +547,9 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(fixed.status).toBeLessThan(300)
     expect((fixed.body.item as Body).issue).toBeNull()
 
-    // Changing the carrier is stored and the lines are read again against it.
-    const other = await prisma.carrierAccount.create({
-      data: { tenantId, carrierKey: 'test', name: 'Transporteur test 2', credentialsEnc: '', active: true },
-    })
-    expect((await owner('PUT', '/shipping/scan-dispatch/carrier', { carrierAccountId: other.id })).status).toBeLessThan(300)
-    expect((await state()).carrierAccountId).toBe(other.id)
-    expect((await owner('PUT', '/shipping/scan-dispatch/carrier', { carrierAccountId: carrierId })).status).toBeLessThan(300)
 
     // Confirm: only V1 (orange) and V3 (fixed) go; the four red lines stay in the batch, untouched.
-    const res = await owner('POST', '/shipping/scan-dispatch/send', { carrierAccountId: carrierId, sendKey: 'k-validate' })
+    const res = await owner('POST', '/shipping/scan-dispatch/send', { sendKey: 'k-validate' })
     expect(res.status).toBeLessThan(300)
     expect(res.body).toMatchObject({ total: 2, skipped: 4 })
     await app.get(ShipmentPrepareQueueService).processUntilIdle(String(res.body.jobId))
@@ -578,7 +574,6 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const sheet = await owner('GET', `/shipping/manifests/${st.bordereaux[0]!.id}/print-data`)
     expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54.000 TND' })
     expect((sheet.body.rows as Body[]).map((r) => r.ref).sort()).toEqual(['#LVV1', '#LVV3'])
-    await prisma.carrierAccount.delete({ where: { id: other.id } })
   })
 
   it('a carrier timeout never creates a parcel twice; a double click sends once; the work survives a refresh', async () => {
@@ -597,12 +592,12 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect((await stateItems()).map((i) => i.orderId).sort()).toEqual([t1!, t2!, t3!].sort())
 
     // Double click (and a second tab): one job, one parcel per order.
-    const key = { carrierAccountId: carrierId, sendKey: 'k-double' }
+    const key = { sendKey: 'k-double' }
     const [first, second] = await Promise.all([
       owner('POST', '/shipping/scan-dispatch/send', key),
       owner('POST', '/shipping/scan-dispatch/send', key),
     ])
-    const third = await owner('POST', '/shipping/scan-dispatch/send', { carrierAccountId: carrierId })
+    const third = await owner('POST', '/shipping/scan-dispatch/send', {})
     for (const r of [first, second, third]) expect(r.status).toBeLessThan(300)
     expect(second.body.jobId).toBe(first.body.jobId)
     expect(third.body.jobId).toBe(first.body.jobId)
@@ -652,6 +647,109 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(last.bordereaux).toHaveLength(1)
     const lastSheet = await owner('GET', `/shipping/manifests/${last.bordereaux[0]!.id}/print-data`)
     expect(lastSheet.body).toMatchObject({ totalParcels: 1, totalCod: '100.000 TND' })
+  })
+
+  it('the carrier is chosen before printing: label version, filter, one bordereau per carrier, old-flow orders refused', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620005555')
+    const second = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'test', name: 'Transporteur B', credentialsEnc: '', active: true },
+    })
+    const [p1, p2, p3, p4] = await Promise.all(['P1', 'P2', 'P3', 'P4'].map(confirmedOrder))
+
+    // Confirmed orders get a carrier on their own (the only / default one) and the list says which.
+    const list = await owner('GET', '/orders?pageSize=100')
+    const rows = list.body.items as Array<Body & { id: string; carrier: { id: string } | null; labelStale: boolean }>
+    expect(rows.find((r) => r.id === p1)?.carrier).toMatchObject({ id: expect.any(String) })
+
+    // Change before printing: A for P1, B for P2/P3. No label to reprint yet.
+    const to = async (ids: string[], id: string) =>
+      owner('POST', '/shipping/orders/carrier', { orderIds: ids, carrierAccountId: id })
+    expect((await to([p1!], carrierId)).body).toMatchObject({ reprint: [] })
+    expect((await to([p2!, p3!], second.id)).body).toMatchObject({ changed: expect.arrayContaining([p2, p3]), reprint: [] })
+    await printBatch([p1!, p2!, p3!, p4!])
+    const tracking = async (id: string) => (await orderOf(id)).trackingNumber!
+    const t1 = await tracking(p1!)
+
+    // Changing after printing: the old label is stale (reprint), the scan of the old barcode is red.
+    expect((await to([p4!], second.id)).body).toMatchObject({ changed: [p4], reprint: [p4] })
+    const p4row = (
+      (await owner('GET', '/orders?pageSize=100')).body.items as Array<Body & { id: string; labelStale: boolean }>
+    ).find((r) => r.id === p4)
+    expect(p4row?.labelStale).toBe(true)
+    expect(await scan(await tracking(p4!))).toMatchObject({ result: 'rejected', reason: 'label_stale' })
+    // Reprinting gives the new version; its barcode is accepted.
+    await printBatch([p4!])
+    expect(await scan(`${await tracking(p4!)}~2`)).toMatchObject({ result: 'ok' })
+
+    // « Ne scanner que » B: the parcel of A is set aside, not added.
+    expect((await owner('PUT', '/shipping/scan-dispatch/filter', { carrierAccountId: second.id })).status).toBeLessThan(300)
+    expect(await scan(t1)).toMatchObject({ result: 'rejected', reason: 'other_carrier', carrierName: 'Transporteur test' })
+    expect((await owner('PUT', '/shipping/scan-dispatch/filter', { carrierAccountId: null })).status).toBeLessThan(300)
+    expect(await scan(t1)).toMatchObject({ result: 'ok' })
+    expect(await scan('#LVP2')).toMatchObject({ result: 'ok' })
+    const items = await stateItems()
+    expect(new Map(items.map((i) => [i.orderId, (i.carrier as { id: string } | null)?.id]))).toEqual(
+      new Map([[p4!, second.id], [p1!, carrierId], [p2!, second.id]]),
+    )
+
+    // One send: each group goes to its own carrier, ONE bordereau per carrier.
+    await sendAndDrain()
+    expect((await orderOf(p1!)).carrierAccountId).toBe(carrierId)
+    expect((await orderOf(p2!)).carrierAccountId).toBe(second.id)
+    expect((await orderOf(p4!)).carrierAccountId).toBe(second.id)
+    const after = await state()
+    expect(after.bordereaux).toHaveLength(2)
+    const names = await Promise.all(
+      after.bordereaux.map(async (b) => (await owner('GET', `/shipping/manifests/${b.id}/print-data`)).body.carrierName),
+    )
+    expect(names.sort()).toEqual(['Transporteur B', 'Transporteur test'])
+
+    // An order the OLD flow already sent (real carrier shipment) is red « Déjà envoyé », whatever its stage.
+    await prisma.order.update({
+      where: { id: p3! },
+      data: { carrier: 'test', carrierAccountId: second.id, trackingNumber: 'OLDFLOW1', shipmentSyncedAt: new Date() },
+    })
+    expect(await scan('OLDFLOW1')).toMatchObject({ result: 'rejected', reason: 'sent_carrier', carrierName: 'Transporteur B' })
+
+    // Printing is refused for an order that has no carrier (no account at all).
+    await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: false } })
+    const [p5] = await Promise.all(['P5'].map(confirmedOrder))
+    const blocked = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [p5!] })
+    expect(blocked.status).toBe(400)
+    await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: true } })
+  })
+
+  it('a carrier that needs its own tracking on the parcel is created BEFORE printing, and the send reuses it', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620006666')
+    const first = await prisma.carrierAccount.create({
+      data: {
+        tenantId,
+        carrierKey: 'test',
+        name: 'Transporteur étiquette',
+        credentialsEnc: '',
+        active: true,
+        settingsJson: { labelFirst: true },
+      },
+    })
+    const q = await confirmedOrder('Q1')
+    expect((await owner('POST', '/shipping/orders/carrier', { orderIds: [q], carrierAccountId: first.id })).status).toBeLessThan(300)
+    const before = app.get(MockCarrierAdapter).parcelCount()
+    await printBatch([q])
+    const printed = await orderOf(q)
+    // The parcel exists at the carrier already: its tracking (not an After Lead one) is what the label carries.
+    expect(printed.trackingNumber).toMatch(/^TST/)
+    expect(printed.carrierAccountId).toBe(first.id)
+    expect(printed.labelPrecreatedAt).toBeTruthy()
+    expect(app.get(MockCarrierAdapter).parcelCount() - before).toBe(1)
+    expect(await scan(printed.trackingNumber!)).toMatchObject({ result: 'ok' })
+    await sendAndDrain()
+    const sent = await orderOf(q)
+    expect(sent.status).toBe(OrderStatus.READY_TO_SHIP)
+    expect(sent.trackingNumber).toBe(printed.trackingNumber)
+    expect(app.get(MockCarrierAdapter).parcelCount() - before).toBe(1)
+    await prisma.carrierAccount.update({ where: { id: first.id }, data: { active: false } })
   })
 
   it('« Scan obligatoire avant envoi » OFF: all printed labels can be added without scanning', async () => {

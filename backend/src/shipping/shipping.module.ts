@@ -23,6 +23,7 @@ import { ShipperAdapter } from './shipper/shipper.adapter'
 import { ActivityModule } from '../activity/activity.module'
 import { PdfModule } from './pdf.module'
 import { ManifestShippingService } from './manifest-shipping.service'
+import { OrderCarrierService } from './order-carrier.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentService } from './shipment.service'
 import { ScanDispatchController } from './scan-dispatch.controller'
@@ -59,6 +60,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShippingSettingsService,
     CarrierAssignmentService,
     CarrierAccountsService,
+    OrderCarrierService,
     ShipmentService,
     ShipmentPrepareQueueService,
     ScanDispatchService,
@@ -78,6 +80,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
+    OrderCarrierService,
     CarrierAssignmentService,
     ShippingTariffService,
     ShippingCostService,

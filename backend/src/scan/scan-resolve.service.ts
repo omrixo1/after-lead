@@ -6,6 +6,7 @@ import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseScanRaw } from './parse-scan-raw'
 import { ScanTokenService } from './scan-token.service'
+import { parseLabelBarcode } from '../shipping/label-barcode'
 
 export type ScanResolveResult = {
   kind: 'order' | 'manifest' | 'lot' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
@@ -221,7 +222,8 @@ export class ScanResolveService {
           { externalNumber: cleaned },
           { externalNumber: `#${cleaned}` },
           { id: cleaned },
-          { trackingNumber: cleaned },
+          // Labels reprinted after a carrier change carry « ~N »: the tracking number is the part before it.
+          { trackingNumber: parseLabelBarcode(cleaned).code },
         ],
       },
       select: { id: true },

@@ -9,6 +9,7 @@ import {
   Optional,
 } from '@nestjs/common'
 import { orderDiscountLabel, resolveOrderDiscount, sanitizeStageNameI18n } from '@afterlead/shared'
+import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
 import {
@@ -111,6 +112,9 @@ const LIST_SELECT = {
     select: { rawStatus: true },
   },
   labelPrintedAt: true,
+  labelVersion: true,
+  labelPrintedVersion: true,
+  assignedCarrierAccountId: true,
   printCount: true,
   pickupDate: true,
   stageId: true,
@@ -190,6 +194,7 @@ export class OrdersService {
     private readonly stock: StockService,
     private readonly metaCache: TenantMetaCacheService,
     @Optional() private readonly salesChannels?: SalesChannelsService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
 
   /**
@@ -274,12 +279,20 @@ export class OrdersService {
     }
 
     const scanLocks = new Map((await locksPromise).map((l) => [l.orderId, { by: l.fullName ?? '', status: l.status }]))
+    // « Transporteur » column of « À étiqueter »: the assigned carrier (or what the rules would pick), no write.
+    const carriers = await this.carriersFor(
+      args.tenantId,
+      rows.filter((r) => r.status === 'CONFIRMED'),
+    )
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
       return {
         ...this.toListRow(row, nonPhysicalVariantIds),
         probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
         scanLock: scanLocks.get(row.id) ?? null,
+        carrier: carriers.get(row.id) ?? null,
+        // The printed label is an older version than the order needs (carrier changed since).
+        labelStale: row.labelPrintedAt != null && (row.labelPrintedVersion ?? 1) !== row.labelVersion,
       }
     })
 
@@ -289,6 +302,39 @@ export class OrdersService {
       page,
       pageSize,
       pageCount: Math.max(1, Math.ceil(total / pageSize)),
+    }
+  }
+
+  /** Carrier of each « À étiqueter » row, through the shipping module (loaded lazily: orders do not depend on it). */
+  private async carriersFor(
+    tenantId: string,
+    rows: Array<{
+      id: string
+      assignedCarrierAccountId: string | null
+      warehouseId: string | null
+      shippingGov: string | null
+      shippingCity: string | null
+      boutique: { id: string } | null
+    }>,
+  ): Promise<Map<string, { id: string; name: string; carrierKey: string } | null>> {
+    if (!rows.length || !this.moduleRef) return new Map()
+    try {
+      const { OrderCarrierService } = await import('../shipping/order-carrier.service')
+      const service = this.moduleRef.get(OrderCarrierService, { strict: false })
+      const resolved = await service.resolveMany(
+        tenantId,
+        rows.map((r) => ({
+          id: r.id,
+          assignedCarrierAccountId: r.assignedCarrierAccountId,
+          warehouseId: r.warehouseId,
+          shippingGov: r.shippingGov,
+          shippingCity: r.shippingCity,
+          boutiqueId: r.boutique?.id ?? null,
+        })),
+      )
+      return new Map([...resolved].map(([id, ref]) => [id, ref ? { id: ref.id, name: ref.name, carrierKey: ref.carrierKey } : null]))
+    } catch {
+      return new Map()
     }
   }
 

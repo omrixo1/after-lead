@@ -33,6 +33,7 @@ import { CarrierAccountsService } from './carrier-accounts.service'
 import { CarrierAssignmentService } from './carrier-assignment.service'
 import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
+import { OrderCarrierService } from './order-carrier.service'
 import { ScanDispatchService } from './scan-dispatch.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
@@ -93,6 +94,7 @@ export class ShippingController {
     private readonly prisma: PrismaService,
     private readonly stores: StoreAccessService,
     private readonly scanDispatch: ScanDispatchService,
+    private readonly orderCarriers: OrderCarrierService,
   ) {}
 
   private async storeIds(req: AuthedRequest, tenantId: string, requested?: string) {
@@ -622,6 +624,25 @@ export class ShippingController {
       actorUserId: req.user.sub,
       returnToConfirmed: true,
     })
+  }
+
+  /**
+   * « Changer de transporteur » (one order or in bulk, orders still in « À étiqueter »). A printed label becomes
+   * « à réimprimer »; orders being sent or already sent come back as `skipped`.
+   */
+  @RequirePermission('delivery.manage', 'orders.manage')
+  @Post('orders/carrier')
+  async changeOrdersCarrier(
+    @Req() req: AuthedRequest,
+    @Body() body: { orderIds: string[]; carrierAccountId: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const ids = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter(Boolean))] : []
+    if (!ids.length || !body.carrierAccountId) {
+      throw new BadRequestException(apiMessage('common.requiredFields', { fields: 'orderIds, carrierAccountId' }))
+    }
+    await this.assertOrdersStore(req, tenantId, ids)
+    return this.orderCarriers.change(tenantId, req.user.sub, ids, body.carrierAccountId)
   }
 
   /**

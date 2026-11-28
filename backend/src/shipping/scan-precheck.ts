@@ -10,6 +10,11 @@ export type ScanIssueCode =
   | 'cancelled'
   | 'stage'
   | 'sent'
+  /** The parcel already exists at a carrier (created by the old flow): never sent again. */
+  | 'sent_carrier'
+  | 'no_carrier'
+  /** The printed label is an older version (carrier changed since): reprint it. */
+  | 'label_stale'
   | 'no_bags'
   | 'phone'
   | 'address'
@@ -17,7 +22,7 @@ export type ScanIssueCode =
   | 'cod'
   | 'changed'
 
-export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string }
+export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string; carrier?: string }
 
 export type PrecheckOrder = {
   status: string
@@ -30,6 +35,12 @@ export type PrecheckOrder = {
   /** COD amount to collect (0 when the order is not cash on delivery). */
   cod: number
   stageName?: string | null
+  /** Name of the carrier that already holds a parcel for this order (old flow); null/absent = none. */
+  sentAtCarrier?: string | null
+  /** No carrier could be assigned. */
+  carrierMissing?: boolean
+  /** The printed label is no longer the current version. */
+  labelStale?: boolean
 }
 
 /** A Tunisian mobile / landline number: 8 digits, with or without +216 / 216 / a leading 0. */
@@ -61,7 +72,10 @@ export function precheckOrder(
 ): ScanIssue | null {
   if (opts.sent) return { code: 'sent', severity: 'error' }
   if (o.cancelled || o.status === 'CANCELLED') return { code: 'cancelled', severity: 'error' }
+  if (o.sentAtCarrier) return { code: 'sent_carrier', severity: 'error', carrier: o.sentAtCarrier }
   if (o.status !== 'CONFIRMED') return { code: 'stage', severity: 'error', stage: o.stageName ?? o.status }
+  if (o.carrierMissing) return { code: 'no_carrier', severity: 'error' }
+  if (o.labelStale) return { code: 'label_stale', severity: 'error' }
   if (!isValidTnPhone(o.customerPhone)) return { code: 'phone', severity: 'error' }
   if (!(o.shippingAddress ?? '').trim()) return { code: 'address', severity: 'error' }
   if (!isZoneCovered(o.shippingGov, o.shippingCity, opts.coveredGovs)) return { code: 'zone', severity: 'error' }
@@ -90,6 +104,12 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
       return `Commande déplacée (${issue.stage ?? '—'}) : retirez-la du lot.`
     case 'sent':
       return 'Déjà envoyée au transporteur.'
+    case 'sent_carrier':
+      return `Déjà envoyé à ${issue.carrier ?? carrierName} : ne sera pas renvoyé.`
+    case 'no_carrier':
+      return 'Aucun transporteur : choisissez-en un dans la liste.'
+    case 'label_stale':
+      return 'Étiquette périmée : réimprimez-la.'
     case 'no_bags':
       return 'Plus de sac réservé : retirez-la du lot.'
     case 'phone':

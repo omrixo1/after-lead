@@ -30,6 +30,7 @@ import {
   type BucketOrder,
   type WaveBucket,
 } from './wms-wave-bucket'
+import { parseLabelBarcode } from '../shipping/label-barcode'
 
 type CreateWaveInput = {
   warehouseId: string
@@ -1125,7 +1126,7 @@ export class WmsWavePlanningService {
         tenantId,
         id: { in: orderIds },
         OR: [
-          { trackingNumber: label },
+          { trackingNumber: parseLabelBarcode(label).code },
           { externalNumber: label },
           { id: label },
         ],

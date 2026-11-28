@@ -33,6 +33,12 @@ export type PrintLabelRow = {
   /** Per-order store name on the label; falls back to payload.storeName. */
   storeName?: string
   packageOpen: boolean
+  /** Carrier assigned to the parcel (printed big at the top); falls back to payload.carrierName. */
+  carrierName?: string
+  /** Carrier logo (absolute URL or data URL) when one is available. */
+  carrierLogoUrl?: string | null
+  /** Bag format of the parcel (« Pack ×2 », « Unité »), printed next to the amount. */
+  bagFormat?: string | null
   isCod: boolean
   currency: string
   shippingFee: number

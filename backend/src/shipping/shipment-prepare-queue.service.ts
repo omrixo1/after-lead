@@ -117,7 +117,6 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     tenantId: string
     orderIds: string[]
     actorUserId: string
-    carrierAccountId: string
     scanBatchId: string
   }): Promise<{ jobId: string; total: number }> {
     const ids = [...new Set(args.orderIds.filter(Boolean))].slice(0, PREPARE_JOB_MAX_IDS)
@@ -130,7 +129,6 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
         createdByUserId: args.actorUserId,
         source: 'scan',
         status: ShipmentPrepareJobStatus.PENDING,
-        carrierAccountId: args.carrierAccountId,
         scanBatchId: args.scanBatchId,
         total: ids.length,
       },

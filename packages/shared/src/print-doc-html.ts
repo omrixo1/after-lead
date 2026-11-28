@@ -178,6 +178,14 @@ export const LABEL_PRINT_CSS = `
   }
   .svg-wrap { display: inline-block; line-height: 0; max-width: 100%; }
   .logo { max-height: 8mm; max-width: 28mm; display: block; margin-bottom: 0.5mm; }
+  .carrier-banner {
+    display: flex; align-items: center; justify-content: center; gap: 2mm; flex-shrink: 0;
+    background: #000 !important; color: #fff !important; padding: 1.2mm 1mm;
+    font-weight: 800; font-size: 14pt; line-height: 1.05; letter-spacing: 0.4pt; text-transform: uppercase;
+    overflow-wrap: anywhere;
+  }
+  .carrier-banner img { max-height: 7mm; max-width: 24mm; display: block; background: #fff; padding: 0.4mm; }
+  .bag-format { font-weight: 800; font-size: 11pt; text-align: center; border: 1.2pt solid #000; padding: 0.6mm 1mm; flex-shrink: 0; }
 `
 
 export const PICKING_PRINT_CSS = `
@@ -266,8 +274,21 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       ? `<img class="logo" alt="" src="${logoDataUrl}" />`
       : ''
 
+  const carrierShown = (label.carrierName ?? data.carrierName ?? '').trim()
+  const carrierLogo = label.carrierLogoUrl && /^(data:|https?:)/.test(label.carrierLogoUrl)
+    ? `<img alt="" src="${escapeHtml(label.carrierLogoUrl)}" />`
+    : ''
+  const carrierBanner =
+    carrierShown && carrierShown !== '—'
+      ? `<div class="carrier-banner">${carrierLogo}${bidi(escapeHtml(carrierShown), 'span', 'carrier-name')}</div>`
+      : ''
+  const bagFormat = label.bagFormat?.trim()
+    ? `<div class="bag-format">${escapeHtml(label.bagFormat.trim())}</div>`
+    : ''
+
   return `
   <article class="label">
+    ${carrierBanner}
     <div class="top-codes">
       <div class="qr-cell">${qr}</div>
       <div class="bc-cell">
@@ -319,6 +340,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       <span class="ttc">${escapeHtml(tx('printDoc.label.totalTtc', { amount: money(label.totalTtc, d) }))}</span>
     </div>
     <div class="pay-bar">${payText}</div>
+    ${bagFormat}
     <div class="open-row">${escapeHtml(tx('printDoc.label.packageOpen', { value: tx(label.packageOpen ? 'printDoc.yes' : 'printDoc.no') }))}</div>
     ${
       label.remark?.trim()
@@ -468,6 +490,11 @@ const MANIFEST_PRINT_CSS = `
   .sign-box strong { display: block; font-size: 10pt; margin-bottom: 3mm; }
   .sign-box div { margin-bottom: 4mm; }
   td.num, th.num { text-align: center; white-space: nowrap; }
+  .carrier-big {
+    font-size: 30pt; font-weight: 800; line-height: 1.05; text-transform: uppercase; letter-spacing: 0.5pt;
+    border: 1.5pt solid #000; padding: 3mm 4mm; margin: 0 0 5mm; text-align: center; overflow-wrap: anywhere;
+  }
+  .bordereau-page + .bordereau-page { page-break-before: always; break-before: page; }
 `
 
 /** Document HTML — manifeste d’enlèvement (impression iframe srcdoc et PDF serveur). */
@@ -544,8 +571,9 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
 </html>`
 }
 
+/** Bordereau de remise: corps d'une page (un transporteur). */
 /** Bordereau de remise (envoi depuis « À étiqueter »): A4, signature boxes Expéditeur / Livreur. */
-function buildBordereauHtml(
+function bordereauBody(
   data: PrintManifestPayload,
   info: NonNullable<PrintManifestPayload['bordereau']>,
   opts?: PrintRenderOptions,
@@ -577,14 +605,9 @@ function buildBordereauHtml(
       <div>${tx('printDoc.bordereau.signDate')}</div>
       <div>${tx('printDoc.bordereau.signSignature')}</div>
     </div>`
-  return `<!DOCTYPE html>
-<html lang="${loc}" dir="${docDir(loc)}">
-<head>
-<meta charset="utf-8" />
-<title>${tx('printDoc.bordereau.docTitle', { code: data.code })}</title>
-<style>${MANIFEST_PRINT_CSS}</style>
-</head>
-<body>
+  const carrierBig = data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName
+  return `<section class="bordereau-page">
+  <div class="carrier-big">${bidi(escapeHtml(carrierBig), 'span', 'carrier-big-name')}</div>
   <h1>${tx('printDoc.bordereau.title', { code: data.code })}</h1>
   <div class="meta">
     <div>${tx('printDoc.bordereau.store', { name: info.storeName })}</div>
@@ -610,8 +633,45 @@ function buildBordereauHtml(
     ${box('printDoc.bordereau.signCourier')}
   </div>
   <div class="foot">${tx('printDoc.footer')}</div>
+</section>`
+}
+
+function bordereauDocument(
+  datas: PrintManifestPayload[],
+  opts?: PrintRenderOptions,
+): string {
+  const first = datas[0]!
+  const loc = docLocale(first.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
+    escapeHtml(docText(loc, key, vars))
+  const title = datas.length === 1 ? tx('printDoc.bordereau.docTitle', { code: first.code }) : datas.map((d) => d.code).join(' · ')
+  const pages = datas.map((d) => bordereauBody(d, d.bordereau!, opts)).join('\n')
+  return `<!DOCTYPE html>
+<html lang="${loc}" dir="${docDir(loc)}">
+<head>
+<meta charset="utf-8" />
+<title>${title}</title>
+<style>${MANIFEST_PRINT_CSS}</style>
+</head>
+<body>
+${pages}
 </body>
 </html>`
+}
+
+/** Bordereau de remise (envoi depuis « À étiqueter »): A4, nom du transporteur en grand, boîtes de signature. */
+function buildBordereauHtml(data: PrintManifestPayload, _info: NonNullable<PrintManifestPayload['bordereau']>, opts?: PrintRenderOptions): string {
+  return bordereauDocument([data], opts)
+}
+
+/**
+ * Several bordereaux (one per carrier) in ONE document: one page set per carrier, the carrier name in big letters on
+ * top of each. Payloads without `bordereau` are ignored.
+ */
+export function buildBordereauxPrintHtml(list: PrintManifestPayload[], opts?: PrintRenderOptions): string {
+  const only = list.filter((d) => d.bordereau)
+  if (!only.length) throw new Error('no bordereau')
+  return bordereauDocument(only, opts)
 }
 
 const QR_COVER_PRINT_CSS = `

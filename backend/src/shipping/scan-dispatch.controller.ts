@@ -113,18 +113,17 @@ export class ScanDispatchController {
   }
 
   @RequirePermission('delivery.manage', 'orders.manage', 'wms.pack')
-  @Put('carrier')
-  async carrier(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string }) {
+  @Put('filter')
+  async filter(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string | null }) {
     const { tenantId, userId } = await this.ctx(req)
-    return this.dispatch.setCarrier(tenantId, userId, body?.carrierAccountId ?? '')
+    return this.dispatch.setFilter(tenantId, userId, body?.carrierAccountId || null)
   }
 
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('send')
-  async send(@Req() req: AuthedRequest, @Body() body: { carrierAccountId?: string; sendKey?: string }) {
+  async send(@Req() req: AuthedRequest, @Body() body: { sendKey?: string }) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.send(tenantId, userId, {
-      carrierAccountId: body?.carrierAccountId ?? '',
       ...(typeof body?.sendKey === 'string' && body.sendKey.trim() ? { sendKey: body.sendKey.trim().slice(0, 80) } : {}),
     })
   }

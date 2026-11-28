@@ -1,0 +1,336 @@
+import { BadRequestException, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common'
+import { AuditSource, OrderStatus, Prisma, ShipmentScanItemStatus } from '@prisma/client'
+
+import { ActivityLogService } from '../activity/activity-log.service'
+import { apiMessage } from '../common/api-text'
+import { CARRIER_NONE, isInternalDeliveryEnabled } from '../common/feature-flags'
+import { OrderChangeHooks } from '../orders/order-change-hooks.service'
+import { PrismaService } from '../prisma/prisma.service'
+import { CarrierAccountsService } from './carrier-accounts.service'
+import { assertCarrierCallAllowed, MOCK_CARRIER_KEY } from './carrier-guard'
+import { CarrierRegistry } from './carrier/carrier-registry'
+import { IntigoService } from './intigo/intigo.service'
+
+/** The carrier a parcel is assigned to (shown on the label, the list and the scan modal). */
+export type OrderCarrierRef = {
+  id: string
+  name: string
+  carrierKey: string
+  /** The carrier's own label / tracking barcode is required: the parcel is created at the carrier BEFORE printing. */
+  labelFirst: boolean
+}
+
+export type CarrierChoice = OrderCarrierRef & { isDefault: boolean; labelRequired: boolean; testMode: boolean }
+
+export type CarrierChangeSkip = 'not_found' | 'stage' | 'sent' | 'in_send' | 'cancel_failed'
+
+type OrderForCarrier = {
+  id: string
+  assignedCarrierAccountId: string | null
+  warehouseId: string | null
+  shippingGov: string | null
+  shippingCity: string | null
+  boutiqueId: string | null
+}
+
+type AccountRow = { id: string; name: string; carrierKey: string; settingsJson: Prisma.JsonValue | null }
+
+/**
+ * Which carrier each parcel goes to, decided BEFORE the label is printed (the label shows the carrier's name):
+ * assigned when the order is confirmed (rule by gouvernorat, store default, workspace default), editable per order
+ * and in bulk. Changing it after printing invalidates the printed label (label version + 1).
+ */
+@Injectable()
+export class OrderCarrierService implements OnModuleInit {
+  private readonly logger = new Logger(OrderCarrierService.name)
+  /** Audit rows are hash-chained: written one at a time. */
+  private auditChain: Promise<unknown> = Promise.resolve()
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounts: CarrierAccountsService,
+    private readonly registry: CarrierRegistry,
+    @Optional() private readonly intigo?: IntigoService,
+    @Optional() private readonly changeHooks?: OrderChangeHooks,
+    @Optional() private readonly activity?: ActivityLogService,
+  ) {}
+
+  onModuleInit() {
+    this.changeHooks?.register('carrier.autoAssign', async (change) => {
+      if (change.toStatus !== OrderStatus.CONFIRMED) return
+      await this.ensureAssigned(change.tenantId, [change.orderId]).catch((err) =>
+        this.logger.warn(`auto assign ${change.orderId}: ${err instanceof Error ? err.message : String(err)}`),
+      )
+    })
+  }
+
+  flushAudit() {
+    return this.auditChain
+  }
+
+  /** Carriers whose own label (with their tracking barcode) must exist before printing. */
+  labelFirst(account: { carrierKey: string; settingsJson: Prisma.JsonValue | null }): boolean {
+    const s = (account.settingsJson && typeof account.settingsJson === 'object' ? account.settingsJson : {}) as Record<
+      string,
+      unknown
+    >
+    if (account.carrierKey === 'intigo') {
+      return this.intigo ? this.intigo.settingsOf(account).labelMode === 'intigo' : s.labelMode !== 'afterlead'
+    }
+    // The sandbox carrier can behave like Intigo (tests only).
+    return account.carrierKey === MOCK_CARRIER_KEY && s.labelFirst === true
+  }
+
+  private ref(a: AccountRow): OrderCarrierRef {
+    return { id: a.id, name: a.name, carrierKey: a.carrierKey, labelFirst: this.labelFirst(a) }
+  }
+
+  /** Active carriers an order can be assigned to / a parcel sent to (connected, or sandbox / in-house). */
+  async choices(tenantId: string): Promise<CarrierChoice[]> {
+    const all = await this.accounts.list(tenantId)
+    const rows = await this.prisma.carrierAccount.findMany({
+      where: { tenantId, active: true },
+      select: { id: true, name: true, carrierKey: true, settingsJson: true },
+    })
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    return all
+      .filter(
+        (a) =>
+          a.active &&
+          (isInternalDeliveryEnabled() || a.carrierKey !== 'internal') &&
+          (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'),
+      )
+      .map((a) => {
+        const row = byId.get(a.id)
+        return {
+          id: a.id,
+          name: a.name,
+          carrierKey: a.carrierKey,
+          labelFirst: row ? this.labelFirst(row) : false,
+          isDefault: a.isDefault,
+          labelRequired: a.labelRequired,
+          testMode: a.testMode,
+        }
+      })
+  }
+
+  /**
+   * The carrier of each order: the one assigned, else what the rules / defaults would pick right now (not persisted
+   * here: reading never writes). Null = no carrier at all (« Choisir un transporteur »).
+   */
+  async resolveMany(tenantId: string, orders: OrderForCarrier[]): Promise<Map<string, OrderCarrierRef | null>> {
+    const out = new Map<string, OrderCarrierRef | null>()
+    if (!orders.length) return out
+    const rows = await this.prisma.carrierAccount.findMany({
+      where: { tenantId, active: true },
+      select: { id: true, name: true, carrierKey: true, settingsJson: true },
+    })
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    const cache = new Map<string, Promise<OrderCarrierRef | null>>()
+    for (const o of orders) {
+      const assigned = o.assignedCarrierAccountId ? byId.get(o.assignedCarrierAccountId) : undefined
+      if (assigned) {
+        out.set(o.id, this.ref(assigned))
+        continue
+      }
+      const key = [o.warehouseId ?? '', o.shippingGov ?? '', o.shippingCity ?? '', o.boutiqueId ?? ''].join('|')
+      let p = cache.get(key)
+      if (!p) {
+        p = this.accounts
+          .resolveForOrder(tenantId, o.warehouseId, null, {
+            warehouseId: o.warehouseId,
+            shippingGov: o.shippingGov,
+            shippingCity: o.shippingCity,
+            boutiqueId: o.boutiqueId,
+          })
+          .then((a) => {
+            const row = a ? byId.get(a.id) : undefined
+            return row ? this.ref(row) : null
+          })
+          .catch(() => null)
+        cache.set(key, p)
+      }
+      out.set(o.id, await p)
+    }
+    return out
+  }
+
+  /** Persists the carrier of the orders that have none yet (on confirmation, at print, at scan). */
+  async ensureAssigned(tenantId: string, orderIds: string[]): Promise<Map<string, OrderCarrierRef | null>> {
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: [...new Set(orderIds)] } },
+      select: {
+        id: true,
+        assignedCarrierAccountId: true,
+        warehouseId: true,
+        shippingGov: true,
+        shippingCity: true,
+        boutiqueId: true,
+      },
+    })
+    const resolved = await this.resolveMany(tenantId, orders)
+    for (const o of orders) {
+      const ref = resolved.get(o.id)
+      if (ref && o.assignedCarrierAccountId !== ref.id) {
+        await this.prisma.order.updateMany({
+          where: { id: o.id, tenantId, assignedCarrierAccountId: o.assignedCarrierAccountId },
+          data: { assignedCarrierAccountId: ref.id },
+        })
+      }
+    }
+    return resolved
+  }
+
+  /**
+   * Changes the carrier of orders still in « À étiqueter ». A printed label becomes stale (version + 1); a parcel
+   * already created at the old carrier for its label is cancelled there first. Never touches an order that is
+   * being sent or was sent.
+   */
+  async change(
+    tenantId: string,
+    actorUserId: string,
+    orderIds: string[],
+    carrierAccountId: string,
+  ): Promise<{ changed: string[]; reprint: string[]; skipped: Array<{ orderId: string; reason: CarrierChangeSkip }> }> {
+    const choices = await this.choices(tenantId)
+    const target = choices.find((c) => c.id === carrierAccountId)
+    if (!target) throw new BadRequestException(apiMessage('shipping.carrierInvalid'))
+    const ids = [...new Set(orderIds)]
+    const orders = await this.prisma.order.findMany({
+      where: { tenantId, id: { in: ids } },
+      select: {
+        id: true,
+        status: true,
+        cancelled: true,
+        externalNumber: true,
+        trackingNumber: true,
+        carrier: true,
+        carrierAccountId: true,
+        shipmentSyncedAt: true,
+        labelPrintedAt: true,
+        labelPrecreatedAt: true,
+        assignedCarrierAccountId: true,
+        warehouseId: true,
+        shippingGov: true,
+        shippingCity: true,
+        boutiqueId: true,
+        carrierAccount: { select: { id: true, name: true, carrierKey: true, credentialsEnc: true } },
+      },
+    })
+    const current = await this.resolveMany(tenantId, orders)
+    const inSend = new Set(
+      (
+        await this.prisma.shipmentScanBatchItem.findMany({
+          where: {
+            orderId: { in: ids },
+            status: ShipmentScanItemStatus.SENDING,
+            batch: { tenantId },
+          },
+          select: { orderId: true },
+        })
+      ).map((r) => r.orderId),
+    )
+    const changed: string[] = []
+    const reprint: string[] = []
+    const skipped: Array<{ orderId: string; reason: CarrierChangeSkip }> = []
+    const found = new Set(orders.map((o) => o.id))
+    for (const id of ids) if (!found.has(id)) skipped.push({ orderId: id, reason: 'not_found' })
+
+    for (const o of orders) {
+      if (o.cancelled || o.status !== OrderStatus.CONFIRMED) {
+        skipped.push({ orderId: o.id, reason: 'stage' })
+        continue
+      }
+      if (inSend.has(o.id)) {
+        skipped.push({ orderId: o.id, reason: 'in_send' })
+        continue
+      }
+      const atCarrier = Boolean(o.shipmentSyncedAt && o.trackingNumber && o.carrier && o.carrier !== CARRIER_NONE)
+      if (atCarrier && !o.labelPrecreatedAt) {
+        skipped.push({ orderId: o.id, reason: 'sent' })
+        continue
+      }
+      const from = current.get(o.id) ?? null
+      if (from?.id === target.id && o.assignedCarrierAccountId === target.id) continue
+
+      const data: Prisma.OrderUpdateManyMutationInput & { assignedCarrierAccountId: string } = {
+        assignedCarrierAccountId: target.id,
+      }
+      if (atCarrier && o.labelPrecreatedAt && o.carrierAccount) {
+        // The label of this order is the old carrier's own: cancel the parcel there, back to a provisional number.
+        try {
+          await assertCarrierCallAllowed(this.prisma, tenantId, o.carrierAccount.carrierKey)
+          const adapter = this.registry.require(o.carrierAccount.carrierKey)
+          await adapter.cancelShipment(o.trackingNumber!, {
+            account: {
+              id: o.carrierAccount.id,
+              carrierKey: o.carrierAccount.carrierKey,
+              name: o.carrierAccount.name,
+              credentials: this.accounts.decryptCredentials(o.carrierAccount.credentialsEnc),
+            },
+          })
+        } catch (err) {
+          this.logger.warn(`change carrier ${o.id}: cancel failed: ${err instanceof Error ? err.message : String(err)}`)
+          skipped.push({ orderId: o.id, reason: 'cancel_failed' })
+          continue
+        }
+        Object.assign(data, {
+          trackingNumber: null,
+          carrierRef: null,
+          carrier: null,
+          carrierAccountId: null,
+          shipmentSyncedAt: null,
+          shipmentLastError: null,
+          labelUrl: null,
+          labelPdf: null,
+          labelPrecreatedAt: null,
+          pickupDate: null,
+        })
+      }
+      if (o.labelPrintedAt && from?.id !== target.id) {
+        data.labelVersion = { increment: 1 }
+        reprint.push(o.id)
+      }
+      await this.prisma.order.updateMany({ where: { id: o.id, tenantId }, data })
+      changed.push(o.id)
+      this.audit({
+        tenantId,
+        userId: actorUserId,
+        orderId: o.id,
+        ref: o.externalNumber?.trim() || o.trackingNumber?.trim() || o.id.slice(0, 10),
+        params: { from: from?.name ?? '—', to: target.name },
+        metadata: { fromCarrierAccountId: from?.id ?? null, toCarrierAccountId: target.id, labelStale: reprint.includes(o.id) },
+      })
+    }
+    return { changed, reprint, skipped }
+  }
+
+  private audit(args: {
+    tenantId: string
+    userId: string
+    orderId: string
+    ref: string
+    params: Record<string, string>
+    metadata: Record<string, unknown>
+  }) {
+    const activity = this.activity
+    if (!activity) return
+    this.auditChain = this.auditChain
+      .then(() =>
+        activity.record({
+          tenantId: args.tenantId,
+          actorUserId: args.userId === 'system' ? null : args.userId,
+          action: 'shipping.carrier',
+          entityType: 'Order',
+          entityId: args.orderId,
+          entityRef: args.ref,
+          summaryKey: 'activity.action.shipping.carrier.changed',
+          summaryParams: { ref: args.ref, ...args.params },
+          description: `carrier changed ${args.ref}`,
+          source: AuditSource.WEB,
+          metadata: { module: 'shipping', kind: 'carrier.changed', ...args.metadata } as Prisma.InputJsonValue,
+        }),
+      )
+      .catch((err) => this.logger.warn(`carrier audit: ${err instanceof Error ? err.message : String(err)}`))
+  }
+}

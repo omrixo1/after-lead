@@ -9,8 +9,14 @@ import {
 } from '@nestjs/common'
 import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { formatGregorianDate } from '../common/gregorian-date'
-import { orderDiscountLabel } from '@afterlead/shared'
-import { InventoryMovementType, OrderStatus, Prisma, StockSourceMode } from '@prisma/client'
+import { docText, orderDiscountLabel, type DocLocale } from '@afterlead/shared'
+import {
+  InventoryMovementType,
+  OrderStatus,
+  Prisma,
+  StockSourceMode,
+  WmsPrepackAllocationStatus,
+} from '@prisma/client'
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
@@ -45,6 +51,8 @@ import type {
 } from './print-payload.types'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
+import { isLabelStale, labelBarcode, parseLabelBarcode } from './label-barcode'
+import { OrderCarrierService } from './order-carrier.service'
 
 const LABEL_ORDER_INCLUDE = {
   carrierAccount: true,
@@ -197,6 +205,7 @@ export class ShipmentService {
     @Optional() private readonly wmsPick?: WmsPickService,
     @Optional() private readonly labelVerification?: LabelVerificationService,
     @Optional() private readonly etiquetage?: WmsEtiquetageService,
+    @Optional() private readonly orderCarriers?: OrderCarrierService,
   ) {}
 
   /**
@@ -796,6 +805,11 @@ export class ShipmentService {
       },
       { preloaded: order },
     )
+    // The parcel now exists at this carrier because of this flow (not the old one): it stays sendable on a retry.
+    await this.prisma.order.updateMany({
+      where: { id: order.id, tenantId, labelPrecreatedAt: null },
+      data: { labelPrecreatedAt: new Date() },
+    })
     if (!this.etiquetage) throw new Error('Étiquetage indisponible')
     const committed = await this.etiquetage.commitReady(
       tenantId,
@@ -1136,7 +1150,7 @@ export class ShipmentService {
               { externalNumber: cleaned },
               { externalNumber: `#${cleaned}` },
               { id: cleaned },
-              { trackingNumber: cleaned },
+              { trackingNumber: parseLabelBarcode(cleaned).code },
               // Code de scan transporteur (ex. nid Intigo stocké en carrierRef).
               { carrierRef: cleaned },
             ],
@@ -1533,6 +1547,10 @@ export class ShipmentService {
         where: { tenantId, id: { in: rows.map((row) => row.id) } },
         data: { labelPrintedAt: now, printCount: { increment: 1 } },
       })
+      // The label that just came out of the printer is the order's current version.
+      if (rows.length) {
+        await tx.$executeRaw`UPDATE "Order" SET "labelPrintedVersion" = "labelVersion" WHERE "tenantId" = ${tenantId} AND "id" IN (${Prisma.join(rows.map((row) => row.id))})`
+      }
       for (const row of rows) {
         const lines = (Array.isArray(row.lines) ? row.lines : []) as StoredOrderLine[]
         await appendOrderEvents(tx, [
@@ -1598,6 +1616,16 @@ export class ShipmentService {
       include: LABEL_ORDER_INCLUDE,
     })
     if (!requested.length) throw new BadRequestException(apiMessage('shipping.noOrder'))
+
+    // « À étiqueter »: every parcel has a carrier BEFORE its label is printed (the label shows it); a carrier that
+    // needs its own label / tracking barcode creates the parcel now.
+    if (this.orderCarriers && (await this.isParcelOnly(tenantId))) {
+      await this.prepareCarriersForPrint(tenantId, requested)
+      requested = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: ids } },
+        include: LABEL_ORDER_INCLUDE,
+      })
+    }
 
     const missingShipment = requested.filter((o) => !o.shipmentSyncedAt || !o.trackingNumber)
     const parcelOnly = missingShipment.length ? await this.isParcelOnly(tenantId) : false
@@ -1677,6 +1705,67 @@ export class ShipmentService {
     return { kind: 'labels', data, count: data.labels.length }
   }
 
+  /**
+   * Before printing in « À étiqueter »: assigns the carrier of every order that has none (an order that still has none
+   * blocks the print: « Choisissez un transporteur »), then creates the parcel at the carriers that require their own
+   * label / tracking barcode. Idempotent: an order already created at its carrier is left alone.
+   */
+  private async prepareCarriersForPrint(tenantId: string, orders: LabelOrder[]) {
+    const service = this.orderCarriers
+    if (!service) return
+    const eligible = orders.filter((o) => o.status === OrderStatus.CONFIRMED && !o.cancelled)
+    if (!eligible.length) return
+    const refs = await service.ensureAssigned(
+      tenantId,
+      eligible.map((o) => o.id),
+    )
+    const without = eligible.filter((o) => !refs.get(o.id))
+    if (without.length) {
+      const shown = without.slice(0, 8).map((o) => o.externalNumber?.trim() || o.id.slice(0, 8))
+      throw new BadRequestException(
+        apiMessage('shipping.printNeedsCarrier', {
+          refs: `${shown.join(', ')}${without.length > shown.length ? '…' : ''}`,
+        }),
+      )
+    }
+    const needing = eligible.filter((o) => refs.get(o.id)!.labelFirst)
+    if (!needing.length) return
+    const settings = await this.settings.getSettings(tenantId)
+    const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
+    for (const o of needing) {
+      const carrier = refs.get(o.id)!
+      const atCarrier = Boolean(o.shipmentSyncedAt && o.trackingNumber && o.carrier && o.carrier !== CARRIER_NONE)
+      // Already created here for its label, or sent by the old flow: nothing to create.
+      if (atCarrier) continue
+      try {
+        await this.syncOne(tenantId, o.id, {
+          carrierAccountId: carrier.id,
+          pickupDate,
+          settings,
+          allowStatuses: [OrderStatus.CONFIRMED],
+          replaceProvisional: true,
+        })
+      } catch (err) {
+        const reason = (err instanceof Error ? err.message : String(err)).slice(0, 300)
+        throw new BadRequestException(
+          apiMessage('shipping.printPrecreateFailed', {
+            carrier: carrier.name,
+            ref: o.externalNumber?.trim() || o.id.slice(0, 8),
+            reason,
+          }),
+        )
+      }
+      await this.prisma.order.updateMany({
+        where: { id: o.id, tenantId },
+        data: {
+          labelPrecreatedAt: new Date(),
+          // The provisional After Lead label that was printed no longer matches: it has to be reprinted.
+          ...(o.labelPrintedAt && o.carrier === CARRIER_NONE ? { labelVersion: { increment: 1 } } : {}),
+        },
+      })
+    }
+  }
+
   /** After Lead label (shared template), rendered at print time — not a carrier-provided label. */
   private usesAfterLeadLabel(o: LabelOrder): boolean {
     const key = o.carrierAccount?.carrierKey || o.carrier || ''
@@ -1687,6 +1776,39 @@ export class ShipmentService {
       !!this.intigo &&
       this.intigo.settingsOf(o.carrierAccount).labelMode === 'afterlead'
     )
+  }
+
+  /** « Unité » / « Pack ×2 » (several bags joined) per order, in the document language, from the reserved bags. */
+  private async bagFormatsByOrder(tenantId: string, orderIds: string[], locale: DocLocale): Promise<Map<string, string>> {
+    const out = new Map<string, string>()
+    if (!orderIds.length) return out
+    const rows = await this.prisma.wmsPrepackAllocation.findMany({
+      where: { tenantId, orderId: { in: orderIds }, status: WmsPrepackAllocationStatus.RESERVED },
+      select: { orderId: true, templateId: true, template: { select: { name: true, lines: { select: { qty: true } } } } },
+    })
+    const byOrder = new Map<string, Map<string, { text: string; qty: number }>>()
+    for (const r of rows) {
+      if (!r.orderId) continue
+      const packQty = r.template.lines.length === 1 ? r.template.lines[0]!.qty : null
+      const text =
+        packQty == null
+          ? r.template.name
+          : packQty <= 1
+            ? docText(locale, 'printDoc.label.bag.unit')
+            : docText(locale, 'printDoc.label.bag.pack', { n: packQty })
+      const bags = byOrder.get(r.orderId) ?? new Map()
+      const cur = bags.get(r.templateId)
+      if (cur) cur.qty += 1
+      else bags.set(r.templateId, { text, qty: 1 })
+      byOrder.set(r.orderId, bags)
+    }
+    for (const [orderId, bags] of byOrder) {
+      out.set(
+        orderId,
+        [...bags.values()].map((b) => (b.qty > 1 ? `${b.qty} × ${b.text}` : b.text)).join(' + '),
+      )
+    }
+    return out
   }
 
   /** Label rows for the shared template: browser print and server-side PDF use the same payload. */
@@ -1729,8 +1851,18 @@ export class ShipmentService {
       this.company.assertSenderReady(await resolveOrderSender(o))
     }
 
+    // The carrier assigned to each parcel is printed big at the top of its label.
+    const assignedCarriers = this.orderCarriers
+      ? await this.orderCarriers.resolveMany(tenantId, orders)
+      : new Map<string, { name: string } | null>()
+    const bagFormats = await this.bagFormatsByOrder(
+      tenantId,
+      orders.map((o) => o.id),
+      documentLocale,
+    )
     const firstCarrier = orders[0]?.carrier?.trim() || ''
     const carrierName =
+      assignedCarriers.get(orders[0]?.id ?? '')?.name?.trim() ||
       orders[0]?.carrierAccount?.name?.trim() ||
       (firstCarrier && firstCarrier !== CARRIER_NONE && firstCarrier !== 'internal'
         ? firstCarrier
@@ -1743,6 +1875,8 @@ export class ShipmentService {
       const sender = await resolveOrderSender(o)
       const vatRate = sender.vatRate || 19
       const tracking = await perfStep('labels.tracking', () => this.ensureCode128Tracking(tenantId, o))
+      // Encodes the label version: a label reprinted after a carrier change no longer matches the old one.
+      const barcodeValue = labelBarcode(tracking, o.labelVersion)
       const issued = tokens.get(o.id) ?? (await this.scanTokens.ensureForPrint(tenantId, o.id))
       const parsed = this.parsePrintLines(o.lines)
       const { fee: shippingFee, total: totalTtc } = orderCod(o)
@@ -1755,7 +1889,7 @@ export class ShipmentService {
       const [qrSvg, barcodeSvg] = await perfStep('labels.svg', () =>
         Promise.all([
           this.labels.toSvg('qrcode', issued.url, { scale: 4, widthMm: 25 }),
-          this.labels.toSvg('code128', tracking, { height: 10 }),
+          this.labels.toSvg('code128', barcodeValue, { height: 10 }),
         ]),
       )
       if (!qrSvg || !barcodeSvg) {
@@ -1774,7 +1908,10 @@ export class ShipmentService {
       return {
         orderId: o.id,
         ref: o.externalNumber ?? o.id.slice(-8),
-        trackingNumber: tracking,
+        trackingNumber: barcodeValue,
+        carrierName:
+          assignedCarriers.get(o.id)?.name?.trim() || o.carrierAccount?.name?.trim() || undefined,
+        bagFormat: bagFormats.get(o.id) ?? null,
         customerName: o.customerName,
         customerPhone: o.customerPhone,
         shippingAddress: o.shippingAddress,

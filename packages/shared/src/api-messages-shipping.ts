@@ -55,6 +55,21 @@ export const SHIPPING_API_MESSAGES = {
     en: 'No order',
     ar: 'لا يوجد طلب',
   },
+  'shipping.printNeedsCarrier': {
+    fr: 'Choisissez un transporteur avant d’imprimer : {refs}',
+    en: 'Choose a carrier before printing: {refs}',
+    ar: 'اختر شركة شحن قبل الطباعة: {refs}',
+  },
+  'shipping.printPrecreateFailed': {
+    fr: '{carrier} a refusé le colis {ref} : {reason}. Corrigez la commande ou changez de transporteur.',
+    en: '{carrier} refused parcel {ref}: {reason}. Fix the order or change the carrier.',
+    ar: 'رفضت {carrier} الطرد {ref}: {reason}. صحّح الطلب أو غيّر شركة الشحن.',
+  },
+  'shipping.carrierInvalid': {
+    fr: 'Ce transporteur n’est pas disponible',
+    en: 'This carrier is not available',
+    ar: 'شركة الشحن هذه غير متاحة',
+  },
   'shipping.printIntigoSeparately': {
     fr: 'Imprimez les bordereaux Intigo séparément des autres transporteurs',
     en: 'Print Intigo labels separately from other carriers',

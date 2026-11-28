@@ -14,6 +14,7 @@ import { ScanTokenService } from '../scan/scan-token.service'
 import { buildLookupGuidance, type LookupGuidance } from './order-lookup.guidance'
 import { OrdersService } from './orders.service'
 import { buildShipmentTimeline } from './shipment-timeline'
+import { parseLabelBarcode } from '../shipping/label-barcode'
 
 export type OrderLookupResult =
   | ({
@@ -251,7 +252,7 @@ export class OrderLookupService {
           { externalNumber: cleaned },
           { externalNumber: `#${cleaned}` },
           { id: cleaned },
-          { trackingNumber: cleaned },
+          { trackingNumber: parseLabelBarcode(cleaned).code },
         ],
       },
       select: { id: true },

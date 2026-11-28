@@ -1072,6 +1072,15 @@ model Order {
   labelPdf          Bytes?
   labelPrintedAt    DateTime?
   printCount        Int            @default(0)
+  /// Carrier chosen for the parcel BEFORE the label is printed (rule by gouvernorat or workspace default); the parcel
+  /// is sent to it at « Envoyer ». Null = not assigned yet (resolved on the fly, persisted when it is printed/scanned).
+  assignedCarrierAccountId String?
+  /// Label version: +1 when the carrier changes after printing. The barcode encodes it (v1 = the plain tracking number).
+  labelVersion      Int            @default(1)
+  /// Version of the label that was last printed (null with labelPrintedAt = v1). Different = « Étiquette à réimprimer ».
+  labelPrintedVersion Int?
+  /// The carrier shipment was created before printing (carriers whose own label / tracking barcode is required).
+  labelPrecreatedAt DateTime?
   /// Date d’enlèvement prévue (cutoff jour J / J+1).
   pickupDate        DateTime?
   createdAt         DateTime       @default(now())

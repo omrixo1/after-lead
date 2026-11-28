@@ -50,6 +50,20 @@ describe('scan precheck', () => {
     expect(precheckOrder(ok, { coveredGovs: null, sent: true })?.code).toBe('sent')
   })
 
+  it('an order already at a carrier (old flow) is red « Déjà envoyé à … », whatever its stage', () => {
+    const at = precheckOrder({ ...ok, status: 'READY_TO_SHIP', sentAtCarrier: 'Intigo' }, { coveredGovs: null })
+    expect(at).toMatchObject({ code: 'sent_carrier', severity: 'error', carrier: 'Intigo' })
+    expect(issueSentence(at!, 'Shipper')).toBe('Déjà envoyé à Intigo : ne sera pas renvoyé.')
+    expect(precheckOrder({ ...ok, cancelled: true, sentAtCarrier: 'Intigo' }, { coveredGovs: null })?.code).toBe('cancelled')
+  })
+
+  it('no carrier and a stale label block the line, before the address checks', () => {
+    expect(precheckOrder({ ...ok, carrierMissing: true, customerPhone: '1' }, { coveredGovs: null })?.code).toBe('no_carrier')
+    const stale = precheckOrder({ ...ok, labelStale: true }, { coveredGovs: null })
+    expect(stale).toMatchObject({ code: 'label_stale', severity: 'error' })
+    expect(issueSentence(stale!, 'Intigo')).toBe('Étiquette périmée : réimprimez-la.')
+  })
+
   it('the fingerprint changes with what the carrier receives, not with noise', () => {
     const a = orderSnapshot(ok)
     expect(orderSnapshot({ ...ok, customerPhone: '+216 90 111 222' })).toBe(a)
