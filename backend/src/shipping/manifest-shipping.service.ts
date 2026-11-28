@@ -31,16 +31,20 @@ export class ManifestShippingService {
   /** Manifests are shared per carrier + warehouse + day; `boutiqueIds` only narrows what a member sees. */
   async list(tenantId: string, opts?: { boutiqueIds?: string[] }) {
     const itemsWhere = opts?.boutiqueIds ? { order: { boutiqueId: { in: opts.boutiqueIds } } } : undefined
-    return this.prisma.shippingManifest.findMany({
-      where: { tenantId },
+    const rows = await this.prisma.shippingManifest.findMany({
+      // Empty open manifests (created by the old flow, never filled) are noise: not listed.
+      where: { tenantId, NOT: { status: ShippingManifestStatus.OPEN, items: { none: {} } } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: {
         _count: { select: { items: itemsWhere ? { where: itemsWhere } : true } },
         warehouse: { select: { id: true, name: true } },
         carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+        // A manifest without its own warehouse shows the warehouse of its orders.
+        items: { take: 1, select: { order: { select: { warehouse: { select: { id: true, name: true } } } } } },
       },
     })
+    return rows.map(({ items, ...m }) => ({ ...m, warehouse: m.warehouse ?? items[0]?.order.warehouse ?? null }))
   }
 
   /** « Prêt à expédier » orders in no manifest yet — what still has to be handed over. */
@@ -114,6 +118,17 @@ export class ManifestShippingService {
   ): Promise<{ id: string; code: string } | null> {
     const orderIds = [...new Set(args.orderIds)]
     if (!orderIds.length) return null
+    // The bordereau belongs to the warehouse the orders leave from (the most frequent one when they are mixed).
+    let warehouseId = args.warehouseId ?? null
+    if (!warehouseId) {
+      const rows = await this.prisma.order.findMany({
+        where: { tenantId, id: { in: orderIds }, warehouseId: { not: null } },
+        select: { warehouseId: true },
+      })
+      const tally = new Map<string, number>()
+      for (const r of rows) tally.set(r.warehouseId!, (tally.get(r.warehouseId!) ?? 0) + 1)
+      warehouseId = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+    }
     const { start, end } = this.tunisDayBounds()
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date()).replace(/-/g, '')
     for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -128,7 +143,7 @@ export class ManifestShippingService {
               tenantId,
               code,
               carrierAccountId: args.carrierAccountId,
-              warehouseId: args.warehouseId ?? null,
+              warehouseId,
               scanBatchId: args.scanBatchId,
               createdById: args.createdById,
               pickupDate: new Date(),

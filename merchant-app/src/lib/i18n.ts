@@ -1216,7 +1216,7 @@ const messages = {
     'orders.empty': 'Aucune commande pour le moment.',
     'orders.confirmation.empty': 'Aucune confirmation pour le moment.',
     'orders.returns.empty': 'Aucun retour pour le moment.',
-    'orders.manifests': 'Manifestes',
+    'orders.manifests': 'Bordereaux',
     'orders.manifests.empty': 'Aucun manifeste pour le moment.',
     'products.empty': 'Aucun produit pour le moment.',
     'apps.empty': 'Aucune application pour le moment.',
