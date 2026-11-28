@@ -10,6 +10,7 @@ import { ScanController } from '../scan/scan.controller'
 import { ScanResolveService } from '../scan/scan-resolve.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
+import { MockCarrierAdapter } from './carrier/adapters/mock-carrier.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { CarrierAccountsService } from './carrier-accounts.service'
 import { CarrierAssignmentService } from './carrier-assignment.service'
@@ -19,10 +20,13 @@ import { IntigoController } from './intigo/intigo.controller'
 import { IntigoPollCron } from './intigo/intigo.poll'
 import { IntigoService } from './intigo/intigo.service'
 import { ShipperAdapter } from './shipper/shipper.adapter'
+import { ActivityModule } from '../activity/activity.module'
 import { PdfModule } from './pdf.module'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentService } from './shipment.service'
+import { ScanDispatchController } from './scan-dispatch.controller'
+import { ScanDispatchService } from './scan-dispatch.service'
 import { ShippingController } from './shipping.controller'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
@@ -38,10 +42,12 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     forwardRef(() => FulfillmentModule),
     TenantModule,
     PdfModule,
+    ActivityModule,
   ],
-  controllers: [ShippingController, ScanController, IntigoController],
+  controllers: [ShippingController, ScanDispatchController, ScanController, IntigoController],
   providers: [
     InternalDeliveryAdapter,
+    MockCarrierAdapter,
     ShippingTariffService,
     ShippingCostService,
     IntigoService,
@@ -55,6 +61,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     CarrierAccountsService,
     ShipmentService,
     ShipmentPrepareQueueService,
+    ScanDispatchService,
     WarehouseReleaseService,
     ManifestShippingService,
     ShipmentLotsService,

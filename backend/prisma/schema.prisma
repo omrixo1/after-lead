@@ -108,6 +108,7 @@ model Tenant {
   shipmentPrepareJobs  ShipmentPrepareJob[]
   carrierAssignmentRules CarrierAssignmentRule[]
   labelPrintBatches    LabelPrintBatch[]
+  shipmentScanBatches  ShipmentScanBatch[]
 }
 
 model User {
@@ -1091,6 +1092,7 @@ model Order {
   scanTokens        OrderScanToken[]
   manifestItems     ShippingManifestItem[]
   labelBatchLinks   LabelPrintBatchOrder[]
+  scanBatchItems    ShipmentScanBatchItem[]
   courierCashEntries CourierCashEntry[]
   upsellPointLedgers UpsellPointLedger[]
   prepackAllocations WmsPrepackAllocation[]
@@ -3243,6 +3245,9 @@ model ShippingManifest {
   pickupDate        DateTime?
   validatedAt       DateTime?
   validatedById     String?
+  /// Bordereau créé par un envoi depuis « À étiqueter » (BRD-AAAAMMJJ-001) : préparé par, lot scanné source.
+  createdById       String?
+  scanBatchId       String?
   locked            Boolean                @default(false)
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
@@ -3251,6 +3256,7 @@ model ShippingManifest {
 
   @@unique([tenantId, code])
   @@index([tenantId, status])
+  @@index([scanBatchId])
   @@index([courierUserId])
   @@index([warehouseId])
   @@index([carrierAccountId])
@@ -3286,12 +3292,58 @@ model ShipmentPrepareJob {
   failCount        Int                      @default(0)
   skipCount        Int                      @default(0)
   lastError        String?
+  /// Envoi transporteur d'un lot scanné (source « scan ») : le lot d'où viennent les commandes.
+  scanBatchId      String?
   createdAt        DateTime                 @default(now())
   startedAt        DateTime?
   finishedAt       DateTime?
   items            ShipmentPrepareJobItem[]
 
   @@index([tenantId, status, createdAt])
+}
+
+enum ShipmentScanItemStatus {
+  SCANNED
+  SENDING
+  SENT
+  FAILED
+}
+
+/// Lot de scan « À étiqueter » → envoi transporteur : brouillon par utilisateur, survit à la fermeture / au rechargement.
+model ShipmentScanBatch {
+  id               String                  @id @default(cuid())
+  tenantId         String
+  tenant           Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId           String
+  /// Dernier transporteur choisi pour l'envoi de ce lot.
+  carrierAccountId String?
+  /// Job d'envoi en cours / dernier job d'envoi.
+  prepareJobId     String?
+  /// Bordereau créé par l'envoi.
+  manifestId       String?
+  closedAt         DateTime?
+  createdAt        DateTime                @default(now())
+  updatedAt        DateTime                @updatedAt
+  items            ShipmentScanBatchItem[]
+
+  @@index([tenantId, userId, closedAt])
+}
+
+model ShipmentScanBatchItem {
+  batchId         String
+  batch           ShipmentScanBatch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  orderId         String
+  order           Order                      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status          ShipmentScanItemStatus     @default(SCANNED)
+  /// Message du transporteur (ou de la validation) quand l'envoi a échoué.
+  lastError       String?
+  trackingNumber  String?
+  scannedAt       DateTime                   @default(now())
+  scannedByUserId String?
+  sentAt          DateTime?
+
+  @@id([batchId, orderId])
+  @@index([orderId])
 }
 
 model ShipmentPrepareJobItem {

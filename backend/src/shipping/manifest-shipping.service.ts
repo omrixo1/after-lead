@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
-import { OrderStatus, ShippingManifestStatus } from '@prisma/client'
+import { OrderStatus, Prisma, ShippingManifestStatus, WmsPrepackAllocationStatus } from '@prisma/client'
 import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
@@ -98,6 +98,94 @@ export class ManifestShippingService {
     return this.get(tenantId, manifestId)
   }
 
+  /**
+   * Bordereau de remise created by a send from « À étiqueter »: number BRD-YYYYMMDD-001 (one per carrier per send),
+   * holding exactly the orders that reached the carrier. Returns null when there is nothing to put on it.
+   */
+  async createBordereau(
+    tenantId: string,
+    args: {
+      carrierAccountId: string
+      scanBatchId: string
+      createdById: string
+      orderIds: string[]
+      warehouseId?: string | null
+    },
+  ): Promise<{ id: string; code: string } | null> {
+    const orderIds = [...new Set(args.orderIds)]
+    if (!orderIds.length) return null
+    const { start, end } = this.tunisDayBounds()
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date()).replace(/-/g, '')
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const count = await this.prisma.shippingManifest.count({
+        where: { tenantId, code: { startsWith: `BRD-${day}-` }, createdAt: { gte: start, lt: end } },
+      })
+      const code = `BRD-${day}-${String(count + 1 + attempt).padStart(3, '0')}`
+      try {
+        return await this.prisma.$transaction(async (tx) => {
+          const manifest = await tx.shippingManifest.create({
+            data: {
+              tenantId,
+              code,
+              carrierAccountId: args.carrierAccountId,
+              warehouseId: args.warehouseId ?? null,
+              scanBatchId: args.scanBatchId,
+              createdById: args.createdById,
+              pickupDate: new Date(),
+              scanTokenHash: this.tokens.hashToken(randomBytes(18).toString('base64url')),
+            },
+            select: { id: true, code: true },
+          })
+          await tx.shippingManifestItem.createMany({
+            data: orderIds.map((orderId) => ({
+              manifestId: manifest.id,
+              orderId,
+              scannedById: args.createdById,
+            })),
+            skipDuplicates: true,
+          })
+          return manifest
+        })
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue
+        throw err
+      }
+    }
+    throw new BadRequestException(apiMessage('scanDispatch.bordereauBusy'))
+  }
+
+  /** Bordereaux (scan → send), newest first, with who prepared them and the totals. */
+  async listBordereaux(tenantId: string, opts?: { boutiqueIds?: string[]; take?: number }) {
+    const itemsWhere = opts?.boutiqueIds ? { order: { boutiqueId: { in: opts.boutiqueIds } } } : undefined
+    const rows = await this.prisma.shippingManifest.findMany({
+      where: { tenantId, scanBatchId: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      take: Math.min(200, opts?.take ?? 100),
+      include: {
+        _count: { select: { items: itemsWhere ? { where: itemsWhere } : true } },
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+        items: { select: { order: { select: { total: true, shippingFee: true, isCod: true, currency: true } } } },
+      },
+    })
+    const userIds = [...new Set(rows.map((r) => r.createdById).filter((x): x is string => Boolean(x)))]
+    // tenant-scope-ignore: ids come from this tenant's manifests (User is not tenant-scoped)
+    const users = userIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } })
+      : []
+    const names = new Map(users.map((u) => [u.id, u.fullName ?? '']))
+    return rows.map((r) => ({
+      id: r.id,
+      code: r.code,
+      status: r.status,
+      createdAt: r.createdAt.toISOString(),
+      carrier: r.carrierAccount,
+      orderCount: r._count.items,
+      totalCod: r.items.reduce((sum, it) => sum + orderCod(it.order).total, 0),
+      currency: r.items[0]?.order.currency ?? 'TND',
+      preparedBy: r.createdById ? names.get(r.createdById) || null : null,
+    }))
+  }
+
   /** Africa/Tunis calendar bounds for “today’s” handover sheet (UTC+1, no DST). */
   private tunisDayBounds(now = new Date()): { start: Date; end: Date } {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(now)
@@ -119,6 +207,8 @@ export class ManifestShippingService {
         createdAt: { gte: start, lt: end },
         warehouseId: opts.warehouseId,
         carrierAccountId: opts.carrierAccountId,
+        // A bordereau (scan → send) is its own document: never merged with the day's shared handover sheet.
+        scanBatchId: null,
       },
       orderBy: { createdAt: 'asc' },
       select: { id: true },
@@ -525,6 +615,7 @@ export class ManifestShippingService {
       }
     }
     const carrierName = m.carrierAccount?.name ?? (m.courierLabel?.trim() || null)
+    const bordereau = m.scanBatchId ? await this.bordereauInfo(tenantId, m, rows) : null
     const orderWarehouses = [
       ...new Set(m.items.map((it) => it.order.warehouse?.name).filter((n): n is string => Boolean(n))),
     ]
@@ -549,8 +640,44 @@ export class ManifestShippingService {
       })),
       totalParcels: m.items.length,
       totalCod: `${totalCod.toFixed(3)} TND`,
-      generatedAt: new Date().toISOString(),
+      generatedAt: (bordereau ? m.createdAt : new Date()).toISOString(),
       documentLocale: await readDocumentLocale(this.prisma, tenantId),
+      ...(bordereau ? { bordereau } : {}),
+    }
+  }
+
+  /** Workspace, preparer and physical parcels per order (bags handed over), for the bordereau layout. */
+  private async bordereauInfo(
+    tenantId: string,
+    m: { items: Array<{ orderId: string; order: { externalNumber: string | null; id: string } }>; createdById: string | null },
+    rows: Array<{ ref: string; parcels?: number }>,
+  ) {
+    const [tenant, user, bags] = await Promise.all([
+      this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
+      m.createdById
+        ? this.prisma.user.findUnique({ where: { id: m.createdById }, select: { fullName: true, email: true, phone: true } })
+        : null,
+      this.prisma.wmsPrepackAllocation.groupBy({
+        by: ['orderId'],
+        where: {
+          tenantId,
+          orderId: { in: m.items.map((it) => it.orderId) },
+          status: WmsPrepackAllocationStatus.USED,
+        },
+        _count: { _all: true },
+      }),
+    ])
+    const byOrder = new Map(bags.map((b) => [b.orderId, b._count._all]))
+    let totalPieces = 0
+    m.items.forEach((it, i) => {
+      const parcels = Math.max(1, byOrder.get(it.orderId) ?? 0)
+      rows[i]!.parcels = parcels
+      totalPieces += parcels
+    })
+    return {
+      storeName: tenant?.name ?? '—',
+      preparedBy: user?.fullName?.trim() || user?.email || user?.phone || '—',
+      totalPieces,
     }
   }
 

@@ -33,6 +33,7 @@ import { CarrierAccountsService } from './carrier-accounts.service'
 import { CarrierAssignmentService } from './carrier-assignment.service'
 import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
+import { ScanDispatchService } from './scan-dispatch.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { ShipmentService } from './shipment.service'
@@ -91,6 +92,7 @@ export class ShippingController {
     private readonly tenantContext: TenantContextService,
     private readonly prisma: PrismaService,
     private readonly stores: StoreAccessService,
+    private readonly scanDispatch: ScanDispatchService,
   ) {}
 
   private async storeIds(req: AuthedRequest, tenantId: string, requested?: string) {
@@ -752,7 +754,9 @@ export class ShippingController {
       marginMm: body.marginMm,
     })
     if (Array.isArray(body.orderIds) && body.orderIds.length) {
-      await this.shipments.markPrinted(tenantId, body.orderIds, req.user.sub)
+      const marked = await this.shipments.markPrinted(tenantId, body.orderIds, req.user.sub)
+      // « Colis prêts »: the screen offers « Scanner les colis » for the batch that was just printed.
+      if (marked.batch) res.setHeader('X-Label-Batch-Count', String(marked.batch.orderCount))
     }
     const filename = (body.filename || 'document.pdf').replace(/[^\w.\-]+/g, '_')
     res.setHeader('Content-Type', 'application/pdf')
@@ -1093,6 +1097,8 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const pdf = await this.manifests.pdf(tenantId, id)
+    // A bordereau (scan → send) logs each print in the history of its orders.
+    await this.scanDispatch.logBordereauPrinted(tenantId, req.user.sub, id)
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader('Content-Disposition', `attachment; filename="manifeste-${id}.pdf"`)
     return res.send(pdf)

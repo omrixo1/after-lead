@@ -28,7 +28,13 @@ export const PREPARE_JOB_MAX_IDS = 5_000
 export const PREPARE_ITEM_STUCK_MS = 2 * 60_000
 export const PREPARE_RETRY_BASE_MS = 5_000
 
-export type PrepareJobSource = 'manual' | 'auto' | 'batch' | 'retry'
+/** Backoff base for a transient carrier error while sending a scanned batch (tests set it to 0). */
+function scanRetryDelayMs(): number {
+  const raw = Number(process.env.SCAN_SEND_RETRY_MS)
+  return Number.isFinite(raw) && raw >= 0 && process.env.SCAN_SEND_RETRY_MS !== undefined ? raw : PREPARE_RETRY_BASE_MS
+}
+
+export type PrepareJobSource = 'manual' | 'auto' | 'batch' | 'retry' | 'scan'
 
 export type EnqueuePrepareResult = {
   jobId: string
@@ -41,7 +47,39 @@ function newId(prefix: string) {
   return `${prefix}_${randomBytes(12).toString('hex')}`
 }
 
-function isTransientError(reason: string): boolean {
+/** One claimed item of a prepare job (what a job handler receives). */
+export type ClaimedPrepareItem = {
+  id: string
+  jobId: string
+  tenantId: string
+  orderId: string
+  attempts: number
+  maxAttempts: number
+  externalNumber: string | null
+}
+
+export type PrepareJobRow = {
+  id: string
+  tenantId: string
+  createdByUserId: string | null
+  carrierAccountId: string | null
+  scanBatchId: string | null
+}
+
+/** What a job handler decided for one item: done, try again later (transient), or failed for good. */
+export type PrepareItemOutcome =
+  | { itemId: string; outcome: 'ok'; trackingNumber: string | null }
+  | { itemId: string; outcome: 'retry'; reason: string }
+  | { itemId: string; outcome: 'fail'; reason: string }
+
+/** Jobs with `source = 'scan'` (send of a scanned batch) are processed one order at a time by this handler. */
+export type ScanJobHandler = {
+  process(job: PrepareJobRow, items: ClaimedPrepareItem[]): Promise<PrepareItemOutcome[]>
+  /** Called once when the job is over (all items succeeded or failed). */
+  finalize(job: PrepareJobRow): Promise<void>
+}
+
+export function isTransientError(reason: string): boolean {
   return /timeout|ETIMEDOUT|ECONNRESET|ECONNREFUSED|503|502|429|temporair|network|socket/i.test(
     reason,
   )
@@ -54,6 +92,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
   private kickTimer: ReturnType<typeof setTimeout> | null = null
   /** Tenants enqueued since the last kick (dev machines drain only these). */
   private readonly kickTenants = new Set<string>()
+  private scanHandler: ScanJobHandler | null = null
 
   constructor(
     private readonly prisma: PrismaService,
@@ -67,6 +106,52 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
 
   onModuleDestroy() {
     if (this.kickTimer) clearTimeout(this.kickTimer)
+  }
+
+  registerScanHandler(handler: ScanJobHandler) {
+    this.scanHandler = handler
+  }
+
+  /** Enqueue the send of scanned orders to a carrier (one job per send); returns immediately. */
+  async enqueueScanSend(args: {
+    tenantId: string
+    orderIds: string[]
+    actorUserId: string
+    carrierAccountId: string
+    scanBatchId: string
+  }): Promise<{ jobId: string; total: number }> {
+    const ids = [...new Set(args.orderIds.filter(Boolean))].slice(0, PREPARE_JOB_MAX_IDS)
+    if (!ids.length) throw new BadRequestException(apiMessage('shipping.prepareEmpty'))
+    const jobId = newId('spj')
+    await this.prisma.shipmentPrepareJob.create({
+      data: {
+        id: jobId,
+        tenantId: args.tenantId,
+        createdByUserId: args.actorUserId,
+        source: 'scan',
+        status: ShipmentPrepareJobStatus.PENDING,
+        carrierAccountId: args.carrierAccountId,
+        scanBatchId: args.scanBatchId,
+        total: ids.length,
+      },
+    })
+    const now = new Date()
+    await this.prisma.shipmentPrepareJobItem.createMany({
+      data: ids.map((orderId) => ({
+        id: newId('spi'),
+        jobId,
+        tenantId: args.tenantId,
+        orderId,
+        status: ShipmentPrepareItemStatus.PENDING,
+        attempts: 0,
+        maxAttempts: 3,
+        nextAttemptAt: now,
+        updatedAt: now,
+      })),
+      skipDuplicates: true,
+    })
+    this.kickSoon(args.tenantId)
+    return { jobId, total: ids.length }
   }
 
   /** Enqueue a prepare/transmission job; returns immediately. */
@@ -400,6 +485,11 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
         })
       }
 
+      if (job.source === 'scan' && this.scanHandler) {
+        await this.processScanItems(job, items)
+        continue
+      }
+
       const orderIds = items.map((i) => i.orderId)
       try {
         const result = await this.shipments.sendToPreparation(job.tenantId, orderIds, {
@@ -514,6 +604,73 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     return claimed.length
   }
 
+  /** Send of a scanned batch: orders go to the carrier one at a time (rate limits), a failure never blocks the rest. */
+  private async processScanItems(job: PrepareJobRow, items: ClaimedPrepareItem[]) {
+    let outcomes: PrepareItemOutcome[]
+    try {
+      outcomes = await this.scanHandler!.process(job, items)
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err)
+      this.logger.warn(`scan job ${job.id}: ${reason}`)
+      outcomes = items.map((i) => ({ itemId: i.id, outcome: 'fail' as const, reason }))
+    }
+    const byId = new Map(items.map((i) => [i.id, i]))
+    let okDelta = 0
+    let failDelta = 0
+    for (const o of outcomes) {
+      const item = byId.get(o.itemId)
+      if (!item) continue
+      if (o.outcome === 'ok') {
+        await this.prisma.shipmentPrepareJobItem.update({
+          where: { id: item.id },
+          data: {
+            status: ShipmentPrepareItemStatus.SUCCEEDED,
+            trackingNumber: o.trackingNumber,
+            lastError: null,
+            processingStartedAt: null,
+            updatedAt: new Date(),
+          },
+        })
+        okDelta += 1
+      } else if (o.outcome === 'retry' && item.attempts < item.maxAttempts) {
+        const delay = scanRetryDelayMs() * Math.pow(2, Math.max(0, item.attempts - 1))
+        await this.prisma.shipmentPrepareJobItem.update({
+          where: { id: item.id },
+          data: {
+            status: ShipmentPrepareItemStatus.PENDING,
+            lastError: o.reason.slice(0, 500),
+            nextAttemptAt: new Date(Date.now() + delay),
+            processingStartedAt: null,
+            updatedAt: new Date(),
+          },
+        })
+      } else {
+        const reason = o.reason
+        await this.prisma.shipmentPrepareJobItem.update({
+          where: { id: item.id },
+          data: {
+            status: ShipmentPrepareItemStatus.FAILED,
+            lastError: reason.slice(0, 500),
+            processingStartedAt: null,
+            updatedAt: new Date(),
+          },
+        })
+        failDelta += 1
+      }
+    }
+    if (okDelta || failDelta) {
+      await this.prisma.shipmentPrepareJob.update({
+        where: { id: job.id },
+        data: {
+          okCount: { increment: okDelta },
+          failCount: { increment: failDelta },
+          done: { increment: okDelta + failDelta },
+        },
+      })
+    }
+    await this.maybeCompleteJob(job.id)
+  }
+
   private async claimItems(limit: number, tenantIds: string[] | null = null): Promise<
     Array<{
       id: string
@@ -577,13 +734,25 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     ) {
       return
     }
-    await this.prisma.shipmentPrepareJob.update({
-      where: { id: jobId },
+    // Only the caller that flips the status finalizes (a second drain pass must not create a second bordereau).
+    const flipped = await this.prisma.shipmentPrepareJob.updateMany({
+      where: {
+        id: jobId,
+        tenantId: job.tenantId,
+        status: { notIn: [ShipmentPrepareJobStatus.COMPLETED, ShipmentPrepareJobStatus.CANCELLED] },
+      },
       data: {
         status: ShipmentPrepareJobStatus.COMPLETED,
         finishedAt: new Date(),
         done: job.total,
       },
     })
+    if (flipped.count && job.source === 'scan' && this.scanHandler) {
+      try {
+        await this.scanHandler.finalize(job)
+      } catch (err) {
+        this.logger.warn(`scan job ${jobId} finalize: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
   }
 }

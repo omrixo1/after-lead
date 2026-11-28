@@ -14,6 +14,7 @@ import { InventoryMovementType, OrderStatus, Prisma, StockSourceMode } from '@pr
 import { createHash, randomBytes } from 'crypto'
 
 import { CARRIER_NONE } from '../common/feature-flags'
+import { assertCarrierCallAllowed } from './carrier-guard'
 import { storedReason } from '../common/stored-reason'
 import { displayProductTitle } from '../confirmation/confirmation.types'
 import type { StoredOrderLine } from '../inventory/inventory.types'
@@ -548,8 +549,11 @@ export class ShipmentService {
     )
     const byId = new Map(loaded.map((o) => [o.id, o]))
     const shared: SyncShared = { senders: new Map(), accounts: new Map(), deferredCosts: [] }
+    // Colis prêts: the carrier is called when the scanned parcels are sent (« À étiqueter » → Envoyer), not here.
+    // Until then the order carries an After Lead tracking number (provisional); an explicit choice is honoured.
+    const deferCarrier = !opts.carrierAccountId && stockSettings.reservationMode === 'PARCEL_ONLY'
     const syncCtx = {
-      carrierAccountId: opts.carrierAccountId,
+      carrierAccountId: deferCarrier ? CARRIER_NONE : opts.carrierAccountId,
       pickupDate,
       settings,
     }
@@ -734,6 +738,120 @@ export class ShipmentService {
       done: ok.length + failed.length,
       targetStatus: pickFlow ? 'CONFIRMED' : 'PACKING',
     }
+  }
+
+  /**
+   * Send one scanned parcel: create its shipment at the carrier (once — a retry finds the shipment and does not create
+   * it again), then move the order « À étiqueter » → « Prêt à expédier ». Throws the carrier's own message on failure,
+   * leaving the order untouched.
+   */
+  async sendScannedOrder(
+    tenantId: string,
+    orderId: string,
+    opts: { carrierAccountId: string; actorUserId: string },
+  ): Promise<{ trackingNumber: string; carrierKey: string; carrierName: string; previousTracking: string | null; created: boolean }> {
+    const account = await this.prisma.carrierAccount.findFirst({
+      where: { id: opts.carrierAccountId, tenantId, active: true },
+    })
+    if (!account) throw new Error('Transporteur introuvable ou désactivé')
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
+    })
+    if (!order) throw new Error('Commande introuvable')
+    if (order.cancelled || order.status === OrderStatus.CANCELLED) throw new Error('Commande annulée')
+
+    const sameCarrier = order.carrierAccountId === account.id && order.carrier !== CARRIER_NONE
+    if (order.status === OrderStatus.READY_TO_SHIP && sameCarrier && order.trackingNumber) {
+      // Already sent (double click, second job): nothing to do.
+      return {
+        trackingNumber: order.trackingNumber,
+        carrierKey: account.carrierKey,
+        carrierName: account.name,
+        previousTracking: null,
+        created: false,
+      }
+    }
+    if (order.status !== OrderStatus.CONFIRMED) {
+      throw new Error(`Statut ${order.status} — attendu CONFIRMED (À étiqueter)`)
+    }
+    if (order.shipmentSyncedAt && order.trackingNumber && order.carrier !== CARRIER_NONE && !sameCarrier) {
+      throw new Error(`Colis déjà créé chez un autre transporteur (${order.carrier ?? '?'})`)
+    }
+
+    const settings = await this.settings.getSettings(tenantId)
+    const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
+    const previousTracking = order.carrier === CARRIER_NONE ? order.trackingNumber : null
+    const alreadyAtCarrier = Boolean(order.shipmentSyncedAt && order.trackingNumber && sameCarrier)
+    // Idempotent: an order already created at this carrier is reused, never created twice.
+    const synced = await this.syncOne(
+      tenantId,
+      orderId,
+      {
+        carrierAccountId: account.id,
+        pickupDate,
+        settings,
+        allowStatuses: [OrderStatus.CONFIRMED],
+        replaceProvisional: true,
+      },
+      { preloaded: order },
+    )
+    if (!this.etiquetage) throw new Error('Étiquetage indisponible')
+    const committed = await this.etiquetage.commitReady(
+      tenantId,
+      { id: order.id, status: order.status, stageId: order.stageId },
+      opts.actorUserId,
+    )
+    if (!committed) throw new Error('Aucun sac réservé pour cette commande')
+    await this.prisma.order.updateMany({
+      where: { id: order.id, tenantId },
+      data: { shipmentLastError: null, releasedToWarehouseAt: order.releasedToWarehouseAt ?? new Date() },
+    })
+    return {
+      trackingNumber: synced.trackingNumber,
+      carrierKey: account.carrierKey,
+      carrierName: account.name,
+      previousTracking,
+      created: !alreadyAtCarrier,
+    }
+  }
+
+  /**
+   * Parcels that reach « Prêt à expédier » without going through the scan → send flow (Étiquetage station): create the
+   * shipment at the carrier the assignment rules / defaults pick, replacing the provisional After Lead number.
+   * No carrier resolved = « Sans transporteur »: the After Lead number stays.
+   */
+  async ensureCarrierForOrder(tenantId: string, orderId: string, _actorUserId?: string): Promise<void> {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
+    })
+    if (!order || (order.status !== OrderStatus.CONFIRMED && order.status !== OrderStatus.READY_TO_SHIP)) return
+    if (order.shipmentSyncedAt && order.trackingNumber && order.carrier !== CARRIER_NONE) return
+    const account = await this.accounts.resolveForOrder(tenantId, order.warehouseId, null, {
+      warehouseId: order.warehouseId,
+      shippingGov: order.shippingGov,
+      shippingCity: order.shippingCity,
+      boutiqueId: order.boutiqueId,
+    })
+    if (!account) return
+    await this.sendCreateOnly(tenantId, order, account.id)
+  }
+
+  private async sendCreateOnly(tenantId: string, order: SyncOrder, carrierAccountId: string) {
+    const settings = await this.settings.getSettings(tenantId)
+    await this.syncOne(
+      tenantId,
+      order.id,
+      {
+        carrierAccountId,
+        pickupDate: this.settings.computePickupDate(settings.dailyCutoffTime),
+        settings,
+        allowStatuses: [OrderStatus.CONFIRMED, OrderStatus.READY_TO_SHIP],
+        replaceProvisional: true,
+      },
+      { preloaded: order },
+    )
   }
 
   /** Current status of a prepare batch, read after an interrupted warehouse handoff. */
@@ -1439,36 +1557,21 @@ export class ShipmentService {
       }
     })
 
-    // Colis prêts : une impression = un lot (« Lot #12 »). Avec « Vérifier par scan » (défaut), les commandes restent
-    // « À étiqueter » jusqu'au scan ; sans, l'impression les passe directement à « Prêt à expédier ».
+    // Colis prêts : une impression = un lot (« Lot #12 »). Les commandes restent « À étiqueter » : elles passent à
+    // « Prêt à expédier » quand le lot scanné est envoyé au transporteur.
     let batch: { id: string; number: number; orderCount: number; createdAt: Date } | null = null
-    let verifyByScan = true
-    let movedToReady = 0
     if (rows.length && this.labelVerification && (await this.isParcelOnly(tenantId))) {
-      const settings = await this.settings.getSettings(tenantId)
-      verifyByScan = settings.verifyLabelsByScan
       batch = await this.labelVerification.createBatch(
         tenantId,
         actorUserId ?? null,
         rows.map((row) => row.id),
       )
-      if (!verifyByScan && actorUserId && this.etiquetage) {
-        movedToReady = (
-          await this.etiquetage.readyByPrint(
-            tenantId,
-            rows.map((row) => row.id),
-            actorUserId,
-          )
-        ).length
-      }
     }
     return {
       updated: rows.length,
       batch: batch
         ? { id: batch.id, number: batch.number, orderCount: batch.orderCount, createdAt: batch.createdAt.toISOString() }
         : null,
-      verifyByScan,
-      movedToReady,
     }
   }
 
@@ -2026,7 +2129,9 @@ export class ShipmentService {
     const errors: string[] = []
     for (const orderId of orderIds) {
       try {
+        // The carrier is only called at send time (scan → Envoyer): this label carries the After Lead number.
         await this.syncOne(tenantId, orderId, {
+          carrierAccountId: CARRIER_NONE,
           pickupDate,
           settings,
           allowStatuses,
@@ -2051,6 +2156,8 @@ export class ShipmentService {
       pickupDate: Date
       settings: Awaited<ReturnType<ShippingSettingsService['getSettings']>>
       allowStatuses: OrderStatus[]
+      /** Send time: an After Lead (provisional) tracking number is replaced by the carrier's. */
+      replaceProvisional?: boolean
     },
     batch?: { preloaded?: SyncOrder; shared?: SyncShared },
   ) {
@@ -2069,7 +2176,8 @@ export class ShipmentService {
         `Statut ${order.status} — attendu ${ctx.allowStatuses.join('|')}`,
       )
     }
-    if (order.shipmentSyncedAt && order.trackingNumber) {
+    const provisional = ctx.replaceProvisional === true && order.carrier === CARRIER_NONE
+    if (order.shipmentSyncedAt && order.trackingNumber && !provisional) {
       return {
         orderId: order.id,
         trackingNumber: order.trackingNumber,
@@ -2159,6 +2267,7 @@ export class ShipmentService {
     }
 
     const adapter = this.registry.require(account.carrierKey)
+    await assertCarrierCallAllowed(this.prisma, tenantId, account.carrierKey)
     const creds = this.accounts.decryptCredentials(account.credentialsEnc)
     const input = this.toCarrierInput(order)
     const created = await perfStep('carrier.createShipment', () => adapter.createShipment(input, {

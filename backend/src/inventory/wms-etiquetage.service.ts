@@ -5,6 +5,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import {
   OrderStatus,
   Prisma,
@@ -54,7 +55,25 @@ export class WmsEtiquetageService {
     private readonly prepack: WmsPrepackService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
     @Optional() private readonly outbox?: OrderOutboxService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  /**
+   * Station scan sends parcels to « Prêt à expédier » without the scan → send flow: create the carrier shipment right
+   * after, off the scan's critical path (a failure is kept on the order, never blocks the station).
+   */
+  private ensureCarrierShipment(tenantId: string, orderId: string, actorUserId: string) {
+    if (!this.moduleRef) return
+    void (async () => {
+      try {
+        const { ShipmentService } = await import('../shipping/shipment.service')
+        const shipments = this.moduleRef!.get(ShipmentService, { strict: false })
+        await shipments.ensureCarrierForOrder(tenantId, orderId, actorUserId)
+      } catch (err) {
+        this.logger.warn(`ensureCarrierShipment ${orderId}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    })()
+  }
 
   private async assertParcelOnly(tenantId: string) {
     const settings = await this.inventorySettings.getSettings(tenantId)
@@ -269,6 +288,7 @@ export class WmsEtiquetageService {
       throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
     }
     const { bagsUsed, serverMs } = committed
+    this.ensureCarrierShipment(tenantId, order.id, args.actorUserId)
 
     return {
       ok: true as const,
@@ -378,27 +398,6 @@ export class WmsEtiquetageService {
     })
 
     return { bagsUsed, serverMs }
-  }
-
-  /**
-   * « Vérifier par scan » OFF: printing the labels is the gate. Orders of the batch that hold reserved bags go
-   * straight to READY_TO_SHIP (the others are left as they are). Returns the ids that moved.
-   */
-  async readyByPrint(tenantId: string, orderIds: string[], actorUserId: string): Promise<string[]> {
-    if (!orderIds.length) return []
-    const rows = await this.prisma.order.findMany({
-      where: { tenantId, id: { in: orderIds }, status: { in: [OrderStatus.CONFIRMED, OrderStatus.PACKING] }, cancelled: false },
-      select: { id: true, status: true, stageId: true },
-    })
-    const moved: string[] = []
-    for (const row of rows) {
-      const done = await this.commitReady(tenantId, row, actorUserId).catch((err) => {
-        this.logger.warn(`readyByPrint ${row.id}: ${err instanceof Error ? err.message : String(err)}`)
-        return null
-      })
-      if (done) moved.push(row.id)
-    }
-    return moved
   }
 
   /** Stock location moves + audit/SSE — never on the scan critical path. */

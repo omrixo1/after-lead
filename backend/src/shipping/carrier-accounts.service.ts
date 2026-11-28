@@ -15,6 +15,7 @@ import {
   type CarrierResolveMatch,
 } from './carrier-assignment.service'
 import { CarrierRegistry } from './carrier/carrier-registry'
+import { MOCK_CARRIER_KEY, isMockCarrierTenant } from './carrier-guard'
 import { DEFAULT_BASE_DELIVERY_FEE } from './shipping-cost.logic'
 import { ShippingTariffService } from './shipping-tariff.service'
 
@@ -32,6 +33,22 @@ export type CarrierAccountView = {
   capabilities: ReturnType<CarrierRegistry['require']>['capabilities']
   hasCredentials: boolean
   createdAt: string
+  /** « Étiquette transporteur requise » : after a send, the carrier's own label has to be printed. */
+  labelRequired: boolean
+  /** Sandbox carrier (« Mode test »): fake tracking numbers, no real parcel. */
+  testMode: boolean
+}
+
+/** Carrier setting « Étiquette transporteur requise »: the account's own choice, else what the carrier does by default. */
+export function carrierLabelRequired(
+  carrierKey: string,
+  settingsJson: unknown,
+  caps: { labels: { provided: boolean; printedByCarrier: boolean } },
+): boolean {
+  const s = (settingsJson && typeof settingsJson === 'object' ? settingsJson : {}) as Record<string, unknown>
+  if (typeof s.labelRequired === 'boolean') return s.labelRequired
+  if (carrierKey === 'intigo') return s.labelMode !== 'afterlead'
+  return caps.labels.provided || caps.labels.printedByCarrier
 }
 
 @Injectable()
@@ -45,11 +62,14 @@ export class CarrierAccountsService {
   ) {}
 
   listAdapters() {
-    return this.registry.list().map((a) => ({
-      key: a.key,
-      displayName: a.displayName,
-      capabilities: a.capabilities,
-    }))
+    return this.registry
+      .list()
+      .filter((a) => a.key !== MOCK_CARRIER_KEY)
+      .map((a) => ({
+        key: a.key,
+        displayName: a.displayName,
+        capabilities: a.capabilities,
+      }))
   }
 
   async list(tenantId: string): Promise<CarrierAccountView[]> {
@@ -78,6 +98,9 @@ export class CarrierAccountsService {
     this.assertManager(role)
     const adapter = this.registry.get(body.carrierKey)
     if (!adapter) throw new BadRequestException(apiMessage('shipping.unknownCarrier', { carrierKey: body.carrierKey }))
+    if (body.carrierKey === MOCK_CARRIER_KEY && !(await isMockCarrierTenant(this.prisma, tenantId))) {
+      throw new BadRequestException(apiMessage('shipping.unknownCarrier', { carrierKey: body.carrierKey }))
+    }
     if (body.warehouseId) {
       const wh = await this.prisma.warehouse.findFirst({
         where: { id: body.warehouseId, tenantId },
@@ -133,11 +156,15 @@ export class CarrierAccountsService {
       warehouseId?: string | null
       isDefault?: boolean
       active?: boolean
+      labelRequired?: boolean
     },
   ): Promise<CarrierAccountView> {
     this.assertManager(role)
     const existing = await this.prisma.carrierAccount.findFirst({ where: { id, tenantId } })
     if (!existing) throw new NotFoundException(apiMessage('shipping.accountNotFound'))
+    const prevSettings = (
+      existing.settingsJson && typeof existing.settingsJson === 'object' ? existing.settingsJson : {}
+    ) as Record<string, unknown>
     if (body.isDefault) {
       await this.prisma.carrierAccount.updateMany({
         where: { tenantId },
@@ -154,6 +181,9 @@ export class CarrierAccountsService {
         ...(body.warehouseId !== undefined ? { warehouseId: body.warehouseId } : {}),
         ...(body.isDefault != null ? { isDefault: body.isDefault } : {}),
         ...(body.active != null ? { active: body.active } : {}),
+        ...(body.labelRequired != null
+          ? { settingsJson: { ...prevSettings, labelRequired: body.labelRequired } }
+          : {}),
       },
       include: { warehouse: { select: { id: true, name: true } } },
     })
@@ -308,6 +338,7 @@ export class CarrierAccountsService {
     warehouseId: string | null
     credentialsEnc: string
     createdAt: Date
+    settingsJson?: unknown
     warehouse?: { id: string; name: string } | null
   }): CarrierAccountView {
     const adapter = this.registry.get(r.carrierKey)
@@ -328,6 +359,10 @@ export class CarrierAccountsService {
       },
       hasCredentials: Boolean(r.credentialsEnc),
       createdAt: r.createdAt.toISOString(),
+      labelRequired: carrierLabelRequired(r.carrierKey, r.settingsJson, {
+        labels: adapter?.capabilities.labels ?? { provided: false, printedByCarrier: false },
+      }),
+      testMode: r.carrierKey === MOCK_CARRIER_KEY,
     }
   }
 }
