@@ -27,6 +27,7 @@ import { SETTINGS_INVENTORY_I18N } from '@/lib/settings-inventory-messages'
 import { CONFIRMATION_QUEUE_I18N } from '@/lib/confirmation-queue-messages'
 import { ORDERS_UI_I18N } from '@/lib/orders-messages'
 import { SCAN_DISPATCH_I18N } from '@/lib/scan-dispatch-messages'
+import { SHIP_I18N } from '@/lib/ship-messages'
 import { SHIPPING_UI_I18N } from '@/lib/shipping-messages'
 import { SCAN_UI_I18N } from '@/lib/scan-messages'
 import { API_MESSAGES_I18N, STORED_REASONS_I18N } from '@/lib/api-message-dict'
@@ -814,6 +815,7 @@ const messages = {
     ...ORDERS_UI_I18N.fr,
     ...SHIPPING_UI_I18N.fr,
     ...SCAN_DISPATCH_I18N.fr,
+    ...SHIP_I18N.fr,
     ...SCAN_UI_I18N.fr,
     ...API_MESSAGES_I18N.fr,
     ...STORED_REASONS_I18N.fr,
@@ -4117,6 +4119,7 @@ const messages = {
     ...ORDERS_UI_I18N.en,
     ...SHIPPING_UI_I18N.en,
     ...SCAN_DISPATCH_I18N.en,
+    ...SHIP_I18N.en,
     ...SCAN_UI_I18N.en,
     ...API_MESSAGES_I18N.en,
     ...STORED_REASONS_I18N.en,
@@ -7417,6 +7420,7 @@ const messages = {
     ...ORDERS_UI_I18N.ar,
     ...SHIPPING_UI_I18N.ar,
     ...SCAN_DISPATCH_I18N.ar,
+    ...SHIP_I18N.ar,
     ...SCAN_UI_I18N.ar,
     ...API_MESSAGES_I18N.ar,
     ...STORED_REASONS_I18N.ar,

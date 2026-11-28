@@ -284,8 +284,22 @@ describe('instant local scan (answered on the screen, confirmed by the server af
   const none = new Set<string>()
 
   it('parses the barcode version (AL100~2 → code AL100, version 2; no suffix → 1)', () => {
-    expect(parseLabelBarcode('AL100~2')).toEqual({ code: 'AL100', version: 2 })
-    expect(parseLabelBarcode(' AL100 ')).toEqual({ code: 'AL100', version: 1 })
+    expect(parseLabelBarcode('AL100~2')).toMatchObject({ code: 'AL100', version: 2, short: null })
+    expect(parseLabelBarcode(' AL100 ')).toMatchObject({ code: 'AL100', version: 1, short: null })
+  })
+
+  it('short codes: AL1055B = order #1055, second label version; AZERTY / case / prefix are tolerated', () => {
+    expect(parseLabelBarcode('AL1055B')).toMatchObject({ version: 2, short: { kind: 'number', base: '1055' } })
+    expect(parseLabelBarcode('al&à((b\r').short).toMatchObject({ base: '1055', version: 2 })
+    const ok = resolveLocalScan(state(), [entry()], 'AL1055B', none)
+    expect(ok?.result).toBe('ok')
+    expect(resolveLocalScan(state(), [entry()], ']C0al&à((b', none)?.result).toBe('ok')
+    // an older label of the same order
+    expect(resolveLocalScan(state(), [entry()], 'AL1055A', none)).toMatchObject({ result: 'rejected', reason: 'label_stale' })
+    // two orders share the number: the screen cannot tell, the server answers
+    expect(resolveLocalScan(state(), [entry(), entry({ orderId: 'o9' })], 'AL1055B', none)).toBeNull()
+    // not listed
+    expect(resolveLocalScan(state(), [entry()], 'AL9999A', none)).toBeNull()
   })
 
   it('a listed, current label is OK at once: the line is added to the count', () => {

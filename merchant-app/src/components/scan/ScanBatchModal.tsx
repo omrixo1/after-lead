@@ -30,7 +30,6 @@ import {
   type WmsPackVerification,
 } from '@/lib/inventory-api'
 import { scanBeep } from '@/lib/scan-sounds'
-import { printLabelsPayload } from '@/print/run-print'
 import {
   downloadManifestPdf,
   downloadPdfBlob,
@@ -660,7 +659,11 @@ export function ScanBatchModal({
         returnMode: extra?.returnMode,
       })
       if (res.printLabels) {
-        await printLabelsPayload(res.printLabels)
+        // Server-built PDF in a new tab (no hidden-iframe print).
+        await printLabelsFromClick(
+          token,
+          res.printLabels.labels.map((l) => l.orderId),
+        )
       } else if (res.pdfBase64) {
         const bin = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0))
         downloadPdfBlob(new Blob([bin], { type: 'application/pdf' }), 'bordereaux.pdf')

@@ -113,6 +113,18 @@ export type ScanMissingItem = {
   currency: string
 }
 
+/** Step 1 « Imprimer »: orders whose label still has to come out (never printed, or printed for an older version). */
+export type ScanToPrint = { orderIds: string[]; newCount: number; reprintCount: number }
+
+export function fetchScanToPrint(token: string) {
+  return apiFetch<ScanToPrint>(`${BASE}/to-print`, { token })
+}
+
+/** « Réimprimer… »: labels already printed, to pick the ones to print again. */
+export function fetchScanPrinted(token: string) {
+  return apiFetch<{ items: ScanMissingItem[]; total: number }>(`${BASE}/printed`, { token })
+}
+
 export function fetchScanState(token: string) {
   return apiFetch<ScanState>(BASE, { token })
 }

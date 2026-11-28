@@ -48,6 +48,12 @@ function buildCrumbs(): Crumb[] {
       icon: CircleCheck,
     },
     {
+      prefix: '/app/orders/expedier',
+      moduleKey: 'nav.shipping',
+      pageKey: 'nav.orders.ship',
+      icon: Truck,
+    },
+    {
       prefix: '/app/orders/returns',
       moduleKey: 'nav.shipping',
       pageKey: 'nav.orders.returns',

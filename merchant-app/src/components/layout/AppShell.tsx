@@ -219,7 +219,7 @@ export function AppShell() {
 
   const path = location.pathname
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
-  const shippingActive = ['/app/orders/lots', '/app/orders/manifests', '/app/orders/returns'].some(under)
+  const shippingActive = ['/app/orders/expedier', '/app/orders/lots', '/app/orders/manifests', '/app/orders/returns'].some(under)
   const ordersActive = under('/app/orders') && !shippingActive
   const warehouseActive = under('/app/wms')
   const productsActive = under('/app/products')

@@ -1,3 +1,10 @@
+import {
+  labelOrderBase,
+  normalizeScanInput,
+  parseShortLabelCode,
+  swapAzertyLetters,
+  type ParsedLabelCode,
+} from '@afterlead/shared'
 import { bagKindLabel } from '@/pages/wms/handouts/handout-utils'
 import type { MessageKey } from '@/lib/i18n'
 import type { ScanBag, ScanIndexEntry, ScanIssue, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
@@ -95,11 +102,23 @@ export function applyScanResult(state: ScanState, res: ScanResult): ScanState {
   return { ...state, ...counts, items: [res.item, ...others] }
 }
 
-/** `AL…~2` → { code: 'AL…', version: 2 } (same rule as the server). */
-export function parseLabelBarcode(raw: string): { code: string; version: number } {
-  const m = /^(.+)~(\d{1,3})$/.exec(raw.trim())
-  if (!m) return { code: raw.trim(), version: 1 }
-  return { code: m[1]!, version: Math.max(1, Number(m[2])) }
+/**
+ * What a scan means (same rules as the server): the text a scanner typed is cleaned (AZERTY digits, prefix/suffix,
+ * case), then read as a short label code (`AL1055B`), a legacy `TRACKING~2`, or a plain reference.
+ */
+export function parseLabelBarcode(raw: string): { code: string; version: number; short: ParsedLabelCode | null } {
+  const cleaned = normalizeScanInput(raw)
+  const short = parseShortLabelCode(cleaned) ?? parseShortLabelCode(swapAzertyLetters(cleaned))
+  if (short) return { code: cleaned.toUpperCase(), version: short.version, short }
+  const m = /^(.+)~(\d{1,3})$/.exec(cleaned)
+  if (!m) return { code: cleaned, version: 1, short: null }
+  return { code: m[1]!, version: Math.max(1, Number(m[2])), short: null }
+}
+
+function entryMatchesShort(e: ScanIndexEntry, short: ParsedLabelCode): boolean {
+  return short.kind === 'number'
+    ? labelOrderBase(e.externalNumber) === short.base
+    : e.orderId.toLowerCase().endsWith(short.tail)
 }
 
 function stateCounts(state: ScanState) {
@@ -117,18 +136,30 @@ export function resolveLocalScan(
   barcode: string,
   consumed: ReadonlySet<string>,
 ): ScanResult | null {
-  const raw = barcode.trim()
+  const raw = normalizeScanInput(barcode)
   if (!raw || state.sending) return null
   const parsed = parseLabelBarcode(raw)
-  const entry = entries.find(
-    (e) =>
-      (e.trackingNumber != null && e.trackingNumber === parsed.code) ||
-      (e.externalNumber != null && e.externalNumber === raw) ||
-      e.orderId === raw,
-  )
+  let entry: ScanIndexEntry | undefined
+  if (parsed.short) {
+    const hits = entries.filter((e) => entryMatchesShort(e, parsed.short!))
+    // Two labels share this number: only the server can tell which one.
+    if (hits.length > 1) return null
+    entry = hits[0]
+  } else {
+    entry = entries.find(
+      (e) =>
+        (e.trackingNumber != null && e.trackingNumber === parsed.code) ||
+        (e.externalNumber != null && e.externalNumber === raw) ||
+        e.orderId === raw,
+    )
+  }
   if (!entry) {
     // Scanned again after being added: a duplicate, without asking the server.
-    const known = state.items.find((i) => i.trackingNumber === parsed.code || i.ref === raw || i.orderId === raw)
+    const known = state.items.find((i) =>
+      parsed.short
+        ? i.ref.replace(/^#/, '').toUpperCase() === (parsed.short.kind === 'number' ? parsed.short.base : '')
+        : i.trackingNumber === parsed.code || i.ref === raw || i.orderId === raw,
+    )
     if (known && known.status !== 'SENT') {
       return { result: 'duplicate', orderId: known.orderId, ref: known.ref, ...stateCounts(state) }
     }
@@ -138,7 +169,8 @@ export function resolveLocalScan(
   if ((existing && existing.status !== 'SENT') || consumed.has(entry.orderId)) {
     return { result: 'duplicate', orderId: entry.orderId, ref: entry.ref, ...stateCounts(state) }
   }
-  if (entry.trackingNumber === parsed.code && !entry.precreated && parsed.version !== entry.labelVersion) {
+  const readsLabel = (parsed.short ? true : entry.trackingNumber === parsed.code) && !entry.precreated
+  if (readsLabel && parsed.version !== entry.labelVersion) {
     return { result: 'rejected', orderId: entry.orderId, ref: entry.ref, reason: 'label_stale', ...stateCounts(state) }
   }
   const carrier = entry.item.carrier

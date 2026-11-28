@@ -32,6 +32,7 @@ import {
   PosSellSkeleton,
   ProcurementPageSkeleton,
   SettingsShellSkeleton,
+  ShipPageSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   WarehouseLayoutSkeleton,
@@ -84,6 +85,9 @@ const MyUpsellPointsPage = lazy(() =>
 )
 const UiGalleryPage = lazy(() =>
   import('@/pages/_ui/UiGalleryPage').then((m) => ({ default: m.UiGalleryPage })),
+)
+const ShipPage = lazy(() =>
+  import('@/pages/orders/ShipPage').then((m) => ({ default: m.ShipPage })),
 )
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
@@ -364,6 +368,7 @@ const returnsFallback = withPagePad(
     doubleLineColumns={[0]}
   />,
 )
+const shipFallback = withPagePad(<ShipPageSkeleton />)
 const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
 const inventoryFallback = withPagePad(
   <TablePageSkeleton
@@ -736,9 +741,20 @@ export const appRoutes: RouteObject[] = [
                 ),
               },
               {
-                // Old « Expédition › Vérification »: the scan now lives in the « À étiqueter » tab of the orders list.
+                // « Expédition › Expédier »: print → scan → send on one page (replaces the scan modal).
+                path: 'orders/expedier',
+                element: (
+                  <PermissionGate anyOf={['delivery.manage', 'orders.manage']}>
+                    <LazyOutlet fallback={shipFallback}>
+                      <ShipPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                // Old « Expédition › Vérification » link and the old « ?scan=1 » modal: now the Expédier page.
                 path: 'orders/verification',
-                element: <Navigate to="/app/orders?stage=toLabel&scan=1" replace />,
+                element: <Navigate to="/app/orders/expedier" replace />,
               },
               {
                 path: 'orders/manifests',

@@ -66,6 +66,8 @@ export const queryKeys = {
     scanDispatch: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanDispatch'] as const,
     scanIndex: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanIndex'] as const,
     scanMissing: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanMissing'] as const,
+    scanToPrint: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanToPrint'] as const,
+    scanPrinted: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanPrinted'] as const,
     /** Orders waiting at the pack station; under `orders` so order SSE events refresh it. */
     packQueue: (scope: QueryScope, warehouseId: string | null) =>
       ['orders', ...scopePrefix(scope), 'packQueue', warehouseId] as const,

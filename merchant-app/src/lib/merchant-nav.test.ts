@@ -27,6 +27,7 @@ const KNOWN_APP_ROUTES = [
   '/app/orders/supervision',
   '/app/orders/returns',
   '/app/orders/manifests',
+  '/app/orders/expedier',
   '/app/orders/verification',
   '/app/orders/lots',
   '/app/products',
@@ -279,6 +280,14 @@ describe('merchant-nav', () => {
       'warehouse.counts',
     ])
     expect(ids('shipping')).toEqual(['shipping.manifests', 'shipping.returns'])
+    // « Expédier » (print → scan → send) only exists in « Colis prêts » mode.
+    expect(
+      filterNavByFlags([...ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'shipping')!.items], {
+        wmsEnabled: false,
+        lotsEnabled: false,
+        parcelOnly: true,
+      }).map((i) => i.id),
+    ).toEqual(['shipping.ship', 'shipping.manifests', 'shipping.returns'])
     expect(ids('products')).toEqual(['products.catalog', 'products.inventory', 'products.purchasing'])
     expect(ids('finance')).toEqual(['finance.home'])
     expect(ids('analytics')).toEqual(['analytics.home'])

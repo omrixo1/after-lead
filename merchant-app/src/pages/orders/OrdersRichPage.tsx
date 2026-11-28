@@ -63,8 +63,8 @@ import {
   type StatusTone,
 } from '@/components/data-table'
 import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
-import { ChangeCarrierDialog } from '@/pages/orders/ChangeCarrierDialog'
-import { LabelScanModal } from '@/pages/orders/LabelScanModal'
+import { ChangeCarrierDialog, usableCarriers } from '@/pages/orders/ChangeCarrierDialog'
+import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
 import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
@@ -473,6 +473,7 @@ type ToggleColId =
   | 'ref'
   | 'flags'
   | 'stockHold'
+  | 'label'
   | 'assignedCarrier'
   | 'gov'
   | 'total'
@@ -536,6 +537,7 @@ const TOGGLE_COLS: Array<{
   { id: 'assignedCarrier', key: 'orderCarrier.col', width: '156px', defaultOn: false },
   { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
+  { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
   { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
   { id: 'flags', key: 'ordersUi.col.flags', width: '150px', defaultOn: true },
   { id: 'carrier', key: 'orders.col.carrier', width: '110px', defaultOn: false },
@@ -1028,22 +1030,11 @@ export function OrdersRichPage() {
   const packStation =
     inventorySettingsQ.data?.wmsEnabled === true || inventorySettingsQ.data?.wmsPackVerify === true
   const parcelOnly = inventorySettingsQ.data?.reservationMode === 'PARCEL_ONLY'
-  // « Scanner les colis » modal: driven by ?scan=1 so a refresh or the old Vérification link reopens it.
-  const scanOpen = parcelOnly && searchParams.get('scan') === '1'
-  const setScanOpen = useCallback(
-    (next: boolean) => {
-      setSearchParams(
-        (prev) => {
-          const out = new URLSearchParams(prev)
-          if (next) out.set('scan', '1')
-          else out.delete('scan')
-          return out
-        },
-        { replace: true },
-      )
-    },
-    [setSearchParams],
-  )
+  // Old « ?scan=1 » link (and toast shortcut): the scan modal is now the page « Expédition › Expédier ».
+  const legacyScanLink = parcelOnly && searchParams.get('scan') === '1'
+  useEffect(() => {
+    if (legacyScanLink) navigate('/app/orders/expedier', { replace: true })
+  }, [legacyScanLink, navigate])
   const reservationMode = parcelOnly ? 'PARCEL_ONLY' : 'SHELF'
   const warehouseReleaseMode =
     inventorySettingsQ.data?.warehouseReleaseMode === 'AUTO_ON_CONFIRM' ||
@@ -2188,7 +2179,20 @@ export function OrdersRichPage() {
     })
   }
 
-  const activeCols = TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
+  // « À étiqueter »: only what the packer needs, in this order, so the table fits a 1366 px screen with no sideways
+  // scroll. The carrier column only exists when the workspace has more than one carrier.
+  const toLabelTab = parcelOnly && (stage === 'toLabel' || stage === 'confirmed')
+  const carrierAccountsQ = useQuery({
+    queryKey: queryScope ? queryKeys.config.settings(queryScope, 'carrierAccounts') : ['config', 'carrierAccounts', 'off'],
+    queryFn: () => fetchCarrierAccounts(token!),
+    enabled: Boolean(toLabelTab && token && queryScope),
+    staleTime: 60_000,
+  })
+  const multiCarrier = usableCarriers(carrierAccountsQ.data?.items ?? []).length > 1
+  const activeCols = toLabelTab
+    ? (['client', 'stockHold', 'gov', 'total', 'label', ...(multiCarrier ? ['assignedCarrier'] : [])] as ToggleColId[])
+        .map((id) => TOGGLE_COLS.find((c) => c.id === id)!)
+    : TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)
@@ -2223,7 +2227,7 @@ export function OrdersRichPage() {
           stage === 'inDelivery')
           ? t('orders.col.cod')
           : c.id === 'stockHold'
-            ? t(parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
+            ? t(toLabelTab ? 'ship.col.pack' : parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
             : t(c.key),
     })),
     { id: 'actions', width: '48px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
@@ -3197,6 +3201,26 @@ export function OrdersRichPage() {
     }
   }
 
+  /**
+   * « Imprimer les étiquettes » of the « À étiqueter » tab: prints right away — the ticked rows, otherwise every label
+   * not printed yet (the server list, not just this page).
+   */
+  async function printToLabelFromToolbar() {
+    if (!token) return
+    if (selectAllMatching) return shipPrintSelected()
+    if (selected.size > 0) return shipPrintSelected([...selected])
+    try {
+      const { orderIds } = await fetchScanToPrint(token)
+      if (orderIds.length === 0) {
+        setBulkNotice(t('ship.print.nothing'))
+        return
+      }
+      await shipPrintSelected(orderIds)
+    } catch (e) {
+      setBulkNotice(e instanceof Error ? e.message : t('ship.print.error'))
+    }
+  }
+
   async function shipPrintSelected(explicitIds?: string[]) {
     if (!token) return
     const ids = explicitIds ?? (await resolveSelectedIds())
@@ -3798,20 +3822,7 @@ export function OrdersRichPage() {
       return
     }
     if (parcelOnly && (stage === 'toLabel' || stage === 'confirmed')) {
-      const targets = selectedOrders.length
-        ? selectedOrders
-        : pageRows.filter((o) => o.status === 'confirmed')
-      if (!targets.length) {
-        window.alert(t('orders.primary.needOrders'))
-        return
-      }
-      setSelected(new Set(targets.map((o) => o.internalId)))
-      void executeBulkAction({
-        id: 'reprint',
-        label: t('orders.primary.printLabels'),
-        icon: 'printer',
-        primary: true,
-      })
+      void printToLabelFromToolbar()
       return
     }
     if (stage === 'releaseBlocked' || stage === 'notReleased') {
@@ -4400,8 +4411,9 @@ export function OrdersRichPage() {
           ) : null}
           <div className="ms-auto flex shrink-0 items-center gap-1.5">
             {parcelOnly && (stage === 'toLabel' || stage === 'confirmed') ? (
-              <Button type="button" variant="secondary" onClick={() => setScanOpen(true)}><ScanLine />
-                {t('scanDispatch.button')}
+              <Button type="button" variant="secondary" onClick={() => navigate('/app/orders/expedier')}>
+                <Truck />
+                {t('ship.button')}
               </Button>
             ) : null}
             {stagePrimaryLabel() ? (
@@ -4479,6 +4491,7 @@ export function OrdersRichPage() {
                 <LayoutGrid className="size-3.5" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
+                {toLabelTab ? null : (
                 <DropdownMenuItem
                   onSelect={(e) => {
                     e.preventDefault()
@@ -4489,8 +4502,9 @@ export function OrdersRichPage() {
                     {t('orders.columnsVisible')}
                   </span>
                 </DropdownMenuItem>
+                )}
                 <div className="max-h-52 overflow-y-auto py-1">
-                  {TOGGLE_COLS.map((col) => (
+                  {(toLabelTab ? [] : TOGGLE_COLS).map((col) => (
                     <label
                       key={col.id}
                       className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-[13px] text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
@@ -4792,6 +4806,23 @@ export function OrdersRichPage() {
                         ) : null}
                         {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
                       </div>
+                    ) : col.id === 'label' ? (
+                      <span
+                        className={cn(
+                          'inline-flex h-5 items-center rounded-full px-2 text-[11px] font-semibold',
+                          order.labelStale
+                            ? 'bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200'
+                            : order.labelPrintedAt
+                              ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200'
+                              : 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-200',
+                        )}
+                      >
+                        {order.labelStale
+                          ? t('ship.col.label.reprint')
+                          : order.labelPrintedAt
+                            ? t('ship.col.label.printed')
+                            : t('ship.col.label.todo')}
+                      </span>
                     ) : col.id === 'assignedCarrier' ? (
                       order.status === 'confirmed' ? (
                         <button
@@ -6331,17 +6362,6 @@ export function OrdersRichPage() {
         onAction={(a, id) => executeOrderAction(a, id, 'drawer')}
         onCarrierActionDone={() => void loadOrders({ silent: true })}
       />
-
-      {scanOpen ? (
-        <LabelScanModal
-          open
-          onOpenChange={(next) => {
-            setScanOpen(next)
-            if (!next) void loadOrders({ silent: true })
-          }}
-          onOrdersChanged={() => void loadOrders({ silent: true })}
-        />
-      ) : null}
 
       <AssignToLotDialog
         open={assignLotOpen}
