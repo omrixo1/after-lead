@@ -463,10 +463,16 @@ const MANIFEST_PRINT_CSS = `
   tr { page-break-inside: avoid; }
   .signatures { display: flex; gap: 12mm; margin-top: 10mm; page-break-inside: avoid; }
   .signatures div { flex: 1; border-top: 0.6pt solid #222; padding-top: 2mm; font-size: 9pt; }
+  .sign-boxes { display: flex; gap: 8mm; margin-top: 10mm; page-break-inside: avoid; }
+  .sign-box { flex: 1; border: 0.6pt solid #222; padding: 3mm 4mm; height: 38mm; font-size: 9pt; }
+  .sign-box strong { display: block; font-size: 10pt; margin-bottom: 3mm; }
+  .sign-box div { margin-bottom: 4mm; }
+  td.num, th.num { text-align: center; white-space: nowrap; }
 `
 
 /** Document HTML — manifeste d’enlèvement (impression iframe srcdoc et PDF serveur). */
 export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintRenderOptions): string {
+  if (data.bordereau) return buildBordereauHtml(data, data.bordereau, opts)
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
     escapeHtml(docText(loc, key, vars))
@@ -532,6 +538,76 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
   <div class="signatures">
     <div>${tx('printDoc.manifest.signWarehouse')}</div>
     <div>${tx('printDoc.manifest.signCourier')}</div>
+  </div>
+  <div class="foot">${tx('printDoc.footer')}</div>
+</body>
+</html>`
+}
+
+/** Bordereau de remise (envoi depuis « À étiqueter »): A4, signature boxes Expéditeur / Livreur. */
+function buildBordereauHtml(
+  data: PrintManifestPayload,
+  info: NonNullable<PrintManifestPayload['bordereau']>,
+  opts?: PrintRenderOptions,
+): string {
+  const loc = docLocale(data.documentLocale)
+  const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
+    escapeHtml(docText(loc, key, vars))
+  const rows = data.rows
+    .map(
+      (r, i) => `<tr>
+      <td class="num">${i + 1}</td>
+      <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.ref)}</td>
+      <td>${escapeHtml(r.tracking)}</td>
+      <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.client)}</td>
+      <td>${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
+      <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(
+        [r.governorate && r.governorate !== '—' ? docGovernorate(loc, r.governorate) : '', r.city]
+          .filter((x) => x && x !== '—')
+          .join(' · ') || '—',
+      )}</td>
+      <td class="num">${r.parcels ?? 1}</td>
+      <td>${escapeHtml(docLtr(r.cod))}</td>
+    </tr>`,
+    )
+    .join('')
+  const box = (key: Parameters<typeof docText>[1]) => `<div class="sign-box">
+      <strong>${tx(key)}</strong>
+      <div>${tx('printDoc.bordereau.signName')}</div>
+      <div>${tx('printDoc.bordereau.signDate')}</div>
+      <div>${tx('printDoc.bordereau.signSignature')}</div>
+    </div>`
+  return `<!DOCTYPE html>
+<html lang="${loc}" dir="${docDir(loc)}">
+<head>
+<meta charset="utf-8" />
+<title>${tx('printDoc.bordereau.docTitle', { code: data.code })}</title>
+<style>${MANIFEST_PRINT_CSS}</style>
+</head>
+<body>
+  <h1>${tx('printDoc.bordereau.title', { code: data.code })}</h1>
+  <div class="meta">
+    <div>${tx('printDoc.bordereau.store', { name: info.storeName })}</div>
+    <div>${tx('printDoc.bordereau.carrier', { name: data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName })}</div>
+    <div>${tx('printDoc.bordereau.dateTime', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
+    <div>${tx('printDoc.bordereau.number', { code: data.code })}</div>
+    <div>${tx('printDoc.bordereau.preparedBy', { name: info.preparedBy })}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th class="num">#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
+        <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.bordereau.colZone')}</th><th class="num">${tx('printDoc.bordereau.colParcels')}</th><th>${tx('printDoc.col.cod')}</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+  <div class="totals">
+    ${tx('printDoc.bordereau.totals', { orders: data.totalParcels, parcels: info.totalPieces, cod: docLtr(data.totalCod) })}
+  </div>
+  <div class="sign-boxes">
+    ${box('printDoc.bordereau.signSender')}
+    ${box('printDoc.bordereau.signCourier')}
   </div>
   <div class="foot">${tx('printDoc.footer')}</div>
 </body>

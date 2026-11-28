@@ -525,4 +525,44 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Priority list does not match existing rules',
     ar: 'قائمة الأولوية لا تطابق القواعد الحالية',
   },
+  'scanDispatch.sendInProgress': {
+    fr: 'Un envoi est déjà en cours pour ce lot',
+    en: 'A send is already in progress for this batch',
+    ar: 'هناك إرسال جارٍ لهذه الدفعة',
+  },
+  'scanDispatch.itemNotFound': {
+    fr: 'Cette commande n’est pas dans le lot',
+    en: 'This order is not in the batch',
+    ar: 'هذا الطلب ليس في الدفعة',
+  },
+  'scanDispatch.itemLocked': {
+    fr: 'Cette commande est en cours d’envoi ou déjà envoyée',
+    en: 'This order is being sent or was already sent',
+    ar: 'هذا الطلب قيد الإرسال أو تم إرساله',
+  },
+  'scanDispatch.scanRequired': {
+    fr: 'Le scan est obligatoire avant l’envoi (Réglages › Livraison)',
+    en: 'Scanning is required before sending (Settings › Delivery)',
+    ar: 'المسح إلزامي قبل الإرسال (الإعدادات › التوصيل)',
+  },
+  'scanDispatch.carrierInvalid': {
+    fr: 'Transporteur introuvable, désactivé ou non connecté',
+    en: 'Carrier not found, disabled or not connected',
+    ar: 'شركة النقل غير موجودة أو معطّلة أو غير متصلة',
+  },
+  'scanDispatch.nothingToSend': {
+    fr: 'Aucune commande à envoyer',
+    en: 'No order to send',
+    ar: 'لا توجد طلبات للإرسال',
+  },
+  'scanDispatch.nothingToCorrect': {
+    fr: 'Rien à corriger',
+    en: 'Nothing to correct',
+    ar: 'لا شيء للتصحيح',
+  },
+  'scanDispatch.bordereauBusy': {
+    fr: 'Impossible de créer le bordereau, réessayez',
+    en: 'Could not create the hand-over sheet, try again',
+    ar: 'تعذّر إنشاء وصل التسليم، أعد المحاولة',
+  },
 } as const

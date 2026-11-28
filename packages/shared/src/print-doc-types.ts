@@ -131,11 +131,20 @@ export type PrintManifestPayload = {
     qrUrl?: string | null
     /** Inline parcel QR (server-side PDF); adds a QR column when present. */
     qrSvg?: string | null
+    /** Physical parcels of the order (bordereau only). */
+    parcels?: number
   }>
   totalParcels: number
   totalCod: string
   generatedAt: string
   documentLocale?: DocLocale
+  /** Present = hand-over bordereau (BRD-…): workspace, prepared by, parcel counts and signature boxes. */
+  bordereau?: {
+    storeName: string
+    preparedBy: string
+    /** Sum of physical parcels (bags) over the rows. */
+    totalPieces: number
+  }
 }
 
 /** QR sheet placed before a carrier-provided label (carrier PDF unchanged). */
