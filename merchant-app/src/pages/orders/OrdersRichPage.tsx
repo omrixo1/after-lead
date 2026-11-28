@@ -541,7 +541,7 @@ const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   ready: ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
   packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
   toPack: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
-  confirmed: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  confirmed: ['client', 'products', 'gov', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
   stock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   parcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   awaitingStock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
@@ -1544,6 +1544,14 @@ export function OrdersRichPage() {
       const valid = saved.filter((id) => TOGGLE_COLS.some((c) => c.id === id))
       const next = new Set(valid)
       next.add('client')
+      // One-time: the Transporteur column joins the « À étiqueter » views for lists saved before it existed.
+      if (stage === 'toLabel' || stage === 'confirmed') {
+        const seenKey = `orders.carrierColSeen.${stage}`
+        if (!localStorage.getItem(seenKey)) {
+          next.add('assignedCarrier')
+          localStorage.setItem(seenKey, '1')
+        }
+      }
       setVisibleCols(next)
       return
     }

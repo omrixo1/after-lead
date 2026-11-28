@@ -131,34 +131,42 @@ export function metricKeysForEvent(type: string, toStatus: OrderStatus | null): 
   return keys
 }
 
+function eventRow(draft: OrderEventDraft, occurredAt: string): Prisma.OrderEventUncheckedCreateInput {
+  const eventId = randomUUID()
+  return {
+    id: eventId,
+    tenantId: draft.tenantId,
+    orderId: draft.orderId,
+    type: draft.type,
+    version: ORDER_EVENT_VERSION,
+    payload: {
+      eventId,
+      type: draft.type,
+      version: ORDER_EVENT_VERSION,
+      occurredAt,
+      tenantId: draft.tenantId,
+      orderId: draft.orderId,
+      fromStatus: draft.fromStatus,
+      toStatus: draft.toStatus,
+      fromStageId: draft.fromStageId,
+      toStageId: draft.toStageId,
+      actor: draft.actor,
+      source: draft.source,
+      snapshot: draft.snapshot,
+      ...(draft.extra ?? {}),
+    },
+  }
+}
+
+/** Rows for a single `orderEvent.createMany` (bulk write: one round trip, safe to batch with other writes). */
+export function orderEventRows(drafts: OrderEventDraft[]): Prisma.OrderEventUncheckedCreateInput[] {
+  const occurredAt = new Date().toISOString()
+  return drafts.map((draft) => eventRow(draft, occurredAt))
+}
+
 export async function appendOrderEvents(db: EventWriter, drafts: OrderEventDraft[]): Promise<void> {
   const occurredAt = new Date().toISOString()
   for (const draft of drafts) {
-    const eventId = randomUUID()
-    await db.orderEvent.create({
-      data: {
-        id: eventId,
-        tenantId: draft.tenantId,
-        orderId: draft.orderId,
-        type: draft.type,
-        version: ORDER_EVENT_VERSION,
-        payload: {
-          eventId,
-          type: draft.type,
-          version: ORDER_EVENT_VERSION,
-          occurredAt,
-          tenantId: draft.tenantId,
-          orderId: draft.orderId,
-          fromStatus: draft.fromStatus,
-          toStatus: draft.toStatus,
-          fromStageId: draft.fromStageId,
-          toStageId: draft.toStageId,
-          actor: draft.actor,
-          source: draft.source,
-          snapshot: draft.snapshot,
-          ...(draft.extra ?? {}),
-        },
-      },
-    })
+    await db.orderEvent.create({ data: eventRow(draft, occurredAt) })
   }
 }

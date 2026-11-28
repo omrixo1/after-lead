@@ -29,7 +29,7 @@ import { WmsPackService } from '../inventory/wms-pack.service'
 import { WmsPickService } from '../inventory/wms-pick.service'
 import { LabelVerificationService } from '../inventory/label-verification.service'
 import { WmsEtiquetageService } from '../inventory/wms-etiquetage.service'
-import { appendOrderEvents, productIdsFromLines } from '../orders/order-domain-events'
+import { orderEventRows, productIdsFromLines } from '../orders/order-domain-events'
 import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { formatTnPhoneDisplay } from '../apps/core/normalized-order'
@@ -1543,19 +1543,12 @@ export class ShipmentService {
         lines: true,
       },
     })
-    await this.prisma.$transaction(async (tx) => {
-      await tx.order.updateMany({
-        where: { tenantId, id: { in: rows.map((row) => row.id) } },
-        data: { labelPrintedAt: now, printCount: { increment: 1 } },
-      })
-      // The label that just came out of the printer is the order's current version.
-      if (rows.length) {
-        await tx.$executeRaw`UPDATE "Order" SET "labelPrintedVersion" = "labelVersion" WHERE "tenantId" = ${tenantId} AND "id" IN (${Prisma.join(rows.map((row) => row.id))})`
-      }
-      for (const row of rows) {
-        const lines = (Array.isArray(row.lines) ? row.lines : []) as StoredOrderLine[]
-        await appendOrderEvents(tx, [
-          {
+    if (rows.length) {
+      const ids = rows.map((row) => row.id)
+      const events = orderEventRows(
+        rows.map((row) => {
+          const lines = (Array.isArray(row.lines) ? row.lines : []) as StoredOrderLine[]
+          return {
             type: 'order.label_printed',
             tenantId,
             orderId: row.id,
@@ -1563,18 +1556,29 @@ export class ShipmentService {
             toStatus: row.status,
             fromStageId: row.stageId,
             toStageId: row.stageId,
-            actor: { kind: 'user', userId: null },
-            source: 'shipping',
+            actor: { kind: 'user' as const, userId: actorUserId ?? null },
+            source: 'shipping' as const,
             snapshot: {
               amount: row.total?.toString() ?? null,
               governorate: row.shippingGov,
               sourceStore: row.connectionId ?? row.source,
               productIds: productIdsFromLines(lines),
             },
-          },
-        ])
-      }
-    })
+          }
+        }),
+      )
+      // One batched (non-interactive) transaction: 3 statements in a single round trip. An interactive
+      // transaction with one INSERT per order outlived the pooler's 5 s limit and lost the print record.
+      await this.prisma.$transaction([
+        this.prisma.order.updateMany({
+          where: { tenantId, id: { in: ids } },
+          data: { labelPrintedAt: now, printCount: { increment: 1 } },
+        }),
+        // The label that just came out of the printer is the order's current version.
+        this.prisma.$executeRaw`UPDATE "Order" SET "labelPrintedVersion" = "labelVersion" WHERE "tenantId" = ${tenantId} AND "id" IN (${Prisma.join(ids)})`,
+        this.prisma.orderEvent.createMany({ data: events }),
+      ])
+    }
 
     // Colis prêts : une impression = un lot (« Lot #12 »). Les commandes restent « À étiqueter » : elles passent à
     // « Prêt à expédier » quand le lot scanné est envoyé au transporteur.

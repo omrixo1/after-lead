@@ -33,6 +33,7 @@ import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShippingTariffService } from './shipping-tariff.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
+import { OrderCarrierBackfillService } from './order-carrier-backfill.service'
 import { WarehouseReleaseService } from './warehouse-release.service'
 
 @Module({
@@ -65,6 +66,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShipmentPrepareQueueService,
     ScanDispatchService,
     WarehouseReleaseService,
+    OrderCarrierBackfillService,
     ManifestShippingService,
     ShipmentLotsService,
     ScanTokenService,
