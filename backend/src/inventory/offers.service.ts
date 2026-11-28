@@ -11,6 +11,7 @@ import {
 import { apiMessage } from '../common/api-text'
 import { availableOf } from './inventory.types'
 import { PrismaService } from '../prisma/prisma.service'
+import { MAX_OFFER_UNITS, offerSizesOf } from './offer-sizes'
 import { NOT_HELD_LEVEL } from './stock-position'
 
 export type OfferSource = 'override' | 'default' | 'base'
@@ -18,6 +19,8 @@ export type OfferSource = 'override' | 'default' | 'base'
 export type VariantOfferSpec = OfferSpec & {
   /** override = set on the product; default = workspace default %; base = ×1 / no discount configured. */
   source: OfferSource
+  /** true = a size every product has (Unité, workspace default offers): it cannot be removed per product. */
+  workspaceDefault: boolean
 }
 
 /** Can the product be sold in N units right now, and which bag formats are ready (« Colis prêts »). */
@@ -50,7 +53,7 @@ export type VariantOffersView = {
   offers: VariantOfferSpec[]
 }
 
-const MAX_UNITS = 50
+const MAX_UNITS = MAX_OFFER_UNITS
 /** Cross-sell suggestions shown at once. */
 export const MAX_SUGGESTIONS = 3
 const TOP_SELLERS_DAYS = 30
@@ -205,33 +208,11 @@ export class OffersService {
   }
 
   /**
-   * Pack format sizes of variants (always including ×1): the active single-product bag models, or ×1 / ×2 / ×3 while
-   * the product has no format yet. Same list for offers (confirmation) and the handout split (packer).
+   * Pack format sizes of variants (always including ×1) = their offers: the workspace default offers plus the product's
+   * own (VariantOffer). Same list for offers (confirmation) and the handout split (packer); the bag formats follow it.
    */
   async formatSizesOf(tenantId: string, variantIds: string[]): Promise<Map<string, number[]>> {
-    const ids = [...new Set(variantIds.filter(Boolean))]
-    const out = new Map<string, number[]>()
-    if (!ids.length) return out
-    const templates = await this.prisma.wmsPackTemplate.findMany({
-      where: { tenantId, lines: { some: { variantId: { in: ids } } } },
-      select: { active: true, lines: { select: { variantId: true, qty: true } } },
-    })
-    const seen = new Map<string, { any: boolean; active: Set<number> }>()
-    for (const t of templates) {
-      if (t.lines.length !== 1) continue
-      const line = t.lines[0]!
-      const cur = seen.get(line.variantId) ?? { any: false, active: new Set<number>() }
-      cur.any = true
-      if (t.active) cur.active.add(line.qty)
-      seen.set(line.variantId, cur)
-    }
-    for (const id of ids) {
-      const fmt = seen.get(id)
-      const sizes = new Set<number>(fmt?.any ? fmt.active : DEFAULT_OFFER_UNITS)
-      sizes.add(1)
-      out.set(id, [...sizes].sort((a, b) => a - b))
-    }
-    return out
+    return offerSizesOf(this.prisma, tenantId, variantIds)
   }
 
   /**
@@ -263,10 +244,17 @@ export class OffersService {
               price: num(o.price),
               discountPct: num(o.discountPct),
               source: 'override' as const,
+              workspaceDefault: units === 1 || defaultPct.has(units),
             }
           }
           const pct = units > 1 ? defaultPct.get(units) ?? 0 : 0
-          return { units, price: null, discountPct: pct > 0 ? pct : null, source: pct > 0 ? ('default' as const) : ('base' as const) }
+          return {
+            units,
+            price: null,
+            discountPct: pct > 0 ? pct : null,
+            source: pct > 0 ? ('default' as const) : ('base' as const),
+            workspaceDefault: units === 1 || defaultPct.has(units),
+          }
         })
       out.set(v.id, { variantId: v.id, unitPrice: Number(v.price), offers })
     }

@@ -206,7 +206,7 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
     await prisma.$disconnect()
   })
 
-  it('creates the default formats Unité / Pack ×2 / Pack ×3 when the product is handed out', async () => {
+  it('creates the formats Unité / ×2 / ×3 (the default offers) when the product is handed out', async () => {
     const worker = await call('POST', '/team/employees', { fullName: 'Prep PF', phone: '+21620009999' })
     expect(worker.status).toBe(201)
     const opened = await call('POST', '/inventory/wms/handouts', {
@@ -347,27 +347,59 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
     }
   })
 
-  it('formats are editable per product: add ×4, refuse to remove a format that still holds parcels', async () => {
-    const added = await call('PUT', `/inventory/wms/handouts/pack-formats/${variantId}`, { sizes: [1, 2, 3, 4] })
+  const formatsOf = async () => {
+    const res = await call('GET', `/inventory/wms/handouts/pack-formats?variantIds=${variantId}`)
+    return (res.body.items as Array<{ formats: Array<{ templateId: string; size: number; active: boolean }> }>)[0]!.formats
+  }
+
+  it('formats follow the offers, with no manual step: add a ×4 offer → a ×4 format; remove it → archived, same id', async () => {
+    const added = await call('PUT', `/offers/variants/${variantId}`, { offers: [{ units: 4, discountPct: 35 }] })
     expect(added.status).toBe(200)
-    const sizes = (added.body.items as Array<{ formats: Array<{ size: number; active: boolean }> }>)[0]!.formats
-    expect(sizes.filter((f) => f.active).map((f) => f.size)).toEqual([1, 2, 3, 4])
+    const withFour = await formatsOf()
+    expect(withFour.filter((f) => f.active).map((f) => f.size)).toEqual([1, 2, 3, 4])
+    const four = withFour.find((f) => f.size === 4)!.templateId
 
-    const blocked = await call('PUT', `/inventory/wms/handouts/pack-formats/${variantId}`, { sizes: [1, 2] })
-    expect(blocked.status).toBe(400) // ×3 still holds ready parcels
+    // The ×4 column shows up in the ready-bags board data, even with no ×4 bag yet.
+    const board = await call('GET', '/inventory/wms/handouts/prepack/stock')
+    const sizes = (board.body.formatSizes as Array<{ variantId: string; sizes: number[] }>).find((r) => r.variantId === variantId)
+    expect(sizes?.sizes).toEqual([1, 2, 3, 4])
 
-    const unused = await call('PUT', `/inventory/wms/handouts/pack-formats/${variantId}`, { sizes: [1, 2, 3] })
-    expect(unused.status).toBe(200) // ×4 has no parcels: deactivated, never deleted
-    const rows = (unused.body.items as Array<{ formats: Array<{ size: number; active: boolean }> }>)[0]!.formats
-    expect(rows.map((f) => [f.size, f.active])).toEqual([
+    // Removing the offer archives the format (never deleted); the offer card no longer lists ×4.
+    expect((await call('PUT', `/offers/variants/${variantId}`, { offers: [{ units: 4, reset: true }] })).status).toBe(200)
+    const archived = await formatsOf()
+    expect(archived.map((f) => [f.size, f.active])).toEqual([
       [1, true],
       [2, true],
       [3, true],
       [4, false],
     ])
-    const invalid = await call('PUT', `/inventory/wms/handouts/pack-formats/${variantId}`, { sizes: [0, 99] })
-    expect(invalid.status).toBe(400)
+    expect(archived.find((f) => f.size === 4)!.templateId).toBe(four)
+    expect(await prisma.wmsPackTemplate.count({ where: { id: four } })).toBe(1)
+
+    // Adding it back reactivates the very same format (same internal code).
+    expect((await call('PUT', `/offers/variants/${variantId}`, { offers: [{ units: 4, discountPct: 35 }] })).status).toBe(200)
+    expect((await formatsOf()).find((f) => f.size === 4)).toMatchObject({ templateId: four, active: true })
   })
+
+  it('an archived format keeps serving orders until its bags are used up', async () => {
+    const four = (await formatsOf()).find((f) => f.size === 4)!.templateId
+    await prisma.wmsPrepackStock.upsert({
+      where: { warehouseId_templateId: { warehouseId, templateId: four } },
+      create: { tenantId, warehouseId, templateId: four, qtyParcels: 2 },
+      update: { qtyParcels: 2, qtyReserved: 0 },
+    })
+    await call('PUT', `/offers/variants/${variantId}`, { offers: [{ units: 4, reset: true }] })
+    expect((await formatsOf()).find((f) => f.size === 4)!.active).toBe(false)
+    await setFree(3, 0)
+    await setFree(2, 0)
+    await setFree(1, 0)
+    const order = await makeOrder(4)
+    await confirm(order.id)
+    const rows = await reserved(order.id)
+    expect(rows.map((r) => r.templateId)).toEqual([four])
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(OrderStatus.CONFIRMED)
+  })
+
   describe('several lines: each line takes its own bag, the order shows the worst status', () => {
     const linesOf = (...qty: number[]) => qty.map((quantity) => ({ variantId, quantity, unitPrice: 10, title: 'Ski Wax' }))
     const previewLines = async (...qty: number[]) => {

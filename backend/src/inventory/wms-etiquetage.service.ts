@@ -202,7 +202,7 @@ export class WmsEtiquetageService {
     const ok = new Set(reserved.map((r) => r.orderId))
     const missing = ids.filter((id) => !ok.has(id))
     if (missing.length) {
-      throw new BadRequestException(apiMessage('prepack.notEnoughParcels', { free: 0, code: missing[0]! }))
+      throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref: missing[0]! }))
     }
     return { orderIds: ids }
   }

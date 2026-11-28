@@ -11,6 +11,7 @@ import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { OffersService } from './offers.service'
+import { WmsPrepackService } from './wms-prepack.service'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
 
@@ -27,6 +28,7 @@ const MANAGE = ['products.manage', 'settings.manage'] as const
 export class OffersController {
   constructor(
     private readonly offers: OffersService,
+    private readonly prepack: WmsPrepackService,
     private readonly tenantContext: TenantContextService,
   ) {}
 
@@ -83,6 +85,9 @@ export class OffersController {
     body: { offers?: Array<{ units: number; price?: number | null; discountPct?: number | null; reset?: boolean }> },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.offers.setVariantOffers(tenantId, variantId, Array.isArray(body?.offers) ? body.offers : [])
+    const view = await this.offers.setVariantOffers(tenantId, variantId, Array.isArray(body?.offers) ? body.offers : [])
+    // The bag formats follow the offers: add / change / remove an offer → formats synced (removed = archived).
+    await this.prepack.syncFormats(tenantId, [variantId], req.user.sub)
+    return view
   }
 }

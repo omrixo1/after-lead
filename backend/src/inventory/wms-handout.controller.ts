@@ -6,7 +6,6 @@ import {
   Param,
   Patch,
   Post,
-  Put,
   Query,
   Req,
   Res,
@@ -118,7 +117,7 @@ export class WmsHandoutController {
     return this.prepack.listTemplates(tenantId, { warehouseIds, includeInactive: all === '1' })
   }
 
-  /** Product › « Formats d'emballage »: active pack sizes (Unité / Pack ×N) + ready-parcel stock per variant. */
+  /** Pack formats of variants (Unité + one per offer, created on demand) + ready-parcel stock. Internal: no setup screen. */
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
@@ -129,21 +128,6 @@ export class WmsHandoutController {
     const { tenantId } = await this.ctx(req)
     const ids = (variantIds ?? '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 100)
     return this.prepack.packFormatsView(tenantId, ids)
-  }
-
-  @SkipTenantCheck()
-  @RequireAudience(TOKEN_AUDIENCE_APP)
-  @UseGuards(TenantRoleGuard)
-  @RequirePermission(MANAGE)
-  @TenantRoles(...WMS_OPS)
-  @Put('pack-formats/:variantId')
-  async setPackFormats(
-    @Req() req: AuthedRequest,
-    @Param('variantId') variantId: string,
-    @Body() body: { sizes?: number[] },
-  ) {
-    const { tenantId, userId } = await this.ctx(req)
-    return this.prepack.setPackFormats(tenantId, variantId, Array.isArray(body?.sizes) ? body.sizes : [], userId)
   }
 
   @SkipTenantCheck()

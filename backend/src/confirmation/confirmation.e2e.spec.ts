@@ -224,6 +224,10 @@ describe('Confirmation queue', () => {
     await prisma.user.deleteMany({
       where: { email: { in: [ownerEmail, agentAEmail, agentBEmail, otherOwnerEmail] } },
     })
+    // Bag formats (Unité / ×N) are created automatically for every product: they pin the variants.
+    await prisma.wmsPackTemplate.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
+    // Bag formats (Unité / ×N) are created automatically for every product: they pin the variants.
+    await prisma.wmsPackTemplate.deleteMany({ where: { tenantId: { in: [tenantId, otherTenantId] } } })
     await prisma.tenant.deleteMany({ where: { id: { in: [tenantId, otherTenantId] } } })
     await app.close()
     await prisma.$disconnect()

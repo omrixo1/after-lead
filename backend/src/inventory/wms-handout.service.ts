@@ -560,8 +560,8 @@ export class WmsHandoutService {
     await Promise.all(
       [...sku.keys()].map((variantId) => this.prepack.ensureUnitTemplate(tenantId, variantId, actorUserId)),
     )
-    // …and its default formats (Pack ×2, Pack ×3) so the packer can declare any size right away.
-    await this.prepack.ensureDefaultFormats(tenantId, [...sku.keys()], actorUserId)
+    // …and one format per offer (×2, ×3, …) so the packer can declare any size right away.
+    await this.prepack.syncFormats(tenantId, [...sku.keys()], actorUserId)
     // The split by format: only existing formats of the product, never more units than handed out.
     const formats = lines.some((l) => l.packPlan.length) ? await this.offers.formatSizesOf(tenantId, [...sku.keys()]) : null
     for (const l of lines) {
@@ -673,7 +673,7 @@ export class WmsHandoutService {
       this.workerName(tenantId, h.workerUserId),
       this.prepack.variantLabels(tpl.lines.map((l) => l.variantId)),
     ])
-    const reason = storedReason('prepackDeclare', { code: tpl.code, parcels, worker })
+    const reason = storedReason('prepackDeclare', { code: tpl.name, parcels, worker })
     await this.prisma.$transaction(async (tx) => {
       for (const l of tpl.lines) {
         const need = l.qty * parcels
@@ -1042,18 +1042,18 @@ export class WmsHandoutService {
 
     // Bag models of the formats being made (single-product bags by size).
     const bagVariantIds = [...new Set(plans.filter((p) => p.bags.length).map((p) => p.line.variantId))]
-    const templates = new Map<string, { id: string; code: string }>()
+    const templates = new Map<string, { id: string; code: string; name: string }>()
     if (bagVariantIds.length) {
-      await this.prepack.ensureDefaultFormats(tenantId, bagVariantIds, actorUserId)
+      await this.prepack.syncFormats(tenantId, bagVariantIds, actorUserId)
       const found = await this.prisma.wmsPackTemplate.findMany({
         where: {
           tenantId,
           active: true,
           signature: { in: plans.flatMap((p) => p.bags.map((b) => `${p.line.variantId}:${b.size}`)) },
         },
-        select: { id: true, code: true, signature: true },
+        select: { id: true, code: true, name: true, signature: true },
       })
-      for (const t of found) templates.set(t.signature, { id: t.id, code: t.code })
+      for (const t of found) templates.set(t.signature, { id: t.id, code: t.code, name: t.name })
       for (const p of plans) {
         const bad = p.bags.find((b) => !templates.has(`${p.line.variantId}:${b.size}`))
         if (bad) {
@@ -1115,7 +1115,7 @@ export class WmsHandoutService {
               fromLocationId: h.locationId,
               toLocationId: prepackLoc!.id,
               qty: b.size * b.count,
-              reason: storedReason('prepackDeclare', { code: tpl.code, parcels: b.count, worker }),
+              reason: storedReason('prepackDeclare', { code: tpl.name, parcels: b.count, worker }),
               actorUserId,
               handoutId: h.id,
             })

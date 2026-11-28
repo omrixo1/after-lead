@@ -260,7 +260,7 @@ export class QuantityOffersService {
         select: { id: true, code: true, stocks: { select: { qtyParcels: true } } },
       })
       if (tpl && tpl.stocks.some((s) => s.qtyParcels > 0)) {
-        throw new BadRequestException(apiMessage('inventory.offerPrepackStock', { code: tpl.code }))
+        throw new BadRequestException(apiMessage('inventory.offerPrepackStock', {}))
       }
     }
 
