@@ -58,9 +58,28 @@ function bidi(inner: string, tag = 'div', className?: string): string {
   return `<${tag}${cls} dir="auto" style="unicode-bidi:plaintext">${inner}</${tag}>`
 }
 
-/** Styles labels — zéro ressource externe (system fonts + SVG inline). */
-export const LABEL_PRINT_CSS = `
-  @page { size: 100mm 150mm; margin: 0; }
+/**
+ * Label layout, built for the courier: the CLIENT block is the biggest, the amount to collect is a black bar, the
+ * pack size is huge. Nothing is printed below 7 pt. Sizes are in pt / mm so a 100×150 mm page prints exactly as shown.
+ */
+export const LABEL_MIN_FONT_PT = 7
+
+/** Page of each label format (see `LabelFormat`): size, labels per page and the scale that fits a label in its cell. */
+export function labelPageSpec(format: PrintLabelsPayload['labelFormat'] | undefined): {
+  page: string
+  perPage: number
+  zoom: number
+} {
+  if (format === 'A4_4') return { page: 'A4', perPage: 4, zoom: 0.985 }
+  if (format === 'A4_1') return { page: '105mm 148mm', perPage: 1, zoom: 0.985 }
+  return { page: '100mm 150mm', perPage: 1, zoom: 1 }
+}
+
+export function labelPrintCss(format?: PrintLabelsPayload['labelFormat']): string {
+  const { page, zoom } = labelPageSpec(format)
+  const sheet = format === 'A4_4'
+  return `
+  @page { size: ${page}; margin: 0; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
@@ -74,119 +93,77 @@ export const LABEL_PRINT_CSS = `
   }
   .label {
     width: 100mm;
-    height: 150mm;
-    max-width: 100mm;
-    max-height: 150mm;
-    padding: 2mm;
+    height: 149.8mm;
+    padding: 3mm;
     overflow: hidden;
-    page-break-after: always;
-    break-after: page;
     display: flex;
     flex-direction: column;
-    gap: 1mm;
+    gap: 1.6mm;
+    zoom: ${zoom};
+    ${sheet ? '' : 'page-break-after: always; break-after: page;'}
   }
-  .label:last-child { page-break-after: auto; break-after: auto; }
-  .top-codes {
-    display: grid;
-    grid-template-columns: 26mm minmax(0, 1fr);
-    gap: 1.5mm;
-    border: 1.2pt solid #000;
-    padding: 1mm;
-    align-items: center;
-    flex-shrink: 0;
+  ${sheet ? '' : '.label:last-child { page-break-after: auto; break-after: auto; }'}
+  ${
+    sheet
+      ? `.sheet {
+    width: 210mm; height: 296.5mm; display: grid;
+    grid-template-columns: 105mm 105mm; grid-template-rows: 148.25mm 148.25mm;
+    page-break-after: always; break-after: page; overflow: hidden;
   }
-  .qr-cell { width: 25mm; height: 25mm; overflow: hidden; }
-  .qr-cell svg, .qr-cell .svg-wrap svg {
-    width: 25mm !important; height: 25mm !important; display: block;
-  }
-  .qr-ph {
-    width: 25mm; height: 25mm; border: 1pt solid #000;
-    display: flex; align-items: center; justify-content: center; font-size: 8pt;
-  }
-  .bc-cell { text-align: center; min-width: 0; overflow: hidden; }
-  .barcode-svg svg { width: 100%; max-width: 100%; height: 11mm; }
-  .tracking-sm { font-size: 6.5pt; font-weight: 700; margin-top: 0.3mm; overflow-wrap: anywhere; }
-  .cut-line { border-top: 1pt dashed #000; margin: 0.3mm 0; flex-shrink: 0; }
-  .header-box {
-    border: 1.2pt solid #000; padding: 1mm 1.2mm; flex-shrink: 0; min-width: 0;
-  }
-  .bon-title {
-    font-weight: 700; font-size: 8.5pt; line-height: 1.15;
-    overflow-wrap: break-word; word-break: normal;
-  }
-  .bon-meta {
-    display: flex; justify-content: space-between; gap: 1.5mm;
-    font-weight: 700; font-size: 6.5pt; margin-top: 0.4mm; min-width: 0;
-  }
-  .bon-meta .livreur {
-    text-align: end; max-width: 48mm;
-    overflow-wrap: break-word; word-break: normal;
-  }
-  .party-table, .lines-table {
-    width: 100%; max-width: 100%; border-collapse: collapse;
-    table-layout: fixed; flex-shrink: 0;
-  }
-  .party-table th, .party-table td,
-  .lines-table th, .lines-table td {
-    border: 1pt solid #000; padding: 0.8mm 1mm; vertical-align: top;
-    overflow-wrap: break-word; word-break: normal;
-  }
-  .party-table th, .lines-table th {
-    font-size: 6.5pt; font-weight: 700; text-align: center; background: #fff;
-  }
-  .party-table th { width: 50%; }
-  .party-cell { font-size: 6pt; line-height: 1.2; }
-  .party-name { font-weight: 700; font-size: 7pt; margin-bottom: 0.3mm; }
-  .client-name { font-weight: 700; font-size: 9pt; line-height: 1.1; }
-  .client-phone { font-weight: 700; font-size: 12pt; line-height: 1.05; margin: 0.4mm 0; }
-  .addr-sm { font-size: 5.5pt; line-height: 1.2; }
-  .lines-table col.col-qty { width: 12mm; }
-  .lines-table col.col-des { width: auto; }
-  .lines-table col.col-pu { width: 18mm; }
-  .lines-table col.col-tot { width: 20mm; }
-  .lines-table { font-size: 6pt; }
-  .des-cell { text-align: start; overflow-wrap: break-word; word-break: normal; }
-  .num-cell { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .qty-black {
-    background: #000 !important; color: #fff !important;
-    font-weight: 700; font-size: 10pt; text-align: center;
-  }
-  .qty-black span { color: #fff !important; }
-  .qty-plain {
-    background: #fff !important; color: #000 !important;
-    font-weight: 700; font-size: 8pt; text-align: center;
-  }
-  .vat-row {
-    display: flex; justify-content: space-between; gap: 1.5mm;
-    font-size: 6.5pt; font-weight: 700; border: 1pt solid #000;
-    padding: 0.8mm 1.2mm; flex-shrink: 0; min-width: 0;
-  }
-  .ttc { font-size: 8pt; white-space: nowrap; flex-shrink: 0; }
-  .pay-bar {
-    background: #000 !important; color: #fff !important;
-    font-weight: 700; font-size: 10pt; text-align: center;
-    padding: 1.5mm 1mm; flex-shrink: 0;
-  }
-  .open-row { font-size: 7pt; font-weight: 700; flex-shrink: 0; }
-  .remark {
-    font-size: 8pt; font-weight: 700; line-height: 1.15;
-    overflow-wrap: break-word; word-break: normal; flex-shrink: 0;
-  }
-  .footer {
-    margin-top: auto; font-size: 5pt; text-align: center; color: #000;
-    border-top: 0.5pt solid #000; padding-top: 0.5mm; flex-shrink: 0;
+  .sheet:last-child { page-break-after: auto; break-after: auto; }
+  .cell { display: flex; align-items: center; justify-content: center; outline: 0.3pt dashed #888; outline-offset: -0.3pt; overflow: hidden; }`
+      : ''
   }
   .svg-wrap { display: inline-block; line-height: 0; max-width: 100%; }
-  .logo { max-height: 8mm; max-width: 28mm; display: block; margin-bottom: 0.5mm; }
   .carrier-banner {
-    display: flex; align-items: center; justify-content: center; gap: 2mm; flex-shrink: 0;
-    background: #000 !important; color: #fff !important; padding: 1.2mm 1mm;
-    font-weight: 800; font-size: 14pt; line-height: 1.05; letter-spacing: 0.4pt; text-transform: uppercase;
-    overflow-wrap: anywhere;
+    display: flex; align-items: center; justify-content: center; gap: 3mm; flex-shrink: 0;
+    background: #000 !important; color: #fff !important; padding: 1.6mm 2mm;
+    font-weight: 800; font-size: 20pt; line-height: 1.05; letter-spacing: 0.5pt; text-transform: uppercase;
+    overflow-wrap: anywhere; text-align: center;
   }
-  .carrier-banner img { max-height: 7mm; max-width: 24mm; display: block; background: #fff; padding: 0.4mm; }
-  .bag-format { font-weight: 800; font-size: 11pt; text-align: center; border: 1.2pt solid #000; padding: 0.6mm 1mm; flex-shrink: 0; }
+  .carrier-banner img { max-height: 8mm; max-width: 26mm; display: block; background: #fff; padding: 0.4mm; }
+  .codes { display: grid; grid-template-columns: minmax(0, 1fr) 25mm; gap: 2mm; align-items: center; flex-shrink: 0; }
+  .bc-cell { display: flex; flex-direction: column; align-items: center; min-width: 0; }
+  .bc-cell svg { display: block; max-width: 100%; }
+  .bc-code { font-size: 15pt; font-weight: 800; letter-spacing: 1.2pt; line-height: 1.1; margin-top: 0.6mm; }
+  .trk { font-size: 7pt; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+  .qr-cell { width: 25mm; height: 25mm; overflow: hidden; }
+  .qr-cell svg { width: 25mm !important; height: 25mm !important; display: block; }
+  .qr-ph { width: 25mm; height: 25mm; border: 1pt solid #000; display: flex; align-items: center; justify-content: center; font-size: 8pt; }
+  .client {
+    flex: 1 1 auto; min-height: 0; border: 1.6pt solid #000; padding: 2mm 2.5mm; display: flex; flex-direction: column;
+    gap: 1.2mm; overflow: hidden;
+  }
+  .client-tag { font-size: 7pt; font-weight: 800; letter-spacing: 1.2pt; text-transform: uppercase; }
+  .client-name { font-weight: 800; font-size: 12pt; line-height: 1.15; overflow-wrap: anywhere; }
+  .client-phone { font-weight: 800; font-size: 16pt; line-height: 1.1; }
+  .client-addr { font-weight: 700; font-size: 10pt; line-height: 1.25; overflow-wrap: anywhere; }
+  .client-zone { font-weight: 800; font-size: 10pt; line-height: 1.25; }
+  .pay-bar {
+    background: #000 !important; color: #fff !important; font-weight: 800; font-size: 14pt; line-height: 1.1;
+    text-align: center; padding: 1.8mm 1mm; flex-shrink: 0;
+  }
+  .pack-row { display: flex; align-items: center; justify-content: space-between; gap: 2mm; flex-shrink: 0; }
+  .pack { font-weight: 800; font-size: 22pt; line-height: 1; border: 1.6pt solid #000; padding: 1mm 3mm; text-transform: uppercase; }
+  .open-row { font-size: 8pt; font-weight: 700; text-align: end; line-height: 1.2; }
+  .items { flex-shrink: 0; font-size: 8pt; line-height: 1.25; margin: 0; padding: 0; list-style: none; }
+  .items li { display: flex; gap: 1.5mm; align-items: baseline; }
+  .items .q { font-weight: 800; flex-shrink: 0; min-width: 6mm; }
+  .items .more { font-weight: 700; }
+  .remark { font-size: 8pt; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; flex-shrink: 0; }
+  .sender {
+    flex-shrink: 0; font-size: 7pt; line-height: 1.25; border-top: 0.6pt solid #000; padding-top: 0.8mm;
+    display: flex; justify-content: space-between; gap: 2mm;
+  }
+  .sender .from { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+  .sender .logo { max-height: 6mm; max-width: 16mm; flex-shrink: 0; display: block; }
+  .sender .ref { flex-shrink: 0; text-align: end; font-weight: 700; }
+  bdi { unicode-bidi: isolate; }
 `
+}
+
+/** @deprecated kept for imports; the 100×150 mm thermal layout. */
+export const LABEL_PRINT_CSS = labelPrintCss('A6_THERMAL')
 
 export const PICKING_PRINT_CSS = `
   @page { size: A4; margin: 14mm; }
@@ -211,166 +188,127 @@ export const PICKING_PRINT_CSS = `
   ul { margin: 0; padding-inline-start: 4mm; }
 `
 
+/**
+ * Numbers / phones inside right-to-left text are isolated with markers; they are turned into real `<bdi dir="ltr">`
+ * elements at the very end (CSS isolation), and dropped altogether in left-to-right documents (French / English), where
+ * the invisible characters would only show up as stray boxes in some printers' fonts.
+ */
+export function finalizeBidi(html: string, loc: DocLocale): string {
+  return loc === 'ar'
+    ? html.replace(/\u2066/g, '<bdi dir="ltr">').replace(/\u2069/g, '</bdi>')
+    : html.replace(/[\u2066\u2069]/g, '')
+}
+
 function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDataUrl?: string | null): string {
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) => docText(loc, key, vars)
-  const money = (n: number, decimals: number) => docLtr(formatMoney(n, decimals, loc))
   const phone = formatLabelPhone(label.customerPhone)
   const sender = label.sender ?? data.sender
-  const clientAddr = [docGovernorate(loc, label.shippingGov), label.shippingCity, label.shippingAddress]
-    .map((x) => x?.trim())
-    .filter(Boolean)
-    .join(', ')
   const d = data.decimals
-  // COD uniquement : le client paie toujours à la livraison.
-  const payText = escapeHtml(tx('printDoc.label.amountDue', { amount: docLtr(`${formatMoney(label.totalTtc, d, loc)} ${label.currency || 'TND'}`) }))
+  // COD only: the customer always pays on delivery.
+  const payText = escapeHtml(
+    tx('printDoc.label.amountDue', { amount: docLtr(`${formatMoney(label.totalTtc, d, loc)} ${label.currency || 'TND'}`) }),
+  )
 
-  const linesHtml = label.lines
-    .map(
-      (l) => `
-      <tr>
-        <td class="qty-black"><span>${escapeHtml(String(l.qty))}</span></td>
-        ${bidi(escapeHtml(l.title), 'td', 'des-cell')}
-        <td class="num-cell">${money(l.unitPrice, d)}</td>
-        <td class="num-cell">${money(l.lineTotal, d)}</td>
-      </tr>`,
-    )
-    .join('')
-
-  const omitted =
-    label.linesOmitted > 0
-      ? `<tr><td class="qty-plain">+</td><td class="des-cell" colspan="3">${escapeHtml(tx('printDoc.label.moreItems', { count: label.linesOmitted }))}</td></tr>`
-      : ''
-
-  const shipping =
-    label.shippingFee > 0 || label.discount > 0
-      ? `<tr>
-          <td class="qty-plain">#</td>
-          <td class="des-cell">${escapeHtml(tx('printDoc.label.shippingFee'))}</td>
-          <td class="num-cell">${money(label.shippingFee, d)}</td>
-          <td class="num-cell">${money(label.shippingFee, d)}</td>
-        </tr>`
-      : ''
-
-  const discount =
-    label.discount > 0
-      ? `<tr>
-          <td class="qty-plain">—</td>
-          <td class="des-cell">${escapeHtml(label.discountLabel ? `${tx('printDoc.discount')} (${label.discountLabel})` : tx('printDoc.discount'))}</td>
-          <td class="num-cell">−${money(label.discount, d)}</td>
-          <td class="num-cell">−${money(label.discount, d)}</td>
-        </tr>`
-      : ''
-
-  const qr = label.qrSvg
-    ? `<span class="svg-wrap">${label.qrSvg}</span>`
-    : `<div class="qr-ph">QR</div>`
-  const barcode = label.barcodeSvg
-    ? `<span class="svg-wrap barcode-svg">${label.barcodeSvg}</span>`
+  const qr = label.qrSvg ? `<span class="svg-wrap">${label.qrSvg}</span>` : `<div class="qr-ph">QR</div>`
+  const barcode = label.barcodeSvg ? `<span class="svg-wrap">${label.barcodeSvg}</span>` : ''
+  const code = (label.barcodeCode ?? label.trackingNumber).trim()
+  const trackingText = label.barcodeCode && label.trackingNumber && label.trackingNumber !== label.barcodeCode
+    ? `<div class="trk">${escapeHtml(tx('printDoc.label.tracking', { number: label.trackingNumber }))}</div>`
     : ''
-
-  const logo =
-    logoDataUrl && logoDataUrl.startsWith('data:')
-      ? `<img class="logo" alt="" src="${logoDataUrl}" />`
-      : ''
 
   const carrierShown = (label.carrierName ?? data.carrierName ?? '').trim()
-  const carrierLogo = label.carrierLogoUrl && /^(data:|https?:)/.test(label.carrierLogoUrl)
-    ? `<img alt="" src="${escapeHtml(label.carrierLogoUrl)}" />`
-    : ''
+  const carrierLogo =
+    label.carrierLogoUrl && /^(data:|https?:)/.test(label.carrierLogoUrl)
+      ? `<img alt="" src="${escapeHtml(label.carrierLogoUrl)}" />`
+      : ''
   const carrierBanner =
     carrierShown && carrierShown !== '—'
-      ? `<div class="carrier-banner">${carrierLogo}${bidi(escapeHtml(carrierShown), 'span', 'carrier-name')}</div>`
+      ? `<div class="carrier-banner">${carrierLogo}${bidi(escapeHtml(carrierShown), 'span')}</div>`
       : ''
-  const bagFormat = label.bagFormat?.trim()
-    ? `<div class="bag-format">${escapeHtml(label.bagFormat.trim())}</div>`
-    : ''
+
+  const zone = [label.shippingCity, docGovernorate(loc, label.shippingGov)]
+    .map((x) => x?.trim())
+    .filter(Boolean)
+    .join(' · ')
+
+  const MAX_ITEMS = 6
+  const shown = label.lines.slice(0, MAX_ITEMS)
+  const hidden = label.linesOmitted + (label.lines.length - shown.length)
+  const items = shown
+    .map((l) => `<li><span class="q">${escapeHtml(String(l.qty))}×</span>${bidi(escapeHtml(l.title), 'span')}</li>`)
+    .join('')
+  const more = hidden > 0 ? `<li class="more">${escapeHtml(tx('printDoc.label.moreItems', { count: hidden }))}</li>` : ''
+
+  const pack = label.bagFormat?.trim() ? `<div class="pack">${escapeHtml(label.bagFormat.trim())}</div>` : '<div></div>'
+  const remark = label.remark?.trim()
+  const senderLine = [sender.name, label.warehouseName?.trim(), sender.address].map((x) => x?.trim()).filter(Boolean).join(' · ')
+  const senderPhone = formatLabelPhone(sender.phone)
 
   return `
   <article class="label">
     ${carrierBanner}
-    <div class="top-codes">
-      <div class="qr-cell">${qr}</div>
+    <div class="codes">
       <div class="bc-cell">
         ${barcode}
-        <div class="tracking-sm">${escapeHtml(label.trackingNumber)}</div>
+        <div class="bc-code" dir="ltr">${escapeHtml(code)}</div>
+        ${trackingText}
       </div>
+      <div class="qr-cell">${qr}</div>
     </div>
-    <div class="cut-line"></div>
-    <div class="header-box">
-      ${logo}
-      ${bidi(escapeHtml(tx('printDoc.label.title', { number: label.trackingNumber })), 'div', 'bon-title')}
-      <div class="bon-meta">
-        <span>${escapeHtml(tx('printDoc.label.date', { date: label.dateLabel }))}</span>
-        ${bidi(escapeHtml(tx('printDoc.label.courier', { name: data.carrierName })), 'span', 'livreur')}
-      </div>
-    </div>
-    <table class="party-table">
-      <thead><tr><th>${escapeHtml(tx('printDoc.label.sender'))}</th><th>${escapeHtml(tx('printDoc.col.client'))}</th></tr></thead>
-      <tbody><tr>
-        <td class="party-cell">
-          ${bidi(escapeHtml(sender.name), 'div', 'party-name')}
-          ${label.warehouseName?.trim() ? bidi(escapeHtml(tx('printDoc.warehouse', { name: label.warehouseName.trim() })), 'div', 'addr-sm') : ''}
-          ${bidi(escapeHtml(tx('printDoc.label.address', { address: sender.address })), 'div', 'addr-sm')}
-          ${sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: docLtr(sender.mf.trim()) }))}</div>` : ''}
-          <div>${escapeHtml(tx('printDoc.label.phone', { phone: docLtr(formatLabelPhone(sender.phone)) }))}</div>
-        </td>
-        <td class="party-cell">
-          ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
-          ${phone ? `<div class="client-phone">${escapeHtml(docLtr(phone))}</div>` : ''}
-          ${clientAddr ? bidi(escapeHtml(tx('printDoc.label.address', { address: clientAddr })), 'div', 'addr-sm') : ''}
-        </td>
-      </tr></tbody>
-    </table>
-    <table class="lines-table">
-      <colgroup>
-        <col class="col-qty" /><col class="col-des" /><col class="col-pu" /><col class="col-tot" />
-      </colgroup>
-      <thead><tr><th>${escapeHtml(tx('printDoc.col.qty'))}</th><th>${escapeHtml(tx('printDoc.col.item'))}</th><th>${escapeHtml(tx('printDoc.col.unitPrice'))}</th><th>${escapeHtml(tx('printDoc.col.total'))}</th></tr></thead>
-      <tbody>
-        ${linesHtml}${omitted}${discount}${shipping}
-      </tbody>
-    </table>
-    <div class="vat-row">
-      ${
-        data.showHtVat
-          ? `<span>${escapeHtml(tx('printDoc.label.vatLine', { ht: money(label.totalHt, d), rate: money(label.vatRate, 0) }))}</span>`
-          : '<span></span>'
-      }
-      <span class="ttc">${escapeHtml(tx('printDoc.label.totalTtc', { amount: money(label.totalTtc, d) }))}</span>
-    </div>
+    <section class="client">
+      <div class="client-tag">${escapeHtml(tx('printDoc.col.client'))}</div>
+      ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
+      ${phone ? `<div class="client-phone">${escapeHtml(docLtr(phone))}</div>` : ''}
+      ${label.shippingAddress?.trim() ? bidi(escapeHtml(label.shippingAddress.trim()), 'div', 'client-addr') : ''}
+      ${zone ? bidi(escapeHtml(zone), 'div', 'client-zone') : ''}
+    </section>
     <div class="pay-bar">${payText}</div>
-    ${bagFormat}
-    <div class="open-row">${escapeHtml(tx('printDoc.label.packageOpen', { value: tx(label.packageOpen ? 'printDoc.yes' : 'printDoc.no') }))}</div>
-    ${
-      label.remark?.trim()
-        ? bidi(escapeHtml(tx('printDoc.label.remark', { text: label.remark.trim() })), 'div', 'remark')
-        : ''
-    }
-    <div class="footer">${escapeHtml(tx('printDoc.footer'))}</div>
+    <div class="pack-row">
+      ${pack}
+      <div class="open-row">${escapeHtml(tx('printDoc.label.packageOpen', { value: tx(label.packageOpen ? 'printDoc.yes' : 'printDoc.no') }))}</div>
+    </div>
+    <ul class="items">${items}${more}</ul>
+    ${remark ? bidi(escapeHtml(tx('printDoc.label.remark', { text: remark })), 'div', 'remark') : ''}
+    <div class="sender">
+      ${logoDataUrl && logoDataUrl.startsWith('data:') ? `<img class="logo" alt="" src="${logoDataUrl}" />` : ''}
+      ${bidi(escapeHtml(tx('printDoc.label.from', { sender: senderLine })), 'div', 'from')}
+      <div class="ref">${escapeHtml(label.ref)}${senderPhone ? ` · ${escapeHtml(docLtr(senderPhone))}` : ''}</div>
+    </div>
   </article>`
 }
 
-/** Document HTML complet pour impression bordereaux (iframe srcdoc). */
+/** Complete label document (browser preview and server-side PDF): one label per page, or four per A4 sheet. */
 export function buildLabelsPrintHtml(
   data: PrintLabelsPayload,
   opts?: { logoDataUrl?: string | null },
 ): string {
   const loc = docLocale(data.documentLocale)
-  const body = data.labels
-    .map((label) => renderLabelCard(label, data, opts?.logoDataUrl))
-    .join('\n')
-  return `<!DOCTYPE html>
+  const cards = data.labels.map((label) => renderLabelCard(label, data, opts?.logoDataUrl))
+  const { perPage } = labelPageSpec(data.labelFormat)
+  const body =
+    perPage === 4
+      ? Array.from({ length: Math.ceil(cards.length / 4) }, (_, i) =>
+          `<div class="sheet">${cards
+            .slice(i * 4, i * 4 + 4)
+            .map((c) => `<div class="cell">${c}</div>`)
+            .join('')}</div>`,
+        ).join('\n')
+      : cards.join('\n')
+  return finalizeBidi(
+    `<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
 <title>${escapeHtml(docText(loc, 'printDoc.label.docTitle'))}</title>
-<style>${LABEL_PRINT_CSS}</style>
+<style>${labelPrintCss(data.labelFormat)}</style>
 </head>
 <body>
 ${body}
 </body>
-</html>`
+</html>`,
+    loc,
+  )
 }
 
 function pickingLocation(row: PrintPickingLocation): string {
@@ -439,7 +377,7 @@ export function buildPickingPrintHtml(data: PrintPickingPayload, opts?: PrintRen
   <h2>${tx('printDoc.picking.byOrder')}</h2>
   ${renderOrders(data.orders)}`
 
-  return `<!DOCTYPE html>
+  return finalizeBidi(`<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
@@ -457,7 +395,7 @@ export function buildPickingPrintHtml(data: PrintPickingPayload, opts?: PrintRen
   ${body}
 </div>
 </body>
-</html>`
+</html>`, loc)
 }
 
 const MANIFEST_PRINT_CSS = `
@@ -529,7 +467,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
     )
     .join('')
 
-  return `<!DOCTYPE html>
+  return finalizeBidi(`<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
@@ -568,7 +506,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
   </div>
   <div class="foot">${tx('printDoc.footer')}</div>
 </body>
-</html>`
+</html>`, loc)
 }
 
 /** Bordereau de remise: corps d'une page (un transporteur). */
@@ -646,7 +584,7 @@ function bordereauDocument(
     escapeHtml(docText(loc, key, vars))
   const title = datas.length === 1 ? tx('printDoc.bordereau.docTitle', { code: first.code }) : datas.map((d) => d.code).join(' · ')
   const pages = datas.map((d) => bordereauBody(d, d.bordereau!, opts)).join('\n')
-  return `<!DOCTYPE html>
+  return finalizeBidi(`<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
@@ -656,7 +594,7 @@ function bordereauDocument(
 <body>
 ${pages}
 </body>
-</html>`
+</html>`, loc)
 }
 
 /** Bordereau de remise (envoi depuis « À étiqueter »): A4, nom du transporteur en grand, boîtes de signature. */
@@ -692,7 +630,7 @@ export function buildQrCoverSheetHtml(data: PrintQrCoverPayload): string {
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
     escapeHtml(docText(loc, key, vars))
-  return `<!DOCTYPE html>
+  return finalizeBidi(`<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
@@ -710,7 +648,7 @@ export function buildQrCoverSheetHtml(data: PrintQrCoverPayload): string {
     <div class="cover-qr">${data.qrSvg}</div>
   </div>
 </body>
-</html>`
+</html>`, loc)
 }
 
 const LOT_LABEL_PRINT_CSS = `
@@ -809,7 +747,7 @@ export function buildLotLabelHtml(data: PrintLotLabelPayload): string {
     })
     .join('\n')
 
-  return `<!DOCTYPE html>
+  return finalizeBidi(`<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
 <meta charset="utf-8" />
@@ -817,5 +755,5 @@ export function buildLotLabelHtml(data: PrintLotLabelPayload): string {
 <style>${LOT_LABEL_PRINT_CSS}</style>
 </head>
 <body>${sheets}</body>
-</html>`
+</html>`, loc)
 }

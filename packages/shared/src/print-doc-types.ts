@@ -2,6 +2,10 @@ import type { DocLocale } from './print-doc-i18n.js'
 
 /** Print payloads rendered by `print-doc-html.ts` (browser print and server-side PDF). */
 
+/**
+ * Label paper. Stored values are historical: A6_THERMAL = 100×150 mm thermal roll (default), A4_1 = one A6 label
+ * (105×148 mm) per page, A4_4 = four labels per A4 sheet.
+ */
 export type LabelFormat = 'A6_THERMAL' | 'A4_1' | 'A4_4'
 
 export type PrintLineRow = {
@@ -14,7 +18,10 @@ export type PrintLineRow = {
 export type PrintLabelRow = {
   orderId: string
   ref: string
+  /** Long tracking number: printed as text only. */
   trackingNumber: string
+  /** Short code encoded in the barcode and printed under it (« AL1055A »). Absent on older payloads. */
+  barcodeCode?: string
   customerName: string
   customerPhone: string
   shippingAddress: string
