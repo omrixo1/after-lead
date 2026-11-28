@@ -1,11 +1,12 @@
 import { bagKindLabel } from '@/pages/wms/handouts/handout-utils'
 import type { MessageKey } from '@/lib/i18n'
-import type { ScanBag, ScanCarrier, ScanIssue, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
+import type { ScanBag, ScanIssue, ScanItem, ScanResult, ScanState } from '@/lib/scan-dispatch-api'
 
 type T = (key: MessageKey, vars?: Record<string, string | number>) => string
 
 export type ScanTone = 'ok' | 'warn' | 'err'
-export type ScanStep = 1 | 2 | 3
+/** 1 Scanner → 2 Envoyer (the carrier is chosen before printing, not here). */
+export type ScanStep = 1 | 2
 
 /** How long the line of a fresh scan stays highlighted. */
 export const BIG_FORMAT_MS = 2000
@@ -27,7 +28,10 @@ export function bagsFormat(t: T, bags: ScanBag[]): string {
 
 /** The one plain sentence for a line that cannot go (or should be checked) — every one says what to do. */
 export function issueText(t: T, issue: ScanIssue, carrierName: string): string {
-  return t(`scanDispatch.issue.${issue.code}` as MessageKey, { carrier: carrierName, stage: issue.stage ?? '—' })
+  return t(`scanDispatch.issue.${issue.code}` as MessageKey, {
+    carrier: issue.carrier ?? carrierName,
+    stage: issue.stage ?? '—',
+  })
 }
 
 /** Lines the packer can fix in place (phone, address, zone); the others are removed or fixed on the order. */
@@ -44,7 +48,6 @@ export type ScanBanner = { tone: ScanTone; title: string; detail: string }
 export function scanFeedback(
   t: T,
   res: ScanResult,
-  carrierName: string,
 ): { tone: ScanTone; note: ScanNote | null; banner: ScanBanner } {
   switch (res.result) {
     case 'ok': {
@@ -54,7 +57,7 @@ export function scanFeedback(
         .join(' · ')
       if (res.item.issue?.severity === 'error') {
         // Added to the list, but red: it will not be sent until it is fixed or removed.
-        const text = issueText(t, res.item.issue, carrierName)
+        const text = issueText(t, res.item.issue, res.item.carrier?.name ?? '')
         return { tone: 'err', note: null, banner: { tone: 'err', title: text, detail } }
       }
       return { tone: 'ok', note: null, banner: { tone: 'ok', title: format, detail } }
@@ -71,8 +74,11 @@ export function scanFeedback(
       const text = t(`scanDispatch.reject.${res.reason}` as MessageKey, {
         ref: cleanRef(res.ref),
         stage: res.stage ?? '—',
+        carrier: res.carrierName ?? '—',
       })
-      return { tone: 'err', note: { tone: 'err', text }, banner: { tone: 'err', title: text, detail: '' } }
+      // Another carrier's parcel is not an error: it is just set aside (orange).
+      const tone: ScanTone = res.reason === 'other_carrier' ? 'warn' : 'err'
+      return { tone, note: { tone, text }, banner: { tone, title: text, detail: '' } }
     }
     case 'unknown': {
       const text = t('scanDispatch.unknown', { code: res.barcode })
@@ -149,14 +155,39 @@ export function sendProgress(state: ScanState): { done: number; total: number } 
   return { done: Math.min(state.job.done, state.job.total), total: state.job.total }
 }
 
-/** Carrier to use: the one picked, else the server's suggestion (last used / governorate rule), else the first. */
-export function pickCarrier(carriers: ScanCarrier[], picked: string | null, suggested: string | null): ScanCarrier | null {
-  return (
-    carriers.find((c) => c.id === picked) ??
-    carriers.find((c) => c.id === suggested) ??
-    carriers[0] ??
-    null
-  )
+export type CarrierGroup = {
+  key: string
+  carrierId: string | null
+  /** Null = no carrier assigned (red lines). */
+  name: string | null
+  items: ScanItem[]
+  count: number
+  /** COD of every line of the group. */
+  cod: number
+  summary: BatchSummary
+}
+
+/** One section per carrier (by name; « no carrier » last), each with its count and COD total. */
+export function groupByCarrier(items: ScanItem[]): CarrierGroup[] {
+  const map = new Map<string, ScanItem[]>()
+  for (const i of items) {
+    const key = i.carrier?.id ?? ''
+    map.set(key, [...(map.get(key) ?? []), i])
+  }
+  const groups: CarrierGroup[] = [...map.entries()].map(([key, list]) => ({
+    key: key || 'none',
+    carrierId: key || null,
+    name: list[0]?.carrier?.name ?? null,
+    items: list,
+    count: list.length,
+    cod: list.reduce((sum, i) => sum + i.cod, 0),
+    summary: summarizeItems(list),
+  }))
+  return groups.sort((a, b) => {
+    if (!a.name) return 1
+    if (!b.name) return -1
+    return a.name.localeCompare(b.name)
+  })
 }
 
 /** The carrier's own words, kept as is but trimmed to one line. */
@@ -166,14 +197,13 @@ export function oneLine(message: string, max = 160): string {
 }
 
 /**
- * Where the modal opens: a send in progress or its result → step 3; a saved batch → ask to resume (step 2 once
- * accepted); nothing yet → step 2 when a carrier is preselected, else step 1.
+ * Where the modal opens: a send in progress or its result → step 2 (Envoyer); a saved batch → ask to resume (the scan
+ * step once accepted); nothing yet → scanning.
  */
 export function initialStep(state: ScanState): { step: ScanStep; askResume: boolean } {
   const summary = summarizeItems(state.items)
-  if (state.sending || summary.sent > 0) return { step: 3, askResume: false }
-  if (state.items.length > 0) return { step: 2, askResume: true }
-  return { step: state.carriers.length > 0 ? 2 : 1, askResume: false }
+  if (state.sending || summary.sent > 0) return { step: 2, askResume: false }
+  return { step: 1, askResume: state.items.length > 0 }
 }
 
 /** The modal shows a finished send (not the confirmation): the batch holds lines that already reached the carrier. */

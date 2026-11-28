@@ -36,7 +36,10 @@ describe('orderCod', () => {
 describe('labels and manifest print the COD total', () => {
   it('label payload: free shipping stays 0, total TTC = stored total, no phantom discount', async () => {
     const svc = new ShipmentService(
-      { tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Vea' }) } } as never,
+      {
+        tenant: { findUnique: jest.fn().mockResolvedValue({ name: 'Vea' }) },
+        wmsPrepackAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      } as never,
       {} as never,
       { getSettings: jest.fn().mockResolvedValue({ labelFormat: 'A6_THERMAL', labelDecimals: 3, showHtVat: false }) } as never,
       {} as never,

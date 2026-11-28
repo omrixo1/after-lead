@@ -2,7 +2,17 @@ import { apiFetch } from '@/lib/api'
 
 const BASE = '/shipping/scan-dispatch'
 
-export type ScanRejectReason = 'cancelled' | 'stage' | 'sent' | 'not_printed' | 'other_store' | 'no_bags'
+export type ScanRejectReason =
+  | 'cancelled'
+  | 'stage'
+  | 'sent'
+  | 'sent_carrier'
+  | 'not_printed'
+  | 'other_store'
+  | 'no_bags'
+  | 'no_carrier'
+  | 'label_stale'
+  | 'other_carrier'
 
 export type ScanBag = { packQty: number | null; qty: number; name: string }
 
@@ -19,7 +29,10 @@ export type ScanIssueCode =
   | 'zone'
   | 'cod'
   | 'changed'
-export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string }
+  | 'sent_carrier'
+  | 'no_carrier'
+  | 'label_stale'
+export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string; carrier?: string }
 
 export type ScanItem = {
   orderId: string
@@ -36,6 +49,8 @@ export type ScanItem = {
   lastError: string | null
   trackingNumber: string | null
   scannedAt: string
+  /** Carrier the parcel goes to (assigned before printing). Null = none: the line is red. */
+  carrier: { id: string; name: string; carrierKey: string } | null
   issue: ScanIssue | null
 }
 
@@ -43,14 +58,19 @@ export type ScanCarrier = {
   id: string
   name: string
   carrierKey: string
-  isDefault: boolean
   /** « Étiquette transporteur requise »: print the carrier's own label after the send. */
   labelRequired: boolean
   /** Sandbox carrier: fake tracking numbers. */
   testMode: boolean
 }
 
-export type ScanBordereau = { id: string; code: string; orderCount: number; carrierName: string | null }
+export type ScanBordereau = {
+  id: string
+  code: string
+  orderCount: number
+  carrierName: string | null
+  carrierAccountId: string | null
+}
 
 export type ScanJob = {
   id: string
@@ -71,7 +91,8 @@ export type ScanState = {
   bordereaux: ScanBordereau[]
   requireScan: boolean
   carriers: ScanCarrier[]
-  carrierAccountId: string | null
+  /** « Ne scanner que »: only this carrier's parcels are accepted (null = all). */
+  filterCarrierAccountId: string | null
 }
 
 type Counts = { printedCount: number; scannedCount: number }
@@ -79,7 +100,7 @@ type Counts = { printedCount: number; scannedCount: number }
 export type ScanResult =
   | ({ result: 'ok'; item: ScanItem; titles: string[] } & Counts)
   | ({ result: 'duplicate'; orderId: string; ref: string } & Counts)
-  | ({ result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string } & Counts)
+  | ({ result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string } & Counts)
   | ({ result: 'unknown'; barcode: string } & Counts)
 
 export type ScanMissingItem = {
@@ -126,8 +147,9 @@ export function postAddPrinted(token: string) {
   return apiFetch<{ added: number }>(`${BASE}/add-printed`, { token, method: 'POST' })
 }
 
-export function putScanCarrier(token: string, carrierAccountId: string) {
-  return apiFetch<{ carrierAccountId: string }>(`${BASE}/carrier`, {
+/** « Ne scanner que »: set aside the parcels of other carriers while scanning (null = every carrier). */
+export function putScanFilter(token: string, carrierAccountId: string | null) {
+  return apiFetch<{ filterCarrierAccountId: string | null }>(`${BASE}/filter`, {
     token,
     method: 'PUT',
     body: JSON.stringify({ carrierAccountId }),
@@ -135,7 +157,7 @@ export function putScanCarrier(token: string, carrierAccountId: string) {
 }
 
 /** `sendKey` identifies one confirmation: a double click or a repeated request never sends twice. */
-export function postScanSend(token: string, body: { carrierAccountId: string; sendKey: string }) {
+export function postScanSend(token: string, body: { sendKey: string }) {
   return apiFetch<{ jobId: string; total: number; skipped: number; alreadyRunning: boolean }>(`${BASE}/send`, {
     token,
     method: 'POST',

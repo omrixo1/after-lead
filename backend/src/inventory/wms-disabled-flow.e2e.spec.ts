@@ -195,6 +195,7 @@ describe('WMS OFF — simple stock keeps working', () => {
     await prisma.variant.deleteMany({ where: { tenantId } })
     await prisma.product.deleteMany({ where: { tenantId } })
     await prisma.tenantShippingSettings.deleteMany({ where: { tenantId } })
+    await prisma.carrierAccount.deleteMany({ where: { tenantId } })
     await prisma.tenantCompany.deleteMany({ where: { tenantId } })
     await prisma.tenantInventorySettings.deleteMany({ where: { tenantId } })
     await prisma.membership.deleteMany({ where: { tenantId } })
@@ -477,6 +478,14 @@ describe('WMS OFF — simple stock keeps working', () => {
     })
 
     it('reserve a parcel on confirm → print label → scan → READY_TO_SHIP → manifest', async () => {
+      // The label shows the carrier: the workspace needs a default one before anything can be printed.
+      const testCarrier = await prisma.carrierAccount.create({
+        data: { tenantId: parcel.tenantId, carrierKey: 'test', name: 'Transporteur test', credentialsEnc: '', active: true },
+      })
+      await prisma.tenantShippingSettings.update({
+        where: { tenantId: parcel.tenantId },
+        data: { defaultCarrierAccountId: testCarrier.id },
+      })
       const order = await newOrder(parcel, [[parcel.variantA, 1]])
       await confirm(parcel, order.id)
       expect(

@@ -659,8 +659,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
 
     // Confirmed orders get a carrier on their own (the only / default one) and the list says which.
     const list = await owner('GET', '/orders?pageSize=100')
-    const rows = list.body.items as Array<Body & { id: string; carrier: { id: string } | null; labelStale: boolean }>
-    expect(rows.find((r) => r.id === p1)?.carrier).toMatchObject({ id: expect.any(String) })
+    const rows = list.body.items as Array<Body & { id: string; assignedCarrier: { id: string } | null; labelStale: boolean }>
+    expect(rows.find((r) => r.id === p1)?.assignedCarrier).toMatchObject({ id: expect.any(String) })
 
     // Change before printing: A for P1, B for P2/P3. No label to reprint yet.
     const to = async (ids: string[], id: string) =>

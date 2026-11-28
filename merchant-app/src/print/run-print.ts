@@ -3,6 +3,7 @@ import { toast } from '@afterlead/ui'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 import {
   buildLabelsPrintHtml,
+  buildBordereauxPrintHtml,
   buildManifestPrintHtml,
   buildPickingPrintHtml,
   type PrintLabelsPayload,
@@ -561,6 +562,21 @@ export async function printManifestPayload(data: PrintManifestPayload): Promise<
     expectedPages: 1,
     pageSelector: 'body',
     toastMessage: tr('shippingUi.print.manifest', { code: data.code }),
+  })
+}
+
+/**
+ * Several bordereaux (one per carrier) in ONE document: one page per carrier, carrier name in big letters on top.
+ * A single one prints like before.
+ */
+export async function printManifestPayloads(list: PrintManifestPayload[]): Promise<PrintJobResult> {
+  if (list.length === 1) return printManifestPayload(list[0]!)
+  const html = buildBordereauxPrintHtml(list)
+  debugLog(`html ready (${list.length} bordereaux)`)
+  return printHtmlDocument(html, {
+    expectedPages: list.length,
+    pageSelector: '.bordereau-page',
+    toastMessage: tr('shippingUi.print.manifest', { code: list.map((d) => d.code).join(' · ') }),
   })
 }
 

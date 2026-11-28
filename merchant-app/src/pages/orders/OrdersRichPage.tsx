@@ -18,6 +18,7 @@ import {
 } from '@afterlead/ui'
 import {
   AlarmClock,
+  AlertTriangle,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -42,6 +43,7 @@ import {
   Lock,
   Search,
   StickyNote,
+  Truck,
   X,
 } from 'lucide-react'
 
@@ -61,6 +63,7 @@ import {
   type StatusTone,
 } from '@/components/data-table'
 import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
+import { ChangeCarrierDialog } from '@/pages/orders/ChangeCarrierDialog'
 import { LabelScanModal } from '@/pages/orders/LabelScanModal'
 import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view'
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
@@ -369,6 +372,8 @@ type OrderRow = {
   printCount?: number
   stockHoldReason?: string | null
   scanLock?: { by: string | null; status: string } | null
+  assignedCarrier?: { id: string; name: string; carrierKey: string } | null
+  labelStale?: boolean
   parcelWait?: Array<{
     templateId: string | null
     name: string
@@ -468,6 +473,7 @@ type ToggleColId =
   | 'ref'
   | 'flags'
   | 'stockHold'
+  | 'assignedCarrier'
   | 'gov'
   | 'total'
   | 'products'
@@ -504,6 +510,7 @@ const TOGGLE_COLS: Array<{
   { id: 'products', key: 'orders.col.products', width: '21%', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
   { id: 'stockHold', key: 'orders.col.stockHold', width: '148px', defaultOn: true },
+  { id: 'assignedCarrier', key: 'orderCarrier.col', width: '156px', defaultOn: false },
   { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
   { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
@@ -542,7 +549,7 @@ const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   toPrepare: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   notReleased: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
   releaseBlocked: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  toLabel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
+  toLabel: ['client', 'products', 'gov', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
   toConfirm: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   inDelivery: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
   pending: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
@@ -804,6 +811,8 @@ function mapListItem(item: OrderListItem): OrderRow {
     printCount: item.printCount ?? 0,
     stockHoldReason: item.stockHoldReason ?? null,
     scanLock: item.scanLock ?? null,
+    assignedCarrier: item.assignedCarrier ?? null,
+    labelStale: Boolean(item.labelStale),
     parcelWait: item.parcelWait ?? null,
     shortages: item.shortages ?? null,
     stageId: item.stageId ?? null,
@@ -942,6 +951,19 @@ function PulseCount({ value, className }: { value: number | null; className?: st
   )
 }
 
+/** Orange badge: the printed label no longer matches the order's carrier. */
+function StaleLabelBadge({ label }: { label: string }) {
+  return (
+    <span
+      className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-orange-100 px-1.5 text-[11px] font-semibold text-orange-900 dark:bg-orange-500/15 dark:text-orange-200"
+      title={label}
+    >
+      <Printer className="size-3" aria-hidden />
+      {label}
+    </span>
+  )
+}
+
 export function OrdersRichPage() {
   const { t, locale } = useI18n()
   const govLabel = useGovernorateLabel()
@@ -1042,6 +1064,8 @@ export function OrdersRichPage() {
   const [openId, setOpenId] = useState<string | null>(() => searchParams.get('order'))
   const [detail, setDetail] = useState<OrderDetail | null>(null)
   const [whDialogOrderId, setWhDialogOrderId] = useState<string | null>(null)
+  const [carrierDialog, setCarrierDialog] = useState<{ ids: string[]; currentId: string | null } | null>(null)
+  const openCarrierDialog = (ids: string[], currentId: string | null) => setCarrierDialog({ ids, currentId })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [reloading, setReloading] = useState(false)
@@ -2454,6 +2478,9 @@ export function OrdersRichPage() {
       case 'change_warehouse':
         setWhDialogOrderId(orderId)
         return
+      case 'change_carrier':
+        openCarrierDialog([orderId], order.assignedCarrier?.id ?? null)
+        return
       case 'reprint':
         void shipPrintSelected([orderId])
         return
@@ -2543,6 +2570,11 @@ export function OrdersRichPage() {
     }
     if (action.id === 'send_shipper') {
       void sendShipper(ids)
+      return
+    }
+    if (action.id === 'change_carrier') {
+      const carrierIds = new Set(selectedOrders.map((o) => o.assignedCarrier?.id ?? ''))
+      openCarrierDialog(ids, carrierIds.size === 1 ? ([...carrierIds][0] || null) : null)
       return
     }
     if (action.id === 'reprint') {
@@ -3116,6 +3148,22 @@ export function OrdersRichPage() {
     if (!token) return
     const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
+    // The label shows the carrier: an order without one cannot be printed (red « Choisir un transporteur »).
+    if (parcelOnly) {
+      const noCarrier = orders.filter(
+        (o) => ids.includes(o.internalId) && o.status === 'confirmed' && o.assignedCarrier === null,
+      )
+      if (noCarrier.length > 0) {
+        toast.error(t('orderCarrier.print.blocked', { count: noCarrier.length }), {
+          durationMs: 12000,
+          action: {
+            label: t('orderCarrier.pick'),
+            onClick: () => openCarrierDialog(noCarrier.map((o) => o.internalId), null),
+          },
+        })
+        return
+      }
+    }
     setShipBusy(true)
     /** Filet de sécurité UI — ne jamais laisser les boutons grisés indéfiniment. */
     const busyWatch = window.setTimeout(() => setShipBusy(false), 15_000)
@@ -4707,7 +4755,35 @@ export function OrdersRichPage() {
                             {scanLockText(t, order.scanLock)}
                           </span>
                         ) : null}
+                        {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
                       </div>
+                    ) : col.id === 'assignedCarrier' ? (
+                      order.status === 'confirmed' ? (
+                        <button
+                          type="button"
+                          className="flex min-w-0 flex-col items-start gap-1 rounded text-start hover:underline"
+                          aria-label={t('orderCarrier.edit.aria', { ref: order.id })}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            openCarrierDialog([order.internalId], order.assignedCarrier?.id ?? null)
+                          }}
+                        >
+                          {order.assignedCarrier ? (
+                            <span className={cn('flex min-w-0 items-center gap-1 text-[13px] font-semibold', dt.truncate)}>
+                              <Truck className="size-3.5 shrink-0" aria-hidden />
+                              {order.assignedCarrier.name}
+                            </span>
+                          ) : (
+                            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-red-100 px-2 text-[11px] font-semibold text-red-800 dark:bg-red-500/15 dark:text-red-200">
+                              <AlertTriangle className="size-3" aria-hidden />
+                              {t('orderCarrier.pick')}
+                            </span>
+                          )}
+                          {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
+                        </button>
+                      ) : (
+                        <span className={cn('text-[13px]', dt.secondary)}>—</span>
+                      )
                     ) : col.id === 'gov' ? (
                       <LocationCell governorate={govLabel(order.governorate)} city={order.city} />
                     ) : col.id === 'total' ? (
@@ -5669,6 +5745,15 @@ export function OrdersRichPage() {
           }}
         />
       ) : null}
+
+      <ChangeCarrierDialog
+        open={Boolean(carrierDialog)}
+        orderIds={carrierDialog?.ids ?? []}
+        currentId={carrierDialog?.currentId ?? null}
+        token={token ?? ''}
+        onClose={() => setCarrierDialog(null)}
+        onChanged={() => void loadOrders({ silent: true })}
+      />
 
       <ChangeWarehouseDialog
         open={Boolean(whDialogOrderId)}

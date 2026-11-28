@@ -290,7 +290,7 @@ export class OrdersService {
         ...this.toListRow(row, nonPhysicalVariantIds),
         probableDuplicate: Boolean(peers && [...peers].some((id) => id !== row.id)),
         scanLock: scanLocks.get(row.id) ?? null,
-        carrier: carriers.get(row.id) ?? null,
+        assignedCarrier: carriers.get(row.id) ?? null,
         // The printed label is an older version than the order needs (carrier changed since).
         labelStale: row.labelPrintedAt != null && (row.labelPrintedVersion ?? 1) !== row.labelVersion,
       }

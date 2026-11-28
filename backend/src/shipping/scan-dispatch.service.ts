@@ -500,9 +500,16 @@ export class ScanDispatchService implements OnModuleInit {
         code: m.code,
         orderCount: m._count.items,
         carrierName: m.carrierAccount?.name ?? null,
+        carrierAccountId: m.carrierAccountId,
       })),
       requireScan: settings.verifyLabelsByScan,
-      carriers: choices.map((c) => ({ id: c.id, name: c.name, carrierKey: c.carrierKey })),
+      carriers: choices.map((c) => ({
+        id: c.id,
+        name: c.name,
+        carrierKey: c.carrierKey,
+        labelRequired: c.labelRequired,
+        testMode: c.testMode,
+      })),
       /** « Ne scanner que »: only this carrier's parcels are accepted (null = all carriers). */
       filterCarrierAccountId:
         batch?.carrierAccountId && carrierName.has(batch.carrierAccountId) ? batch.carrierAccountId : null,

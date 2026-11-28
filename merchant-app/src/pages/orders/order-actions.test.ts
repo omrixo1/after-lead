@@ -79,6 +79,7 @@ describe('getOrderActions', () => {
       'open_etiquetage',
       'mark_store_pickup',
       'reprint',
+      'change_carrier',
       'view',
       'cancel',
     ])

@@ -430,16 +430,20 @@ export function LabelScanSkeleton() {
   return (
     <div aria-busy="true" className="flex w-full flex-col gap-4">
       <div className="flex items-center gap-3">
-        {Array.from({ length: 3 }).map((_, i) => (
+        {Array.from({ length: 2 }).map((_, i) => (
           <Skeleton key={i} className="h-8 flex-1 rounded-full" />
         ))}
       </div>
+      <Skeleton className="h-8 w-72 rounded-md" />
       <Skeleton className="h-16 w-full rounded-xl" />
-      <div className="space-y-2">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-14 w-full rounded-lg" />
-        ))}
-      </div>
+      {Array.from({ length: 2 }).map((_, g) => (
+        <div key={g} className="space-y-2">
+          <Skeleton className="h-9 w-full rounded-lg" />
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))}
+        </div>
+      ))}
       <div className="flex items-center justify-end">
         <Skeleton className="h-12 w-56 rounded-lg" />
       </div>

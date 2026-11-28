@@ -126,6 +126,10 @@ export type OrderListItem = {
   stockHoldReason?: string | null
   /** Order is in an open scan batch (« En cours d'envoi par … »). */
   scanLock?: { by: string | null; status: string } | null
+  /** Carrier of an « À étiqueter » order (assigned, or what the rules / default would pick). Null = none. */
+  assignedCarrier?: { id: string; name: string; carrierKey: string } | null
+  /** Printed label is out of date (carrier changed since): reprint it. */
+  labelStale?: boolean
   /** Manques de colis prêts (Attente colis). */
   parcelWait?: Array<{
     templateId: string | null

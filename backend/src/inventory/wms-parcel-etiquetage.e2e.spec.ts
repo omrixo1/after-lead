@@ -95,8 +95,12 @@ describe('PARCEL_ONLY Étiquetage → handover', () => {
         taxId: '1234567/A/M/000',
       },
     })
+    // The label shows the carrier: every confirmed order needs one before it can be printed.
+    const testCarrier = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'test', name: 'Transporteur test', credentialsEnc: '', active: true },
+    })
     await prisma.tenantShippingSettings.create({
-      data: { tenantId, defaultCarrierAccountId: null },
+      data: { tenantId, defaultCarrierAccountId: testCarrier.id },
     })
 
     const hash = await bcrypt.hash(password, 4)
@@ -185,6 +189,7 @@ describe('PARCEL_ONLY Étiquetage → handover', () => {
     await prisma.variant.deleteMany({ where: { tenantId } })
     await prisma.product.deleteMany({ where: { tenantId } })
     await prisma.tenantShippingSettings.deleteMany({ where: { tenantId } })
+    await prisma.carrierAccount.deleteMany({ where: { tenantId } })
     await prisma.tenantCompany.deleteMany({ where: { tenantId } })
     await prisma.tenantInventorySettings.deleteMany({ where: { tenantId } })
     await prisma.membership.deleteMany({ where: { tenantId } })

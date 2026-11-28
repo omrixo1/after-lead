@@ -1025,3 +1025,20 @@ export function scanBatch(
     body: JSON.stringify(body),
   })
 }
+export type ChangeCarrierSkipReason = 'not_found' | 'stage' | 'sent' | 'in_send' | 'cancel_failed'
+
+export type ChangeCarrierResult = {
+  changed: string[]
+  /** Orders whose printed label is now out of date (« Étiquette à réimprimer »). */
+  reprint: string[]
+  skipped: Array<{ orderId: string; reason: ChangeCarrierSkipReason }>
+}
+
+/** « Changer de transporteur »: one order or many. A printed label becomes out of date and must be reprinted. */
+export function changeOrdersCarrier(token: string, orderIds: string[], carrierAccountId: string) {
+  return apiFetch<ChangeCarrierResult>('/shipping/orders/carrier', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ orderIds, carrierAccountId }),
+  })
+}

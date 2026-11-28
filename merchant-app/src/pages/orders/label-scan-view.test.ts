@@ -5,11 +5,11 @@ import {
   applyScanResult,
   bagsFormat,
   cleanRef,
+  groupByCarrier,
   initialStep,
   isFixable,
   isResultView,
   oneLine,
-  pickCarrier,
   removeScanItem,
   resultHeadline,
   ScannerGuard,
@@ -38,6 +38,7 @@ function item(over: Partial<ScanItem> = {}): ScanItem {
     lastError: null,
     trackingNumber: null,
     scannedAt: '2026-11-28T10:00:00Z',
+    carrier: { id: 'c1', name: 'Intigo', carrierKey: 'intigo' },
     issue: null,
     ...over,
   }
@@ -54,12 +55,10 @@ function state(over: Partial<ScanState> = {}): ScanState {
     bordereaux: [],
     requireScan: true,
     carriers: [],
-    carrierAccountId: null,
+    filterCarrierAccountId: null,
     ...over,
   }
 }
-
-const carrier = (id: string) => ({ id, name: id, carrierKey: id, isDefault: false, labelRequired: false, testMode: false })
 
 describe('label-scan-view', () => {
   it('strips the # of a ref', () => {
@@ -81,14 +80,14 @@ describe('label-scan-view', () => {
 
   it('maps a scan to a tone and a big banner: format on OK, the reason otherwise', () => {
     const ok: ScanResult = { result: 'ok', item: item(), titles: [], printedCount: 3, scannedCount: 1 }
-    const o = scanFeedback(t, ok, 'Intigo')
+    const o = scanFeedback(t, ok)
     expect(o.tone).toBe('ok')
     expect(o.note).toBeNull()
     expect(o.banner.title).toBe('WMSHANDOUT.BAG.PACK|N=2')
     expect(o.banner.detail).toContain('#1055')
 
     const dup: ScanResult = { result: 'duplicate', orderId: 'o1', ref: '#1055', printedCount: 3, scannedCount: 1 }
-    const d = scanFeedback(t, dup, 'Intigo')
+    const d = scanFeedback(t, dup)
     expect(d.tone).toBe('warn')
     expect(d.banner.title).toBe('scanDispatch.banner.dup')
 
@@ -100,18 +99,18 @@ describe('label-scan-view', () => {
       printedCount: 3,
       scannedCount: 1,
     }
-    const r = scanFeedback(t, rej, 'Intigo')
+    const r = scanFeedback(t, rej)
     expect(r.tone).toBe('err')
     expect(r.banner.title).toContain('scanDispatch.reject.not_printed')
 
     const unk: ScanResult = { result: 'unknown', barcode: 'XYZ', printedCount: 3, scannedCount: 1 }
-    expect(scanFeedback(t, unk, 'Intigo').banner.title).toContain('code=XYZ')
+    expect(scanFeedback(t, unk).banner.title).toContain('code=XYZ')
   })
 
   it('a scan that is added but invalid is red with its sentence, not green', () => {
     const bad = item({ issue: { code: 'zone', severity: 'error' } })
     const res: ScanResult = { result: 'ok', item: bad, titles: [], printedCount: 3, scannedCount: 1 }
-    const fb = scanFeedback(t, res, 'Intigo')
+    const fb = scanFeedback(t, res)
     expect(fb.tone).toBe('err')
     expect(fb.banner.title).toContain('scanDispatch.issue.zone')
     expect(fb.banner.title).toContain('carrier=Intigo')
@@ -171,12 +170,10 @@ describe('label-scan-view', () => {
     expect(sendProgress(state({ sending: true, job: { ...job, done: 15 } }))).toEqual({ done: 12, total: 12 })
   })
 
-  it('opens on the right step: result / progress, resume question, scanning, carrier', () => {
-    const c = [carrier('a')]
-    expect(initialStep(state({ carriers: c, sending: true }))).toEqual({ step: 3, askResume: false })
-    expect(initialStep(state({ carriers: c, items: [item({ status: 'SENT' })] }))).toEqual({ step: 3, askResume: false })
-    expect(initialStep(state({ carriers: c, items: [item(), item({ orderId: 'b' })] }))).toEqual({ step: 2, askResume: true })
-    expect(initialStep(state({ carriers: c }))).toEqual({ step: 2, askResume: false })
+  it('opens on the right step: result / progress (Envoyer), resume question, scanning', () => {
+    expect(initialStep(state({ sending: true }))).toEqual({ step: 2, askResume: false })
+    expect(initialStep(state({ items: [item({ status: 'SENT' })] }))).toEqual({ step: 2, askResume: false })
+    expect(initialStep(state({ items: [item(), item({ orderId: 'b' })] }))).toEqual({ step: 1, askResume: true })
     expect(initialStep(state())).toEqual({ step: 1, askResume: false })
   })
 
@@ -186,12 +183,37 @@ describe('label-scan-view', () => {
     expect(isResultView(state({ items: [item()] }))).toBe(false)
   })
 
-  it('picks the carrier: choice, then suggestion, then the first', () => {
-    const list = [carrier('a'), carrier('b'), carrier('c')]
-    expect(pickCarrier(list, 'c', 'b')?.id).toBe('c')
-    expect(pickCarrier(list, 'zzz', 'b')?.id).toBe('b')
-    expect(pickCarrier(list, null, null)?.id).toBe('a')
-    expect(pickCarrier([], null, null)).toBeNull()
+  it('groups the lines by carrier: one section each with its count and COD, no carrier last', () => {
+    const b = { id: 'c2', name: 'Shipper', carrierKey: 'shipper' }
+    const groups = groupByCarrier([
+      item({ orderId: 'a', cod: 10 }),
+      item({ orderId: 'b', cod: 5, carrier: b }),
+      item({ orderId: 'c', cod: 20 }),
+      item({ orderId: 'd', cod: 1, carrier: null, issue: { code: 'no_carrier', severity: 'error' } }),
+    ])
+    expect(groups.map((g) => g.name)).toEqual(['Intigo', 'Shipper', null])
+    expect(groups[0]).toMatchObject({ count: 2, cod: 30, carrierId: 'c1' })
+    expect(groups[0]!.summary).toMatchObject({ ready: 2, readyCod: 30 })
+    expect(groups[2]).toMatchObject({ key: 'none', count: 1 })
+    expect(groups[2]!.summary.blocked).toBe(1)
+  })
+
+  it('a parcel of another carrier is orange (set aside), not red; a stale label is red', () => {
+    const other: ScanResult = {
+      result: 'rejected',
+      orderId: 'o',
+      ref: '#7',
+      reason: 'other_carrier',
+      carrierName: 'Shipper',
+      printedCount: 1,
+      scannedCount: 0,
+    }
+    const fb = scanFeedback(t, other)
+    expect(fb.tone).toBe('warn')
+    expect(fb.banner.title).toContain('scanDispatch.reject.other_carrier')
+    expect(fb.banner.title).toContain('carrier=Shipper')
+    expect(scanFeedback(t, { ...other, reason: 'label_stale' }).tone).toBe('err')
+    expect(scanFeedback(t, { ...other, reason: 'sent_carrier' }).tone).toBe('err')
   })
 
   it('shortens a long carrier error to one line', () => {

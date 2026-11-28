@@ -42,6 +42,8 @@ export type OrderActionId =
   | 'send_shipper'
   | 'cancel_shipper'
   | 'change_warehouse'
+  /** Parcel mode: carrier chosen before printing (the label shows it). */
+  | 'change_carrier'
   | 'reprint'
   /** Parcel mode: open Préparation › Colis prêts for missing templates. */
   | 'view_pack_demand'
@@ -70,6 +72,7 @@ export type OrderActionDialog =
   | 'reason'
   | 'postpone'
   | 'warehouse'
+  | 'carrier'
   | 'delete'
   | 'cancel_shipment'
 
@@ -171,6 +174,7 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'send_shipper',
   'cancel_shipper',
   'change_warehouse',
+  'change_carrier',
   'reprint',
   'cancel_shipment',
   'add_manifest',
@@ -382,6 +386,12 @@ export function getOrderActions(
           id: 'reprint',
           label: tr('orderActions.printLabels'),
           icon: 'printer',
+        })
+        actions.push({
+          id: 'change_carrier',
+          label: tr('orderCarrier.change'),
+          icon: 'truck',
+          needsDialog: 'carrier',
         })
       } else {
         actions.push({
@@ -652,6 +662,7 @@ export function bulkStatusForAction(
     'send_shipper',
     'cancel_shipper',
     'change_warehouse',
+    'change_carrier',
     'reprint',
     'cancel_shipment',
     'add_manifest',
