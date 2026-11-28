@@ -759,14 +759,18 @@ export class ShipmentService {
     orderId: string,
     opts: { carrierAccountId: string; actorUserId: string },
   ): Promise<{ trackingNumber: string; carrierKey: string; carrierName: string; previousTracking: string | null; created: boolean }> {
-    const account = await this.prisma.carrierAccount.findFirst({
-      where: { id: opts.carrierAccountId, tenantId, active: true },
-    })
+    // Independent reads go out together (each statement is a round trip to the database).
+    const [account, order, settings] = await Promise.all([
+      this.prisma.carrierAccount.findFirst({
+        where: { id: opts.carrierAccountId, tenantId, active: true },
+      }),
+      this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
+      }),
+      this.settings.getSettings(tenantId),
+    ])
     if (!account) throw new Error('Transporteur introuvable ou désactivé')
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId },
-      include: { warehouse: { select: SYNC_WAREHOUSE_SELECT } },
-    })
     if (!order) throw new Error('Commande introuvable')
     if (order.cancelled || order.status === OrderStatus.CANCELLED) throw new Error('Commande annulée')
 
@@ -788,7 +792,6 @@ export class ShipmentService {
       throw new Error(`Colis déjà créé chez un autre transporteur (${order.carrier ?? '?'})`)
     }
 
-    const settings = await this.settings.getSettings(tenantId)
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
     const previousTracking = order.carrier === CARRIER_NONE ? order.trackingNumber : null
     const alreadyAtCarrier = Boolean(order.shipmentSyncedAt && order.trackingNumber && sameCarrier)
@@ -807,16 +810,18 @@ export class ShipmentService {
       { preloaded: order },
     )
     // The parcel now exists at this carrier because of this flow (not the old one): it stays sendable on a retry.
-    await this.prisma.order.updateMany({
-      where: { id: order.id, tenantId, labelPrecreatedAt: null },
-      data: { labelPrecreatedAt: new Date() },
-    })
     if (!this.etiquetage) throw new Error('Étiquetage indisponible')
-    const committed = await this.etiquetage.commitReady(
-      tenantId,
-      { id: order.id, status: order.status, stageId: order.stageId },
-      opts.actorUserId,
-    )
+    const [, committed] = await Promise.all([
+      this.prisma.order.updateMany({
+        where: { id: order.id, tenantId, labelPrecreatedAt: null },
+        data: { labelPrecreatedAt: new Date() },
+      }),
+      this.etiquetage.commitReady(
+        tenantId,
+        { id: order.id, status: order.status, stageId: order.stageId },
+        opts.actorUserId,
+      ),
+    ])
     if (!committed) throw new Error('Aucun sac réservé pour cette commande')
     await this.prisma.order.updateMany({
       where: { id: order.id, tenantId },

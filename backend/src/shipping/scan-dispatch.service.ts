@@ -432,7 +432,7 @@ export class ScanDispatchService implements OnModuleInit {
       this.bagsByOrder(tenantId, pendingIds, WmsPrepackAllocationStatus.RESERVED),
       this.bagsByOrder(tenantId, sentIds, WmsPrepackAllocationStatus.USED),
     ])
-    const [job, manifests, settings, counts, choices] = await Promise.all([
+    let [job, manifests, settings, counts, choices] = await Promise.all([
       batch?.prepareJobId
         ? this.prisma.shipmentPrepareJob.findUnique({ where: { id: batch.prepareJobId } })
         : null,
@@ -453,6 +453,31 @@ export class ScanDispatchService implements OnModuleInit {
       this.counts(tenantId, batch?.id ?? null, storeIds),
       this.orderCarriers.choices(tenantId),
     ])
+    // Self-heal: the send finished long ago, parcels reached the carrier, but the bordereau was never written (the
+    // process stopped between the job's end and its creation). The creation is idempotent per carrier.
+    if (
+      batch &&
+      job?.status === 'COMPLETED' &&
+      !manifests.length &&
+      sentIds.length &&
+      job.finishedAt &&
+      Date.now() - job.finishedAt.getTime() > 10_000
+    ) {
+      await this.finalizeJob(job as PrepareJobRow).catch((err) =>
+        this.logger.warn(`bordereau self-heal: ${err instanceof Error ? err.message : String(err)}`),
+      )
+      manifests = await this.prisma.shippingManifest.findMany({
+        where: { tenantId, scanBatchId: batch.id },
+        orderBy: { createdAt: 'asc' },
+        select: {
+          id: true,
+          code: true,
+          carrierAccountId: true,
+          carrierAccount: { select: { name: true } },
+          _count: { select: { items: true } },
+        },
+      })
+    }
     const carrierName = new Map(choices.map((c) => [c.id, c.name]))
     // Each parcel is checked against ITS carrier (assigned before printing), not against one carrier for the batch.
     const carriersByOrder = await this.orderCarriers.resolveMany(

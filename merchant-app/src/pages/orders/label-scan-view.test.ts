@@ -159,10 +159,18 @@ describe('label-scan-view', () => {
     expect(sum.sentOrderIds).toEqual(['e'])
   })
 
-  it('result headline: « 10 envoyés ✓ · 2 en erreur »', () => {
-    const base = summarizeItems([item({ status: 'SENT' }), item({ orderId: 'x', status: 'FAILED' })])
-    expect(resultHeadline(t, base)).toContain('scanDispatch.result.both|ok=1,failed=1')
-    expect(resultHeadline(t, summarizeItems([item({ status: 'SENT' })]))).toContain('scanDispatch.result.ok|ok=1')
+  it('result headline: « 10 envoyés ✓ · 2 en erreur », singular for one parcel (« 1 envoyé »)', () => {
+    const many = summarizeItems([
+      ...Array.from({ length: 2 }, (_, i) => item({ orderId: `s${i}`, status: 'SENT' })),
+      item({ orderId: 'x', status: 'FAILED' }),
+    ])
+    expect(resultHeadline(t, many)).toContain('scanDispatch.result.both|ok=2,failed=1')
+    const one = summarizeItems([item({ status: 'SENT' }), item({ orderId: 'x', status: 'FAILED' })])
+    expect(resultHeadline(t, one)).toContain('scanDispatch.result.both.one|ok=1,failed=1')
+    expect(resultHeadline(t, summarizeItems([item({ status: 'SENT' })]))).toContain('scanDispatch.result.ok.one|ok=1')
+    expect(
+      resultHeadline(t, summarizeItems([item({ status: 'SENT' }), item({ orderId: 'y', status: 'SENT' })])),
+    ).toContain('scanDispatch.result.ok|ok=2')
     expect(resultHeadline(t, summarizeItems([item({ status: 'FAILED' })]))).toContain('scanDispatch.result.none')
   })
 

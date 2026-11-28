@@ -292,9 +292,10 @@ export function isResultView(state: ScanState): boolean {
 export function resultHeadline(t: T, summary: BatchSummary): string {
   if (summary.sent === 0) return t('scanDispatch.result.none', { failed: summary.blocked })
   const failed = summary.blocked
+  const one = summary.sent === 1 ? '.one' : ''
   return failed > 0
-    ? t('scanDispatch.result.both', { ok: summary.sent, failed })
-    : t('scanDispatch.result.ok', { ok: summary.sent })
+    ? t(`scanDispatch.result.both${one}` as never, { ok: summary.sent, failed })
+    : t(`scanDispatch.result.ok${one}` as never, { ok: summary.sent })
 }
 
 /**

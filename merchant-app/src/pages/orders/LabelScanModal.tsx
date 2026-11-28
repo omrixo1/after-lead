@@ -34,6 +34,7 @@ import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import { LabelScanSkeleton } from '@/components/skeletons/page-skeletons'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
+import { fetchShipperDivisions } from '@/lib/shipper-api'
 import {
   deleteScanItem,
   fetchScanIndex,
@@ -149,7 +150,12 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
     // Bounded polling, only while a send runs: the progress « 8/12 envoyés ».
-    refetchInterval: (q) => ((q.state.data as ScanState | undefined)?.sending ? 700 : false),
+    refetchInterval: (q) => {
+      const d = q.state.data as ScanState | undefined
+      if (d?.sending) return 700
+      // Parcels went out but the bordereau is still being created: look again until it exists.
+      return d && isResultView(d) && d.bordereaux.length === 0 ? 1000 : false
+    },
   })
   const state = stateQ.data
 
@@ -649,9 +655,19 @@ export function LabelScanModal({ open, onOpenChange, onOrdersChanged }: Props) {
                   setFixingId={setFixingId}
                   onRemove={(id) => void onRemove(id)}
                   onRetry={(id) => void onRetryLine(id)}
-                  onFixed={(item) => {
+                  onFixed={(item, opts) => {
                     setState((prev) => replaceScanItem(prev, item))
+                    if (opts?.settled) return
                     setFixingId(null)
+                    // The big red banner was about this very problem: it turns green once the line is fixed.
+                    const stillWrong = item.status === 'FAILED' || item.issue?.severity === 'error'
+                    if (!stillWrong) {
+                      setBanner((prev) =>
+                        prev && prev.tone === 'err'
+                          ? { tone: 'ok', title: t('scanDispatch.fix.saved'), detail: `#${cleanRef(item.ref)}` }
+                          : prev,
+                      )
+                    }
                     focusScan()
                   }}
                   onAddPrinted={() => void onAddPrinted()}
@@ -838,7 +854,7 @@ function ScanStepView({
   setFixingId: (fn: (cur: string | null) => string | null) => void
   onRemove: (orderId: string) => void
   onRetry: (orderId: string) => void
-  onFixed: (item: ScanItem) => void
+  onFixed: (item: ScanItem, opts?: { settled?: boolean; reverted?: boolean }) => void
   onAddPrinted: () => void
   addBusy: boolean
   refocus: () => void
@@ -1087,7 +1103,7 @@ function ScanLineRow({
   onRemove?: () => void
   onRetry?: () => void
   onFix?: () => void
-  onFixed?: (item: ScanItem) => void
+  onFixed?: (item: ScanItem, opts?: { settled?: boolean; reverted?: boolean }) => void
   readOnly?: boolean
 }) {
   const { t } = useI18n()
@@ -1179,7 +1195,7 @@ function FixForm({
   onCancel,
 }: {
   item: ScanItem
-  onSaved: (item: ScanItem) => void
+  onSaved: (item: ScanItem, opts?: { settled?: boolean; reverted?: boolean }) => void
   onCancel: () => void
 }) {
   const { t } = useI18n()
@@ -1188,25 +1204,46 @@ function FixForm({
   const [gov, setGov] = useState(item.governorate ?? '')
   const [city, setCity] = useState(item.city ?? '')
   const [address, setAddress] = useState(item.address)
-  const [saving, setSaving] = useState(false)
+  const scope = useQueryScope()
+  // Délégation suggestions: the carrier's divisions, filtered by the chosen gouvernorat (as on the confirmation screen).
+  const divisionsQ = useQuery({
+    queryKey: scope ? queryKeys.config.settings(scope, 'shipperDivisions') : ['config', 'shipperDivisions', 'idle'],
+    queryFn: () => fetchShipperDivisions(token!),
+    enabled: Boolean(token && scope),
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: false,
+  })
+  const divisions = divisionsQ.data
+  const parent = divisions?.level1.find((r) => r.name.toLowerCase() === gov.trim().toLowerCase())
+  const delegationOptions = divisions
+    ? (parent ? divisions.level2.filter((r) => r.parent_id === parent.id) : divisions.level2).map((r) => r.name)
+    : []
+  const listId = `scan-fix-delegations-${item.orderId}`
 
-  async function save() {
+  // Optimistic: the line turns green and the form closes at once; the server answer replaces it, a refusal restores it.
+  function save() {
     if (!token) return
-    setSaving(true)
-    try {
-      const res = await patchScanItem(token, item.orderId, {
-        customerPhone: phone.trim(),
-        shippingGov: gov,
-        shippingCity: city.trim(),
-        shippingAddress: address.trim(),
+    const next = { phone: phone.trim(), gov, city: city.trim(), address: address.trim() }
+    onSaved({
+      ...item,
+      customerPhone: next.phone,
+      governorate: next.gov || null,
+      city: next.city || null,
+      address: next.address,
+      issue: null,
+    })
+    toast.success(t('scanDispatch.fix.saved'))
+    void patchScanItem(token, item.orderId, {
+      customerPhone: next.phone,
+      shippingGov: next.gov,
+      shippingCity: next.city,
+      shippingAddress: next.address,
+    })
+      .then((res) => onSaved(res.item, { settled: true }))
+      .catch((e) => {
+        onSaved(item, { settled: true, reverted: true })
+        toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.fix.error'))
       })
-      toast.success(t('scanDispatch.fix.saved'))
-      onSaved(res.item)
-    } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.fix.error'))
-    } finally {
-      setSaving(false)
-    }
   }
 
   return (
@@ -1228,7 +1265,19 @@ function FixForm({
       </div>
       <label className="space-y-1 text-[12px] font-medium">
         {t('scanDispatch.fix.city')}
-        <Input value={city} onChange={(e) => setCity(e.target.value)} />
+        <Input
+          value={city}
+          onChange={(e) => setCity(e.target.value)}
+          list={delegationOptions.length ? listId : undefined}
+          dir="auto"
+        />
+        {delegationOptions.length ? (
+          <datalist id={listId}>
+            {delegationOptions.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+        ) : null}
       </label>
       <label className="space-y-1 text-[12px] font-medium">
         {t('scanDispatch.fix.address')}
@@ -1238,7 +1287,7 @@ function FixForm({
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
           {t('scanDispatch.fix.cancel')}
         </Button>
-        <Button type="button" size="sm" loading={saving} onClick={() => void save()}>
+        <Button type="button" size="sm" onClick={save}>
           {t('scanDispatch.fix.save')}
         </Button>
       </div>
@@ -1271,7 +1320,7 @@ function SendStepView({
       <div className="flex flex-1 flex-col items-center justify-center gap-5 px-8 py-10 text-center" role="status">
         <Truck className="size-10 text-neutral-500" aria-hidden />
         <h3 className="text-3xl font-bold tabular-nums">
-          {progress ? t('scanDispatch.progress', { done: progress.done, total: progress.total }) : t('scanDispatch.confirm.sending')}
+          {progress ? t(progress.total === 1 ? 'scanDispatch.progress.one' : 'scanDispatch.progress', { done: progress.done, total: progress.total }) : t('scanDispatch.confirm.sending')}
         </h3>
         <div className="h-2 w-full max-w-md overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
           <div className="h-full rounded-full bg-emerald-500 transition-[width]" style={{ width: `${pct}%` }} />
@@ -1393,7 +1442,7 @@ function StepFooter({
     left =
       summary.blocked > 0 ? (
         <span className="text-[13px] font-semibold text-red-700 dark:text-red-300">
-          {t('scanDispatch.step2.blocked', { count: summary.blocked })}
+          {t(summary.blocked === 1 ? 'scanDispatch.step2.blocked.one' : 'scanDispatch.step2.blocked', { count: summary.blocked })}
         </span>
       ) : summary.ready === 0 ? (
         <span className="text-[13px] text-neutral-500">{t('scanDispatch.step2.none')}</span>
@@ -1428,6 +1477,13 @@ function StepFooter({
           <Button type="button" size="lg" className={primary} loading={busy === 'bordAll'} onClick={onPrintAll}>
             <Printer />
             {t('scanDispatch.printAllBordereaux')}
+          </Button>
+        ) : null}
+        {bordereaux.length === 0 && summary.sent > 0 ? (
+          // The bordereau is still being created: the button is there, waiting (never missing after a send).
+          <Button type="button" size="lg" className={primary} disabled loading>
+            <Printer />
+            {t('scanDispatch.printBordereau')}
           </Button>
         ) : null}
         {bordereaux.map((b) => (
