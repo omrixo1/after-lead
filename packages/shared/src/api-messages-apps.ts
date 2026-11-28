@@ -15,6 +15,11 @@ export const APPS_API_MESSAGES = {
     en: 'Delivery-only mode requires the “Colis After Lead” product in Shipper.',
     ar: 'وضع «التوصيل فقط» يتطلب منتج «Colis After Lead» في Shipper.',
   },
+  'apps.shipperFulfillmentDisabled': {
+    fr: 'Le mode fulfillment (3PL) de Shipper est désactivé. Envoyez les colis depuis « Scanner les colis ».',
+    en: 'Shipper fulfillment (3PL) mode is disabled. Send parcels from “Scan parcels”.',
+    ar: 'وضع التخزين والتجهيز (3PL) لدى Shipper معطّل. أرسل الطرود من «مسح الطرود».',
+  },
   'apps.shipperSendStageRequired': {
     fr: 'Choisissez l’étape qui envoie les commandes chez Shipper.',
     en: 'Choose the stage that sends orders to Shipper.',

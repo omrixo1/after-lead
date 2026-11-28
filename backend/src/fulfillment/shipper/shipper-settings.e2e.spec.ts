@@ -1,3 +1,6 @@
+// The Shipper fulfillment (3PL) code is kept behind FEATURE_SHIPPER_FULFILLMENT (off in prod): these specs cover it.
+process.env.FEATURE_SHIPPER_FULFILLMENT = 'true'
+
 import { INestApplication } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import { MembershipRole, OrderStatus, PrismaClient } from '@prisma/client'

@@ -16,7 +16,7 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { apiMessage } from '../common/api-text'
-import { isInternalDeliveryEnabled } from '../common/feature-flags'
+import { assertLegacyManifestEditingOn, isInternalDeliveryEnabled } from '../common/feature-flags'
 import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -552,6 +552,7 @@ export class ShippingController {
     await this.assertOrdersStore(req, tenantId, ids)
 
     if (body.action === 'add_to_manifest') {
+      assertLegacyManifestEditingOn()
       let manifestId = body.manifestId ?? null
       if (!manifestId || body.createManifest) {
         const created = await this.manifests.create(tenantId, {
@@ -840,6 +841,7 @@ export class ShippingController {
       expectedStatus?: Record<string, OrderStatus>
     },
   ) {
+    assertLegacyManifestEditingOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const { expectedStatus, ...input } = body
     await this.assertOrdersStore(req, tenantId, input.orderIds ?? [])
@@ -877,6 +879,7 @@ export class ShippingController {
     @Param('id') id: string,
     @Body() body: { orderId?: string; lotId?: string },
   ) {
+    assertLegacyManifestEditingOn()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     if (body.lotId) {
       return this.manifests.addLot({

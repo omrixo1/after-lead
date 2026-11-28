@@ -1,3 +1,6 @@
+// The Shipper fulfillment (3PL) code is kept behind FEATURE_SHIPPER_FULFILLMENT (off in prod): these specs cover it.
+process.env.FEATURE_SHIPPER_FULFILLMENT = 'true'
+
 import { PrismaClient } from '@prisma/client'
 
 import type { ShipperFetch } from './shipper-client'

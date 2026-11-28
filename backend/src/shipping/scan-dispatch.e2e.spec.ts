@@ -752,6 +752,21 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     await prisma.carrierAccount.update({ where: { id: first.id }, data: { active: false } })
   })
 
+  it('the old paths never create a parcel at a carrier: only the scan send does (and manual manifests are refused)', async () => {
+    const id = await confirmedOrder('OLD1')
+    const order = await prisma.order.findFirstOrThrow({ where: { id }, include: { warehouse: true } })
+    const svc = app.get(ShipmentService) as unknown as {
+      sendCreateOnly(tenantId: string, order: unknown, carrierAccountId: string): Promise<unknown>
+    }
+    await expect(svc.sendCreateOnly(tenantId, order, carrierId)).rejects.toThrow(/Scanner les colis/)
+    expect((await orderOf(id)).shipmentSyncedAt).toBeNull()
+    // Manual manifest creation / adding is off too.
+    const created = await owner('POST', '/shipping/manifests', { orderIds: [id] })
+    expect(created.status).toBe(400)
+    const batch = await owner('POST', '/shipping/scan/batch', { action: 'add_to_manifest', orderIds: [id] })
+    expect(batch.status).toBe(400)
+  })
+
   it('« Scan obligatoire avant envoi » OFF: all printed labels can be added without scanning', async () => {
     const off = await owner('PATCH', '/shipping/settings', { verifyLabelsByScan: false })
     expect(off.status).toBeLessThan(300)

@@ -1,6 +1,10 @@
-import { NotFoundException } from '@nestjs/common'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
 
 import {
+  assertLegacyManifestEditingOn,
+  isLegacyManifestEditingEnabled,
+  isShipperFulfillmentEnabled,
+  isWarehouseAutoReleaseEnabled,
   assertInternalDeliveryOn,
   assertWmsVisualDesignerOn,
   isInternalDeliveryEnabled,
@@ -58,5 +62,36 @@ describe('WMS_VISUAL_DESIGNER', () => {
   it('on only when explicitly enabled', () => {
     process.env.WMS_VISUAL_DESIGNER = 'true'
     expect(isWmsVisualDesignerEnabled()).toBe(true)
+  })
+})
+
+describe('single-flow flags (scan modal is the only way to send)', () => {
+  const names = ['FEATURE_SHIPPER_FULFILLMENT', 'FEATURE_WAREHOUSE_AUTO_RELEASE', 'FEATURE_LEGACY_MANIFESTS'] as const
+  const prev = Object.fromEntries(names.map((n) => [n, process.env[n]]))
+
+  afterEach(() => {
+    for (const n of names) {
+      if (prev[n] === undefined) delete process.env[n]
+      else process.env[n] = prev[n]
+    }
+  })
+
+  it('are all off when unset', () => {
+    for (const n of names) delete process.env[n]
+    expect(isShipperFulfillmentEnabled()).toBe(false)
+    expect(isWarehouseAutoReleaseEnabled()).toBe(false)
+    expect(isLegacyManifestEditingEnabled()).toBe(false)
+  })
+
+  it('turn on with true', () => {
+    for (const n of names) process.env[n] = 'true'
+    expect(isShipperFulfillmentEnabled()).toBe(true)
+    expect(isWarehouseAutoReleaseEnabled()).toBe(true)
+    expect(isLegacyManifestEditingEnabled()).toBe(true)
+  })
+
+  it('manual manifest editing → 400 when off', () => {
+    delete process.env.FEATURE_LEGACY_MANIFESTS
+    expect(() => assertLegacyManifestEditingOn()).toThrow(BadRequestException)
   })
 })

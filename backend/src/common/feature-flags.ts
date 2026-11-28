@@ -1,4 +1,5 @@
-import { NotFoundException } from '@nestjs/common'
+import { BadRequestException, NotFoundException } from '@nestjs/common'
+import { apiMessage } from './api-text'
 
 /**
  * Feature flags (env).
@@ -14,6 +15,43 @@ export function isInternalDeliveryEnabled(): boolean {
 export function assertInternalDeliveryOn(): void {
   if (!isInternalDeliveryEnabled()) {
     throw new NotFoundException()
+  }
+}
+
+/**
+ * FEATURE_SHIPPER_FULFILLMENT — Shipper en mode fulfillment (3PL : envoi des commandes
+ * et du stock chez Shipper). Défaut : désactivé ; le seul envoi est la modale
+ * « Scanner les colis » (Shipper en livraison seule). Code conservé derrière le flag.
+ */
+export function isShipperFulfillmentEnabled(): boolean {
+  const v = (process.env.FEATURE_SHIPPER_FULFILLMENT ?? 'false').trim().toLowerCase()
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on'
+}
+
+/**
+ * FEATURE_WAREHOUSE_AUTO_RELEASE — transmission automatique à l'entrepôt (à la confirmation
+ * ou par créneaux). Défaut : désactivé ; la libération reste manuelle. Les réglages
+ * « mode de libération » sont ignorés par le backend. Code conservé derrière le flag.
+ */
+export function isWarehouseAutoReleaseEnabled(): boolean {
+  const v = (process.env.FEATURE_WAREHOUSE_AUTO_RELEASE ?? 'false').trim().toLowerCase()
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on'
+}
+
+/**
+ * FEATURE_LEGACY_MANIFESTS — création / ajout manuel de colis aux bordereaux (ancienne
+ * « Remise au livreur »). Défaut : désactivé ; les bordereaux sont créés uniquement par
+ * l'envoi depuis « Scanner les colis » (historique en lecture seule). Code conservé.
+ */
+export function isLegacyManifestEditingEnabled(): boolean {
+  const v = (process.env.FEATURE_LEGACY_MANIFESTS ?? 'false').trim().toLowerCase()
+  return v === '1' || v === 'true' || v === 'yes' || v === 'on'
+}
+
+/** 400 pour les créations/ajouts manuels de bordereau — flag off. */
+export function assertLegacyManifestEditingOn(): void {
+  if (!isLegacyManifestEditingEnabled()) {
+    throw new BadRequestException(apiMessage('shipping.manifestOnlyViaScan'))
   }
 }
 

@@ -95,6 +95,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Nothing to print',
     ar: 'لا شيء للطباعة',
   },
+  'shipping.manifestOnlyViaScan': {
+    fr: 'Les bordereaux sont créés uniquement par l’envoi depuis « Scanner les colis ».',
+    en: 'Manifests are only created by sending from “Scan parcels”.',
+    ar: 'تُنشأ كشوف التسليم فقط عند الإرسال من «مسح الطرود».',
+  },
   'shipping.unknownCarrier': {
     fr: 'Carrier inconnu: {carrierKey}',
     en: 'Unknown carrier: {carrierKey}',

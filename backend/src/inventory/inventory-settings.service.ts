@@ -20,6 +20,7 @@ import {
 import { ActivityLogService } from '../activity/activity-log.service'
 import type { ChangeEntry } from '../activity/activity-masking'
 import { apiMessage } from '../common/api-text'
+import { isWarehouseAutoReleaseEnabled } from '../common/feature-flags'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
 import { parseStockRules, validateStockRules, type StockRulePreset } from '../orders/stock-rules'
 import { PrismaService } from '../prisma/prisma.service'
@@ -197,11 +198,14 @@ export class InventorySettingsService {
       reservationModeJob: parseReservationModeJob(
         'reservationModeJob' in s ? (s as { reservationModeJob?: unknown }).reservationModeJob : null,
       ),
-      warehouseReleaseMode: parseWarehouseReleaseMode(
-        'warehouseReleaseMode' in s
-          ? (s as { warehouseReleaseMode?: string }).warehouseReleaseMode
-          : undefined,
-      ),
+      // Automatic release is disabled: the stored mode is ignored (always MANUAL).
+      warehouseReleaseMode: isWarehouseAutoReleaseEnabled()
+        ? parseWarehouseReleaseMode(
+            'warehouseReleaseMode' in s
+              ? (s as { warehouseReleaseMode?: string }).warehouseReleaseMode
+              : undefined,
+          )
+        : WarehouseReleaseMode.MANUAL,
       warehouseReleaseTimes: parseWarehouseReleaseTimes(
         'warehouseReleaseTimes' in s
           ? (s as { warehouseReleaseTimes?: string[] }).warehouseReleaseTimes
@@ -332,11 +336,11 @@ export class InventorySettingsService {
       }
       data.warehouseSelectionMode = mode
     }
-    if (patch.warehouseReleaseMode != null) {
+    if (patch.warehouseReleaseMode != null && isWarehouseAutoReleaseEnabled()) {
       const mode = parseWarehouseReleaseMode(patch.warehouseReleaseMode)
       data.warehouseReleaseMode = mode
     }
-    if (patch.warehouseReleaseTimes != null) {
+    if (patch.warehouseReleaseTimes != null && isWarehouseAutoReleaseEnabled()) {
       const times = parseWarehouseReleaseTimes(patch.warehouseReleaseTimes, { strict: true })
       data.warehouseReleaseTimes = times
     }

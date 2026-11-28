@@ -1,3 +1,6 @@
+// Manual manifest creation is kept behind FEATURE_LEGACY_MANIFESTS (off in prod): these specs cover its stock/permission rules.
+process.env.FEATURE_LEGACY_MANIFESTS = 'true'
+
 process.env.E2E_SKIP_WEBHOOK_BOOT = '1'
 
 import { INestApplication, ValidationPipe } from '@nestjs/common'

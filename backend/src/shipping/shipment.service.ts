@@ -802,6 +802,7 @@ export class ShipmentService {
         settings,
         allowStatuses: [OrderStatus.CONFIRMED],
         replaceProvisional: true,
+        viaScanSend: true,
       },
       { preloaded: order },
     )
@@ -1744,6 +1745,7 @@ export class ShipmentService {
           settings,
           allowStatuses: [OrderStatus.CONFIRMED],
           replaceProvisional: true,
+          viaScanSend: true,
         })
       } catch (err) {
         const reason = (err instanceof Error ? err.message : String(err)).slice(0, 300)
@@ -2295,6 +2297,8 @@ export class ShipmentService {
       allowStatuses: OrderStatus[]
       /** Send time: an After Lead (provisional) tracking number is replaced by the carrier's. */
       replaceProvisional?: boolean
+      /** Carrier creation is only allowed from the scan modal send (PARCEL_ONLY workspaces). */
+      viaScanSend?: boolean
     },
     batch?: { preloaded?: SyncOrder; shared?: SyncShared },
   ) {
@@ -2403,6 +2407,10 @@ export class ShipmentService {
       }
     }
 
+    // « Colis prêts »: the scan modal is the only way to create a parcel at a carrier.
+    if (!ctx.viaScanSend && (await this.isParcelOnly(tenantId))) {
+      throw new Error('Envoi au transporteur uniquement depuis « Scanner les colis »')
+    }
     const adapter = this.registry.require(account.carrierKey)
     await assertCarrierCallAllowed(this.prisma, tenantId, account.carrierKey)
     const creds = this.accounts.decryptCredentials(account.credentialsEnc)

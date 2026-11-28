@@ -1,3 +1,6 @@
+// Auto release is kept behind FEATURE_WAREHOUSE_AUTO_RELEASE (off in prod): these specs cover it.
+process.env.FEATURE_WAREHOUSE_AUTO_RELEASE = 'true'
+
 import { OrderStatus, WarehouseReleaseMode } from '@prisma/client'
 
 import { WarehouseReleaseService } from './warehouse-release.service'
@@ -57,6 +60,20 @@ describe('WarehouseReleaseService', () => {
         }),
       }),
     )
+  })
+
+  it('ignores AUTO_ON_CONFIRM and batch slots when the feature flag is off', async () => {
+    const prev = process.env.FEATURE_WAREHOUSE_AUTO_RELEASE
+    process.env.FEATURE_WAREHOUSE_AUTO_RELEASE = 'false'
+    try {
+      const { svc, enqueue } = makeSvc({ mode: WarehouseReleaseMode.AUTO_ON_CONFIRM })
+      svc.enqueueAfterConfirm('t1', 'o1', 'u1')
+      await svc.runBatchPass()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(enqueue).not.toHaveBeenCalled()
+    } finally {
+      process.env.FEATURE_WAREHOUSE_AUTO_RELEASE = prev
+    }
   })
 
   it('maybeAutoRelease no-ops when mode is MANUAL', async () => {

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional, forwardRef } from '@nestjs/common'
 import { OrderStatus, WarehouseReleaseMode } from '@prisma/client'
 
+import { isWarehouseAutoReleaseEnabled } from '../common/feature-flags'
 import { scopeJobTenants } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
@@ -113,6 +114,7 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
     orderId: string,
     actorUserId: string | null | undefined,
   ) {
+    if (!isWarehouseAutoReleaseEnabled()) return
     const settings = await this.inventorySettings.getSettings(tenantId)
     if (settings.warehouseReleaseMode !== WarehouseReleaseMode.AUTO_ON_CONFIRM) return
     const row = await this.prisma.order.findFirst({
@@ -145,6 +147,7 @@ export class WarehouseReleaseService implements OnModuleInit, OnModuleDestroy {
   }
 
   async runBatchPass() {
+    if (!isWarehouseAutoReleaseEnabled()) return
     const now = this.tunisNow()
     const hhmm = `${pad2(now.hour)}:${pad2(now.minute)}`
     const dayKey = `${now.year}-${pad2(now.month)}-${pad2(now.day)}`

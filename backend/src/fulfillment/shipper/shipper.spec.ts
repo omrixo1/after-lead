@@ -1,3 +1,6 @@
+// The Shipper fulfillment (3PL) code is kept behind FEATURE_SHIPPER_FULFILLMENT (off in prod): these specs cover it.
+process.env.FEATURE_SHIPPER_FULFILLMENT = 'true'
+
 import { createHmac } from 'crypto'
 
 import { ShipperClient } from './shipper-client'
@@ -380,6 +383,18 @@ describe('Shipper service', () => {
     })
     const svc = service(prisma)
     await expect(svc.assertDeliveryProductUuid('acc', 'good-id', fetchImpl)).resolves.toBe('good-id')
+  })
+
+  it('refuses fulfillment (3PL) sends and the FULFILLMENT mode while the feature flag is off', async () => {
+    const prev = process.env.FEATURE_SHIPPER_FULFILLMENT
+    process.env.FEATURE_SHIPPER_FULFILLMENT = 'false'
+    try {
+      const svc = service(basePrisma())
+      await expect(svc.sendOrders({ tenantId: 't1', orderIds: ['o1'] })).rejects.toThrow(/désactivé/)
+      await expect(svc.updateSettings('t1', { serviceMode: 'FULFILLMENT' } as never)).rejects.toThrow(/désactivé/)
+    } finally {
+      process.env.FEATURE_SHIPPER_FULFILLMENT = prev
+    }
   })
 
   it('n’envoie pas deux fois et garde le 422 en confirmées', async () => {

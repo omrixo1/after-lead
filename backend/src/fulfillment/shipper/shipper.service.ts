@@ -13,6 +13,7 @@ import { randomBytes } from 'crypto'
 import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
 import { PublicApiUrlService } from '../../apps/core/public-api-url.service'
 import { apiMessage } from '../../common/api-text'
+import { isShipperFulfillmentEnabled } from '../../common/feature-flags'
 import { getExternalWebhookMutationBlockReason } from '../../common/external-webhook-guard'
 import { storedReason } from '../../common/stored-reason'
 import { StockService } from '../../inventory/stock.service'
@@ -127,6 +128,8 @@ export class ShipperService implements OnModuleInit {
     if (change.toStatus === OrderStatus.PENDING && change.fromStatus !== OrderStatus.PENDING) {
       await this.maybeSendForConfirmation(change.tenantId, change.orderId)
     }
+    // Fulfillment (3PL) auto-send is disabled: the scan modal is the only way to send.
+    if (!isShipperFulfillmentEnabled()) return
     const settings = await this.cachedSendSettings(change.tenantId)
     if (!settings) return
     const confirmed =
@@ -156,6 +159,9 @@ export class ShipperService implements OnModuleInit {
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({
       where: { tenantId_provider: { tenantId, provider: 'shipper' } },
     })
+    if (dto.serviceMode === FulfillmentServiceMode.FULFILLMENT && !isShipperFulfillmentEnabled()) {
+      throw new BadRequestException(apiMessage('apps.shipperFulfillmentDisabled'))
+    }
     const nextMode = dto.serviceMode ?? account.serviceMode
     const manualDeliveryProduct =
       dto.deliveryProductExternalId !== undefined
@@ -532,6 +538,7 @@ export class ShipperService implements OnModuleInit {
   }
 
   async maybeAutoSend(tenantId: string, orderId: string) {
+    if (!isShipperFulfillmentEnabled()) return
     const account = await this.prisma.fulfillmentAccount.findFirst({
       where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
     })
@@ -577,6 +584,9 @@ export class ShipperService implements OnModuleInit {
   }
 
   async sendOrders(args: { tenantId: string; orderIds: string[]; actorUserId?: string; fetchImpl?: ShipperFetch }) {
+    if (!isShipperFulfillmentEnabled()) {
+      throw new BadRequestException(apiMessage('apps.shipperFulfillmentDisabled'))
+    }
     const account = await this.requireAccount(args.tenantId)
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
     const client = this.client(key, args.fetchImpl)
@@ -1077,7 +1087,7 @@ export class ShipperService implements OnModuleInit {
       take: 20,
     })
     const confirmed = stale.filter((row) => row.status === OrderStatus.CONFIRMED).map((row) => row.id)
-    if (confirmed.length) {
+    if (confirmed.length && isShipperFulfillmentEnabled()) {
       await this.sendOrders({ tenantId: account.tenantId, orderIds: confirmed, fetchImpl })
     }
     const others = stale.filter((row) => row.status !== OrderStatus.CONFIRMED)
