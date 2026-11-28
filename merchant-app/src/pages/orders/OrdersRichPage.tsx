@@ -3811,24 +3811,8 @@ export function OrdersRichPage() {
       return
     }
     if (stage === 'ready') {
-      if (parcelOnly) {
-        const targets = selectedOrders.length
-          ? selectedOrders
-          : pageRows.filter((o) => o.status === 'ready')
-        if (!targets.length) {
-          window.alert(t('orders.primary.needOrders'))
-          return
-        }
-        setSelected(new Set(targets.map((o) => o.internalId)))
-        void executeBulkAction({
-          id: 'add_manifest',
-          label: t('orders.primary.addToHandoff'),
-          icon: 'truck',
-          primary: true,
-        })
-        return
-      }
-      void openPickupScan()
+      // Parcels already sit on a bordereau (created by the scan send): validate the pickup there.
+      navigate('/app/orders/manifests')
       return
     }
     if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
@@ -3868,9 +3852,7 @@ export function OrdersRichPage() {
       return t('settings.inv.wms.openPreparation')
     }
     if (stage === 'packing' || stage === 'toPack') return t('orders.primary.scanPack')
-    if (stage === 'ready') {
-      return parcelOnly ? t('orders.primary.addToHandoff') : t('orders.primary.scanPickup')
-    }
+    if (stage === 'ready') return t('orders.primary.addToHandoff')
     if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
       return t('orders.primary.carrierTracking')
     }
@@ -4385,7 +4367,7 @@ export function OrdersRichPage() {
                 }
                 onClick={() => void runStagePrimaryAction()}
               >
-                {(stage === 'packing' || stage === 'toPack' || stage === 'ready') && <ScanLine />}
+                {(stage === 'packing' || stage === 'toPack') && <ScanLine />}
                 {stagePrimaryLabel()}
                 {(stage === 'packing' || stage === 'toPack') && scanBatchRows.length > 0 ? (
                   <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">

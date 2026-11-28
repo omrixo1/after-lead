@@ -112,7 +112,7 @@ export function TablePageSkeleton({
   )
 }
 
-/** Manifestes : en-tête + filtre transporteur, « prêt à expédier hors manifeste », puis manifestes. */
+/** Remise (historique) : en-tête + filtre transporteur, ligne d’aide, puis liste des bordereaux. */
 export function ManifestsPageSkeleton({ withHeader = true }: { withHeader?: boolean }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-3">
@@ -120,20 +120,10 @@ export function ManifestsPageSkeleton({ withHeader = true }: { withHeader?: bool
         <div aria-hidden className="flex flex-wrap items-center gap-2">
           <Skeleton className="h-7 w-40 rounded-md" />
           <Skeleton className="h-8 w-8 rounded-lg" />
-          <Skeleton className="h-8 w-32 rounded-lg" />
-          <Skeleton className="h-8 w-28 rounded-lg" />
           <Skeleton className="ms-auto h-8 w-44 rounded-lg" />
         </div>
       ) : null}
-      <div aria-hidden className="flex items-center justify-between gap-2">
-        <Skeleton className="h-4 w-56 rounded" />
-        <Skeleton className="h-7 w-28 rounded-md" />
-      </div>
-      <SkeletonTable
-        rows={3}
-        columnWidths={['110px', '1.2fr', '1fr', '1fr', '1fr', '120px', '130px']}
-        cellKinds={['medium', 'long', 'medium', 'medium', 'medium', 'medium', 'badge']}
-      />
+      <Skeleton aria-hidden className="h-4 w-72 rounded" />
       <SkeletonTable
         rows={5}
         columnWidths={['1.2fr', '1fr', '1fr', '1fr', '100px', '120px', '1.4fr']}

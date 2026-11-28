@@ -227,11 +227,6 @@ const SettingsOrderCreationPage = lazy(() =>
     default: m.SettingsOrderCreationPage,
   })),
 )
-const SettingsWarehouseReleasePage = lazy(() =>
-  import('@/pages/settings/SettingsWarehouseReleasePage').then((m) => ({
-    default: m.SettingsWarehouseReleasePage,
-  })),
-)
 const ChannelsGroupLayout = lazy(() =>
   import('@/pages/settings/ChannelsGroupLayout').then((m) => ({ default: m.ChannelsGroupLayout })),
 )
@@ -1223,12 +1218,9 @@ export const appRoutes: RouteObject[] = [
                         ),
                       },
                       {
+                        // Automatic release is disabled (manual only): the old settings page is hidden.
                         path: 'transmission',
-                        element: (
-                          <LazySettings>
-                            <SettingsWarehouseReleasePage />
-                          </LazySettings>
-                        ),
+                        element: <Navigate to="/app/settings/workflow" replace />,
                       },
                     ],
                   },

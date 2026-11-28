@@ -29,6 +29,8 @@ const TRIGGERS: Array<{
   { value: 'ON_STAGE', label: 'triggerOnStage' },
 ]
 
+/** Shipper fulfillment (3PL) is disabled (backend refuses it): the scan modal is the only way to send. */
+const SHIPPER_FULFILLMENT_UI = false
 const SHIPPER_DASHBOARD_URL = 'https://dashboard.shipper.network'
 
 function deliveryMessageCode(err: unknown): string | null {
@@ -275,6 +277,8 @@ export function ShipperSettingsSection({
       </div>
 
       <div>
+        {SHIPPER_FULFILLMENT_UI ? (
+          <>
         <SettingsField
           label={t('shippingUi.app.sendTrigger')}
           tip={t('shippingUi.app.sendTriggerHint')}
@@ -314,6 +318,8 @@ export function ShipperSettingsSection({
             </select>
           </SettingsField>
         ) : null}
+          </>
+        ) : null}
         <SettingsField label={t('shippingUi.app.storeName')} tip={t('shippingUi.app.storeNameHint')}>
           <input
             className={sx.control}
@@ -332,6 +338,7 @@ export function ShipperSettingsSection({
         </SettingsField>
       </div>
 
+      {SHIPPER_FULFILLMENT_UI ? (
       <SettingsAdvanced>
         <div className="space-y-3">
           <SettingsChoiceCard
@@ -363,6 +370,7 @@ export function ShipperSettingsSection({
           />
         </div>
       </SettingsAdvanced>
+      ) : null}
     </div>
   )
 }

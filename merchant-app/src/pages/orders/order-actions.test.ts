@@ -94,11 +94,12 @@ describe('getOrderActions', () => {
       'view',
       'cancel',
     ])
+    // Manifests come from the scan send: a ready order with no bordereau has no manual « add to manifest ».
     expect(
-      getOrderActions({ status: 'ready', reservationMode: 'PARCEL_ONLY' }, 'AGENT').find(
+      getOrderActions({ status: 'ready', reservationMode: 'PARCEL_ONLY' }, 'AGENT').some(
         (a) => a.id === 'add_manifest',
-      )?.label,
-    ).toBe('Ajouter à la remise au livreur')
+      ),
+    ).toBe(false)
   })
 
   it('exactly one primary next step in parcel mode', () => {
@@ -106,7 +107,6 @@ describe('getOrderActions', () => {
       ['parcel', 'view_pack_demand'],
       ['confirmed', 'open_etiquetage'],
       ['packing', 'open_etiquetage'],
-      ['ready', 'add_manifest'],
     ]
     for (const [status, expected] of cases) {
       const primaries = getOrderActions(
@@ -123,18 +123,12 @@ describe('getOrderActions', () => {
     expect(ids('packing', 'AGENT', { packStation: true })).toEqual(['start_pack', 'reprint', 'view'])
   })
 
-  it('ready: add_manifest primary next step, then store pickup + reprint', () => {
+  it('ready without a bordereau: no manual add_manifest (store pickup + reprint only)', () => {
     const list = getOrderActions({ status: 'ready' }, 'AGENT')
-    expect(list.map((a) => a.id)).toEqual([
-      'add_manifest',
-      'mark_store_pickup',
-      'reprint',
-      'view',
-    ])
-    expect(list.find((a) => a.id === 'add_manifest')?.primary).toBe(true)
+    expect(list.map((a) => a.id)).toEqual(['mark_store_pickup', 'reprint', 'view'])
   })
 
-  it('ready in an open manifest: validate_pickup replaces add_manifest', () => {
+  it('ready in an open manifest: validate_pickup is the primary step', () => {
     expect(ids('ready', 'AGENT', { openManifestId: 'm1' })).toEqual([
       'validate_pickup',
       'mark_store_pickup',
@@ -147,7 +141,6 @@ describe('getOrderActions', () => {
     const cases: Array<[OrderUiStatus, Partial<OrderActionContext>, OrderActionId]> = [
       ['confirmed', {}, 'send_packing'],
       ['packing', { packStation: true }, 'start_pack'],
-      ['ready', {}, 'add_manifest'],
       ['ready', { openManifestId: 'm1' }, 'validate_pickup'],
     ]
     for (const [status, extra, expected] of cases) {
@@ -238,12 +231,12 @@ describe('getOrderActions', () => {
 })
 
 describe('intersectOrderActions', () => {
-  it('multi ready → add_manifest + store pickup + reprint + view', () => {
+  it('multi ready → store pickup + reprint + view', () => {
     const idsList = intersectOrderActions(
       [{ status: 'ready' }, { status: 'ready' }],
       'AGENT',
     ).map((a) => a.id)
-    expect(idsList).toEqual(['add_manifest', 'mark_store_pickup', 'reprint', 'view'])
+    expect(idsList).toEqual(['mark_store_pickup', 'reprint', 'view'])
   })
 
   it('mix pending + shipped → empty or view only if shared', () => {

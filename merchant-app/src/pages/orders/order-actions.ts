@@ -299,21 +299,13 @@ export function getOrderActions(
         pushDelete(actions, order, role)
         break
       }
-      if (order.fulfillmentProvider === 'shipper') {
-        actions.push({
-          id: 'send_shipper',
-          label: tr('orderActions.sendShipper'),
-          icon: 'package',
-          primary: true,
-        })
-      } else {
-        actions.push({
-          id: 'send_packing',
-          label: tr('orderActions.sendPacking'),
-          icon: 'package',
-          primary: true,
-        })
-      }
+      // Shipper fulfillment (3PL) is disabled: no « send to Shipper » action.
+      actions.push({
+        id: 'send_packing',
+        label: tr('orderActions.sendPacking'),
+        icon: 'package',
+        primary: true,
+      })
       if (manage) {
         actions.push({
           id: 'change_warehouse',
@@ -368,14 +360,7 @@ export function getOrderActions(
         icon: 'package',
         toStatus: 'STORE_PICKUP',
       })
-      if (order.fulfillmentProvider === 'shipper') {
-        actions.push({
-          id: 'send_shipper',
-          label: tr('orderActions.sendShipper'),
-          icon: 'package',
-          primary: true,
-        })
-      } else if (parcelOnly) {
+      if (parcelOnly) {
         actions.push({
           id: 'open_etiquetage',
           label: tr('orderActions.openEtiquetage'),
@@ -423,12 +408,6 @@ export function getOrderActions(
     }
 
     case 'fulfillment':
-      actions.push({
-        id: 'cancel_shipper',
-        label: tr('orderActions.cancelShipper'),
-        icon: 'x',
-        destructive: true,
-      })
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
@@ -484,19 +463,15 @@ export function getOrderActions(
         label: tr('orderActions.reprint'),
         icon: 'printer',
       })
-      actions.push(
-        order.openManifestId
-          ? { id: 'validate_pickup', label: tr('orderActions.validatePickup'), icon: 'truck', primary: true }
-          : {
-              id: 'add_manifest',
-              label:
-                order.reservationMode === 'PARCEL_ONLY'
-                  ? tr('orderActions.addToHandoff')
-                  : tr('orderActions.addManifest'),
-              icon: 'truck',
-              primary: true,
-            },
-      )
+      // Manifests are created by the scan modal send: no manual « add to manifest » any more.
+      if (order.openManifestId) {
+        actions.push({
+          id: 'validate_pickup',
+          label: tr('orderActions.validatePickup'),
+          icon: 'truck',
+          primary: true,
+        })
+      }
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break

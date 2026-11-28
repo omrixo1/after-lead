@@ -93,8 +93,9 @@ afterEach(() => {
 const ROUTES = allSettingsLeafRoutes()
 
 describe('settings routes smoke — open every leaf without crashing', () => {
-  it('lists transmission and the other workflow leaves', () => {
-    expect(ROUTES).toContain('/app/settings/workflow/transmission')
+  it('lists the workflow leaves (transmission is hidden: release is manual only)', () => {
+    expect(ROUTES).not.toContain('/app/settings/workflow/transmission')
+    expect(ROUTES).toContain('/app/settings/workflow/creation')
     expect(ROUTES.length).toBeGreaterThan(15)
   })
 
