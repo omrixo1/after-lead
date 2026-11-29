@@ -191,6 +191,8 @@ export type OrderDetail = OrderListItem & {
     variantTitle: string | null
     quantity: number
     unitPrice: number
+    /** Effective line discount (offer), computed server-side. */
+    discountPct?: number
     imageUrl: string | null
     sku: string | null
     variantId?: string | null

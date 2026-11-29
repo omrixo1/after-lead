@@ -11,6 +11,7 @@ import {
 import {
   clampDiscountPct,
   computeOffer,
+  effectiveLineDiscountPcts,
   lineDiscountAmount,
   lineGross,
   orderDiscountLabel,
@@ -1675,6 +1676,10 @@ export class OrdersService {
     createdAtExternal: Date | null
   }) {
     const lines = Array.isArray(row.lines) ? (row.lines as StoredOrderLine[]) : []
+    const linePcts = effectiveLineDiscountPcts(lines, {
+      total: Number(row.total),
+      shippingFee: Number(row.shippingFee),
+    })
       return {
       ...this.toListRow(row),
       customerEmail: row.customerEmail,
@@ -1688,13 +1693,14 @@ export class OrdersService {
       cancelFlagged: row.cancelFlagged,
       externalChangeSummary: row.externalChangeSummary,
       createdAtExternal: row.createdAtExternal?.toISOString() ?? null,
-      lines: lines.map((l) => ({
+      lines: lines.map((l, i) => ({
         title: displayProductTitle(l.catalogTitle || l.title, l.variantTitle),
         variantTitle: l.variantTitle && !/^(default(\s*title)?|d[ée]faut)$/i.test(l.variantTitle.trim())
           ? l.variantTitle
           : null,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
+        ...(linePcts[i] ? { discountPct: linePcts[i] } : {}),
         imageUrl: l.catalogImageUrl || l.imageUrl || null,
         sku: l.sku ?? null,
         variantId: l.variantId ?? null,

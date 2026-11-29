@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { lineDiscountAmount, lineGross } from '@afterlead/shared'
+import { toast } from '@afterlead/ui'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { MessageCircle, Phone, X } from 'lucide-react'
+import { Copy, MessageCircle, Phone, X } from 'lucide-react'
 
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import type { MembershipRole } from '@/auth/types'
@@ -10,7 +12,7 @@ import {
   ActionFooter,
   partitionFooterActions,
 } from '@/components/ui/action-footer'
-import { Button } from '@/components/ui/button'
+import { Button, IconButton } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import {
   Sheet,
@@ -143,8 +145,14 @@ type Props = {
   onAddressSave?: (patch: Partial<AddressValue>) => Promise<unknown>
 }
 
+/** Local 8-digit number (« 92447177 »), whether the stored phone carries +216 or not. */
 function phoneDigits(phone: string) {
-  return phone.replace(/\D/g, '')
+  const digits = phone.replace(/\D/g, '')
+  return digits.length > 8 && digits.startsWith('216') ? digits.slice(3) : digits
+}
+
+function formatPct(pct: number) {
+  return String(Math.round(pct * 10) / 10).replace('.', ',')
 }
 
 function fmtDate(iso?: string | null) {
@@ -292,11 +300,27 @@ export function OrderDrawer({
             })
           : null,
       price: moneyLabel(line.unitPrice, detail.currency),
+      discountPct: line.discountPct ?? 0,
+      netTotal: moneyLabel(
+        lineGross(line) - lineDiscountAmount(line, line.discountPct ?? 0),
+        detail.currency,
+      ),
       imageUrl: line.imageUrl,
       isBundle: Boolean(line.isBundle),
       bundleComponents: line.bundleComponents ?? [],
       stock: stockLines?.find((l) => l.index === i),
     })) ?? []
+
+  const storeName =
+    order?.boutiqueName || detail?.boutique?.name || order?.channelName || order?.source || ''
+  const carrierName =
+    (detail ? orderCarrierName(detail, t('lots.noCarrier')) : '') ||
+    (order ? carrierDisplay(order.carrier === '—' ? null : order.carrier, t('lots.noCarrier')) : '')
+  const trackingNumber = detail?.trackingNumber || order?.trackingNumber || null
+
+  function copyText(text: string) {
+    void navigator.clipboard?.writeText(text).then(() => toast.success(t('orders.copied')))
+  }
 
   const shortages = order?.shortages ?? detail?.shortages ?? null
   const parcelWait = order?.parcelWait ?? detail?.parcelWait ?? null
@@ -338,14 +362,12 @@ export function OrderDrawer({
               </div>
               <SheetDescription className="flex flex-wrap items-center gap-2">
                 <span>{order.date}</span>
-                <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                  {order.channelName ?? order.source}
+                <span
+                  className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
+                  title={order.channelName ?? order.source}
+                >
+                  {storeName}
                 </span>
-                {order.boutiqueName ? (
-                  <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                    {order.boutiqueName}
-                  </span>
-                ) : null}
                 {order.externalChangedAt || detail?.externalChangedAt ? (
                   <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
                     {t('orderDrawer.changedOnShop')}
@@ -439,8 +461,18 @@ export function OrderDrawer({
                 <>
                   {showPhone ? (
                     <div className="rounded-xl border border-neutral-200 p-3 dark:border-white/10">
-                      <div className={cn('text-[20px] font-semibold', dt.nums, dt.primary)}>
-                        {order.phone}
+                      <div className="flex items-center gap-1">
+                        <a
+                          href={`tel:+216${phoneDigits(order.phone)}`}
+                          className={cn('text-[20px] font-semibold hover:underline', dt.nums, dt.primary)}
+                        >
+                          {order.phone}
+                        </a>
+                        <IconButton
+                          icon={<Copy />}
+                          label={t('ordersUi.list.copyPhone')}
+                          onClick={() => copyText(phoneDigits(order.phone))}
+                        />
                       </div>
                       <div className="mt-2 flex gap-2">
                         <Button asChild size="lg" className="h-9 flex-1">
@@ -470,7 +502,20 @@ export function OrderDrawer({
                   <Section title={t('orderDrawer.customer')}>
                     <p className="font-medium">{order.customer}</p>
                     {!showPhone && order.phone ? (
-                      <p className={cn(dt.nums, dt.secondary)}>{order.phone}</p>
+                      <p className="flex items-center gap-1">
+                        <a
+                          href={`tel:+216${phoneDigits(order.phone)}`}
+                          className={cn('hover:underline', dt.nums, dt.secondary)}
+                        >
+                          {order.phone}
+                        </a>
+                        <IconButton
+                          size="icon-sm"
+                          icon={<Copy />}
+                          label={t('ordersUi.list.copyPhone')}
+                          onClick={() => copyText(phoneDigits(order.phone))}
+                        />
+                      </p>
                     ) : null}
                   </Section>
                   {addressValue ? (
@@ -481,6 +526,33 @@ export function OrderDrawer({
                       readOnly={!canEditAddress}
                       onSave={canEditAddress ? onAddressSave : undefined}
                     />
+                  ) : null}
+
+                  {carrierName || trackingNumber || detail?.manifest ? (
+                    <Section title={t('orderDrawer.shipping')}>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+                        <dt className="text-neutral-500">{t('orderDrawer.carrier')}</dt>
+                        <dd className="min-w-0 truncate font-medium">{carrierName || '—'}</dd>
+                        <dt className="text-neutral-500">{t('orderDrawer.tracking')}</dt>
+                        <dd className="flex min-w-0 items-center gap-1">
+                          <span className={cn('truncate', dt.nums)}>{trackingNumber || '—'}</span>
+                          {trackingNumber ? (
+                            <IconButton
+                              size="icon-sm"
+                              icon={<Copy />}
+                              label={t('orderDrawer.copyTracking')}
+                              onClick={() => copyText(trackingNumber)}
+                            />
+                          ) : null}
+                        </dd>
+                        <dt className="text-neutral-500">{t('orderDrawer.manifest')}</dt>
+                        <dd className="min-w-0 truncate">
+                          {detail?.manifest
+                            ? `#${detail.manifest.code} · ${MANIFEST_STATUS_KEYS[detail.manifest.status] ? t(MANIFEST_STATUS_KEYS[detail.manifest.status]!) : detail.manifest.status}`
+                            : '—'}
+                        </dd>
+                      </dl>
+                    </Section>
                   ) : null}
 
                   <Section title={t('orderDrawer.products')}>
@@ -531,7 +603,10 @@ export function OrderDrawer({
                                     ) : null}
                                   </span>
                                   <span className="text-[12px] text-neutral-500">
-                                    {p.variant ? `${p.variant} · ` : ''}×{p.qty}
+                                    {p.variant ? `${p.variant} · ` : ''}
+                                    {t(p.qty > 1 ? 'offers.units' : 'offers.unit', { count: p.qty })}
+                                    {p.discountPct > 0 ? ` ${t('orderDrawer.lineDiscount', { pct: formatPct(p.discountPct) })}` : ''}
+                                    {` · ${p.netTotal}`}
                                     {showStock && p.stock?.available != null
                                       ? t('orderDrawer.available', { count: p.stock.available })
                                       : showStock && p.stock?.label
@@ -552,7 +627,6 @@ export function OrderDrawer({
                                   ) : null}
                                 </span>
                               </span>
-                              <span className={cn('font-medium', dt.nums)}>{p.price}</span>
                             </li>
                           )
                         })
@@ -659,9 +733,7 @@ export function OrderDrawer({
                         {t('orderDrawer.carrier')}
                       </dt>
                       <dd>
-                        {(detail ? orderCarrierName(detail, t('lots.noCarrier')) : '') ||
-                          carrierDisplay(order.carrier, t('lots.noCarrier')) ||
-                          '—'}
+                        {carrierName || '—'}
                       </dd>
                     </div>
                     {detail?.carrierStatus?.raw ? (
