@@ -3235,7 +3235,7 @@ export function ConfirmationQueuePage() {
       >
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[560px] dark:text-neutral-100"
+          className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 data-[side=right]:sm:max-w-[560px] dark:text-neutral-100"
         >
           <SheetHeader className="border-b border-neutral-100 pe-12 dark:border-white/10">
             <SheetTitle className="text-[16px]">{t('confirmationQueue.edit.title')}</SheetTitle>
