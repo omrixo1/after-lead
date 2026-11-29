@@ -343,7 +343,7 @@ export function SettingsUsersPage() {
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-surface-border bg-surface-2 shadow-card">
-        <table className="w-full min-w-[940px] text-[13px]">
+        <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-neutral-200 text-left text-[11px] font-medium uppercase tracking-wide text-neutral-400 dark:border-neutral-700">
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.user')}</th>
@@ -373,7 +373,9 @@ export function SettingsUsersPage() {
                       </span>
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-neutral-500">{row.invitation.email}</td>
+                  <td className="max-w-48 truncate px-3 py-2.5 text-neutral-500" title={row.invitation.email}>
+                    {row.invitation.email}
+                  </td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5">
@@ -432,8 +434,10 @@ export function SettingsUsersPage() {
                       ) : null}
                     </span>
                   </td>
-                  <td className="px-3 py-2.5 text-neutral-500">{row.member.user.email || '—'}</td>
-                  <td className="px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
+                  <td className="max-w-48 truncate px-3 py-2.5 text-neutral-500" title={row.member.user.email || undefined}>
+                    {row.member.user.email || '—'}
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-neutral-500">{row.member.user.phone || '—'}</td>
                   <td className="px-3 py-2.5">
                     {(() => {
                       const score = scores.get(row.member.user.id)

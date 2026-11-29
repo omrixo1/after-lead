@@ -501,9 +501,9 @@ type ToggleColId =
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
-  client: { weight: 23, min: 210 },
-  products: { weight: 21, min: 170 },
-  gov: { weight: 13, min: 110 },
+  client: { weight: 23, min: 190 },
+  products: { weight: 21, min: 150 },
+  gov: { weight: 13, min: 100 },
 }
 
 /** Pixel widths of the stretching columns for a table area of `boxW` px (`reservedPx` = select + actions columns). */
@@ -540,11 +540,11 @@ const TOGGLE_COLS: Array<{
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
   { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
   { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '150px', defaultOn: true },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '128px', defaultOn: true },
   { id: 'carrier', key: 'orders.col.carrier', width: '110px', defaultOn: false },
   { id: 'lot', key: 'orders.col.lot', width: '120px', defaultOn: false },
   { id: 'brand', key: 'orders.col.brand', width: '110px', defaultOn: false },
-  { id: 'created', key: 'orders.col.createdAt', width: '90px', defaultOn: true },
+  { id: 'created', key: 'orders.col.createdAt', width: '80px', defaultOn: true },
   { id: 'source', key: 'orders.col.source', width: '100px', defaultOn: false },
   { id: 'createdBy', key: 'orders.col.createdBy', width: '110px', defaultOn: false },
   { id: 'updatedAt', key: 'orders.col.updatedAt', width: '90px', defaultOn: false },
@@ -562,20 +562,23 @@ const TOGGLE_COLS: Array<{
 
 const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) => c.id))
 
-/** Colonnes par défaut par onglet (simplifiées). */
+/**
+ * Colonnes par défaut par onglet (simplifiées). Each set fits a 1366px screen with the sidebar open
+ * (no horizontal scroll); tabs showing the Colis column drop Gouvernorat to make room.
+ */
 const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
-  ready: ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
+  ready: ['client', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
   packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
   toPack: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
-  confirmed: ['client', 'products', 'gov', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
-  stock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  parcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  awaitingStock: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  awaitingParcel: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  toPrepare: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  notReleased: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  releaseBlocked: ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created'],
-  toLabel: ['client', 'products', 'gov', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
+  confirmed: ['client', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
+  stock: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  parcel: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  awaitingStock: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  awaitingParcel: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  toPrepare: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  notReleased: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  releaseBlocked: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
+  toLabel: ['client', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
   toConfirm: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
   inDelivery: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
   pending: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
@@ -584,6 +587,26 @@ const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
   delivering: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
   deliveryFailed: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
   returns: ['client', 'gov', 'total', 'status', 'flags', 'created'],
+}
+
+/** Former defaults that overflowed at 1366px: a tab still saved with exactly these moves to the new default. */
+const PREVIOUS_WIDE_DEFAULT = ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created']
+const PREVIOUS_STAGE_DEFAULT_COLS: Partial<Record<Stage, string[]>> = {
+  ready: ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
+  confirmed: [...PREVIOUS_WIDE_DEFAULT, 'assignedCarrier'],
+  toLabel: [...PREVIOUS_WIDE_DEFAULT, 'assignedCarrier'],
+  stock: PREVIOUS_WIDE_DEFAULT,
+  parcel: PREVIOUS_WIDE_DEFAULT,
+  awaitingStock: PREVIOUS_WIDE_DEFAULT,
+  awaitingParcel: PREVIOUS_WIDE_DEFAULT,
+  toPrepare: PREVIOUS_WIDE_DEFAULT,
+  notReleased: PREVIOUS_WIDE_DEFAULT,
+  releaseBlocked: PREVIOUS_WIDE_DEFAULT,
+}
+
+function isPreviousStageDefault(stage: Stage, cols: ReadonlySet<string>): boolean {
+  const previous = PREVIOUS_STAGE_DEFAULT_COLS[stage]
+  return Boolean(previous && previous.length === cols.size && previous.every((id) => cols.has(id)))
 }
 
 function defaultColsForStage(stage: Stage): Set<ToggleColId> {
@@ -1551,7 +1574,7 @@ export function OrdersRichPage() {
           localStorage.setItem(seenKey, '1')
         }
       }
-      setVisibleCols(next)
+      setVisibleCols(isPreviousStageDefault(stage, next) ? defaultColsForStage(stage) : next)
       return
     }
     setVisibleCols(defaultColsForStage(stage))

@@ -436,17 +436,17 @@ export function LotsPage() {
   const columns: DataColumn[] = [
     { id: 'ref', width: '140px', header: t('lots.col.ref'), sticky: true },
     { id: 'status', width: '110px', header: t('lots.col.status') },
-    { id: 'carrier', width: '160px', header: t('lots.col.carrier') },
+    { id: 'carrier', width: '140px', header: t('lots.col.carrier') },
     {
       id: 'warehouse',
       width: '140px',
       header: t('lots.col.warehouse'),
       empty: isColumnEmpty(visibleItems, (lot) => lot.warehouseName),
     },
-    { id: 'parcels', width: '120px', header: t('lots.col.parcels') },
+    { id: 'parcels', width: '96px', header: t('lots.col.parcels') },
     {
       id: 'cod',
-      width: '120px',
+      width: '112px',
       align: 'end',
       header: t('lots.col.cod'),
       empty: isColumnEmpty(visibleItems, (lot) => lot.totalCod),
@@ -458,7 +458,7 @@ export function LotsPage() {
       defaultHidden: true,
       empty: isColumnEmpty(visibleItems, (lot) => lot.createdByName),
     },
-    { id: 'date', width: '120px', header: t('lots.col.date') },
+    { id: 'date', width: '104px', header: t('lots.col.date') },
     { id: 'actions', width: '200px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
   ]
 

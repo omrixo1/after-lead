@@ -1271,10 +1271,26 @@ export function ProductsPage() {
                               >
                                 <td className="max-w-[200px] truncate px-3.5 py-2.5 font-medium text-neutral-900 dark:text-neutral-100">
                                   <span className="inline-flex max-w-full items-center gap-1.5">
-                                    {r.mismatch ? (
-                                      <AlertTriangle className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
-                                    ) : !r.inventoryTracked ? (
-                                      <EyeOff className="size-3 shrink-0 text-neutral-400" />
+                                    {r.mismatch || !r.inventoryTracked ? (
+                                      <Tooltip>
+                                        <TooltipTrigger asChild>
+                                          <span
+                                            role="img"
+                                            tabIndex={0}
+                                            aria-label={t(r.mismatch ? 'productsUi.compare.mismatches' : 'productsUi.compare.untracked')}
+                                            className="inline-flex shrink-0"
+                                          >
+                                            {r.mismatch ? (
+                                              <AlertTriangle className="size-3 text-amber-600 dark:text-amber-400" />
+                                            ) : (
+                                              <EyeOff className="size-3 text-neutral-400" />
+                                            )}
+                                          </span>
+                                        </TooltipTrigger>
+                                        <TooltipContent>
+                                          {t(r.mismatch ? 'productsUi.compare.mismatches' : 'productsUi.compare.untracked')}
+                                        </TooltipContent>
+                                      </Tooltip>
                                     ) : null}
                                     <span className="truncate">{r.productTitle}</span>
                                   </span>
