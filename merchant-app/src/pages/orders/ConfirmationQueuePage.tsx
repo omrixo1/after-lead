@@ -1823,23 +1823,43 @@ export function ConfirmationQueuePage() {
       toast.error(t('confirmationQueue.delegationMissingHint'))
       return
     }
+    const before = order
+    const address = addressPatch(toAddressValue(order), editForm)
+    const optimistic: ConfirmationOrderCard = {
+      ...order,
+      customerName: editForm.customerName,
+      ...address,
+    }
+    // The card updates in place right away; the server copy replaces it when the PATCH returns.
+    setOrder(optimistic)
+    orderRef.current = optimistic
+    setEditOpen(false)
+    if (!thenConfirm) setConfirmThenSave(false)
+    let saved = false
     await run(async () => {
-      await flushLineOps() // the cart changed from the sheet must be on the server before the card is replaced
-      const res = await patchConfirmationOrder(token, order.id, {
-        customerName: editForm.customerName,
-        customerPhone: editForm.customerPhone,
-        customerPhone2: editForm.customerPhone2 || null,
-        ...addressPatch(toAddressValue(order), editForm),
-      })
-      setOrder(res.order)
-      orderRef.current = res.order
-      setEditOpen(false)
-      if (thenConfirm) {
-        await onOutcome('confirmed')
-      } else {
-        setConfirmThenSave(false)
+      try {
+        await flushLineOps() // the cart changed from the sheet must be on the server before the card is replaced
+        const res = await patchConfirmationOrder(token, order.id, {
+          customerName: editForm.customerName,
+          customerPhone: editForm.customerPhone,
+          customerPhone2: editForm.customerPhone2 || null,
+          ...address,
+        })
+        if (orderRef.current?.id === res.order.id) {
+          setOrder(res.order)
+          orderRef.current = res.order
+        }
+        saved = true
+      } catch (err) {
+        if (orderRef.current?.id === before.id) {
+          setOrder(before)
+          orderRef.current = before
+          setEditOpen(true)
+        }
+        throw err
       }
     })
+    if (saved && thenConfirm) await onOutcome('confirmed')
   }
 
   function openEdit(forConfirm = false) {
