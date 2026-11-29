@@ -9,6 +9,7 @@ import { apiTextOr, type ApiTextRef } from '@/lib/api-text'
 import { useI18n, getAppLocale } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { PrintHealthCard } from '@/components/platform/print-health-card'
+import { StockConsistencyCard } from '@/components/platform/stock-consistency-card'
 import { PageHeader, SkeletonTable } from '@afterlead/ui'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@afterlead/shared'
@@ -138,6 +139,8 @@ export function MonitoringPage() {
       />
 
       <PrintHealthCard />
+
+      <StockConsistencyCard />
 
       <section className="space-y-2 rounded-2xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
         <h2 className="text-sm font-semibold">Erreurs IA</h2>
