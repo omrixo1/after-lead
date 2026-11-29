@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
+  ClipboardCheck,
   Download,
   History,
   MoreHorizontal,
@@ -11,7 +12,7 @@ import {
   Upload,
 } from 'lucide-react'
 
-import { SkeletonTable, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Button, SkeletonTable, toast, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
@@ -34,7 +35,6 @@ import { fetchOrderSources } from '@/lib/orders-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   BUCKET_MOVE_REASONS,
-  MANUAL_CORRECTION_REASON,
   type BucketMoveAction,
 } from '@/pages/products/stock-adjust-reasons'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
@@ -42,7 +42,6 @@ import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { SharedScopeHint } from '@/components/layout/StoreSwitcher'
 import { useStoreScope } from '@/lib/use-store-scope'
 import {
-  adjustStock,
   fetchInventorySettings,
   fetchQcItems,
   fetchStockInventoryStats,
@@ -63,6 +62,7 @@ import { cn } from '@/lib/utils'
 import { FREE_RECEPTION_PATH, type FreeReceptionState } from '@/lib/free-reception'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
 import { StockActionsDialogs } from '@/pages/products/StockActionsDialogs'
+import { StockCountDialog, type StockCountTarget } from '@/pages/products/StockCountDialog'
 import { WarehouseStockChevron } from '@/pages/products/WarehouseStockChevron'
 import { PhysicalQty } from '@/components/stock/PhysicalQty'
 import { PrepackStockPill } from '@/pages/wms/handouts/PrepackStockPill'
@@ -148,6 +148,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const [qcData, setQcData] = useState<QcItemsResponse | null>(null)
   const [qcSelected, setQcSelected] = useState<Set<string>>(new Set())
   const [qcBusy, setQcBusy] = useState(false)
+  const [countTarget, setCountTarget] = useState<StockCountTarget | null>(null)
   const canTransfer = operationalWarehouses(warehouses).filter((w) => !w.archivedAt && w.active).length >= 2
 
   const channelLocked = invSettings?.stockSourceMode === 'CHANNEL'
@@ -346,43 +347,20 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     })
   }
 
-  async function applyAvailable(
-    row: StockVariantRow,
-    nextAvailable: number,
-    targetWarehouseId?: string,
-  ) {
-    if (!token || channelLocked || !row.inventoryTracked) return
-    const whRow = targetWarehouseId
-      ? row.byWarehouse?.find((w) => w.warehouseId === targetWarehouseId)
-      : null
-    const reserved = whRow?.reserved ?? row.reserved
-    const prevOnHand = whRow?.onHand ?? row.onHand
-    const nextOnHand = nextAvailable + reserved
-    const delta = nextOnHand - prevOnHand
-    if (!delta) return
-    setItems((prev) =>
-      prev.map((r) =>
-        r.variantId === row.variantId
-          ? { ...r, onHand: nextOnHand, available: nextAvailable }
-          : r,
-      ),
-    )
-    try {
-      await adjustStock(token, {
-        lines: [{ variantId: row.variantId, qty: delta }],
-        reason: MANUAL_CORRECTION_REASON,
-        warehouseId: targetWarehouseId || warehouseId || undefined,
-      })
-      void reload()
-    } catch (err) {
-      setItems((prev) =>
-        prev.map((r) =>
-          r.variantId === row.variantId
-            ? { ...r, onHand: prevOnHand, available: prevOnHand - reserved }
-            : r,
-        ),
-      )
-      setError(err instanceof Error ? err.message : t('productsUi.inv.stockError'))
+  /** Warehouses the count can target: where the product has stock, else the workspace's own warehouses. */
+  function countTargetOf(row: StockVariantRow): StockCountTarget | null {
+    const own = operationalWarehouses(warehouses).filter((w) => w.active && !w.archivedAt)
+    const held = (row.byWarehouse ?? []).filter((w) => w.warehouseId && own.some((o) => o.id === w.warehouseId))
+    const list = held.length
+      ? held.map((w) => ({ id: w.warehouseId, name: w.warehouseName }))
+      : own.map((w) => ({ id: w.id, name: w.name }))
+    if (!list.length) return null
+    const preferred = warehouseId || invSettings?.defaultWarehouse?.id
+    return {
+      variantId: row.variantId,
+      title: [row.productTitle, variantSubtitle(row.variantTitle)].filter(Boolean).join(' — '),
+      warehouses: list,
+      warehouseId: list.find((w) => w.id === preferred)?.id ?? list[0]!.id,
     }
   }
 
@@ -992,15 +970,25 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     onClick={(e) => e.stopPropagation()}
                   >
                     {r.inventoryTracked && !channelLocked && canManage && r.available != null ? (
-                      <div className="inline-flex justify-end">
+                      <div className="inline-flex items-center justify-end gap-0.5">
                         <WarehouseStockChevron
                           total={r.available}
                           byWarehouse={r.byWarehouse}
-                          sellWithoutStock={r.sellWithoutStock}
                           reorderPoint={r.reorderPoint}
                           singleWarehouseId={warehouseId || null}
-                          onSaveWarehouse={(whId, next) => void applyAvailable(r, next, whId)}
                         />
+                        {countTargetOf(r) ? (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-neutral-500"
+                            title={t('productsUi.count.action')}
+                            aria-label={t('productsUi.count.action')}
+                            onClick={() => setCountTarget(countTargetOf(r))}
+                          >
+                            <ClipboardCheck className="size-3.5" />
+                          </Button>
+                        ) : null}
                       </div>
                     ) : (
                       <span className={cn('tabular-nums font-semibold', dt.nums)}>
@@ -1127,6 +1115,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         </div>
       </div>
       ) : null}
+
+      <StockCountDialog target={countTarget} onClose={() => setCountTarget(null)} onDone={() => void reload()} />
 
       {token && canManage ? (
         <StockActionsDialogs

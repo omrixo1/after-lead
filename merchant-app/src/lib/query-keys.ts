@@ -82,7 +82,7 @@ export const queryKeys = {
     /** Dotations + colis prêts: under `wmsTeam` so order events refresh them too. */
     wmsHandouts: (
       scope: QueryScope,
-      view?: 'list' | 'detail' | 'mine' | 'templates' | 'suggestions' | 'stock' | 'orders' | 'packerStats' | 'labelBatches' | 'labelProgress' | 'labelMissing',
+      view?: 'list' | 'detail' | 'mine' | 'templates' | 'suggestions' | 'stock' | 'orders' | 'packerStats' | 'labelBatches' | 'labelProgress' | 'labelMissing' | 'overdue',
       params?: Record<string, unknown> | string,
     ) =>
       [
@@ -140,6 +140,9 @@ export const queryKeys = {
       ['wms', ...scopePrefix(scope), 'archivePreview', warehouseId] as const,
     myWarehouses: (scope: QueryScope) => ['wms', ...scopePrefix(scope), 'myWarehouses'] as const,
     unassignedStaff: (scope: QueryScope) => ['wms', ...scopePrefix(scope), 'unassignedStaff'] as const,
+    /** « Compter » sheet of one product in one warehouse. Live stock: never persisted. */
+    countSheet: (scope: QueryScope, warehouseId: string, variantId: string) =>
+      ['wms', ...scopePrefix(scope), 'countSheet', warehouseId, variantId] as const,
   },
 } as const
 

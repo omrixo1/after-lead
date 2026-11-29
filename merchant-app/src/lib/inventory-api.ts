@@ -708,6 +708,39 @@ export function adjustStock(
   })
 }
 
+export const STOCK_COUNT_MOTIVES = ['inventory', 'breakage', 'loss', 'correction'] as const
+export type StockCountMotive = (typeof STOCK_COUNT_MOTIVES)[number]
+
+export type StockCountSheet = {
+  warehouse: { id: string; name: string }
+  variant: { id: string; sku: string | null; title: string }
+  locations: Array<{ locationId: string; code: string; onHand: number; qualityControl: number; damaged: number }>
+  bags: Array<{ templateId: string; name: string; size: number; parcels: number; reserved: number; labelsToRemove: number }>
+  /** Units the count never touches: scanned bags waiting for the carrier, units held by packers. */
+  outOfCount: { staging: number; withPacker: number }
+}
+
+export function fetchStockCountSheet(token: string, warehouseId: string, variantId: string) {
+  const p = new URLSearchParams({ warehouseId, variantId })
+  return apiFetch<StockCountSheet>(`/inventory/stock/count-sheet?${p}`, { token })
+}
+
+export function applyStockCount(
+  token: string,
+  body: {
+    warehouseId: string
+    variantId: string
+    locations?: Array<{ locationId: string; counted: number }>
+    bags?: Array<{ templateId: string; counted: number }>
+    motive: StockCountMotive
+  },
+) {
+  return apiFetch<{ changes: Array<{ kind: 'location' | 'bags'; ref: string; before: number; after: number }> }>(
+    '/inventory/stock/count',
+    { method: 'POST', token, body: JSON.stringify(body) },
+  )
+}
+
 export function importStockCsv(
   token: string,
   csv: string,
