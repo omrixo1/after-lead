@@ -57,6 +57,22 @@ describe('buildLabelsPrintHtml', () => {
     expect(rule('.pay-bar')).toMatch(/font-size:\s*14pt/)
   })
 
+  it('the label carries the repère after the street, and localité + code postal in the zone line', () => {
+    const data = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    const label = {
+      ...data.labels[0]!,
+      shippingAddress: '12 rue de Marseille',
+      shippingCity: 'La Marsa',
+      shippingGov: 'Tunis',
+      shippingLandmark: 'face à la poste',
+      shippingLocality: 'Marsa Plage',
+      shippingZip: '2070',
+    }
+    const html = buildLabelsPrintHtml({ ...data, labels: [label] })
+    expect(html).toContain('12 rue de Marseille · face à la poste')
+    expect(html).toMatch(/Marsa Plage · La Marsa · [^<]*Tunis[^<]* · 2070/)
+  })
+
   it('A4 prints four labels per sheet, A6 prints the label at 105×148 mm', () => {
     const base = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
     const labels = Array.from({ length: 5 }, (_, i) => ({ ...base.labels[0]!, orderId: `o${i}`, ref: `#${i}` }))

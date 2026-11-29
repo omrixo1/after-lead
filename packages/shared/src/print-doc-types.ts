@@ -27,6 +27,10 @@ export type PrintLabelRow = {
   shippingAddress: string
   shippingCity: string
   shippingGov: string | null
+  shippingLocality?: string | null
+  /** Repère: printed after the street. */
+  shippingLandmark?: string | null
+  shippingZip?: string | null
   shippingNotes: string | null
   remark: string | null
   warehouseName?: string | null

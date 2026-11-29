@@ -227,7 +227,11 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       ? `<div class="carrier-banner">${carrierLogo}${bidi(escapeHtml(carrierShown), 'span')}</div>`
       : ''
 
-  const zone = [label.shippingCity, docGovernorate(loc, label.shippingGov)]
+  const zone = [label.shippingLocality, label.shippingCity, docGovernorate(loc, label.shippingGov), label.shippingZip]
+    .map((x) => x?.trim())
+    .filter(Boolean)
+    .join(' · ')
+  const street = [label.shippingAddress, label.shippingLandmark]
     .map((x) => x?.trim())
     .filter(Boolean)
     .join(' · ')
@@ -260,7 +264,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       <div class="client-tag">${escapeHtml(tx('printDoc.col.client'))}</div>
       ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
       ${phone ? `<div class="client-phone">${escapeHtml(docLtr(phone))}</div>` : ''}
-      ${label.shippingAddress?.trim() ? bidi(escapeHtml(label.shippingAddress.trim()), 'div', 'client-addr') : ''}
+      ${street ? bidi(escapeHtml(street), 'div', 'client-addr') : ''}
       ${zone ? bidi(escapeHtml(zone), 'div', 'client-zone') : ''}
     </section>
     <div class="pay-bar">${payText}</div>
