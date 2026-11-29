@@ -1,17 +1,14 @@
 import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, Pencil, RotateCcw, Truck, X, XCircle } from 'lucide-react'
 
-import { Button, FilterSelect, FilterSelectItem, Input, Spinner, toast } from '@afterlead/ui'
+import { Button, Input, Spinner, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
+import { addressIssues, type AddressValue } from '@/components/address/address-model'
 import { useI18n } from '@/lib/i18n'
-import { queryKeys } from '@/lib/query-keys'
-import { fetchShipperDivisions } from '@/lib/shipper-api'
 import { patchScanItem, type ScanItem } from '@/lib/scan-dispatch-api'
-import { TN_GOVERNORATES } from '@/lib/tn-governorates'
-import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import { bagsFormat, cleanRef, isFixable, issueText, oneLine, type CarrierGroup, type ScanTone } from '@/pages/orders/label-scan-view'
 
@@ -175,29 +172,23 @@ export function FixForm({
   const { t } = useI18n()
   const { token } = useAuth()
   const [phone, setPhone] = useState(item.customerPhone)
-  const [gov, setGov] = useState(item.governorate ?? '')
-  const [city, setCity] = useState(item.city ?? '')
-  const [address, setAddress] = useState(item.address)
-  const scope = useQueryScope()
-  // Délégation suggestions: the carrier's divisions, filtered by the chosen gouvernorat (as on the confirmation screen).
-  const divisionsQ = useQuery({
-    queryKey: scope ? queryKeys.config.settings(scope, 'shipperDivisions') : ['config', 'shipperDivisions', 'idle'],
-    queryFn: () => fetchShipperDivisions(token!),
-    enabled: Boolean(token && scope),
-    staleTime: Number.POSITIVE_INFINITY,
-    retry: false,
+  const [address, setAddress] = useState<AddressValue>({
+    shippingGov: item.governorate ?? '',
+    shippingCity: item.city ?? '',
+    shippingAddress: item.address,
   })
-  const divisions = divisionsQ.data
-  const parent = divisions?.level1.find((r) => r.name.toLowerCase() === gov.trim().toLowerCase())
-  const delegationOptions = divisions
-    ? (parent ? divisions.level2.filter((r) => r.parent_id === parent.id) : divisions.level2).map((r) => r.name)
-    : []
-  const listId = `scan-fix-delegations-${item.orderId}`
+  const requireDelegation = item.issue?.code === 'delegation' || item.carrier?.carrierKey === 'shipper'
+  const first = addressIssues(address, { requireDelegation }).first
 
   // Optimistic: the line turns green and the form closes at once; the server answer replaces it, a refusal restores it.
   function save() {
     if (!token) return
-    const next = { phone: phone.trim(), gov, city: city.trim(), address: address.trim() }
+    const next = {
+      phone: phone.trim(),
+      gov: address.shippingGov,
+      city: address.shippingCity.trim(),
+      address: address.shippingAddress.trim(),
+    }
     onSaved({
       ...item,
       customerPhone: next.phone,
@@ -221,50 +212,43 @@ export function FixForm({
   }
 
   return (
-    <div className="grid gap-3 border-t border-current/15 bg-white/70 p-3 text-neutral-900 dark:bg-neutral-900/70 dark:text-neutral-100 sm:grid-cols-2">
-      <p className="text-[12px] font-semibold sm:col-span-2">{t('scanDispatch.fix.title', { ref: cleanRef(item.ref) })}</p>
-      <label className="space-y-1 text-[12px] font-medium">
-        {t('scanDispatch.fix.phone')}
-        <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" />
-      </label>
-      <div className="space-y-1 text-[12px] font-medium">
-        {t('scanDispatch.fix.gov')}
-        <FilterSelect className="w-full text-[13px]" aria-label={t('scanDispatch.fix.gov')} value={gov} onValueChange={setGov}>
-          {TN_GOVERNORATES.map((g) => (
-            <FilterSelectItem key={g} value={g}>
-              {g}
-            </FilterSelectItem>
-          ))}
-        </FilterSelect>
-      </div>
-      <label className="space-y-1 text-[12px] font-medium">
-        {t('scanDispatch.fix.city')}
+    <form
+      className="grid gap-3 border-t border-current/15 bg-white/70 p-3 text-neutral-900 dark:bg-neutral-900/70 dark:text-neutral-100"
+      onSubmit={(e) => {
+        e.preventDefault()
+        save()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onCancel()
+        }
+      }}
+    >
+      <p className="text-[12px] font-semibold">{t('scanDispatch.fix.title', { ref: cleanRef(item.ref) })}</p>
+      <label className="grid gap-1 sm:max-w-[50%] sm:pe-1.5">
+        <span className={addressLabelCls}>{t('scanDispatch.fix.phone')}</span>
         <Input
-          value={city}
-          onChange={(e) => setCity(e.target.value)}
-          list={delegationOptions.length ? listId : undefined}
-          dir="auto"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          inputMode="tel"
+          dir="ltr"
+          autoFocus={item.issue?.code === 'phone'}
         />
-        {delegationOptions.length ? (
-          <datalist id={listId}>
-            {delegationOptions.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
-        ) : null}
       </label>
-      <label className="space-y-1 text-[12px] font-medium">
-        {t('scanDispatch.fix.address')}
-        <Input value={address} onChange={(e) => setAddress(e.target.value)} />
-      </label>
-      <div className="flex justify-end gap-2 sm:col-span-2">
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+      <AddressFields
+        value={address}
+        onChange={setAddress}
+        requireDelegation={requireDelegation}
+        focusField={item.issue?.code === 'phone' ? null : first}
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onCancel}>
           {t('scanDispatch.fix.cancel')}
         </Button>
-        <Button type="button" size="sm" onClick={save}>
-          {t('scanDispatch.fix.save')}
-        </Button>
+        <Button type="submit">{t('scanDispatch.fix.save')}</Button>
       </div>
-    </div>
+    </form>
   )
 }

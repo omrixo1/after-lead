@@ -395,6 +395,25 @@ export class OrdersController {
     return this.orders.patchLabelFields(tenantId, id, body ?? {}, req.user.sub)
   }
 
+  /** Delivery address (gouvernorat, délégation, street) before the parcel leaves. */
+@RequirePermission('orders.manage')
+  @Patch(':id/address')
+  async patchAddress(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertOrderStore(req, tenantId, id)
+    const pick = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : undefined)
+    return this.orders.patchAddress(
+      tenantId,
+      id,
+      { shippingAddress: pick(body?.shippingAddress), shippingGov: pick(body?.shippingGov), shippingCity: pick(body?.shippingCity) },
+      req.user.sub,
+    )
+  }
+
   /** Mise à jour manuelle transporteur / tracking (pré-intégration carrier). */
 @RequirePermission('orders.manage', 'delivery.manage')
   @Patch(':id/carrier')

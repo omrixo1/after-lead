@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+vi.mock('@/lib/i18n', () => ({
+  useI18n: () => ({
+    locale: 'fr',
+    t: (key: string, v?: Record<string, string | number>) =>
+      v ? `${key}|${Object.entries(v).map(([k, x]) => `${k}=${x}`).join(',')}` : key,
+  }),
+}))
+
+import { CustomerAddressBlock } from '@/pages/orders/CustomerAddressBlock'
+import { AddressCard } from './AddressCard'
+import { addressIssues, addressPatch, type AddressValue } from './address-model'
+
+const complete: AddressValue = {
+  shippingAddress: '12 rue de Marseille, Lafayette',
+  shippingGov: 'Tunis',
+  shippingCity: 'La Marsa',
+}
+
+function mount(value: AddressValue, opts: { requireDelegation?: boolean } = {}) {
+  const onSave = vi.fn<(patch: Partial<AddressValue>) => void>()
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  act(() => {
+    createRoot(host).render(
+      <AddressCard value={value} onSave={onSave} requireDelegation={opts.requireDelegation ?? true} />,
+    )
+  })
+  return { onSave, host }
+}
+
+const $ = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
+const combo = () => document.querySelector<HTMLInputElement>('[role="combobox"]')!
+const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent)
+const buttonByText = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!
+function type(input: HTMLInputElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+function pick(select: HTMLSelectElement, value: string) {
+  act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+}
+const key = (el: HTMLElement, k: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
+const submit = async () => {
+  await act(async () => {
+    document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  })
+}
+
+describe('address model', () => {
+  it('délégation must come from the list of its gouvernorat when the carrier requires it', () => {
+    expect(addressIssues(complete, { requireDelegation: true }).incomplete).toBe(false)
+    expect(addressIssues({ ...complete, shippingCity: 'Sfax Ville' }, { requireDelegation: true })).toMatchObject({
+      delegation: true,
+      first: 'shippingCity',
+    })
+    expect(addressIssues({ ...complete, shippingCity: '' }, { requireDelegation: false }).incomplete).toBe(false)
+    expect(addressIssues({ ...complete, shippingAddress: ' - ' }, { requireDelegation: false }).first).toBe('shippingAddress')
+    expect(addressIssues({ ...complete, shippingGov: '' }, { requireDelegation: false }).first).toBe('shippingGov')
+  })
+
+  it('patch keeps only the changed, trimmed fields', () => {
+    expect(addressPatch(complete, { ...complete, shippingAddress: ' 5 avenue  ' })).toEqual({ shippingAddress: '5 avenue' })
+    expect(addressPatch(complete, complete)).toEqual({})
+  })
+})
+
+describe('AddressCard', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('read mode: labelled block, street then « Délégation, Gouvernorat », no inputs', () => {
+    mount(complete)
+    expect($('address-card')!.textContent).toContain('address.title')
+    expect($('address-line1')!.textContent).toBe('12 rue de Marseille, Lafayette')
+    expect($('address-line2')!.textContent).toBe('La Marsa, Tunis')
+    expect($('address-card')!.dataset.incomplete).toBeUndefined()
+    expect(document.querySelector('input,select')).toBeNull()
+  })
+
+  it('one « Modifier » opens every field with a visible label; Esc cancels without saving', () => {
+    const { onSave } = mount(complete)
+    act(() => buttonByText('address.edit').click())
+    const labels = [...document.querySelectorAll('label')].map((l) => l.textContent)
+    expect(labels.some((l) => l?.includes('address.governorate'))).toBe(true)
+    expect(labels.some((l) => l?.includes('address.delegation'))).toBe(true)
+    expect(labels.some((l) => l?.includes('address.street'))).toBe(true)
+    const street = $('address-street') as HTMLInputElement
+    type(street, 'Autre')
+    key(street, 'Escape')
+    expect(onSave).not.toHaveBeenCalled()
+    expect($('address-line1')!.textContent).toBe('12 rue de Marseille, Lafayette')
+  })
+
+  it('submit (Enter) saves only the changed fields', async () => {
+    const { onSave } = mount(complete)
+    act(() => buttonByText('address.edit').click())
+    type($('address-street') as HTMLInputElement, '5 avenue Habib Bourguiba')
+    await submit()
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(onSave).toHaveBeenCalledWith({ shippingAddress: '5 avenue Habib Bourguiba' })
+    expect($('address-fields')).toBeNull()
+  })
+
+  it('délégation list is filtered by the gouvernorat and typed text never becomes the value', async () => {
+    const { onSave } = mount(complete)
+    act(() => buttonByText('address.edit').click())
+    act(() => combo().focus())
+    type(combo(), 'mars')
+    expect(options()).toEqual(['La Marsa'])
+    type(combo(), 'sfax')
+    expect(options()).toEqual([])
+    key(combo(), 'Escape')
+    expect(combo().value).toBe('La Marsa')
+
+    type(combo(), 'bab')
+    key(combo(), 'ArrowDown')
+    key(combo(), 'Enter')
+    expect(combo().value).toMatch(/^Bab /)
+    await submit()
+    expect(onSave.mock.calls[0][0].shippingCity).toMatch(/^Bab /)
+  })
+
+  it('changing the gouvernorat drops a délégation of another one', async () => {
+    const { onSave } = mount(complete)
+    act(() => buttonByText('address.edit').click())
+    pick($('address-gov') as HTMLSelectElement, 'Sfax')
+    expect(combo().value).toBe('')
+    await submit()
+    expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Sfax', shippingCity: '' })
+  })
+
+  it('missing délégation (required) → orange card, editor already open on the délégation', () => {
+    mount({ ...complete, shippingCity: '' })
+    expect($('address-card')!.dataset.incomplete).toBe('true')
+    expect($('address-missing')!.textContent).toContain('address.missing.delegation')
+    expect(document.activeElement).toBe(combo())
+  })
+
+  it('missing street opens the editor but never steals the keyboard from page shortcuts', () => {
+    mount({ ...complete, shippingAddress: '' }, { requireDelegation: false })
+    expect($('address-fields')).not.toBeNull()
+    expect(document.activeElement).not.toBe($('address-street'))
+  })
+
+  it('délégation not required: an empty one is not an issue', () => {
+    mount({ ...complete, shippingCity: '' }, { requireDelegation: false })
+    expect($('address-card')!.dataset.incomplete).toBeUndefined()
+    expect($('address-fields')).toBeNull()
+  })
+})
+
+describe('CustomerAddressBlock', () => {
+  beforeEach(() => {
+    document.body.innerHTML = ''
+  })
+
+  it('name, badges and phone 2 share one line above the address card', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    act(() => {
+      createRoot(host).render(
+        <CustomerAddressBlock
+          order={{ customerName: 'Sami Ben Ali', phone2: '+21620111222', history: { count: 0 }, ...complete }}
+          requireDelegation
+          onSave={vi.fn()}
+        />,
+      )
+    })
+    const row = $('customer-block')!.firstElementChild!
+    expect(row.textContent).toContain('Sami Ben Ali')
+    expect(row.textContent).toContain('confirmationQueue.customer.new')
+    expect(row.textContent).toContain('+21620111222')
+    expect($('address-card')).not.toBeNull()
+  })
+})

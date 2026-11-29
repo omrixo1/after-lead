@@ -2499,6 +2499,7 @@ export class ConfirmationService {
       where: { id: orderId, tenantId },
       select: {
         status: true,
+        shippingCity: true,
         deliveryNote: true,
         internalNote: true,
         packageOpen: true,
@@ -2517,7 +2518,13 @@ export class ConfirmationService {
     }
     if (body.shippingAddress != null) data.shippingAddress = body.shippingAddress.trim()
     if (body.shippingGov != null) data.shippingGov = body.shippingGov.trim() || null
-    if (body.shippingCity != null) data.shippingCity = body.shippingCity.trim()
+    if (body.shippingCity != null) {
+      data.shippingCity = body.shippingCity.trim()
+      // A new délégation replaces a carrier délégation picked for the old address.
+      if (body.fulfillmentDivision2 === undefined && data.shippingCity !== existing.shippingCity) {
+        data.fulfillmentDivision2 = null
+      }
+    }
     if (body.fulfillmentDivision2 !== undefined) {
       data.fulfillmentDivision2 = body.fulfillmentDivision2?.trim() || null
       if (data.fulfillmentDivision2) data.fulfillmentError = null

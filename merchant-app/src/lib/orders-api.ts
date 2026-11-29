@@ -482,6 +482,18 @@ export function patchOrderLabel(
   })
 }
 
+export function patchOrderAddress(
+  token: string,
+  id: string,
+  body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string },
+) {
+  return apiFetch<OrderDetail>(`/orders/${id}/address`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(body),
+  })
+}
+
 export function patchOrderCarrier(
   token: string,
   id: string,

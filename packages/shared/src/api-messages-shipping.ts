@@ -555,6 +555,11 @@ export const SHIPPING_API_MESSAGES = {
     en: 'This order is not in the batch',
     ar: 'هذا الطلب ليس في الدفعة',
   },
+  'orders.addressLocked': {
+    fr: 'Adresse non modifiable : le colis est déjà chez le transporteur',
+    en: 'Address can no longer be edited: the parcel is already with the carrier',
+    ar: 'لا يمكن تعديل العنوان: الطرد لدى شركة التوصيل',
+  },
   'scanDispatch.itemLocked': {
     fr: 'Cette commande est en cours d’envoi ou déjà envoyée',
     en: 'This order is being sent or was already sent',

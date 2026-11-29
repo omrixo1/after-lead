@@ -132,6 +132,7 @@ import {
   fetchOrderDetail,
   fetchOrderIds,
   moneyLabel,
+  patchOrderAddress,
   patchOrderLabel,
   patchOrderStatus,
   type OrderDetail,
@@ -6361,6 +6362,28 @@ export function OrdersRichPage() {
         shipBusy={shipBusy}
         onAction={(a, id) => executeOrderAction(a, id, 'drawer')}
         onCarrierActionDone={() => void loadOrders({ silent: true })}
+        onAddressSave={async (patch) => {
+          if (!token || !openOrder) return
+          const id = openOrder.internalId
+          try {
+            await patchOrderAddress(token, id, patch)
+          } catch (err) {
+            toast.error(err instanceof Error && err.message ? err.message : t('address.saveError'))
+            throw err
+          }
+          setOrders((current) =>
+            current.map((item) =>
+              item.internalId === id
+                ? {
+                    ...item,
+                    ...(patch.shippingAddress !== undefined ? { address: patch.shippingAddress } : {}),
+                    ...(patch.shippingGov !== undefined ? { governorate: patch.shippingGov || null } : {}),
+                    ...(patch.shippingCity !== undefined ? { city: patch.shippingCity || '—' } : {}),
+                  }
+                : item,
+            ),
+          )
+        }}
       />
 
       <AssignToLotDialog

@@ -52,8 +52,8 @@ import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { queryKeys } from '@/lib/query-keys'
 import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
-import { fetchShipperDivisions } from '@/lib/shipper-api'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import {
   Dialog,
@@ -125,12 +125,11 @@ import {
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { useMyAccess } from '@/lib/use-my-access'
 import { displayProductTitle } from '@/lib/variant-display'
 import { lineSourceTag } from '@/lib/line-source'
 import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
 import { LineOfferChip } from '@/pages/orders/LineOfferControl'
-import { EDIT_QUANTITY_PERMISSION, type ComputedOffer } from '@afterlead/shared'
+import { type ComputedOffer } from '@afterlead/shared'
 import { LineOfferPicker } from '@/pages/orders/LineOfferPicker'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
@@ -144,13 +143,9 @@ import {
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
-import { useGovernorateLabel } from '@/lib/governorate-labels'
-import {
-  AddressIncompleteChip,
-  CustomerAddressBlock,
-  type AddressPatch,
-} from '@/pages/orders/CustomerAddressBlock'
-import { addressGaps, blank } from '@/pages/orders/address-gaps'
+import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
+import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
+import { addressIssues, addressPatch, toAddressValue, type AddressValue } from '@/components/address/address-model'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
@@ -971,7 +966,6 @@ function DecisionPanel(props: {
 }
 
 export function ConfirmationQueuePage() {
-  const govLabel = useGovernorateLabel()
   const { token, user } = useAuth()
   const { t } = useI18n()
   const queryScope = useQueryScope()
@@ -1040,10 +1034,6 @@ export function ConfirmationQueuePage() {
   const [customCallback, setCustomCallback] = useState('')
   const undoToastId = useRef<string | null>(null)
   const tenantSettings: TenantConfirmationSettings | null = confSettingsQ.data ?? null
-  const { access: myAccess } = useMyAccess(token)
-  /** « Modifier la quantité librement » (owner / admin by default): keeps the −/+ on lines. Agents pick offers. */
-  const canEditQuantity = Boolean(myAccess && (myAccess.isAdmin || myAccess.permissions.includes(EDIT_QUANTITY_PERMISSION)))
-  const governorates = sourcesQ.data?.governorates ?? []
   const [soundOn, setSoundOn] = useState(() => {
     try {
       return localStorage.getItem(SOUND_KEY) !== '0'
@@ -1070,7 +1060,8 @@ export function ConfirmationQueuePage() {
     placeholderData: keepPreviousData,
   })
   const delegationRequired = carrierPreviewQ.data?.requireDelegation === true
-  const delegationMissing = delegationRequired && Boolean(order) && blank(order?.shippingCity)
+  const delegationBlocks = (o: AddressValue) => delegationRequired && addressIssues(o, { requireDelegation: true }).delegation
+  const delegationMissing = Boolean(order) && delegationBlocks(toAddressValue(order!))
   const stateRef = useRef<ConfirmationSessionState | null>(null)
   const baseTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'After Lead')
   const [editForm, setEditForm] = useState({
@@ -1081,8 +1072,6 @@ export function ConfirmationQueuePage() {
     shippingGov: '',
     shippingCity: '',
     shippingFee: '',
-    linesJson: '',
-    fulfillmentDivision2: '',
   })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   /** Delivery fee being edited (pencil on the Livraison line); null = not editing. */
@@ -1094,10 +1083,6 @@ export function ConfirmationQueuePage() {
   const [includeRelated, setIncludeRelated] = useState(false)
   const [deliveryNote, setDeliveryNote] = useState('')
   const [internalNote, setInternalNote] = useState('')
-  const [shipperDivisions, setShipperDivisions] = useState<{
-    level1: Array<{ id: number; name: string }>
-    level2: Array<{ id: number; name: string; parent_id: number | null }>
-  } | null>(null)
 
   useEffect(() => {
     orderRef.current = order
@@ -1608,7 +1593,7 @@ export function ConfirmationQueuePage() {
     if (!token || !order) return
     if (outcomeInflightRef.current.has(order.id)) return
     // A carrier that needs a délégation: never confirm without it (the field is already open and focused).
-    if (outcome === 'confirmed' && delegationRequired && blank((orderRef.current?.id === order.id ? orderRef.current : order).shippingCity)) {
+    if (outcome === 'confirmed' && delegationBlocks(toAddressValue(orderRef.current?.id === order.id ? orderRef.current : order))) {
       toast.error(t('confirmationQueue.delegationMissingHint'))
       return
     }
@@ -1849,29 +1834,20 @@ export function ConfirmationQueuePage() {
 
   async function onSaveCustomer(thenConfirm?: boolean) {
     if (!token || !order) return
-    if (thenConfirm && delegationRequired && blank(editForm.shippingCity)) {
+    if (thenConfirm && delegationBlocks(editForm)) {
       toast.error(t('confirmationQueue.delegationMissingHint'))
       return
     }
     await run(async () => {
-      let lines: unknown = undefined
-      if (canEditQuantity && editForm.linesJson.trim()) {
-        try {
-          lines = JSON.parse(editForm.linesJson) as unknown
-        } catch {
-          throw new Error(t('confirmationQueue.invalidLinesJson'))
-        }
-      }
+      const fee = Number(editForm.shippingFee.replace(',', '.'))
       const res = await patchConfirmationOrder(token, order.id, {
         customerName: editForm.customerName,
         customerPhone: editForm.customerPhone,
         customerPhone2: editForm.customerPhone2 || null,
-        shippingAddress: editForm.shippingAddress,
-        shippingGov: editForm.shippingGov,
-        shippingCity: editForm.shippingCity,
-        ...(editForm.shippingFee !== '' ? { shippingFee: Number(editForm.shippingFee) } : {}),
-        ...(lines ? { lines } : {}),
-        fulfillmentDivision2: editForm.fulfillmentDivision2 || null,
+        ...addressPatch(toAddressValue(order), editForm),
+        ...(editForm.shippingFee !== '' && Number.isFinite(fee) && fee >= 0
+          ? { shippingFee: Math.round(fee * 1000) / 1000 }
+          : {}),
       })
       setOrder(res.order)
       orderRef.current = res.order
@@ -1894,18 +1870,6 @@ export function ConfirmationQueuePage() {
       shippingGov: order.shippingGov ?? '',
       shippingCity: order.shippingCity,
       shippingFee: String(order.shippingFee),
-      fulfillmentDivision2: '',
-      linesJson: JSON.stringify(
-        order.lines.map((l) => ({
-          title: l.title,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          variantTitle: l.variantTitle ?? undefined,
-          imageUrl: l.imageUrl ?? undefined,
-        })),
-        null,
-        2,
-      ),
     })
     setEditOpen(true)
     setConfirmThenSave(forConfirm)
@@ -2826,11 +2790,6 @@ export function ConfirmationQueuePage() {
                       <span className="min-w-0 truncate">{order.boutique.name}</span>
                     </>
                   ) : null}
-                  {addressGaps(order).incomplete ? (
-                    <span className="ms-auto">
-                      <AddressIncompleteChip />
-                    </span>
-                  ) : null}
                 </div>
                 {order.boutique?.confirmationScript ? (
                   <details className="mb-2 rounded-lg border border-neutral-200 bg-surface-2 px-3 py-2 text-[13px] dark:border-white/10">
@@ -2843,14 +2802,9 @@ export function ConfirmationQueuePage() {
                   </details>
                 ) : null}
                 <CustomerAddressBlock
-                  key={order.id}
-                  token={token}
+                  key={`${order.id}:${delegationRequired}`}
                   order={order}
-                  governorates={governorates}
-                  govLabel={govLabel}
-                  divisions={shipperDivisions}
-                  onDivisionsLoad={setShipperDivisions}
-                  focusCityWhenMissing={delegationRequired}
+                  requireDelegation={delegationRequired}
                   onSave={saveAddress}
                 />
               </div>
@@ -3620,47 +3574,48 @@ export function ConfirmationQueuePage() {
                 : t('confirmationQueue.edit.desc')}
             </SheetDescription>
           </SheetHeader>
-          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-            {(
-              [
-                ['customerName', 'confirmationQueue.edit.name'],
-                ['customerPhone', 'confirmationQueue.edit.phone'],
-                ['customerPhone2', 'confirmationQueue.edit.phone2'],
-                ['shippingAddress', 'confirmationQueue.address.address'],
-                ['shippingGov', 'confirmationQueue.address.gov'],
-                ['shippingCity', 'confirmationQueue.address.city'],
-                ['shippingFee', 'confirmationQueue.edit.deliveryFee'],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key} className="grid gap-1 text-[12px] text-neutral-500">
-                {t(label)}
-                <input
-                  value={editForm[key]}
-                  onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
-                  className="h-9 rounded-md border border-neutral-200 px-2 text-[13px] text-neutral-900 dark:border-white/10 dark:bg-[#242424] dark:text-neutral-100"
-                />
-              </label>
-            ))}
-            <ShipperDelegationField
-              token={token}
-              gov={editForm.shippingGov}
-              value={editForm.fulfillmentDivision2}
-              divisions={shipperDivisions}
-              onLoad={setShipperDivisions}
-              onChange={(value) => setEditForm((f) => ({ ...f, fulfillmentDivision2: value }))}
+          <form
+            id="confirmation-edit-form"
+            className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void onSaveCustomer(confirmThenSave)
+            }}
+          >
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ['customerName', 'confirmationQueue.edit.name', 'sm:col-span-2'],
+                  ['customerPhone', 'confirmationQueue.edit.phone', ''],
+                  ['customerPhone2', 'confirmationQueue.edit.phone2', ''],
+                ] as const
+              ).map(([key, label, span]) => (
+                <label key={key} className={cn('grid gap-1', span)}>
+                  <span className={addressLabelCls}>{t(label)}</span>
+                  <Input
+                    value={editForm[key]}
+                    inputMode={key === 'customerName' ? undefined : 'tel'}
+                    dir={key === 'customerName' ? 'auto' : 'ltr'}
+                    onChange={(e) => setEditForm((f) => ({ ...f, [key]: e.target.value }))}
+                  />
+                </label>
+              ))}
+            </div>
+            <AddressFields
+              value={editForm}
+              onChange={(next) => setEditForm((f) => ({ ...f, ...next }))}
+              requireDelegation={delegationRequired}
             />
-            {canEditQuantity ? (
-              <label className="grid gap-1 text-[12px] text-neutral-500">
-                {t('confirmationQueue.edit.linesJson')}
-                <textarea
-                  value={editForm.linesJson}
-                  onChange={(e) => setEditForm((f) => ({ ...f, linesJson: e.target.value }))}
-                  rows={6}
-                  className="rounded-md border border-neutral-200 px-2 py-1.5 font-mono text-[12px] dark:border-white/10 dark:bg-[#242424]"
-                />
-              </label>
-            ) : null}
-          </div>
+            <label className="grid max-w-[12rem] gap-1">
+              <span className={addressLabelCls}>{t('confirmationQueue.edit.deliveryFee')}</span>
+              <Input
+                value={editForm.shippingFee}
+                inputMode="decimal"
+                dir="ltr"
+                onChange={(e) => setEditForm((f) => ({ ...f, shippingFee: e.target.value }))}
+              />
+            </label>
+          </form>
           <SheetFooter>
             <Button
               type="button"
@@ -3672,11 +3627,7 @@ export function ConfirmationQueuePage() {
             >
               {t('common.cancel')}
             </Button>
-            <Button
-              type="button"
-              disabled={busy || !order}
-              onClick={() => void onSaveCustomer(confirmThenSave)}
-            >
+            <Button type="submit" form="confirmation-edit-form" disabled={busy || !order}>
               {confirmThenSave ? t('confirmationQueue.edit.saveConfirm') : t('common.save')}
             </Button>
           </SheetFooter>
@@ -3888,58 +3839,6 @@ function QueueIdlePanel({
         </p>
       )}
     </div>
-  )
-}
-
-function ShipperDelegationField({
-  token,
-  gov,
-  value,
-  divisions,
-  onLoad,
-  onChange,
-}: {
-  token: string | null
-  gov: string
-  value: string
-  divisions: {
-    level1: Array<{ id: number; name: string }>
-    level2: Array<{ id: number; name: string; parent_id: number | null }>
-  } | null
-  onLoad: (value: {
-    level1: Array<{ id: number; name: string }>
-    level2: Array<{ id: number; name: string; parent_id: number | null }>
-  }) => void
-  onChange: (value: string) => void
-}) {
-  const { t } = useI18n()
-  useEffect(() => {
-    if (!token || divisions) return
-    void fetchShipperDivisions(token)
-      .then(onLoad)
-      .catch(() => undefined)
-  }, [token, divisions, onLoad])
-  if (!divisions?.level1.length) return null
-  const parent = divisions.level1.find((row) => row.name.toLowerCase() === gov.trim().toLowerCase())
-  const options = parent
-    ? divisions.level2.filter((row) => row.parent_id === parent.id)
-    : divisions.level2
-  return (
-    <label className="grid gap-1 text-[12px] text-neutral-500">
-      {t('confirmationQueue.shipperDelegation')}
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="h-9 rounded-md border border-neutral-200 px-2 text-[13px] dark:border-white/10 dark:bg-[#242424]"
-      >
-        <option value="">{t('confirmationQueue.toSpecify')}</option>
-        {options.map((row) => (
-          <option key={row.id} value={row.name}>
-            {row.name}
-          </option>
-        ))}
-      </select>
-    </label>
   )
 }
 

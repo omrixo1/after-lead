@@ -1483,6 +1483,75 @@ export class OrdersService {
     return this.getById(tenantId, orderId)
   }
 
+  /** Delivery address from the order drawer: locked once the parcel left; a printed label must be reprinted. */
+  async patchAddress(
+    tenantId: string,
+    orderId: string,
+    body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string },
+    actorUserId?: string,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId },
+      select: {
+        id: true,
+        status: true,
+        shippingAddress: true,
+        shippingGov: true,
+        shippingCity: true,
+        trackingNumber: true,
+        labelPrintedAt: true,
+      },
+    })
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
+    const lockedStatuses: OrderStatus[] = [
+      OrderStatus.SHIPPED,
+      OrderStatus.OUT_FOR_DELIVERY,
+      OrderStatus.DELIVERED,
+      OrderStatus.RETURN_IN_TRANSIT,
+      OrderStatus.RETURNED,
+      OrderStatus.CANCELLED,
+    ]
+    if (lockedStatuses.includes(order.status) || order.trackingNumber) {
+      throw new BadRequestException(apiMessage('orders.addressLocked'))
+    }
+    const next = {
+      shippingAddress: body.shippingAddress?.trim() ?? order.shippingAddress,
+      shippingGov: body.shippingGov !== undefined ? body.shippingGov.trim() || null : order.shippingGov,
+      shippingCity: body.shippingCity?.trim() ?? order.shippingCity,
+    }
+    const changed =
+      next.shippingAddress !== order.shippingAddress ||
+      next.shippingGov !== order.shippingGov ||
+      next.shippingCity !== order.shippingCity
+    if (!changed) return this.getById(tenantId, orderId)
+    const data: Prisma.OrderUpdateInput = {
+      ...next,
+      // An explicit carrier délégation chosen for the old address no longer applies.
+      ...(next.shippingCity !== order.shippingCity ? { fulfillmentDivision2: null } : {}),
+      ...(order.labelPrintedAt ? { labelVersion: { increment: 1 } } : {}),
+    }
+    const reason = `Adresse modifiée : ${[next.shippingAddress, next.shippingCity, next.shippingGov]
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 160)}`
+    await this.prisma.$transaction(async (tx) => {
+      await tx.order.update({ where: { id: orderId }, data })
+      const at = new Date()
+      await tx.orderStatusHistory.create({
+        data: {
+          orderId,
+          fromStatus: order.status,
+          toStatus: order.status,
+          actorUserId: actorUserId ?? null,
+          ...reasonWithCode(reason),
+          enteredAt: at,
+          exitedAt: at,
+        },
+      })
+    })
+    return this.getById(tenantId, orderId)
+  }
+
   async patchCarrier(
     tenantId: string,
     orderId: string,

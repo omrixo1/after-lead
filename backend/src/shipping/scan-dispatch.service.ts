@@ -909,7 +909,11 @@ export class ScanDispatchService implements OnModuleInit {
     if (body.customerPhone?.trim()) data.customerPhone = normalizeTnPhone(body.customerPhone)
     if (body.shippingAddress !== undefined) data.shippingAddress = body.shippingAddress.trim()
     if (body.shippingGov !== undefined) data.shippingGov = body.shippingGov.trim() || null
-    if (body.shippingCity !== undefined) data.shippingCity = body.shippingCity.trim()
+    if (body.shippingCity !== undefined) {
+      data.shippingCity = body.shippingCity.trim()
+      // The corrected délégation wins over a carrier délégation stored for the old address.
+      data.fulfillmentDivision2 = null
+    }
     if (!Object.keys(data).length) throw new BadRequestException(apiMessage('scanDispatch.nothingToCorrect'))
     const updated = await this.prisma.order.updateMany({ where: { id: orderId, tenantId }, data: data as never })
     if (!updated.count) throw new NotFoundException(apiMessage('inventory.orderNotFound'))

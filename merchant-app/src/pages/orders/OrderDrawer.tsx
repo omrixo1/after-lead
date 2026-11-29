@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { MessageCircle, Phone, X } from 'lucide-react'
 
@@ -51,7 +52,10 @@ import { OrderPrepackChip } from '@/pages/wms/handouts/OrderPrepackChip'
 import { ActivityHistoryPanel } from '@/pages/settings/SettingsActivityPage'
 import { appDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
-import { useGovernorateLabel } from '@/lib/governorate-labels'
+import { AddressCard } from '@/components/address/AddressCard'
+import type { AddressValue } from '@/components/address/address-model'
+import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
+import { queryKeys } from '@/lib/query-keys'
 import { shipmentEventText } from '@/lib/shipment-events'
 import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
@@ -135,6 +139,8 @@ type Props = {
   onAction: (action: OrderAction, orderId: string) => void
   /** Rechargement après une action transporteur externe (Intigo). */
   onCarrierActionDone?: () => void
+  /** Saves the delivery address (changed fields only). Absent = read-only. */
+  onAddressSave?: (patch: Partial<AddressValue>) => Promise<unknown>
 }
 
 function phoneDigits(phone: string) {
@@ -186,9 +192,9 @@ export function OrderDrawer({
   shipBusy,
   onAction,
   onCarrierActionDone,
+  onAddressSave,
 }: Props) {
   const { t } = useI18n()
-  const govLabel = useGovernorateLabel()
   const stageLabel = useStageLabel()
   const { token } = useAuth()
   const queryScope = useQueryScope()
@@ -251,11 +257,26 @@ export function OrderDrawer({
   const activeTab: TabId =
     tab === 'logistics' && !showLogistics ? 'summary' : tab
 
-  const locationParts = order
-    ? [govLabel(order.governorate), order.city, order.address].filter(
-        (p) => p && p !== '—' && String(p).trim(),
-      )
-    : []
+  const addressValue: AddressValue | null = order
+    ? {
+        shippingGov: order.governorate ?? '',
+        shippingCity: order.city === '—' ? '' : order.city,
+        shippingAddress: order.address,
+      }
+    : null
+  const canEditAddress = Boolean(onAddressSave && order && canEditNotes && !order.trackingNumber)
+  const carrierPreviewQ = useQuery({
+    queryKey: queryScope
+      ? queryKeys.config.settings(
+          queryScope,
+          `carrierPreview:${order?.internalId ?? ''}:${order?.governorate ?? ''}:${order?.city ?? ''}`,
+        )
+      : ['config', 'settings', 'carrierPreview', 'disabled'],
+    queryFn: () => fetchOrderCarrierPreview(token!, order!.internalId),
+    enabled: Boolean(open && canEditAddress && token && queryScope && order),
+    staleTime: 30_000,
+  })
+  const requireDelegation = carrierPreviewQ.data?.requireDelegation === true
 
   const lines =
     detail?.lines?.map((line, i) => ({
@@ -444,22 +465,22 @@ export function OrderDrawer({
                         </Button>
                       </div>
                     </div>
-                  ) : order.phone && locationParts.length === 0 ? (
-                    <p className={cn('text-[13px]', dt.nums, dt.secondary)}>
-                      {order.phone}
-                    </p>
                   ) : null}
 
-                  {locationParts.length > 0 ? (
-                    <Section title={t('orderDrawer.customer')}>
-                      <p className="font-medium">{order.customer}</p>
-                      {!showPhone && order.phone ? (
-                        <p className={cn(dt.nums, dt.secondary)}>{order.phone}</p>
-                      ) : null}
-                      <p className="text-neutral-600 dark:text-neutral-300">
-                        {locationParts.join(' · ')}
-                      </p>
-                    </Section>
+                  <Section title={t('orderDrawer.customer')}>
+                    <p className="font-medium">{order.customer}</p>
+                    {!showPhone && order.phone ? (
+                      <p className={cn(dt.nums, dt.secondary)}>{order.phone}</p>
+                    ) : null}
+                  </Section>
+                  {addressValue ? (
+                    <AddressCard
+                      key={`${order.internalId}:${requireDelegation}`}
+                      value={addressValue}
+                      requireDelegation={requireDelegation}
+                      readOnly={!canEditAddress}
+                      onSave={canEditAddress ? onAddressSave : undefined}
+                    />
                   ) : null}
 
                   <Section title={t('orderDrawer.products')}>
