@@ -3,7 +3,7 @@ import type { ComputedOffer } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
-import type { AddressValue } from '@/components/address/address-model'
+import { EMPTY_ADDRESS, zipInvalid, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -26,7 +26,6 @@ import type { AddProductPick } from '@/pages/orders/AddProductPopover'
 import { OrderLinesEditor, type EditorLine } from '@/pages/orders/OrderLinesEditor'
 
 const UNDO_MS = 6000
-const EMPTY_ADDRESS: AddressValue = { shippingGov: '', shippingCity: '', shippingAddress: '' }
 
 function priced(line: EditorLine, units: number, discountPct: number): EditorLine {
   return {
@@ -126,9 +125,11 @@ export function CreateOrderDialog({
     })
   }
 
+  const addressInvalid = zoneEditInvalid(EMPTY_ADDRESS, address) || zipInvalid(address.shippingZip)
+
   async function submit() {
     setTried(true)
-    if (!token || creating || missingName || missingPhone || missingLines) return
+    if (!token || creating || missingName || missingPhone || missingLines || addressInvalid) return
     setCreating(true)
     try {
       const created = await createManualOrder(token, {
@@ -139,6 +140,9 @@ export function CreateOrderDialog({
         shippingGov: address.shippingGov || undefined,
         shippingCity: address.shippingCity.trim() || undefined,
         shippingAddress: address.shippingAddress.trim() || undefined,
+        shippingLocality: address.shippingLocality.trim() || undefined,
+        shippingLandmark: address.shippingLandmark.trim() || undefined,
+        shippingZip: address.shippingZip.trim() || undefined,
         ...(note.trim() ? { deliveryNote: note.trim() } : {}),
         computeTotal: true,
         ...(fee !== null ? { shippingFee: fee } : {}),

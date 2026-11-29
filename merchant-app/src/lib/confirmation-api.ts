@@ -308,6 +308,11 @@ export type ConfirmationOrderCard = {
   shippingAddress: string
   shippingGov: string | null
   shippingCity: string
+  shippingLocality?: string | null
+  shippingLandmark?: string | null
+  shippingZip?: string | null
+  /** Address as typed in the store (« Saisi par le client »). */
+  customerAddressRaw?: string | null
   shippingNotes: string | null
   deliveryNote?: string | null
   internalNote?: string | null

@@ -270,6 +270,9 @@ export function OrderDrawer({
         shippingGov: order.governorate ?? '',
         shippingCity: order.city === '—' ? '' : order.city,
         shippingAddress: order.address,
+        shippingLocality: detail?.shippingLocality ?? '',
+        shippingLandmark: detail?.shippingLandmark ?? '',
+        shippingZip: detail?.shippingZip ?? '',
       }
     : null
   const canEditAddress = Boolean(onAddressSave && order && canEditNotes && !order.trackingNumber)
@@ -525,6 +528,7 @@ export function OrderDrawer({
                       requireDelegation={requireDelegation}
                       readOnly={!canEditAddress}
                       onSave={canEditAddress ? onAddressSave : undefined}
+                      customerRaw={detail?.customerAddressRaw}
                     />
                   ) : null}
 

@@ -366,6 +366,7 @@ export function ConfirmationQueueSkeleton() {
             </div>
             <Skeleton variant="line" className="w-2/3" />
             <Skeleton variant="line" className="w-1/3" />
+            <Skeleton className="h-3 w-1/2" />
           </div>
           <Skeleton className="h-3.5 w-20" />
           <div className="flex h-10 items-center gap-2.5">

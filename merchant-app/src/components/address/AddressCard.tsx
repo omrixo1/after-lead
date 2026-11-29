@@ -7,12 +7,20 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { AddressFields } from './AddressFields'
-import { addressIssues, addressPatch, blankAddressPart, zoneEditInvalid, type AddressValue } from './address-model'
+import {
+  addressIssues,
+  addressPatch,
+  addressStreetLine,
+  blankAddressPart,
+  zipInvalid,
+  zoneEditInvalid,
+  type AddressValue,
+} from './address-model'
 
 /**
- * Delivery address, the same everywhere: a labelled 2-line block (« Rue / adresse » then « Délégation, Gouvernorat »)
- * with one « Modifier » button that opens every field in place. A missing required part turns the card orange and opens
- * the editor on that field.
+ * Delivery address, the same everywhere: a labelled 2-line block (« Rue / adresse · Repère » then « Localité, Délégation,
+ * Gouvernorat · Code postal ») with one « Modifier » button that opens every field in place. A missing required part
+ * turns the card orange and opens the editor on that field. The address as the customer typed it sits underneath.
  */
 export function AddressCard({
   value,
@@ -20,6 +28,7 @@ export function AddressCard({
   requireDelegation = true,
   readOnly = false,
   autoOpenMissing = true,
+  customerRaw,
   className,
 }: {
   value: AddressValue
@@ -28,6 +37,8 @@ export function AddressCard({
   requireDelegation?: boolean
   readOnly?: boolean
   autoOpenMissing?: boolean
+  /** Address exactly as typed in the store (« Saisi par le client »), to compare. */
+  customerRaw?: string | null
   className?: string
 }) {
   const { t, locale } = useI18n()
@@ -48,8 +59,9 @@ export function AddressCard({
     setDraft(value)
     setEditing(false)
   }
+  const blocked = zoneEditInvalid(value, draft) || zipInvalid(draft.shippingZip)
   async function save() {
-    if (zoneEditInvalid(value, draft)) return
+    if (blocked) return
     const patch = addressPatch(value, draft)
     if (Object.keys(patch).length === 0) {
       setEditing(false)
@@ -86,13 +98,17 @@ export function AddressCard({
       : issues.street
         ? t('address.missing.street')
         : null
-  const zone = [
+  const zoneOnly = [
+    value.shippingLocality,
     delegationLabel(value.shippingGov, value.shippingCity, locale),
     governorateLabel(value.shippingGov, locale),
   ]
     .map((x) => x?.trim())
     .filter((x) => x && x !== '-')
     .join(', ')
+  const zone = zoneOnly && value.shippingZip.trim() ? `${zoneOnly} · ${value.shippingZip.trim()}` : zoneOnly
+  const street = addressStreetLine(value)
+  const raw = customerRaw?.trim()
   const draftIssues = addressIssues(draft, { requireDelegation })
 
   return (
@@ -150,7 +166,7 @@ export function AddressCard({
             <Button type="button" variant="secondary" onClick={cancel} disabled={saving}>
               {t('address.cancel')}
             </Button>
-            <Button type="submit" loading={saving} disabled={saving || zoneEditInvalid(value, draft)}>
+            <Button type="submit" loading={saving} disabled={saving || blocked}>
               {t('address.save')}
             </Button>
           </div>
@@ -161,7 +177,7 @@ export function AddressCard({
             {blankAddressPart(value.shippingAddress) ? (
               <span className="italic text-amber-700 dark:text-amber-400">{t('address.missing.street')}</span>
             ) : (
-              value.shippingAddress
+              street
             )}
           </p>
           <p data-testid="address-line2" className="text-neutral-600 dark:text-neutral-300">
@@ -169,6 +185,11 @@ export function AddressCard({
           </p>
         </div>
       )}
+      {raw ? (
+        <p data-testid="address-raw" className="mt-1.5 break-words text-xs text-neutral-500 dark:text-neutral-400" dir="auto">
+          {t('address.customerRaw', { value: raw })}
+        </p>
+      ) : null}
     </section>
   )
 }

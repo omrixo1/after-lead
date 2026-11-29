@@ -6,9 +6,34 @@ export type AddressValue = {
   /** Délégation, picked from the reference list. */
   shippingCity: string
   shippingAddress: string
+  /** Optional details (free text): localité, repère, code postal. */
+  shippingLocality: string
+  shippingLandmark: string
+  shippingZip: string
 }
 
 export type AddressField = 'shippingGov' | 'shippingCity' | 'shippingAddress'
+
+const ADDRESS_KEYS = [
+  'shippingGov',
+  'shippingCity',
+  'shippingAddress',
+  'shippingLocality',
+  'shippingLandmark',
+  'shippingZip',
+] as const
+
+export const EMPTY_ADDRESS: AddressValue = {
+  shippingGov: '',
+  shippingCity: '',
+  shippingAddress: '',
+  shippingLocality: '',
+  shippingLandmark: '',
+  shippingZip: '',
+}
+
+/** A code postal is 4 digits (empty is fine). */
+export const zipInvalid = (v: string) => v.trim() !== '' && !/^\d{4}$/.test(v.trim())
 
 export const blankAddressPart = (v: string | null | undefined) => {
   const s = (v ?? '').trim()
@@ -19,8 +44,18 @@ export function toAddressValue(o: {
   shippingGov?: string | null
   shippingCity?: string | null
   shippingAddress?: string | null
+  shippingLocality?: string | null
+  shippingLandmark?: string | null
+  shippingZip?: string | null
 }): AddressValue {
-  return { shippingGov: o.shippingGov ?? '', shippingCity: o.shippingCity ?? '', shippingAddress: o.shippingAddress ?? '' }
+  return {
+    shippingGov: o.shippingGov ?? '',
+    shippingCity: o.shippingCity ?? '',
+    shippingAddress: o.shippingAddress ?? '',
+    shippingLocality: o.shippingLocality ?? '',
+    shippingLandmark: o.shippingLandmark ?? '',
+    shippingZip: o.shippingZip ?? '',
+  }
 }
 
 /**
@@ -49,9 +84,17 @@ export function zoneEditInvalid(before: AddressValue, after: AddressValue): bool
 /** Only the fields that changed (trimmed), ready to PATCH. */
 export function addressPatch(before: AddressValue, after: AddressValue): Partial<AddressValue> {
   const out: Partial<AddressValue> = {}
-  for (const k of ['shippingGov', 'shippingCity', 'shippingAddress'] as const) {
+  for (const k of ADDRESS_KEYS) {
     const next = after[k].trim()
     if (next !== before[k].trim()) out[k] = next
   }
   return out
+}
+
+/** Read view, line 1: « Rue / adresse · Repère ». */
+export function addressStreetLine(v: AddressValue): string {
+  return [v.shippingAddress, v.shippingLandmark]
+    .map((x) => x.trim())
+    .filter((x) => x && x !== '-')
+    .join(' · ')
 }

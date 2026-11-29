@@ -15,21 +15,27 @@ vi.mock('@/lib/i18n', () => ({
 
 import { CustomerAddressBlock } from '@/pages/orders/CustomerAddressBlock'
 import { AddressCard } from './AddressCard'
-import { addressIssues, addressPatch, zoneEditInvalid, type AddressValue } from './address-model'
+import { addressIssues, addressPatch, EMPTY_ADDRESS, zoneEditInvalid, type AddressValue } from './address-model'
 
 const complete: AddressValue = {
+  ...EMPTY_ADDRESS,
   shippingAddress: '12 rue de Marseille, Lafayette',
   shippingGov: 'Tunis',
   shippingCity: 'La Marsa',
 }
 
-function mount(value: AddressValue, opts: { requireDelegation?: boolean } = {}) {
+function mount(value: AddressValue, opts: { requireDelegation?: boolean; customerRaw?: string } = {}) {
   const onSave = vi.fn<(patch: Partial<AddressValue>) => void>()
   const host = document.createElement('div')
   document.body.appendChild(host)
   act(() => {
     createRoot(host).render(
-      <AddressCard value={value} onSave={onSave} requireDelegation={opts.requireDelegation ?? true} />,
+      <AddressCard
+        value={value}
+        onSave={onSave}
+        requireDelegation={opts.requireDelegation ?? true}
+        customerRaw={opts.customerRaw}
+      />,
     )
   })
   return { onSave, host }
@@ -183,6 +189,33 @@ describe('AddressCard', () => {
     pick($('address-gov') as HTMLSelectElement, 'Ariana')
     await submit()
     expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Ariana', shippingCity: '' })
+  })
+
+  it('read mode with details: « Rue · Repère », « Localité, Délégation, Gouvernorat · Code postal », customer text under', () => {
+    mount(
+      { ...complete, shippingLandmark: 'face à la poste', shippingLocality: 'Marsa Plage', shippingZip: '2070' },
+      { customerRaw: 'rue marseille lafayette, marsa, 2070' },
+    )
+    expect($('address-line1')!.textContent).toBe('12 rue de Marseille, Lafayette · face à la poste')
+    expect($('address-line2')!.textContent).toBe('Marsa Plage, La Marsa, Tunis · 2070')
+    expect($('address-raw')!.textContent).toBe('address.customerRaw|value=rue marseille lafayette, marsa, 2070')
+  })
+
+  it('edit: localité, code postal and repère are labelled and optional; a code postal keeps 4 digits only', async () => {
+    const { onSave } = mount(complete)
+    act(() => buttonByText('address.edit').click())
+    const labels = [...document.querySelectorAll('label')].map((l) => l.textContent ?? '')
+    for (const k of ['address.locality', 'address.zip', 'address.landmark']) {
+      expect(labels.some((l) => l.includes(k) && l.includes('address.optional'))).toBe(true)
+    }
+    type($('address-zip') as HTMLInputElement, '20a7')
+    expect(($('address-zip') as HTMLInputElement).value).toBe('207')
+    await submit()
+    expect(onSave).not.toHaveBeenCalled()
+    type($('address-zip') as HTMLInputElement, '2070')
+    type($('address-landmark') as HTMLInputElement, ' face à la poste ')
+    await submit()
+    expect(onSave).toHaveBeenCalledWith({ shippingZip: '2070', shippingLandmark: 'face à la poste' })
   })
 
   it('délégation not required: an empty one is not an issue', () => {

@@ -146,6 +146,11 @@ export type OrderListItem = {
 
 export type OrderDetail = OrderListItem & {
   customerEmail: string | null
+  shippingLocality?: string | null
+  shippingLandmark?: string | null
+  shippingZip?: string | null
+  /** Address as typed in the store (« Saisi par le client »). */
+  customerAddressRaw?: string | null
   shippingNotes: string | null
   deliveryNote?: string | null
   internalNote?: string | null
@@ -487,7 +492,14 @@ export function patchOrderLabel(
 export function patchOrderAddress(
   token: string,
   id: string,
-  body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string },
+  body: {
+    shippingAddress?: string
+    shippingGov?: string
+    shippingCity?: string
+    shippingLocality?: string
+    shippingLandmark?: string
+    shippingZip?: string
+  },
 ) {
   return apiFetch<OrderDetail>(`/orders/${id}/address`, {
     method: 'PATCH',
@@ -524,6 +536,9 @@ export function createManualOrder(
     shippingCity?: string
     shippingAddress?: string
     shippingGov?: string
+    shippingLocality?: string
+    shippingLandmark?: string
+    shippingZip?: string
     shippingNotes?: string
     deliveryNote?: string
     currency?: string

@@ -23,6 +23,10 @@ export function CustomerAddressBlock({
     shippingAddress: string
     shippingGov: string | null
     shippingCity: string
+    shippingLocality?: string | null
+    shippingLandmark?: string | null
+    shippingZip?: string | null
+    customerAddressRaw?: string | null
     history: { count: number; highRisk?: boolean; returnRate?: number; items?: Array<{ status?: string }> }
     probableDuplicate?: boolean
     phoneOrdersIn48h?: { count: number } | null
@@ -91,7 +95,12 @@ export function CustomerAddressBlock({
           </span>
         ) : null}
       </div>
-      <AddressCard value={toAddressValue(order)} requireDelegation={requireDelegation} onSave={onSave} />
+      <AddressCard
+        value={toAddressValue(order)}
+        requireDelegation={requireDelegation}
+        onSave={onSave}
+        customerRaw={order.customerAddressRaw}
+      />
     </div>
   )
 }

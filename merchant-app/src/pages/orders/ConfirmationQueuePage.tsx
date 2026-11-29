@@ -141,7 +141,15 @@ import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
 import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
-import { addressIssues, addressPatch, toAddressValue, type AddressValue } from '@/components/address/address-model'
+import {
+  addressIssues,
+  addressPatch,
+  EMPTY_ADDRESS,
+  toAddressValue,
+  zipInvalid,
+  zoneEditInvalid,
+  type AddressValue,
+} from '@/components/address/address-model'
 import { isUnmappedStockLine } from '@/lib/inventory-api'
 import { cn } from '@/lib/utils'
 import { ConfirmationQueueSkeleton } from '@/components/skeletons/page-skeletons'
@@ -988,9 +996,7 @@ export function ConfirmationQueuePage() {
     customerName: '',
     customerPhone: '',
     customerPhone2: '',
-    shippingAddress: '',
-    shippingGov: '',
-    shippingCity: '',
+    ...EMPTY_ADDRESS,
   })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   const currentOrderId = order?.id
@@ -1752,6 +1758,7 @@ export function ConfirmationQueuePage() {
       toast.error(t('confirmationQueue.delegationMissingHint'))
       return
     }
+    if (zoneEditInvalid(toAddressValue(order), editForm) || zipInvalid(editForm.shippingZip)) return
     const before = order
     const address = addressPatch(toAddressValue(order), editForm)
     const optimistic: ConfirmationOrderCard = {
@@ -1797,9 +1804,7 @@ export function ConfirmationQueuePage() {
       customerName: order.customerName,
       customerPhone: order.phoneE164 || order.phone,
       customerPhone2: order.phone2E164 || order.phone2 || '',
-      shippingAddress: order.shippingAddress,
-      shippingGov: order.shippingGov ?? '',
-      shippingCity: order.shippingCity,
+      ...toAddressValue(order),
     })
     setEditOpen(true)
     setConfirmThenSave(forConfirm)
@@ -3313,7 +3318,16 @@ export function ConfirmationQueuePage() {
             >
               {t('common.cancel')}
             </Button>
-            <Button type="submit" form="confirmation-edit-form" disabled={busy || !order}>
+            <Button
+              type="submit"
+              form="confirmation-edit-form"
+              disabled={
+                busy ||
+                !order ||
+                zoneEditInvalid(toAddressValue(order), editForm) ||
+                zipInvalid(editForm.shippingZip)
+              }
+            >
               {confirmThenSave ? t('confirmationQueue.edit.saveConfirm') : t('common.save')}
             </Button>
           </SheetFooter>

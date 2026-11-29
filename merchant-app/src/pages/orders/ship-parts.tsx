@@ -6,7 +6,7 @@ import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
-import { addressIssues, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
+import { addressIssues, EMPTY_ADDRESS, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import { useI18n } from '@/lib/i18n'
 import { patchScanItem, type ScanItem } from '@/lib/scan-dispatch-api'
 import { cn } from '@/lib/utils'
@@ -173,6 +173,7 @@ export function FixForm({
   const { token } = useAuth()
   const [phone, setPhone] = useState(item.customerPhone)
   const [address, setAddress] = useState<AddressValue>({
+    ...EMPTY_ADDRESS,
     shippingGov: item.governorate ?? '',
     shippingCity: item.city ?? '',
     shippingAddress: item.address,
@@ -186,7 +187,7 @@ export function FixForm({
   const saveBlocked =
     issues.wrongGovernorate != null ||
     zoneEditInvalid(
-      { shippingGov: item.governorate ?? '', shippingCity: item.city ?? '', shippingAddress: item.address },
+      { ...EMPTY_ADDRESS, shippingGov: item.governorate ?? '', shippingCity: item.city ?? '', shippingAddress: item.address },
       address,
     )
 
@@ -250,6 +251,7 @@ export function FixForm({
         value={address}
         onChange={setAddress}
         requireDelegation={requireDelegation}
+        details={false}
         focusField={item.issue?.code === 'phone' ? null : first}
       />
       <div className="flex justify-end gap-2">

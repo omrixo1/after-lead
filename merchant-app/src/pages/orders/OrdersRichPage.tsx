@@ -6148,7 +6148,8 @@ export function OrdersRichPage() {
           if (!token || !openOrder) return
           const id = openOrder.internalId
           try {
-            await patchOrderAddress(token, id, patch)
+            const saved = await patchOrderAddress(token, id, patch)
+            setDetail((cur) => (cur && cur.id === saved?.id ? { ...cur, ...saved } : cur))
           } catch (err) {
             toast.error(err instanceof Error && err.message ? err.message : t('address.saveError'))
             throw err

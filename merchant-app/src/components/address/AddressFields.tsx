@@ -7,7 +7,7 @@ import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { cn } from '@/lib/utils'
 
 import { DelegationCombobox } from './DelegationCombobox'
-import { addressIssues, type AddressField, type AddressValue } from './address-model'
+import { addressIssues, zipInvalid, type AddressField, type AddressValue } from './address-model'
 
 const selectCls = cn(
   'h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none transition-colors',
@@ -19,8 +19,8 @@ const selectCls = cn(
 export const addressLabelCls = 'text-xs font-medium text-neutral-700 dark:text-neutral-300'
 
 /**
- * The address editor (labelled fields, never placeholder-only): Gouvernorat → Délégation (from the list) → Adresse.
- * Controlled: the parent owns the value and decides when to save.
+ * The address editor (labelled fields, never placeholder-only): Gouvernorat → Délégation (from the list) → Localité →
+ * Code postal → Adresse → Repère. Controlled: the parent owns the value and decides when to save.
  */
 export function AddressFields({
   value,
@@ -28,6 +28,7 @@ export function AddressFields({
   requireDelegation,
   focusField,
   showErrors = true,
+  details = true,
 }: {
   value: AddressValue
   onChange: (next: AddressValue) => void
@@ -35,6 +36,8 @@ export function AddressFields({
   /** Field that takes the focus when the editor opens (first missing one). */
   focusField?: AddressField | null
   showErrors?: boolean
+  /** Localité, code postal and repère (off where only the zone and street can be fixed). */
+  details?: boolean
 }) {
   const { t, locale } = useI18n()
   const uid = useId()
@@ -101,6 +104,42 @@ export function AddressFields({
           </span>
         ) : null}
       </div>
+      {details ? (
+        <>
+          <label className="grid gap-1" htmlFor={`${uid}-locality`}>
+            <span className={addressLabelCls}>
+              {t('address.locality')}
+              <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
+            </span>
+            <Input
+              id={`${uid}-locality`}
+              data-testid="address-locality"
+              value={value.shippingLocality}
+              onChange={(e) => onChange({ ...value, shippingLocality: e.target.value })}
+              dir="auto"
+            />
+          </label>
+          <label className="grid gap-1" htmlFor={`${uid}-zip`}>
+            <span className={addressLabelCls}>
+              {t('address.zip')}
+              <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
+            </span>
+            <Input
+              id={`${uid}-zip`}
+              data-testid="address-zip"
+              value={value.shippingZip}
+              inputMode="numeric"
+              maxLength={4}
+              dir="ltr"
+              aria-invalid={(showErrors && zipInvalid(value.shippingZip)) || undefined}
+              onChange={(e) => onChange({ ...value, shippingZip: e.target.value.replace(/\D/g, '').slice(0, 4) })}
+            />
+            {showErrors && zipInvalid(value.shippingZip) ? (
+              <span className="text-xs text-red-600 dark:text-red-400">{t('address.zipInvalid')}</span>
+            ) : null}
+          </label>
+        </>
+      ) : null}
       <label className="grid gap-1 sm:col-span-2" htmlFor={`${uid}-street`}>
         <span className={addressLabelCls}>{t('address.street')}</span>
         <Input
@@ -114,6 +153,22 @@ export function AddressFields({
           dir="auto"
         />
       </label>
+      {details ? (
+        <label className="grid gap-1 sm:col-span-2" htmlFor={`${uid}-landmark`}>
+          <span className={addressLabelCls}>
+            {t('address.landmark')}
+            <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
+          </span>
+          <Input
+            id={`${uid}-landmark`}
+            data-testid="address-landmark"
+            value={value.shippingLandmark}
+            placeholder={t('address.landmarkHint')}
+            onChange={(e) => onChange({ ...value, shippingLandmark: e.target.value })}
+            dir="auto"
+          />
+        </label>
+      ) : null}
     </div>
   )
 }
