@@ -96,12 +96,12 @@ export function DeactivateFlow({
   if (request && checking) {
     return (
       <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="sm:max-w-sm">
-          <DialogHeader>
+        <DialogContent className="gap-4 sm:max-w-sm">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('wms.structure.deactivate.checking')}</DialogTitle>
             <DialogDescription>{t('wms.structure.deactivate.checkingDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="flex justify-center py-6">
+          <div className="px-5 flex justify-center py-6">
             <Spinner className="size-5 text-neutral-400" />
           </div>
         </DialogContent>
@@ -112,8 +112,8 @@ export function DeactivateFlow({
   if (request && result && blocked) {
     return (
       <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
+        <DialogContent className="gap-4 sm:max-w-lg">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle className="flex items-center gap-2">
               <Ban className="size-4 text-rose-600" />
               {t('wms.structure.blocked.title', { label: request.label })}
@@ -122,7 +122,7 @@ export function DeactivateFlow({
               {t('wms.structure.blocked.body', { n: result.conflicts.length })}
             </DialogDescription>
           </DialogHeader>
-          <ul className="max-h-80 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-white/[0.06] dark:border-white/10">
+          <ul className="mx-5 max-h-80 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-white/[0.06] dark:border-white/10">
             {result.conflicts.map((c) => (
               <li key={c.locationId} className="flex items-start gap-3 px-3 py-2.5">
                 <div className="min-w-0 flex-1">

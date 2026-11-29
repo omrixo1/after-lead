@@ -5882,12 +5882,12 @@ export function OrdersRichPage() {
           if (!open) setReturnDialog(null)
         }}
       >
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
+        <DialogContent className="gap-4 max-h-[85vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('ordersUi.return.title')}</DialogTitle>
             <DialogDescription>{t('ordersUi.return.desc')}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <div className="px-5 space-y-4 py-2">
             {returnDialog?.orders.map((order) => (
               <div key={order.internalId} className="space-y-2">
                 {returnDialog.orders.length > 1 ? (

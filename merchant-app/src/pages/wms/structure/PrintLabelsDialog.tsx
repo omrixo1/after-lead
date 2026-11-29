@@ -32,12 +32,12 @@ export function PrintLabelsDialog({ request, onClose }: { request: PrintRequest;
 
   return (
     <Dialog open={Boolean(request)} onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
+      <DialogContent className="gap-4 sm:max-w-sm">
+        <DialogHeader className="px-5 pt-5">
           <DialogTitle>{t('wms.labels.dialog.title', { n })}</DialogTitle>
           <DialogDescription>{t('wms.labels.dialog.size')}</DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('wms.labels.dialog.size')}>
+        <div className="px-5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('wms.labels.dialog.size')}>
           {LABEL_FORMATS.map((f) => (
             <Button
               key={f}
@@ -58,7 +58,7 @@ export function PrintLabelsDialog({ request, onClose }: { request: PrintRequest;
             </Button>
           ))}
         </div>
-        <p className="text-[12px] text-neutral-500">{t('wms.labels.dialog.remember')}</p>
+        <p className="px-5 text-[12px] text-neutral-500">{t('wms.labels.dialog.remember')}</p>
         <DialogFooter>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             {t('common.cancel')}

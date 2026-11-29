@@ -315,12 +315,12 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       )}
 
       <Dialog open={Boolean(stockLocId)} onOpenChange={(o) => !o && setStockLocId(null)}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        <DialogContent className="gap-4 max-w-md">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('wms.st.locations.stockOf', { code: stock?.location.code ?? '…' })}</DialogTitle>
             <DialogDescription>{t('wms.st.locations.stockOfDesc')}</DialogDescription>
           </DialogHeader>
-          <ul className="max-h-80 space-y-2 overflow-auto text-sm">
+          <ul className="max-h-80 space-y-2 px-5 pb-5 overflow-auto text-sm">
             {(stock?.levels ?? []).map((lv) => (
               <li
                 key={lv.id}
@@ -341,12 +341,12 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       </Dialog>
 
       <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('wms.locations.bulkTitle')}</DialogTitle>
             <DialogDescription>{t('wms.locations.bulkDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="grid grid-cols-2 gap-3 text-sm">
+          <div className="px-5 grid grid-cols-2 gap-3 text-sm">
             <label className="col-span-2">
               {t('wms.st.locations.aisle')}
               <input

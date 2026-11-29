@@ -297,14 +297,14 @@ export function CategoriesPage() {
       )}
 
       <Dialog open={form !== null} onOpenChange={(open) => { if (!open) setForm(null) }}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>
               {form?.id ? t('products.categories.action.edit') : t('products.categories.new')}
             </DialogTitle>
             <DialogDescription>{t('products.categories.formDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-2">
+          <div className="px-5 space-y-4 py-2">
             <div>
               <label className={px.label} htmlFor="cat-name">{t('products.categories.form.name')}</label>
               <input

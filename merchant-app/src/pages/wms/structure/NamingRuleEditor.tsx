@@ -177,7 +177,7 @@ export function NamingRuleDialog({
   const saved = settings.data?.namingRule ?? DEFAULT_STRUCTURE_NAMING_RULE
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="gap-4 sm:max-w-md">
         {open ? <NamingRuleDialogBody key={saved} saved={saved} canEdit={canEdit} onOpenChange={onOpenChange} /> : null}
       </DialogContent>
     </Dialog>
@@ -217,11 +217,13 @@ function NamingRuleDialogBody({
 
   return (
     <>
-      <DialogHeader>
+      <DialogHeader className="px-5 pt-5">
         <DialogTitle>{t('wms.structure.rule.title')}</DialogTitle>
         <DialogDescription>{t('wms.structure.rule.help')}</DialogDescription>
       </DialogHeader>
-      <NamingRuleField value={value} onChange={setValue} disabled={!canEdit} />
+      <div className="px-5">
+        <NamingRuleField value={value} onChange={setValue} disabled={!canEdit} />
+      </div>
       <DialogFooter className="sm:justify-between">
         <Button
           type="button"

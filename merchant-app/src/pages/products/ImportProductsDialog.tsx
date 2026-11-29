@@ -130,11 +130,11 @@ export function ImportProductsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
-        <DialogHeader>
+      <DialogContent className="gap-4 max-w-3xl">
+        <DialogHeader className="px-5 pt-5">
           <DialogTitle>{t('products.import.title')}</DialogTitle>
         </DialogHeader>
-        <div className="max-h-[64vh] space-y-4 overflow-y-auto py-2 pe-1">
+        <div className="max-h-[64vh] space-y-4 overflow-y-auto px-5 py-2">
           <DialogDescription className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('products.import.lead')}</DialogDescription>
 
           <div className="flex flex-wrap items-center gap-3">

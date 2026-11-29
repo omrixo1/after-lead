@@ -706,8 +706,8 @@ export function SettingsChannelConnectionPage() {
       </div>
 
       <Dialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('channelsUi.conn.disconnectTitle')}</DialogTitle>
             <DialogDescription>
               {connection

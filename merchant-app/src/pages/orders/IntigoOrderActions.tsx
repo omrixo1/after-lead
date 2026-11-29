@@ -289,8 +289,8 @@ export function IntigoOrderActions({
       ) : null}
 
       <Dialog open={feePrompt !== null} onOpenChange={(open) => !open && setFeePrompt(null)}>
-        <DialogContent className="sm:max-w-[420px]">
-          <DialogHeader>
+        <DialogContent className="gap-4 sm:max-w-[420px]">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('orders.intigo.relanceFeeTitle')}</DialogTitle>
             <DialogDescription>
               {t('orders.intigo.relanceFeeBody', {
@@ -316,14 +316,14 @@ export function IntigoOrderActions({
 
       <Dialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
         {action ? (
-          <DialogContent className="sm:max-w-[440px]">
-            <DialogHeader>
+          <DialogContent className="gap-4 sm:max-w-[440px]">
+            <DialogHeader className="px-5 pt-5">
               <DialogTitle>{t(ACTION_LABEL[action])}</DialogTitle>
               {action === 'cancel' ? (
                 <DialogDescription>{t('orders.intigo.cancelConfirm')}</DialogDescription>
               ) : null}
             </DialogHeader>
-            <div className="grid gap-3 py-1">
+            <div className="px-5 grid gap-3 py-1">
               {action === 'changeAddress' || action === 'patch' || action === 'reroute' ? (
                 <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
                   {t('orders.intigo.newAddress')}

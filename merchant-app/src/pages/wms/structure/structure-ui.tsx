@@ -111,11 +111,11 @@ function PromptForm({
 
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-4">
-      <DialogHeader>
+      <DialogHeader className="px-5 pt-5">
         <DialogTitle>{title}</DialogTitle>
         {description ? <DialogDescription>{description}</DialogDescription> : null}
       </DialogHeader>
-      <div className="space-y-1.5">
+      <div className="space-y-1.5 px-5">
         <Label htmlFor="structure-prompt">{label}</Label>
         <Input
           id="structure-prompt"

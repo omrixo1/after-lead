@@ -259,12 +259,12 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
       ) : null}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('wmsWave.createTitle')}</DialogTitle>
             <DialogDescription>{t('wmsWave.createDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 px-1 py-2">
+          <div className="grid gap-3 px-5 py-2">
             <label className="grid gap-1 text-[12.5px]">
               <span className="text-neutral-500">{t('wmsWave.field.kind')}</span>
               <select

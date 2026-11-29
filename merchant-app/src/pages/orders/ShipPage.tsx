@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogDescription,
+  DialogFooter,
   DialogTitle,
   Input,
   PageHeader,
@@ -1047,12 +1048,12 @@ function ReprintDialog({
     })
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl sm:max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="max-h-[85vh] max-w-2xl gap-4 sm:max-w-2xl">
+        <DialogHeader className="px-5 pt-5">
           <DialogTitle>{t('ship.reprint.title')}</DialogTitle>
+          <DialogDescription>{t('ship.reprint.hint')}</DialogDescription>
         </DialogHeader>
-        <DialogDescription className="text-[13px] text-neutral-500">{t('ship.reprint.hint')}</DialogDescription>
-        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-5">
           {query.isPending ? (
             <div className="space-y-1.5" aria-busy>
               {[0, 1, 2].map((i) => (
@@ -1087,7 +1088,7 @@ function ReprintDialog({
             </>
           )}
         </div>
-        <div className="flex items-center justify-end gap-2 pt-2">
+        <DialogFooter>
           <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
             {t('ship.reprint.cancel')}
           </Button>
@@ -1095,7 +1096,7 @@ function ReprintDialog({
             <Printer />
             {t('ship.reprint.button', { count: picked.size })}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

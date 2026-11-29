@@ -83,12 +83,12 @@ export function SeparateStoreCard({
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('channelsUi.separate.title')}</DialogTitle>
             <DialogDescription>{t('channelsUi.separate.confirmDesc')}</DialogDescription>
           </DialogHeader>
-          <label className="grid gap-1 text-[12.5px] font-medium">
+          <label className="px-5 grid gap-1 text-[12.5px] font-medium">
             {t('channelsUi.separate.nameLabel')}
             <input
               value={name}
@@ -96,7 +96,7 @@ export function SeparateStoreCard({
               className="h-9 rounded-lg border border-neutral-200 px-2.5 text-[13px] font-normal outline-none dark:border-white/10 dark:bg-white/[0.04]"
             />
           </label>
-          <label className="flex items-start gap-2 text-[12.5px]">
+          <label className="px-5 flex items-start gap-2 text-[12.5px]">
             <Checkbox checked={moveHistory} onCheckedChange={(v) => setMoveHistory(v === true)} className="mt-0.5" />
             <span>
               <span className="font-medium">{t('channelsUi.separate.moveHistory', { count: preview.historyOrders })}</span>

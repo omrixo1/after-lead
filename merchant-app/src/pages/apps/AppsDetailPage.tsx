@@ -308,8 +308,8 @@ export function AppsDetailPage() {
       </div>
 
       <Dialog open={pendingDelete != null} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('apps.disconnectTitle')}</DialogTitle>
             <DialogDescription>
               {pendingDelete

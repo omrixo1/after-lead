@@ -65,8 +65,8 @@ export function ArchiveEmptyDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="gap-4 sm:max-w-md">
+        <DialogHeader className="px-5 pt-5">
           <DialogTitle>{t('wms.shelves.archive.title')}</DialogTitle>
           <DialogDescription>
             {!data
@@ -77,9 +77,9 @@ export function ArchiveEmptyDialog({
           </DialogDescription>
         </DialogHeader>
         {!data ? (
-          <SkeletonText lines={3} className="py-4" />
+          <SkeletonText lines={3} className="px-5 py-4" />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 px-5">
             {n ? (
               <div dir="ltr" className="flex max-h-36 flex-wrap content-start gap-1.5 overflow-y-auto">
                 {data.archivable.slice(0, SHOW_CODES).map((a) => (

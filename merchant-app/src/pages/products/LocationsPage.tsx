@@ -663,12 +663,12 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
 
       {/* Choix de l’emplacement par défaut */}
       <Dialog open={defaultOpen} onOpenChange={setDefaultOpen}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{t('products.locations.chooseDefault')}</DialogTitle>
             <DialogDescription>{t('products.locations.chooseDefaultDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 py-2">
+          <div className="px-5 space-y-2 py-2">
             {active.map((w) => (
               <label
                 key={w.id}
@@ -705,14 +705,14 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
 
       {/* Éditeur d’emplacement (même logique que l’ancien Réglages → Inventaire) */}
       <Dialog open={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null) }}>
-        <DialogContent>
-          <DialogHeader>
+        <DialogContent className="gap-4">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>
               {editor?.id ? t('products.locations.edit') : t('products.locations.new')}
             </DialogTitle>
             <DialogDescription>{t('products.locations.editorDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="max-h-[60vh] space-y-4 overflow-y-auto py-2">
+          <div className="px-5 max-h-[60vh] space-y-4 overflow-y-auto py-2">
             {channelLockedEditor ? (
               <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/50">
                 <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{editor?.name}</div>

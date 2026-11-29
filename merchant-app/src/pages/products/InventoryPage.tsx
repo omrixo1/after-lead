@@ -1156,8 +1156,8 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       ) : null}
 
       <Dialog open={Boolean(bucketAction)} onOpenChange={(o) => { if (!o) setBucketAction(null) }}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
+        <DialogContent className="gap-4 max-w-sm">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{bucketAction ? t(bucketAction.labelKey) : null}</DialogTitle>
             <DialogDescription>
               {bucketAction
@@ -1168,7 +1168,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 : ''}
             </DialogDescription>
           </DialogHeader>
-          <label className="block">
+          <label className="px-5 block">
             <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('productsUi.inv.quantity')}</span>
             <input
               type="number"
@@ -1179,7 +1179,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               className="mt-1.5 h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] outline-none focus:border-neutral-500 dark:border-neutral-600 dark:bg-neutral-950"
             />
           </label>
-          {bucketError ? <p className="text-[13px] text-red-600">{bucketError}</p> : null}
+          {bucketError ? <p className="px-5 text-[13px] text-red-600">{bucketError}</p> : null}
           <DialogFooter>
             <button type="button" className={btnSecondary} onClick={() => setBucketAction(null)}>
               {t('common.cancel')}

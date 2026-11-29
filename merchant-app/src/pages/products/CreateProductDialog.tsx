@@ -52,8 +52,8 @@ export function CreateProductDialog({
   const { t } = useI18n()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
+      <DialogContent className="gap-4 max-w-2xl">
+        <DialogHeader className="px-5 pt-5">
           <DialogTitle>{t('products.create.title')}</DialogTitle>
           <DialogDescription>{t('products.create.desc')}</DialogDescription>
         </DialogHeader>
@@ -153,7 +153,7 @@ function CreateProductForm({
 
   return (
     <>
-      <div className="max-h-[62vh] space-y-4 overflow-y-auto py-2 pe-1">
+      <div className="max-h-[62vh] space-y-4 overflow-y-auto px-5 py-2">
         <div>
           <label className={px.label} htmlFor="cp-name">{t('products.create.name')}</label>
           <input

@@ -306,7 +306,7 @@ export function ManifestsPage() {
       <Dialog open={ordersOf != null} onOpenChange={(open) => !open && setOrdersOf(null)}>
         <DialogContent className="max-h-[80vh] w-full max-w-xl overflow-hidden">
           {ordersOfShown ? (
-            <div className="flex min-h-0 flex-col gap-3">
+            <div className="flex min-h-0 flex-col gap-3 p-5">
               <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
                 {t('shippingUi.manifests.ordersTitle', { code: ordersOfShown.code })}
               </DialogTitle>

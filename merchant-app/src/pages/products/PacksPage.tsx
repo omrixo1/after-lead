@@ -235,12 +235,12 @@ export function PacksPage() {
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
+        <DialogContent className="gap-4 max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader className="px-5 pt-5">
             <DialogTitle>{editing ? t('packs.edit') : t('packs.create')}</DialogTitle>
             <DialogDescription>{t('packs.formDesc')}</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-3 px-1 py-2">
+          <div className="px-5 grid gap-3 py-2">
             <label className="grid gap-1 text-[12.5px]">
               <span className="text-neutral-500">{t('packs.field.title')}</span>
               <input
