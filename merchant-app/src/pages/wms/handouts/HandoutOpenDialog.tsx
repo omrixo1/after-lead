@@ -69,7 +69,7 @@ export function HandoutOpenDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
     <Dialog open={props.open} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-4xl bg-surface-2 sm:max-w-4xl">
+      <DialogContent className="max-w-5xl bg-surface-2 sm:max-w-5xl">
         {props.open ? <OpenBody key={props.topUp?.id ?? 'new'} {...props} busy={busy} setBusy={setBusy} /> : null}
       </DialogContent>
     </Dialog>
@@ -419,6 +419,7 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
   const loose = looseUnits(line.qty, line.counts)
   return (
     <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-surface-1 px-2 py-1.5" role="group" aria-label={t('wmsHandout.plan.title')}>
+      <span className="text-xs font-semibold text-foreground">{t('wmsHandout.plan.bagsLabel')}</span>
       {line.formats.map((size) => {
         const name = bagKindLabel(t, size) ?? ''
         return (
@@ -435,6 +436,7 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
           </label>
         )
       })}
+      <span className="text-xs text-muted-foreground">{t('wmsHandout.plan.optional')}</span>
       <span
         className={cn('ms-auto text-xs tabular-nums', loose < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}
         aria-live="polite"
