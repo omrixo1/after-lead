@@ -35,13 +35,10 @@ import {
   Square,
   StickyNote,
   Target,
-  Trash2,
-  Pencil,
   Truck,
   Users,
   Volume2,
   VolumeX,
-  X,
   XCircle,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -125,12 +122,10 @@ import {
   useSetConfirmationSession,
 } from '@/lib/confirmation-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { displayProductTitle } from '@/lib/variant-display'
 import { lineSourceTag } from '@/lib/line-source'
-import { AddProductPopover, type AddProductPick, type OrderProduct } from '@/pages/orders/AddProductPopover'
-import { LineOfferChip } from '@/pages/orders/LineOfferControl'
+import { type AddProductPick } from '@/pages/orders/AddProductPopover'
 import { type ComputedOffer } from '@afterlead/shared'
-import { LineOfferPicker } from '@/pages/orders/LineOfferPicker'
+import { OrderLinesEditor } from '@/pages/orders/OrderLinesEditor'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { formatMoney, lineDiscountAmount, resolveCodTotal, resolveOrderDiscount } from '@/lib/money'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -461,10 +456,6 @@ function orderStatusTone(status: string): string {
     return 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200'
   }
   return 'bg-neutral-100 text-neutral-700 dark:bg-white/10 dark:text-neutral-200'
-}
-
-function displayLineTitle(title: string, variantTitle?: string | null): string {
-  return displayProductTitle(title, variantTitle, tr('confirmationQueue.item'))
 }
 
 type ChipPanel = 'none' | 'cancel'
@@ -1071,15 +1062,9 @@ export function ConfirmationQueuePage() {
     shippingAddress: '',
     shippingGov: '',
     shippingCity: '',
-    shippingFee: '',
   })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
-  /** Delivery fee being edited (pencil on the Livraison line); null = not editing. */
-  const [feeEdit, setFeeEdit] = useState<string | null>(null)
   const currentOrderId = order?.id
-  useEffect(() => {
-    setFeeEdit(null)
-  }, [currentOrderId])
   const [includeRelated, setIncludeRelated] = useState(false)
   const [deliveryNote, setDeliveryNote] = useState('')
   const [internalNote, setInternalNote] = useState('')
@@ -1839,15 +1824,12 @@ export function ConfirmationQueuePage() {
       return
     }
     await run(async () => {
-      const fee = Number(editForm.shippingFee.replace(',', '.'))
+      await flushLineOps() // the cart changed from the sheet must be on the server before the card is replaced
       const res = await patchConfirmationOrder(token, order.id, {
         customerName: editForm.customerName,
         customerPhone: editForm.customerPhone,
         customerPhone2: editForm.customerPhone2 || null,
         ...addressPatch(toAddressValue(order), editForm),
-        ...(editForm.shippingFee !== '' && Number.isFinite(fee) && fee >= 0
-          ? { shippingFee: Math.round(fee * 1000) / 1000 }
-          : {}),
       })
       setOrder(res.order)
       orderRef.current = res.order
@@ -1869,7 +1851,6 @@ export function ConfirmationQueuePage() {
       shippingAddress: order.shippingAddress,
       shippingGov: order.shippingGov ?? '',
       shippingCity: order.shippingCity,
-      shippingFee: String(order.shippingFee),
     })
     setEditOpen(true)
     setConfirmThenSave(forConfirm)
@@ -1891,15 +1872,6 @@ export function ConfirmationQueuePage() {
       const res = await patchConfirmationOrder(token, order.id, patch)
       if (res.order) setOrder(res.order)
     })
-  }
-
-  /** Delivery fee set by the agent (any amount ≥ 0): the server recomputes the total and logs history. */
-  async function saveFee() {
-    if (feeEdit === null) return
-    const value = Number(feeEdit.replace(',', '.'))
-    if (!Number.isFinite(value) || value < 0) return
-    setFeeEdit(null)
-    await patchCurrent({ shippingFee: Math.round(value * 1000) / 1000 })
   }
 
   /** Optimistic card: lines at the same % per unit, so the COD total moves immediately (the server card then wins). */
@@ -2071,26 +2043,6 @@ export function ConfirmationQueuePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentOrderId])
-
-  /** Products already in the order (offered first by « + Ajouter »), one entry per variant. */
-  const orderProducts: OrderProduct[] = []
-  for (const l of order?.lines ?? []) {
-    if (!l.variantId) continue
-    const known = orderProducts.find((p) => p.variantId === l.variantId)
-    if (known) {
-      known.unitsInOrder += l.quantity
-      continue
-    }
-    orderProducts.push({
-      unitsInOrder: l.quantity,
-      variantId: l.variantId,
-      productId: l.productId ?? null,
-      title: l.title,
-      variantTitle: l.variantTitle ?? null,
-      imageUrl: l.imageUrl ?? null,
-      unitPrice: l.unitPrice,
-    })
-  }
 
   /** Delete: the line disappears at once; « Annuler » (5 s) restores it, otherwise the server removal is sent. */
   function removeLine(index: number) {
@@ -2861,306 +2813,84 @@ export function ConfirmationQueuePage() {
               ) : null}
 
               {/* Panier */}
-              <div>
-                <h3 className={cn('mb-1 text-[11px] font-medium uppercase tracking-[0.06em]', dt.secondary)}>
-                  {t('orderDrawer.products')}
-                </h3>
-                <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]" data-testid="order-lines">
-                  {(order.lines ?? []).map((l, i) => {
-                    const line = l as CartLineView
-                    const stock = stockPreview?.lines.find((sl) => sl.index === i)
-                    const parcelMode = stockPreview?.reservationMode === 'PARCEL_ONLY'
-                    const unmapped = stock ? isUnmappedStockLine(stock) : false
-                    const waiting = Boolean(stock && (unmapped || stock.tone === 'red'))
-                    const hasDiscount = (line.discountAmount ?? 0) > 0
-                    return (
-                      <li
-                        key={`${line.variantId ?? line.title}-${i}`}
-                        data-testid="order-line"
-                        className="flex h-14 items-center gap-2.5"
-                        title={
-                          [
-                            line.unitsPerItem && line.unitsPerItem > 1
-                              ? t('qcand.lineHint', {
-                                  items: line.channelQuantity ?? Math.round(line.quantity / line.unitsPerItem),
-                                  variant: line.variantTitle ?? '',
-                                  units: line.quantity,
-                                })
-                              : '',
-                            line.isBundle && line.bundleComponents?.length
-                              ? line.bundleComponents.map((c) => `${c.qty}× ${c.title || c.variantId.slice(-6)}`).join(' · ')
-                              : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' — ') || undefined
-                        }
-                      >
-                        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-neutral-100 dark:bg-white/10">
-                          {line.imageUrl ? (
-                            <img src={line.imageUrl} alt="" className="size-full object-cover" />
-                          ) : (
-                            <span className="text-[12px] font-semibold text-neutral-400">
-                              {(line.title || '?').slice(0, 2).toUpperCase()}
-                            </span>
-                          )}
-                        </div>
-                        <p className={cn('min-w-0 flex-1 truncate text-[14px] font-medium', dt.primary)} dir="auto">
-                          {displayLineTitle(line.title, line.variantTitle)}
-                          {line.source ? (
-                            <span
-                              data-testid="line-source-tag"
-                              className={cn(
-                                'ms-1.5 inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide',
-                                line.source === 'upsell'
-                                  ? 'bg-sky-50 text-sky-700 dark:bg-sky-950/40 dark:text-sky-200'
-                                  : 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-200',
-                              )}
-                            >
-                              {t(`confirmationQueue.line.tag.${line.source}`)}
-                            </span>
-                          ) : null}
-                          {line.isBundle ? (
-                            <span className="ms-1.5 inline-flex rounded-md bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-violet-700 dark:bg-violet-950/40 dark:text-violet-200">
-                              {t('packs.badge')}
-                            </span>
-                          ) : null}
-                        </p>
-                        {line.variantId && !line.isBundle && !line.pending ? (
-                          <LineOfferPicker
-                            token={token}
-                            variantId={line.variantId}
-                            line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
-                            unitsInOrder={orderProducts.find((p) => p.variantId === line.variantId)?.unitsInOrder ?? line.quantity}
-                            currency={order.currency}
-                            formatMoney={money}
-                            t={t}
-                            onPick={(offer) => changeLineOffer(i, offer)}
-                          />
-                        ) : (
-                          <LineOfferChip
-                            line={{ quantity: line.quantity, unitPrice: line.unitPrice, discountPct: line.discountPct }}
-                            t={t}
-                          />
-                        )}
-                        {stock ? (
-                          <span
-                            data-testid="line-bag-badge"
-                            className={cn(
-                              'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-[10px] font-bold uppercase tracking-wide',
-                              waiting
-                                ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
-                                : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
-                            )}
-                            title={
-                              parcelMode
-                                ? undefined // availability only, never the stock numbers (agents don't see them)
-                                : [
-                                    `${unmapped ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
-                                    ...(stock.byWarehouse ?? []).map((w) => `${w.warehouseName}: ${w.available}`),
-                                  ].join(' · ')
-                            }
-                          >
-                            {unmapped
-                              ? t('confirmationQueue.stock.unlinked')
-                              : parcelMode
-                                ? waiting
-                                  ? t('confirmationQueue.stock.parcelsWait')
-                                  : t('confirmationQueue.stock.parcels')
-                                : waiting
-                                  ? t('confirmationQueue.stock.unavailable')
-                                  : stock.available != null
-                                    ? t('confirmationQueue.stock.available', { count: stock.available })
-                                    : t('confirmationQueue.stock.availableNoCount')}
-                          </span>
-                        ) : (
-                          <span className="inline-block h-5 w-[92px] shrink-0" aria-hidden />
-                        )}
-                        <span className={cn('w-24 shrink-0 text-right text-[14px] font-semibold', dt.nums, dt.primary)}>
-                          {hasDiscount ? (
-                            <span className={cn('block text-[11px] font-normal leading-none line-through', dt.tertiary)}>
-                              {money(line.lineTotal, order.currency)}
-                            </span>
-                          ) : null}
-                          {money(line.lineTotal - (line.discountAmount ?? 0), order.currency)}
-                        </span>
-                        <span className="flex size-8 shrink-0 items-center justify-center">
-                          {line.pending ? (
-                            <Spinner className="size-4 text-neutral-400" aria-label={t('confirmationQueue.line.saving')} />
-                          ) : (
-                            <button
-                              type="button"
-                              aria-label={t('confirmationQueue.line.remove')}
-                              onClick={() => removeLine(i)}
-                              className="inline-flex size-8 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40"
-                            >
-                              <Trash2 className="size-4" />
-                            </button>
-                          )}
-                        </span>
-                      </li>
-                    )
-                  })}
-                </ul>
-                {(order.lines ?? []).length === 0 ? (
-                  <p className={cn('py-3 text-[13px]', dt.secondary)}>{t('confirmationQueue.emptyOrderHint')}</p>
-                ) : null}
-
-                <div className="mt-2 flex">
-                  <AddProductPopover
+              {(() => {
+                // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
+                const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
+                const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
+                const parcelMode = stockPreview?.reservationMode === 'PARCEL_ONLY'
+                return (
+                  <OrderLinesEditor
+                    key={order.id}
                     token={token}
                     currency={order.currency}
-                    formatMoney={money}
-                    t={t}
-                    open={addOpen}
-                    onOpenChange={setAddOpen}
-                    orderProducts={orderProducts}
-                    onPick={addProduct}
-                    trigger={
-                      <button
-                        type="button"
-                        data-testid="add-product-button"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-dashed border-neutral-300 px-3 text-[13px] font-medium text-neutral-600 transition-colors hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-300 dark:hover:bg-white/[0.04]"
-                      >
-                        <Plus className="size-4" />
-                        {t('confirmationQueue.add.short')}
-                      </button>
+                    lines={order.lines ?? []}
+                    totals={{ subtotal: order.subtotal, discount, discountLabel: order.discountLabel, fee: cod.fee, total: cod.total }}
+                    onChangeOffer={changeLineOffer}
+                    onRemove={removeLine}
+                    onAdd={addProduct}
+                    onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
+                    addOpen={addOpen}
+                    onAddOpenChange={setAddOpen}
+                    busy={busy}
+                    lineBadge={(_line, i) => {
+                      const stock = stockPreview?.lines.find((sl) => sl.index === i)
+                      if (!stock) return <span className="inline-block h-5 w-[92px] shrink-0" aria-hidden />
+                      const unmapped = isUnmappedStockLine(stock)
+                      const waiting = unmapped || stock.tone === 'red'
+                      return (
+                        <span
+                          data-testid="line-bag-badge"
+                          className={cn(
+                            'inline-flex h-5 w-[92px] shrink-0 items-center justify-center truncate rounded-md px-1.5 text-[10px] font-bold uppercase tracking-wide',
+                            waiting
+                              ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-200'
+                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200',
+                          )}
+                          title={
+                            parcelMode
+                              ? undefined // availability only, never the stock numbers (agents don't see them)
+                              : [
+                                  `${unmapped ? t('confirmationQueue.stock.unlinked') : stock.label}${stock.available != null ? t('orderDrawer.available', { count: stock.available }) : ''}`,
+                                  ...(stock.byWarehouse ?? []).map((w) => `${w.warehouseName}: ${w.available}`),
+                                ].join(' · ')
+                          }
+                        >
+                          {unmapped
+                            ? t('confirmationQueue.stock.unlinked')
+                            : parcelMode
+                              ? waiting
+                                ? t('confirmationQueue.stock.parcelsWait')
+                                : t('confirmationQueue.stock.parcels')
+                              : waiting
+                                ? t('confirmationQueue.stock.unavailable')
+                                : stock.available != null
+                                  ? t('confirmationQueue.stock.available', { count: stock.available })
+                                  : t('confirmationQueue.stock.availableNoCount')}
+                        </span>
+                      )
+                    }}
+                    feeBadge={
+                      order.source !== 'manual' || order.shippingFeeEdited ? (
+                        <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
+                          {order.shippingFeeEdited
+                            ? t('confirmationQueue.delivery.badgeEdited')
+                            : integrationLabel(order.source ?? '', t)}
+                        </span>
+                      ) : null
                     }
-                  />
-                </div>
-
-                <div className="mt-2 space-y-1 border-t border-neutral-100 pt-2 text-[13px] dark:border-white/[0.06]">
-                  <div className="flex items-center justify-between">
-                    <span className={dt.secondary}>{t('confirmationQueue.totals.subtotal')}</span>
-                    <span className={cn('tabular-nums', dt.primary, dt.nums)}>
-                      {money(order.subtotal, order.currency)}
-                    </span>
-                  </div>
-                  {(() => {
-                    // Channel discount (EasySell / Shopify quantity offers): lines are at the pre-discount unit price, the total is net.
-                    const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
-                    const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
-                    return (
-                      <>
-                        {discount > 0 ? (
-                          <div className="flex items-center justify-between">
-                            <span className={dt.secondary}>
-                              {t('confirmationQueue.totals.discount')}
-                              {order.discountLabel ? ` (${order.discountLabel})` : ''}
-                            </span>
-                            <span className={cn('tabular-nums text-emerald-700 dark:text-emerald-400', dt.nums)}>
-                              −{money(discount, order.currency)}
-                            </span>
-                          </div>
-                        ) : null}
-                        <div className="flex items-center justify-between">
-                          <span className={dt.secondary}>{t('confirmationQueue.totals.delivery')}</span>
-                          <span className="flex items-center gap-1.5">
-                            {feeEdit !== null ? (
-                              <>
-                                <input
-                                  autoFocus
-                                  type="number"
-                                  min={0}
-                                  step="0.001"
-                                  inputMode="decimal"
-                                  aria-label={t('confirmationQueue.delivery.feeInput')}
-                                  value={feeEdit}
-                                  onChange={(e) => setFeeEdit(e.target.value)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter') void saveFee()
-                                    if (e.key === 'Escape') setFeeEdit(null)
-                                  }}
-                                  className="h-7 w-24 rounded-md border border-neutral-300 bg-white px-2 text-end text-[13px] tabular-nums outline-none focus:border-neutral-500 dark:border-white/15 dark:bg-[#1c1c1c]"
-                                />
-                                <button
-                                  type="button"
-                                  aria-label={t('common.save')}
-                                  title={t('common.save')}
-                                  disabled={busy}
-                                  onClick={() => void saveFee()}
-                                  className="inline-flex size-6 items-center justify-center rounded-md text-emerald-700 transition-colors hover:bg-emerald-50 disabled:opacity-40 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
-                                >
-                                  <Check className="size-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={t('common.cancel')}
-                                  title={t('common.cancel')}
-                                  onClick={() => setFeeEdit(null)}
-                                  className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-100 dark:hover:bg-white/10"
-                                >
-                                  <X className="size-3.5" />
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                {order.source !== 'manual' ? (
-                                  <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
-                                    {order.shippingFeeEdited
-                                      ? t('confirmationQueue.delivery.badgeEdited')
-                                      : integrationLabel(order.source ?? '', t)}
-                                  </span>
-                                ) : order.shippingFeeEdited ? (
-                                  <span className="inline-flex items-center rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300">
-                                    {t('confirmationQueue.delivery.badgeEdited')}
-                                  </span>
-                                ) : null}
-                                <span className={cn('tabular-nums', dt.primary, dt.nums)}>{money(cod.fee, order.currency)}</span>
-                                <button
-                                  type="button"
-                                  aria-label={t('confirmationQueue.delivery.edit')}
-                                  title={t('confirmationQueue.delivery.edit')}
-                                  disabled={busy}
-                                  onClick={() => setFeeEdit(String(cod.fee))}
-                                  className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-40 dark:hover:bg-white/10"
-                                >
-                                  <Pencil className="size-3.5" />
-                                </button>
-                                {cod.fee > 0 ? (
-                                  <button
-                                    type="button"
-                                    aria-label={t('confirmationQueue.delivery.removeFee')}
-                                    title={t('confirmationQueue.delivery.removeFee')}
-                                    disabled={busy}
-                                    onClick={() => void patchCurrent({ shippingFee: 0 })}
-                                    className="inline-flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-40 dark:hover:bg-red-950/40"
-                                  >
-                                    <X className="size-3.5" />
-                                  </button>
-                                ) : null}
-                              </>
-                            )}
-                          </span>
-                        </div>
-                      </>
-                    )
-                  })()}
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className={cn('text-[15px] font-semibold', dt.primary)}>
-                      {t('confirmationQueue.totals.toCollect')}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      {upsellPreview && upsellPreview.totalPoints > 0 ? (
+                    totalAside={
+                      upsellPreview && upsellPreview.totalPoints > 0 ? (
                         <span
                           className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200"
                           title={t('confirmationQueue.points.pendingTitle')}
                         >
                           {t('confirmationQueue.points.pending', { count: Math.round(upsellPreview.totalPoints) })}
                         </span>
-                      ) : null}
-                      <span className={cn('text-[20px] font-bold tabular-nums', dt.primary, dt.nums)}>
-                        {money(
-                          resolveCodTotal({
-                            total: order.total,
-                            shippingFee: order.shippingFee,
-                          }).total,
-                          order.currency,
-                        )}
-                      </span>
-                    </span>
-                  </div>
-                </div>
-              </div>
+                      ) : null
+                    }
+                  />
+                )
+              })()}
 
               {/* Livraison : carte claire, grosses cibles, remarques en 1 clic */}
               <div className="space-y-3 rounded-xl border border-neutral-200 bg-neutral-50/70 px-3 py-3 dark:border-white/10 dark:bg-white/[0.03]">
@@ -3564,7 +3294,7 @@ export function ConfirmationQueuePage() {
       >
         <SheetContent
           side="right"
-          className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[440px] dark:text-neutral-100"
+          className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[560px] dark:text-neutral-100"
         >
           <SheetHeader className="border-b border-neutral-100 pe-12 dark:border-white/10">
             <SheetTitle className="text-[16px]">{t('confirmationQueue.edit.title')}</SheetTitle>
@@ -3606,15 +3336,29 @@ export function ConfirmationQueuePage() {
               onChange={(next) => setEditForm((f) => ({ ...f, ...next }))}
               requireDelegation={delegationRequired}
             />
-            <label className="grid max-w-[12rem] gap-1">
-              <span className={addressLabelCls}>{t('confirmationQueue.edit.deliveryFee')}</span>
-              <Input
-                value={editForm.shippingFee}
-                inputMode="decimal"
-                dir="ltr"
-                onChange={(e) => setEditForm((f) => ({ ...f, shippingFee: e.target.value }))}
+            {order ? (
+              <OrderLinesEditor
+                key={order.id}
+                token={token}
+                currency={order.currency}
+                lines={order.lines ?? []}
+                totals={(() => {
+                  const cod = resolveCodTotal({ total: order.total, shippingFee: order.shippingFee })
+                  return {
+                    subtotal: order.subtotal,
+                    discount: resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total }),
+                    discountLabel: order.discountLabel,
+                    fee: cod.fee,
+                    total: cod.total,
+                  }
+                })()}
+                onChangeOffer={changeLineOffer}
+                onRemove={removeLine}
+                onAdd={addProduct}
+                onFeeChange={(fee) => void patchCurrent({ shippingFee: fee })}
+                busy={busy}
               />
-            </label>
+            ) : null}
           </form>
           <SheetFooter>
             <Button

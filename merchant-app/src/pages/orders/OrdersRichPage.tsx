@@ -69,6 +69,7 @@ import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view
 import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
+import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
 import { OrderDrawer } from '@/pages/orders/OrderDrawer'
 import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
@@ -127,7 +128,6 @@ import {
   API_TO_UI_STATUS,
   UI_TO_API_STATUS,
   bulkPatchOrderStatus,
-  createManualOrder,
   deleteOrder,
   fetchOrderDetail,
   fetchOrderIds,
@@ -1114,7 +1114,6 @@ export function OrdersRichPage() {
     setHoverPreview(null)
   }
   const [createOpen, setCreateOpen] = useState(false)
-  const [creating, setCreating] = useState(false)
   function setBulkNotice(
     message: string | null,
     retryIds?: string[] | null,
@@ -1317,21 +1316,6 @@ export function OrdersRichPage() {
     Record<string, Record<string, number>>
   >({})
   const [returnSaving, setReturnSaving] = useState(false)
-  const [createForm, setCreateForm] = useState({
-    name: '',
-    phone: '',
-    city: '',
-    boutiqueId: '',
-    channelId: '',
-    total: '',
-    productTitle: '',
-    variantId: '' as string,
-    variantLabel: '' as string,
-    available: null as number | null,
-  })
-  const [variantPicks, setVariantPicks] = useState<
-    Array<{ id: string; sku: string | null; title: string; product: { title: string; imageUrl?: string | null } }>
-  >([])
   const [qDraft, setQDraft] = useState(query)
   const searchRef = useRef<HTMLInputElement>(null)
   const tabScroll = useRef<HTMLDivElement>(null)
@@ -3539,51 +3523,6 @@ export function OrdersRichPage() {
       else void loadOrders({ silent: true })
     } else {
       void loadOrders({ silent: true })
-    }
-  }
-
-  async function submitCreate() {
-    if (!token || creating) return
-    const totalNum = Number(createForm.total.replace(',', '.'))
-    if (!createForm.name.trim() || !createForm.phone.trim() || !Number.isFinite(totalNum)) return
-    setCreating(true)
-    try {
-      await createManualOrder(token, {
-        salesChannelId: createForm.channelId || undefined,
-        boutiqueId: createForm.channelId ? undefined : createForm.boutiqueId || defaultStoreId,
-        customerName: createForm.name.trim(),
-        customerPhone: createForm.phone.trim(),
-        shippingCity: createForm.city.trim() || undefined,
-        shippingGov: createForm.city.trim() || undefined,
-        total: totalNum,
-        lines: [
-          {
-            title: createForm.variantLabel || createForm.productTitle.trim() || t('ordersUi.defaultLineTitle'),
-            quantity: 1,
-            unitPrice: totalNum,
-            variantId: createForm.variantId || undefined,
-          },
-        ],
-      })
-      setCreateOpen(false)
-      setCreateForm({
-        name: '',
-        phone: '',
-        city: '',
-        boutiqueId: '',
-        channelId: '',
-        total: '',
-        productTitle: '',
-        variantId: '',
-        variantLabel: '',
-        available: null,
-      })
-      setVariantPicks([])
-      void loadOrders()
-    } catch {
-      /* keep dialog open */
-    } finally {
-      setCreating(false)
     }
   }
 
@@ -5905,194 +5844,14 @@ export function OrdersRichPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-md p-5">
-          <DialogHeader>
-            <DialogTitle>{t('orders.create')}</DialogTitle>
-            <DialogDescription>{t('ordersUi.create.desc')}</DialogDescription>
-          </DialogHeader>
-          <div className="mt-3 grid gap-2">
-            <input
-              value={createForm.name}
-              onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
-              placeholder={t('ordersUi.create.namePh')}
-              className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-            />
-            <input
-              value={createForm.phone}
-              onChange={(e) => setCreateForm((f) => ({ ...f, phone: e.target.value }))}
-              placeholder={t('ordersUi.create.phonePh')}
-              className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-            />
-            <input
-              value={createForm.city}
-              onChange={(e) => setCreateForm((f) => ({ ...f, city: e.target.value }))}
-              placeholder={t('ordersUi.create.cityPh')}
-              className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-            />
-            <input
-              value={createForm.total}
-              onChange={(e) => setCreateForm((f) => ({ ...f, total: e.target.value }))}
-              placeholder={t('ordersUi.create.totalPh')}
-              inputMode="decimal"
-              className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-            />
-            <label className="grid gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
-              {t('brandFilter.label')}
-              <select
-                aria-label={t('brandFilter.label')}
-                value={
-                  createForm.boutiqueId ||
-                  defaultStoreId ||
-                  ''
-                }
-                onChange={(e) =>
-                  setCreateForm((f) => ({ ...f, boutiqueId: e.target.value, channelId: '' }))
-                }
-                className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
-              >
-                {channelOptions.boutiques.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                    {b.isDefault ? t('ordersUi.create.defaultSuffix') : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-[12px] font-medium text-neutral-500 dark:text-neutral-400">
-              {t('ordersUi.create.channel')}
-              <select
-                aria-label={t('ordersUi.create.channel')}
-                value={
-                  createForm.channelId ||
-                  channelOptions.channels.find(
-                    (c) =>
-                      c.active &&
-                      c.boutiqueId ===
-                        (createForm.boutiqueId ||
-                          defaultStoreId),
-                  )?.id ||
-                  ''
-                }
-                onChange={(e) => setCreateForm((f) => ({ ...f, channelId: e.target.value }))}
-                className="h-9 rounded-lg border border-neutral-200 bg-surface-2 px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:text-neutral-100"
-              >
-                {channelOptions.channels
-                  .filter((c) => {
-                    if (!c.active) return false
-                    const bid =
-                      createForm.boutiqueId ||
-                      defaultStoreId
-                    return !bid || c.boutiqueId === bid
-                  })
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                      {c.isDefault ? t('ordersUi.create.defaultSuffix') : ''}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <div className="grid gap-1.5">
-              <input
-                value={createForm.productTitle}
-                onChange={(e) =>
-                  setCreateForm((f) => ({
-                    ...f,
-                    productTitle: e.target.value,
-                    variantId: '',
-                    variantLabel: '',
-                    available: null,
-                  }))
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && token && createForm.productTitle.trim()) {
-                    e.preventDefault()
-                    void import('@/lib/inventory-api').then(({ searchVariants }) =>
-                      searchVariants(token, createForm.productTitle.trim()).then(setVariantPicks),
-                    )
-                  }
-                }}
-                placeholder={t('ordersUi.create.productPh')}
-                className="h-9 rounded-lg border border-neutral-200 px-3 text-[13px] outline-none dark:border-white/10 dark:bg-white/[0.04]"
-              />
-            <button
-              type="button"
-                className="h-8 self-start rounded-lg border border-neutral-200 px-2.5 text-[12px] font-medium dark:border-white/10"
-                onClick={() => {
-                  if (!token || !createForm.productTitle.trim()) return
-                  void import('@/lib/inventory-api').then(({ searchVariants }) =>
-                    searchVariants(token, createForm.productTitle.trim()).then(setVariantPicks),
-                  )
-                }}
-              >
-                {t('ordersUi.create.searchCatalog')}
-              </button>
-              {createForm.variantId ? (
-                <p className="text-[12px] text-emerald-700">
-                  {t('ordersUi.create.linked', { label: createForm.variantLabel })}
-                  {createForm.available != null ? t('ordersUi.create.available', { count: createForm.available }) : ''}
-                </p>
-              ) : null}
-              {variantPicks.length ? (
-                <ul className="max-h-36 overflow-auto rounded-lg border border-neutral-200 dark:border-white/10">
-                  {variantPicks.map((v) => (
-                    <li key={v.id}>
-                      <button
-                        type="button"
-                        className="flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-start text-[12px] hover:bg-neutral-50 dark:hover:bg-white/[0.04]"
-                        onClick={() => {
-                          setCreateForm((f) => ({
-                            ...f,
-                            variantId: v.id,
-                            variantLabel: `${v.product.title}${v.title ? ` — ${v.title}` : ''}`,
-                            productTitle: v.sku || v.product.title,
-                            available: null,
-                          }))
-                          setVariantPicks([])
-                          if (!token) return
-                          void import('@/lib/inventory-api').then(({ previewOrderStock }) =>
-                            previewOrderStock(token, [
-                              {
-                                title: v.product.title,
-                                quantity: 1,
-                                unitPrice: 0,
-                                variantId: v.id,
-                                mappingStatus: 'MAPPED',
-                              },
-                            ]).then((preview) => {
-                              const avail = preview.lines[0]?.available
-                              setCreateForm((f) => ({
-                                ...f,
-                                available: typeof avail === 'number' ? avail : null,
-                              }))
-                            }),
-                          )
-                        }}
-                      >
-                        <span className="min-w-0 truncate">
-                          {v.product.title}
-                          {v.title ? ` — ${v.title}` : ''}
-                          {v.sku ? ` (${v.sku})` : ''}
-                        </span>
-                        <span className="shrink-0 text-neutral-500">{t('ordersUi.create.pick')}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          </div>
-          <DialogFooter className="mt-4">
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" disabled={creating} onClick={() => void submitCreate()}>
-              {t('orders.create')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <CreateOrderDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        token={token}
+        channelOptions={channelOptions}
+        defaultStoreId={defaultStoreId}
+        onCreated={() => void loadOrders()}
+      />
 
       <Dialog
         open={returnDialog != null}

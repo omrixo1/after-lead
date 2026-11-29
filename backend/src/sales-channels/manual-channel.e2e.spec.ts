@@ -268,6 +268,29 @@ describe('Canal système Manuel', () => {
     expect(String(refused.body.message)).toContain('ne peut pas être masqué des filtres')
   })
 
+  it('manual order with computeTotal: the total comes from the lines and the fee, never from the client', async () => {
+    const created = await orders.createManual(tenantId, userId, {
+      customerName: 'Cliente Total',
+      customerPhone: '+21622100192',
+      customerPhone2: '+21622100193',
+      deliveryNote: 'Appeler avant',
+      total: 999,
+      computeTotal: true,
+      shippingFee: 7,
+      salesChannelId: manualId,
+      lines: [{ title: 'Article', quantity: 2, unitPrice: 10, discountPct: 10 }],
+    })
+    const row = await prisma.order.findUniqueOrThrow({
+      where: { id: created.id },
+      select: { total: true, shippingFee: true, customerPhone2: true, deliveryNote: true, lines: true },
+    })
+    expect(Number(row.total)).toBe(25)
+    expect(Number(row.shippingFee)).toBe(7)
+    expect(row.customerPhone2).toBe('+21622100193')
+    expect(row.deliveryNote).toBe('Appeler avant')
+    expect((row.lines as Array<{ channelDiscountPct?: number }>)[0]?.channelDiscountPct).toBe(10)
+  })
+
   it('migration : les doublons Manuel sont fusionnés (plus ancien gardé, défaut préservé)', async () => {
     const tid = await makeTenant('ms-fusion')
     // Recréer la situation héritée : sans les index uniques, semer 3 Manuel.

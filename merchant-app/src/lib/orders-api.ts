@@ -517,13 +517,16 @@ export function createManualOrder(
   body: {
     customerName: string
     customerPhone: string
+    customerPhone2?: string
     customerEmail?: string
     shippingCity?: string
     shippingAddress?: string
     shippingGov?: string
     shippingNotes?: string
+    deliveryNote?: string
     currency?: string
-    total: number
+    /** Server computes it from the lines (catalog price − offer) + fee. */
+    computeTotal: true
     shippingFee?: number
     isCod?: boolean
     salesChannelId?: string
@@ -533,6 +536,7 @@ export function createManualOrder(
       title: string
       quantity: number
       unitPrice: number
+      discountPct?: number
       variantTitle?: string
       variantId?: string
     }>

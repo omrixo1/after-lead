@@ -8,7 +8,15 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common'
-import { orderDiscountLabel, resolveOrderDiscount, sanitizeStageNameI18n } from '@afterlead/shared'
+import {
+  clampDiscountPct,
+  computeOffer,
+  lineDiscountAmount,
+  lineGross,
+  orderDiscountLabel,
+  resolveOrderDiscount,
+  sanitizeStageNameI18n,
+} from '@afterlead/shared'
 import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, OrderStatus, Prisma } from '@prisma/client'
 
@@ -830,13 +838,17 @@ export class OrdersService {
     body: {
       customerName: string
       customerPhone: string
+      customerPhone2?: string
       customerEmail?: string
       shippingCity?: string
       shippingAddress?: string
       shippingGov?: string
       shippingNotes?: string
+      deliveryNote?: string
       currency?: string
-      total: number
+      /** Ignored when `computeTotal`: lines (catalog price − offer %) + delivery fee. */
+      total?: number
+      computeTotal?: boolean
       shippingFee?: number
       isCod?: boolean
       paymentMethod?: string
@@ -847,6 +859,8 @@ export class OrdersService {
         title: string
         quantity: number
         unitPrice: number
+        /** Offer discount of the line (% of its gross value); checked against the variant's offers. */
+        discountPct?: number
         variantTitle?: string
         variantId?: string
         sku?: string
@@ -862,10 +876,14 @@ export class OrdersService {
       throw new BadRequestException('Au moins une ligne produit est requise')
     }
 
+    const computeTotal = body.computeTotal === true
+    const offerSpecs = computeTotal ? await this.offerSpecsFor(tenantId, body.lines) : null
     const lines: StoredOrderLine[] = []
+    let linesNet = 0
     for (const l of body.lines) {
       const quantity = Math.max(1, Number(l.quantity) || 1)
-      const unitPrice = Number(l.unitPrice) || 0
+      let unitPrice = Number(l.unitPrice) || 0
+      let discountPct = computeTotal ? clampDiscountPct(l.discountPct) : 0
       const title = String(l.title || 'Article').trim()
       if (l.variantId) {
         const variant = await this.prisma.variant.findFirst({
@@ -875,11 +893,20 @@ export class OrdersService {
             sku: true,
             title: true,
             imageUrl: true,
+            price: true,
             requiresShipping: true,
             product: { select: { title: true, imageUrl: true } },
           },
         })
         if (!variant) throw new BadRequestException(`Variante introuvable: ${l.variantId}`)
+        if (computeTotal && offerSpecs) {
+          // Catalog price and the variant's own offer for that many units: the client never sets the price.
+          unitPrice = Number(variant.price ?? unitPrice) || 0
+          const view = offerSpecs.get(variant.id)
+          const spec = view?.offers.find((o) => o.units === quantity)
+          discountPct = spec ? computeOffer(unitPrice, spec).discountPct : 0
+        }
+        linesNet += lineGross({ quantity, unitPrice }) - lineDiscountAmount({ quantity, unitPrice }, discountPct)
         const catalogTitle =
           variant.product.title + (variant.title ? ` — ${variant.title}` : '')
         lines.push({
@@ -887,6 +914,7 @@ export class OrdersService {
           variantTitle: l.variantTitle?.trim() || variant.title || undefined,
           quantity,
           unitPrice,
+          ...(computeTotal ? { channelDiscountPct: discountPct } : {}),
           sku: variant.sku ?? l.sku,
           variantId: variant.id,
           mappingStatus: 'MAPPED',
@@ -897,19 +925,21 @@ export class OrdersService {
           catalogImageUrl: variant.imageUrl || variant.product.imageUrl || undefined,
         } as StoredOrderLine & { catalogTitle?: string; catalogImageUrl?: string })
         } else {
+        linesNet += lineGross({ quantity, unitPrice }) - lineDiscountAmount({ quantity, unitPrice }, discountPct)
         lines.push({
           title,
           variantTitle: l.variantTitle?.trim() || undefined,
           quantity,
           unitPrice,
+          ...(computeTotal ? { channelDiscountPct: discountPct } : {}),
           mappingStatus: 'UNMAPPED',
           lineType: 'PRODUCT',
         })
       }
     }
 
-    const total = Number(body.total)
-    if (!Number.isFinite(total) || total < 0) throw new BadRequestException('total invalide')
+    const typedTotal = Number(body.total)
+    if (!computeTotal && (!Number.isFinite(typedTotal) || typedTotal < 0)) throw new BadRequestException('total invalide')
 
     const created = await this.prisma.$transaction(async (tx) => {
       // Réglages « Création de commande » : étape initiale + frais par défaut.
@@ -953,6 +983,8 @@ export class OrdersService {
             ? Number(storeFee ?? creationSettings?.manualOrderShippingFee ?? 0)
             : 0),
       )
+      const total = computeTotal ? Math.round((linesNet + Number(shippingFee)) * 1000) / 1000 : typedTotal
+      const phone2 = body.customerPhone2?.trim() ? normalizeTnPhone(body.customerPhone2) : null
       const row = await tx.order.create({
         data: {
           tenantId,
@@ -971,11 +1003,13 @@ export class OrdersService {
           paymentMethod: body.paymentMethod ?? 'COD',
           customerName: name,
           customerPhone: phone,
+          ...(phone2 ? { customerPhone2: phone2 } : {}),
           customerEmail: body.customerEmail?.trim() || null,
           shippingCity: body.shippingCity?.trim() || '',
           shippingAddress: body.shippingAddress?.trim() || '',
           shippingGov: body.shippingGov?.trim() || null,
           shippingNotes: body.shippingNotes?.trim() || null,
+          ...(body.deliveryNote?.trim() ? { deliveryNote: body.deliveryNote.trim().slice(0, 500) } : {}),
           lines: lines as unknown as Prisma.InputJsonValue,
           originalLines: lines as unknown as Prisma.InputJsonValue,
         },
@@ -1481,6 +1515,18 @@ export class OrdersService {
         }
     })
     return this.getById(tenantId, orderId)
+  }
+
+  /** Offers of the variants of a new manual order (none when the offers module is not loaded). */
+  private async offerSpecsFor(tenantId: string, lines: Array<{ variantId?: string }>) {
+    const ids = lines.map((l) => l.variantId).filter((id): id is string => Boolean(id))
+    if (!ids.length || !this.moduleRef) return null
+    try {
+      const { OffersService } = await import('../inventory/offers.service')
+      return await this.moduleRef.get(OffersService, { strict: false }).specsFor(tenantId, ids)
+    } catch {
+      return null
+    }
   }
 
   /** Delivery address from the order drawer: locked once the parcel left; a printed label must be reprinted. */

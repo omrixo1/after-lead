@@ -442,19 +442,29 @@ export class OrdersController {
     body: {
       customerName: string
       customerPhone: string
+      customerPhone2?: string
       customerEmail?: string
       shippingCity?: string
       shippingAddress?: string
       shippingGov?: string
       shippingNotes?: string
+      deliveryNote?: string
       currency?: string
-      total: number
+      total?: number
+      computeTotal?: boolean
       shippingFee?: number
       isCod?: boolean
       paymentMethod?: string
       salesChannelId?: string
       boutiqueId?: string
-      lines: Array<{ title: string; quantity: number; unitPrice: number; variantTitle?: string }>
+      lines: Array<{
+        title: string
+        quantity: number
+        unitPrice: number
+        discountPct?: number
+        variantTitle?: string
+        variantId?: string
+      }>
     },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
