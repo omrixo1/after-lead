@@ -16,7 +16,6 @@ import { useAuth } from '@/auth/auth-context'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
-import { countUnscannableVariants } from '@/pages/products/products-shared'
 import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { dt, dtFont } from '@/components/data-table'
@@ -29,6 +28,7 @@ import {
 } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { formatMoneyAmount } from '@afterlead/shared'
 import {
   Tooltip,
   TooltipContent,
@@ -534,6 +534,7 @@ export function ProductDetailSheet({
               {(
                 [
                   ['stock', t('productsUi.detail.tab.stock')],
+                  ['offres', t('productsUi.detail.tab.offers')],
                   ['commandes', t('productsUi.detail.tab.orders')],
                   ['historique', t('productsUi.detail.tab.history')],
                   ['details', t('productsUi.detail.tab.details')],
@@ -568,6 +569,31 @@ export function ProductDetailSheet({
 
             {data ? (
               <>
+                {token && id ? (
+                  <QuantityOffersDialog
+                    open={offersOpen}
+                    onClose={() => setOffersOpen(false)}
+                    token={token}
+                    productId={id}
+                    onApplied={async () => {
+                      await reload()
+                      onUpdated?.()
+                    }}
+                  />
+                ) : null}
+                {token && id && mergeableOrphans.length > 0 ? (
+                  <QuantityOfferMergeDialog
+                    open={mergeOpen}
+                    onClose={() => setMergeOpen(false)}
+                    token={token}
+                    productId={id}
+                    offers={mergeableOrphans}
+                    onApplied={async () => {
+                      await reload()
+                      onUpdated?.()
+                    }}
+                  />
+                ) : null}
                 <TabsContent value="stock" className="mt-0 space-y-5 outline-none">
                   {channelLocked ? (
                     <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-950 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-100">
@@ -736,19 +762,6 @@ export function ProductDetailSheet({
                         {multiVariant ? t('productsUi.detail.variants', { count: variants.length }) : t('productsUi.detail.stockDetail')}
                       </h3>
                       <div className="flex items-center gap-3">
-                        {canManage &&
-                        token &&
-                        id &&
-                        (hasOfferCandidates || offerVariants.length > 0) &&
-                        variants.filter((x) => !x.isBundle).length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => setOffersOpen(true)}
-                            className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
-                          >
-                            {t('qoffers.open')}
-                          </button>
-                        ) : null}
                         <Link
                           to="/app/products/inventory"
                           className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
@@ -757,78 +770,21 @@ export function ProductDetailSheet({
                         </Link>
                       </div>
                     </div>
-                    {token && id ? (
-                      <QuantityOffersDialog
-                        open={offersOpen}
-                        onClose={() => setOffersOpen(false)}
-                        token={token}
-                        productId={id}
-                        onApplied={async () => {
-                          await reload()
-                          onUpdated?.()
-                        }}
-                      />
-                    ) : null}
-                  {orphanUnits > 0 ? (
-                    <div className="mb-2 flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                      <p className="flex min-w-0 flex-1 items-start gap-2">
-                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                        <span>
-                          <span className="block font-semibold">
-                            {t('qoffers.orphan.title', {
-                              title: offerVariants
-                                .filter((v) => (v.ownStock?.onHand ?? 0) > 0)
-                                .map((v) => v.title)
-                                .join(', '),
-                              units: orphanUnits,
-                            })}
-                          </span>
-                          {t('qoffers.orphan.body', {
-                            base: [...new Set(orphanOffers.map((o) => o.baseTitle))].join(', '),
-                          })}
-                        </span>
-                      </p>
-                      {canManage && token && id && mergeableOrphans.length > 0 ? (
-                        <Button type="button" size="sm" onClick={() => setMergeOpen(true)}>
-                          {t('qoffers.orphan.merge')}
-                        </Button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {token && id && mergeableOrphans.length > 0 ? (
-                    <QuantityOfferMergeDialog
-                      open={mergeOpen}
-                      onClose={() => setMergeOpen(false)}
-                      token={token}
-                      productId={id}
-                      offers={mergeableOrphans}
-                      onApplied={async () => {
-                        await reload()
-                        onUpdated?.()
-                      }}
-                    />
-                  ) : null}
-                  {countUnscannableVariants(variants) > 0 ? (
-                    <p className="mb-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
-                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                      {t('productsUi.noScanCodeHint', { count: countUnscannableVariants(variants) })}
-                    </p>
-                  ) : null}
                   <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
-                    <table className="w-full min-w-[560px] text-left text-[13px]">
+                    <table className="w-full whitespace-nowrap text-left text-[13px]">
                       <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
                         <tr>
-                          <th className="px-3.5 py-3">{t('productsUi.compare.col.variant')}</th>
-                          <th className="px-3.5 py-3">SKU</th>
-                          <th className="px-3.5 py-3">{t('productsUi.detail.col.barcode')}</th>
-                          <th className="px-3.5 py-3">{t('productsUi.detail.col.price')}</th>
-                          <th className="px-3.5 py-3" title={t('productsUi.detail.col.costTitle')}>
+                          <th className="px-2 py-3">{t('productsUi.compare.col.variant')}</th>
+                          <th className="px-2 py-3">SKU</th>
+                          <th className="px-2 py-3">{t('productsUi.detail.col.barcode')}</th>
+                          <th className="px-2 py-3">{t('productsUi.detail.col.price')}</th>
+                          <th className="px-2 py-3" title={t('productsUi.detail.col.costTitle')}>
                             {t('productsUi.detail.col.cost')}
                           </th>
-                          <th className="px-3.5 py-3">{t('productsUi.detail.physical')}</th>
-                          <th className="px-3.5 py-3">{t('productsUi.detail.reserved')}</th>
-                          <th className="px-3.5 py-3">{t('productsUi.detail.available')}</th>
-                          <th className="px-3.5 py-3">{t('productsUi.inv.col.reorder')}</th>
+                          <th className="px-2 py-3">{t('productsUi.detail.physical')}</th>
+                          <th className="px-2 py-3">{t('productsUi.detail.reserved')}</th>
+                          <th className="px-2 py-3">{t('productsUi.detail.available')}</th>
+                          <th className="px-2 py-3">{t('productsUi.inv.col.reorder')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -851,7 +807,7 @@ export function ProductDetailSheet({
                               className="border-t border-neutral-100 dark:border-white/[0.06]"
                               onClick={() => setSelectedVariantId(v.id)}
                             >
-                              <td className="px-3 py-2.5 font-medium">
+                              <td className="max-w-44 truncate px-2 py-2.5 font-medium" title={label}>
                                 {label}
                                 {v.isBundle ? (
                                   <span className="ms-1 text-[10px] font-medium text-neutral-500">
@@ -859,7 +815,7 @@ export function ProductDetailSheet({
                                   </span>
                                 ) : null}
                               </td>
-                              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
                                 <InlineText
                                   value={v.sku ?? ''}
                                   placeholder={t('productsUi.detail.addSku')}
@@ -881,7 +837,7 @@ export function ProductDetailSheet({
                                   }}
                                 />
                               </td>
-                              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
                                 <InlineText
                                   value={v.barcode ?? ''}
                                   placeholder={t('productsUi.detail.barcodePh')}
@@ -908,8 +864,8 @@ export function ProductDetailSheet({
                                   }}
                                 />
                               </td>
-                              <td className={cn('px-3 py-2.5', dt.nums)}>{String(v.price ?? 0)}</td>
-                              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                              <td className={cn('px-2 py-2.5', dt.nums)}>{formatMoneyAmount(Number(v.price ?? 0))}</td>
+                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
                                 <InlineNumber
                                   value={v.costPrice != null ? Number(v.costPrice) : null}
                                   placeholder="—"
@@ -930,11 +886,11 @@ export function ProductDetailSheet({
                                   }}
                                 />
                               </td>
-                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>
+                              <td className={cn('px-2 py-2.5 tabular-nums', dt.nums)}>
                                 <PhysicalQty value={onHand} inBags={bagUnitsOf(v.byWarehouse)} />
                               </td>
-                              <td className={cn('px-3 py-2.5 tabular-nums', dt.nums)}>{reserved}</td>
-                              <td className="px-3 py-2.5">
+                              <td className={cn('px-2 py-2.5 tabular-nums', dt.nums)}>{reserved}</td>
+                              <td className="px-2 py-2.5">
                                   <TooltipProvider delayDuration={300}>
                                   <Tooltip>
                                     <TooltipTrigger asChild>
@@ -957,7 +913,7 @@ export function ProductDetailSheet({
                                   </Tooltip>
                                 </TooltipProvider>
                               </td>
-                              <td className="px-3 py-2.5" onClick={(e) => e.stopPropagation()}>
+                              <td className="px-2 py-2.5" onClick={(e) => e.stopPropagation()}>
                                 <InlineNumber
                                   value={reorder}
                                   disabled={!canManage || channelLocked}
@@ -978,58 +934,6 @@ export function ProductDetailSheet({
                       </tbody>
                     </table>
                   </div>
-                  {offerVariants.length > 0 ? (
-                    <div className="mt-4">
-                      <div className="mb-2 flex items-baseline justify-between gap-2">
-                        <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
-                          {t('qoffers.block.title', { count: offerVariants.length })}
-                        </h3>
-                        {canManage ? (
-                          <button
-                            type="button"
-                            onClick={() => setOffersOpen(true)}
-                            className={cn('text-[11px] font-medium underline-offset-2 hover:underline', dt.secondary)}
-                          >
-                            {t('qoffers.block.edit')}
-                          </button>
-                        ) : null}
-                      </div>
-                      <p className={cn('mb-2 text-[12px] leading-relaxed', dt.secondary)}>{t('qoffers.derivedTip')}</p>
-                      <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
-                        <table className="w-full min-w-[420px] text-left text-[13px]">
-                          <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
-                            <tr>
-                              <th className="px-3.5 py-3">{t('qoffers.block.col.offer')}</th>
-                              <th className="px-3.5 py-3">SKU</th>
-                              <th className="px-3.5 py-3">{t('productsUi.detail.col.price')}</th>
-                              <th className="px-3.5 py-3">{t('qoffers.block.col.base')}</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {offerVariants.map((v) => (
-                              <tr key={v.id} className="border-t border-neutral-100 dark:border-white/[0.06]">
-                                <td className="px-3 py-2.5 font-medium">
-                                  {v.title}
-                                  {v.offer ? (
-                                    <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
-                                      {t('qoffers.badge', { n: v.offer.qty })}
-                                    </span>
-                                  ) : null}
-                                </td>
-                                <td className={cn('px-3 py-2.5 font-mono text-[12px]', dt.secondary)}>{v.sku ?? '—'}</td>
-                                <td className={cn('px-3 py-2.5', dt.nums)}>{String(v.price ?? 0)}</td>
-                                <td className={cn('px-3 py-2.5 text-[12px]', dt.secondary)}>
-                                  {v.offer
-                                    ? t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle ?? '' })
-                                    : '—'}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  ) : null}
                   {selectedVariantId && canManage ? (
                     <div className="mt-4 rounded-xl border border-neutral-200 p-3 dark:border-white/10">
                       <p className="text-[12px] font-semibold text-neutral-700 dark:text-neutral-200">
@@ -1079,6 +983,89 @@ export function ProductDetailSheet({
                     </div>
                   ) : null}
                   </div>
+                </TabsContent>
+
+                <TabsContent value="offres" className="mt-0 space-y-4 outline-none">
+                  {orphanUnits > 0 ? (
+                    <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                      <p className="flex min-w-0 flex-1 items-start gap-2">
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                        <span>
+                          <span className="block font-semibold">
+                            {t('qoffers.orphan.title', {
+                              title: offerVariants
+                                .filter((v) => (v.ownStock?.onHand ?? 0) > 0)
+                                .map((v) => v.title)
+                                .join(', '),
+                              units: orphanUnits,
+                            })}
+                          </span>
+                          {t('qoffers.orphan.body', {
+                            base: [...new Set(orphanOffers.map((o) => o.baseTitle))].join(', '),
+                          })}
+                        </span>
+                      </p>
+                      {canManage && token && id && mergeableOrphans.length > 0 ? (
+                        <Button type="button" size="sm" onClick={() => setMergeOpen(true)}>
+                          {t('qoffers.orphan.merge')}
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className={cn('text-[13px] font-semibold', dt.primary)}>
+                      {t('qoffers.block.title', { count: offerVariants.length })}
+                    </h3>
+                    {canManage &&
+                    token &&
+                    id &&
+                    (hasOfferCandidates || offerVariants.length > 0) &&
+                    variants.filter((x) => !x.isBundle).length > 0 ? (
+                      <Button type="button" size="sm" variant="outline" onClick={() => setOffersOpen(true)}>
+                        {offerVariants.length > 0 ? t('qoffers.block.edit') : t('qoffers.open')}
+                      </Button>
+                    ) : null}
+                  </div>
+                  <p className={cn('text-[12px] leading-relaxed', dt.secondary)}>{t('qoffers.derivedTip')}</p>
+                  {offerVariants.length > 0 ? (
+                  <div className={cn('overflow-x-auto rounded-2xl border', dt.surface, dt.headerLine)}>
+                    <table className="w-full min-w-[420px] text-left text-[13px]">
+                      <thead className="border-b border-neutral-200 bg-[#fafafa] text-[11px] font-medium uppercase tracking-wide text-neutral-500 dark:border-white/[0.08] dark:bg-white/[0.03]">
+                        <tr>
+                          <th className="px-3.5 py-3">{t('qoffers.block.col.offer')}</th>
+                          <th className="px-3.5 py-3">SKU</th>
+                          <th className="px-3.5 py-3">{t('productsUi.detail.col.price')}</th>
+                          <th className="px-3.5 py-3">{t('qoffers.block.col.base')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {offerVariants.map((v) => (
+                          <tr key={v.id} className="border-t border-neutral-100 dark:border-white/[0.06]">
+                            <td className="px-3 py-2.5 font-medium">
+                              {v.title}
+                              {v.offer ? (
+                                <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-0.5 text-[10px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300">
+                                  {t('qoffers.badge', { n: v.offer.qty })}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className={cn('px-3 py-2.5 font-mono text-[12px]', dt.secondary)}>{v.sku ?? '—'}</td>
+                            <td className={cn('px-3 py-2.5', dt.nums)}>{formatMoneyAmount(Number(v.price ?? 0))}</td>
+                            <td className={cn('px-3 py-2.5 text-[12px]', dt.secondary)}>
+                              {v.offer
+                                ? t('qoffers.offerOf', { n: v.offer.qty, product: v.offer.baseProductTitle ?? '' })
+                                : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  ) : (
+                    <p className={cn('rounded-2xl border border-dashed px-4 py-6 text-center text-[13px]', dt.secondary, dt.headerLine)}>
+                      {t('productsUi.detail.offersEmpty')}
+                    </p>
+                  )}
                 </TabsContent>
 
                 <TabsContent value="commandes" className="mt-0 space-y-5 outline-none">
@@ -1458,7 +1445,7 @@ function InlineText({
     <input
       className={cn(
         'h-8 w-28 rounded-md border border-transparent bg-transparent px-1.5 text-[12px] outline-none hover:border-neutral-200 focus:border-neutral-300 dark:hover:border-white/10 dark:focus:border-white/20',
-        mono && 'font-mono',
+        mono && 'font-mono placeholder:font-sans',
         !draft && dt.secondary,
       )}
       value={draft}

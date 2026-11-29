@@ -28,7 +28,6 @@ import { offerMultiplesLabel } from '@/pages/products/offer-multiples'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useAuth } from '@/auth/auth-context'
-import { countUnscannableVariants } from '@/pages/products/products-shared'
 import {
   DataTable,
   DataTableCell,
@@ -818,21 +817,6 @@ export function ProductsPage() {
                                 </TooltipTrigger>
                                 <TooltipContent>{p.title}</TooltipContent>
                               </Tooltip>
-                              {countUnscannableVariants(p.variants) > 0 ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span
-                                      className="inline-flex shrink-0 text-amber-600 dark:text-amber-400"
-                                      aria-label={t('productsUi.noScanCode')}
-                                    >
-                                      <AlertTriangle className="size-3.5" />
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    {t('productsUi.noScanCodeHint', { count: countUnscannableVariants(p.variants) })}
-                                  </TooltipContent>
-                                </Tooltip>
-                              ) : null}
                               {/* Slot 28px fixe à droite du titre → flèches alignées entre lignes */}
                               <span className="inline-flex size-7 shrink-0 items-center justify-center">
                                 {canExpand ? (

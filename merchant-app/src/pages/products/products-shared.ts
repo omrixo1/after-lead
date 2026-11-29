@@ -22,13 +22,6 @@ export const px = {
   row: 'border-t border-neutral-100 dark:border-neutral-800',
 } as const
 
-/** Variants that can never be scanned at packing (no SKU, no barcode; bundles pack their components). */
-export function countUnscannableVariants(
-  variants: ReadonlyArray<{ sku?: string | null; barcode?: string | null; isBundle?: boolean | null }> | null | undefined,
-): number {
-  return (variants ?? []).filter((v) => !v.isBundle && !v.sku?.trim() && !v.barcode?.trim()).length
-}
-
 export function useProductsToast() {
   const showSuccess = useCallback((message: string) => {
     toastApi.success(message)
