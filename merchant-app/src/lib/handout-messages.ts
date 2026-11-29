@@ -4,6 +4,12 @@
  */
 export const HANDOUT_I18N = {
   fr: {
+    'wmsHandout.packerStats.title': 'Packers du jour',
+    'wmsHandout.packerStats.taken': 'Pris',
+    'wmsHandout.packerStats.packed': 'Emballés',
+    'wmsHandout.packerStats.returned': 'Rendus',
+    'wmsHandout.packerStats.damaged': 'Endommagés',
+    'wmsHandout.packerStats.rate': 'Taux',
     'nav.wms.handouts': 'Dotations',
     'teamPerm.wms.handouts.manage': 'Dotations › Gérer',
     'teamPerm.wms.handouts.manage.desc':
@@ -219,6 +225,12 @@ export const HANDOUT_I18N = {
     'wmsHandout.prepack.stockLinkDetail': '{free} libres · {reserved} réservés',
   },
   en: {
+    'wmsHandout.packerStats.title': 'Packers today',
+    'wmsHandout.packerStats.taken': 'Taken',
+    'wmsHandout.packerStats.packed': 'Packed',
+    'wmsHandout.packerStats.returned': 'Returned',
+    'wmsHandout.packerStats.damaged': 'Damaged',
+    'wmsHandout.packerStats.rate': 'Rate',
     'nav.wms.handouts': 'Handouts',
     'teamPerm.wms.handouts.manage': 'Handouts › Manage',
     'teamPerm.wms.handouts.manage.desc':
@@ -434,6 +446,12 @@ export const HANDOUT_I18N = {
     'wmsHandout.prepack.stockLinkDetail': '{free} free · {reserved} reserved',
   },
   ar: {
+    'wmsHandout.packerStats.title': 'المغلّفون اليوم',
+    'wmsHandout.packerStats.taken': 'مأخوذ',
+    'wmsHandout.packerStats.packed': 'مغلّف',
+    'wmsHandout.packerStats.returned': 'مُرجع',
+    'wmsHandout.packerStats.damaged': 'تالف',
+    'wmsHandout.packerStats.rate': 'النسبة',
     'nav.wms.handouts': 'العُهد',
     'teamPerm.wms.handouts.manage': 'العُهد › إدارة',
     'teamPerm.wms.handouts.manage.desc':

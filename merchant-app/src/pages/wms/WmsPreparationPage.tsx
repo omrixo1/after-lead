@@ -10,21 +10,19 @@ import { WmsPackPage } from '@/pages/wms/WmsPackPage'
 import { WmsPickPage } from '@/pages/wms/WmsPickPage'
 import { WmsWaveBoard } from '@/pages/wms/WmsWaveBoard'
 import { PrepackStockPanel } from '@/pages/wms/handouts/PrepackStockPanel'
-import { WmsEtiquetagePanel } from '@/pages/wms/handouts/WmsEtiquetagePanel'
 import { WmsHandoutsPage } from '@/pages/wms/handouts/WmsHandoutsPage'
 
 const CLASSIC_TABS = ['vagues', 'commande-seule', 'colis-prets', 'emballage'] as const
-const PARCEL_TABS = ['emballage', 'colis-prets', 'etiquetage'] as const
+const PARCEL_TABS = ['emballage', 'colis-prets'] as const
 
-const TAB_LABEL: Record<(typeof CLASSIC_TABS)[number] | 'etiquetage', MessageKey> = {
+const TAB_LABEL: Record<(typeof CLASSIC_TABS)[number], MessageKey> = {
   vagues: 'wmsWave.list',
   'commande-seule': 'wmsWave.fallback',
   'colis-prets': 'nav.tab.colis-prets',
   emballage: 'nav.tab.emballage',
-  etiquetage: 'nav.tab.etiquetage',
 }
 
-/** Entrepôt › Préparation — classic waves/pack OR parcel Emballage / Colis prêts / Étiquetage. */
+/** Entrepôt › Préparation — classic waves/pack OR parcel Emballage / Colis prêts (labels are printed on Expédition › Expédier). */
 export function WmsPreparationPage() {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -36,10 +34,10 @@ export function WmsPreparationPage() {
   const tabIds = parcelOnly ? PARCEL_TABS : CLASSIC_TABS
   const tabs = tabIds.map((id) => ({ id, label: t(TAB_LABEL[id]) }))
 
-  // Legacy parcel-mode tab ids → new Emballage / Étiquetage home.
   const tab = params.get('tab')
+  if (tab === 'etiquetage') return <Navigate to="/app/orders/expedier" replace />
   if (parcelOnly && (tab === 'vagues' || tab === 'commande-seule')) {
-    return <Navigate to="/app/wms/preparation?tab=etiquetage" replace />
+    return <Navigate to="/app/wms/preparation?tab=emballage" replace />
   }
 
   return (
@@ -51,7 +49,6 @@ export function WmsPreparationPage() {
           if (parcelOnly) {
             if (active === 'emballage') return <WmsHandoutsPage embedded />
             if (active === 'colis-prets') return <PrepackStockPanel warehouseId={warehouseId} canManage />
-            if (active === 'etiquetage') return <WmsEtiquetagePanel />
             return <WmsHandoutsPage embedded />
           }
           if (active === 'emballage') return <WmsPackPage />

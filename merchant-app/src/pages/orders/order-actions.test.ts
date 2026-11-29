@@ -70,13 +70,13 @@ describe('getOrderActions', () => {
     expect(ids('confirmed', 'AGENT')).toEqual(['send_packing', 'mark_store_pickup', 'view', 'cancel'])
   })
 
-  it('parcel mode: stock is view-only; confirmed/packing open Étiquetage (never pack an order)', () => {
+  it('parcel mode: stock is view-only; confirmed/packing open Expédier (never pack an order)', () => {
     expect(ids('stock', 'OWNER', { reservationMode: 'PARCEL_ONLY', source: 'manual' })).toEqual([
       'view',
       'delete',
     ])
     expect(ids('confirmed', 'AGENT', { reservationMode: 'PARCEL_ONLY' })).toEqual([
-      'open_etiquetage',
+      'open_ship',
       'mark_store_pickup',
       'reprint',
       'change_carrier',
@@ -84,7 +84,7 @@ describe('getOrderActions', () => {
       'cancel',
     ])
     expect(ids('packing', 'AGENT', { reservationMode: 'PARCEL_ONLY', packStation: true })).toEqual([
-      'open_etiquetage',
+      'open_ship',
       'reprint',
       'view',
     ])
@@ -105,8 +105,8 @@ describe('getOrderActions', () => {
   it('exactly one primary next step in parcel mode', () => {
     const cases: Array<[OrderUiStatus, OrderActionId]> = [
       ['parcel', 'view_pack_demand'],
-      ['confirmed', 'open_etiquetage'],
-      ['packing', 'open_etiquetage'],
+      ['confirmed', 'open_ship'],
+      ['packing', 'open_ship'],
     ]
     for (const [status, expected] of cases) {
       const primaries = getOrderActions(

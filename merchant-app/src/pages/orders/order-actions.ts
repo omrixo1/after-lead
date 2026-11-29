@@ -50,8 +50,8 @@ export type OrderActionId =
   | 'cancel_shipment'
   | 'add_manifest'
   | 'start_pack'
-  /** Parcel mode: open Préparation › Étiquetage (never order Colisage). */
-  | 'open_etiquetage'
+  /** Parcel mode: open Expédition › Expédier (never order Colisage). */
+  | 'open_ship'
   | 'mark_packed'
   | 'validate_pickup'
   | 'identify'
@@ -179,7 +179,7 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'cancel_shipment',
   'add_manifest',
   'start_pack',
-  'open_etiquetage',
+  'open_ship',
   'mark_packed',
   'validate_pickup',
   'open_delivery_retry',
@@ -362,8 +362,8 @@ export function getOrderActions(
       })
       if (parcelOnly) {
         actions.push({
-          id: 'open_etiquetage',
-          label: tr('orderActions.openEtiquetage'),
+          id: 'open_ship',
+          label: tr('orderActions.openShip'),
           icon: 'tag',
           primary: true,
         })
@@ -414,10 +414,10 @@ export function getOrderActions(
 
     case 'packing':
       if (order.reservationMode === 'PARCEL_ONLY') {
-        // Never pack an order — label station only.
+        // Never pack an order — labels are printed and scanned on Expédition › Expédier.
         actions.push({
-          id: 'open_etiquetage',
-          label: tr('orderActions.openEtiquetage'),
+          id: 'open_ship',
+          label: tr('orderActions.openShip'),
           icon: 'tag',
           primary: true,
         })

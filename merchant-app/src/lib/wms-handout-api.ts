@@ -202,67 +202,6 @@ export function fetchPackerStats(token: string, opts: { warehouseId?: string | n
   return apiFetch<{ date: string; items: PackerStatRow[] }>(`${BASE}/packer-stats?${p}`, { token })
 }
 
-export type EtiquetageQueueItem = {
-  orderId: string
-  externalNumber: string | null
-  trackingNumber: string | null
-  status: string
-  warehouseId: string | null
-  customerName: string | null
-  carrier: { id: string; name: string; carrierKey: string } | null
-  /** Packed bags to pick per product/bundle template. */
-  bags: Array<{ templateId: string; code: string; name: string; qty: number; packQty: number | null }>
-  /** Sum of bag quantities (inner packed bags). */
-  bagsTotal: number
-  /** Always 1 — one carrier label per order. */
-  labels: number
-}
-
-export type EtiquetageQueue = {
-  items: EtiquetageQueueItem[]
-  carriers: Array<{ id: string | null; name: string; count: number }>
-  total: number
-}
-
-const ETIQ = '/inventory/wms/etiquetage'
-
-export function fetchEtiquetageQueue(
-  token: string,
-  opts: { warehouseId?: string | null; carrierAccountId?: string | null; boutiqueId?: string | null },
-) {
-  const p = new URLSearchParams()
-  if (opts.boutiqueId) p.set('boutiqueId', opts.boutiqueId)
-  if (opts.warehouseId) p.set('warehouseId', opts.warehouseId)
-  if (opts.carrierAccountId) p.set('carrierAccountId', opts.carrierAccountId)
-  return apiFetch<EtiquetageQueue>(`${ETIQ}/queue?${p}`, { token })
-}
-
-export function etiquetageBatchPrint(token: string, orderIds: string[]) {
-  return apiFetch<{ orderIds: string[] }>(`${ETIQ}/batch-print`, {
-    method: 'POST',
-    token,
-    body: JSON.stringify({ orderIds }),
-  })
-}
-
-export function etiquetageScan(token: string, body: { labelBarcode: string; warehouseId?: string | null }) {
-  return apiFetch<{
-    ok: true
-    orderId: string
-    externalNumber: string | null
-    trackingNumber: string | null
-    bagsUsed: number
-    remainingReserved: number
-    /** Critical-path server time (lookup + commit); deferred work excluded. */
-    serverMs?: number
-    criticalQueries?: number
-  }>(`${ETIQ}/scan`, {
-    method: 'POST',
-    token,
-    body: JSON.stringify(body),
-  })
-}
-
 export function fetchHandout(token: string, id: string) {
   return apiFetch<HandoutDetail>(`${BASE}/${encodeURIComponent(id)}`, { token })
 }

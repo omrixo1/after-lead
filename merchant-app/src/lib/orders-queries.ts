@@ -249,7 +249,7 @@ export function useOrdersSse(
   scope: QueryScope | null,
   opts?: {
     pollMs?: number
-    /** When set, soft-refresh only these query suffixes under orders (avoids Étiquetage storms). */
+    /** When set, soft-refresh only these query suffixes under orders (avoids station refetch storms). */
     softKeys?: string[]
   },
 ) {
@@ -275,7 +275,7 @@ export function useOrdersSse(
       const s = scopeRef.current
       if (!s) return
       if (softKeys?.length) {
-        // Coalesce SSE bursts: one handouts/etiquetage refetch per 2 s max.
+        // Coalesce SSE bursts: one handouts refetch per 2 s max.
         if (softKeysTimer) return
         softKeysTimer = setTimeout(() => {
           softKeysTimer = null
@@ -341,7 +341,7 @@ export function useOrdersSse(
               softRefresh()
               return
             }
-            // Station pages (Étiquetage / handouts): never GET /orders/:id per event —
+            // Station pages (handouts): never GET /orders/:id per event —
             // that was the 7k-request storm. Invalidate only the softKeys suffix.
             if (softKeys?.length) {
               softRefresh()

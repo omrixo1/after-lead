@@ -2535,13 +2535,13 @@ export function OrdersRichPage() {
         return
       case 'start_pack':
         if (parcelOnly) {
-          navigate('/app/wms/preparation?tab=etiquetage')
+          navigate('/app/orders/expedier')
           return
         }
         navigate(`/app/wms/pack?orderId=${encodeURIComponent(orderId)}`)
         return
-      case 'open_etiquetage':
-        navigate('/app/wms/preparation?tab=etiquetage')
+      case 'open_ship':
+        navigate('/app/orders/expedier')
         return
       case 'mark_packed':
         if (parcelOnly) return
@@ -2636,11 +2636,11 @@ export function OrdersRichPage() {
       return
     }
     if (action.id === 'start_pack') {
-      navigate(parcelOnly ? '/app/wms/preparation?tab=etiquetage' : '/app/wms/pack')
+      navigate(parcelOnly ? '/app/orders/expedier' : '/app/wms/pack')
       return
     }
-    if (action.id === 'open_etiquetage') {
-      navigate('/app/wms/preparation?tab=etiquetage')
+    if (action.id === 'open_ship') {
+      navigate('/app/orders/expedier')
       return
     }
     const bulkStatus = bulkStatusForAction(action, {

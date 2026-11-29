@@ -446,13 +446,14 @@ function RedirectToTab({ to, tab }: { to: string; tab: string }) {
   return <Navigate to={`${to}${q ? `?${q}` : ''}${hash}`} replace />
 }
 
-/** PARCEL_ONLY: labels/pick → Étiquetage; classic → Vagues. Dotations → Emballage. */
-function ParcelAwarePrepRedirect({ classicTab, parcelTab }: { classicTab: string; parcelTab: string }) {
+/** PARCEL_ONLY: labels → Expédier, pick/pack → Emballage; classic → Vagues. */
+function ParcelAwarePrepRedirect({ classicTab, parcelTab, parcelTo }: { classicTab: string; parcelTab?: string; parcelTo?: string }) {
   const { token } = useAuth()
   const queryScope = useQueryScope()
   const invQ = useInventorySettingsQuery(token, queryScope)
   const parcelOnly = invQ.data?.reservationMode === 'PARCEL_ONLY'
-  return <RedirectToTab to="/app/wms/preparation" tab={parcelOnly ? parcelTab : classicTab} />
+  if (parcelOnly && parcelTo) return <Navigate to={parcelTo} replace />
+  return <RedirectToTab to="/app/wms/preparation" tab={parcelOnly ? (parcelTab ?? classicTab) : classicTab} />
 }
 
 function DotationsRedirect() {
@@ -877,7 +878,7 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'wms/pick',
-                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
+                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="emballage" />,
                   },
                   {
                     path: 'wms/pick/wave/:waveId/sort',
@@ -911,8 +912,8 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'wms/pack',
-                    // Classic: order pack station (Emballage). PARCEL_ONLY: never pack orders → Étiquetage.
-                    element: <ParcelAwarePrepRedirect classicTab="emballage" parcelTab="etiquetage" />,
+                    // Classic: order pack station (Emballage). PARCEL_ONLY: never pack orders → Emballage (bags).
+                    element: <ParcelAwarePrepRedirect classicTab="emballage" parcelTab="emballage" />,
                   },
                   {
                     path: 'wms/putaway',
@@ -957,7 +958,7 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'wms/labels',
-                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTab="etiquetage" />,
+                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTo="/app/orders/expedier" />,
                   },
                   {
                     path: 'wms/counts',
