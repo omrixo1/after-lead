@@ -5,7 +5,8 @@ import { PrismaService } from '../prisma/prisma.service'
 /**
  * One stock rule for every screen, check and channel push:
  *
- *   En main     = physical units in the warehouse, loose + inside ready bags (COLIS-PRETS).
+ *   En main     = physical units in the warehouse, loose + inside ready bags (COLIS-PRETS, or STAGING-OUT once
+ *                 the bag was scanned for an order that has not shipped yet: still the same packed bag).
  *                 Units a packer holds on an open dotation (« Chez <préparateur> ») are NOT in it.
  *   Chez préparateur = units on open dotations: shown apart, never disponible until the dotation is closed.
  *   Engagé      = units reserved by orders: loose reservations (InventoryLevel.reserved) + the units of the
@@ -34,7 +35,7 @@ export type PositionLevel = {
 export type StockPosition = {
   /** Physical units in the warehouse (loose + in ready bags), without open dotations. */
   onHand: number
-  /** Of which inside ready bags. */
+  /** Of which inside ready bags (on the shelf or scanned and waiting in staging). */
   inBags: number
   /** Units currently with a packer (open dotation). */
   withPacker: number
@@ -51,6 +52,8 @@ export type StockPosition = {
 export type PositionOpts = {
   /** Units of ready bags reserved by orders (see {@link loadBagEngaged}). */
   bagEngaged?: number
+  /** Of those, units of bags already scanned for an order (moved COLIS-PRETS → STAGING-OUT, not shipped). */
+  bagStaged?: number
   /** Shop-managed stock (CHANNEL source): the shop does the reservations, not us. */
   channelMode?: boolean
 }
@@ -78,6 +81,7 @@ export function positionOf(levels: readonly PositionLevel[], opts: PositionOpts 
     incoming += l.incoming ?? 0
   }
   const reservedBags = opts.channelMode ? 0 : Math.max(0, opts.bagEngaged ?? 0)
+  if (!opts.channelMode) inBags = Math.min(onHand, inBags + Math.max(0, opts.bagStaged ?? 0))
   const engaged = reserved + reservedBags
   const available = opts.channelMode ? onHand - reserved : onHand - engaged - qc - damaged - safety
   return {
@@ -96,10 +100,19 @@ export function positionOf(levels: readonly PositionLevel[], opts: PositionOpts 
 
 /** Units of reserved ready bags, per warehouse and variant. */
 export class BagEngaged {
-  constructor(private readonly byKey: Map<string, number>) {}
+  constructor(
+    private readonly byKey: Map<string, number>,
+    private readonly stagedByKey: Map<string, number> = new Map(),
+  ) {}
 
   static empty() {
     return new BagEngaged(new Map())
+  }
+
+  /** {@link positionOf} options for one warehouse + variant. */
+  opts(warehouseId: string, variantId: string): Pick<PositionOpts, 'bagEngaged' | 'bagStaged'> {
+    const key = BagEngaged.key(warehouseId, variantId)
+    return { bagEngaged: this.byKey.get(key) ?? 0, bagStaged: this.stagedByKey.get(key) ?? 0 }
   }
 
   private static key(warehouseId: string, variantId: string) {
@@ -117,10 +130,15 @@ export class BagEngaged {
     return n
   }
 
-  static fromRows(rows: Array<{ warehouseId: string; variantId: string; units: number }>) {
+  static fromRows(rows: Array<{ warehouseId: string; variantId: string; units: number; staged?: number }>) {
     const m = new Map<string, number>()
-    for (const r of rows) m.set(BagEngaged.key(r.warehouseId, r.variantId), Number(r.units) || 0)
-    return new BagEngaged(m)
+    const staged = new Map<string, number>()
+    for (const r of rows) {
+      const key = BagEngaged.key(r.warehouseId, r.variantId)
+      m.set(key, Number(r.units) || 0)
+      if (r.staged) staged.set(key, Number(r.staged) || 0)
+    }
+    return new BagEngaged(m, staged)
   }
 }
 
@@ -139,9 +157,12 @@ export async function loadBagEngaged(db: Db, tenantId: string): Promise<BagEngag
     select: { reservationMode: true },
   })
   if (mode?.reservationMode !== 'PARCEL_ONLY') return BagEngaged.empty()
-  const rows = await (db as PrismaService).$queryRaw<Array<{ warehouseId: string; variantId: string; units: number }>>(
+  const rows = await (db as PrismaService).$queryRaw<
+    Array<{ warehouseId: string; variantId: string; units: number; staged: number }>
+  >(
     Prisma.sql`
-      SELECT a."warehouseId" AS "warehouseId", l."variantId" AS "variantId", SUM(l.qty)::int AS units
+      SELECT a."warehouseId" AS "warehouseId", l."variantId" AS "variantId", SUM(l.qty)::int AS units,
+             SUM(CASE WHEN a.status = 'USED' THEN l.qty ELSE 0 END)::int AS staged
       FROM "WmsPrepackAllocation" a
       JOIN "WmsPackTemplateLine" l ON l."templateId" = a."templateId"
       JOIN "Order" o ON o.id = a."orderId"

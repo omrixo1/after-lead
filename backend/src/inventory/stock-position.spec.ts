@@ -29,6 +29,19 @@ describe('stock position (one rule everywhere)', () => {
     expect(p.available).toBe(15 - 3 - 1 - 2 - 1)
   })
 
+  it('a scanned bag waiting in staging is still « en colis prêts »: reserved bags never exceed bag units', () => {
+    const staging = { onHand: 0, reserved: 0, location: { code: 'STAGING-OUT', heldByUserId: null } }
+    // 2 bags ×3 on the shelf (one reserved) + a scanned ×4 order not shipped yet.
+    const p = positionOf([{ ...bags, onHand: 6 }, { ...staging, onHand: 4 }], { bagEngaged: 7, bagStaged: 4 })
+    expect(p).toMatchObject({ onHand: 10, inBags: 10, reserved: 7, reservedBags: 7, available: 3 })
+    expect(p.inBags).toBeGreaterThanOrEqual(p.reservedBags)
+  })
+
+  it('staged bag units never push « en colis prêts » above the physical stock', () => {
+    const p = positionOf([{ ...bags, onHand: 2 }], { bagEngaged: 5, bagStaged: 5 })
+    expect(p.inBags).toBe(2)
+  })
+
   it('shop-managed stock (channel mode) ignores bag reservations', () => {
     const p = positionOf([{ ...shelf, onHand: 10, reserved: 1 }], { channelMode: true, bagEngaged: 4 })
     expect(p).toMatchObject({ reserved: 1, reservedBags: 0, available: 9 })

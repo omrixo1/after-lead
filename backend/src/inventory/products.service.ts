@@ -20,7 +20,7 @@ import {
 import { isPhysicalVariant, physicalVariantWhere } from './gift-card'
 import { NOT_QUANTITY_OFFER, loadOfferInfo, loadOffersOfBases } from './quantity-offers'
 import { withUniqueSkus } from './sku-uniqueness'
-import { LEVEL_LOCATION_SELECT, loadBagEngaged, positionOf, type BagEngaged } from './stock-position'
+import { LEVEL_LOCATION_SELECT, loadBagEngaged, positionOf, type BagEngaged, type PositionOpts } from './stock-position'
 import { WarehouseService } from './warehouse.service'
 import { PREPACK_LOCATION_CODE, STAGING_LOCATION_CODE, WmsPrepackService } from './wms-prepack.service'
 import { OffersService } from './offers.service'
@@ -70,7 +70,7 @@ export class ProductsService {
       location?: { code: string; heldByUserId: string | null } | null
     }>,
     channelMode = false,
-    bagEngagedOf?: (warehouseId: string) => number,
+    bagOf?: (warehouseId: string) => Pick<PositionOpts, 'bagEngaged' | 'bagStaged'>,
   ) {
     const groups = new Map<string, { name: string; levels: typeof levels; reorderPoint: number }>()
     for (const l of levels) {
@@ -81,7 +81,7 @@ export class ProductsService {
       groups.set(id, g)
     }
     const byWarehouse = [...groups.entries()].map(([warehouseId, g]) => {
-      const pos = positionOf(g.levels, { channelMode, bagEngaged: bagEngagedOf?.(warehouseId) ?? 0 })
+      const pos = positionOf(g.levels, { channelMode, ...bagOf?.(warehouseId) })
       return {
         warehouseId,
         warehouseName: g.name,
@@ -376,7 +376,7 @@ export class ProductsService {
           brands: (v.brandListings ?? []).map((l) => ({ id: l.boutique.id, name: l.boutique.name, logo: l.boutique.logo })),
         }
       }
-      const summed = this.sumLevels(v.levels, channelMode, (wh) => opts?.bag?.of(wh, v.id) ?? 0)
+      const summed = this.sumLevels(v.levels, channelMode, (wh) => opts?.bag?.opts(wh, v.id) ?? {})
       const vOnHand = summed.onHand
       const vReserved = summed.reserved
       const mappedToMaster =
@@ -821,7 +821,7 @@ export class ProductsService {
     const ordersSection = await this.ordersForVariants(tenantId, variantIds)
     const bag = await loadBagEngaged(this.prisma, tenantId)
     const summedById = new Map(
-      product.variants.map((v) => [v.id, this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))] as const),
+      product.variants.map((v) => [v.id, this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))] as const),
     )
     const offerInfo = await loadOfferInfo(this.prisma, variantIds)
     const externalBases = await this.externalBaseTitles(
@@ -1272,7 +1272,7 @@ export class ProductsService {
         hasLocalLevel: v.levels.length > 0,
         mappedToMaster,
       })
-      const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))
+      const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const onHand = summed.onHand
       const reserved = channelMode ? 0 : summed.reserved
       const reorderPoint = summed.reorderPoint
@@ -1399,7 +1399,7 @@ export class ProductsService {
       })
       if (!inventoryTracked) continue
       trackedProductIds.add(v.productId)
-      const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))
+      const summed = this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const onHand = summed.onHand
       const available = summed.available
       unitsOnHand += onHand
@@ -1869,7 +1869,7 @@ export class ProductsService {
       [...new Set(offersOfBases.filter((o) => o.baseVariantId === variantId && o.qty > 1).map((o) => o.qty))].sort((a, b) => a - b)
     return rows.map((v) => {
       const offer = offerInfo.get(v.id)
-      const summed = offer ? null : this.sumLevels(v.levels, channelMode, (wh) => bag.of(wh, v.id))
+      const summed = offer ? null : this.sumLevels(v.levels, channelMode, (wh) => bag.opts(wh, v.id))
       const byWarehouse = (summed?.byWarehouse ?? []).map((w) => ({
         warehouseId: w.warehouseId,
         warehouseName: w.warehouseName,

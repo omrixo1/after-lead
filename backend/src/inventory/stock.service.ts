@@ -322,7 +322,7 @@ export class StockService {
       include: LEVEL_LOCATION_SELECT,
     })
     return {
-      ...positionOf(levels, { channelMode, bagEngaged: bag?.of(warehouseId, variantId) ?? 0 }),
+      ...positionOf(levels, { channelMode, ...bag?.opts(warehouseId, variantId) }),
       reorderPoint: levels.reduce((m, l) => Math.max(m, l.reorderPoint), 0),
       hasLevel: levels.length > 0,
     }
@@ -2602,7 +2602,7 @@ export class StockService {
       const perWh = new Map<string, typeof levels>()
       for (const l of levels) if (l.variantId === id) perWh.set(l.warehouseId, [...(perWh.get(l.warehouseId) ?? []), l])
       const byWarehouse = [...perWh.entries()].map(([warehouseId, rows]) => {
-        const pos = positionOf(rows, { channelMode, bagEngaged: bag?.of(warehouseId, id) ?? 0 })
+        const pos = positionOf(rows, { channelMode, ...bag?.opts(warehouseId, id) })
         return {
           warehouseId,
           warehouseName: rows[0]?.warehouse?.name ?? whName.get(warehouseId) ?? warehouseId,
