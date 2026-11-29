@@ -46,6 +46,7 @@ const FOOTER_SHELL =
 /**
  * Pied de drawer/dialog canonique : 1 primary + 1 secondary + menu « Plus ▾ ».
  * Une seule rangée 64px, jamais de wrap ; destructif uniquement dans Plus (dernier, rouge, confirm).
+ * Le libellé du primary n’est jamais tronqué : le secondary rétrécit d’abord.
  */
 function ActionFooter({
   primary,
@@ -126,7 +127,7 @@ function ActionFooter({
               disabled={secondary.disabled}
               onClick={() => runItem(secondary)}
               className={cn(
-                'shrink-0 whitespace-nowrap',
+                'min-w-0 shrink whitespace-nowrap',
                 narrow && 'max-w-[9.5rem] px-2.5',
               )}
               title={secondary.label}
@@ -139,10 +140,7 @@ function ActionFooter({
               type="button"
               disabled={primary.disabled}
               onClick={() => runItem(primary)}
-              className={cn(
-                'whitespace-nowrap',
-                narrow ? 'min-w-0 flex-1' : 'shrink-0',
-              )}
+              className={cn('shrink-0 whitespace-nowrap', narrow && 'flex-1')}
               title={primary.label}
             >
               <span className="truncate">{primary.label}</span>
