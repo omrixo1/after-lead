@@ -145,8 +145,36 @@ export class BagEngaged {
 type Db = Pick<PrismaService, '$queryRaw' | 'tenantInventorySettings'> | Prisma.TransactionClient
 
 /**
- * Units committed to orders inside ready bags: bags RESERVED for an order, plus bags USED by an order that has not
- * shipped yet (the units wait in STAGING-OUT; the shipment removes them). Tenant-wide, one small query.
+ * Order statuses in which the units of a USED bag can still wait in STAGING-OUT: from the scan until the stock leaves
+ * (SHIP movement, at shipping or at delivery depending on the stock rules) or the bag is put back (cancel / return).
+ */
+export const STAGED_BAG_ORDER_STATUSES = [
+  'CONFIRMED',
+  'AWAITING_PARCEL',
+  'PACKING',
+  'READY_TO_SHIP',
+  'SHIPPED',
+  'OUT_FOR_DELIVERY',
+  'DELIVERY_FAILED',
+  'RETURN_IN_TRANSIT',
+  'ON_HOLD',
+  'STORE_PICKUP',
+] as const
+
+/** SQL filter on `a` (WmsPrepackAllocation) + `o` (Order): a USED bag whose units are still in STAGING-OUT. */
+export const STAGED_BAG_SQL = Prisma.sql`(
+  a.status = 'USED'::"WmsPrepackAllocationStatus"
+  AND o.status::text IN (${Prisma.join([...STAGED_BAG_ORDER_STATUSES])})
+  AND NOT EXISTS (
+    SELECT 1 FROM "InventoryMovement" m
+    WHERE m."orderId" = a."orderId" AND m.type = 'SHIP'::"InventoryMovementType"
+  )
+)`
+
+/**
+ * Units committed to orders inside ready bags: bags RESERVED for an order, plus bags USED by an open order whose units
+ * still wait in STAGING-OUT (until the SHIP movement — at shipping or at delivery — or until the bag is put back).
+ * Tenant-wide, one small query.
  * « Colis prêts uniquement » only: there an order reserves bags and never loose units. In the other modes a bag attached
  * to an order mirrors the loose reservation already counted in `InventoryLevel.reserved` (no double count).
  */
@@ -169,10 +197,7 @@ export async function loadBagEngaged(db: Db, tenantId: string): Promise<BagEngag
       JOIN "TenantInventorySettings" ts ON ts."tenantId" = a."tenantId"
       WHERE a."tenantId" = ${tenantId}
         AND ts."reservationMode"::text = 'PARCEL_ONLY'
-        AND (
-          a.status = 'RESERVED'
-          OR (a.status = 'USED' AND o.status IN ('PACKING'::"OrderStatus", 'READY_TO_SHIP'::"OrderStatus"))
-        )
+        AND (a.status = 'RESERVED' OR ${STAGED_BAG_SQL})
       GROUP BY a."warehouseId", l."variantId"
     `,
   )

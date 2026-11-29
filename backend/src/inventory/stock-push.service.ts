@@ -140,6 +140,16 @@ export class StockPushService {
     )
   }
 
+  /** Units a shop may sell for one stock variant in one warehouse (before offer / units-per-item rounding). */
+  async sellableFor(tenantId: string, warehouseId: string, variantId: string, bag?: BagEngaged): Promise<number> {
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: { variantId, warehouseId },
+      include: LEVEL_LOCATION_SELECT,
+    })
+    const engaged = bag ?? (await loadBagEngaged(this.prisma, tenantId))
+    return Math.max(0, positionOf(levels, { bagEngaged: engaged.of(warehouseId, variantId) }).available)
+  }
+
   private async pushForConnection(
     connection: AppConnection,
     config: StockPushConfig,
@@ -174,13 +184,8 @@ export class StockPushService {
         // THE stock rule (stock-position.ts): units inside ready bags count (En main), units with a packer do not,
         // bags reserved by orders are engaged, QC / damaged / safety stock are not sellable. Never negative.
         const stockVariantId = offer?.baseVariantId ?? variantId
-        const levels = await this.prisma.inventoryLevel.findMany({
-          where: { variantId: stockVariantId, warehouseId },
-          include: LEVEL_LOCATION_SELECT,
-        })
         bag ??= await loadBagEngaged(this.prisma, connection.tenantId)
-        const position = positionOf(levels, { bagEngaged: bag.of(warehouseId, stockVariantId) })
-        const sellable = Math.max(0, position.available)
+        const sellable = await this.sellableFor(connection.tenantId, warehouseId, stockVariantId, bag)
         const units = offer ? offerAvailable(sellable, offer.qty) : sellable
         // Channel variant sold as N units ("2 pièces"): the shop gets whole items, floor(available / N).
         const available = channelAvailable(units, mapping.unitsPerItem)
