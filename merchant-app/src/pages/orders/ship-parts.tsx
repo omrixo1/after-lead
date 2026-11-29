@@ -120,7 +120,7 @@ export function ScanLineRow({
           </div>
         </div>
         <span className={cn('shrink-0 font-bold', recent ? 'text-xl' : 'text-[12px]')}>{bagsFormat(t, item.bags)}</span>
-        <span className="w-28 shrink-0 text-end font-medium tabular-nums">
+        <span className="min-w-28 shrink-0 whitespace-nowrap text-end font-medium tabular-nums">
           {item.cod > 0 ? t('scanDispatch.line.cod', { amount: formatMoney(item.cod) }) : t('scanDispatch.line.noCod')}
         </span>
         {!readOnly && !sent && onRemove ? (
