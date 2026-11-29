@@ -621,9 +621,12 @@ describe('Stock rule engine', () => {
     })
     const moves = await prisma.inventoryMovement.count({ where: { orderId } })
     expect(moves).toBe(0)
-    const level = await levelOf(variantId)
+    // Tenant B also has the seeded default warehouse: read the mirror's level, not an arbitrary row.
+    const level = await prisma.inventoryLevel.findFirstOrThrow({ where: { variantId, warehouseId: whB.id } })
     expect(level.onHand).toBe(10)
     expect(level.reserved).toBe(0)
+    const allLevels = await prisma.inventoryLevel.findMany({ where: { variantId } })
+    expect(allLevels.reduce((sum, l) => sum + l.reserved, 0)).toBe(0)
 
     // Et le déplacement manuel de compartiment refuse l’entrepôt verrouillé.
     const denied = await call(
