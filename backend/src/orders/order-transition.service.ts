@@ -571,7 +571,7 @@ export class OrderTransitionService implements OnModuleInit {
                 !opts.channelMode &&
                 !(ctx.returnDecisions ?? []).some((d) => d.mode === 'DAMAGED' || d.packMode === 'partial') &&
                 (await tx.inventoryMovement.findFirst({
-                  where: { orderId, type: 'SHIP' },
+                  where: { tenantId: ctx.tenantId, orderId, type: 'SHIP' },
                   select: { id: true },
                 }))
               ) {

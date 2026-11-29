@@ -98,7 +98,7 @@ export class StockCountService {
     const formats = (await this.prepack.packFormatsView(tenantId, [variantId])).items[0]?.formats ?? []
     const stocks = formats.length
       ? await this.prisma.wmsPrepackStock.findMany({
-          where: { warehouseId: wh.id, templateId: { in: formats.map((f) => f.templateId) } },
+          where: { tenantId, warehouseId: wh.id, templateId: { in: formats.map((f) => f.templateId) } },
           select: { templateId: true, qtyParcels: true, qtyReserved: true, labelsToRemove: true },
         })
       : []

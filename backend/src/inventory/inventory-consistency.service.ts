@@ -115,6 +115,7 @@ export class InventoryConsistencyService {
         })),
       })
     }
+    // tenant-scope-ignore: retention sweep of the platform-wide nightly reports
     await this.prisma.inventoryConsistencyReport.deleteMany({
       where: { createdAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } },
     })
@@ -208,7 +209,7 @@ export class InventoryConsistencyService {
     ]
     const ledgerRows = await this.prisma.inventoryMovement.groupBy({
       by: ['warehouseId', 'variantId'],
-      where: { warehouseId: { in: whIds }, type: { in: ledgerTypes } },
+      where: { tenantId, warehouseId: { in: whIds }, type: { in: ledgerTypes } },
       _sum: { qty: true },
     })
     const ledger = new Map(ledgerRows.map((r) => [key(r.warehouseId, r.variantId), r._sum.qty ?? 0]))
@@ -370,7 +371,7 @@ export class InventoryConsistencyService {
     const sampleIds = [...new Set(issues.slice(0, SAMPLE_LIMIT).map((i) => i.variantId).filter((v): v is string => !!v))]
     if (sampleIds.length) {
       const variants = await this.prisma.variant.findMany({
-        where: { id: { in: sampleIds } },
+        where: { tenantId, id: { in: sampleIds } },
         select: { id: true, sku: true, title: true, product: { select: { title: true } } },
       })
       const byId = new Map(variants.map((v) => [v.id, v]))
@@ -403,7 +404,7 @@ export class InventoryConsistencyService {
     for (let i = 0; i < late.length; i += 1000) {
       const ids = late.slice(i, i + 1000).map((o) => o.id)
       const rows = await this.prisma.inventoryMovement.findMany({
-        where: { orderId: { in: ids }, type: InventoryMovementType.SHIP },
+        where: { tenantId, orderId: { in: ids }, type: InventoryMovementType.SHIP },
         select: { orderId: true },
         distinct: ['orderId'],
       })
@@ -415,7 +416,7 @@ export class InventoryConsistencyService {
     for (let i = 0; i < lateOpen.length; i += 1000) {
       const ids = lateOpen.slice(i, i + 1000).map((o) => o.id)
       const rows = await this.prisma.inventoryMovement.findMany({
-        where: { orderId: { in: ids }, type: InventoryMovementType.RESERVE },
+        where: { tenantId, orderId: { in: ids }, type: InventoryMovementType.RESERVE },
         select: { orderId: true },
         distinct: ['orderId'],
       })

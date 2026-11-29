@@ -1946,7 +1946,7 @@ export class WmsPrepackService implements OnModuleInit {
     const { tx, tenantId, orderId } = args
     const none = { parcels: 0, warehouseIds: [] as string[], variantIds: [] as string[] }
     const shipped = await tx.inventoryMovement.findFirst({
-      where: { orderId, type: InventoryMovementType.SHIP },
+      where: { tenantId, orderId, type: InventoryMovementType.SHIP },
       select: { id: true },
     })
     if (shipped) return none
@@ -2055,7 +2055,7 @@ export class WmsPrepackService implements OnModuleInit {
       }
     }
     await tx.wmsPrepackAllocation.updateMany({
-      where: { id: { in: used.map((u) => u.id) }, status: WmsPrepackAllocationStatus.USED },
+      where: { tenantId, id: { in: used.map((u) => u.id) }, status: WmsPrepackAllocationStatus.USED },
       data: { status: WmsPrepackAllocationStatus.RELEASED, releasedAt: new Date() },
     })
     return { parcels, warehouseIds: [...byWarehouse.keys()], variantIds: [...variantIds] }
