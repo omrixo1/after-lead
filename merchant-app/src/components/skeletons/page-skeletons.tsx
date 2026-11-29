@@ -336,56 +336,73 @@ export function KpiBoardSkeleton({
 export function ConfirmationQueueSkeleton() {
   return (
     <div aria-busy="true" className="flex h-full min-h-[70vh] flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 shadow-card px-4 py-3">
-        <Skeleton className="h-5 w-36" />
-        <Skeleton className="h-7 w-16 rounded-full" />
-        <Skeleton className="h-7 w-16 rounded-full" />
-        <Skeleton className="h-7 w-20 rounded-full" />
-        <Skeleton className="ms-auto size-8 rounded-lg" />
-        <Skeleton className="h-9 w-28 rounded-lg" />
+      {/* Session bar: agent · counters · points · sound/help · Pause · Terminer. */}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-surface-border bg-surface-2 px-4 py-3 shadow-card">
+        <Skeleton className="h-5 w-16" />
+        <Skeleton className="h-7 w-28 rounded-full" />
+        <Skeleton className="h-7 w-24 rounded-full" />
+        <Skeleton className="h-7 w-36 rounded-full" />
+        <Skeleton className="ms-auto h-7 w-44 rounded-lg" />
+        <Skeleton className="size-8 rounded-lg" />
+        <Skeleton className="h-8 w-20 rounded-lg" />
+        <Skeleton className="h-8 w-24 rounded-lg" />
       </div>
-      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(280px,360px)_minmax(0,1fr)]">
-        <div className="space-y-2 rounded-xl border border-surface-border bg-surface-2 shadow-card p-3">
-          <Skeleton className="h-9 w-full rounded-lg" />
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="space-y-2 rounded-lg border border-neutral-100 p-3 dark:border-neutral-800">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton variant="line" className="w-full" />
-              <Skeleton variant="line" className="w-3/4" />
-            </div>
-          ))}
-        </div>
-        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 shadow-card p-4">
-          {/* Customer block: name + badge (h-8) · address, 2 lines (h-10) · gouvernorat · délégation (h-8). */}
-          <div>
-            <div className="flex h-8 items-center gap-2">
-              <Skeleton className="h-5 w-44" />
-              <Skeleton className="h-5 w-24 rounded-full" />
-            </div>
-            <div className="h-10 space-y-1.5 pt-0.5">
-              <Skeleton variant="line" className="w-full" />
-              <Skeleton variant="line" className="w-3/5" />
-            </div>
-            <div className="mt-0.5 flex h-8 items-center gap-2">
-              <Skeleton className="h-4 w-24" />
-              <Skeleton className="h-4 w-28" />
-            </div>
+      <div className="grid min-h-0 flex-1 gap-3 lg:grid-cols-[11fr_9fr]">
+        {/* Order card: ref · customer · address card · products · totals · delivery. */}
+        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-4 shadow-card">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-5 w-20" />
+            <Skeleton className="h-5 w-20 rounded-full" />
+            <Skeleton className="ms-auto h-4 w-40" />
           </div>
-          {/* Cart line: thumbnail · name · offer chip · bag badge · price · delete, then « + Ajouter ». */}
-          <div className="flex h-14 items-center gap-2.5">
-            <Skeleton className="size-10 rounded-lg" />
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-6 w-32" />
+            <Skeleton className="h-5 w-24 rounded-full" />
+          </div>
+          <div className="space-y-2 rounded-lg border border-surface-border p-3">
+            <div className="flex items-center justify-between">
+              <Skeleton className="h-3.5 w-36" />
+              <Skeleton className="h-6 w-20 rounded-md" />
+            </div>
+            <Skeleton variant="line" className="w-2/3" />
+            <Skeleton variant="line" className="w-1/3" />
+          </div>
+          <Skeleton className="h-3.5 w-20" />
+          <div className="flex h-10 items-center gap-2.5">
+            <Skeleton className="size-8 rounded-lg" />
             <Skeleton className="h-4 min-w-0 flex-1" />
             <Skeleton className="h-6 w-20 rounded-md" />
-            <Skeleton className="h-5 w-[92px] rounded-md" />
             <Skeleton className="h-5 w-24" />
+            <Skeleton className="size-6 rounded-md" />
+          </div>
+          <Skeleton className="h-8 w-24 rounded-lg" />
+          <div className="space-y-2 border-t border-surface-border pt-3">
+            <div className="flex justify-between"><Skeleton className="h-4 w-20" /><Skeleton className="h-4 w-24" /></div>
+            <div className="flex justify-between"><Skeleton className="h-4 w-16" /><Skeleton className="h-4 w-28" /></div>
+            <div className="flex justify-between"><Skeleton className="h-5 w-32" /><Skeleton className="h-6 w-32" /></div>
+          </div>
+          <Skeleton className="h-28 w-full rounded-lg" />
+        </div>
+        {/* Call panel: phone · Appeler / WhatsApp · outcome grid · Passer / Modifier. */}
+        <div className="space-y-3 rounded-xl border border-surface-border bg-surface-2 p-3 shadow-card">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-8 w-48" />
             <Skeleton className="size-8 rounded-lg" />
           </div>
-          <Skeleton className="h-9 w-24 rounded-lg" />
-          <SkeletonForm fields={5} />
-          <div className="flex flex-wrap gap-2 pt-2">
-            <Skeleton className="h-10 w-28 rounded-lg" />
-            <Skeleton className="h-10 w-28 rounded-lg" />
-            <Skeleton className="h-10 w-24 rounded-lg" />
+          <div className="grid grid-cols-2 gap-2">
+            <Skeleton className="h-11 rounded-lg" />
+            <Skeleton className="h-11 rounded-lg" />
+          </div>
+          <Skeleton className="h-3 w-32" />
+          <Skeleton className="h-12 w-full rounded-lg" />
+          <div className="grid grid-cols-2 gap-2">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 rounded-lg" />
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2 border-t border-surface-border pt-3">
+            <Skeleton className="h-11 rounded-lg" />
+            <Skeleton className="h-11 rounded-lg" />
           </div>
         </div>
       </div>

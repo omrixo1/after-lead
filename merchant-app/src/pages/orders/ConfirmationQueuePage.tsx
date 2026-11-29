@@ -195,37 +195,25 @@ const CONFIRM_STATUS_OPTIONS: Array<{
   },
 ]
 
-/** Motifs d’annulation en chips : « Refus prix » y est rangé (c’était un
- * bouton séparé) ; Doublon/Faux numéro/Hors zone gardent leur issue propre. */
+/** Motifs d’annulation : une seule liste (les anciennes « Autres issues » y sont
+ * rangées, sans doublon). Touches 1–9 puis 0 pour « Autre ». */
 const CANCEL_CHIPS: Array<{
   key: string
   label: MessageKey
   outcome: CallOutcome
   reason?: string
-}> = [
-  { key: '1', label: 'confirmationQueue.cancel.clientCancelled', outcome: 'cancelled', reason: 'client_cancelled' },
-  { key: '2', label: 'confirmationQueue.outcome.priceRefuse', outcome: 'price_refuse' },
-  { key: '3', label: 'confirmationQueue.outcome.duplicate', outcome: 'duplicate' },
-  { key: '4', label: 'confirmationQueue.outcome.fakeNumber', outcome: 'fake_number' },
-  { key: '5', label: 'confirmationQueue.outcome.outOfZone', outcome: 'out_of_zone' },
-  { key: '6', label: 'confirmationQueue.cancel.other', outcome: 'cancelled', reason: 'other' },
-]
-
-/** Issues secondaires, toujours visibles (rangée compacte, plus de
- * « Afficher plus »). « Ne pas appeler » part en annulation motivée. */
-const COMPACT_OUTCOMES: Array<{
-  outcome: CallOutcome
-  reason?: string
-  label: MessageKey
   Icon: typeof CheckCircle2
 }> = [
-  { outcome: 'fake_number', label: 'confirmationQueue.outcome.fakeNumber', Icon: PhoneOff },
-  { outcome: 'duplicate', label: 'confirmationQueue.outcome.duplicate', Icon: Copy },
-  { outcome: 'out_of_zone', label: 'confirmationQueue.outcome.outOfZone', Icon: MapPinOff },
-  { outcome: 'cancelled', reason: 'do_not_call', label: 'confirmationQueue.outcome.doNotCall', Icon: BellOff },
-  { outcome: 'delivery_refuse', label: 'confirmationQueue.outcome.deliveryRefuse', Icon: Package },
-  { outcome: 'product_unavailable', label: 'confirmationQueue.outcome.productUnavailable', Icon: PackageX },
-  { outcome: 'test_order', label: 'confirmationQueue.outcome.testOrder', Icon: FlaskConical },
+  { key: '1', label: 'confirmationQueue.cancel.clientCancelled', outcome: 'cancelled', reason: 'client_cancelled', Icon: XCircle },
+  { key: '2', label: 'confirmationQueue.outcome.priceRefuse', outcome: 'price_refuse', Icon: Ban },
+  { key: '3', label: 'confirmationQueue.outcome.duplicate', outcome: 'duplicate', Icon: Copy },
+  { key: '4', label: 'confirmationQueue.outcome.fakeNumber', outcome: 'fake_number', Icon: PhoneOff },
+  { key: '5', label: 'confirmationQueue.outcome.outOfZone', outcome: 'out_of_zone', Icon: MapPinOff },
+  { key: '6', label: 'confirmationQueue.outcome.doNotCall', outcome: 'cancelled', reason: 'do_not_call', Icon: BellOff },
+  { key: '7', label: 'confirmationQueue.outcome.deliveryRefuse', outcome: 'delivery_refuse', Icon: Package },
+  { key: '8', label: 'confirmationQueue.outcome.productUnavailable', outcome: 'product_unavailable', Icon: PackageX },
+  { key: '9', label: 'confirmationQueue.outcome.testOrder', outcome: 'test_order', Icon: FlaskConical },
+  { key: '0', label: 'confirmationQueue.cancel.other', outcome: 'cancelled', reason: 'other', Icon: HelpCircle },
 ]
 
 const btnBase =
@@ -844,44 +832,27 @@ function DecisionPanel(props: {
           <div className="rounded-lg border border-red-200 bg-red-50/70 p-2 dark:border-red-500/20 dark:bg-red-500/[0.07]">
             <p className="px-1 pb-1.5 text-[12px] font-medium text-red-900 dark:text-red-200">
               {t('confirmationQueue.cancelReason')}{' '}
-              <span className="font-normal opacity-70">{t('confirmationQueue.keysHint', { range: '1–6' })}</span>
+              <span className="font-normal opacity-70">{t('confirmationQueue.keysHint', { range: '1–9, 0' })}</span>
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5">
               {CANCEL_CHIPS.map((chip) => (
                 <button
                   key={chip.key}
                   type="button"
                   disabled={disabled}
                   onClick={() => onOutcome(chip.outcome, { reason: chip.reason })}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-full border border-red-300 bg-white px-3 text-[13px] font-medium text-neutral-800 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-red-500/15"
+                  className="inline-flex h-10 min-w-0 items-center gap-2 rounded-lg border border-red-300 bg-white px-2.5 text-start text-[13px] font-medium text-neutral-800 transition-colors hover:bg-red-100 disabled:opacity-50 dark:border-red-500/30 dark:bg-white/[0.06] dark:text-neutral-100 dark:hover:bg-red-500/15"
                 >
-                  <span className="flex size-4.5 items-center justify-center rounded-full bg-red-600 text-[11px] font-bold text-white">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-red-600 text-[11px] font-bold text-white">
                     {chip.key}
                   </span>
-                  {t(chip.label)}
+                  <chip.Icon className="size-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
+                  <span className="truncate">{t(chip.label)}</span>
                 </button>
               ))}
             </div>
           </div>
         ) : null}
-
-        <p className={cn('pt-1 text-[11px] font-medium uppercase tracking-[0.06em]', dt.secondary)}>
-          {t('confirmationQueue.otherOutcomes')}
-        </p>
-        <div className="grid grid-cols-4 gap-1.5">
-          {COMPACT_OUTCOMES.map((o) => (
-            <button
-              key={o.label}
-              type="button"
-              disabled={disabled}
-              onClick={() => onOutcome(o.outcome, { reason: o.reason })}
-              className="flex min-h-12 flex-col items-center justify-center gap-1 rounded-lg border border-neutral-200 bg-white px-1 py-1.5 text-center text-[13px] font-medium leading-tight text-neutral-700 transition-colors hover:bg-neutral-50 disabled:opacity-50 dark:border-white/10 dark:bg-[#2a2a2a] dark:text-neutral-200 dark:hover:bg-white/5"
-            >
-              <o.Icon className="size-4 shrink-0 text-neutral-500 dark:text-neutral-400" />
-              {t(o.label)}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Actions secondaires */}
@@ -2207,9 +2178,9 @@ export function ConfirmationQueuePage() {
       }
       if (inField || !order || state?.state !== 'ACTIVE' || busy) return
 
-      // Menu ouvert (statut / rappel) ou motifs affichés : 1–7 choisit l’option.
+      // Menu ouvert (statut / rappel) ou motifs affichés : un chiffre choisit l’option.
       if (
-        /^[1-7]$/.test(e.key) &&
+        /^[0-9]$/.test(e.key) &&
         (chipPanel !== 'none' || recallMenuOpen || statusMenuOpen)
       ) {
         e.preventDefault()
@@ -2221,7 +2192,7 @@ export function ConfirmationQueuePage() {
           const chip = RECALL_CHIPS[n - 1]
           if (chip && !recallChipView(chip, recallWorkHours).hidden) void fireRecallChip(chip)
         } else {
-          const chip = CANCEL_CHIPS[n - 1]
+          const chip = CANCEL_CHIPS.find((c) => c.key === e.key)
           if (chip) void onOutcome(chip.outcome, { reason: chip.reason })
         }
         return
