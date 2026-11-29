@@ -34,7 +34,7 @@ import { TN_GOVERNORATES } from '@/lib/tn-governorates'
 import { useInvalidateConfig, useShippingSettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { ConfirmDialog, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import { isApiDown } from '@/lib/api-reachability'
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
 
@@ -135,6 +135,7 @@ export function ShippingCarriersTab() {
   const [accountsError, setAccountsError] = useState<string | null>(null)
   const [savingDefault, setSavingDefault] = useState(false)
   const [rulesBusy, setRulesBusy] = useState(false)
+  const [ruleToDelete, setRuleToDelete] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [draft, setDraft] = useState<RuleDraft>(emptyDraft)
@@ -631,7 +632,7 @@ export function ShippingCarriersTab() {
                                 className="h-8 w-8 p-0 text-red-600"
                                 disabled={rulesBusy}
                                 aria-label={t('settings.shipping.carriers.rulesDelete')}
-                                onClick={() => void removeRule(r.id)}
+                                onClick={() => setRuleToDelete(r.id)}
                               >
                                 <Trash2 className="size-3.5" />
                               </Button>
@@ -689,6 +690,20 @@ export function ShippingCarriersTab() {
           ) : null}
         </div>
       )}
+      <ConfirmDialog
+        open={ruleToDelete != null}
+        onOpenChange={(open) => !open && setRuleToDelete(null)}
+        title={t('settings.shipping.carriers.rulesDeleteTitle')}
+        description={t('settings.shipping.carriers.rulesDeleteDesc')}
+        confirmLabel={t('settings.shipping.carriers.rulesDelete')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        loading={rulesBusy}
+        onConfirm={() => {
+          if (!ruleToDelete) return
+          void removeRule(ruleToDelete).finally(() => setRuleToDelete(null))
+        }}
+      />
     </div>
   )
 }

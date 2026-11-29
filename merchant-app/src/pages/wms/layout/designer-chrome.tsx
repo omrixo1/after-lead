@@ -30,6 +30,7 @@ import {
   Button,
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
   MOTION_INSTANT,
   MOTION_SPRING,
@@ -733,7 +734,6 @@ export function DesignerWizard({
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
-        aria-describedby={undefined}
         overlayClassName="bg-black/45 backdrop-blur-[2px]"
         className="max-w-lg border-[var(--settings-border)] bg-[var(--card-bg)] shadow-2xl"
       >
@@ -753,6 +753,9 @@ export function DesignerWizard({
             {step === 2 && t('wms.layout.wizard.placeStorage')}
             {step === 3 && t('wms.layout.wizard.reviewLater')}
           </DialogTitle>
+          <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">
+            {t('wms.layout.wizard.desc')}
+          </DialogDescription>
 
           {step === 0 ? (
             <div className="mt-4 space-y-3">

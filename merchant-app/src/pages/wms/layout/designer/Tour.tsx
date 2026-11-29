@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button, Dialog, DialogContent, DialogTitle, WizardProgress, WizardStep } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, WizardProgress, WizardStep } from '@afterlead/ui'
 
 import { useI18n, type MessageKey } from '@/lib/i18n'
 
@@ -34,7 +34,6 @@ export function DesignerTour({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
-        aria-describedby={undefined}
         overlayClassName="z-[60] bg-black/35"
         className="z-[60] max-w-md border-[var(--settings-border)] bg-[var(--card-bg)] p-5 shadow-2xl"
       >
@@ -65,7 +64,7 @@ function TourSteps({ onClose }: { onClose: () => void }) {
         <DialogTitle className="mt-1 text-[16px] font-semibold tracking-normal text-[var(--settings-title)]">
           {t(current.title)}
         </DialogTitle>
-        <p className="mt-2 text-[13px] text-[var(--settings-body)]">{t(current.body)}</p>
+        <DialogDescription className="mt-2 text-[13px] text-[var(--settings-body)]">{t(current.body)}</DialogDescription>
       </WizardStep>
       <div className="mt-5 flex justify-between gap-2">
         <button

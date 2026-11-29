@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '@/auth/auth-context'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@afterlead/ui'
 import {
   Dialog,
   DialogContent,
@@ -458,7 +459,11 @@ export function PriorityCriteriaDialog({
 
         <div className="px-5 py-4">
           {loading || !settings ? (
-            <p className="text-[13px] text-neutral-500">{t('callPriority.loading')}</p>
+            <div className="space-y-2" aria-busy aria-label={t('callPriority.loading')}>
+              {[0, 1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-11 w-full rounded-lg" />
+              ))}
+            </div>
           ) : (
             <>
               <CallOrderPriorityEditor

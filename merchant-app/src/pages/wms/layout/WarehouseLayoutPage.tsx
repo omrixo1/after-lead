@@ -11,7 +11,7 @@ import {
   type LayoutPoint,
   type LayoutSnapshotMeta,
 } from '@afterlead/shared'
-import { Button, Dialog, DialogContent, DialogTitle, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WarehouseLayoutSkeleton } from '@/components/skeletons/page-skeletons'
@@ -1085,13 +1085,12 @@ export function WarehouseLayoutPage() {
       />
       <Dialog open={removalBlock != null} onOpenChange={(next) => !next && setRemovalBlock(null)}>
         <DialogContent
-          aria-describedby={undefined}
           className="max-w-md rounded-xl border-[var(--settings-border)] bg-[var(--card-bg)] p-4 text-[var(--settings-label)]"
         >
           {removalShown ? (
             <>
             <DialogTitle className="text-[14px] font-semibold tracking-normal">{t('wms.layout.removalTitle')}</DialogTitle>
-            <p className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.removalBody')}</p>
+            <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.removalBody')}</DialogDescription>
             <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
               {removalShown.lines.map((line) => (
                 <li

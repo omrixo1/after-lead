@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { authMeQueryKey } from '@/lib/auth-queries'
 import { changeAccountPassword } from '@/lib/me-api'
 import { useI18n } from '@/lib/i18n'
@@ -49,7 +49,6 @@ export function ForcePasswordChangeDialog() {
   return (
     <Dialog open={open}>
       <DialogContent
-        aria-describedby={undefined}
         className="max-w-md bg-surface-2"
         onEscapeKeyDown={(event) => event.preventDefault()}
         onPointerDownOutside={(event) => event.preventDefault()}
@@ -57,7 +56,7 @@ export function ForcePasswordChangeDialog() {
       >
         <form className="min-h-0 overflow-y-auto p-5" onSubmit={(event) => void submit(event)}>
           <DialogTitle className="text-[15px] font-semibold">{t('auth.mustChange.title')}</DialogTitle>
-          <p className="mt-1 text-[13px] leading-5 text-neutral-500">{t('auth.mustChange.body')}</p>
+          <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">{t('auth.mustChange.body')}</DialogDescription>
           <div className="mt-4 space-y-4">
             <label className="block">
               <span className={sx.label}>{t('auth.mustChange.current')}</span>

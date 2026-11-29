@@ -9,9 +9,11 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
   Input,
   PageHeader,
+  Skeleton,
   Spinner,
   toast,
 } from '@afterlead/ui'
@@ -1049,10 +1051,14 @@ function ReprintDialog({
         <DialogHeader>
           <DialogTitle>{t('ship.reprint.title')}</DialogTitle>
         </DialogHeader>
-        <p className="text-[13px] text-neutral-500">{t('ship.reprint.hint')}</p>
+        <DialogDescription className="text-[13px] text-neutral-500">{t('ship.reprint.hint')}</DialogDescription>
         <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto">
           {query.isPending ? (
-            <Spinner className="size-5 text-neutral-500" />
+            <div className="space-y-1.5" aria-busy>
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-10 w-full rounded-lg" />
+              ))}
+            </div>
           ) : query.isError ? (
             <p className="text-sm text-red-600">{t('scanDispatch.missing.error')}</p>
           ) : rows.length === 0 ? (

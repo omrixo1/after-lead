@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -261,6 +262,7 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('wmsWave.createTitle')}</DialogTitle>
+            <DialogDescription>{t('wmsWave.createDesc')}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 px-1 py-2">
             <label className="grid gap-1 text-[12.5px]">

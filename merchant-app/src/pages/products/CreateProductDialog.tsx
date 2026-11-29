@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
@@ -54,6 +55,7 @@ export function CreateProductDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t('products.create.title')}</DialogTitle>
+          <DialogDescription>{t('products.create.desc')}</DialogDescription>
         </DialogHeader>
         {open ? (
           <CreateProductForm

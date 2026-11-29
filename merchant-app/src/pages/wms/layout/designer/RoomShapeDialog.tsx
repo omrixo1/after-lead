@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button, Dialog, DialogContent, DialogTitle } from '@afterlead/ui'
+import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 import {
@@ -34,7 +34,6 @@ export function RoomShapeDialog({ open, ...props }: RoomShapeDialogProps & { ope
   return (
     <Dialog open={open} onOpenChange={(next) => !next && props.onClose()}>
       <DialogContent
-        aria-describedby={undefined}
         overlayClassName="z-[60]"
         className="z-[60] max-w-md border-[var(--settings-border)] bg-[var(--card-bg)] p-5"
       >
@@ -74,6 +73,7 @@ function RoomShapeForm({ unit, onApply, onClose }: RoomShapeDialogProps) {
       <DialogTitle className="text-[15px] font-semibold tracking-normal text-[var(--settings-title)]">
         {t('wms.layout.shapeTitle')}
       </DialogTitle>
+      <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.shapeDesc')}</DialogDescription>
       <p className="mt-1 text-[12px] text-[var(--settings-body)]">
         {t('wms.layout.shapeBody', { unit })}
       </p>

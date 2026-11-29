@@ -10,6 +10,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
@@ -237,6 +238,7 @@ export function PacksPage() {
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{editing ? t('packs.edit') : t('packs.create')}</DialogTitle>
+            <DialogDescription>{t('packs.formDesc')}</DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 px-1 py-2">
             <label className="grid gap-1 text-[12.5px]">
@@ -320,6 +322,7 @@ export function PacksPage() {
                     <input
                       type="number"
                       min={1}
+                      aria-label={t('packs.field.componentQty', { name: c.title || c.sku || '' })}
                       className="h-8 w-16 rounded-md border border-neutral-200 bg-white px-1.5 text-center dark:border-neutral-700 dark:bg-neutral-900"
                       value={c.qty}
                       onChange={(e) => {
@@ -335,6 +338,7 @@ export function PacksPage() {
                       type="button"
                       variant="ghost"
                       size="sm"
+                      aria-label={t('common.remove')}
                       onClick={() =>
                         setComponents((prev) =>
                           prev.filter((x) => x.componentVariantId !== c.componentVariantId),
@@ -350,6 +354,7 @@ export function PacksPage() {
                 <input
                   className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-700 dark:bg-neutral-900"
                   placeholder={t('packs.searchProduct')}
+                  aria-label={t('packs.searchProduct')}
                   value={search}
                   onChange={(e) => void onSearch(e.target.value)}
                 />

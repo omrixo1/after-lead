@@ -8,6 +8,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
@@ -301,6 +302,7 @@ export function CategoriesPage() {
             <DialogTitle>
               {form?.id ? t('products.categories.action.edit') : t('products.categories.new')}
             </DialogTitle>
+            <DialogDescription>{t('products.categories.formDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>

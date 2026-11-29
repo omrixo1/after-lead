@@ -7,6 +7,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { apiMessageText } from '@/lib/api-text'
@@ -134,7 +135,7 @@ export function ImportProductsDialog({
           <DialogTitle>{t('products.import.title')}</DialogTitle>
         </DialogHeader>
         <div className="max-h-[64vh] space-y-4 overflow-y-auto py-2 pe-1">
-          <p className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('products.import.lead')}</p>
+          <DialogDescription className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('products.import.lead')}</DialogDescription>
 
           <div className="flex flex-wrap items-center gap-3">
             <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800">

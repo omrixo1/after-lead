@@ -261,6 +261,7 @@ export function QuantityOffersDialog({
                                   max={overview.maxQuantity}
                                   step={1}
                                   className="h-9 w-20"
+                                  aria-label={t('qoffers.col.qty')}
                                   value={r.qty}
                                   disabled={busy}
                                   onChange={(e) => patchRow(v.id, { qty: e.target.value })}

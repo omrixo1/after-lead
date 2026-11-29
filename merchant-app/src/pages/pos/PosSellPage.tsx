@@ -14,7 +14,7 @@ import {
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
 import { formatPosAmount, formatPosMoney } from '@/lib/pos-money'
@@ -861,7 +861,7 @@ export function PosSellPage() {
         </div>
       </aside>
 
-      <Modal open={customerOpen} title={t('pos.customer.choose')} onClose={() => setCustomerOpen(false)}>
+      <Modal open={customerOpen} title={t('pos.customer.choose')} description={t('pos.customer.chooseDesc')} onClose={() => setCustomerOpen(false)}>
         <input
           className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.customer.search')}
@@ -922,7 +922,7 @@ export function PosSellPage() {
         </div>
       </Modal>
 
-      <Modal open={customOpen} title={t('pos.cart.customItem')} onClose={() => setCustomOpen(false)}>
+      <Modal open={customOpen} title={t('pos.cart.customItem')} description={t('pos.cart.customItemDesc')} onClose={() => setCustomOpen(false)}>
         <input
           className="mb-2 h-11 w-full rounded-xl border border-neutral-200 px-3 text-[14px] dark:border-neutral-700 dark:bg-neutral-950"
           placeholder={t('pos.cart.customName')}
@@ -966,7 +966,7 @@ export function PosSellPage() {
         </Button>
       </Modal>
 
-      <Modal open={discountOpen} title={t('pos.cart.discount')} onClose={() => setDiscountOpen(false)}>
+      <Modal open={discountOpen} title={t('pos.cart.discount')} description={t('pos.cart.discountDesc')} onClose={() => setDiscountOpen(false)}>
         <div className="mb-2 flex gap-2">
           <Button
             type="button"
@@ -1061,19 +1061,24 @@ function Chip({
 function Modal({
   open,
   title,
+  description,
   children,
   onClose,
 }: {
   open: boolean
   title: string
+  description: string
   children: React.ReactNode
   onClose: () => void
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent aria-describedby={undefined} className="max-w-sm bg-surface-2 p-4">
+      <DialogContent className="max-w-sm bg-surface-2 p-4">
         <div className="mb-3 flex items-center justify-between">
-          <DialogTitle className="text-[15px] font-semibold tracking-normal">{title}</DialogTitle>
+          <div className="min-w-0">
+            <DialogTitle className="text-[15px] font-semibold tracking-normal">{title}</DialogTitle>
+            <DialogDescription className="mt-0.5 text-[12px] text-neutral-500">{description}</DialogDescription>
+          </div>
           <button type="button" className="flex size-11 items-center justify-center" onClick={onClose}>
             <X className="size-4" />
           </button>

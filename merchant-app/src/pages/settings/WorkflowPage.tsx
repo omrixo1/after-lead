@@ -56,7 +56,7 @@ import {
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
 import { SettingsPageSkeleton, sx } from '@/pages/settings/settings-ui'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useRetainedValue } from '@afterlead/ui'
 
 function statusLabelKey(status: OrderStatusApi): MessageKey {
@@ -674,7 +674,7 @@ export function WorkflowPage() {
       </Sheet>
 
       <Dialog open={Boolean(moveOrders && draft?.id)} onOpenChange={(open) => !open && setMoveOrders(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
+        <DialogContent className="max-w-md bg-surface-2">
           {moveOrdersShown && draft?.id ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <div className="flex items-start gap-3">
@@ -683,13 +683,13 @@ export function WorkflowPage() {
                 </span>
                 <div className="min-w-0">
                   <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.moveFirst.title')}</DialogTitle>
-                  <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                  <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
                     {t('settings.workflow.moveFirst.body', {
                       name: draftOriginal ? stageLabel(draftOriginal) : '',
                       count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
                       status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
                     })}
-                  </p>
+                  </DialogDescription>
                 </div>
               </div>
               <div className="mt-4 space-y-2">
@@ -745,7 +745,7 @@ export function WorkflowPage() {
           void reload()
         }}
       >
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
+        <DialogContent className="max-w-md bg-surface-2">
           {reassignShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <div className="flex items-start gap-3">
@@ -754,14 +754,14 @@ export function WorkflowPage() {
                 </span>
                 <div className="min-w-0">
                   <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.deleteStage.title')}</DialogTitle>
-                  <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                  <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
                     {t('settings.workflow.deleteStage.body', {
                       name: reassignFirst ? stageLabel(reassignFirst) : '',
                       count: reassignShown.count,
                       status: t(statusLabelKey(stages.find((stage) => stage.id === reassignShown.ids[0])?.globalStatus ?? 'PENDING')),
                     })}
                     {reassignShown.ids.length > 1 ? t('settings.workflow.deleteStage.more', { count: reassignShown.ids.length - 1 }) : ''}
-                  </p>
+                  </DialogDescription>
                 </div>
               </div>
               <div className="mt-4 space-y-2">

@@ -30,7 +30,7 @@ import {
   type HistoryPeriod,
 } from '@/components/ask-ai/ask-ai-suggestions'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -174,14 +174,13 @@ export function AiFullscreenPage() {
     return (
       <Dialog open onOpenChange={(next) => !next && exitFullscreen()}>
         <DialogContent
-          aria-describedby={undefined}
           overlayClassName="ask-ai-fullscreen-backdrop"
           className="ask-ai-panel ask-ai-fullscreen max-w-lg items-center justify-center border-[var(--ask-ai-border)] p-8 text-center shadow-2xl"
         >
           <DialogTitle className="sr-only">{t('assistant.fullscreen.brand')}</DialogTitle>
-          <p className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
+          <DialogDescription className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
             {status.comingSoonMessage || t('assistant.comingSoonHint')}
-          </p>
+          </DialogDescription>
         </DialogContent>
       </Dialog>
     )
@@ -190,7 +189,6 @@ export function AiFullscreenPage() {
   return (
     <Dialog open onOpenChange={(next) => !next && exitFullscreen()}>
       <DialogContent
-        aria-describedby={undefined}
         overlayClassName="ask-ai-fullscreen-backdrop"
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -199,6 +197,7 @@ export function AiFullscreenPage() {
         className="ask-ai-panel ask-ai-fullscreen inset-3 max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-row rounded-3xl border-[var(--ask-ai-border)] bg-[var(--ask-ai-bg)] text-[var(--ask-ai-fg)] shadow-2xl sm:inset-4 md:inset-6 lg:inset-8"
       >
       <DialogTitle className="sr-only">{t('assistant.fullscreen.brand')}</DialogTitle>
+      <DialogDescription className="sr-only">{t('assistant.fullscreen.desc')}</DialogDescription>
       {/* Fond points + glow pointeur — toute la boîte flottante */}
       <AskAiDotsCanvas
         active
@@ -276,6 +275,7 @@ export function AiFullscreenPage() {
                   if (!searchQ.trim()) setSearchOpen(false)
                 }}
                 placeholder={t('assistant.fullscreen.searchPlaceholder')}
+                aria-label={t('assistant.fullscreen.searchPlaceholder')}
                 className="h-9 w-full rounded-lg border border-[var(--ask-ai-border)] bg-[var(--ask-ai-composer)] pe-3 ps-8 text-[13px] outline-none placeholder:text-[var(--ask-ai-muted)] focus:border-[color-mix(in_srgb,var(--brand-orange)_40%,var(--ask-ai-border))]"
               />
             </div>

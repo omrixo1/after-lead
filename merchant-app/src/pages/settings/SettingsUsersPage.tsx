@@ -51,8 +51,8 @@ import {
 import { canManageTeam } from '@/auth/access'
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmDialog, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import {
   GrantAccessDialog,
   MustChangeToggle,
@@ -165,6 +165,8 @@ export function SettingsUsersPage() {
   const [resetFor, setResetFor] = useState<SettingsUserRow | null>(null)
   const [grantFor, setGrantFor] = useState<SettingsUserRow | null>(null)
   const [confirmDeactivate, setConfirmDeactivate] = useState<SettingsUserRow | null>(null)
+  const [inviteToRevoke, setInviteToRevoke] = useState<{ id: string; email: string } | null>(null)
+  const [revokeBusy, setRevokeBusy] = useState(false)
   const confirmDeactivateShown = useRetainedValue(confirmDeactivate)
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -401,11 +403,7 @@ export function SettingsUsersPage() {
                         {
                           label: t('settings.employee.deleteInvite'),
                           danger: true,
-                          onClick: async () => {
-                            if (!token) return
-                            await revokeTeamInvitation(token, row.invitation.id)
-                            await reload()
-                          },
+                          onClick: () => setInviteToRevoke({ id: row.invitation.id, email: row.invitation.email }),
                         },
                       ]}
                     />
@@ -632,14 +630,34 @@ export function SettingsUsersPage() {
       <ResetPasswordDialog member={resetFor} onClose={() => setResetFor(null)} onDone={() => void reload()} />
       <GrantAccessDialog member={grantFor} onClose={() => setGrantFor(null)} onDone={() => void reload()} />
 
+      <ConfirmDialog
+        open={inviteToRevoke != null}
+        onOpenChange={(open) => !open && setInviteToRevoke(null)}
+        title={t('settings.employee.deleteInviteTitle')}
+        description={t('settings.employee.deleteInviteDesc', { email: inviteToRevoke?.email ?? '' })}
+        confirmLabel={t('settings.employee.deleteInvite')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        loading={revokeBusy}
+        onConfirm={() => {
+          if (!token || !inviteToRevoke) return
+          setRevokeBusy(true)
+          void revokeTeamInvitation(token, inviteToRevoke.id)
+            .then(() => reload())
+            .finally(() => {
+              setRevokeBusy(false)
+              setInviteToRevoke(null)
+            })
+        }}
+      />
       <Dialog open={Boolean(confirmDeactivate)} onOpenChange={(open) => !open && setConfirmDeactivate(null)}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
+        <DialogContent className="max-w-md bg-surface-2">
           {confirmDeactivateShown ? (
             <div className="min-h-0 overflow-y-auto p-5">
               <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.deactivateTitle')}</DialogTitle>
-              <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+              <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
                 {t('settings.employee.deactivateBody', { name: memberLabel(confirmDeactivateShown) })}
-              </p>
+              </DialogDescription>
               <div className="mt-5 flex justify-end gap-2">
                 <Button variant="secondary" type="button" onClick={() => setConfirmDeactivate(null)}>
                   {t('common.cancel')}

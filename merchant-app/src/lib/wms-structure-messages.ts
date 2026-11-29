@@ -92,6 +92,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rename.code': 'Code',
 
     'wms.structure.deactivate.checking': 'Vérification du stock…',
+    'wms.structure.deactivate.checkingDesc': 'Nous vérifions qu’aucun stock ne reste à cet endroit.',
     'wms.structure.deactivate.title': 'Désactiver {label} ?',
     'wms.structure.deactivate.body':
       '{n} emplacements vides seront retirés. L’historique est conservé.',
@@ -271,6 +272,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rename.code': 'Code',
 
     'wms.structure.deactivate.checking': 'Checking stock…',
+    'wms.structure.deactivate.checkingDesc': 'Checking that no stock is left here.',
     'wms.structure.deactivate.title': 'Deactivate {label}?',
     'wms.structure.deactivate.body': '{n} empty locations will be removed. History is kept.',
     'wms.structure.deactivate.done': '{n} locations deactivated',
@@ -447,6 +449,7 @@ export const WMS_STRUCTURE_I18N = {
     'wms.structure.rename.code': 'الرمز',
 
     'wms.structure.deactivate.checking': 'جارٍ التحقق من المخزون…',
+    'wms.structure.deactivate.checkingDesc': 'نتحقق من عدم بقاء مخزون هنا.',
     'wms.structure.deactivate.title': 'تعطيل {label}؟',
     'wms.structure.deactivate.body': 'ستُزال {n} مواقع فارغة. يُحفظ السجل.',
     'wms.structure.deactivate.done': 'تم تعطيل {n} موقعًا',

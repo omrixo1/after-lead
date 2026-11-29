@@ -3,7 +3,7 @@ import { Eye, EyeOff, Wand2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { grantMemberAccess, resetMemberPassword, type SettingsUserRow } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -185,17 +185,17 @@ export function ResetPasswordDialog({
 
   return (
     <Dialog open={Boolean(member)} onOpenChange={(open) => !open && close()}>
-      <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
+      <DialogContent className="max-w-md bg-surface-2">
         {member ? (
           <div className="min-h-0 overflow-y-auto p-5">
             {result ? (
               <>
                 <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.resetDoneTitle')}</DialogTitle>
-                <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+                <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
                   {result.temporaryPassword
                     ? t('settings.employee.resetDoneGenerated')
                     : t('settings.employee.resetDoneChosen')}
-                </p>
+                </DialogDescription>
                 {result.temporaryPassword ? (
                   <p className="mt-3 select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
                     {result.temporaryPassword}
@@ -289,13 +289,13 @@ export function GrantAccessDialog({
 
   return (
     <Dialog open={Boolean(member)} onOpenChange={(open) => !open && close()}>
-      <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2">
+      <DialogContent className="max-w-md bg-surface-2">
         {member ? (
           <div className="min-h-0 overflow-y-auto p-5">
             <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.grantTitle')}</DialogTitle>
-            <p className="mt-1 text-[13px] leading-5 text-neutral-500">
+            <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
               {t('settings.employee.grantBody', { name: displayName(member) })}
-            </p>
+            </DialogDescription>
             <div className="mt-4 space-y-4">
               <label className="block">
                 <span className={sx.label}>

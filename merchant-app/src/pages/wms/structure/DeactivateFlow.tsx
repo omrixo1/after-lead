@@ -99,6 +99,7 @@ export function DeactivateFlow({
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>{t('wms.structure.deactivate.checking')}</DialogTitle>
+            <DialogDescription>{t('wms.structure.deactivate.checkingDesc')}</DialogDescription>
           </DialogHeader>
           <div className="flex justify-center py-6">
             <Spinner className="size-5 text-neutral-400" />

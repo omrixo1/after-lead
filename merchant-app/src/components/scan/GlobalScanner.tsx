@@ -8,7 +8,7 @@ import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary
 import { useScanWedge } from '@/components/scan/useScanWedge'
 import { useAuth } from '@/auth/auth-context'
 import { Button, ButtonKbd } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import {
   lookupOrder,
@@ -590,7 +590,6 @@ export function GlobalScanner() {
 
       <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
           <DialogContent
-            aria-describedby={undefined}
             overlayClassName="z-[80] bg-black/40"
             onOpenAutoFocus={(e) => {
               e.preventDefault()
@@ -609,7 +608,7 @@ export function GlobalScanner() {
               <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-white/10">
                 <div>
                   <DialogTitle className="text-[14px] font-semibold tracking-normal">{t('orders.lookupTitle')}</DialogTitle>
-                  <p className="text-[11px] text-neutral-500">{t('orders.lookupHint')}</p>
+                  <DialogDescription className="text-[11px] text-neutral-500">{t('orders.lookupHint')}</DialogDescription>
                 </div>
                 <button
                   type="button"
@@ -642,6 +641,7 @@ export function GlobalScanner() {
                     }
                   }}
                   placeholder={t('scanUi.lookup.placeholder')}
+                  aria-label={t('orders.lookupTitle')}
                   className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
                   autoComplete="off"
                   autoCorrect="off"

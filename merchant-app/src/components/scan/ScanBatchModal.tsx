@@ -59,7 +59,7 @@ import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-ht
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
@@ -958,7 +958,6 @@ export function ScanBatchModal({
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
       <DialogContent
         ref={contentRef}
-        aria-describedby={undefined}
         overlayClassName="z-[90] bg-black/50"
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -979,13 +978,13 @@ export function ScanBatchModal({
                   ? t('orders.scanPickupTitle')
                   : t('scanUi.titleReturns')}
             </DialogTitle>
-            <p className="text-[12px] tabular-nums text-neutral-500">
+            <DialogDescription className="text-[12px] tabular-nums text-neutral-500">
               {t('scanUi.countScanned', { count: counts.scanned })}
               {counts.other ? ` · ${t('scanUi.countAlreadyReady', { count: counts.other })}` : ''}
               {counts.errors ? ` · ${t('scanUi.countErrors', { count: counts.errors })}` : ''}
               {' · '}
               {counts.ok} OK
-            </p>
+            </DialogDescription>
             {mode === 'pack' && lotsEnabled ? (
               <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
                 <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
@@ -1336,14 +1335,13 @@ export function ScanBatchModal({
 
       <Dialog open={cancelBlock != null} onOpenChange={(next) => !next && setCancelBlock(null)}>
         <DialogContent
-          aria-describedby={undefined}
           overlayClassName="z-[95] bg-red-950/90"
           className="z-[95] max-w-lg items-center border-0 bg-transparent p-6 text-center text-white shadow-none"
         >
           {cancelBlockShown ? (
             <>
               <DialogTitle className="text-[42px] font-black tracking-tight text-white">{t('scanUi.cancelledBig')}</DialogTitle>
-              <p className="mt-2 text-[20px] font-semibold">{t('scanUi.doNotShip')}</p>
+              <DialogDescription className="mt-2 text-[20px] font-semibold text-white">{t('scanUi.doNotShip')}</DialogDescription>
               <p className="mt-3 text-[14px] text-red-100">
                 {cancelBlockShown.externalNumber || cancelBlockShown.customerName || cancelBlockShown.raw}
               </p>
@@ -1361,14 +1359,13 @@ export function ScanBatchModal({
 
       <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
         <DialogContent
-          aria-describedby={undefined}
           overlayClassName="z-[95]"
           className="z-[95] max-w-sm bg-surface-2 p-5"
         >
             <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('scanUi.leaveTitle')}</DialogTitle>
-            <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
+            <DialogDescription className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
               {t('scanUi.leaveBody', { count: counts.ok })}
-            </p>
+            </DialogDescription>
             <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setConfirmClose(false)}>
                 {t('scanUi.stay')}
@@ -1391,7 +1388,6 @@ export function ScanBatchModal({
         onOpenChange={(next) => !next && setCapacityFull(null)}
       >
         <DialogContent
-          aria-describedby={undefined}
           overlayClassName="z-[95]"
           className="z-[95] max-w-sm bg-surface-2 p-5"
         >
@@ -1403,9 +1399,9 @@ export function ScanBatchModal({
                 capacity: capacityFullShown.lot.capacity ?? 0,
               })}
             </DialogTitle>
-            <p className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
+            <DialogDescription className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
               {capacityFullShown.lot.ref} · {t('lots.capacityFullAction')}
-            </p>
+            </DialogDescription>
             <div className="mt-4 flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setCapacityFull(null)}>
                 {t('lots.cancel')}
@@ -1470,11 +1466,11 @@ export function ScanBatchModal({
 
       <Dialog open={newLotPrompt} onOpenChange={setNewLotPrompt}>
         <DialogContent
-          aria-describedby={undefined}
           overlayClassName="z-[95]"
           className="z-[95] max-w-sm bg-surface-2 p-5"
         >
             <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.newLotTitle')}</DialogTitle>
+            <DialogDescription className="mt-1 text-[13px] text-neutral-500">{t('lots.newLotDesc')}</DialogDescription>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
               {t('lots.lotCapacityOverride')}
               <input
@@ -1533,19 +1529,18 @@ export function ScanBatchModal({
 
       <Dialog open={closeLotPrompt && currentLot != null} onOpenChange={setCloseLotPrompt}>
         <DialogContent
-          aria-describedby={undefined}
           overlayClassName="z-[95]"
           className="z-[95] max-w-sm bg-surface-2 p-5"
         >
           {closeLotShown ? (
             <>
             <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.closeDialogTitle')}</DialogTitle>
-            <p className="mt-1 text-[13px] text-neutral-500">
+            <DialogDescription className="mt-1 text-[13px] text-neutral-500">
               {closeLotShown.ref} ·{' '}
               {closeLotShown.capacity == null || closeLotShown.capacity <= 0
                 ? t('lots.parcelsCount', { count: closeLotShown.orderCount })
                 : `${closeLotShown.orderCount}/${closeLotShown.capacity}`}
-            </p>
+            </DialogDescription>
             <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
               {t('lots.boxCountLabel')}
               <input

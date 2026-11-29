@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { useRetainedValue } from '@afterlead/ui'
 import { formatPosMoney } from '@/lib/pos-money'
@@ -114,11 +114,11 @@ export function PosSalesPage() {
       </div>
 
       <Dialog open={closeOpen && summary != null} onOpenChange={setCloseOpen}>
-        <DialogContent aria-describedby={undefined} className="max-w-md bg-surface-2 p-5">
+        <DialogContent className="max-w-md bg-surface-2 p-5">
           {summaryShown ? (
             <>
             <DialogTitle className="text-[16px] font-semibold tracking-normal">{t('pos.sales.close')}</DialogTitle>
-            <p className="mt-1 text-[13px] text-neutral-500">{summaryShown.sessionDate}</p>
+            <DialogDescription className="mt-1 text-[13px] text-neutral-500">{summaryShown.sessionDate}</DialogDescription>
             <dl className="mt-4 space-y-2 text-[13px]">
               <div className="flex justify-between">
                 <dt>{t('pos.close.salesCount')}</dt>

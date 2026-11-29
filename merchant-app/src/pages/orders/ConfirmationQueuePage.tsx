@@ -3198,9 +3198,10 @@ export function ConfirmationQueuePage() {
       )}
 
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
-        <DialogContent aria-describedby={undefined} className="max-w-md">
+        <DialogContent className="max-w-md">
           <div className={cn('p-5', dt.surface)}>
             <DialogTitle className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.help.title')}</DialogTitle>
+            <DialogDescription className={cn('mt-1 text-[13px]', dt.secondary)}>{t('confirmationQueue.help.desc')}</DialogDescription>
             <ul className={cn('mt-3 space-y-1.5 text-[13px]', dt.secondary)}>
               <li>
                 <kbd className="font-mono">C</kbd> {t('confirmationQueue.help.or')}{' '}

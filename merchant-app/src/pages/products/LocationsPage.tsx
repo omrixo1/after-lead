@@ -24,6 +24,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
@@ -665,6 +666,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('products.locations.chooseDefault')}</DialogTitle>
+            <DialogDescription>{t('products.locations.chooseDefaultDesc')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-2 py-2">
             {active.map((w) => (
@@ -708,6 +710,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
             <DialogTitle>
               {editor?.id ? t('products.locations.edit') : t('products.locations.new')}
             </DialogTitle>
+            <DialogDescription>{t('products.locations.editorDesc')}</DialogDescription>
           </DialogHeader>
           <div className="max-h-[60vh] space-y-4 overflow-y-auto py-2">
             {channelLockedEditor ? (

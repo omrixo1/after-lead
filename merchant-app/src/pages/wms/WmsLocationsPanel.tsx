@@ -9,6 +9,7 @@ import {
   DialogContent,
   DialogFooter,
   DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
@@ -317,6 +318,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{t('wms.st.locations.stockOf', { code: stock?.location.code ?? '…' })}</DialogTitle>
+            <DialogDescription>{t('wms.st.locations.stockOfDesc')}</DialogDescription>
           </DialogHeader>
           <ul className="max-h-80 space-y-2 overflow-auto text-sm">
             {(stock?.levels ?? []).map((lv) => (
@@ -342,6 +344,7 @@ export function WmsLocationsPanel({ warehouse }: Props) {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('wms.locations.bulkTitle')}</DialogTitle>
+            <DialogDescription>{t('wms.locations.bulkDesc')}</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3 text-sm">
             <label className="col-span-2">

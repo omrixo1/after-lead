@@ -261,10 +261,14 @@ export function BugReportDialog({
             ) : (
               <>
                 <div>
-                  <label className="mb-1.5 block text-[12px] font-medium text-neutral-700 dark:text-neutral-300">
+                  <label
+                    htmlFor="bug-report-description"
+                    className="mb-1.5 block text-[12px] font-medium text-neutral-700 dark:text-neutral-300"
+                  >
                     {t('bugReport.descriptionLabel')}
                   </label>
                   <Textarea
+                    id="bug-report-description"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder={t('bugReport.descriptionPlaceholder')}
@@ -447,6 +451,8 @@ export function BugReportDialog({
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         <DialogContent className="max-w-3xl p-2" data-bug-report-dialog>
+          <DialogTitle className="sr-only">{t('bugReport.preview')}</DialogTitle>
+          <DialogDescription className="sr-only">{t('bugReport.screenshot')}</DialogDescription>
           {screenshotUrl ? (
             <img src={screenshotUrl} alt="" className="max-h-[80vh] w-full object-contain" />
           ) : null}
