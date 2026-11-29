@@ -961,6 +961,14 @@ model Order {
   shippingCity      String         @default("")
   shippingAddress   String         @default("")
   shippingGov       String?
+  /// Localité (optionnelle, sous la délégation).
+  shippingLocality  String?
+  /// Repère (point de repère pour le livreur).
+  shippingLandmark  String?
+  /// Code postal (pré-rempli depuis la délégation, modifiable).
+  shippingZip       String?
+  /// Adresse telle que saisie par le client sur la boutique (affichée « Saisi par le client »).
+  customerAddressRaw String?
   /// Notes canal / legacy (non utilisées pour le bordereau).
   shippingNotes     String?
   /// Remarque livreur (imprimée sur le bordereau) — saisie agent confirmation.
