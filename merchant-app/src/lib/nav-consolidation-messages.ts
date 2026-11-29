@@ -9,7 +9,7 @@ export const NAV_CONSOLIDATION_I18N = {
     'nav.tab.emballage': 'Emballage',
     'nav.tab.receptionner': 'Réceptionner',
     'nav.tab.ranger': 'Ranger',
-    'nav.tab.manifests': 'Bordereaux',
+    'nav.tab.manifests': 'Bordereaux de remise',
     'nav.tab.lots': 'Lots',
     'nav.tab.list': 'Liste',
     'nav.tab.supervision': 'Suivi des agents',

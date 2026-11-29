@@ -67,7 +67,7 @@ export class ManifestService {
         },
       },
     })
-    if (!m) throw new NotFoundException('Manifeste introuvable')
+    if (!m) throw new NotFoundException('Bordereau de remise introuvable')
     return m
   }
 
@@ -84,9 +84,9 @@ export class ManifestService {
     const manifest = await this.prisma.shippingManifest.findFirst({
       where: { id: args.manifestId, tenantId: args.tenantId },
     })
-    if (!manifest) throw new NotFoundException('Manifeste introuvable')
+    if (!manifest) throw new NotFoundException('Bordereau de remise introuvable')
     if (manifest.status !== ShippingManifestStatus.OPEN) {
-      throw new BadRequestException('Manifeste fermé')
+      throw new BadRequestException('Bordereau de remise fermé')
     }
 
     const order = await this.prisma.order.findFirst({
@@ -112,7 +112,7 @@ export class ManifestService {
       },
     })
     if (dup) {
-      throw new ConflictException('Déjà scannée sur ce manifeste')
+      throw new ConflictException('Déjà scannée sur ce bordereau de remise')
     }
 
     const item = await this.prisma.shippingManifestItem.create({

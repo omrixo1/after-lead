@@ -62,7 +62,7 @@ export class CourierService {
   async getOrderForCourier(accessRaw: string, orderId: string) {
     const m = await this.resolveAccessToken(accessRaw)
     const item = m.items.find((i) => i.orderId === orderId)
-    if (!item) throw new ForbiddenException('Commande hors manifeste')
+    if (!item) throw new ForbiddenException('Commande hors bordereau de remise')
     const o = item.order
     if (o.cancelled || o.status === OrderStatus.CANCELLED) {
       return {
@@ -93,7 +93,7 @@ export class CourierService {
   }) {
     const m = await this.resolveAccessToken(args.accessRaw)
     const item = m.items.find((i) => i.orderId === args.orderId)
-    if (!item) throw new ForbiddenException('Commande hors manifeste')
+    if (!item) throw new ForbiddenException('Commande hors bordereau de remise')
     const order = item.order
     if (order.cancelled || order.status === OrderStatus.CANCELLED) {
       throw new BadRequestException('ANNULÉE — ne pas livrer')

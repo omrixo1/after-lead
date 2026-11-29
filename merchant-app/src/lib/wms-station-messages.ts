@@ -96,7 +96,7 @@ export const WMS_STATION_I18N = {
     'wms.st.pickBoard.claimed': 'Tâche prise en charge',
     'wms.st.pickBoard.assigned': 'Préparateur mis à jour',
     'wms.st.pickBoard.taskCreated': 'Tâche de prélèvement créée',
-    'wms.st.pack.orderPlaceholder': 'Bordereau / ID commande',
+    'wms.st.pack.orderPlaceholder': 'Étiquette / ID commande',
     'wms.st.pack.open': 'Ouvrir',
     'wms.st.pack.currentLot': 'Lot en cours : {ref}',
     'wms.st.pack.noLot': 'Aucun lot ouvert — créez-en un depuis Expédition → Lots',

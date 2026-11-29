@@ -10,7 +10,7 @@ export const BRAND_I18N = {
     'team.stores.title': 'Boutiques autorisées',
     'team.stores.all': 'Toutes les boutiques',
     'team.stores.selection': 'Sélection',
-    'team.stores.help': 'Limite ce membre aux boutiques cochées : commandes, confirmation, analytique et manifestes.',
+    'team.stores.help': 'Limite ce membre aux boutiques cochées : commandes, confirmation, analytique et bordereaux de remise.',
     'team.stores.pickOne': 'Cochez au moins une boutique.',
     'team.stores.saved': 'Boutiques autorisées enregistrées.',
     'team.stores.adminNote': 'Les propriétaires et administrateurs voient toujours toutes les boutiques.',

@@ -1179,7 +1179,7 @@ export class ShippingController {
     // A bordereau (scan → send) logs each print in the history of its orders.
     await this.scanDispatch.logBordereauPrinted(tenantId, req.user.sub, id)
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', `attachment; filename="manifeste-${id}.pdf"`)
+    res.setHeader('Content-Disposition', `attachment; filename="bordereau-remise-${id}.pdf"`)
     return res.send(pdf)
   }
 

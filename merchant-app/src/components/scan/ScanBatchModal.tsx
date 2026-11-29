@@ -719,7 +719,7 @@ export function ScanBatchModal({
         if (printManifestPdfOnValidate) {
           try {
             const blob = await downloadManifestPdf(token, manifestId)
-            downloadPdfBlob(blob, 'manifeste.pdf')
+            downloadPdfBlob(blob, 'bordereau-remise.pdf')
           } catch {
             /* PDF optionnel — validation déjà OK */
           }

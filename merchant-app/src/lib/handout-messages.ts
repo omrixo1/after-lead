@@ -4,7 +4,7 @@
  */
 export const HANDOUT_I18N = {
   fr: {
-    'wmsHandout.packerStats.title': 'Packers du jour',
+    'wmsHandout.packerStats.title': 'Préparateurs du jour',
     'wmsHandout.packerStats.taken': 'Pris',
     'wmsHandout.packerStats.packed': 'Emballés',
     'wmsHandout.packerStats.returned': 'Rendus',
@@ -123,11 +123,11 @@ export const HANDOUT_I18N = {
     'wmsHandout.open.done': '{n} unité(s) confiée(s) à {name}',
     'wmsHandout.open.existing': '{name} a déjà une dotation ouverte : les produits y seront ajoutés.',
     'wmsHandout.open.over': 'Plus que le stock physique ({n})',
-    'wmsHandout.open.addPacker': 'Ajouter un packer (sans compte app)',
+    'wmsHandout.open.addPacker': 'Ajouter un préparateur (sans compte app)',
     'wmsHandout.open.packerName': 'Nom',
     'wmsHandout.open.packerPhone': 'Téléphone',
     'wmsHandout.open.packerSave': 'Ajouter',
-    'wmsHandout.open.packerAdded': '{name} ajouté à la liste des packers',
+    'wmsHandout.open.packerAdded': '{name} ajouté à la liste des préparateurs',
 
     'wmsHandout.drawer.openedBy': 'Ouverte par {name} à {time}',
     'wmsHandout.drawer.closedBy': 'Clôturée par {name} à {time}',
@@ -220,7 +220,7 @@ export const HANDOUT_I18N = {
     'wmsHandout.prepack.used': 'Colis prêt utilisé',
     'wmsHandout.prepack.hint':
       'Imprimez le bordereau puis scannez l’étiquette du colis prêt : la commande passe en Prêt à expédier.',
-    'wmsHandout.prepack.printLabel': 'Imprimer le bordereau',
+    'wmsHandout.prepack.printLabel': 'Imprimer l’étiquette',
     'wmsHandout.prepack.stockLink': '{n} colis prêts en stock',
     'wmsHandout.prepack.stockLinkDetail': '{free} libres · {reserved} réservés',
   },

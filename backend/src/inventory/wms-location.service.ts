@@ -13,7 +13,7 @@ const ZONE_DEFAULTS: Array<{ type: WarehouseZoneType; name: string; sortOrder: n
   { type: 'STAGING', name: 'Préparation', sortOrder: 30 },
   { type: 'PACKING', name: 'Colisage', sortOrder: 35 },
   { type: 'SHIPPING', name: 'Expédition', sortOrder: 40 },
-  { type: 'RETURNS_QC', name: 'Retours / QC', sortOrder: 50 },
+  { type: 'RETURNS_QC', name: 'Retours / contrôle qualité', sortOrder: 50 },
   { type: 'QUARANTINE', name: 'Quarantaine', sortOrder: 55 },
   { type: 'SCRAP', name: 'Rebut', sortOrder: 60 },
 ]
