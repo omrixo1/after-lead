@@ -32,7 +32,7 @@ import {
   FinanceTable,
   financeInputClass,
 } from '@/pages/finance/finance-ui'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import {
   Sheet,
   SheetContent,
@@ -89,7 +89,7 @@ function VariantCombobox({
 
   return (
     <Popover open={open && hits.length > 0} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+      <PopoverAnchor asChild>
         <input
           className={financeInputClass}
           placeholder={t('productsUi.procurement.searchPh')}
@@ -100,8 +100,15 @@ function VariantCombobox({
           }}
           onFocus={() => setOpen(true)}
         />
-      </PopoverTrigger>
-      <PopoverContent className="w-[360px] p-1" align="start">
+      </PopoverAnchor>
+      <PopoverContent
+        className="w-[360px] p-1"
+        align="start"
+        onOpenAutoFocus={(event) => event.preventDefault()}
+        onInteractOutside={(event) => {
+          if ((event.target as HTMLElement | null)?.closest('[data-slot="popover-anchor"]')) event.preventDefault()
+        }}
+      >
         <ul className="max-h-56 overflow-auto">
           {hits.map((h) => (
             <li key={h.id}>

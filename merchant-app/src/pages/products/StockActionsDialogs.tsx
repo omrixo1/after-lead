@@ -29,7 +29,7 @@ import {
   type WarehouseRow,
 } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { variantSubtitle } from '@/lib/variant-display'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { ADJUST_REASON_IDS } from '@/pages/products/stock-adjust-reasons'
@@ -604,7 +604,7 @@ export function StockActionsDialogs({
               if (!next) setSearchOpen(false)
             }}
           >
-            <PopoverTrigger asChild>
+            <PopoverAnchor asChild>
               <input
                 ref={searchRef}
                 className={cn(sx.control, 'h-11 rounded-xl px-3.5')}
@@ -617,11 +617,14 @@ export function StockActionsDialogs({
                 }}
                 disabled={Boolean(lockedReason)}
               />
-            </PopoverTrigger>
+            </PopoverAnchor>
             <PopoverContent
               align="start"
               className="w-[var(--radix-popover-trigger-width)] overflow-hidden p-0"
               onOpenAutoFocus={(event) => event.preventDefault()}
+              onInteractOutside={(event) => {
+                if (event.target === searchRef.current) event.preventDefault()
+              }}
             >
               <ul className="max-h-64 overflow-auto py-1">
                 {hits.map((h) => {
