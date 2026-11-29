@@ -87,7 +87,15 @@ export function AddressFields({
           autoFocus={focusField === 'shippingCity'}
           onChange={(name) => onChange({ ...value, shippingCity: name })}
         />
-        {showErrors && typedNotInList ? (
+        {showErrors && issues.wrongGovernorate ? (
+          <span className="text-xs text-red-600 dark:text-red-400" data-testid="address-wrong-governorate">
+            {t('address.wrongGovernorate', {
+              delegation: issues.wrongGovernorate.delegation,
+              actual: governorateLabel(issues.wrongGovernorate.actualGovernorate, locale),
+              governorate: governorateLabel(issues.wrongGovernorate.governorate, locale),
+            })}
+          </span>
+        ) : showErrors && typedNotInList ? (
           <span className="text-xs text-amber-700 dark:text-amber-400">
             {t('address.notInList', { value: value.shippingCity.trim() })}
           </span>

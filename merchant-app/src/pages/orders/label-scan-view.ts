@@ -38,12 +38,21 @@ export function issueText(t: T, issue: ScanIssue, carrierName: string): string {
   return t(`scanDispatch.issue.${issue.code}` as MessageKey, {
     carrier: issue.carrier ?? carrierName,
     stage: issue.stage ?? '—',
+    delegation: issue.delegation ?? '—',
+    governorate: issue.governorate ?? '—',
+    actual: issue.actualGovernorate ?? '—',
   })
 }
 
 /** Lines the packer can fix in place (phone, address, zone, délégation); the others are removed or fixed on the order. */
 export function isFixable(issue: ScanIssue | null): boolean {
-  return issue?.code === 'phone' || issue?.code === 'address' || issue?.code === 'zone' || issue?.code === 'delegation'
+  return (
+    issue?.code === 'phone' ||
+    issue?.code === 'address' ||
+    issue?.code === 'zone' ||
+    issue?.code === 'delegation' ||
+    issue?.code === 'delegation_mismatch'
+  )
 }
 
 export type ScanNote = { tone: Exclude<ScanTone, 'ok'>; text: string }

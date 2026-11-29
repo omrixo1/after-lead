@@ -6,7 +6,7 @@ import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
-import { addressIssues, type AddressValue } from '@/components/address/address-model'
+import { addressIssues, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import { useI18n } from '@/lib/i18n'
 import { patchScanItem, type ScanItem } from '@/lib/scan-dispatch-api'
 import { cn } from '@/lib/utils'
@@ -177,12 +177,21 @@ export function FixForm({
     shippingCity: item.city ?? '',
     shippingAddress: item.address,
   })
-  const requireDelegation = item.issue?.code === 'delegation' || item.carrier?.carrierKey === 'shipper'
-  const first = addressIssues(address, { requireDelegation }).first
+  const requireDelegation =
+    item.issue?.code === 'delegation' || item.issue?.code === 'delegation_mismatch' || item.carrier?.carrierKey === 'shipper'
+  const issues = addressIssues(address, { requireDelegation })
+  const first = issues.first
 
   // Optimistic: the line turns green and the form closes at once; the server answer replaces it, a refusal restores it.
+  const saveBlocked =
+    issues.wrongGovernorate != null ||
+    zoneEditInvalid(
+      { shippingGov: item.governorate ?? '', shippingCity: item.city ?? '', shippingAddress: item.address },
+      address,
+    )
+
   function save() {
-    if (!token) return
+    if (!token || saveBlocked) return
     const next = {
       phone: phone.trim(),
       gov: address.shippingGov,
@@ -247,7 +256,12 @@ export function FixForm({
         <Button type="button" variant="secondary" onClick={onCancel}>
           {t('scanDispatch.fix.cancel')}
         </Button>
-        <Button type="submit">{t('scanDispatch.fix.save')}</Button>
+        <Button
+          type="submit"
+          disabled={saveBlocked}
+        >
+          {t('scanDispatch.fix.save')}
+        </Button>
       </div>
     </form>
   )

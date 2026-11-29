@@ -128,6 +128,7 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.issue.phone': 'Téléphone invalide : corrigez-le (8 chiffres).',
     'scanDispatch.issue.address': 'Adresse manquante : ajoutez-la.',
     'scanDispatch.issue.delegation': 'Délégation manquante : renseignez la ville / délégation.',
+    'scanDispatch.issue.delegation_mismatch': '« {delegation} » est dans le gouvernorat {actual}, pas {governorate} : corrigez l’adresse.',
     'scanDispatch.settings.requireDelegation': 'Délégation obligatoire',
     'scanDispatch.settings.requireDelegationHint': 'Une commande sans ville / délégation reste rouge au scan et n’est pas envoyée.',
     'scanDispatch.issue.zone':
@@ -305,6 +306,7 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.issue.phone': 'Invalid phone number: fix it (8 digits).',
     'scanDispatch.issue.address': 'Address missing: add it.',
     'scanDispatch.issue.delegation': 'Missing area (délégation): fill in the city / délégation.',
+    'scanDispatch.issue.delegation_mismatch': '“{delegation}” is in {actual}, not {governorate}: fix the address.',
     'scanDispatch.settings.requireDelegation': 'Délégation required',
     'scanDispatch.settings.requireDelegationHint': 'An order without a city / délégation stays red at the scan and is not sent.',
     'scanDispatch.issue.zone': 'Area not covered by {carrier}: fix the governorate or change the carrier.',
@@ -479,6 +481,7 @@ export const SCAN_DISPATCH_I18N = {
     'scanDispatch.issue.phone': 'رقم الهاتف غير صالح: صحّحه (8 أرقام).',
     'scanDispatch.issue.address': 'العنوان ناقص: أضفه.',
     'scanDispatch.issue.delegation': 'المعتمدية مفقودة: أدخل المدينة / المعتمدية.',
+    'scanDispatch.issue.delegation_mismatch': '«{delegation}» تابعة لولاية {actual} وليست {governorate}: صحّح العنوان.',
     'scanDispatch.settings.requireDelegation': 'المعتمدية إلزامية',
     'scanDispatch.settings.requireDelegationHint': 'الطلب بدون مدينة / معتمدية يبقى أحمر عند المسح ولا يُرسل.',
     'scanDispatch.issue.zone': 'المنطقة غير مغطاة من {carrier}: صحّح الولاية أو غيّر شركة الشحن.',

@@ -15,7 +15,7 @@ vi.mock('@/lib/i18n', () => ({
 
 import { CustomerAddressBlock } from '@/pages/orders/CustomerAddressBlock'
 import { AddressCard } from './AddressCard'
-import { addressIssues, addressPatch, type AddressValue } from './address-model'
+import { addressIssues, addressPatch, zoneEditInvalid, type AddressValue } from './address-model'
 
 const complete: AddressValue = {
   shippingAddress: '12 rue de Marseille, Lafayette',
@@ -68,6 +68,21 @@ describe('address model', () => {
     expect(addressIssues({ ...complete, shippingCity: '' }, { requireDelegation: false }).incomplete).toBe(false)
     expect(addressIssues({ ...complete, shippingAddress: ' - ' }, { requireDelegation: false }).first).toBe('shippingAddress')
     expect(addressIssues({ ...complete, shippingGov: '' }, { requireDelegation: false }).first).toBe('shippingGov')
+  })
+
+  it('a délégation of another gouvernorat is always wrong (La Marsa under Ariana)', () => {
+    const wrong = { ...complete, shippingGov: 'Ariana', shippingCity: 'La Marsa' }
+    expect(addressIssues(wrong, { requireDelegation: false })).toMatchObject({
+      delegation: true,
+      first: 'shippingCity',
+      wrongGovernorate: { delegation: 'La Marsa', governorate: 'Ariana', actualGovernorate: 'Tunis' },
+    })
+    expect(zoneEditInvalid(complete, wrong)).toBe(true)
+    expect(zoneEditInvalid(wrong, wrong)).toBe(false)
+    expect(zoneEditInvalid(complete, { ...complete, shippingCity: 'Sfax Ville' })).toBe(true)
+    expect(zoneEditInvalid(complete, { ...complete, shippingCity: 'Cité inventée' })).toBe(true)
+    expect(zoneEditInvalid(complete, { ...complete, shippingCity: 'Le Bardo' })).toBe(false)
+    expect(zoneEditInvalid(complete, { ...complete, shippingGov: 'Sfax', shippingCity: '' })).toBe(false)
   })
 
   it('patch keeps only the changed, trimmed fields', () => {
@@ -153,6 +168,21 @@ describe('AddressCard', () => {
     mount({ ...complete, shippingAddress: '' }, { requireDelegation: false })
     expect($('address-fields')).not.toBeNull()
     expect(document.activeElement).not.toBe($('address-street'))
+  })
+
+  it('délégation of another gouvernorat → red message naming the right one, even when not required', () => {
+    mount({ ...complete, shippingGov: 'Ariana', shippingCity: 'La Marsa' }, { requireDelegation: false })
+    expect($('address-card')!.dataset.incomplete).toBe('true')
+    expect($('address-missing')!.textContent).toContain('address.wrongGovernorate|delegation=La Marsa,actual=Tunis,governorate=Ariana')
+    expect($('address-wrong-governorate')).not.toBeNull()
+  })
+
+  it('a typed délégation outside the list of the gouvernorat cannot be saved', async () => {
+    const { onSave } = mount(complete)
+    act(() => buttonByText('address.edit').click())
+    pick($('address-gov') as HTMLSelectElement, 'Ariana')
+    await submit()
+    expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Ariana', shippingCity: '' })
   })
 
   it('délégation not required: an empty one is not an issue', () => {

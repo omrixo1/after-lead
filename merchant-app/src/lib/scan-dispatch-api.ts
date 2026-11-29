@@ -28,12 +28,21 @@ export type ScanIssueCode =
   | 'address'
   | 'zone'
   | 'delegation'
+  | 'delegation_mismatch'
   | 'cod'
   | 'changed'
   | 'sent_carrier'
   | 'no_carrier'
   | 'label_stale'
-export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string; carrier?: string }
+export type ScanIssue = {
+  code: ScanIssueCode
+  severity: 'error' | 'warn'
+  stage?: string
+  carrier?: string
+  delegation?: string
+  governorate?: string
+  actualGovernorate?: string
+}
 
 export type ScanItem = {
   orderId: string

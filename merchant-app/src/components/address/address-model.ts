@@ -1,4 +1,4 @@
-import { canonicalGovernorate, matchDelegation } from '@afterlead/shared'
+import { canonicalGovernorate, checkDelegation, matchDelegation } from '@afterlead/shared'
 
 /** One delivery address model (same keys as the order). */
 export type AddressValue = {
@@ -25,15 +25,25 @@ export function toAddressValue(o: {
 
 /**
  * What is missing for the carrier: a street, a gouvernorat of the list, and (when the carrier requires it) a délégation
- * of that gouvernorat picked from the list.
+ * of that gouvernorat picked from the list. A délégation of another gouvernorat is always wrong, required or not.
  */
 export function addressIssues(value: AddressValue, opts: { requireDelegation: boolean }) {
   const street = blankAddressPart(value.shippingAddress)
   const governorate = !canonicalGovernorate(value.shippingGov)
   const inList = Boolean(matchDelegation(value.shippingGov, value.shippingCity))
-  const delegation = opts.requireDelegation && (blankAddressPart(value.shippingCity) || !inList)
+  const zone = checkDelegation(value.shippingGov, value.shippingCity)
+  const wrongGovernorate = zone.kind === 'elsewhere' ? zone : null
+  const delegation =
+    wrongGovernorate != null || (opts.requireDelegation && (blankAddressPart(value.shippingCity) || !inList))
   const first: AddressField | null = governorate ? 'shippingGov' : delegation ? 'shippingCity' : street ? 'shippingAddress' : null
-  return { street, governorate, delegation, inList, first, incomplete: first !== null }
+  return { street, governorate, delegation, inList, wrongGovernorate, first, incomplete: first !== null }
+}
+
+/** A changed gouvernorat / délégation must be a pair of the list (the server refuses anything else). */
+export function zoneEditInvalid(before: AddressValue, after: AddressValue): boolean {
+  const same = (k: 'shippingGov' | 'shippingCity') => before[k].trim() === after[k].trim()
+  if (same('shippingGov') && same('shippingCity')) return false
+  return checkDelegation(after.shippingGov, after.shippingCity).kind !== 'ok'
 }
 
 /** Only the fields that changed (trimmed), ready to PATCH. */

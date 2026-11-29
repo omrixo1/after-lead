@@ -7,7 +7,7 @@ import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
 import { AddressFields } from './AddressFields'
-import { addressIssues, addressPatch, blankAddressPart, type AddressValue } from './address-model'
+import { addressIssues, addressPatch, blankAddressPart, zoneEditInvalid, type AddressValue } from './address-model'
 
 /**
  * Delivery address, the same everywhere: a labelled 2-line block (« Rue / adresse » then « Délégation, Gouvernorat »)
@@ -49,6 +49,7 @@ export function AddressCard({
     setEditing(false)
   }
   async function save() {
+    if (zoneEditInvalid(value, draft)) return
     const patch = addressPatch(value, draft)
     if (Object.keys(patch).length === 0) {
       setEditing(false)
@@ -74,7 +75,13 @@ export function AddressCard({
 
   const missingText = issues.governorate
     ? t('address.missing.governorate')
-    : issues.delegation
+    : issues.wrongGovernorate
+      ? t('address.wrongGovernorate', {
+          delegation: issues.wrongGovernorate.delegation,
+          actual: governorateLabel(issues.wrongGovernorate.actualGovernorate, locale),
+          governorate: governorateLabel(issues.wrongGovernorate.governorate, locale),
+        })
+      : issues.delegation
       ? t('address.missing.delegation')
       : issues.street
         ? t('address.missing.street')
@@ -143,7 +150,7 @@ export function AddressCard({
             <Button type="button" variant="secondary" onClick={cancel} disabled={saving}>
               {t('address.cancel')}
             </Button>
-            <Button type="submit" loading={saving}>
+            <Button type="submit" loading={saving} disabled={saving || zoneEditInvalid(value, draft)}>
               {t('address.save')}
             </Button>
           </div>
