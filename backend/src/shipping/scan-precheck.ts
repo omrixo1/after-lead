@@ -1,4 +1,5 @@
 import { createHash } from 'crypto'
+import { checkDelegation } from '@afterlead/shared'
 
 import { mapTnGovernorate } from '../orders/tn-governorates'
 
@@ -21,10 +22,20 @@ export type ScanIssueCode =
   | 'zone'
   /** City / délégation missing while the carrier requires it. */
   | 'delegation'
+  /** The délégation belongs to another gouvernorat (« La Marsa » under Ariana). */
+  | 'delegation_mismatch'
   | 'cod'
   | 'changed'
 
-export type ScanIssue = { code: ScanIssueCode; severity: 'error' | 'warn'; stage?: string; carrier?: string }
+export type ScanIssue = {
+  code: ScanIssueCode
+  severity: 'error' | 'warn'
+  stage?: string
+  carrier?: string
+  delegation?: string
+  governorate?: string
+  actualGovernorate?: string
+}
 
 export type PrecheckOrder = {
   status: string
@@ -82,6 +93,16 @@ export function precheckOrder(
   if (!(o.shippingAddress ?? '').trim()) return { code: 'address', severity: 'error' }
   if (!isZoneCovered(o.shippingGov, o.shippingCity, opts.coveredGovs)) return { code: 'zone', severity: 'error' }
   if (opts.requireDelegation !== false && !(o.shippingCity ?? '').trim()) return { code: 'delegation', severity: 'error' }
+  const zone = checkDelegation(o.shippingGov, o.shippingCity)
+  if (zone.kind === 'elsewhere') {
+    return {
+      code: 'delegation_mismatch',
+      severity: 'error',
+      delegation: zone.delegation,
+      governorate: zone.governorate,
+      actualGovernorate: zone.actualGovernorate,
+    }
+  }
   if (o.isCod && !(o.cod > 0)) return { code: 'cod', severity: 'error' }
   return null
 }
@@ -123,6 +144,8 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
       return `Zone non couverte par ${carrierName} : corrigez le gouvernorat ou changez de transporteur.`
     case 'delegation':
       return 'Délégation manquante : renseignez la ville / délégation.'
+    case 'delegation_mismatch':
+      return `« ${issue.delegation ?? ''} » est dans le gouvernorat ${issue.actualGovernorate ?? '—'}, pas ${issue.governorate ?? '—'} : corrigez l’adresse.`
     case 'cod':
       return 'Montant à encaisser à 0 : corrigez la commande.'
     case 'changed':

@@ -79,6 +79,28 @@ export function matchDelegation(governorate: string | null | undefined, value: s
   return null
 }
 
+/**
+ * Délégation vs gouvernorat check. `ok` = blank délégation, unknown gouvernorat, or a délégation of that gouvernorat;
+ * `elsewhere` = a délégation of another gouvernorat (« La Marsa » under Ariana: one of the two is wrong);
+ * `notInList` = free text that is not a délégation of the list.
+ */
+export type DelegationCheck =
+  | { kind: 'ok' }
+  | { kind: 'elsewhere'; delegation: string; governorate: string; actualGovernorate: string }
+  | { kind: 'notInList'; delegation: string; governorate: string }
+
+export function checkDelegation(governorate: string | null | undefined, value: string | null | undefined): DelegationCheck {
+  const gov = canonicalGovernorate(governorate)
+  const raw = (value ?? '').trim()
+  if (!gov || !foldGeoName(raw) || raw === '-') return { kind: 'ok' }
+  if (matchDelegation(gov, raw)) return { kind: 'ok' }
+  const other = matchDelegation(null, raw)
+  if (other && other.governorate !== gov) {
+    return { kind: 'elsewhere', delegation: other.name, governorate: gov, actualGovernorate: other.governorate }
+  }
+  return { kind: 'notInList', delegation: raw, governorate: gov }
+}
+
 /** Display name of a délégation (Arabic in the Arabic UI when it is in the list; stored values are never rewritten). */
 export function delegationLabel(
   governorate: string | null | undefined,

@@ -46,6 +46,17 @@ describe('OrdersService.patchAddress', () => {
     expect(data).not.toHaveProperty('fulfillmentDivision2')
   })
 
+  it('refuses a délégation that is not one of the gouvernorat (La Marsa under Ariana)', async () => {
+    const { svc, update } = makeSvc(base)
+    await expect(svc.patchAddress('t1', 'o1', { shippingGov: 'Ariana' })).rejects.toBeInstanceOf(BadRequestException)
+    await expect(svc.patchAddress('t1', 'o1', { shippingGov: 'Ariana', shippingCity: 'La Marsa' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    )
+    expect(update).not.toHaveBeenCalled()
+    await svc.patchAddress('t1', 'o1', { shippingGov: 'Ariana', shippingCity: 'Soukra' })
+    expect(update).toHaveBeenCalledTimes(1)
+  })
+
   it('unchanged address writes nothing', async () => {
     const { svc, update } = makeSvc(base)
     await svc.patchAddress('t1', 'o1', { shippingCity: 'Bab Bhar', shippingAddress: '12 rue de Marseille ' })

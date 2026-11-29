@@ -560,6 +560,16 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Address can no longer be edited: the parcel is already with the carrier',
     ar: 'لا يمكن تعديل العنوان: الطرد لدى شركة التوصيل',
   },
+  'orders.delegationOtherGovernorate': {
+    fr: '« {delegation} » est une délégation du gouvernorat {actual}, pas {governorate} : corrigez le gouvernorat ou la délégation',
+    en: '“{delegation}” is a delegation of {actual}, not {governorate}: fix the governorate or the delegation',
+    ar: '«{delegation}» معتمدية تابعة لولاية {actual} وليست {governorate}: صحّح الولاية أو المعتمدية',
+  },
+  'orders.delegationNotInGovernorate': {
+    fr: '« {delegation} » n’est pas une délégation de {governorate} : choisissez-la dans la liste',
+    en: '“{delegation}” is not a delegation of {governorate}: pick it from the list',
+    ar: '«{delegation}» ليست معتمدية من {governorate}: اخترها من القائمة',
+  },
   'scanDispatch.itemLocked': {
     fr: 'Cette commande est en cours d’envoi ou déjà envoyée',
     en: 'This order is being sent or was already sent',

@@ -17,6 +17,7 @@ import {
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { assertDelegationInGovernorate } from '../orders/delegation-guard'
 import { CARRIER_NONE } from '../common/feature-flags'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
@@ -904,6 +905,21 @@ export class ScanDispatchService implements OnModuleInit {
     if (!batch || !item) throw new NotFoundException(apiMessage('scanDispatch.itemNotFound'))
     if (item.status === ShipmentScanItemStatus.SENDING || item.status === ShipmentScanItemStatus.SENT) {
       throw new BadRequestException(apiMessage('scanDispatch.itemLocked'))
+    }
+    if (body.shippingGov !== undefined || body.shippingCity !== undefined) {
+      const before = await this.prisma.order.findFirst({
+        where: { id: orderId, tenantId },
+        select: { shippingGov: true, shippingCity: true },
+      })
+      if (before) {
+        assertDelegationInGovernorate(
+          {
+            shippingGov: body.shippingGov !== undefined ? body.shippingGov : before.shippingGov,
+            shippingCity: body.shippingCity !== undefined ? body.shippingCity : before.shippingCity,
+          },
+          before,
+        )
+      }
     }
     const data: Prisma.OrderUpdateInput = {}
     if (body.customerPhone?.trim()) data.customerPhone = normalizeTnPhone(body.customerPhone)

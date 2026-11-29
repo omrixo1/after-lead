@@ -1,4 +1,5 @@
 import { apiMessage, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
+import { assertDelegationInGovernorate } from './delegation-guard'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
 import {
@@ -876,6 +877,7 @@ export class OrdersService {
     if (!Array.isArray(body.lines) || body.lines.length === 0) {
       throw new BadRequestException('Au moins une ligne produit est requise')
     }
+    assertDelegationInGovernorate({ shippingGov: body.shippingGov, shippingCity: body.shippingCity })
 
     const computeTotal = body.computeTotal === true
     const offerSpecs = computeTotal ? await this.offerSpecsFor(tenantId, body.lines) : null
@@ -1566,6 +1568,7 @@ export class OrdersService {
       shippingGov: body.shippingGov !== undefined ? body.shippingGov.trim() || null : order.shippingGov,
       shippingCity: body.shippingCity?.trim() ?? order.shippingCity,
     }
+    assertDelegationInGovernorate(next, order)
     const changed =
       next.shippingAddress !== order.shippingAddress ||
       next.shippingGov !== order.shippingGov ||

@@ -42,6 +42,20 @@ describe('scan precheck', () => {
     expect(issueSentence({ code: 'delegation', severity: 'error' }, 'Intigo')).toContain('Délégation manquante')
   })
 
+  it('delegation_mismatch: a délégation of another gouvernorat never leaves, free text is left to the carrier', () => {
+    const wrong = precheckOrder({ ...ok, shippingGov: 'Ariana', shippingCity: 'La Marsa' }, { coveredGovs: null })
+    expect(wrong).toMatchObject({
+      code: 'delegation_mismatch',
+      severity: 'error',
+      delegation: 'La Marsa',
+      governorate: 'Ariana',
+      actualGovernorate: 'Tunis',
+    })
+    expect(issueSentence(wrong!, 'Intigo')).toBe('« La Marsa » est dans le gouvernorat Tunis, pas Ariana : corrigez l’adresse.')
+    expect(precheckOrder({ ...ok, shippingGov: 'Tunis', shippingCity: 'la marsa' }, { coveredGovs: null })).toBeNull()
+    expect(precheckOrder({ ...ok, shippingGov: 'Ariana', shippingCity: 'Ennasr 2' }, { coveredGovs: null })).toBeNull()
+  })
+
   it('zone: the carrier list wins when it is known', () => {
     const covered = new Set(['Tunis', 'Ariana'])
     expect(isZoneCovered('Tunis', null, covered)).toBe(true)
@@ -81,7 +95,7 @@ describe('scan precheck', () => {
   })
 
   it('every issue has one plain sentence that says what to do', () => {
-    const codes = ['cancelled', 'stage', 'sent', 'no_bags', 'phone', 'address', 'zone', 'delegation', 'cod', 'changed'] as const
+    const codes = ['cancelled', 'stage', 'sent', 'no_bags', 'phone', 'address', 'zone', 'delegation', 'delegation_mismatch', 'cod', 'changed'] as const
     for (const code of codes) {
       const text = issueSentence({ code, severity: 'error', stage: 'X' }, 'Intigo')
       expect(text.length).toBeGreaterThan(10)
