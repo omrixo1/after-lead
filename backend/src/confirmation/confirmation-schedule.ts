@@ -248,6 +248,50 @@ export function clampToWorkingHours(date: Date, settings: TenantConfirmationSett
   return zonedDateTime(tz, p.year, p.month, p.day, start.h, start.m)
 }
 
+/** « Matin » d’un espace : début des horaires d’appel, 09:00 si l’espace appelle 24 h/24
+ * ou commence avant 06:00 (jamais un rappel « demain matin » à minuit). */
+export function recallMorning(settings: Pick<TenantConfirmationSettingsDto, 'workdayStart' | 'workdayEnd'>) {
+  const start = parseHm(settings.workdayStart || '09:00')
+  if (isWorkdayAllDay(settings) || start.h < 6) return { h: 9, m: 0 }
+  return start
+}
+
+/** « Ce soir » : 1 h avant la fin des horaires d’appel (20:00 pour un espace 24 h/24). */
+export function recallEvening(settings: Pick<TenantConfirmationSettingsDto, 'workdayStart' | 'workdayEnd'>) {
+  if (isWorkdayAllDay(settings)) return { h: 20, m: 0 }
+  const start = parseHm(settings.workdayStart || '09:00')
+  const end = parseHm(settings.workdayEnd || '18:00')
+  const mins = Math.max(start.h * 60 + start.m, end.h * 60 + end.m - 60)
+  return { h: Math.floor(mins / 60), m: mins % 60 }
+}
+
+/** Ramène une date dans les horaires d’appel : plage horaire, jours ouvrés, fermetures. */
+export function toCallHours(date: Date, settings: TenantConfirmationSettingsDto): Date {
+  const clamped = clampToWorkingHours(date, settings)
+  if (isWithinCallHours(clamped, settings)) return clamped
+  const open = nextCallWindowOpenAt(clamped, settings)
+  if (!open) return clamped
+  if (!isWorkdayAllDay(settings)) return open
+  const tz = settings.timezone || 'Africa/Tunis'
+  const p = zonedParts(open, tz)
+  const morning = recallMorning(settings)
+  return zonedDateTime(tz, p.year, p.month, p.day, morning.h, morning.m)
+}
+
+/** Premier jour ouvert à partir de demain, à l’heure donnée. */
+function nextOpenDayAt(now: Date, settings: TenantConfirmationSettingsDto, at: { h: number; m: number }): Date {
+  const tz = settings.timezone || 'Africa/Tunis'
+  const today = zonedParts(now, tz)
+  for (let offset = 1; offset <= 14; offset++) {
+    const noon = zonedDateTime(tz, today.year, today.month, today.day + offset, 12, 0)
+    const p = zonedParts(noon, tz)
+    const target = zonedDateTime(tz, p.year, p.month, p.day, at.h, at.m)
+    if (isWithinCallHours(target, settings)) return target
+  }
+  const next = zonedParts(new Date(now.getTime() + 24 * 60 * 60 * 1000), tz)
+  return toCallHours(zonedDateTime(tz, next.year, next.month, next.day, at.h, at.m), settings)
+}
+
 export function resolveRecallAt(
   preset: RecallPreset | undefined,
   customIso: string | undefined,
@@ -255,41 +299,24 @@ export function resolveRecallAt(
   settings: TenantConfirmationSettingsDto,
 ): Date {
   const tz = settings.timezone || 'Africa/Tunis'
-  if (preset === 'custom' && customIso) {
-    return clampToWorkingHours(new Date(customIso), settings)
-  }
-  if (preset === '15m') return addMinutesClampedToWorkday(now, 15, settings)
-  if (preset === '30m') return addMinutesClampedToWorkday(now, 30, settings)
-  if (preset === '1h') return addMinutesClampedToWorkday(now, 60, settings)
-  if (preset === '2h') return addMinutesClampedToWorkday(now, 120, settings)
+  const inMinutes = (minutes: number) => toCallHours(new Date(now.getTime() + minutes * 60_000), settings)
+  if (preset === 'custom' && customIso) return toCallHours(new Date(customIso), settings)
+  if (preset === '15m') return inMinutes(15)
+  if (preset === '30m') return inMinutes(30)
+  if (preset === '1h') return inMinutes(60)
+  if (preset === '2h') return inMinutes(120)
   if (preset === 'tonight_18') {
-    // « Ce soir » = 1 h avant la fin des horaires d’appel (Réglages → Confirmation).
-    const start = parseHm(settings.workdayStart || '09:00')
-    const end = parseHm(settings.workdayEnd || '18:00')
-    const startMins = start.h * 60 + start.m
-    const targetMins = Math.max(startMins, end.h * 60 + end.m - 60)
-    const th = Math.floor(targetMins / 60)
-    const tm = targetMins % 60
+    const evening = recallEvening(settings)
     const p = zonedParts(now, tz)
-    let target = zonedDateTime(tz, p.year, p.month, p.day, th, tm)
-    if (target.getTime() <= now.getTime()) {
-      const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
-      const n = zonedParts(next, tz)
-      target = zonedDateTime(tz, n.year, n.month, n.day, th, tm)
-    }
-    return clampToWorkingHours(target, settings)
+    const target = zonedDateTime(tz, p.year, p.month, p.day, evening.h, evening.m)
+    if (target.getTime() > now.getTime() && isWithinCallHours(target, settings)) return target
+    return nextOpenDayAt(now, settings, evening)
   }
   if (preset === 'tomorrow_morning' || preset === 'tomorrow_10') {
-    // « Demain matin » = début des horaires d’appel (l’ancien preset 9:00/10:00 est aligné).
-    const start = parseHm(settings.workdayStart || '09:00')
-    const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
-    const n = zonedParts(next, tz)
-    return zonedDateTime(tz, n.year, n.month, n.day, start.h, start.m)
+    return nextOpenDayAt(now, settings, recallMorning(settings))
   }
   if (preset === 'tomorrow_afternoon') {
-    const next = new Date(now.getTime() + 24 * 60 * 60 * 1000)
-    const n = zonedParts(next, tz)
-    return zonedDateTime(tz, n.year, n.month, n.day, 14, 0)
+    return nextOpenDayAt(now, settings, { h: 14, m: 0 })
   }
-  return addMinutesClampedToWorkday(now, 60, settings)
+  return inMinutes(60)
 }

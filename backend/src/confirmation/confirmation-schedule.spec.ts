@@ -102,6 +102,47 @@ describe('confirmation schedule', () => {
     expect(a.hour).toBe(14)
   })
 
+  describe('recall presets respect call hours', () => {
+    const tz = 'Africa/Tunis'
+    const at = (d: Date) => {
+      const p = zonedParts(d, tz)
+      return `${p.year}-${p.month}-${p.day} ${p.hour}:${String(p.minute).padStart(2, '0')}`
+    }
+    const allDay = { ...settings, workdayStart: '00:00', workdayEnd: '24:00' }
+    const weekdays = { ...settings, workDays: ['mon', 'tue', 'wed', 'thu', 'fri'] as typeof settings.workDays }
+
+    it('tomorrow morning is 09:00 for a 24h workspace, never midnight', () => {
+      const now = zonedDateTime(tz, 2026, 6, 15, 22, 0)
+      expect(at(resolveRecallAt('tomorrow_morning', undefined, now, allDay))).toBe('2026-6-16 9:00')
+    })
+
+    it('tomorrow morning skips non-working and closed days', () => {
+      // Vendredi 19/06 → lundi 22/06 ; lundi fermé → mardi 23/06
+      const fri = zonedDateTime(tz, 2026, 6, 19, 15, 0)
+      expect(at(resolveRecallAt('tomorrow_morning', undefined, fri, weekdays))).toBe('2026-6-22 9:00')
+      expect(
+        at(resolveRecallAt('tomorrow_morning', undefined, fri, { ...weekdays, closedDates: ['2026-06-22'] })),
+      ).toBe('2026-6-23 9:00')
+    })
+
+    it('relative presets past closing move to the next opening', () => {
+      const fri = zonedDateTime(tz, 2026, 6, 19, 17, 30)
+      expect(at(resolveRecallAt('1h', undefined, fri, weekdays))).toBe('2026-6-22 9:00')
+      expect(at(resolveRecallAt('2h', undefined, zonedDateTime(tz, 2026, 6, 15, 17, 0), settings))).toBe('2026-6-16 9:00')
+    })
+
+    it('tonight on a 24h workspace is 20:00', () => {
+      const noon = zonedDateTime(tz, 2026, 6, 15, 12, 0)
+      expect(at(resolveRecallAt('tonight_18', undefined, noon, allDay))).toBe('2026-6-15 20:00')
+    })
+
+    it('new workspaces get 09:00–21:00 → tonight 20:00', () => {
+      const newTenant = { ...settings, workdayStart: '09:00', workdayEnd: '21:00' }
+      const noon = zonedDateTime(tz, 2026, 6, 15, 12, 0)
+      expect(at(resolveRecallAt('tonight_18', undefined, noon, newTenant))).toBe('2026-6-15 20:00')
+    })
+  })
+
   describe('isWithinCallHours', () => {
     it('true inside weekday window', () => {
       // 2026-06-15 = Monday

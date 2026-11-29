@@ -236,6 +236,17 @@ export async function seedDefaultStockRules(db: Db, tenantId: string): Promise<v
   })
 }
 
+/** Horaires d’appel d’un nouvel espace : 09:00–21:00. Les espaces existants
+ * sans ligne gardent le défaut du schéma (09:00–18:00). */
+export const NEW_TENANT_CALL_HOURS = { workdayStart: '09:00', workdayEnd: '21:00' } as const
+
+export async function seedConfirmationSettings(db: Db, tenantId: string): Promise<void> {
+  await db.tenantConfirmationSettings.createMany({
+    data: [{ tenantId, ...NEW_TENANT_CALL_HOURS }],
+    skipDuplicates: true,
+  })
+}
+
 /** Semis complet d’un tenant fraîchement provisionné (à appeler dans la
  * transaction de création du tenant). */
 export async function seedTenantDefaults(db: Db, tenantId: string): Promise<void> {
@@ -243,4 +254,5 @@ export async function seedTenantDefaults(db: Db, tenantId: string): Promise<void
   await ensureCommerceDefaults(db, tenantId)
   await ensureDefaultWarehouseRow(db, tenantId)
   await seedDefaultStockRules(db, tenantId)
+  await seedConfirmationSettings(db, tenantId)
 }

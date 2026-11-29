@@ -64,6 +64,7 @@ import {
   nextCallWindowOpenAt,
   normalizeCallHoursFields,
   resolveRecallAt,
+  toCallHours,
 } from './confirmation-schedule'
 import {
   effectiveStatusSlaHours,
@@ -2273,7 +2274,7 @@ export class ConfirmationService {
     const softCallback = (mins: number) => {
       // Toujours POSTPONED + callbackAt : hors file jusqu’à l’heure, visible supervisors.
       nextStatus = OrderStatus.POSTPONED
-      callbackAt = addMinutesClampedToWorkday(now, mins, settings)
+      callbackAt = toCallHours(new Date(now.getTime() + mins * 60_000), settings)
     }
 
     switch (outcome) {

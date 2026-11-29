@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
@@ -138,6 +138,7 @@ import {
   type UpsellSummary,
 } from '@/lib/upsell-points-api'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
+import { RECALL_CHIPS, recallChipView } from '@/pages/orders/recall-chips'
 import { CustomerAddressBlock, type AddressPatch } from '@/pages/orders/CustomerAddressBlock'
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
 import { addressIssues, addressPatch, toAddressValue, type AddressValue } from '@/components/address/address-model'
@@ -166,55 +167,6 @@ function classifyClaimLoadError(err: unknown): ClaimLoadErrorKind {
 }
 
 
-/** Options de rappel (un clic = planifié). « Ce soir » = fin des horaires
- * d’appel − 1 h ; « Demain matin » = début des horaires d’appel. */
-const RECALL_CHIPS: Array<{
-  key: string
-  label: MessageKey
-  preset?: Exclude<RecallPreset, 'custom'>
-  kind: 'preset' | 'custom'
-}> = [
-  { key: '1', label: 'confirmationQueue.recall.15m', preset: '15m', kind: 'preset' },
-  { key: '2', label: 'confirmationQueue.recall.30m', preset: '30m', kind: 'preset' },
-  { key: '3', label: 'confirmationQueue.recall.1h', preset: '1h', kind: 'preset' },
-  { key: '4', label: 'confirmationQueue.recall.2h', preset: '2h', kind: 'preset' },
-  { key: '5', label: 'confirmationQueue.recall.tonight', preset: 'tonight_18', kind: 'preset' },
-  { key: '6', label: 'confirmationQueue.recall.tomorrowMorning', preset: 'tomorrow_morning', kind: 'preset' },
-  { key: '7', label: 'confirmationQueue.recall.custom', kind: 'custom' },
-]
-
-/** Heure cible affichée (heure de Tunis, comme le serveur). « Ce soir »
- * = fin des horaires d’appel − 1 h ; « Demain matin » = début des horaires. */
-function recallChipHint(
-  chip: (typeof RECALL_CHIPS)[number],
-  workHours?: { start: string; end: string } | null,
-): string {
-  const hm = (v: string | undefined, fallback: string) => {
-    const [h, m] = (v || fallback).split(':').map((x) => Number(x))
-    const hh = Number.isFinite(h) ? h : Number(fallback.split(':')[0])
-    const mm = Number.isFinite(m) ? m : 0
-    return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
-  }
-  const minusOneHour = (v: string) => {
-    const [h, m] = v.split(':').map((x) => Number(x))
-    const total = Math.max(0, (Number.isFinite(h) ? h : 18) * 60 + (Number.isFinite(m) ? m : 0) - 60)
-    return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
-  }
-  const fmt = new Intl.DateTimeFormat(currentAppDateLocale(), {
-    timeZone: TUNIS_TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-  const now = new Date()
-  if (chip.preset === '15m') return fmt.format(new Date(now.getTime() + 15 * 60_000))
-  if (chip.preset === '30m') return fmt.format(new Date(now.getTime() + 30 * 60_000))
-  if (chip.preset === '1h') return fmt.format(new Date(now.getTime() + 60 * 60_000))
-  if (chip.preset === '2h') return fmt.format(new Date(now.getTime() + 120 * 60_000))
-  if (chip.preset === 'tonight_18') return minusOneHour(hm(workHours?.end, '18:00'))
-  if (chip.preset === 'tomorrow_morning') return tr('confirmationQueue.recall.tomorrowAt', { time: hm(workHours?.start, '09:00') })
-  return ''
-}
 
 
 const CONFIRM_STATUS_OPTIONS: Array<{
@@ -763,7 +715,9 @@ function DecisionPanel(props: {
                 {t('confirmationQueue.recallWhen')}{' '}
                 <span className="font-normal normal-case opacity-70">{t('confirmationQueue.keysHint', { range: '1–7' })}</span>
               </DropdownMenuLabel>
-              {RECALL_CHIPS.map((chip, chipIndex) => (
+              {RECALL_CHIPS.map((chip, chipIndex) => ({ chip, chipIndex, view: recallChipView(chip, props.workHours) }))
+                .filter(({ view }) => !view.hidden)
+                .map(({ chip, chipIndex, view }) => (
                 <DropdownMenuItem
                   key={chip.key}
                   disabled={disabled}
@@ -782,9 +736,9 @@ function DecisionPanel(props: {
                     <span className="min-w-0 flex-1 font-medium">{t(chip.label)}</span>
                     {chip.kind === 'custom' ? (
                       <CalendarClock className="size-4 shrink-0 text-neutral-400" />
-                    ) : recallChipHint(chip, props.workHours) ? (
+                    ) : view.hint ? (
                       <span className="shrink-0 text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400">
-                        {recallChipHint(chip, props.workHours)}
+                        {view.hint}
                       </span>
                     ) : null}
                   </motion.span>
@@ -1025,6 +979,10 @@ export function ConfirmationQueuePage() {
   const [customCallback, setCustomCallback] = useState('')
   const undoToastId = useRef<string | null>(null)
   const tenantSettings: TenantConfirmationSettings | null = confSettingsQ.data ?? null
+  const recallWorkHours = useMemo(
+    () => (tenantSettings ? { start: tenantSettings.workdayStart, end: tenantSettings.workdayEnd } : null),
+    [tenantSettings],
+  )
   const [soundOn, setSoundOn] = useState(() => {
     try {
       return localStorage.getItem(SOUND_KEY) !== '0'
@@ -2261,7 +2219,7 @@ export function ConfirmationQueuePage() {
           if (opt) void onOutcome('confirmed', { confirmStatus: opt.id })
         } else if (recallMenuOpen) {
           const chip = RECALL_CHIPS[n - 1]
-          if (chip) void fireRecallChip(chip)
+          if (chip && !recallChipView(chip, recallWorkHours).hidden) void fireRecallChip(chip)
         } else {
           const chip = CANCEL_CHIPS[n - 1]
           if (chip) void onOutcome(chip.outcome, { reason: chip.reason })
@@ -3129,11 +3087,7 @@ export function ConfirmationQueuePage() {
               onChipPanelChange={setChipPanel}
               recallMenuOpen={recallMenuOpen && !mobileSheet}
               onRecallMenuChange={setRecallMenuOpen}
-              workHours={
-                tenantSettings
-                  ? { start: tenantSettings.workdayStart, end: tenantSettings.workdayEnd }
-                  : null
-              }
+              workHours={recallWorkHours}
               statusMenuOpen={statusMenuOpen}
               onStatusMenuChange={setStatusMenuOpen}
               recallCustom={recallCustom}
@@ -3254,11 +3208,7 @@ export function ConfirmationQueuePage() {
                 onChipPanelChange={setChipPanel}
                 recallMenuOpen={recallMenuOpen && mobileSheet}
                 onRecallMenuChange={setRecallMenuOpen}
-                workHours={
-                  tenantSettings
-                    ? { start: tenantSettings.workdayStart, end: tenantSettings.workdayEnd }
-                    : null
-                }
+                workHours={recallWorkHours}
                 statusMenuOpen={statusMenuOpen}
                 onStatusMenuChange={setStatusMenuOpen}
                 recallCustom={recallCustom}
