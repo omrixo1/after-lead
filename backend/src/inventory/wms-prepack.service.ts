@@ -1269,7 +1269,16 @@ export class WmsPrepackService implements OnModuleInit {
 
     await this.prisma.$transaction(
       async (tx) => {
+        // A cancel may have put the bags back since the read: move only the bags still USED (locked).
+        const still = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "WmsPrepackAllocation"
+          WHERE id IN (${Prisma.join(allocs.map((a) => a.id))}) AND status = 'USED'::"WmsPrepackAllocationStatus"
+          ORDER BY id
+          FOR UPDATE
+        `
+        const stillIds = new Set(still.map((r) => r.id))
         for (const alloc of allocs) {
+          if (!stillIds.has(alloc.id)) continue
           const locs = locByWh.get(alloc.warehouseId)
           if (!locs) continue
           const reason = storedReason('prepackUse', { code: alloc.template.name })
@@ -1915,6 +1924,158 @@ export class WmsPrepackService implements OnModuleInit {
       if (wh) this.notify(args.tenantId, wh)
     }
     return result
+  }
+
+  /**
+   * An order leaves the flow (cancelled, back to pending, returned) while its scanned bags never left the ledger: their
+   * units still sit in STAGING-OUT (or in COLIS-PRETS while the post-scan move is pending), engaged by nothing.
+   *  - default: the bags go back to COLIS-PRETS as free ready bags, flagged « Étiquette à retirer »;
+   *  - `loose`: the bags are opened (damaged / partial / QC return): units back loose on the default location,
+   *    `damaged` units per variant marked Endommagé there, everything in QC when `qc`.
+   * No-op once the order has a SHIP movement (the units already left). The USED allocations become RELEASED, so a
+   * re-confirmed order never counts its old bags again.
+   */
+  async restoreStagedBagsForOrder(args: {
+    tenantId: string
+    orderId: string
+    tx: Tx
+    actorUserId?: string | null
+    loose?: { damaged: Map<string, number>; qc?: boolean } | null
+  }): Promise<{ parcels: number; warehouseIds: string[]; variantIds: string[] }> {
+    const { tx, tenantId, orderId } = args
+    const none = { parcels: 0, warehouseIds: [] as string[], variantIds: [] as string[] }
+    const shipped = await tx.inventoryMovement.findFirst({
+      where: { orderId, type: InventoryMovementType.SHIP },
+      select: { id: true },
+    })
+    if (shipped) return none
+    const used = await tx.$queryRaw<Array<{ id: string; warehouseId: string; templateId: string }>>`
+      SELECT id, "warehouseId", "templateId" FROM "WmsPrepackAllocation"
+      WHERE "tenantId" = ${tenantId} AND "orderId" = ${orderId} AND status = 'USED'::"WmsPrepackAllocationStatus"
+      ORDER BY id
+      FOR UPDATE
+    `
+    if (!used.length) return none
+    const templates = await tx.wmsPackTemplate.findMany({
+      where: { id: { in: [...new Set(used.map((u) => u.templateId))] } },
+      select: { id: true, name: true, lines: { select: { variantId: true, qty: true } } },
+    })
+    const tplById = new Map(templates.map((t) => [t.id, t]))
+    const byWarehouse = new Map<string, Map<string, number>>()
+    for (const u of used) {
+      const bags = byWarehouse.get(u.warehouseId) ?? new Map<string, number>()
+      bags.set(u.templateId, (bags.get(u.templateId) ?? 0) + 1)
+      byWarehouse.set(u.warehouseId, bags)
+    }
+
+    const damagedLeft = new Map(args.loose?.damaged ?? [])
+    const variantIds = new Set<string>()
+    let parcels = 0
+    for (const [warehouseId, bags] of byWarehouse) {
+      const [prepackLoc, stagingLoc] = await Promise.all([
+        this.prepackLocation(tenantId, warehouseId),
+        this.stagingLocation(tenantId, warehouseId),
+      ])
+      const shelfId = args.loose ? (await this.locations.ensureDefaultLocation(tenantId, warehouseId)).id : null
+      // This order's own units in STAGING-OUT (never another order's): its MOVE rows in minus out.
+      const stagedRows = await tx.$queryRaw<Array<{ variantId: string; qty: number }>>`
+        SELECT "variantId",
+               (SUM(CASE WHEN "locationToId" = ${stagingLoc.id} THEN qty ELSE 0 END)
+                - SUM(CASE WHEN "locationFromId" = ${stagingLoc.id} THEN qty ELSE 0 END))::int AS qty
+        FROM "InventoryMovement"
+        WHERE "orderId" = ${orderId} AND type = 'MOVE'::"InventoryMovementType"
+          AND ("locationToId" = ${stagingLoc.id} OR "locationFromId" = ${stagingLoc.id})
+        GROUP BY "variantId"
+      `
+      const stagedLeft = new Map(stagedRows.map((r) => [r.variantId, Math.max(0, r.qty)]))
+      for (const [templateId, count] of bags) {
+        const tpl = tplById.get(templateId)
+        if (!tpl) continue
+        const reason = args.loose
+          ? storedReason('prepackRestoreLoose', { code: tpl.name })
+          : storedReason('prepackRestoreStaged', { code: tpl.name, parcels: count })
+        for (const line of tpl.lines) {
+          const units = line.qty * count
+          const fromStaging = Math.min(units, stagedLeft.get(line.variantId) ?? 0)
+          stagedLeft.set(line.variantId, (stagedLeft.get(line.variantId) ?? 0) - fromStaging)
+          const target = shelfId ?? prepackLoc.id
+          const move = async (fromLocationId: string, qty: number) => {
+            if (qty <= 0 || fromLocationId === target) return
+            await this.moveUnits(tx, {
+              tenantId,
+              warehouseId,
+              variantId: line.variantId,
+              fromLocationId,
+              toLocationId: target,
+              qty,
+              reason,
+              actorUserId: args.actorUserId,
+              orderId,
+              check: 'physical',
+            })
+          }
+          await move(stagingLoc.id, fromStaging)
+          // Not moved to STAGING-OUT yet (post-scan move pending): still in COLIS-PRETS.
+          if (shelfId) await move(prepackLoc.id, units - fromStaging)
+          if (shelfId) {
+            const damaged = Math.min(units, damagedLeft.get(line.variantId) ?? 0)
+            damagedLeft.set(line.variantId, (damagedLeft.get(line.variantId) ?? 0) - damaged)
+            if (damaged > 0) {
+              await this.stock.markDamagedAtLocation(tx, { variantId: line.variantId, warehouseId, locationId: shelfId, qty: damaged })
+            }
+            if (args.loose?.qc && units - damaged > 0) {
+              await this.stock.markQcAtLocation(tx, { variantId: line.variantId, warehouseId, locationId: shelfId, qty: units - damaged })
+            }
+          }
+          variantIds.add(line.variantId)
+        }
+        if (!shelfId) {
+          await tx.$executeRaw`
+            INSERT INTO "WmsPrepackStock" (id, "tenantId", "warehouseId", "templateId", "qtyParcels", "labelsToRemove", "updatedAt")
+            VALUES (${`ps_${warehouseId.slice(-8)}_${templateId}`}, ${tenantId}, ${warehouseId}, ${templateId}, ${count}::int, ${count}::int, CURRENT_TIMESTAMP)
+            ON CONFLICT ("warehouseId", "templateId")
+            DO UPDATE SET "qtyParcels" = "WmsPrepackStock"."qtyParcels" + EXCLUDED."qtyParcels",
+                          "labelsToRemove" = "WmsPrepackStock"."labelsToRemove" + EXCLUDED."labelsToRemove",
+                          "updatedAt" = CURRENT_TIMESTAMP
+          `
+          await tx.wmsPrepackBatch.create({
+            data: {
+              tenantId,
+              warehouseId,
+              templateId,
+              kind: 'RESTORE',
+              parcels: count,
+              actorUserId: args.actorUserId ?? null,
+              note: `order:${orderId}`,
+            },
+          })
+        }
+        parcels += count
+      }
+    }
+    await tx.wmsPrepackAllocation.updateMany({
+      where: { id: { in: used.map((u) => u.id) }, status: WmsPrepackAllocationStatus.USED },
+      data: { status: WmsPrepackAllocationStatus.RELEASED, releasedAt: new Date() },
+    })
+    return { parcels, warehouseIds: [...byWarehouse.keys()], variantIds: [...variantIds] }
+  }
+
+  /** « Étiquette à retirer » done: the old labels were taken off these bags. */
+  async clearLabelsToRemove(tenantId: string, warehouseId: string, templateId: string, count?: number) {
+    const row = await this.prisma.wmsPrepackStock.findUnique({
+      where: { warehouseId_templateId: { warehouseId, templateId } },
+      select: { tenantId: true, labelsToRemove: true },
+    })
+    if (!row || row.tenantId !== tenantId) throw new NotFoundException(apiMessage('prepack.templateNotFound'))
+    const take = Math.min(row.labelsToRemove, count ?? row.labelsToRemove)
+    if (take > 0) {
+      await this.prisma.wmsPrepackStock.update({
+        where: { warehouseId_templateId: { warehouseId, templateId } },
+        data: { labelsToRemove: { decrement: take } },
+      })
+      this.notify(tenantId, warehouseId)
+    }
+    return { cleared: take, left: row.labelsToRemove - take }
   }
 
   /** After packers declare parcels: promote oldest AWAITING_PARCEL orders FIFO. */

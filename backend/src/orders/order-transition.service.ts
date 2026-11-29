@@ -14,7 +14,9 @@ import { transitionAllowed } from '../apps/core/lifecycle'
 import { apiMessage } from '../common/api-text'
 import { perfStep } from '../common/perf-trace'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
+import { CARRIER_NONE } from '../common/feature-flags'
 import { isReservedStatus, type StoredOrderLine } from '../inventory/inventory.types'
+import { STAGED_BAG_SQL } from '../inventory/stock-position'
 import { expandPackReturn } from '../inventory/pack-returns'
 import { InventorySettingsService } from '../inventory/inventory-settings.service'
 import { StockService } from '../inventory/stock.service'
@@ -36,6 +38,27 @@ import type {
 } from './order-transition.types'
 
 type Tx = Prisma.TransactionClient
+type StagedRestore = { parcels: number; warehouseIds: string[]; variantIds: string[] }
+
+/** Statuses where an order no longer holds its scanned bags: they go back to the shelf (or open on a damaged return). */
+const BAG_PUT_BACK_STATUSES = new Set<OrderStatus>([
+  OrderStatus.PENDING,
+  OrderStatus.POSTPONED,
+  OrderStatus.UNREACHABLE,
+  OrderStatus.AWAITING_STOCK,
+  OrderStatus.CANCELLED,
+  OrderStatus.RETURNED,
+  OrderStatus.RETURN_QC,
+])
+/** The parcel physically left with the carrier. */
+const HANDED_OVER_STATUSES = new Set<OrderStatus>([
+  OrderStatus.SHIPPED,
+  OrderStatus.OUT_FOR_DELIVERY,
+  OrderStatus.DELIVERY_FAILED,
+  OrderStatus.RETURN_IN_TRANSIT,
+])
+/** Transitions not triggered by a person (sync, carrier, background jobs). */
+const AUTOMATIC_SOURCES = new Set<TransitionContext['source']>(['webhook', 'system', 'courier', 'shipping', 'reconciliation'])
 
 const STAGE_ROW_SELECT = {
   id: true,
@@ -82,6 +105,10 @@ export class OrderTransitionService implements OnModuleInit {
     const channelMode = settings.stockSourceMode === StockSourceMode.CHANNEL
     const reservationMode = settings.reservationMode ?? 'SHELF'
 
+    if (!ctx.tx && BAG_PUT_BACK_STATUSES.has(toStatus)) {
+      await this.prepareStagedBagsExit(orderId, toStatus, ctx)
+    }
+
     const run = (tx: Tx) =>
       this.runInTx(tx, orderId, toStatus, ctx, {
         channelMode,
@@ -108,6 +135,11 @@ export class OrderTransitionService implements OnModuleInit {
         actorUserId: ctx.actorUserId,
         source: ctx.source,
       })
+    }
+
+    if (result.stagedRestore && !ctx.tx) {
+      for (const warehouseId of result.stagedRestore.warehouseIds) this.prepack?.notify(ctx.tenantId, warehouseId)
+      this.stock.scheduleVariantPushes(ctx.tenantId, result.stagedRestore.variantIds)
     }
 
     if (result.stockEffect === 'RETURN' && !ctx.tx) {
@@ -150,6 +182,45 @@ export class OrderTransitionService implements OnModuleInit {
       appliedStatus: result.appliedStatus,
       shortages: result.shortages,
       lines: result.lines,
+    }
+  }
+
+  /**
+   * Scanned bags (USED, units still in STAGING-OUT) leave the flow: the label was printed and the parcel maybe created
+   * at the carrier. Before the handover the parcel is cancelled at the carrier first (a refusal blocks a person, is
+   * logged for automatic sources). After the handover a person must record the carrier return instead of cancelling.
+   */
+  private async prepareStagedBagsExit(orderId: string, toStatus: OrderStatus, ctx: TransitionContext) {
+    if (toStatus === OrderStatus.RETURNED || toStatus === OrderStatus.RETURN_QC) return
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, tenantId: ctx.tenantId },
+      select: { status: true, trackingNumber: true, carrier: true, shipmentSyncedAt: true },
+    })
+    if (!order || order.status === toStatus) return
+    const staged = await this.prisma.$queryRaw<Array<{ n: number }>>`
+      SELECT COUNT(*)::int AS n
+      FROM "WmsPrepackAllocation" a
+      JOIN "Order" o ON o.id = a."orderId"
+      WHERE a."orderId" = ${orderId} AND a."tenantId" = ${ctx.tenantId} AND ${STAGED_BAG_SQL}
+    `
+    if (!staged[0]?.n) return
+    this.assertAllowed(order.status, toStatus, ctx)
+    const byPerson = !AUTOMATIC_SOURCES.has(ctx.source)
+    if (HANDED_OVER_STATUSES.has(order.status)) {
+      if (byPerson) throw new BadRequestException(apiMessage('prepack.bagsAtCarrier'))
+      return
+    }
+    const atCarrier = Boolean(
+      order.shipmentSyncedAt && order.trackingNumber && order.carrier && order.carrier !== CARRIER_NONE,
+    )
+    if (!atCarrier) return
+    try {
+      const { ShipmentService } = await import('../shipping/shipment.service')
+      await this.moduleRef.get(ShipmentService, { strict: false }).cancelAtCarrier(ctx.tenantId, orderId)
+    } catch (err) {
+      const error = err instanceof Error ? err.message : String(err)
+      if (byPerson) throw new BadRequestException(apiMessage('prepack.carrierCancelFailed', { error }))
+      this.logger.warn(`carrier cancel before bag restore (${orderId}): ${error}`)
     }
   }
 
@@ -316,7 +387,7 @@ export class OrderTransitionService implements OnModuleInit {
       allowConfirmUnmapped: boolean
       reservationMode: 'SHELF' | 'PARCEL_ONLY'
     },
-  ): Promise<TransitionResult & { isCod: boolean }> {
+  ): Promise<TransitionResult & { isCod: boolean; stagedRestore?: StagedRestore | null }> {
     const locked = await tx.$queryRaw<
       Array<{
         id: string
@@ -491,6 +562,21 @@ export class OrderTransitionService implements OnModuleInit {
               stockEffect = 'SHIP'
               break
             case 'RESTOCK':
+              // « Colis prêts uniquement »: an intact return is the same packed bag → back to Colis prêts (the
+              // ledger then shows nothing left outside, so the loose restock below is a no-op for it).
+              if (
+                toStatus === OrderStatus.RETURNED &&
+                opts.reservationMode === 'PARCEL_ONLY' &&
+                this.prepack &&
+                !opts.channelMode &&
+                !(ctx.returnDecisions ?? []).some((d) => d.mode === 'DAMAGED' || d.packMode === 'partial') &&
+                (await tx.inventoryMovement.findFirst({
+                  where: { orderId, type: 'SHIP' },
+                  select: { id: true },
+                }))
+              ) {
+                await this.prepack.restoreIntactParcelsForOrder({ tenantId: ctx.tenantId, orderId, actorUserId, tx })
+              }
               await this.stock.restockOrder({
                 tenantId: ctx.tenantId,
                 orderId,
@@ -641,6 +727,35 @@ export class OrderTransitionService implements OnModuleInit {
       }
     }
 
+    // Scanned bags whose units never left (still in STAGING-OUT): put back once the order leaves the flow.
+    let stagedRestore: StagedRestore | null = null
+    if (this.prepack && !ctx.skipStockEffects && BAG_PUT_BACK_STATUSES.has(appliedStatus)) {
+      const decisions = ctx.returnDecisions ?? []
+      const opened =
+        appliedStatus === OrderStatus.RETURN_QC ||
+        (appliedStatus === OrderStatus.RETURNED &&
+          decisions.some((d) => d.mode === 'DAMAGED' || d.packMode === 'partial'))
+      let loose: { damaged: Map<string, number>; qc?: boolean } | null = null
+      if (opened) {
+        const damaged =
+          appliedStatus === OrderStatus.RETURNED
+            ? await this.stock.expandDemand(ctx.tenantId, splitDamagedReturnLines(lines, decisions).damagedLines, tx)
+            : new Map()
+        loose = {
+          damaged: new Map([...damaged].map(([variantId, need]) => [variantId, need.qty])),
+          qc: appliedStatus === OrderStatus.RETURN_QC,
+        }
+      }
+      const restored = await this.prepack.restoreStagedBagsForOrder({
+        tenantId: ctx.tenantId,
+        orderId,
+        tx,
+        actorUserId: ctx.actorUserId,
+        loose,
+      })
+      if (restored.parcels > 0) stagedRestore = restored
+    }
+
     const patch = { ...(ctx.orderPatch ?? {}) } as Prisma.OrderUpdateInput
     if (order.stockRuleVersion == null) patch.stockRuleVersion = currentVersion
     // Attente stock / colis : conserver/poser confirmedAt si la commande a été confirmée.
@@ -764,6 +879,7 @@ export class OrderTransitionService implements OnModuleInit {
       shortages,
       lines,
       isCod: order.isCod,
+      stagedRestore,
     }
   }
 

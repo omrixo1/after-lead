@@ -237,6 +237,23 @@ export class WmsHandoutController {
     return this.prepack.unpack(tenantId, userId, body)
   }
 
+  /** « Étiquette à retirer » done on put-back bags (all of the format, or `count`). */
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE, 'wms.pack')
+  @TenantRoles(...WMS_OPS)
+  @Post('prepack/labels-removed')
+  async labelsRemoved(
+    @Req() req: AuthedRequest,
+    @Body() body: { warehouseId: string; templateId: string; count?: number | null },
+  ) {
+    const { tenantId, who } = await this.ctx(req)
+    await this.warehouseAccess.assertFor(who, body?.warehouseId)
+    const count = body?.count == null ? undefined : Math.max(0, Math.trunc(Number(body.count)) || 0)
+    return this.prepack.clearLabelsToRemove(tenantId, body.warehouseId, body.templateId, count)
+  }
+
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
@@ -309,6 +326,18 @@ export class WmsHandoutController {
     return this.photos.put(tenantId, body)
   }
 
+  /** Dotations still open after their shift (dashboard + Préparation alert). */
+  @SkipTenantCheck()
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @UseGuards(TenantRoleGuard)
+  @RequirePermission(MANAGE, 'wms.view', 'inventory.view')
+  @TenantRoles(...WMS_OPS)
+  @Get('overdue')
+  async overdue(@Req() req: AuthedRequest, @Query('warehouseId') warehouseId?: string) {
+    const { tenantId, warehouseIds } = await this.scopeIds(req, warehouseId)
+    return this.handouts.overdue(tenantId, warehouseIds)
+  }
+
   @SkipTenantCheck()
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @UseGuards(TenantRoleGuard)
@@ -334,6 +363,8 @@ export class WmsHandoutController {
       workerUserId: string
       lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null; packPlan?: Array<{ size: number; bags: number }> | null }>
       clientMutationId?: string
+      /** The manager confirmed taking units that are reserved for orders. */
+      allowReserved?: boolean
     },
   ) {
     const { tenantId, userId, who } = await this.ctx(req)
@@ -361,10 +392,14 @@ export class WmsHandoutController {
   async addLines(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null; packPlan?: Array<{ size: number; bags: number }> | null }> },
+    @Body()
+    body: {
+      lines: Array<{ variantId: string; qty: number; fromLocationId?: string | null; packAs?: number | null; packPlan?: Array<{ size: number; bags: number }> | null }>
+      allowReserved?: boolean
+    },
   ) {
     const { tenantId, userId } = await this.access(req, id)
-    return this.handouts.addLines(tenantId, userId, id, body?.lines ?? [])
+    return this.handouts.addLines(tenantId, userId, id, body?.lines ?? [], { allowReserved: body?.allowReserved === true })
   }
 
   @SkipTenantCheck()

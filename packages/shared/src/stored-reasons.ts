@@ -123,6 +123,36 @@ export const STORED_REASONS = {
     en: 'Intact parcel return {code} × {parcels}',
     ar: 'إرجاع طرد سليم {code} × {parcels}',
   },
+  prepackRestoreStaged: {
+    fr: 'Colis prêt {code} × {parcels} remis en Colis prêts (étiquette à retirer)',
+    en: 'Pre-packed parcel {code} × {parcels} put back in Ready bags (label to remove)',
+    ar: 'أُعيد الطرد الجاهز {code} × {parcels} إلى الطرود الجاهزة (ملصق يجب إزالته)',
+  },
+  prepackRestoreLoose: {
+    fr: 'Colis prêt {code} défait au retour, unités remises en rayon',
+    en: 'Pre-packed parcel {code} opened on return, units back on the shelf',
+    ar: 'فُكّ الطرد الجاهز {code} عند الإرجاع وأُعيدت الوحدات إلى الرف',
+  },
+  stockCount: {
+    fr: 'Inventaire {location} : {before} → {after}',
+    en: 'Stock count {location}: {before} → {after}',
+    ar: 'جرد {location}: {before} ← {after}',
+  },
+  stockCountBreakage: {
+    fr: 'Comptage (casse) {location} : {before} → {after}',
+    en: 'Count (breakage) {location}: {before} → {after}',
+    ar: 'جرد (كسر) {location}: {before} ← {after}',
+  },
+  stockCountLoss: {
+    fr: 'Comptage (perte) {location} : {before} → {after}',
+    en: 'Count (loss) {location}: {before} → {after}',
+    ar: 'جرد (فقدان) {location}: {before} ← {after}',
+  },
+  stockCountCorrection: {
+    fr: 'Comptage (correction) {location} : {before} → {after}',
+    en: 'Count (correction) {location}: {before} → {after}',
+    ar: 'جرد (تصحيح) {location}: {before} ← {after}',
+  },
   cancelShipment: { fr: 'Annuler l’envoi', en: 'Shipment cancelled', ar: 'إلغاء الإرسال' },
   manifest: { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
   manifestPickupValidated: {

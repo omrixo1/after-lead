@@ -1,7 +1,10 @@
 import { Inject, Injectable, Optional, forwardRef } from '@nestjs/common'
 
 import { type ApiText, obsText } from '../../common/api-text'
-import { InventoryConsistencyService } from '../../inventory/inventory-consistency.service'
+import {
+  InventoryConsistencyService,
+  type TenantConsistencyReport,
+} from '../../inventory/inventory-consistency.service'
 import { PrismaService } from '../../prisma/prisma.service'
 import { formatDurationFr } from './format-duration'
 import { NotificationsService } from './notifications.service'
@@ -31,6 +34,17 @@ export class AppsObservabilityService {
     private readonly inventoryConsistency?: InventoryConsistencyService,
     @Optional() private readonly notifications?: NotificationsService,
   ) {}
+
+  /** Latest persisted stock consistency report per workspace (last 3 days), worst first. */
+  async inventoryConsistencyReports() {
+    if (!this.inventoryConsistency) return { items: [] }
+    const rows = await this.inventoryConsistency.latestReports({ sinceHours: 72 })
+    return {
+      items: rows
+        .map((row) => ({ id: row.id, createdAt: row.createdAt, ...(row.report as unknown as TenantConsistencyReport) }))
+        .sort((a, b) => b.mismatches - a.mismatches),
+    }
+  }
 
   reportRuntimeAlert(alert: AppsAlert) {
     this.runtimeAlerts.unshift(alert)
@@ -224,21 +238,20 @@ export class AppsObservabilityService {
 
     if (this.inventoryConsistency) {
       try {
-        const reports = await this.inventoryConsistency.checkAllTenants()
-        for (const r of reports) {
-          if (!r.reservedMismatch && !r.onHandMismatch) continue
+        // The nightly check persists its reports: read the latest one per tenant (never re-run the check here).
+        const rows = await this.inventoryConsistency.latestReports({ onlyMismatches: true, sinceHours: 48 })
+        for (const row of rows) {
+          const r = row.report as unknown as TenantConsistencyReport
+          const kinds = Object.entries(r.byKind ?? {})
+            .map(([k, n]) => `${k}=${n}`)
+            .join(', ')
           alerts.push({
             severity: 'P1',
             code: 'inventory_consistency_mismatch',
             ...obsText('title', 'apps.obs.stockMismatch', { tenant: r.tenantName }),
-            detail: `reserved≠${r.reservedMismatch}, onHand≠${r.onHandMismatch}`,
+            detail: `${row.mismatches} (${kinds})`,
             href: '/monitoring',
-            meta: {
-              tenantId: r.tenantId,
-              reservedMismatch: r.reservedMismatch,
-              onHandMismatch: r.onHandMismatch,
-              samples: r.samples.slice(0, 5),
-            },
+            meta: { tenantId: row.tenantId, mismatches: row.mismatches, byKind: r.byKind, checkedAt: r.checkedAt },
           })
         }
       } catch {

@@ -15,6 +15,7 @@ import {
   StockSourceMode,
   type InventoryLevel,
 } from '@prisma/client'
+import type { StoredReasonFields } from '@afterlead/shared'
 
 import { NotificationsService } from '../apps/core/notifications.service'
 import { apiMessage } from '../common/api-text'
@@ -578,6 +579,77 @@ export class StockService {
   ) {
     const level = await this.lockLevelAtLocation(tx, args.variantId, args.locationId, args.warehouseId)
     await tx.inventoryLevel.update({ where: { id: level.id }, data: { damaged: level.damaged + args.qty } })
+  }
+
+  /** Physical units already at the location move into its « Contrôle qualité » bucket. */
+  async markQcAtLocation(
+    tx: Tx,
+    args: { variantId: string; warehouseId: string; locationId: string; qty: number },
+  ) {
+    const level = await this.lockLevelAtLocation(tx, args.variantId, args.locationId, args.warehouseId)
+    await tx.inventoryLevel.update({
+      where: { id: level.id },
+      data: { qualityControl: level.qualityControl + args.qty },
+    })
+  }
+
+  /** Count correction at one location: level, FIFO layers and the ADJUST ledger row. */
+  async adjustAtLocation(
+    tx: Tx,
+    a: {
+      tenantId: string
+      warehouseId: string
+      variantId: string
+      locationId: string
+      delta: number
+      reason: StoredReasonFields
+      actorUserId: string
+      sourceRef: string
+    },
+  ) {
+    if (!a.delta) return
+    const level = await this.lockLevelAtLocation(tx, a.variantId, a.locationId, a.warehouseId)
+    if (level.onHand + a.delta < 0) {
+      throw new BadRequestException(apiMessage('inventory.stockShort', { available: level.onHand }))
+    }
+    await tx.inventoryLevel.update({ where: { id: level.id }, data: { onHand: level.onHand + a.delta } })
+    if (a.delta > 0) {
+      await this.stockLayers.createInbound(tx, {
+        tenantId: a.tenantId,
+        variantId: a.variantId,
+        warehouseId: a.warehouseId,
+        locationId: a.locationId,
+        qty: a.delta,
+        sourceType: 'ADJUST',
+        sourceRef: a.sourceRef,
+      })
+    } else {
+      await this.stockLayers.consumeAtLocation(tx, {
+        tenantId: a.tenantId,
+        variantId: a.variantId,
+        locationId: a.locationId,
+        qty: -a.delta,
+      })
+    }
+    await tx.inventoryMovement.create({
+      data: {
+        tenantId: a.tenantId,
+        variantId: a.variantId,
+        warehouseId: a.warehouseId,
+        type: InventoryMovementType.ADJUST,
+        qty: a.delta,
+        ...(a.delta > 0 ? { locationToId: a.locationId } : { locationFromId: a.locationId }),
+        reason: a.reason.reason,
+        reasonCode: a.reason.reasonCode,
+        ...(a.reason.reasonParams ? { reasonParams: a.reason.reasonParams } : {}),
+        actorUserId: a.actorUserId,
+      },
+    })
+  }
+
+  /** Available changed without a ledger movement that pushes (bag engagement released): push the shops. */
+  scheduleVariantPushes(tenantId: string, variantIds: Iterable<string>) {
+    for (const variantId of new Set(variantIds)) this.stockPush?.scheduleVariantPush(tenantId, variantId)
   }
 
   async writeMovement(

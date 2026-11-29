@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -22,6 +23,7 @@ import { apiMessage } from '../common/api-text'
 import { storedReason } from '../common/stored-reason'
 import { PrismaService } from '../prisma/prisma.service'
 import { InventorySettingsService } from './inventory-settings.service'
+import { LEVEL_LOCATION_SELECT, positionOf } from './stock-position'
 import { StockService } from './stock.service'
 import { WmsPhotoStorageService } from './wms-photo-storage.service'
 import { OffersService } from './offers.service'
@@ -295,6 +297,53 @@ export class WmsHandoutService {
     }
   }
 
+  /**
+   * Dotations still open after the end of their shift (or from a previous day), with the units the packer still holds.
+   * Alert only: a dotation is never closed automatically.
+   */
+  async overdue(tenantId: string, warehouseIds: string[] | null) {
+    const { day, tz } = await this.shiftNow(tenantId)
+    const nowHm = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
+      new Date(),
+    )
+    const rows = await this.prisma.wmsHandout.findMany({
+      where: {
+        tenantId,
+        status: WmsHandoutStatus.OPEN,
+        ...(warehouseIds ? { warehouseId: { in: warehouseIds } } : {}),
+      },
+      orderBy: { shiftDate: 'asc' },
+      include: { lines: true, warehouse: { select: { id: true, name: true } } },
+    })
+    const late = rows
+      .map((h) => {
+        const date = h.shiftDate.toISOString().slice(0, 10)
+        const shift = h.shift === 'afternoon' ? 'afternoon' : 'morning'
+        return { h, date, shift: shift as 'morning' | 'afternoon' }
+      })
+      .filter(({ date, shift }) => date < day || (date === day && nowHm >= WMS_TEAM_DEFAULTS.shifts[shift].end))
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...new Set(late.map(({ h }) => h.workerUserId))] } },
+      select: { id: true, fullName: true, email: true, phone: true },
+    })
+    const names = new Map(users.map((u) => [u.id, u.fullName?.trim() || u.email || u.phone || '']))
+    return {
+      items: late
+        .map(({ h, date, shift }) => ({
+          handoutId: h.id,
+          worker: { userId: h.workerUserId, name: names.get(h.workerUserId) ?? '' },
+          warehouse: h.warehouse,
+          date,
+          shift,
+          shiftEnd: WMS_TEAM_DEFAULTS.shifts[shift].end,
+          previousDay: date < day,
+          held: h.lines.reduce((s, l) => s + Math.max(0, heldOf(l)), 0),
+          openedAt: h.openedAt,
+        }))
+        .filter((i) => i.held > 0),
+    }
+  }
+
   /** Handouts of a day (default today) + every handout still open, for the scoped warehouses. */
   async list(tenantId: string, warehouseIds: string[] | null, q: { date?: string }) {
     const { day } = await this.shiftNow(tenantId)
@@ -462,6 +511,7 @@ export class WmsHandoutService {
       workerUserId: string
       lines: HandoutLineInput[]
       clientMutationId?: string
+      allowReserved?: boolean
     },
   ) {
     const mutationId = body.clientMutationId?.trim() || null
@@ -508,7 +558,7 @@ export class WmsHandoutService {
     }
     if (body.lines?.length) {
       try {
-        await this.addLines(tenantId, actorUserId, handoutId, body.lines)
+        await this.addLines(tenantId, actorUserId, handoutId, body.lines, { allowReserved: body.allowReserved === true })
       } catch (err) {
         // Handout row is committed before lines; drop an empty fresh OPEN so retries stay clean.
         if (weCreated && handoutId) {
@@ -530,7 +580,13 @@ export class WmsHandoutService {
     return detail
   }
 
-  async addLines(tenantId: string, actorUserId: string, handoutId: string, input: HandoutLineInput[]) {
+  async addLines(
+    tenantId: string,
+    actorUserId: string,
+    handoutId: string,
+    input: HandoutLineInput[],
+    opts: { allowReserved?: boolean } = {},
+  ) {
     await this.inventorySettings.assertStockMutationsAllowed(tenantId)
     const h = await this.load(tenantId, handoutId)
     this.assertOpen(h)
@@ -582,6 +638,7 @@ export class WmsHandoutService {
         sources.set(key, { id: loc.id, code: loc.code })
       }
     }
+    if (!opts.allowReserved) await this.assertNotTakingReserved(tenantId, h.warehouseId, lines, sku)
     const worker = await this.workerName(tenantId, h.workerUserId)
     const reason = storedReason('handoutOut', { worker })
     await this.prisma.$transaction(async (tx) => {
@@ -626,6 +683,40 @@ export class WmsHandoutService {
     })
     this.prepack.notify(tenantId, h.warehouseId)
     return this.detail(tenantId, h.id)
+  }
+
+  /**
+   * « Étagère » mode: orders reserve loose units. A dotation takes units off the shelf, so it may only take what is
+   * not reserved (En main − Engagé − QC − Endommagé). Beyond that the manager must confirm explicitly (409 with the
+   * numbers). « Colis prêts uniquement » orders reserve bags, never loose units: nothing to check.
+   */
+  private async assertNotTakingReserved(
+    tenantId: string,
+    warehouseId: string,
+    lines: Array<{ variantId: string; qty: number }>,
+    sku: Map<string, string>,
+  ) {
+    const settings = await this.inventorySettings.getSettings(tenantId)
+    if ((settings.reservationMode ?? 'SHELF') === 'PARCEL_ONLY') return
+    const wanted = new Map<string, number>()
+    for (const l of lines) wanted.set(l.variantId, (wanted.get(l.variantId) ?? 0) + l.qty)
+    const levels = await this.prisma.inventoryLevel.findMany({
+      where: { warehouseId, variantId: { in: [...wanted.keys()] } },
+      include: LEVEL_LOCATION_SELECT,
+    })
+    for (const [variantId, qty] of wanted) {
+      const p = positionOf(levels.filter((l) => l.variantId === variantId))
+      const free = Math.max(0, p.onHand - p.reserved - p.qualityControl - p.damaged)
+      if (qty <= free || p.reserved <= 0) continue
+      const reserved = Math.min(p.reserved, qty - free)
+      throw new ConflictException({
+        code: 'HANDOUT_TAKES_RESERVED',
+        ...apiMessage('handout.takesReserved', { sku: sku.get(variantId) ?? variantId, reserved, free, qty }),
+        variantId,
+        reserved,
+        free,
+      })
+    }
   }
 
   // ——— Pre-packed parcels ———

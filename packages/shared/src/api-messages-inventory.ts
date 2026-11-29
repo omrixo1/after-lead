@@ -790,6 +790,26 @@ export const INVENTORY_API_MESSAGES = {
     en: '{sku}: only {available} at location {location} ({qty} requested)',
     ar: '{sku}: {available} فقط في الموقع {location} (المطلوب {qty})',
   },
+  'stockCount.badLocation': {
+    fr: 'Cet emplacement ne se compte pas ici (colis scannés, colis prêts ou dotation en cours).',
+    en: 'This location cannot be counted here (scanned parcels, ready bags or an open dotation).',
+    ar: 'لا يمكن جرد هذا الموقع هنا (طرود ممسوحة أو طرود جاهزة أو تزويد مفتوح).',
+  },
+  'stockCount.belowBlocked': {
+    fr: '{location} : au moins {blocked} unité(s) en contrôle qualité / endommagées sont sur cet emplacement. Traitez-les d’abord.',
+    en: '{location}: at least {blocked} unit(s) in quality control / damaged are at this location. Handle them first.',
+    ar: '{location}: توجد {blocked} وحدة على الأقل قيد مراقبة الجودة / تالفة في هذا الموقع. عالجها أولاً.',
+  },
+  'stockCount.bagsBelowReserved': {
+    fr: '{name} : {reserved} colis sont réservés pour des commandes, le comptage ne peut pas descendre en dessous.',
+    en: '{name}: {reserved} bag(s) are reserved for orders, the count cannot go below that.',
+    ar: '{name}: {reserved} طرد محجوز لطلبات، لا يمكن أن يقل الجرد عن ذلك.',
+  },
+  'handout.takesReserved': {
+    fr: '{sku} : {reserved} unité(s) réservée(s) pour des commandes seraient prises (libres : {free}, demandé {qty}). Continuer ?',
+    en: '{sku}: {reserved} unit(s) reserved for orders would be taken ({free} free, {qty} requested). Continue?',
+    ar: '{sku}: سيتم أخذ {reserved} وحدة محجوزة لطلبات ({free} متاحة، المطلوب {qty}). هل تريد المتابعة؟',
+  },
   'handout.planTooBig': {
     fr: '{sku} : la répartition par format ({planned}) dépasse la quantité remise ({qty})',
     en: '{sku}: the split by format ({planned}) exceeds the quantity handed out ({qty})',
@@ -849,6 +869,16 @@ export const INVENTORY_API_MESSAGES = {
     fr: 'Seulement {free} sac(s) prêt(s) libre(s) pour {name}',
     en: 'Only {free} free ready bag(s) for {name}',
     ar: '{free} أكياس جاهزة متاحة فقط لـ {name}',
+  },
+  'prepack.bagsAtCarrier': {
+    fr: 'Le colis est déjà chez le transporteur : enregistrez son retour au lieu d’annuler.',
+    en: 'The parcel is already with the carrier: record its return instead of cancelling.',
+    ar: 'الطرد لدى شركة النقل بالفعل: سجّل إرجاعه بدلاً من الإلغاء.',
+  },
+  'prepack.carrierCancelFailed': {
+    fr: 'Impossible d’annuler le colis chez le transporteur ({error}). Annulez-le chez lui puis réessayez.',
+    en: 'Could not cancel the parcel at the carrier ({error}). Cancel it there, then try again.',
+    ar: 'تعذّر إلغاء الطرد لدى شركة النقل ({error}). ألغه لديها ثم أعد المحاولة.',
   },
   'etiquetage.unknownLabel': {
     fr: 'Étiquette inconnue : {label}',

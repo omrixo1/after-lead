@@ -59,6 +59,7 @@ model Tenant {
   variantOffers       VariantOffer[]
   offerDefaults       TenantOfferDefault[]
   wmsPrepackStocks    WmsPrepackStock[]
+  inventoryConsistencyReports InventoryConsistencyReport[]
   wmsPrepackBatches   WmsPrepackBatch[]
   wmsPrepackAllocations WmsPrepackAllocation[]
   wmsDamageReports    WmsDamageReport[]
@@ -2823,10 +2824,24 @@ model WmsPrepackStock {
   template    WmsPackTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
   qtyParcels  Int             @default(0)
   qtyReserved Int             @default(0)
+  /// Bags put back after a cancel while they still carry the old order's label (« Étiquette à retirer »).
+  labelsToRemove Int          @default(0)
   updatedAt   DateTime        @updatedAt
 
   @@unique([warehouseId, templateId])
   @@index([tenantId])
+}
+
+/// Nightly stock consistency check result for one tenant (Monitoring). `report` = mismatches by kind + samples.
+model InventoryConsistencyReport {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  mismatches Int
+  report     Json
+
+  @@index([tenantId, createdAt])
 }
 
 /// Journal colis prêts : PACK (déclaration), UNPACK (défaits), DAMAGED (défaits vers Endommagé).

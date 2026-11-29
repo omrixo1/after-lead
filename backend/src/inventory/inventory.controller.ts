@@ -52,6 +52,7 @@ import { QcStockService } from './qc-stock.service'
 import { StockRuleService } from './stock-rule.service'
 import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockService } from './stock.service'
+import { StockCountService, type StockCountInput } from './stock-count.service'
 import { StockPushService } from './stock-push.service'
 import { StockSyncService } from './stock-sync.service'
 import { StockSourceMode } from '@prisma/client'
@@ -131,6 +132,7 @@ export class InventoryController {
     private readonly warehouseLayout: WarehouseLayoutService,
     private readonly stockEvents: StockEventsService,
     private readonly stores: StoreAccessService,
+    private readonly stockCount: StockCountService,
   ) {}
 
   /** Products and stock are shared per workspace; a store filter must still be an allowed store. */
@@ -1755,6 +1757,30 @@ export class InventoryController {
       warehouseId: body.warehouseId,
     })
     return { ok: true }
+  }
+
+  /** « Compter » sheet: countable shelf locations + bag formats of one product in one warehouse. */
+  @RequirePermission('inventory.adjust')
+  @Get('stock/count-sheet')
+  @TenantRoles(...ALL)
+  async countSheet(
+    @Req() req: AuthedRequest,
+    @Query('warehouseId') warehouseId: string,
+    @Query('variantId') variantId: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, warehouseId)
+    return this.stockCount.sheet(tenantId, warehouseId, variantId)
+  }
+
+  /** « Compter » : counted loose units per location + bags per format → ADJUST of the differences. */
+  @RequirePermission('inventory.adjust')
+  @Post('stock/count')
+  @TenantRoles(...ALL)
+  async count(@Req() req: AuthedRequest, @Body() body: StockCountInput) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertWarehouse(req, tenantId, body?.warehouseId)
+    return this.stockCount.apply(tenantId, req.user.sub, body)
   }
 
   @RequirePermission('inventory.adjust')

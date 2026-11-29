@@ -6,7 +6,7 @@ import { runScheduledJob } from '../../common/run-job'
 import { InventoryConsistencyService } from '../../inventory/inventory-consistency.service'
 import { AppsObservabilityService } from './apps-observability.service'
 
-/** Nightly : reserved / onHand vs ledger → alertes Monitoring. */
+/** Nightly stock consistency check → persisted reports (Monitoring) + alerts. */
 @Injectable()
 export class InventoryConsistencyCron {
   private readonly logger = new Logger(InventoryConsistencyCron.name)
@@ -20,13 +20,17 @@ export class InventoryConsistencyCron {
   async nightly() {
     await runScheduledJob('inventory.consistency', async () => {
       const reports = await this.consistency.checkAllTenants({ jobScope: true })
-      const bad = reports.filter((r) => r.reservedMismatch > 0 || r.onHandMismatch > 0)
+      await this.consistency.persist(reports)
+      const bad = reports.filter((r) => r.mismatches > 0)
       if (!bad.length) {
         this.logger.log(`inventory consistency OK (${reports.length} tenants)`)
         return
       }
       for (const r of bad) {
-        const detail = `${r.tenantName}: reserved≠${r.reservedMismatch}, onHand≠${r.onHandMismatch}`
+        const kinds = Object.entries(r.byKind)
+          .map(([k, n]) => `${k}=${n}`)
+          .join(', ')
+        const detail = `${r.tenantName}: ${r.mismatches} (${kinds})`
         this.logger.warn(detail)
         this.observability.reportRuntimeAlert({
           severity: 'P1',
@@ -34,12 +38,7 @@ export class InventoryConsistencyCron {
           ...obsText('title', 'apps.obs.stockLedgerMismatch'),
           detail,
           href: '/monitoring',
-          meta: {
-            tenantId: r.tenantId,
-            reservedMismatch: r.reservedMismatch,
-            onHandMismatch: r.onHandMismatch,
-            samples: r.samples.slice(0, 5),
-          },
+          meta: { tenantId: r.tenantId, mismatches: r.mismatches, byKind: r.byKind, samples: r.samples.slice(0, 5) },
         })
       }
     })

@@ -1490,6 +1490,33 @@ export class ShipmentService {
     if (onManifest) {
       throw new BadRequestException(apiMessage('shipping.alreadyOnValidatedManifest'))
     }
+    await this.cancelAtCarrier(tenantId, orderId, order)
+
+    const backToConfirmed = opts?.returnToConfirmed !== false
+    if (backToConfirmed) {
+      await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
+        tenantId,
+        actorUserId: opts?.actorUserId,
+        reason: storedReason('cancelShipment').reason,
+        source: 'shipping',
+      })
+    }
+    return { ok: true as const }
+  }
+
+  /**
+   * Cancels the parcel at the carrier (when it was created there) and clears the order's shipment fields and scan
+   * tokens. No status change. Throws when the carrier refuses: the caller decides to block or go on.
+   */
+  async cancelAtCarrier(
+    tenantId: string,
+    orderId: string,
+    loaded?: Prisma.OrderGetPayload<{ include: { carrierAccount: true } }>,
+  ) {
+    const order =
+      loaded ??
+      (await this.prisma.order.findFirst({ where: { id: orderId, tenantId }, include: { carrierAccount: true } }))
+    if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     if (order.trackingNumber && order.carrierAccount) {
       const adapter = this.registry.require(order.carrierAccount.carrierKey)
       const creds = this.accounts.decryptCredentials(order.carrierAccount.credentialsEnc)
@@ -1520,17 +1547,6 @@ export class ShipmentService {
       },
     })
     await this.scanTokens.revokeAllForOrder(tenantId, order.id)
-
-    const backToConfirmed = opts?.returnToConfirmed !== false
-    if (backToConfirmed) {
-      await this.transitions.transition(orderId, OrderStatus.CONFIRMED, {
-        tenantId,
-        actorUserId: opts?.actorUserId,
-        reason: storedReason('cancelShipment').reason,
-        source: 'shipping',
-      })
-    }
-    return { ok: true as const }
   }
 
   async markPrinted(tenantId: string, orderIds: string[], actorUserId?: string | null) {

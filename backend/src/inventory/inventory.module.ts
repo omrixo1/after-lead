@@ -24,6 +24,7 @@ import { ShopifyCatalogSyncService } from './shopify-catalog-sync.service'
 import { StockRuleService } from './stock-rule.service'
 import { StockService } from './stock.service'
 import { StockPushService } from './stock-push.service'
+import { StockCountService } from './stock-count.service'
 import { StockSyncService } from './stock-sync.service'
 import { WarehouseSelectionService } from './warehouse-selection.service'
 import { WarehouseService } from './warehouse.service'
@@ -117,6 +118,7 @@ import { PdfModule } from '../shipping/pdf.module'
     ProductCatalogWriteService,
     StockSyncService,
     StockPushService,
+    StockCountService,
     CatalogSyncOverviewService,
     ShopifyCatalogSyncService,
     InventoryConsistencyService,

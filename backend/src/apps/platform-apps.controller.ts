@@ -44,6 +44,12 @@ export class PlatformAppsController {
     return this.observability.collectAlerts()
   }
 
+  /** Latest nightly stock consistency report per workspace (Monitoring). */
+  @Get('inventory-consistency')
+  inventoryConsistency() {
+    return this.observability.inventoryConsistencyReports()
+  }
+
   /** Callback Shopify enregistré vs PUBLIC_API_URL (Monitoring). */
   @Get('webhook-callbacks')
   webhookCallbacks() {
