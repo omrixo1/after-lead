@@ -64,6 +64,7 @@ import { FREE_RECEPTION_PATH, type FreeReceptionState } from '@/lib/free-recepti
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
 import { StockActionsDialogs } from '@/pages/products/StockActionsDialogs'
 import { WarehouseStockChevron } from '@/pages/products/WarehouseStockChevron'
+import { PhysicalQty } from '@/components/stock/PhysicalQty'
 import { PrepackStockPill } from '@/pages/wms/handouts/PrepackStockPill'
 import {
   btnGhostIcon,
@@ -898,10 +899,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                 </th>
                 <th className="px-3 py-2.5 font-semibold">{t('productsUi.col.product')}</th>
                 <th className="px-3 py-2.5 font-semibold">SKU</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.committed')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.available')}</th>
                 <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.onHand')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.committed')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('products.inventory.col.unavailable')}</th>
+                <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.available')}</th>
                 <th className="px-3 py-2.5 text-end font-semibold">{t('productsUi.inv.col.reorder')}</th>
                 <th className="w-10 px-2 py-2.5" aria-label={t('products.inventory.history')} />
                 <th className="w-10 px-2 py-2.5" />
@@ -960,6 +961,17 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   <td className={cn('px-3 py-2 tabular-nums', dt.nums, dt.secondary)}>
                     {r.sku ?? '—'}
                   </td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                    <PhysicalQty value={r.onHand} inBags={r.inBags} />
+                    {(r.withPacker ?? 0) > 0 ? (
+                      <span className="block text-[11px] font-normal text-amber-600 dark:text-amber-400">
+                        {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
+                    {r.reserved}
+                  </td>
                   <td
                     className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}
                     title={t('products.inventory.unavailableDetail', {
@@ -974,14 +986,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     ) : (
                       <span className={dt.secondary}>—</span>
                     )}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {r.reserved}
-                    {(r.reservedBags ?? 0) > 0 ? (
-                      <span className={cn('block text-[11px] font-normal', dt.tertiary)}>
-                        {t('productsUi.inv.committedBags', { n: r.reservedBags ?? 0 })}
-                      </span>
-                    ) : null}
                   </td>
                   <td
                     className="px-3 py-2 text-end"
@@ -1000,22 +1004,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                       </div>
                     ) : (
                       <span className={cn('tabular-nums font-semibold', dt.nums)}>
-                        {r.inventoryTracked ? (r.available ?? '—') : 'Non suivi'}
+                        {r.inventoryTracked ? (r.available ?? '—') : t('productsUi.untracked')}
                       </span>
                     )}
-                  </td>
-                  <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    {r.onHand}
-                    {(r.inBags ?? 0) > 0 ? (
-                      <span className={cn('block text-[11px] font-normal', dt.tertiary)}>
-                        {t('productsUi.inv.inBags', { n: r.inBags ?? 0 })}
-                      </span>
-                    ) : null}
-                    {(r.withPacker ?? 0) > 0 ? (
-                      <span className="block text-[11px] font-normal text-amber-600 dark:text-amber-400">
-                        {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}
-                      </span>
-                    ) : null}
                   </td>
                   <td className="px-3 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     {!channelLocked && canManage ? (
