@@ -16,6 +16,7 @@ import { readDocumentLocale } from '../tenant/document-locale'
 import { LabelPdfService } from './label-pdf.service'
 import { ShippingSettingsService } from './shipping-settings.service'
 import { ShipmentLotsService } from './shipment-lots.service'
+import { moneyText } from '../common/money-text'
 
 @Injectable()
 export class ManifestShippingService {
@@ -606,7 +607,7 @@ export class ManifestShippingService {
         governorate: it.order.shippingGov ?? '—',
         city: it.order.shippingCity ?? '—',
         address: it.order.shippingAddress ?? '',
-        cod: `${cod.toFixed(3)} ${it.order.currency}`,
+        cod: moneyText(cod, it.order.currency),
         qrUrl: issued.url,
         lotRef,
         kind: (lotRef ? 'lot' : 'loose') as 'lot' | 'loose',
@@ -646,7 +647,7 @@ export class ManifestShippingService {
       lots: [...lotsMap.values()].map((l) => ({
         ref: l.ref,
         parcels: l.orderCount,
-        totalCod: `${l.totalCod.toFixed(3)} TND`,
+        totalCod: moneyText(l.totalCod),
       })),
       looseParcels: loose.map((r) => ({
         ref: r.ref,
@@ -654,7 +655,7 @@ export class ManifestShippingService {
         cod: r.cod,
       })),
       totalParcels: m.items.length,
-      totalCod: `${totalCod.toFixed(3)} TND`,
+      totalCod: moneyText(totalCod),
       generatedAt: (bordereau ? m.createdAt : new Date()).toISOString(),
       documentLocale: await readDocumentLocale(this.prisma, tenantId),
       ...(bordereau ? { bordereau } : {}),

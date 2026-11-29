@@ -23,7 +23,7 @@ import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import type { OrderDetail } from '@/lib/orders-api'
 import { moneyLabel } from '@/lib/orders-api'
-import { carrierDisplay } from '@/lib/carrier-label'
+import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
 import { formatMoney } from '@/lib/money'
 import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
@@ -659,10 +659,9 @@ export function OrderDrawer({
                         {t('orderDrawer.carrier')}
                       </dt>
                       <dd>
-                        {carrierDisplay(
-                          detail?.carrier || (order.carrier !== '—' ? order.carrier : null) || '—',
-                          t('lots.noCarrier'),
-                        )}
+                        {(detail ? orderCarrierName(detail, t('lots.noCarrier')) : '') ||
+                          carrierDisplay(order.carrier, t('lots.noCarrier')) ||
+                          '—'}
                       </dd>
                     </div>
                     {detail?.carrierStatus?.raw ? (

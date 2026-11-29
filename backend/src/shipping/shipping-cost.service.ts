@@ -18,6 +18,7 @@ import {
   type TariffVersionInput,
 } from './shipping-cost.logic'
 import { ShippingTariffService, type TariffScope } from './shipping-tariff.service'
+import { moneyText } from '../common/money-text'
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
 
@@ -452,7 +453,7 @@ export class ShippingCostService {
       .sort((a, b) => b.count - a.count)
       .map((x) => ({
         ...x,
-        suggestion: `Mettre à jour la grille pour ${x.governorate} (écart moyen ${x.avgGap.toFixed(3)} TND sur ${x.count} colis)`,
+        suggestion: `Mettre à jour la grille pour ${x.governorate} (écart moyen ${moneyText(x.avgGap)} sur ${x.count} colis)`,
       }))
   }
 

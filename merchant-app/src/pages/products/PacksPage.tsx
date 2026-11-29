@@ -1,3 +1,4 @@
+import { formatMoney } from '@afterlead/shared'
 import { useCallback, useEffect, useState } from 'react'
 import { Plus } from 'lucide-react'
 
@@ -209,10 +210,10 @@ export function PacksPage() {
                   <td className="px-3 py-2.5 text-neutral-600 dark:text-neutral-300">
                     {row.boutique?.name ?? '—'}
                   </td>
-                  <td className="px-3 py-2.5 tabular-nums">{row.price.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{formatMoney(row.price)}</td>
                   <td className="px-3 py-2.5 tabular-nums">{row.available ?? '—'}</td>
                   <td className="px-3 py-2.5 tabular-nums">{row.prepackFree}</td>
-                  <td className="px-3 py-2.5 tabular-nums">{row.marginHint.toFixed(3)}</td>
+                  <td className="px-3 py-2.5 tabular-nums">{formatMoney(row.marginHint)}</td>
                   <td className="px-3 py-2.5">
                     <span
                       className={cn(

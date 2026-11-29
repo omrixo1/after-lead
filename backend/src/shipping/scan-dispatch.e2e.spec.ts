@@ -408,7 +408,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
       code: `BRD-${day}-001`,
       carrierName: 'Transporteur test',
       totalParcels: 2,
-      totalCod: '54.000 TND',
+      totalCod: '54,000 TND',
       bordereau: { totalPieces: 2 },
     })
     expect((sheet.body.rows as Body[]).map((r) => r.parcels)).toEqual([1, 1])
@@ -589,7 +589,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     // The bordereau counts the two sent orders only (27 + 27), never the red lines.
     const st = await state()
     const sheet = await owner('GET', `/shipping/manifests/${st.bordereaux[0]!.id}/print-data`)
-    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54.000 TND' })
+    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54,000 TND' })
     expect((sheet.body.rows as Body[]).map((r) => r.ref).sort()).toEqual(['#LVV1', '#LVV3'])
   })
 
@@ -644,7 +644,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(again.body.jobId).toBe(first.body.jobId)
     expect(mock.parcelCount() - before).toBe(3)
     const sheet = await owner('GET', `/shipping/manifests/${bordereaux[0]!.id}/print-data`)
-    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54.000 TND' })
+    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54,000 TND' })
 
     // « Terminer »: the sent lines stay in the history, the error line moves to a new, small batch.
     const closed = await owner('POST', '/shipping/scan-dispatch/close', {})
@@ -663,7 +663,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const last = await state()
     expect(last.bordereaux).toHaveLength(1)
     const lastSheet = await owner('GET', `/shipping/manifests/${last.bordereaux[0]!.id}/print-data`)
-    expect(lastSheet.body).toMatchObject({ totalParcels: 1, totalCod: '100.000 TND' })
+    expect(lastSheet.body).toMatchObject({ totalParcels: 1, totalCod: '100,000 TND' })
   })
 
   it('the carrier is chosen before printing: label version, filter, one bordereau per carrier, old-flow orders refused', async () => {

@@ -12,6 +12,7 @@ import bwipjs from 'bwip-js'
 import PDFDocument from 'pdfkit'
 
 import { formatGregorianDate, formatGregorianDateTime } from '../common/gregorian-date'
+import { moneyText } from '../common/money-text'
 
 /**
  * PDF_RENDERER=legacy: the PDFKit layouts used before the HTML templates (French only, Helvetica,
@@ -26,7 +27,7 @@ export class LegacyPdfService {
     const done = this.collect(doc)
     for (const label of data.labels) {
       doc.addPage({ size: [size.w, size.h], margin: 10 })
-      const amount = `${Number(label.totalTtc).toFixed(3)} ${label.currency || 'TND'}`
+      const amount = moneyText(Number(label.totalTtc), label.currency)
 
       doc.fontSize(9).font('Helvetica-Bold').text(data.carrierName.toUpperCase(), { align: 'center' })
       doc.fontSize(7).font('Helvetica').text('After Lead', { align: 'center' })
@@ -104,7 +105,7 @@ export class LegacyPdfService {
       try {
         const mQr = await bwipjs.toBuffer({ bcid: 'qrcode', text: input.manifestQrUrl, scale: 3, includetext: false })
         doc.image(mQr, 480, 40, { width: 72, height: 72 })
-        doc.fontSize(7).text('QR manifeste', 480, 114, { width: 72, align: 'center' })
+        doc.fontSize(7).text('QR bordereau', 480, 114, { width: 72, align: 'center' })
       } catch {
         /* ignore */
       }

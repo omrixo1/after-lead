@@ -1361,9 +1361,9 @@ describe('Confirmation queue', () => {
       orderBy: { enteredAt: 'asc' },
     })
     expect(history.map((h) => h.reason)).toEqual([
-      expect.stringContaining('−12.000 → −8.000'),
-      expect.stringContaining('−8.000 → −16.000'),
-      expect.stringContaining('retirée (−16.000'),
+      expect.stringContaining('−12,000 → −8,000'),
+      expect.stringContaining('−8,000 → −16,000'),
+      expect.stringContaining('retirée (−16,000'),
     ])
     await prisma.workTeam.updateMany({
       where: { tenantId, name: 'Confirmation test' },
@@ -1563,8 +1563,8 @@ describe('Confirmation queue', () => {
       orderBy: { enteredAt: 'asc' },
     })
     expect(history.map((h) => h.reason)).toEqual([
-      expect.stringContaining('0.000 → 7.000'),
-      expect.stringContaining('7.000 → 3.000'),
+      expect.stringContaining('0,000 → 7,000'),
+      expect.stringContaining('7,000 → 3,000'),
     ])
   })
 
@@ -1659,7 +1659,7 @@ describe('Confirmation queue', () => {
         where: { orderId: order.id, reason: { contains: 'Offre :' } },
       })
       expect(history).toHaveLength(1)
-      expect(history[0]!.reason).toContain('2 unités (39.920 TND) → 3 unités (52.390 TND)')
+      expect(history[0]!.reason).toContain('2 unités (39,920 TND) → 3 unités (52,390 TND)')
 
       const one = await patch(order.id, { offerChange: { lineIndex: 0, units: 1 } })
       expect((one.body.order as { total: number }).total).toBe(24.95)
@@ -1716,7 +1716,7 @@ describe('Confirmation queue', () => {
       const history = await prisma.orderStatusHistory.findMany({
         where: { orderId: order.id, reason: { contains: 'Offre ajoutée' } },
       })
-      expect(history.map((h) => h.reason)).toEqual(['Offre ajoutée : 2 unités (+39.920) · Ski Wax'])
+      expect(history.map((h) => h.reason)).toEqual(['Offre ajoutée : 2 unités (+39,920) · Ski Wax'])
 
       // The same offer can be added again; removing one line keeps the other.
       const again = await patch(order.id, { addOffer: { variantId: waxId, units: 2 } })

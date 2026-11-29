@@ -82,7 +82,7 @@ import {
 } from '@/pages/orders/order-actions'
 import { addOrdersToManifests } from '@/pages/orders/manifest-logic'
 import { addManifestItem } from '@/lib/scan-api'
-import { carrierDisplay } from '@/lib/carrier-label'
+import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -796,7 +796,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     date: formatListDate(item.createdAt),
     ...ago,
     sort: new Date(item.createdAt).getTime(),
-    carrier: item.carrierAccount?.name?.trim() || item.carrier?.trim() || '—',
+    carrier: orderCarrierName(item, '') || '—',
     carrierAccountId: item.carrierAccountId ?? item.carrierAccount?.id ?? null,
     lotId: item.lotId ?? item.lot?.id ?? null,
     lotRef: item.lot?.ref ?? null,

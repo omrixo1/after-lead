@@ -9,6 +9,7 @@ import {
   Warehouse,
 } from 'lucide-react'
 
+import { formatMoney } from '@afterlead/shared'
 import { MOTION_SPRING, useMotionEnabled } from '@afterlead/ui'
 import {
   DropdownMenu,
@@ -19,7 +20,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/lib/i18n'
-import { formatMoneyTn } from '@/pages/home/home-format'
 import { cn } from '@/lib/utils'
 
 export type LotGroupHeaderStatus =
@@ -66,19 +66,9 @@ export function carrierAccentColor(carrierName: string | null | undefined): stri
   return `hsl(${hue} 55% 42%)`
 }
 
-export function formatLotCod(
-  amount: number,
-  locale: string,
-  currency = 'TND',
-): string {
-  const loc = locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN'
-  if (currency === 'TND') return formatMoneyTn(amount, loc)
-  return (
-    new Intl.NumberFormat(loc, {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-    }).format(amount) + ` ${currency}`
-  )
+/** COD total of a lot: « 49,950 TND » in every language (the locale argument is kept for call sites). */
+export function formatLotCod(amount: number, _locale: string, currency = 'TND'): string {
+  return formatMoney(amount, currency)
 }
 
 /** Contenu visuel compact 52px — réutilisable table / drawer. */

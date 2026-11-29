@@ -100,7 +100,7 @@ export function MyUpsellPointsPage() {
                     </td>
                     <td className="px-3 py-2">{kindLabel(r.kind)}</td>
                     <td className="px-3 py-2 text-end tabular-nums">
-                      {r.addedValueTnd.toFixed(3)}
+                      {formatMoney(r.addedValueTnd)}
                     </td>
                     <td className="px-3 py-2 text-end tabular-nums">
                       {r.points.toFixed(1)}

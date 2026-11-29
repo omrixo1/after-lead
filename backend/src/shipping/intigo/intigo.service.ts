@@ -22,6 +22,7 @@ import {
   type IntigoParcelByName,
   type IntigoSource,
 } from './intigo.types'
+import { moneyAmountText } from '../../common/money-text'
 
 export const INTIGO_KEY = 'intigo'
 const INTIGO_PLATFORM = 'afterlead'
@@ -435,7 +436,7 @@ export class IntigoService {
       const price = order.isCod ? orderCod(order).total : 0
       if (price > INTIGO_COD_SOFT_CAP && !settings.allowHighCod) {
         {
-          const msg = apiMessage('shipping.intigoHighCodBlocked', { amount: price.toFixed(3) })
+          const msg = apiMessage('shipping.intigoHighCodBlocked', { amount: moneyAmountText(price) })
           outcomes.set(order.id, {
             ok: false,
             error: msg.message,

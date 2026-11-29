@@ -1,3 +1,4 @@
+import { formatMoneyAmount } from '@afterlead/shared'
 import { useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
 
@@ -223,7 +224,7 @@ export function OrdersListView({ title, emptyKey, label, status }: Props) {
                   </span>
                 </DataTableCell>
                 <DataTableCell align="end">
-                  <CellAmount value={Number(row.total).toFixed(3)} currency={row.currency} />
+                  <CellAmount value={formatMoneyAmount(Number(row.total))} currency={row.currency} />
                 </DataTableCell>
                 <DataTableCell>
                   <span className="truncate text-[13px] text-neutral-500">

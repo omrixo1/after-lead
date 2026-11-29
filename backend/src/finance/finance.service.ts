@@ -32,6 +32,7 @@ import {
 } from './finance-math'
 import { FinanceStorageService } from './finance-storage.service'
 import { dinarsToMillimes, money } from './money'
+import { moneyAmountText } from '../common/money-text'
 
 type Actor = {
   userId: string
@@ -1068,7 +1069,7 @@ export class FinanceService {
       '',
       ...run.lines.map(
         (l) =>
-          `${l.employee.fullName}: base ${(l.baseMillimes / 1000).toFixed(3)} + comm ${(l.commissionsMillimes / 1000).toFixed(3)} + bonus ${(l.bonusMillimes / 1000).toFixed(3)} − avances ${(l.advancesMillimes / 1000).toFixed(3)} = net ${(l.netMillimes / 1000).toFixed(3)} TND`,
+          `${l.employee.fullName}: base ${moneyAmountText(l.baseMillimes / 1000)} + comm ${moneyAmountText(l.commissionsMillimes / 1000)} + bonus ${moneyAmountText(l.bonusMillimes / 1000)} − avances ${moneyAmountText(l.advancesMillimes / 1000)} = net ${moneyAmountText(l.netMillimes / 1000)} TND`,
       ),
     ]
     return lines.join('\n')

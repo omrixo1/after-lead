@@ -1,3 +1,4 @@
+import { formatMoney } from '@afterlead/shared'
 import {
   useCallback,
   useEffect,
@@ -113,7 +114,7 @@ function verificationLabel(v: ScanVerification, message: string, t: (key: Messag
 
 function money(total?: number, currency?: string) {
   if (total == null) return '—'
-  return `${total.toFixed(3)} ${currency || 'TND'}`
+  return formatMoney(total, currency || 'TND')
 }
 
 export function ScanBatchModal({

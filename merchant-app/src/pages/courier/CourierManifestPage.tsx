@@ -1,3 +1,4 @@
+import { formatMoney, formatMoneyAmount } from '@afterlead/shared'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { MapPin, Phone } from 'lucide-react'
@@ -72,7 +73,7 @@ export function CourierManifestPage() {
                     <span className="text-[11px] font-bold text-red-600">{t('courierUi.cancelledBadge')}</span>
                   ) : (
                     <span className="text-[13px] font-semibold text-red-700 tabular-nums">
-                      {it.total.toFixed(3)} {it.currency}
+                      {formatMoney(it.total, it.currency)}
                     </span>
                   )}
                   <p className="text-[11px] text-neutral-400">{statusLabel(it.status)}</p>
@@ -199,7 +200,7 @@ export function CourierOrderPage() {
         </p>
         <p className="mt-2 text-[20px] font-bold">
           <span className="text-red-700">
-            {t('courierUi.cod', { amount: order.total.toFixed(3), currency: order.currency })}
+            {t('courierUi.cod', { amount: formatMoneyAmount(order.total), currency: order.currency })}
           </span>
         </p>
       </div>

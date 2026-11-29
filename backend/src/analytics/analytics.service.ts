@@ -513,6 +513,18 @@ export class AnalyticsService {
     }
   }
 
+  /** Carrier key → the workspace's account name(s) (« Intigo Sfax / Intigo Tunis »), never the raw key. */
+  private async carrierNamesByKey(tenantId: string) {
+    const accounts = await this.prisma.carrierAccount.findMany({
+      where: { tenantId },
+      select: { carrierKey: true, name: true },
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
+    })
+    const names = new Map<string, string[]>()
+    for (const a of accounts) names.set(a.carrierKey, [...(names.get(a.carrierKey) ?? []), a.name])
+    return new Map([...names].map(([key, list]) => [key, [...new Set(list)].join(' / ')]))
+  }
+
   private async deliveryReport(tenantId: string, filters: DashboardFilters, restricted: boolean) {
     const overview = await this.overviewBase(
       tenantId,
@@ -520,7 +532,11 @@ export class AnalyticsService {
       filters.memberIds[0] ?? 'system',
       restricted ? 'AGENT' : 'OWNER',
     )
-    const logistics = (overview.logistics as Array<Record<string, unknown>>) ?? []
+    const carrierNames = await this.carrierNamesByKey(tenantId)
+    const logistics = ((overview.logistics as Array<Record<string, unknown>>) ?? []).map((row) => ({
+      ...row,
+      carrier: carrierNames.get(String(row.carrier)) ?? row.carrier,
+    }))
     const feeStats = await this.deliveryCostStats(tenantId, filters)
     const blocked = await this.blockedParcels(tenantId, 3, filters)
     const zones = await this.zoneIntelligence(tenantId, filters)
@@ -1030,6 +1046,7 @@ export class AnalyticsService {
         externalNumber: true,
         status: true,
         carrier: true,
+        carrierAccount: { select: { name: true } },
         carrierUpdatedAt: true,
         shipmentLastError: true,
       },
@@ -1039,7 +1056,7 @@ export class AnalyticsService {
       id: r.id,
       number: r.externalNumber,
       status: r.status,
-      carrier: r.carrier,
+      carrier: r.carrierAccount?.name ?? r.carrier,
       lastUpdate: r.carrierUpdatedAt?.toISOString() ?? null,
       error: r.shipmentLastError,
     }))

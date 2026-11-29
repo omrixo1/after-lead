@@ -21,6 +21,7 @@ import { getShipmentLot, type ShipmentLotRow } from '@/lib/shipping-lots-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { cn } from '@/lib/utils'
 import { appDateLocale } from '@/lib/date-format'
+import { orderCarrierName } from '@/lib/carrier-label'
 import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import { apiMessageText, guidanceText } from '@/lib/api-text'
 import { getAppLocale, useI18n, type MessageKey } from '@/lib/i18n'
@@ -51,7 +52,7 @@ function looksLikeLotScan(raw: string) {
 
 function money(total?: number, currency?: string) {
   if (total == null) return '—'
-  return `${Number(total).toFixed(3)} ${currency || 'TND'}`
+  return formatMoney(Number(total), currency || 'TND')
 }
 
 function fmtDate(iso?: string | null) {
@@ -272,7 +273,7 @@ function OrderSheet({
       <Section title={t('scanUi.lookup.logistics')}>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
           <Kv label={t('scanUi.lookup.warehouse')} value={order.warehouse?.name} />
-          <Kv label={t('scanUi.lookup.carrier')} value={order.carrier} />
+          <Kv label={t('scanUi.lookup.carrier')} value={orderCarrierName(order, t('lots.noCarrier'))} />
           <Kv label={t('scanUi.lookup.tracking')} value={order.trackingNumber} />
           <Kv
             label={t('scanUi.lookup.label')}

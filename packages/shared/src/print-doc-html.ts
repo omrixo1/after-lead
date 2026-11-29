@@ -715,7 +715,7 @@ export function buildLotLabelHtml(data: PrintLotLabelPayload): string {
       const rows = page.orders
         .map(
           (o) =>
-            `<tr><td>${escapeHtml(o.ref)}</td><td>${escapeHtml(docGovernorate(loc, o.shippingGov) || '—')}</td><td class="num">${o.total.toFixed(3)}</td></tr>`,
+            `<tr><td>${escapeHtml(o.ref)}</td><td>${escapeHtml(docGovernorate(loc, o.shippingGov) || '—')}</td><td class="num">${formatMoney(o.total, 3, loc)}</td></tr>`,
         )
         .join('')
       const showQr = pageIdx === 0 || page.continuation === 1
@@ -737,7 +737,7 @@ export function buildLotLabelHtml(data: PrintLotLabelPayload): string {
         <div class="info">
           <div><strong>${escapeHtml(carrierName)}</strong></div>
           <div>${escapeHtml(data.warehouseName || '—')}</div>
-          <div>${tx('printDoc.lot.summary', { date: data.dateLabel, count: data.parcelsCount, amount: docLtr(`${data.totalCod.toFixed(3)} ${data.currency}`) })}</div>
+          <div>${tx('printDoc.lot.summary', { date: data.dateLabel, count: data.parcelsCount, amount: docLtr(`${formatMoney(data.totalCod, 3, loc)} ${data.currency}`) })}</div>
         </div>
         <table>
           <thead><tr><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.governorateShort')}</th><th>${tx('printDoc.col.cod')}</th></tr></thead>

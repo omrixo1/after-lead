@@ -97,6 +97,7 @@ import {
   type RecallPreset,
   type TenantConfirmationSettingsDto,
 } from './confirmation.types'
+import { moneyAmountText, moneyText } from '../common/money-text'
 
 
 @Injectable()
@@ -2563,7 +2564,7 @@ export class ConfirmationService {
         select: { shippingFee: true, total: true, currency: true, tags: true },
       })
       if (cur && Number.isFinite(nextFee) && Math.abs(Number(cur.shippingFee) - nextFee) > 0.0005) {
-        const fmt = (n: number) => n.toFixed(3)
+        const fmt = moneyAmountText
         historyReasons.push(
           nextFee <= 0.0005
             ? `Frais de livraison retirés (−${fmt(Number(cur.shippingFee))} ${cur.currency || 'TND'})`
@@ -2631,7 +2632,7 @@ export class ConfirmationService {
       })) as unknown as Prisma.InputJsonValue
       data.total = new Prisma.Decimal(disc.total)
       if (!offerPcts && Math.abs(disc.newDiscount - disc.oldDiscount) > 0.0005) {
-        const fmt = (n: number) => n.toFixed(3)
+        const fmt = moneyAmountText
         historyReasons.push(
           disc.newDiscount <= 0.0005
             ? `Remise boutique retirée (−${fmt(disc.oldDiscount)} ${currency})`
@@ -2687,9 +2688,9 @@ export class ConfirmationService {
     return this.orderCard(tenantId, orderId, agentUserId)
   }
 
-  /** « 2 unités (39.920 TND) » for history lines. */
+  /** « 2 unités (39,920 TND) » for history lines. */
   private offerLabel(units: number, price: number, currency: string) {
-    return `${units} ${units > 1 ? 'unités' : 'unité'} (${price.toFixed(3)} ${currency})`
+    return `${units} ${units > 1 ? 'unités' : 'unité'} (${moneyText(price, currency)})`
   }
 
   /** The agent may only keep, remove or re-discount-never the lines: no new line, no quantity / price change, no discount change. */
@@ -2895,7 +2896,7 @@ export class ConfirmationService {
       lines,
       pcts,
       note: already
-        ? `Offre ajoutée : ${computed.units} ${computed.units > 1 ? 'unités' : 'unité'} (+${computed.price.toFixed(3)}) · ${title}`
+        ? `Offre ajoutée : ${computed.units} ${computed.units > 1 ? 'unités' : 'unité'} (+${moneyAmountText(computed.price)}) · ${title}`
         : `Produit ajouté : ${title} · ${this.offerLabel(computed.units, computed.price, currency)}`,
     }
   }

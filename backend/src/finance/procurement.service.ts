@@ -26,6 +26,7 @@ import {
 } from './finance-math'
 import { dinarsToMillimes, money } from './money'
 import { NOT_HELD_LEVEL } from '../inventory/stock-position'
+import { moneyAmountText, moneyText } from '../common/money-text'
 
 type Actor = { userId: string; role: MembershipRole }
 
@@ -1055,16 +1056,16 @@ export class ProcurementService {
       const y = doc.y
       doc.text(label || line.variantId, 40, y, { width: 210 })
       doc.text(String(line.qty), 260, y, { width: 50 })
-      doc.text((line.unitCostMillimes / 1000).toFixed(3), 320, y, { width: 80 })
-      doc.text((lineTotal / 1000).toFixed(3), 420, y)
+      doc.text(moneyAmountText(line.unitCostMillimes / 1000), 320, y, { width: 80 })
+      doc.text(moneyAmountText(lineTotal / 1000), 420, y)
     }
     doc.moveDown()
     const extra = this.extraTotal(purchase)
     if (extra > 0) {
-      doc.text(`Frais annexes : ${(extra / 1000).toFixed(3)} TND`)
+      doc.text(`Frais annexes : ${moneyText(extra / 1000)}`)
       total += extra
     }
-    doc.font('Helvetica-Bold').text(`Total : ${(total / 1000).toFixed(3)} TND`)
+    doc.font('Helvetica-Bold').text(`Total : ${moneyText(total / 1000)}`)
     if (purchase.note) {
       doc.moveDown()
       doc.font('Helvetica').text(`Note : ${purchase.note}`)
