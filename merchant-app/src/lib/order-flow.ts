@@ -23,11 +23,6 @@ export function flowStepCount(counts: OrdersCountsResponse | null | undefined, s
   return ORDER_FLOW_STEPS[step].reduce((sum, status) => sum + (counts.byStatus[status] ?? 0), 0)
 }
 
-/** Sidebar Préparation badge: packing in classic, labels-to-print in parcel mode. */
-export function preparationBadgeStep(parcelOnly: boolean): OrderFlowStep {
-  return parcelOnly ? 'toLabel' : 'toPack'
-}
-
 /** Badge text: hidden at 0, capped at « 99+ ». */
 export function badgeCount(n: number): string | null {
   if (n <= 0) return null

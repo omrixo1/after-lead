@@ -55,7 +55,7 @@ import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchUnmappedCount } from '@/lib/inventory-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
-import { badgeCount, flowStepCount, preparationBadgeStep, type OrderFlowStep } from '@/lib/order-flow'
+import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
 import { useOrderCountsQuery } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -358,13 +358,16 @@ export function AppShell() {
       const n = flowStepCount(countsQ.data, s)
       return { value: badgeCount(n), label: n > 0 ? t(key, { n }) : undefined }
     }
+    const none = { value: null, label: undefined }
+    const readyForCourier = step('readyForCourier', 'nav.badge.readyForCourier')
+    // « Colis prêts »: orders are never packed; labels are printed on Expédition › Expédier.
+    const toLabel = parcelOnly ? step('toLabel', 'nav.badge.toLabel') : none
     return {
       toConfirm: step('toConfirm', 'nav.badge.toConfirm'),
-      toPack: step(
-        preparationBadgeStep(parcelOnly),
-        parcelOnly ? 'nav.badge.toLabel' : 'nav.badge.toPack',
-      ),
-      readyForCourier: step('readyForCourier', 'nav.badge.readyForCourier'),
+      toPack: parcelOnly ? none : step('toPack', 'nav.badge.toPack'),
+      toLabel,
+      readyForCourier,
+      shipping: toLabel.value ? toLabel : readyForCourier,
     }
   }, [countsQ.data, parcelOnly, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
@@ -374,9 +377,11 @@ export function AppShell() {
         ? flowBadges.toConfirm.value
         : item.id === 'warehouse.preparation'
           ? flowBadges.toPack.value
-          : item.id === 'shipping.manifests'
-            ? flowBadges.readyForCourier.value
-            : null
+          : item.id === 'shipping.ship'
+            ? flowBadges.toLabel.value
+            : item.id === 'shipping.manifests'
+              ? flowBadges.readyForCourier.value
+              : null
 
   const renderItems = (items: MerchantNavItem[]) =>
     items.map((item) => {
@@ -503,8 +508,8 @@ export function AppShell() {
                       renderItems={renderItems}
                       flyoutItems={flyout}
                       itemBadge={itemBadge}
-                      badge={flowBadges.readyForCourier.value}
-                      badgeLabel={flowBadges.readyForCourier.label}
+                      badge={flowBadges.shipping.value}
+                      badgeLabel={flowBadges.shipping.label}
                     />
                   ) : null}
 
