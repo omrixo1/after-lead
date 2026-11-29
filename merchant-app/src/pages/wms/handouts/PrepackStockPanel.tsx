@@ -22,6 +22,7 @@ import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
 import {
+  clearLabelsToRemove,
   HANDOUT_DAMAGE_REASONS,
   unpackParcels,
   type HandoutDamageReason,
@@ -41,8 +42,20 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
   const scope = useQueryScope()
   const qc = useQueryClient()
   const { t } = useI18n()
+  const { token } = useAuth()
   const q = usePrepackStock(warehouseId)
   const [unpack, setUnpack] = useState<{ cell: PrepackStockItem; product: string } | null>(null)
+
+  async function labelsRemoved(cell: PrepackStockItem) {
+    if (!token) return
+    try {
+      const res = await clearLabelsToRemove(token, { warehouseId: cell.warehouse.id, templateId: cell.template.id })
+      toast.success(t('wmsHandout.stock.labelsRemovedDone', { n: res.cleared }))
+      if (scope) void qc.invalidateQueries({ queryKey: queryKeys.orders.wmsHandouts(scope) })
+    } catch (e) {
+      toast.error(errText(e, t('common.error')))
+    }
+  }
 
   if (q.isLoading) return <TablePageSkeleton />
   const items = q.data?.items ?? []
@@ -90,6 +103,15 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
                             <span className={cn('text-xs', cell.reserved ? 'text-neutral-600 dark:text-neutral-300' : 'text-neutral-400')}>
                               {t('wmsHandout.stock.cell.reserved', { n: cell.reserved })}
                             </span>
+                            {(cell.labelsToRemove ?? 0) > 0 ? (
+                              <span
+                                className="mt-0.5 rounded-full bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-300"
+                                title={t('wmsHandout.stock.labelsHint')}
+                                data-testid={`prepack-labels-${size}`}
+                              >
+                                {t('wmsHandout.stock.cell.labels', { n: cell.labelsToRemove ?? 0 })}
+                              </span>
+                            ) : null}
                             {canManage ? (
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
@@ -109,6 +131,11 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
                                   >
                                     {t('wmsHandout.stock.unpack')}
                                   </DropdownMenuItem>
+                                  {(cell.labelsToRemove ?? 0) > 0 ? (
+                                    <DropdownMenuItem onSelect={() => void labelsRemoved(cell)}>
+                                      {t('wmsHandout.stock.labelsRemoved')}
+                                    </DropdownMenuItem>
+                                  ) : null}
                                 </DropdownMenuContent>
                               </DropdownMenu>
                             ) : null}

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -26,6 +27,7 @@ import {
   fetchHandoutSources,
   fetchHandoutWorkers,
   fetchHandouts,
+  HANDOUT_TAKES_RESERVED,
   openHandout,
   type HandoutDetail,
   type HandoutListItem,
@@ -98,6 +100,7 @@ function OpenBody({
   const [packerName, setPackerName] = useState('')
   const [packerPhone, setPackerPhone] = useState('')
   const [packerBusy, setPackerBusy] = useState(false)
+  const [reservedPrompt, setReservedPrompt] = useState<string | null>(null)
 
   const workersQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'list', 'workers') : ['orders', 'handouts', 'workers', 'off'],
@@ -161,7 +164,7 @@ function OpenBody({
     (l) => l.qty <= 0 || !l.fromLocationId || l.qty > physicalOf(l) || looseUnits(l.qty, l.counts) < 0,
   )
 
-  async function submit() {
+  async function submit(allowReserved = false) {
     if (!token) return
     if (!lines.length) {
       setError(t('wmsHandout.open.empty'))
@@ -177,12 +180,16 @@ function OpenBody({
     }))
     try {
       const h = topUp
-        ? await addHandoutLines(token, topUp.id, payload)
-        : await openHandout(token, { warehouseId, workerUserId: workerId, lines: payload })
+        ? await addHandoutLines(token, topUp.id, payload, { allowReserved })
+        : await openHandout(token, { warehouseId, workerUserId: workerId, lines: payload, allowReserved })
       toast.success(t('wmsHandout.open.done', { n: units, name: h.worker.name }))
       onDone(h)
       onClose()
     } catch (e) {
+      if (e instanceof ApiError && e.code === HANDOUT_TAKES_RESERVED) {
+        setReservedPrompt(errText(e, t('wmsHandout.reserved.title')))
+        return
+      }
       if (e instanceof ApiError && (e.code === 'TIMEOUT' || e.code === 'NETWORK')) {
         try {
           if (topUp) {
@@ -408,6 +415,19 @@ function OpenBody({
         {t('wmsHandout.open.submit', { n: units })}
       </Button>
     </DialogFooter>
+    <ConfirmDialog
+      open={reservedPrompt != null}
+      onOpenChange={(v) => !v && setReservedPrompt(null)}
+      title={t('wmsHandout.reserved.title')}
+      description={reservedPrompt ?? ''}
+      confirmLabel={t('wmsHandout.reserved.confirm')}
+      cancelLabel={t('common.cancel')}
+      loading={busy}
+      onConfirm={() => {
+        setReservedPrompt(null)
+        void submit(true)
+      }}
+    />
     </>
   )
 }

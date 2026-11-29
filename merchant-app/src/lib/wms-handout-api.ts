@@ -109,6 +109,8 @@ export type PrepackStockItem = {
   parcels: number
   reserved: number
   free: number
+  /** Bags put back after a cancel that still carry the old order's label. */
+  labelsToRemove?: number
   template: PackTemplate
 }
 
@@ -212,7 +214,14 @@ export function fetchMyHandout(token: string) {
 
 export function openHandout(
   token: string,
-  body: { warehouseId: string; workerUserId: string; lines: HandoutLineInput[]; clientMutationId?: string },
+  body: {
+    warehouseId: string
+    workerUserId: string
+    lines: HandoutLineInput[]
+    clientMutationId?: string
+    /** Explicit override after « X réservés pour des commandes — continuer ? » (SHELF mode). */
+    allowReserved?: boolean
+  },
 ) {
   return post<HandoutDetail>(token, '', {
     ...body,
@@ -220,9 +229,12 @@ export function openHandout(
   })
 }
 
-export function addHandoutLines(token: string, id: string, lines: HandoutLineInput[]) {
-  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/lines`, { lines })
+export function addHandoutLines(token: string, id: string, lines: HandoutLineInput[], opts?: { allowReserved?: boolean }) {
+  return post<HandoutDetail>(token, `/${encodeURIComponent(id)}/lines`, { lines, ...(opts?.allowReserved ? { allowReserved: true } : {}) })
 }
+
+/** Server refusal when a SHELF-mode handout would take units reserved for confirmed orders. */
+export const HANDOUT_TAKES_RESERVED = 'HANDOUT_TAKES_RESERVED'
 
 export function declareParcels(
   token: string,
@@ -330,6 +342,29 @@ export function unpackParcels(
   },
 ) {
   return post<{ ok: true }>(token, '/prepack/unpack', body)
+}
+
+export function clearLabelsToRemove(token: string, body: { warehouseId: string; templateId: string; count?: number }) {
+  return post<{ cleared: number; left: number }>(token, '/prepack/labels-removed', body)
+}
+
+export function fetchOverdueHandouts(token: string, warehouseId?: string | null) {
+  const q = warehouseId ? `?warehouseId=${encodeURIComponent(warehouseId)}` : ''
+  return apiFetch<{ items: OverdueHandout[] }>(`${BASE}/overdue${q}`, { token })
+}
+
+export type OverdueHandout = {
+  handoutId: string
+  worker: { userId: string; name: string }
+  warehouse: { id: string; name: string }
+  date: string
+  shift: 'morning' | 'afternoon'
+  shiftEnd: string
+  previousDay: boolean
+  /** Shift days since the handout's day (0 = today, 1 = yesterday). */
+  daysAgo: number
+  held: number
+  openedAt: string
 }
 
 export function fetchOrdersPrepack(token: string, orderIds: string[]) {

@@ -683,6 +683,7 @@ export class WmsPrepackService implements OnModuleInit {
         parcels: r.qtyParcels,
         reserved: r.qtyReserved,
         free: r.qtyParcels - r.qtyReserved,
+        labelsToRemove: r.labelsToRemove,
         template: this.templateView({ ...r.template, stocks: [] }, labels),
       })),
       unitsByVariant: [...units].map(([variantId, qty]) => ({ variantId, qty })),

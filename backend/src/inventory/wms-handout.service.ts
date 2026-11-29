@@ -337,6 +337,7 @@ export class WmsHandoutService {
           shift,
           shiftEnd: WMS_TEAM_DEFAULTS.shifts[shift].end,
           previousDay: date < day,
+          daysAgo: Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${date}T00:00:00Z`)) / 86_400_000),
           held: h.lines.reduce((s, l) => s + Math.max(0, heldOf(l)), 0),
           openedAt: h.openedAt,
         }))

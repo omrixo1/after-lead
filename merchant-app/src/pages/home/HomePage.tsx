@@ -27,6 +27,7 @@ import {
 } from '@afterlead/ui'
 
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
+import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useAuth } from '@/auth/auth-context'
 import { shouldRedirectAwayFromHome } from '@/lib/app-landing'
@@ -439,6 +440,8 @@ export function HomePage() {
       ) : null}
 
       {error ? <p className="text-[13px] text-red-600 dark:text-red-400">{error}</p> : null}
+
+      <OverdueHandoutsBanner inline />
 
       {cardsLoading ? (
         <HomePageSkeleton />
