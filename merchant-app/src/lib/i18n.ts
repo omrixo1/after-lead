@@ -9,6 +9,7 @@ import { WMS_STATION_I18N } from '@/lib/wms-station-messages'
 import { WMS_TEAM_I18N } from '@/lib/wms-team-messages'
 import { BRAND_I18N } from '@/lib/brand-messages'
 import { HANDOUT_I18N } from '@/lib/handout-messages'
+import { RECEPTION_I18N } from '@/lib/reception-messages'
 import { OFFERS_I18N } from '@/lib/offers-messages'
 import { WMS_WAVE_I18N } from '@/lib/wms-wave-messages'
 import { PACKS_I18N } from '@/lib/packs-messages'
@@ -738,7 +739,6 @@ const messages = {
     'nav.warehouse.map': 'Carte',
     'nav.warehouse.layout': 'Plan (designer)',
     'nav.warehouse.locations': 'Emplacements',
-    'nav.warehouse.counts': 'Inventaire (comptage)',
     'nav.wms.putaway': 'Ranger le stock',
     'nav.wms.pick': 'Préparer les commandes',
     'nav.wms.pack': 'Emballage',
@@ -795,6 +795,7 @@ const messages = {
     ...WMS_STATION_I18N.fr,
     ...WMS_TEAM_I18N.fr,
     ...HANDOUT_I18N.fr,
+    ...RECEPTION_I18N.fr,
     ...OFFERS_I18N.fr,
     ...WMS_WAVE_I18N.fr,
     ...PACKS_I18N.fr,
@@ -4043,7 +4044,6 @@ const messages = {
     'nav.warehouse.map': 'Map',
     'nav.warehouse.layout': 'Layout designer',
     'nav.warehouse.locations': 'Locations',
-    'nav.warehouse.counts': 'Stock count',
     'nav.wms.putaway': 'Put stock away',
     'nav.wms.pick': 'Pick orders',
     'nav.wms.pack': 'Packing',
@@ -4100,6 +4100,7 @@ const messages = {
     ...WMS_STATION_I18N.en,
     ...WMS_TEAM_I18N.en,
     ...HANDOUT_I18N.en,
+    ...RECEPTION_I18N.en,
     ...OFFERS_I18N.en,
     ...WMS_WAVE_I18N.en,
     ...PACKS_I18N.en,
@@ -7345,7 +7346,6 @@ const messages = {
     'nav.warehouse.map': 'الخريطة',
     'nav.warehouse.layout': 'مصمم المخطط',
     'nav.warehouse.locations': 'المواقع',
-    'nav.warehouse.counts': 'جرد المخزون',
     'nav.wms.putaway': 'ترتيب المخزون',
     'nav.wms.pick': 'تحضير الطلبات',
     'nav.wms.pack': 'التغليف',
@@ -7402,6 +7402,7 @@ const messages = {
     ...WMS_STATION_I18N.ar,
     ...WMS_TEAM_I18N.ar,
     ...HANDOUT_I18N.ar,
+    ...RECEPTION_I18N.ar,
     ...OFFERS_I18N.ar,
     ...WMS_WAVE_I18N.ar,
     ...PACKS_I18N.ar,

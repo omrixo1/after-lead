@@ -103,9 +103,6 @@ const PurchasingWorkspacePage = lazy(() =>
     default: m.PurchasingWorkspacePage,
   })),
 )
-const InventoryPage = lazy(() =>
-  import('@/pages/products/InventoryPage').then((m) => ({ default: m.InventoryPage })),
-)
 const WmsPickPage = lazy(() =>
   import('@/pages/wms/WmsPickPage').then((m) => ({ default: m.WmsPickPage })),
 )
@@ -370,13 +367,6 @@ const returnsFallback = withPagePad(
 )
 const shipFallback = withPagePad(<ShipPageSkeleton />)
 const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
-const inventoryFallback = withPagePad(
-  <TablePageSkeleton
-    columnWidths={['48px', '1.5fr', '1fr', '80px', '80px', '80px', '80px', '80px', '100px', '100px']}
-    cellKinds={['icon', 'long', 'medium', 'medium', 'medium', 'medium', 'medium', 'medium', 'badge', 'badge']}
-    doubleLineColumns={[1]}
-  />,
-)
 const locationsFallback = withPagePad(
   <TablePageSkeleton
     columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px']}
@@ -774,7 +764,7 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'products/inventory',
                 element: (
-                  <PermissionGate anyOf={['inventory.view']}>
+                  <PermissionGate anyOf={['inventory.view', 'wms.counts', 'inventory.adjust']}>
                     <LazyOutlet fallback={<TabbedWorkspaceSkeleton tabs={4} body="table" />}>
                       <StockWorkspacePage />
                     </LazyOutlet>
@@ -805,7 +795,7 @@ export const appRoutes: RouteObject[] = [
               },
               {
                 path: 'products/movements',
-                element: <RedirectToTab to="/app/products/inventory" tab="historique" />,
+                element: <RedirectToTab to="/app/products/inventory" tab="mouvements" />,
               },
               {
                 path: 'products/stock-sync',
@@ -817,7 +807,7 @@ export const appRoutes: RouteObject[] = [
               },
               {
                 path: 'products/locations',
-                element: <RedirectToTab to="/app/products/inventory" tab="emplacements" />,
+                element: <Navigate to="/app/settings/inventaire/entrepots" replace />,
               },
               {
                 element: <WmsRouteGuard />,
@@ -961,14 +951,9 @@ export const appRoutes: RouteObject[] = [
                     element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTo="/app/orders/expedier" />,
                   },
                   {
+                    // Entrepôt › Inventaire merged into Produits › Stock › Comptage.
                     path: 'wms/counts',
-                    element: (
-                      <PermissionGate anyOf={['wms.counts', 'inventory.adjust']}>
-                        <LazyOutlet fallback={inventoryFallback}>
-                          <InventoryPage mode="counts" />
-                        </LazyOutlet>
-                      </PermissionGate>
-                    ),
+                    element: <RedirectToTab to="/app/products/inventory" tab="comptage" />,
                   },
                   {
                     path: 'wms/move',

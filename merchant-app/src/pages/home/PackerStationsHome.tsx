@@ -29,8 +29,8 @@ const STATIONS: Array<{
     icon: ClipboardList,
   },
   {
-    to: '/app/wms/counts',
-    labelKey: 'nav.warehouse.counts',
+    to: '/app/products/inventory?tab=comptage',
+    labelKey: 'nav.tab.comptage',
     descKey: 'home.stations.countsDesc',
     icon: Warehouse,
   },

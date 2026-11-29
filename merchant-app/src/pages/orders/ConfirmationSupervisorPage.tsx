@@ -172,7 +172,7 @@ export function ConfirmationSupervisorPage() {
             })}
           </span>
           <Link
-            to="/app/products/inventory?vue=qc"
+            to="/app/products/inventory?tab=endommage"
             className="font-medium underline underline-offset-2 hover:no-underline"
           >
             {t('supervision.qcView')}

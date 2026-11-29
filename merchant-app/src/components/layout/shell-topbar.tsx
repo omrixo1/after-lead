@@ -97,7 +97,6 @@ function buildCrumbs(): Crumb[] {
     { prefix: '/app/wms/pick', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.preparation', icon: Warehouse },
     { prefix: '/app/wms/dotations', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.handouts', icon: Warehouse },
     { prefix: '/app/wms/move', moduleKey: 'nav.warehouse', pageKey: 'nav.wms.move', icon: Warehouse },
-    { prefix: '/app/wms/counts', moduleKey: 'nav.warehouse', pageKey: 'nav.warehouse.counts', icon: Warehouse },
     { prefix: '/app/products', moduleKey: 'nav.products', pageKey: 'nav.products.catalog', icon: Package },
     { prefix: '/app/analytics', moduleKey: 'nav.analytics', pageKey: 'nav.analytics', icon: BarChart3 },
     { prefix: '/app/finance', moduleKey: 'nav.finance', pageKey: 'nav.finance', icon: Wallet },

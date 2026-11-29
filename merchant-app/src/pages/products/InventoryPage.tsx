@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   ChevronDown,
   Download,
@@ -60,6 +60,7 @@ import { fulfillmentProviderName, isProviderManaged } from '@/lib/wms-warehouse'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { variantSubtitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
+import { FREE_RECEPTION_PATH, type FreeReceptionState } from '@/lib/free-reception'
 import { ProductDetailSheet } from '@/pages/products/ProductDetailPage'
 import { StockActionsDialogs } from '@/pages/products/StockActionsDialogs'
 import { WarehouseStockChevron } from '@/pages/products/WarehouseStockChevron'
@@ -83,10 +84,9 @@ const BUCKET_LABEL_KEYS: Record<BucketMoveAction, MessageKey> = {
   scrap: 'productsUi.inv.bucket.scrap',
 }
 
-export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'counts' } = {}) {
+export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'counts' | 'damaged' } = {}) {
   const { token, user } = useAuth()
   const { t } = useI18n()
-  const [searchParams] = useSearchParams()
   const canManage = canManageApps(user)
   const [items, setItems] = useState<StockVariantRow[]>([])
   const [total, setTotal] = useState(0)
@@ -96,9 +96,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
   const [connections, setConnections] = useState<Array<{ id: string; name: string }>>([])
   const [q, setQ] = useState('')
   const [qDraft, setQDraft] = useState('')
-  const [stockFilter, setStockFilter] = useState<StockFilter>(() =>
-    searchParams.get('vue') === 'qc' ? 'qc' : 'all',
-  )
+  const [stockFilter, setStockFilter] = useState<StockFilter>(mode === 'damaged' ? 'qc' : 'all')
   const [connectionId, setConnectionId] = useState('')
   const [pickedWarehouseId, setWarehouseId] = useState('')
   const wms = useWmsWarehouse()
@@ -129,7 +127,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     (message: string) =>
       toast.success(message, {
         durationMs: 6000,
-        action: { label: t('inventory.toast.viewMovements'), onClick: () => navigate('/app/products/movements') },
+        action: { label: t('inventory.toast.viewMovements'), onClick: () => navigate('/app/products/inventory?tab=mouvements') },
       }),
     [navigate, t],
   )
@@ -419,9 +417,9 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
     }
   }
 
-  function openReceiveForRow(r: StockVariantRow) {
-    setBulkLines([lineFromRow(r, 1)])
-    setStockOpen('receive')
+  function openFreeReception(lines?: ReturnType<typeof lineFromRow>[]) {
+    const state: FreeReceptionState = { receiveLines: lines }
+    navigate(FREE_RECEPTION_PATH, { state })
   }
 
   function openTransferForRow(r: StockVariantRow) {
@@ -431,6 +429,10 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
 
   function openBulk(kind: 'receive' | 'adjust' | 'transfer') {
     const lines = items.filter((r) => selected.has(r.variantId)).map((r) => lineFromRow(r, 1))
+    if (kind === 'receive') {
+      openFreeReception(lines)
+      return
+    }
     setBulkLines(lines)
     setStockOpen(kind)
   }
@@ -503,7 +505,11 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className={cn('text-[15px] font-semibold leading-5', dt.primary)}>
-            {mode === 'counts' ? t('nav.warehouse.counts') : t('productsUi.inv.title')}{' '}
+            {mode === 'counts'
+              ? t('nav.tab.comptage')
+              : mode === 'damaged'
+                ? t('nav.tab.endommage')
+                : t('nav.products.inventory')}{' '}
             <SharedScopeHint className="ms-1 align-middle" />
           </h1>
           <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
@@ -570,10 +576,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             <button
               type="button"
               className={btnPrimary}
-              onClick={() => {
-                setBulkLines(undefined)
-                setStockOpen('receive')
-              }}
+              onClick={() => openFreeReception()}
             >
               <PackagePlus className="size-3.5" />
               {t('productsUi.inv.receiveStock')}
@@ -635,7 +638,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         </div>
       ) : null}
 
-      <div className="mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className={cn('mb-3 grid shrink-0 grid-cols-2 gap-2 sm:grid-cols-4', stockFilter === 'qc' && 'hidden')}>
         {(
           [
             { label: t('products.inventory.kpi.products'), value: stats?.trackedProducts ?? '—', hint: null as string | null },
@@ -660,7 +663,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
       </div>
 
       <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
+        <div className={cn('relative min-w-[200px] flex-1', stockFilter === 'qc' && 'hidden')}>
           <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-neutral-400" />
           <input
             className={cn(searchField, 'ps-8')}
@@ -669,13 +672,12 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
             onChange={(e) => setQDraft(e.target.value)}
           />
         </div>
-        {(
+        {stockFilter === 'qc' ? null : (
           [
             ['all', t('productsUi.filter.all')],
             ['in', t('productsUi.filter.inStock')],
             ['low', t('productsUi.kpi.lowStock')],
             ['out', t('productsUi.kpi.outOfStock')],
-            ['qc', t('inventory.qc.tab')],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -1037,7 +1039,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                   </td>
                   <td className="px-2 py-2 text-end" onClick={(e) => e.stopPropagation()}>
                     <Link
-                      to={`/app/products/movements?variantId=${encodeURIComponent(r.variantId)}`}
+                      to={`/app/products/inventory?tab=mouvements&variantId=${encodeURIComponent(r.variantId)}`}
                       className={cn(btnGhostIcon, 'size-8')}
                       aria-label={t('products.inventory.history')}
                       title={t('products.inventory.history')}
@@ -1056,7 +1058,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                         </DropdownMenuItem>
                         {canManage && !channelLocked ? (
                           <>
-                            <DropdownMenuItem onSelect={() => openReceiveForRow(r)}>
+                            <DropdownMenuItem onSelect={() => openFreeReception([lineFromRow(r, 1)])}>
                               <PackagePlus className="size-3.5" />
                               {t('productsUi.inv.receiveRow')}
                             </DropdownMenuItem>

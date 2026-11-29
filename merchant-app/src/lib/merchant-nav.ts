@@ -77,12 +77,6 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
     labelKey: 'nav.wms.reception',
     viewPermission: ['wms.putaway', 'procurement.view'],
   },
-  {
-    id: 'warehouse.counts',
-    to: '/app/wms/counts',
-    labelKey: 'nav.warehouse.counts',
-    viewPermission: 'wms.counts',
-  },
 ]
 
 /** Expédition — handoff + returns. */
@@ -121,7 +115,7 @@ export const PRODUCTS_NAV: MerchantNavItem[] = [
     id: 'products.inventory',
     to: '/app/products/inventory',
     labelKey: 'nav.products.inventory',
-    viewPermission: 'inventory.view',
+    viewPermission: ['inventory.view', 'wms.counts'],
   },
   {
     id: 'products.purchasing',

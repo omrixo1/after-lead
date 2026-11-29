@@ -3,12 +3,12 @@ import { UrlTabs } from '@/components/layout/UrlTabs'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { ReceiptsPage } from '@/pages/products/ProcurementPages'
+import { ReceptionReceivePanel } from '@/pages/wms/ReceptionReceivePanel'
 import { WmsPutawayPage } from '@/pages/wms/WmsPutawayPage'
 
 const TABS = ['receptionner', 'ranger'] as const
 
-/** Entrepôt › Réception — supplier receipts · putaway (Ranger needs locations: hidden when they are off). */
+/** Entrepôt › Réception — receive (purchase order or free) · putaway (Ranger needs locations: hidden when they are off). */
 export function WmsReceptionPage() {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -23,7 +23,7 @@ export function WmsReceptionPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden bg-surface-1 p-3 sm:p-4">
       <UrlTabs tabs={tabs}>
-        {(tab) => (tab === 'ranger' ? <WmsPutawayPage /> : <ReceiptsPage />)}
+        {(tab) => (tab === 'ranger' ? <WmsPutawayPage /> : <ReceptionReceivePanel />)}
       </UrlTabs>
     </div>
   )

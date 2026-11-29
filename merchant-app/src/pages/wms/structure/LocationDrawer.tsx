@@ -150,7 +150,7 @@ export function LocationDrawer({
                   </Link>
                 </Button>
                 <Button asChild size="sm" variant="secondary">
-                  <Link to="/app/wms/counts">
+                  <Link to="/app/products/inventory?tab=comptage">
                     <ClipboardCheck className="size-3.5" />
                     {t('wms.structure.drawer.count')}
                   </Link>

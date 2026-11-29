@@ -7,6 +7,7 @@ import {
   assertMerchantNavUnique,
   filterNavByFlags,
   MERCHANT_TOP_NAV,
+  PRODUCTS_NAV,
 } from '@/lib/merchant-nav'
 
 /** Routes app déclarées dans router.tsx (chemins sous /app). */
@@ -155,6 +156,8 @@ const DEEP_LINK_WHITELIST = new Set<string>([
   '/app/wms/warehouses/:warehouseId/layout',
   '/app/wms/structure',
   '/app/wms/labels',
+  // Redirect only: Entrepôt › Inventaire is now Produits › Stock › Comptage.
+  '/app/wms/counts',
   '/app/wms/team',
   '/app/analytics/entrepot',
   '/app/analytics/finance',
@@ -277,7 +280,6 @@ describe('merchant-nav', () => {
       'warehouse.preparation',
       'warehouse.handouts',
       'warehouse.reception',
-      'warehouse.counts',
     ])
     expect(ids('shipping')).toEqual(['shipping.manifests', 'shipping.returns'])
     // « Expédier » (print → scan → send) only exists in « Colis prêts » mode.
@@ -298,7 +300,7 @@ describe('merchant-nav', () => {
 
   it('the warehouse stations never depend on the locations switch (WMS on or off, either mode)', () => {
     const warehouse = ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'warehouse')!.items
-    const all = ['warehouse.preparation', 'warehouse.handouts', 'warehouse.reception', 'warehouse.counts']
+    const all = ['warehouse.preparation', 'warehouse.handouts', 'warehouse.reception']
     for (const wmsEnabled of [true, false]) {
       for (const parcelOnly of [true, false]) {
         expect(
@@ -306,6 +308,13 @@ describe('merchant-nav', () => {
         ).toEqual(all)
       }
     }
+  })
+
+  it('one stock page: counting is a Stock tab, not an Entrepôt menu item', () => {
+    const ids = ALL_MERCHANT_NAV_GROUPS.flatMap((g) => g.items).map((i) => i.id)
+    expect(ids).not.toContain('warehouse.counts')
+    const stock = PRODUCTS_NAV.find((i) => i.id === 'products.inventory')!
+    expect(stock.viewPermission).toEqual(['inventory.view', 'wms.counts'])
   })
 
   it('the label scan lives in the « À étiqueter » tab: no « Vérification » menu item any more', () => {
@@ -318,7 +327,7 @@ describe('merchant-nav', () => {
     expect(label('nav.wms.preparation')).toEqual(['Préparation', 'Preparation', 'التحضير'])
     expect(label('nav.wms.reception')).toEqual(['Réception', 'Receiving', 'الاستلام'])
     expect(label('nav.orders.manifests')).toEqual(['Remise au livreur', 'Courier handover', 'التسليم للمندوب'])
-    expect(label('nav.warehouse.counts')).toEqual(['Inventaire (comptage)', 'Stock count', 'جرد المخزون'])
+    expect(label('nav.tab.comptage')).toEqual(['Comptage', 'Stock count', 'الجرد'])
   })
 
   it('chaque route de la nav existe dans le router', () => {

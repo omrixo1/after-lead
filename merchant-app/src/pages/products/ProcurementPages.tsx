@@ -700,6 +700,7 @@ function financePurchasePdfHref(id: string) {
   return `/finance/purchases/${id}/pdf`
 }
 
+/** Réception › « Depuis un bon de commande » (the page header and gate live in `ReceptionReceivePanel`). */
 export function ReceiptsPage() {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -751,17 +752,16 @@ export function ReceiptsPage() {
     })
   }, [token, selectedPo])
 
-  if (!ok) return <Navigate to="/app" replace />
+  if (!ok) return null
   if (loading) return <FinanceSkeleton />
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">{t('nav.products.receipts')}</h1>
-      </div>
-
+    <div className="flex flex-col gap-4">
       {manage ? (
         <FinanceSection title={t('procurement.receipts.receive')}>
+          {openPos.length === 0 ? (
+            <p className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('reception.po.noOpen')}</p>
+          ) : (
           <FinanceField label={t('nav.products.purchaseOrders')}>
             <select
               className={financeInputClass}
@@ -776,6 +776,7 @@ export function ReceiptsPage() {
               ))}
             </select>
           </FinanceField>
+          )}
           {poDetail ? (
             <div className="mt-3">
               <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">
