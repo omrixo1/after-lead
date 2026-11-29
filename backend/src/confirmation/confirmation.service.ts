@@ -24,6 +24,7 @@ import {
 import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
+import { addressDetailsPatch } from '../orders/address-details'
 import { assertDelegationInGovernorate } from '../orders/delegation-guard'
 import { StepTimer } from '../common/step-timer'
 import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
@@ -695,6 +696,10 @@ export class ConfirmationService {
     shipping_address?: string | null
     shipping_gov?: string | null
     shipping_city?: string | null
+    shipping_locality?: string | null
+    shipping_landmark?: string | null
+    shipping_zip?: string | null
+    customer_address_raw?: string | null
     shipping_notes?: string | null
     delivery_note?: string | null
     internal_note?: string | null
@@ -763,6 +768,10 @@ export class ConfirmationService {
         shippingAddress: row.shipping_address ?? null,
         shippingGov: row.shipping_gov ?? null,
         shippingCity: row.shipping_city ?? null,
+        shippingLocality: row.shipping_locality ?? null,
+        shippingLandmark: row.shipping_landmark ?? null,
+        shippingZip: row.shipping_zip ?? null,
+        customerAddressRaw: row.customer_address_raw ?? null,
         shippingNotes: row.shipping_notes ?? null,
         deliveryNote:
           row.delivery_note?.trim() || row.shipping_notes?.trim() || null,
@@ -2469,6 +2478,9 @@ export class ConfirmationService {
       shippingAddress?: string
       shippingGov?: string
       shippingCity?: string
+      shippingLocality?: string | null
+      shippingLandmark?: string | null
+      shippingZip?: string | null
       fulfillmentDivision2?: string | null
       shippingFee?: number
       lines?: NormalizedOrderLine[]
@@ -2529,6 +2541,7 @@ export class ConfirmationService {
     }
     if (body.shippingAddress != null) data.shippingAddress = body.shippingAddress.trim()
     if (body.shippingGov != null) data.shippingGov = body.shippingGov.trim() || null
+    Object.assign(data, addressDetailsPatch(body))
     if (body.shippingCity != null) {
       data.shippingCity = body.shippingCity.trim()
       // A new délégation replaces a carrier délégation picked for the old address.
@@ -2983,6 +2996,10 @@ export class ConfirmationService {
           shippingAddress: order.shippingAddress,
           shippingGov: order.shippingGov,
           shippingCity: order.shippingCity,
+          shippingLocality: order.shippingLocality,
+          shippingLandmark: order.shippingLandmark,
+          shippingZip: order.shippingZip,
+          customerAddressRaw: order.customerAddressRaw,
           shippingNotes: order.shippingNotes,
           deliveryNote: order.deliveryNote?.trim() || order.shippingNotes?.trim() || null,
           internalNote: order.internalNote ?? null,
@@ -3292,6 +3309,10 @@ export class ConfirmationService {
         shippingAddress: order.shippingAddress,
         shippingGov: order.shippingGov,
         shippingCity: order.shippingCity,
+        shippingLocality: order.shippingLocality,
+        shippingLandmark: order.shippingLandmark,
+        shippingZip: order.shippingZip,
+        customerAddressRaw: order.customerAddressRaw,
         shippingNotes: order.shippingNotes,
         deliveryNote: order.deliveryNote?.trim() || order.shippingNotes?.trim() || null,
         internalNote: order.internalNote ?? null,

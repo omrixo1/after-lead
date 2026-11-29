@@ -1,4 +1,5 @@
 import { apiMessage, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
+import { addressDetailsPatch, type AddressDetails, type AddressDetailsBody } from './address-details'
 import { assertDelegationInGovernorate } from './delegation-guard'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
@@ -85,6 +86,10 @@ const LIST_SELECT = {
   shippingCity: true,
   shippingAddress: true,
   shippingGov: true,
+  shippingLocality: true,
+  shippingLandmark: true,
+  shippingZip: true,
+  customerAddressRaw: true,
   shippingNotes: true,
   deliveryNote: true,
   internalNote: true,
@@ -845,6 +850,9 @@ export class OrdersService {
       shippingCity?: string
       shippingAddress?: string
       shippingGov?: string
+      shippingLocality?: string
+      shippingLandmark?: string
+      shippingZip?: string
       shippingNotes?: string
       deliveryNote?: string
       currency?: string
@@ -878,6 +886,7 @@ export class OrdersService {
       throw new BadRequestException('Au moins une ligne produit est requise')
     }
     assertDelegationInGovernorate({ shippingGov: body.shippingGov, shippingCity: body.shippingCity })
+    const details = addressDetailsPatch(body)
 
     const computeTotal = body.computeTotal === true
     const offerSpecs = computeTotal ? await this.offerSpecsFor(tenantId, body.lines) : null
@@ -1011,6 +1020,7 @@ export class OrdersService {
           shippingCity: body.shippingCity?.trim() || '',
           shippingAddress: body.shippingAddress?.trim() || '',
           shippingGov: body.shippingGov?.trim() || null,
+          ...details,
           shippingNotes: body.shippingNotes?.trim() || null,
           ...(body.deliveryNote?.trim() ? { deliveryNote: body.deliveryNote.trim().slice(0, 500) } : {}),
           lines: lines as unknown as Prisma.InputJsonValue,
@@ -1536,7 +1546,7 @@ export class OrdersService {
   async patchAddress(
     tenantId: string,
     orderId: string,
-    body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string },
+    body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string } & AddressDetailsBody,
     actorUserId?: string,
   ) {
     const order = await this.prisma.order.findFirst({
@@ -1547,6 +1557,9 @@ export class OrdersService {
         shippingAddress: true,
         shippingGov: true,
         shippingCity: true,
+        shippingLocality: true,
+        shippingLandmark: true,
+        shippingZip: true,
         trackingNumber: true,
         labelPrintedAt: true,
       },
@@ -1569,18 +1582,30 @@ export class OrdersService {
       shippingCity: body.shippingCity?.trim() ?? order.shippingCity,
     }
     assertDelegationInGovernorate(next, order)
+    const details = Object.fromEntries(
+      Object.entries(addressDetailsPatch(body)).filter(([k, v]) => order[k as keyof typeof order] !== v),
+    ) as Partial<AddressDetails>
     const changed =
       next.shippingAddress !== order.shippingAddress ||
       next.shippingGov !== order.shippingGov ||
-      next.shippingCity !== order.shippingCity
+      next.shippingCity !== order.shippingCity ||
+      Object.keys(details).length > 0
     if (!changed) return this.getById(tenantId, orderId)
     const data: Prisma.OrderUpdateInput = {
       ...next,
+      ...details,
       // An explicit carrier délégation chosen for the old address no longer applies.
       ...(next.shippingCity !== order.shippingCity ? { fulfillmentDivision2: null } : {}),
       ...(order.labelPrintedAt ? { labelVersion: { increment: 1 } } : {}),
     }
-    const reason = `Adresse modifiée : ${[next.shippingAddress, next.shippingCity, next.shippingGov]
+    const reason = `Adresse modifiée : ${[
+      next.shippingAddress,
+      details.shippingLandmark ?? order.shippingLandmark,
+      details.shippingLocality ?? order.shippingLocality,
+      next.shippingCity,
+      next.shippingGov,
+      details.shippingZip ?? order.shippingZip,
+    ]
       .filter(Boolean)
       .join(', ')
       .slice(0, 160)}`
@@ -1667,6 +1692,10 @@ export class OrdersService {
 
   private toDetailRow(row: Parameters<OrdersService['toListRow']>[0] & {
     customerEmail: string | null
+    shippingLocality?: string | null
+    shippingLandmark?: string | null
+    shippingZip?: string | null
+    customerAddressRaw?: string | null
     shippingNotes: string | null
     deliveryNote?: string | null
     internalNote?: string | null
@@ -1686,6 +1715,10 @@ export class OrdersService {
       return {
       ...this.toListRow(row),
       customerEmail: row.customerEmail,
+      shippingLocality: row.shippingLocality ?? null,
+      shippingLandmark: row.shippingLandmark ?? null,
+      shippingZip: row.shippingZip ?? null,
+      customerAddressRaw: row.customerAddressRaw ?? null,
       shippingNotes: row.shippingNotes,
       deliveryNote: row.deliveryNote?.trim() || row.shippingNotes?.trim() || null,
       internalNote: row.internalNote ?? null,

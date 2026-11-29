@@ -3,6 +3,7 @@ import {
   joinCustomerName,
   normalizeTnPhone,
   type NormalizedOrder,
+  typedAddress,
 } from '../../core/normalized-order'
 import { parseUtmFromWooMeta } from '../../../analytics/sell-delta'
 
@@ -55,6 +56,12 @@ export function mapWooOrder(payload: unknown): NormalizedOrder {
         .map(String)
         .join(', '),
       governorate: shipping.state ? String(shipping.state) : billing.state ? String(billing.state) : undefined,
+      zip: (shipping.postcode ?? billing.postcode) != null ? String(shipping.postcode ?? billing.postcode) : undefined,
+      raw: typedAddress(
+        shipping.address_1
+          ? [shipping.address_1, shipping.address_2, shipping.city, shipping.state, shipping.postcode]
+          : [billing.address_1, billing.address_2, billing.city, billing.state, billing.postcode],
+      ),
       notes: order.customer_note ? String(order.customer_note) : undefined,
     },
     lines: lineItems.map((item) => {

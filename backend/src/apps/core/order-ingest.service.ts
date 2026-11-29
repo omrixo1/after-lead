@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common'
 import { Order, OrderStatus, Prisma } from '@prisma/client'
 
 import { ConfirmationQueueEventsService } from '../../confirmation/confirmation-queue-events.service'
+import { storeZip } from '../../orders/address-details'
 import { CatalogSyncService } from '../../inventory/catalog-sync.service'
 import type { StoredOrderLine } from '../../inventory/inventory.types'
 import { StockService } from '../../inventory/stock.service'
@@ -212,6 +213,8 @@ export class OrderIngestService {
           shippingCity: order.shipping.city,
           shippingAddress: order.shipping.address,
           shippingGov: order.shipping.governorate ?? null,
+          shippingZip: storeZip(order.shipping.zip),
+          customerAddressRaw: order.shipping.raw ?? null,
           shippingNotes: order.shipping.notes ?? null,
           lines,
           originalLines: lines,
@@ -238,6 +241,8 @@ export class OrderIngestService {
           shippingCity: order.shipping.city,
           shippingAddress: order.shipping.address,
           shippingGov: order.shipping.governorate ?? undefined,
+          shippingZip: storeZip(order.shipping.zip) ?? undefined,
+          customerAddressRaw: order.shipping.raw ?? undefined,
           shippingNotes: order.shipping.notes ?? undefined,
           lines,
           externalStatus: order.externalStatus ?? undefined,
@@ -377,6 +382,8 @@ export class OrderIngestService {
       shippingCity: order.shipping.city,
       shippingAddress: order.shipping.address,
       shippingGov: order.shipping.governorate ?? existing.shippingGov,
+      shippingZip: storeZip(order.shipping.zip) ?? existing.shippingZip,
+      customerAddressRaw: order.shipping.raw ?? existing.customerAddressRaw,
       shippingNotes: order.shipping.notes ?? existing.shippingNotes,
       lines,
       externalStatus: order.externalStatus ?? existing.externalStatus,
@@ -552,6 +559,8 @@ export class OrderIngestService {
           shippingCity: order.shipping.city,
           shippingAddress: order.shipping.address,
           shippingGov: order.shipping.governorate ?? null,
+          shippingZip: storeZip(order.shipping.zip),
+          customerAddressRaw: order.shipping.raw ?? null,
           shippingNotes: order.shipping.notes ?? null,
           lines: order.lines as unknown as Prisma.InputJsonValue,
           externalStatus: order.externalStatus ?? 'cancelled',

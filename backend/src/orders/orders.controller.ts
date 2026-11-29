@@ -401,15 +401,31 @@ export class OrdersController {
   async patchAddress(
     @Req() req: AuthedRequest,
     @Param('id') id: string,
-    @Body() body: { shippingAddress?: string; shippingGov?: string; shippingCity?: string },
+    @Body()
+    body: {
+      shippingAddress?: string
+      shippingGov?: string
+      shippingCity?: string
+      shippingLocality?: string | null
+      shippingLandmark?: string | null
+      shippingZip?: string | null
+    },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     await this.assertOrderStore(req, tenantId, id)
     const pick = (v: unknown) => (typeof v === 'string' ? v.slice(0, 500) : undefined)
+    const pickNullable = (v: unknown) => (v === null ? null : pick(v))
     return this.orders.patchAddress(
       tenantId,
       id,
-      { shippingAddress: pick(body?.shippingAddress), shippingGov: pick(body?.shippingGov), shippingCity: pick(body?.shippingCity) },
+      {
+        shippingAddress: pick(body?.shippingAddress),
+        shippingGov: pick(body?.shippingGov),
+        shippingCity: pick(body?.shippingCity),
+        shippingLocality: pickNullable(body?.shippingLocality),
+        shippingLandmark: pickNullable(body?.shippingLandmark),
+        shippingZip: pickNullable(body?.shippingZip),
+      },
       req.user.sub,
     )
   }
@@ -447,6 +463,9 @@ export class OrdersController {
       shippingCity?: string
       shippingAddress?: string
       shippingGov?: string
+      shippingLocality?: string
+      shippingLandmark?: string
+      shippingZip?: string
       shippingNotes?: string
       deliveryNote?: string
       currency?: string

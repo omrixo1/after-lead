@@ -43,6 +43,10 @@ type ClaimRow = {
   customer_phone2?: string | null
   shipping_address?: string | null
   shipping_city?: string | null
+  shipping_locality?: string | null
+  shipping_landmark?: string | null
+  shipping_zip?: string | null
+  customer_address_raw?: string | null
   shipping_notes?: string | null
   delivery_note?: string | null
   internal_note?: string | null
@@ -867,6 +871,10 @@ export class ConfirmationClaimService {
                    o."customerPhone2" AS customer_phone2,
                    o."shippingAddress" AS shipping_address,
                    o."shippingCity" AS shipping_city,
+                   o."shippingLocality" AS shipping_locality,
+                   o."shippingLandmark" AS shipping_landmark,
+                   o."shippingZip" AS shipping_zip,
+                   o."customerAddressRaw" AS customer_address_raw,
                    o."shippingNotes" AS shipping_notes,
                    o."deliveryNote" AS delivery_note,
                    o."internalNote" AS internal_note,
@@ -903,6 +911,10 @@ export class ConfirmationClaimService {
                    o."customerPhone2" AS customer_phone2,
                    o."shippingAddress" AS shipping_address,
                    o."shippingCity" AS shipping_city,
+                   o."shippingLocality" AS shipping_locality,
+                   o."shippingLandmark" AS shipping_landmark,
+                   o."shippingZip" AS shipping_zip,
+                   o."customerAddressRaw" AS customer_address_raw,
                    o."shippingNotes" AS shipping_notes,
                    o."deliveryNote" AS delivery_note,
                    o."internalNote" AS internal_note,
@@ -966,6 +978,7 @@ export class ConfirmationClaimService {
                    true AS already_held,
                    external_number, status, customer_name, customer_phone2,
                    shipping_address, shipping_city, shipping_notes, delivery_note,
+                   shipping_locality, shipping_landmark, shipping_zip, customer_address_raw,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
                    "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id
             FROM held
@@ -974,6 +987,7 @@ export class ConfirmationClaimService {
                    phone_norm, false AS already_held,
                    external_number, status, customer_name, customer_phone2,
                    shipping_address, shipping_city, shipping_notes, delivery_note,
+                   shipping_locality, shipping_landmark, shipping_zip, customer_address_raw,
                    internal_note, currency, is_cod, shipping_fee, lines_json, tags,
                    "createdAt", "updatedAt", attempt_count, recall_count, source, callback_at, boutique_id
             FROM candidate
@@ -1027,6 +1041,7 @@ export class ConfirmationClaimService {
           SELECT p.id, p.customer_phone, p.connection_id, p.shipping_gov, p.total_amount, p.claim_tier,
                  p.external_number, p.status, p.customer_name, p.customer_phone2,
                  p.shipping_address, p.shipping_city, p.shipping_notes, p.delivery_note,
+                 p.shipping_locality, p.shipping_landmark, p.shipping_zip, p.customer_address_raw,
                  p.internal_note, p.currency, p.is_cod, p.shipping_fee, p.lines_json, p.tags,
                  p."createdAt" AS created_at, p."updatedAt" AS updated_at,
                  p.attempt_count, p.recall_count, p.source, p.callback_at, p.boutique_id,

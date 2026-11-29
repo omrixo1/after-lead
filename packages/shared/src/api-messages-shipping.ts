@@ -570,6 +570,11 @@ export const SHIPPING_API_MESSAGES = {
     en: '“{delegation}” is not a delegation of {governorate}: pick it from the list',
     ar: '«{delegation}» ليست معتمدية من {governorate}: اخترها من القائمة',
   },
+  'orders.zipInvalid': {
+    fr: 'Code postal « {value} » invalide : 4 chiffres',
+    en: 'Invalid postal code “{value}”: 4 digits',
+    ar: 'الرمز البريدي «{value}» غير صالح: 4 أرقام',
+  },
   'scanDispatch.itemLocked': {
     fr: 'Cette commande est en cours d’envoi ou déjà envoyée',
     en: 'This order is being sent or was already sent',

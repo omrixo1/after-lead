@@ -18,6 +18,9 @@ export type PrintLabelRow = {
   shippingAddress: string
   shippingCity: string
   shippingGov: string | null
+  shippingLocality?: string | null
+  shippingLandmark?: string | null
+  shippingZip?: string | null
   shippingNotes: string | null
   remark: string | null
   /** Entrepôt de la commande (affiché sur le bordereau). */

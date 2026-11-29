@@ -23,6 +23,9 @@ const base = {
   shippingAddress: '12 rue de Marseille',
   shippingGov: 'Tunis',
   shippingCity: 'Bab Bhar',
+  shippingLocality: null,
+  shippingLandmark: null,
+  shippingZip: null,
   trackingNumber: null,
   labelPrintedAt: null,
 }
@@ -55,6 +58,19 @@ describe('OrdersService.patchAddress', () => {
     expect(update).not.toHaveBeenCalled()
     await svc.patchAddress('t1', 'o1', { shippingGov: 'Ariana', shippingCity: 'Soukra' })
     expect(update).toHaveBeenCalledTimes(1)
+  })
+
+  it('saves repère, localité and code postal; an unchanged detail writes nothing', async () => {
+    const { svc, update } = makeSvc(base)
+    await svc.patchAddress('t1', 'o1', { shippingLandmark: ' face à la poste ', shippingZip: '1000' })
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'o1' },
+      data: expect.objectContaining({ shippingLandmark: 'face à la poste', shippingZip: '1000' }),
+    })
+    const again = makeSvc({ ...base, shippingZip: '1000' })
+    await again.svc.patchAddress('t1', 'o1', { shippingZip: '1000', shippingLocality: '' })
+    expect(again.update).not.toHaveBeenCalled()
+    await expect(again.svc.patchAddress('t1', 'o1', { shippingZip: '10' })).rejects.toBeInstanceOf(BadRequestException)
   })
 
   it('unchanged address writes nothing', async () => {

@@ -213,4 +213,38 @@ describe('Orders API', () => {
     const history = detail.body.statusHistory as Array<{ toStatus: string }>
     expect(history[0]?.toStatus).toBe('CONFIRMED')
   })
+
+  it('address: délégation of the gouvernorat + details saved and read back; wrong pair and bad zip refused', async () => {
+    const bad = await call('PATCH', `/orders/${orderA}/address`, { shippingGov: 'Ariana', shippingCity: 'La Marsa' }, tokenA)
+    expect(bad.status).toBe(400)
+    expect(bad.body.code).toBe('DELEGATION_GOVERNORATE_MISMATCH')
+    const badZip = await call('PATCH', `/orders/${orderA}/address`, { shippingZip: '20' }, tokenA)
+    expect(badZip.status).toBe(400)
+
+    const ok = await call(
+      'PATCH',
+      `/orders/${orderA}/address`,
+      {
+        shippingGov: 'Tunis',
+        shippingCity: 'La Marsa',
+        shippingAddress: '12 rue de Marseille',
+        shippingLocality: 'Marsa Plage',
+        shippingLandmark: 'face à la poste',
+        shippingZip: '2070',
+      },
+      tokenA,
+    )
+    expect(ok.status).toBe(200)
+    const detail = await call('GET', `/orders/${orderA}`, undefined, tokenA)
+    expect(detail.body).toMatchObject({
+      shippingLocality: 'Marsa Plage',
+      shippingLandmark: 'face à la poste',
+      shippingZip: '2070',
+    })
+    const cleared = await call('PATCH', `/orders/${orderA}/address`, { shippingLandmark: '' }, tokenA)
+    expect(cleared.status).toBe(200)
+    const again = await call('GET', `/orders/${orderA}`, undefined, tokenA)
+    expect(again.body.shippingLandmark).toBeNull()
+    expect(again.body.shippingZip).toBe('2070')
+  })
 })

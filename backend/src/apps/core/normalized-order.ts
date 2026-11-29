@@ -40,6 +40,10 @@ export type NormalizedOrder = {
     city: string
     address: string
     governorate?: string
+    /** Code postal as sent by the store (kept only when it is 4 digits). */
+    zip?: string
+    /** The address exactly as the customer typed it (shown « Saisi par le client »). */
+    raw?: string
     notes?: string
   }
   lines: NormalizedOrderLine[]
@@ -107,4 +111,13 @@ export function cleanCustomerName(name: string | null | undefined): string {
     .replace(/[\s]*[-—–]+[\s]*$/g, '')
     .trim()
   return joinCustomerName(...stripped.split(/\s+/))
+}
+
+/** The store address parts joined as typed (blank parts dropped), for « Saisi par le client ». */
+export function typedAddress(parts: unknown[]): string | undefined {
+  const text = parts
+    .map((p) => (p == null ? '' : String(p).replace(/\s+/g, ' ').trim()))
+    .filter(Boolean)
+    .join(', ')
+  return text ? text.slice(0, 500) : undefined
 }

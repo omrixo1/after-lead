@@ -3,6 +3,7 @@ import {
   joinCustomerName,
   normalizeTnPhone,
   type NormalizedOrder,
+  typedAddress,
 } from '../../core/normalized-order'
 import { parseUtmFromLandingSite } from '../../../analytics/sell-delta'
 import { resolveShippingGov } from '../../../orders/tn-governorates'
@@ -123,6 +124,8 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
           shipping.province ? String(shipping.province) : null,
           shipping.city ? String(shipping.city) : null,
         ) ?? undefined,
+      zip: shipping.zip != null ? String(shipping.zip) : undefined,
+      raw: typedAddress([shipping.address1, shipping.address2, shipping.city, shipping.province, shipping.zip]),
       notes: order.note ? String(order.note) : undefined,
     },
     lines: lineItems.map((item) => {

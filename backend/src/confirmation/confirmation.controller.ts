@@ -444,6 +444,9 @@ export class ConfirmationController {
       shippingAddress?: string
       shippingGov?: string
       shippingCity?: string
+      shippingLocality?: string | null
+      shippingLandmark?: string | null
+      shippingZip?: string | null
       shippingFee?: number
       shippingNotes?: string
       deliveryNote?: string | null
