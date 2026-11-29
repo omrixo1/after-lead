@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { Time24Input } from '@/components/ui/time-24-input'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
@@ -175,12 +176,7 @@ export function SettingsWarehouseReleasePage() {
           </ul>
           {canManage ? (
             <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="time"
-                value={draftTime}
-                onChange={(e) => setDraftTime(e.target.value)}
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-neutral-600 dark:bg-neutral-900"
-              />
+              <Time24Input value={draftTime} onChange={setDraftTime} className="w-24" />
               <Button type="button" variant="outline" size="sm" onClick={addTime}>
                 <Plus className="mr-1 h-4 w-4" />
                 {t('settings.warehouseRelease.addTime')}

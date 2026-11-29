@@ -155,7 +155,7 @@ export function MonitoringPage() {
                   {e.message}
                 </p>
                 <span className="text-[11px] text-neutral-500">
-                  {new Date(e.createdAt).toLocaleString('fr-TN')}
+                  {new Date(e.createdAt).toLocaleString('fr-TN-u-hc-h23')}
                 </span>
               </div>
               <p className="mt-0.5 text-[11px] text-neutral-500">

@@ -7,7 +7,8 @@ export type AppNumberingSystem = 'latn' | 'arab'
  * Locale de date de l’application : calendrier **grégorien forcé** dans
  * toutes les langues (jamais de date hégirienne, y compris en arabe) et
  * chiffres latins par défaut — les chiffres arabes ne sont utilisés que
- * sur choix explicite (`numbering: 'arab'`).
+ * sur choix explicite (`numbering: 'arab'`). Horloge 24 h partout
+ * (`hc-h23` : CLDR `fr-TN` / `ar-TN` affichent sinon AM/PM).
  */
 export function appDateLocale(
   locale: AppLocale,
@@ -16,12 +17,12 @@ export function appDateLocale(
   switch (locale) {
     case 'ar':
       return numbering === 'arab'
-        ? 'ar-TN-u-ca-gregory-nu-arab'
-        : 'ar-TN-u-ca-gregory-nu-latn'
+        ? 'ar-TN-u-ca-gregory-hc-h23-nu-arab'
+        : 'ar-TN-u-ca-gregory-hc-h23-nu-latn'
     case 'en':
-      return 'en-GB-u-ca-gregory-nu-latn'
+      return 'en-GB-u-ca-gregory-hc-h23-nu-latn'
     default:
-      return 'fr-TN-u-ca-gregory-nu-latn'
+      return 'fr-TN-u-ca-gregory-hc-h23-nu-latn'
   }
 }
 

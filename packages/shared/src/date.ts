@@ -1,9 +1,9 @@
 export type AppLocale = 'fr' | 'en' | 'ar'
 
 export function localeTag(locale: AppLocale): string {
-  if (locale === 'ar') return 'ar-TN-u-ca-gregory-nu-latn'
-  if (locale === 'en') return 'en-GB-u-ca-gregory-nu-latn'
-  return 'fr-TN-u-ca-gregory-nu-latn'
+  if (locale === 'ar') return 'ar-TN-u-ca-gregory-hc-h23-nu-latn'
+  if (locale === 'en') return 'en-GB-u-ca-gregory-hc-h23-nu-latn'
+  return 'fr-TN-u-ca-gregory-hc-h23-nu-latn'
 }
 
 export function formatDateTime(iso: string | Date, locale: AppLocale = 'fr'): string {

@@ -92,7 +92,7 @@ export function MerchantAiQuotaTab({ tenantId }: { tenantId: string }) {
         <h3 className="text-sm font-semibold">Espace — {detail.tenant.name}</h3>
         <p className="mt-1 text-[12px] text-neutral-500">
           Plan {detail.tenant.aiPlan} · Reset journalier{' '}
-          {new Date(detail.resetAt).toLocaleString('fr-TN')} · Jour {detail.dayKey}
+          {new Date(detail.resetAt).toLocaleString('fr-TN-u-hc-h23')} · Jour {detail.dayKey}
         </p>
         <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
           <div>

@@ -41,7 +41,7 @@ import { AiIntentsSection } from '@/pages/platform/AiIntentsSection'
 function formatDate(value: string | Date) {
   const d = typeof value === 'string' ? new Date(value) : value
   if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('fr-TN', {
+  return d.toLocaleString('fr-TN-u-hc-h23', {
     dateStyle: 'short',
     timeStyle: 'short',
   })

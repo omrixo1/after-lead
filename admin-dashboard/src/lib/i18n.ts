@@ -1832,9 +1832,9 @@ const messages = {
 export type MessageKey = keyof (typeof messages)['fr']
 
 const dateLocale: Record<AppLocale, string> = {
-  fr: 'fr-FR',
-  en: 'en-GB',
-  ar: 'ar',
+  fr: 'fr-FR-u-hc-h23',
+  en: 'en-GB-u-hc-h23',
+  ar: 'ar-u-hc-h23',
 }
 
 let currentLocale: AppLocale = typeof window === 'undefined' ? 'fr' : readCachedLocale()

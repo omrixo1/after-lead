@@ -58,4 +58,13 @@ describe('appDateLocale — calendrier grégorien forcé', () => {
       }
     }
   })
+
+  it.each(['fr', 'en', 'ar'] as const)('%s : horloge 24 h (21:45, jamais PM)', (locale) => {
+    const out = new Date('2026-11-29T20:45:00Z').toLocaleTimeString(appDateLocale(locale), {
+      timeStyle: 'short',
+      timeZone: 'Africa/Tunis',
+    })
+    expect(out).toContain('21:45')
+    expect(out).not.toMatch(/PM|AM|م|ص/)
+  })
 })

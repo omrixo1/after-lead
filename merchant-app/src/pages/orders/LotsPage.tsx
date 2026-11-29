@@ -26,6 +26,7 @@ import {
   type DataColumn,
 } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
+import { appDateLocale } from '@/lib/date-format'
 import {
   Dialog,
   DialogContent,
@@ -113,7 +114,7 @@ function parcelsCell(
 function formatLotDate(iso: string, locale: string) {
   try {
     return new Date(iso).toLocaleString(
-      locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN',
+      appDateLocale(locale === 'ar' ? 'ar' : locale === 'en' ? 'en' : 'fr'),
       { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' },
     )
   } catch {
