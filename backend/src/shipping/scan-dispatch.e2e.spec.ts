@@ -974,6 +974,53 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(await scan(newUrl)).toMatchObject({ result: 'ok', item: { orderId: q2 } })
   })
 
+  it('Shipper delivery only: a product not created on Shipper is red at the scan (named), nothing is sent; linked → green', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620009292')
+    const shipperCarrier = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'shipper', name: 'Shipper', credentialsEnc: 'x', active: true },
+    })
+    const account = await prisma.fulfillmentAccount.create({
+      data: {
+        tenantId,
+        provider: 'shipper',
+        name: 'Shipper',
+        credentialsEnc: 'enc:x',
+        serviceMode: 'DELIVERY_ONLY',
+        divisionsJson: { level1: [], level2: [] },
+      },
+    })
+    await prisma.variant.update({ where: { id: variantId }, data: { sku: `LV-${stamp}` } })
+    const id = await confirmedOrder('SH')
+    const assigned = await owner('POST', '/shipping/orders/carrier', { orderIds: [id], carrierAccountId: shipperCarrier.id })
+    expect(assigned.status).toBeLessThan(300)
+    await printBatch([id])
+
+    const red = (await scan('#LVSH')) as Body
+    expect(red).toMatchObject({ result: 'ok' })
+    expect((red.item as Body).issue).toMatchObject({ code: 'shipper_product', severity: 'error' })
+    expect((((red.item as Body).issue as Body).product as string)).toContain('Sac')
+    // The red line is never sent.
+    const blocked = await owner('POST', '/shipping/scan-dispatch/send', {})
+    expect(blocked.status).toBeGreaterThanOrEqual(400)
+
+    // Linked on Shipper (by SKU or by hand): the same line is green on the next read.
+    await prisma.fulfillmentProductMapping.create({
+      data: { accountId: account.id, externalVariantId: 'ext-sac', externalSku: `LV-${stamp}`, variantId },
+    })
+    const after = (await state()).items.find((i) => i.orderId === id) as Body | undefined
+    expect(after?.issue ?? null).toBeNull()
+
+    // Generic parcel on: no check at all.
+    await prisma.fulfillmentProductMapping.deleteMany({ where: { accountId: account.id } })
+    await prisma.fulfillmentAccount.update({ where: { id: account.id }, data: { genericParcel: true } })
+    expect(((await state()).items.find((i) => i.orderId === id) as Body | undefined)?.issue ?? null).toBeNull()
+
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await prisma.fulfillmentAccount.delete({ where: { id: account.id } })
+    await prisma.carrierAccount.update({ where: { id: shipperCarrier.id }, data: { active: false } })
+  })
+
   it('carrier preview for the confirmation screen: the carrier an order will go to and whether it needs a délégation', async () => {
     const id = await confirmedOrder('PV')
     const res = await owner('GET', `/shipping/orders/${id}/carrier-preview`)

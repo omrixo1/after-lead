@@ -6,6 +6,7 @@ import {
   NotFoundException,
   OnModuleInit,
   Optional,
+  forwardRef,
 } from '@nestjs/common'
 import {
   AuditSource,
@@ -39,7 +40,14 @@ import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
 import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
 import { isLabelStale, isStaleLabelRead } from './label-barcode'
 import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
-import { issueSentence, orderSnapshot, precheckOrder, type ScanIssue } from './scan-precheck'
+import { ShipperProductLinkService } from '../fulfillment/shipper/shipper-product-links.service'
+import {
+  issueSentence,
+  orderSnapshot,
+  precheckOrder,
+  type MissingShipperProduct,
+  type ScanIssue,
+} from './scan-precheck'
 
 /** Why a scanned parcel is refused (the screen translates it; nothing is added to the batch). */
 export type ScanRejectReason =
@@ -157,6 +165,9 @@ export class ScanDispatchService implements OnModuleInit {
     private readonly shippingSettings: ShippingSettingsService,
     private readonly codes: ScanCodeResolver,
     @Optional() private readonly activity?: ActivityLogService,
+    @Optional()
+    @Inject(forwardRef(() => ShipperProductLinkService))
+    private readonly shipperLinks?: ShipperProductLinkService,
   ) {}
 
   onModuleInit() {
@@ -315,8 +326,28 @@ export class ScanDispatchService implements OnModuleInit {
     return order.carrierAccount?.name ?? order.carrier ?? '—'
   }
 
-  private precheckInput(order: ScanOrder, carrier: OrderCarrierRef | null) {
+  /**
+   * Delivery only through Shipper: what each order still lacks on Shipper (a product not created / linked), read once
+   * for the whole list. Nothing for the other carriers, nor when the generic parcel is on.
+   */
+  private async missingShipperProducts(
+    tenantId: string,
+    entries: Array<{ order: ScanOrder; carrier: OrderCarrierRef | null }>,
+  ): Promise<Map<string, MissingShipperProduct[]>> {
+    const shipperOrders = entries.filter((e) => e.carrier?.carrierKey === 'shipper').map((e) => e.order)
+    if (!this.shipperLinks || !shipperOrders.length) return new Map()
+    const found = await this.shipperLinks.problemsForOrders(
+      tenantId,
+      shipperOrders.map((o) => ({ id: o.id, lines: o.lines })),
+    )
+    return new Map(
+      [...found].map(([orderId, list]) => [orderId, list.map((p) => ({ label: p.label, reason: p.reason }))]),
+    )
+  }
+
+  private precheckInput(order: ScanOrder, carrier: OrderCarrierRef | null, missing?: readonly MissingShipperProduct[]) {
     return {
+      missingProducts: missing,
       status: order.status,
       cancelled: order.cancelled,
       customerPhone: order.customerPhone,
@@ -362,9 +393,10 @@ export class ScanDispatchService implements OnModuleInit {
     bags: ScanBag[],
     carrier: OrderCarrierRef | null,
     coveredGovs: ReadonlySet<string> | null,
+    missing?: readonly MissingShipperProduct[],
   ): ScanIssue | null {
     if (row.status === ShipmentScanItemStatus.SENT || row.status === ShipmentScanItemStatus.SENDING) return null
-    const input = this.precheckInput(order, carrier)
+    const input = this.precheckInput(order, carrier, missing)
     const base = precheckOrder(input, { coveredGovs, requireDelegation: carrier?.requireDelegation !== false })
     if (base) return base
     if (!bags.length) return { code: 'no_bags', severity: 'error' }
@@ -384,6 +416,7 @@ export class ScanDispatchService implements OnModuleInit {
     bags: ScanBag[],
     carrier: OrderCarrierRef | null,
     coveredGovs: ReadonlySet<string> | null = null,
+    missing?: readonly MissingShipperProduct[],
   ): ScanDispatchItem {
     return {
       orderId: order.id,
@@ -401,7 +434,7 @@ export class ScanDispatchService implements OnModuleInit {
       trackingNumber: row.trackingNumber,
       scannedAt: row.scannedAt.toISOString(),
       carrier: carrier ? { id: carrier.id, name: carrier.name, carrierKey: carrier.carrierKey } : null,
-      issue: this.issueOf(order, { status: row.status, snapshot: row.snapshot ?? null }, bags, carrier, coveredGovs),
+      issue: this.issueOf(order, { status: row.status, snapshot: row.snapshot ?? null }, bags, carrier, coveredGovs, missing),
     }
   }
 
@@ -497,6 +530,15 @@ export class ScanDispatchService implements OnModuleInit {
       })),
     )
     const covered = await this.coveredByKey([...carriersByOrder.values()].map((c) => c?.carrierKey ?? null))
+    const missing = await this.missingShipperProducts(
+      tenantId,
+      rows
+        .filter((r) => r.status !== 'SENT')
+        .flatMap((r) => {
+          const o = byId.get(r.orderId)
+          return o ? [{ order: o, carrier: carriersByOrder.get(o.id) ?? null }] : []
+        }),
+    )
     const items: ScanDispatchItem[] = []
     for (const r of rows) {
       const o = byId.get(r.orderId)
@@ -509,6 +551,7 @@ export class ScanDispatchService implements OnModuleInit {
           (r.status === 'SENT' ? sentBags : pendingBags).get(r.orderId) ?? [],
           carrier,
           covered.get(carrier?.carrierKey ?? null) ?? null,
+          missing.get(o.id),
         ),
       )
     }
@@ -670,6 +713,10 @@ export class ScanDispatchService implements OnModuleInit {
       ),
     ])
     const covered = await this.coveredByKey([...carriers.values()].map((c) => c?.carrierKey ?? null))
+    const missing = await this.missingShipperProducts(
+      tenantId,
+      orders.map((o) => ({ order: o, carrier: carriers.get(o.id) ?? null })),
+    )
     const now = new Date()
     return {
       truncated: orders.length >= INDEX_LIMIT,
@@ -690,6 +737,7 @@ export class ScanDispatchService implements OnModuleInit {
             bags.get(o.id) ?? [],
             carrier,
             covered.get(carrier?.carrierKey ?? null) ?? null,
+            missing.get(o.id),
           ),
         }
       }),
@@ -844,8 +892,9 @@ export class ScanDispatchService implements OnModuleInit {
     this.audit({ tenantId, userId, orderId: order.id, ref, kind: 'scan.ok', params: { ref } })
     const lines = (Array.isArray(order.lines) ? order.lines : []) as unknown as StoredOrderLine[]
     const titles = [...new Set(lines.map((l) => (l.title ?? '').trim()).filter(Boolean))]
+    const missing = (await this.missingShipperProducts(tenantId, [{ order, carrier }])).get(order.id)
     return withCounts(
-      { result: 'ok', item: this.toItem(order, row, this.bagsOf(allocations), carrier, covered), titles },
+      { result: 'ok', item: this.toItem(order, row, this.bagsOf(allocations), carrier, covered, missing), titles },
       batch.id,
     )
   }
@@ -966,7 +1015,8 @@ export class ScanDispatchService implements OnModuleInit {
         ])
       ).get(order.id) ?? null
     const covered = (await this.coveredByKey([carrier?.carrierKey ?? null])).get(carrier?.carrierKey ?? null) ?? null
-    return { item: this.toItem(order, row, bags.get(orderId) ?? [], carrier, covered) }
+    const missing = (await this.missingShipperProducts(tenantId, [{ order, carrier }])).get(order.id)
+    return { item: this.toItem(order, row, bags.get(orderId) ?? [], carrier, covered, missing) }
   }
 
   /** « Ajouter toutes les étiquettes imprimées » — only when « Scan obligatoire avant envoi » is OFF. */
@@ -1045,12 +1095,23 @@ export class ScanDispatchService implements OnModuleInit {
       // Every parcel goes to ITS carrier: the groups are formed by the carrier assigned to each order.
       const carriers = await this.orderCarriers.ensureAssigned(tenantId, [...byId.keys()])
       const covered = await this.coveredByKey([...carriers.values()].map((c) => c?.carrierKey ?? null))
+      const missing = await this.missingShipperProducts(
+        tenantId,
+        [...byId.values()].map((o) => ({ order: o, carrier: carriers.get(o.id) ?? null })),
+      )
       const eligible: string[] = []
       for (const r of rows) {
         const o = byId.get(r.orderId)
         if (!o) continue
         const carrier = carriers.get(o.id) ?? null
-        const issue = this.issueOf(o, r, bags.get(o.id) ?? [], carrier, covered.get(carrier?.carrierKey ?? null) ?? null)
+        const issue = this.issueOf(
+          o,
+          r,
+          bags.get(o.id) ?? [],
+          carrier,
+          covered.get(carrier?.carrierKey ?? null) ?? null,
+          missing.get(o.id),
+        )
         if (!issue || issue.severity === 'warn') eligible.push(o.id)
       }
       if (!eligible.length) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
@@ -1153,7 +1214,8 @@ export class ScanDispatchService implements OnModuleInit {
           )
         }
         // Last look: the order may have changed between « Confirmer » and this call. An orange line still goes out.
-        const blocked = precheckOrder(this.precheckInput(order, carrier), {
+        const missing = (await this.missingShipperProducts(job.tenantId, [{ order, carrier }])).get(order.id)
+        const blocked = precheckOrder(this.precheckInput(order, carrier, missing), {
           coveredGovs: coverCache.get(carrier?.carrierKey ?? null) ?? null,
           requireDelegation: carrier?.requireDelegation !== false,
         })

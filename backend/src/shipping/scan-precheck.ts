@@ -16,6 +16,10 @@ export type ScanIssueCode =
   | 'no_carrier'
   /** The printed label is an older version (carrier changed since): reprint it. */
   | 'label_stale'
+  /** A product of the order is not created on Shipper (delivery only sends the real products). */
+  | 'shipper_product'
+  /** Same, and the After Lead variant has no SKU to link it by. */
+  | 'shipper_sku'
   | 'no_bags'
   | 'phone'
   | 'address'
@@ -35,7 +39,12 @@ export type ScanIssue = {
   delegation?: string
   governorate?: string
   actualGovernorate?: string
+  /** « Product — Variant » not created on Shipper (shipper_product / shipper_sku), several joined by « , ». */
+  product?: string
 }
+
+/** What is missing on Shipper for an order (see ShipperItemProblem). */
+export type MissingShipperProduct = { label: string; reason: 'unlinked' | 'sku_missing' }
 
 export type PrecheckOrder = {
   status: string
@@ -54,6 +63,14 @@ export type PrecheckOrder = {
   carrierMissing?: boolean
   /** The printed label is no longer the current version. */
   labelStale?: boolean
+  /** Delivery only through Shipper: products of the order that are not created / linked on Shipper. */
+  missingProducts?: readonly MissingShipperProduct[]
+}
+
+/** The products named in the message: the first three, then « +N ». */
+export function missingProductsText(missing: readonly MissingShipperProduct[]): string {
+  const names = [...new Set(missing.map((m) => m.label))]
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ')
 }
 
 /** A Tunisian mobile / landline number: 8 digits, with or without +216 / 216 / a leading 0. */
@@ -89,6 +106,16 @@ export function precheckOrder(
   if (o.status !== 'CONFIRMED') return { code: 'stage', severity: 'error', stage: o.stageName ?? o.status }
   if (o.carrierMissing) return { code: 'no_carrier', severity: 'error' }
   if (o.labelStale) return { code: 'label_stale', severity: 'error' }
+  if (o.missingProducts?.length) {
+    // A variant without SKU is the first thing to fix (it cannot even be linked), then a product to create on Shipper.
+    const noSku = o.missingProducts.filter((m) => m.reason === 'sku_missing')
+    const shown = noSku.length ? noSku : o.missingProducts
+    return {
+      code: noSku.length ? 'shipper_sku' : 'shipper_product',
+      severity: 'error',
+      product: missingProductsText(shown),
+    }
+  }
   if (!isValidTnPhone(o.customerPhone)) return { code: 'phone', severity: 'error' }
   if (!(o.shippingAddress ?? '').trim()) return { code: 'address', severity: 'error' }
   if (!isZoneCovered(o.shippingGov, o.shippingCity, opts.coveredGovs)) return { code: 'zone', severity: 'error' }
@@ -134,6 +161,10 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
       return 'Aucun transporteur : choisissez-en un dans la liste.'
     case 'label_stale':
       return 'Étiquette périmée : réimprimez-la.'
+    case 'shipper_product':
+      return `Produit non créé sur ${carrierName || 'Shipper'} : ${issue.product ?? '—'}`
+    case 'shipper_sku':
+      return `SKU manquant : ${issue.product ?? '—'}. Ajoutez le SKU au produit, puis synchronisez les produits Shipper.`
     case 'no_bags':
       return 'Plus de sac réservé : retirez-la du lot.'
     case 'phone':

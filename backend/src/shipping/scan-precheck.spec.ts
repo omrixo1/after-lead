@@ -56,6 +56,32 @@ describe('scan precheck', () => {
     expect(precheckOrder({ ...ok, shippingGov: 'Ariana', shippingCity: 'Ennasr 2' }, { coveredGovs: null })).toBeNull()
   })
 
+  it('shipper_product: a product not created on Shipper is red with its name; a missing SKU is told first', () => {
+    const missing = [
+      { label: 'Selling Plans Ski Wax — Special', reason: 'unlinked' as const },
+      { label: 'Selling Plans Ski Wax — Sample', reason: 'unlinked' as const },
+    ]
+    const issue = precheckOrder({ ...ok, missingProducts: missing }, { coveredGovs: null })
+    expect(issue).toMatchObject({
+      code: 'shipper_product',
+      severity: 'error',
+      product: 'Selling Plans Ski Wax — Special, Selling Plans Ski Wax — Sample',
+    })
+    expect(issueSentence({ ...issue!, product: 'Selling Plans Ski Wax — Special' }, 'Shipper')).toBe(
+      'Produit non créé sur Shipper : Selling Plans Ski Wax — Special',
+    )
+    const noSku = precheckOrder(
+      { ...ok, missingProducts: [...missing, { label: 'Wax — Sans SKU', reason: 'sku_missing' as const }] },
+      { coveredGovs: null },
+    )
+    expect(noSku).toMatchObject({ code: 'shipper_sku', product: 'Wax — Sans SKU' })
+    // More than three names: the first three and « +N ».
+    const many = Array.from({ length: 5 }, (_, i) => ({ label: `P${i}`, reason: 'unlinked' as const }))
+    expect(precheckOrder({ ...ok, missingProducts: many }, { coveredGovs: null })?.product).toBe('P0, P1, P2 +2')
+    // Nothing missing → the usual checks apply.
+    expect(precheckOrder({ ...ok, missingProducts: [] }, { coveredGovs: null })).toBeNull()
+  })
+
   it('zone: the carrier list wins when it is known', () => {
     const covered = new Set(['Tunis', 'Ariana'])
     expect(isZoneCovered('Tunis', null, covered)).toBe(true)
