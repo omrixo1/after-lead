@@ -42,6 +42,7 @@ export function issueText(t: T, issue: ScanIssue, carrierName: string): string {
     delegation: issue.delegation ?? '—',
     governorate: issue.governorate ?? '—',
     actual: issue.actualGovernorate ?? '—',
+    product: issue.product ?? '—',
   })
 }
 
@@ -60,7 +61,22 @@ export function isFixable(issue: ScanIssue | null): boolean {
  * The big message after a scan: what the packer must see (and hear) even without reading the list. It is the ONLY place
  * an error is shown (the list never repeats it). `raw` = the scanned value, for a small grey line under the message.
  */
-export type ScanBanner = { tone: ScanTone; title: string; detail: string; raw?: string }
+export type ScanBanner = {
+  tone: ScanTone
+  title: string
+  detail: string
+  raw?: string
+  /** Where to fix it (e.g. the Shipper products table). */
+  link?: { to: string; label: string }
+}
+
+/** Settings → Livraison → Shipper → the table of products created on Shipper. */
+export const SHIPPER_PRODUCTS_PATH = '/app/settings/livraison/shipper#shipper-products'
+
+/** A product of the order is not created / linked on Shipper: the fix is in the Shipper products table. */
+export function isShipperProductIssue(issue: ScanIssue | null | undefined): boolean {
+  return issue?.code === 'shipper_product' || issue?.code === 'shipper_sku'
+}
 
 /** What the packer sees for a scan: tone (sound + flash) and the one banner. */
 export function scanFeedback(t: T, res: ScanResult): { tone: ScanTone; banner: ScanBanner } {
@@ -73,7 +89,10 @@ export function scanFeedback(t: T, res: ScanResult): { tone: ScanTone; banner: S
       if (res.item.issue?.severity === 'error') {
         // Added to the list, but red: it will not be sent until it is fixed or removed.
         const text = issueText(t, res.item.issue, res.item.carrier?.name ?? '')
-        return { tone: 'err', banner: { tone: 'err', title: text, detail } }
+        const link = isShipperProductIssue(res.item.issue)
+          ? { to: SHIPPER_PRODUCTS_PATH, label: t('scanDispatch.issue.shipperLink') }
+          : undefined
+        return { tone: 'err', banner: { tone: 'err', title: text, detail, ...(link ? { link } : {}) } }
       }
       return { tone: 'ok', banner: { tone: 'ok', title: format, detail } }
     }

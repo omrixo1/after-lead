@@ -34,6 +34,8 @@ export type ScanIssueCode =
   | 'sent_carrier'
   | 'no_carrier'
   | 'label_stale'
+  | 'shipper_product'
+  | 'shipper_sku'
 export type ScanIssue = {
   code: ScanIssueCode
   severity: 'error' | 'warn'
@@ -42,6 +44,8 @@ export type ScanIssue = {
   delegation?: string
   governorate?: string
   actualGovernorate?: string
+  /** Product(s) not created on Shipper (shipper_product / shipper_sku). */
+  product?: string
 }
 
 export type ScanItem = {

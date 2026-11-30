@@ -9,6 +9,7 @@ import {
   initialStep,
   isFixable,
   isResultView,
+  isShipperProductIssue,
   oneLine,
   parseLabelBarcode,
   resolveLocalScan,
@@ -17,6 +18,7 @@ import {
   resultHeadline,
   ScannerGuard,
   scanFeedback,
+  SHIPPER_PRODUCTS_PATH,
   sendProgress,
   summarizeItems,
 } from '@/pages/orders/label-scan-view'
@@ -79,6 +81,30 @@ describe('label-scan-view', () => {
       ]),
     ).toBe('2 × wmsHandout.bag.pack|n=2 + wmsHandout.bag.unit')
     expect(bagsFormat(t, [{ packQty: null, qty: 1, name: 'Custom' }])).toBe('Custom')
+  })
+
+  it('a product not created on Shipper is a red banner naming it, with the link to the Shipper products table', () => {
+    const res: ScanResult = {
+      result: 'ok',
+      item: item({
+        carrier: { id: 'c1', name: 'Shipper', carrierKey: 'shipper' },
+        issue: { code: 'shipper_product', severity: 'error', product: 'Selling Plans Ski Wax — Special' },
+      }),
+      titles: [],
+      printedCount: 3,
+      scannedCount: 1,
+    }
+    const fb = scanFeedback(t, res)
+    expect(fb.tone).toBe('err')
+    expect(fb.banner.title).toBe(
+      'scanDispatch.issue.shipper_product|carrier=Shipper,stage=—,delegation=—,governorate=—,actual=—,product=Selling Plans Ski Wax — Special',
+    )
+    expect(fb.banner.link).toEqual({ to: SHIPPER_PRODUCTS_PATH, label: 'scanDispatch.issue.shipperLink' })
+    expect(isShipperProductIssue(res.item.issue)).toBe(true)
+    expect(isShipperProductIssue({ code: 'phone', severity: 'error' })).toBe(false)
+    // Another red reason has no link.
+    const phone = scanFeedback(t, { ...res, item: item({ issue: { code: 'phone', severity: 'error' } }) })
+    expect(phone.banner.link).toBeUndefined()
   })
 
   it('maps a scan to a tone and a big banner: format on OK, the reason otherwise', () => {

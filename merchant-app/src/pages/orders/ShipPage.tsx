@@ -710,6 +710,14 @@ export function ShipPage() {
               {banner.title}
             </div>
             {banner.detail ? <div className="mt-1 text-[14px] font-medium opacity-80">{banner.detail}</div> : null}
+            {banner.link ? (
+              <Link
+                to={banner.link.to}
+                className="mt-2 inline-block text-[14px] font-semibold underline underline-offset-2"
+              >
+                {banner.link.label}
+              </Link>
+            ) : null}
             {banner.raw ? (
               <div className="mx-auto mt-1.5 max-w-full truncate font-mono text-[11px] font-normal text-neutral-500 dark:text-neutral-400" dir="ltr">
                 {banner.raw}

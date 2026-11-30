@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, Pencil, RotateCcw, Truck, X, XCircle } from 'lucide-react'
 
 import { Button, Input, Spinner, toast } from '@afterlead/ui'
@@ -10,7 +11,17 @@ import { addressIssues, EMPTY_ADDRESS, zoneEditInvalid, type AddressValue } from
 import { useI18n } from '@/lib/i18n'
 import { patchScanItem, type ScanItem } from '@/lib/scan-dispatch-api'
 import { cn } from '@/lib/utils'
-import { bagsFormat, cleanRef, isFixable, issueText, oneLine, type CarrierGroup, type ScanTone } from '@/pages/orders/label-scan-view'
+import {
+  bagsFormat,
+  cleanRef,
+  isFixable,
+  isShipperProductIssue,
+  issueText,
+  oneLine,
+  SHIPPER_PRODUCTS_PATH,
+  type CarrierGroup,
+  type ScanTone,
+} from '@/pages/orders/label-scan-view'
 
 export const TONE_PANEL: Record<ScanTone, string> = {
   ok: 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100',
@@ -144,6 +155,11 @@ export function ScanLineRow({
             <Button type="button" size="sm" variant="secondary" onClick={onFix}>
               <Pencil />
               {t('scanDispatch.fix')}
+            </Button>
+          ) : null}
+          {!readOnly && isShipperProductIssue(item.issue) ? (
+            <Button asChild size="sm" variant="secondary">
+              <Link to={SHIPPER_PRODUCTS_PATH}>{t('scanDispatch.issue.shipperLink')}</Link>
             </Button>
           ) : null}
           {!readOnly && failed && onRetry ? (
