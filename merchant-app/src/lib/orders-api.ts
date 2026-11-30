@@ -403,6 +403,8 @@ export type OrderLookupResult =
       message: string
       guidance: OrderLookupGuidance
       revokedToken: boolean
+      /** The label scanned is an older version of the one the order needs now. */
+      labelStale?: boolean
       order: OrderLookupOrder
     }
 

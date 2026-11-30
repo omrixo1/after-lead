@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { formatMoney } from '@afterlead/shared'
+import { formatMoney, shortScanRaw } from '@afterlead/shared'
 import { Camera, Copy, ExternalLink, Package, ScanLine, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
@@ -682,16 +682,26 @@ export function GlobalScanner() {
                     className="motion-shake rounded-xl border border-red-200 bg-red-50 px-3 py-3 dark:border-red-900/50 dark:bg-red-950/30"
                   >
                     <p className="text-[14px] font-semibold text-red-800 dark:text-red-200">
-                      {t('scanUi.lookup.notRecognized')}
+                      {apiMessageText(current, getAppLocale(), t, t('scanUi.lookup.notRecognized'))}
                     </p>
-                    <p className="mt-1 break-all font-mono text-[12px] text-red-700/80 dark:text-red-300/80">
-                      {current.code}
+                    <p className="mt-1 truncate font-mono text-[11px] text-neutral-500" dir="ltr">
+                      {shortScanRaw(current.code)}
                     </p>
                   </div>
                 ) : null}
 
                 {currentLot ? (
                   <LotSheet lot={currentLot} onOpen={() => openLot(currentLot.id)} />
+                ) : null}
+
+                {current?.kind === 'found' && current.labelStale ? (
+                  <div
+                    key={`stale-${flashSeq}`}
+                    role="status"
+                    className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] font-semibold text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200"
+                  >
+                    {t('scanUi.lookup.labelStale')}
+                  </div>
                 ) : null}
 
                 {current?.kind === 'found' ? (
@@ -736,7 +746,7 @@ export function GlobalScanner() {
                               {l.title}
                             </span>
                             <span className="shrink-0 text-neutral-400">
-                              {l.code.slice(0, 20)}
+                              {shortScanRaw(l.code, 20)}
                             </span>
                           </button>
                         </li>

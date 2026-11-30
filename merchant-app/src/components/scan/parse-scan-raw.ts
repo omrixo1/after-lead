@@ -1,7 +1,8 @@
+import { parseScanCode } from '@afterlead/shared'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 
 /**
- * Même logique que backend/src/scan/parse-scan-raw.ts — affichage Réf / dédup.
+ * Même lecture que le backend (`parseScanRaw`) : `parseScanCode` de @afterlead/shared — affichage Réf / dédup.
  */
 export type ParsedScanRaw = {
   raw: string
@@ -9,53 +10,32 @@ export type ParsedScanRaw = {
   manifestToken: string | null
   lotToken: string | null
   lookup: string | null
+  /** Version d'étiquette lue dans le QR (`?v=N`). */
+  version: number | null
+  /** Lien / QR (de n'importe quel hôte), même sans token reconnu. */
+  isLink: boolean
 }
 
-const TOKEN_RE =
-  /(?:https?:\/\/[^\s/]+)?\/s\/((?:m_|l_)[A-Za-z0-9_-]{12,}|[A-Za-z0-9_-]{16,})/i
-
 export function parseScanRaw(input: string): ParsedScanRaw {
-  const raw = input.trim()
-  if (!raw) {
-    return { raw, orderToken: null, manifestToken: null, lotToken: null, lookup: null }
-  }
-
-  const urlMatch = raw.match(TOKEN_RE)
-  if (urlMatch?.[1]) {
-    const t = urlMatch[1]
-    if (t.startsWith('m_')) {
-      return { raw, orderToken: null, manifestToken: t, lotToken: null, lookup: null }
-    }
-    if (t.startsWith('l_')) {
-      return { raw, orderToken: null, manifestToken: null, lotToken: t, lookup: null }
-    }
-    return { raw, orderToken: t, manifestToken: null, lotToken: null, lookup: null }
-  }
-
-  if (raw.startsWith('m_') && raw.length >= 16 && /^m_[A-Za-z0-9_-]+$/.test(raw)) {
-    return { raw, orderToken: null, manifestToken: raw, lotToken: null, lookup: null }
-  }
-
-  if (raw.startsWith('l_') && raw.length >= 16 && /^l_[A-Za-z0-9_-]+$/.test(raw)) {
-    return { raw, orderToken: null, manifestToken: null, lotToken: raw, lookup: null }
-  }
-
-  // Token QR brut = base64url ~32 car. (randomBytes(24)). Un tracking AL… (~20) reste en lookup.
-  if (/^[A-Za-z0-9_-]{28,}$/.test(raw)) {
-    return { raw, orderToken: raw, manifestToken: null, lotToken: null, lookup: null }
-  }
-
-  if (/^https?:\/\//i.test(raw) || raw.includes('/s/')) {
-    return { raw, orderToken: null, manifestToken: null, lotToken: null, lookup: null }
-  }
-
-  const cleaned = raw.replace(/^#+/, '').trim()
-  return {
-    raw,
+  const code = parseScanCode(input)
+  const base: ParsedScanRaw = {
+    raw: input.trim(),
     orderToken: null,
     manifestToken: null,
     lotToken: null,
-    lookup: cleaned || null,
+    lookup: null,
+    version: null,
+    isLink: false,
+  }
+  if (code.kind === 'empty') return base
+  if (code.kind === 'text') return { ...base, lookup: code.lookup }
+  return {
+    ...base,
+    isLink: true,
+    version: code.version,
+    orderToken: code.tokenKind === 'order' ? code.token : null,
+    manifestToken: code.tokenKind === 'manifest' ? code.token : null,
+    lotToken: code.tokenKind === 'lot' ? code.token : null,
   }
 }
 

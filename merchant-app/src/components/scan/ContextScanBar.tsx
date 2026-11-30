@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { ScanLine } from 'lucide-react'
+import { shortScanRaw } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { useScanWedge } from '@/components/scan/useScanWedge'
@@ -36,11 +37,14 @@ export function ContextScanBar({
   const [flash, setFlash] = useState<'ok' | 'warn' | 'err' | null>(null)
   const [message, setMessage] = useState(() => hint ?? t('scanUi.bar.hint'))
   const [busy, setBusy] = useState(false)
+  /** Scanned value of a code that matched nothing: small grey line under the message. */
+  const [unknownRaw, setUnknownRaw] = useState<string | null>(null)
 
   const processRaw = useCallback(
     async (raw: string) => {
       if (!token || busy) return
       setBusy(true)
+      setUnknownRaw(null)
       try {
         const res = await resolveScan(token, { raw, context, manifestId })
         if (res.kind === 'revoked') {
@@ -51,10 +55,15 @@ export function ContextScanBar({
           scanBeep('err')
           setFlash('err')
           setMessage(apiMessageText(res, locale, t, t('scanUi.verify.cancelled')))
+        } else if (res.kind === 'label_stale') {
+          scanBeep('err')
+          setFlash('err')
+          setMessage(apiMessageText(res, locale, t, t('scanUi.verify.labelStale')))
         } else if (res.kind === 'not_found' || res.kind === 'forbidden') {
           scanBeep('err')
           setFlash('err')
           setMessage(apiMessageText(res, locale, t, t('scanUi.verify.unknown')))
+          if (res.kind === 'not_found') setUnknownRaw(shortScanRaw(raw))
         } else if (res.kind === 'order' && res.orderId) {
           if (context === 'manifest' && manifestId) {
             try {
@@ -116,6 +125,11 @@ export function ContextScanBar({
         {busy ? <span className="text-[11px] font-normal text-neutral-400">…</span> : null}
       </div>
       <p className="mt-1 text-[13px] text-neutral-700 dark:text-neutral-200">{message}</p>
+      {unknownRaw ? (
+        <p className="mt-0.5 truncate font-mono text-[11px] text-neutral-500" dir="ltr">
+          {unknownRaw}
+        </p>
+      ) : null}
     </div>
   )
 }

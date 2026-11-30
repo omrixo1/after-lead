@@ -1,4 +1,4 @@
-import { formatMoney } from '@afterlead/shared'
+import { formatMoney, shortScanRaw } from '@afterlead/shared'
 import {
   useCallback,
   useEffect,
@@ -107,6 +107,10 @@ function verificationLabel(v: ScanVerification, message: string, t: (key: Messag
       return { text: message || t('scanUi.verify.cancelled'), tone: 'err' as const }
     case 'wrong_status':
       return { text: message, tone: 'err' as const }
+    case 'other_workspace':
+      return { text: message || t('scanUi.verify.otherWorkspace'), tone: 'err' as const }
+    case 'label_stale':
+      return { text: message || t('scanUi.verify.labelStale'), tone: 'err' as const }
     default:
       return { text: message || t('scanUi.verify.unknown'), tone: 'err' as const }
   }
@@ -135,6 +139,8 @@ export function ScanBatchModal({
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
   const [statusMsg, setStatusMsg] = useState(() => t('scanUi.scanParcels'))
+  /** The scanned value of an unrecognised code (small grey line under the message). */
+  const [unknownRaw, setUnknownRaw] = useState<{ msg: string; raw: string } | null>(null)
   const [flashZone, setFlashZone] = useState<'ok' | 'warn' | 'err' | null>(null)
   const freshRowIds = useFreshIds(rows.map((r) => r.id))
   const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
@@ -320,6 +326,19 @@ export function ScanBatchModal({
 
   const addOrFlash = useCallback(
     (res: ScanVerifyResult) => {
+      // A code that matches no parcel: ONE message (the big zone), the scanned value small underneath. No list line.
+      if (
+        !res.orderId &&
+        !res.lotId &&
+        (res.verification === 'not_found' || res.verification === 'other_workspace')
+      ) {
+        scanBeep('err')
+        setFlashZone('err')
+        setStatusMsg(res.message)
+        setUnknownRaw({ msg: res.message, raw: shortScanRaw(res.raw) })
+        window.setTimeout(() => setFlashZone(null), 700)
+        return
+      }
       if (res.verification === 'cancelled') {
         scanBeep('err')
         const row: ScanBatchRow = {
@@ -1079,6 +1098,11 @@ export function ScanBatchModal({
           >
             {statusMsg}
           </p>
+          {unknownRaw && unknownRaw.msg === statusMsg && unknownRaw.raw ? (
+            <p className="mx-auto mt-1 max-w-full truncate font-mono text-[11px] text-neutral-500" dir="ltr">
+              {unknownRaw.raw}
+            </p>
+          ) : null}
           <p className="mt-1 text-[12px] text-neutral-500">
             {t('scanUi.scannerActive')}
           </p>
@@ -1183,6 +1207,8 @@ export function ScanBatchModal({
                         (r.verification === 'cancelled' ||
                           r.verification === 'revoked' ||
                           r.verification === 'not_found' ||
+                          r.verification === 'other_workspace' ||
+                          r.verification === 'label_stale' ||
                           r.verification === 'wrong_status') &&
                           'bg-red-50/50 dark:bg-red-950/20',
                       )}

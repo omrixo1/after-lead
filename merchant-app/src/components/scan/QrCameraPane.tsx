@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { releaseHtml5Scanner, type Html5ScannerHandle } from '@/components/scan/html5-qr-camera'
+import { createFrameReader, drawMirrored, scanFrame } from '@/components/scan/camera-decode'
 import { useI18n } from '@/lib/i18n'
 
 type Props = {
@@ -11,96 +11,99 @@ type Props = {
   className?: string
 }
 
+/** Longest side of the picture given to the decoder: enough for a label barcode, light for a laptop. */
+const MAX_WIDTH = 1280
+/** Pause between two readings (the loop never overlaps itself). */
+const TICK_MS = 140
+
 /**
- * Démarre html5-qrcode seulement si `active`.
- * Le nœud reste en place jusqu’à la fin de stop() (y compris StrictMode).
- * `onDecode` passe par une ref : la douchette ne relance pas la caméra.
+ * Caméra de scan : lit le code-barres (Code 128) ET le QR de l’étiquette sur toute l’image (code-barres prioritaire
+ * si les deux sont visibles), y compris quand la caméra frontale d’un portable renvoie une image en miroir.
+ * Démarre seulement si `active`; `onDecode` passe par une ref : la douchette ne relance pas la caméra.
  */
 export function QrCameraPane({ active, elementId, onDecode, className }: Props) {
   const { t } = useI18n()
   const onDecodeRef = useRef(onDecode)
   onDecodeRef.current = onDecode
-  const hostRef = useRef<HTMLDivElement>(null)
-  const mountedRef = useRef(true)
-  const generation = useRef(0)
-  const tailRef = useRef<Promise<void>>(Promise.resolve())
-  const [hold, setHold] = useState(false)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const [attempt, setAttempt] = useState(0)
   const [startError, setStartError] = useState(false)
 
-  useLayoutEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
-  }, [])
-
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!active) return
-    const host = hostRef.current
-    if (!host) return
-    host.id = elementId
+    const video = videoRef.current
+    if (!video) return
 
-    const mine = ++generation.current
-    setHold(true)
-    setStartError(false)
     let disposed = false
-    let scanner: Html5ScannerHandle | null = null
-    let releasePromise: Promise<void> | null = null
+    let stream: MediaStream | null = null
+    let timer: number | undefined
+    setStartError(false)
 
-    const release = () => {
-      if (!releasePromise) {
-        releasePromise = releaseHtml5Scanner(scanner).catch(() => undefined)
-      }
-      return releasePromise
+    const stopStream = () => {
+      stream?.getTracks().forEach((track) => track.stop())
+      stream = null
     }
 
-    const starting = tailRef.current.catch(() => undefined).then(async () => {
-      if (disposed) return
-      const { Html5Qrcode } = await import('html5-qrcode')
-      if (disposed) return
-      const created = new Html5Qrcode(elementId, false)
-      scanner = created
-      if (disposed) return
-      await created.start(
-        { facingMode: 'environment' },
-        { fps: 8, qrbox: { width: 220, height: 220 } },
-        (decoded) => {
-          if (!disposed) onDecodeRef.current(decoded)
-        },
-        () => undefined,
-      )
-    })
+    void (async () => {
+      try {
+        const opened = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false,
+        })
+        if (disposed) {
+          opened.getTracks().forEach((track) => track.stop())
+          return
+        }
+        stream = opened
+        video.srcObject = opened
+        await video.play()
+        const reader = await createFrameReader()
+        if (disposed) return
 
-    tailRef.current = starting.catch(() => undefined)
+        const canvas = document.createElement('canvas')
+        const flipped = document.createElement('canvas')
+        let tick = 0
 
-    void starting.catch(() => {
-      if (!disposed && mountedRef.current && generation.current === mine) {
-        setStartError(true)
+        const loop = async () => {
+          if (disposed) return
+          try {
+            if (video.readyState >= 2 && video.videoWidth > 0) {
+              const scale = Math.min(1, MAX_WIDTH / video.videoWidth)
+              canvas.width = Math.round(video.videoWidth * scale)
+              canvas.height = Math.round(video.videoHeight * scale)
+              canvas.getContext('2d', { willReadFrequently: true })?.drawImage(video, 0, 0, canvas.width, canvas.height)
+              const text = await scanFrame((mirrored) => {
+                if (!mirrored) return reader(canvas)
+                drawMirrored(canvas, flipped)
+                return reader(flipped)
+              }, tick)
+              tick += 1
+              if (text && !disposed) onDecodeRef.current(text)
+            }
+          } catch {
+            /* one bad frame never stops the camera */
+          }
+          if (!disposed) timer = window.setTimeout(() => void loop(), TICK_MS)
+        }
+        void loop()
+      } catch {
+        if (!disposed) setStartError(true)
       }
-    })
+    })()
 
     return () => {
       disposed = true
-      const node = hostRef.current
-      if (node && !node.isConnected) {
-        node.hidden = true
-        document.body.appendChild(node)
-      }
-      const done = starting.catch(() => undefined).then(() => release())
-      tailRef.current = done
-      void done.then(() => {
-        if (node && node.parentElement === document.body) node.remove()
-        if (mountedRef.current && generation.current === mine) setHold(false)
-      })
+      if (timer !== undefined) window.clearTimeout(timer)
+      stopStream()
+      video.srcObject = null
     }
-  }, [active, attempt, elementId])
+  }, [active, attempt])
 
-  if (!active && !hold) return null
+  if (!active) return null
 
   return (
-    <div className={className}>
-      <div ref={hostRef} />
+    <div className={className} id={elementId}>
+      <video ref={videoRef} playsInline muted autoPlay className="block max-h-64 w-full bg-black object-cover" />
       {startError ? (
         <div className="flex flex-col items-center gap-2 bg-neutral-950 px-3 py-4 text-center">
           <p className="text-[13px] font-medium text-white">{t('scanUi.crashed')}</p>

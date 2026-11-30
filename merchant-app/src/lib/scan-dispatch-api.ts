@@ -111,7 +111,8 @@ export type ScanResult =
   | ({ result: 'ok'; item: ScanItem; titles: string[] } & Counts)
   | ({ result: 'duplicate'; orderId: string; ref: string } & Counts)
   | ({ result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string } & Counts)
-  | ({ result: 'unknown'; barcode: string } & Counts)
+  /** `reason`: a well-formed QR of another workspace. `barcode` is the scan as received (a link stays a link). */
+  | ({ result: 'unknown'; barcode: string; reason?: 'other_workspace' } & Counts)
 
 export type ScanMissingItem = {
   orderId: string

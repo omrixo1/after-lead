@@ -43,7 +43,13 @@ describe('localizeScanVerify', () => {
       'Lot cancelled / QR revoked',
     )
     expect(localizeScanVerify({ verification: 'not_found', message: 'Code inconnu', raw: 'q' }, tEn).message).toBe(
-      'Unknown code',
+      'Code not recognised — scan the barcode on the label',
+    )
+    expect(localizeScanVerify({ verification: 'other_workspace', message: 'x', raw: 'q' }, tEn).message).toBe(
+      'Label from another workspace',
+    )
+    expect(localizeScanVerify({ verification: 'label_stale', message: 'x', raw: 'q', orderId: 'o' }, tEn).message).toBe(
+      'Outdated label — reprint it',
     )
   })
 })

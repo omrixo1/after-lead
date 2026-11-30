@@ -85,7 +85,6 @@ describe('label-scan-view', () => {
     const ok: ScanResult = { result: 'ok', item: item(), titles: [], printedCount: 3, scannedCount: 1 }
     const o = scanFeedback(t, ok)
     expect(o.tone).toBe('ok')
-    expect(o.note).toBeNull()
     expect(o.banner.title).toBe('WMSHANDOUT.BAG.PACK|N=2')
     expect(o.banner.detail).toContain('#1055')
 
@@ -106,8 +105,19 @@ describe('label-scan-view', () => {
     expect(r.tone).toBe('err')
     expect(r.banner.title).toContain('scanDispatch.reject.not_printed')
 
+    // Unknown: a plain sentence as the message, the scanned value small and grey underneath (never the title).
     const unk: ScanResult = { result: 'unknown', barcode: 'XYZ', printedCount: 3, scannedCount: 1 }
-    expect(scanFeedback(t, unk).banner.title).toContain('code=XYZ')
+    expect(scanFeedback(t, unk).banner).toEqual({ tone: 'err', title: 'scanDispatch.unknown', detail: '', raw: 'XYZ' })
+  })
+
+  it('a QR link is never the message: unknown shows the sentence and a short grey value; another workspace has its own', () => {
+    const link = 'https://app.afterlead.io/s/KoKdZaC5BR0jzOl5W2WNkwiHYMDNB4XF?v=1'
+    const unk = scanFeedback(t, { result: 'unknown', barcode: link, printedCount: 3, scannedCount: 1 })
+    expect(unk.banner.title).toBe('scanDispatch.unknown')
+    expect(unk.banner.raw).toBe('…/s/KoKdZaC5…')
+    expect(unk.banner.title).not.toContain('http')
+    const other = scanFeedback(t, { result: 'unknown', barcode: link, reason: 'other_workspace', printedCount: 3, scannedCount: 1 })
+    expect(other.banner.title).toBe('scanDispatch.unknown.otherWorkspace')
   })
 
   it('a scan that is added but invalid is red with its sentence, not green', () => {

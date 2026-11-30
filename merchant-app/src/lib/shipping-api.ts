@@ -867,6 +867,8 @@ export type ScanVerification =
   | 'already_ready'
   | 'wrong_status'
   | 'not_found'
+  | 'other_workspace'
+  | 'label_stale'
 
 export type ScanVerifyResult = {
   verification: ScanVerification

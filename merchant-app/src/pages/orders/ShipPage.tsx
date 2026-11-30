@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Camera, CheckCircle2, Printer, ScanLine, Truck, WifiOff, X, XCircle } from 'lucide-react'
+import { Camera, CheckCircle2, Printer, ScanLine, Truck, WifiOff } from 'lucide-react'
 
 import {
   Button,
@@ -63,7 +63,6 @@ import {
   sendProgress,
   summarizeItems,
   type ScanBanner,
-  type ScanNote,
   type ScanTone,
 } from '@/pages/orders/label-scan-view'
 
@@ -77,7 +76,6 @@ const TONE_FLASH: Record<ScanTone, string> = {
 const CAMERA_REPEAT_MS = 2500
 const FLASH_MS = 550
 
-type Note = ScanNote & { key: number }
 type Busy = 'print' | 'send' | 'retry' | 'close' | 'resume' | 'bord'
 
 function newSendKey(): string {
@@ -168,7 +166,6 @@ export function ShipPage() {
   const [flash, setFlash] = useState<{ tone: ScanTone; n: number; fading: boolean } | null>(null)
   const [banner, setBanner] = useState<ScanBanner | null>(null)
   const [recentId, setRecentId] = useState<string | null>(null)
-  const [notes, setNotes] = useState<Note[]>([])
   const [fixingId, setFixingId] = useState<string | null>(null)
   const [busy, setBusy] = useState<Busy | null>(null)
   const [resumed, setResumed] = useState<number | null>(null)
@@ -246,11 +243,6 @@ export function ShipPage() {
     if (stateKey) await qc.invalidateQueries({ queryKey: stateKey })
   }, [qc, stateKey, missingKey, indexKey, toPrintKey, printedKey])
 
-  const pushNote = useCallback((note: ScanNote) => {
-    seq.current += 1
-    setNotes((prev) => [{ ...note, key: seq.current }, ...prev].slice(0, 6))
-  }, [])
-
   const fire = useCallback((tone: ScanTone) => {
     for (const id of flashTimers.current) window.clearTimeout(id)
     seq.current += 1
@@ -276,9 +268,8 @@ export function ShipPage() {
       fire(fb.tone)
       setBanner(fb.banner)
       if (res.result === 'ok') markRecent(res.item.orderId)
-      if (fb.note) pushNote(fb.note)
     },
-    [t, fire, markRecent, pushNote],
+    [t, fire, markRecent],
   )
 
   const submitScan = useCallback(
@@ -316,11 +307,10 @@ export function ShipPage() {
           fire('err')
           const text = t('scanDispatch.error')
           setBanner({ tone: 'err', title: text, detail: '' })
-          pushNote({ tone: 'err', text })
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, present, pushNote],
+    [token, boutiqueId, t, setState, fire, present],
   )
 
   function onSubmitScan(e: React.FormEvent) {
@@ -432,7 +422,6 @@ export function ShipPage() {
     const res = await guarded('resume', () => postScanClose(token, { discard: true }), 'ship.scan.startOverError')
     if (!res) return
     setResumed(null)
-    setNotes([])
     setBanner(null)
     await refreshAll()
     focusScan()
@@ -493,7 +482,6 @@ export function ShipPage() {
     const res = await guarded('close', () => postScanClose(token), 'scanDispatch.result.finishError')
     if (!res) return
     sendKey.current = null
-    setNotes([])
     setBanner(null)
     await refreshAll()
     focusScan()
@@ -505,7 +493,6 @@ export function ShipPage() {
     const res = await guarded('close', () => postScanClose(token), 'scanDispatch.result.finishError')
     if (!res) return
     sendKey.current = null
-    setNotes([])
     setBanner(null)
     startSend()
   }
@@ -723,6 +710,11 @@ export function ShipPage() {
               {banner.title}
             </div>
             {banner.detail ? <div className="mt-1 text-[14px] font-medium opacity-80">{banner.detail}</div> : null}
+            {banner.raw ? (
+              <div className="mx-auto mt-1.5 max-w-full truncate font-mono text-[11px] font-normal text-neutral-500 dark:text-neutral-400" dir="ltr">
+                {banner.raw}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -754,28 +746,7 @@ export function ShipPage() {
             </div>
           ) : (
             <>
-              {notes.map((n) => (
-                <div
-                  key={n.key}
-                  className={cn('flex items-center gap-2 rounded-lg border px-3 py-2 text-[13px] font-medium', TONE_PANEL[n.tone])}
-                >
-                  {n.tone === 'err' ? (
-                    <XCircle className="size-4 shrink-0" aria-hidden />
-                  ) : (
-                    <AlertTriangle className="size-4 shrink-0" aria-hidden />
-                  )}
-                  <span className="min-w-0 flex-1">{n.text}</span>
-                  <button
-                    type="button"
-                    className="shrink-0 rounded p-0.5 hover:bg-black/5 dark:hover:bg-white/10"
-                    aria-label={t('scanDispatch.dismiss')}
-                    onClick={() => setNotes((prev) => prev.filter((x) => x.key !== n.key))}
-                  >
-                    <X className="size-3.5" aria-hidden />
-                  </button>
-                </div>
-              ))}
-              {items.length === 0 && notes.length === 0 ? (
+              {items.length === 0 ? (
                 <div className="flex flex-col items-center gap-2 py-8 text-neutral-500">
                   <ScanLine className="size-8" aria-hidden />
                   <p className="text-sm">{state.printedCount === 0 ? t('ship.scan.needPrint') : t('ship.scan.empty')}</p>

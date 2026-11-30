@@ -28,6 +28,10 @@ function scanVerifyMessage(res: ScanVerifyResult, statusLabel: string | undefine
       return res.lotId ? t('scanUi.verify.lotRevoked') : t('scanUi.verify.revoked')
     case 'cancelled':
       return t('scanUi.verify.cancelled')
+    case 'other_workspace':
+      return t('scanUi.verify.otherWorkspace')
+    case 'label_stale':
+      return t('scanUi.verify.labelStale')
     case 'wrong_status':
       return t('scanUi.verify.wrongStatus', { status: statusLabel || res.status || '—' })
     default:

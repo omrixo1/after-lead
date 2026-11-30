@@ -2,6 +2,7 @@ import {
   labelOrderBase,
   normalizeScanInput,
   parseShortLabelCode,
+  shortScanRaw,
   swapAzertyLetters,
   type ParsedLabelCode,
 } from '@afterlead/shared'
@@ -55,16 +56,14 @@ export function isFixable(issue: ScanIssue | null): boolean {
   )
 }
 
-export type ScanNote = { tone: Exclude<ScanTone, 'ok'>; text: string }
+/**
+ * The big message after a scan: what the packer must see (and hear) even without reading the list. It is the ONLY place
+ * an error is shown (the list never repeats it). `raw` = the scanned value, for a small grey line under the message.
+ */
+export type ScanBanner = { tone: ScanTone; title: string; detail: string; raw?: string }
 
-/** The big message after a scan: what the packer must see (and hear) even without reading the list. */
-export type ScanBanner = { tone: ScanTone; title: string; detail: string }
-
-/** What the packer sees for a scan: tone (sound + flash), the banner and, for refusals / duplicates, the line. */
-export function scanFeedback(
-  t: T,
-  res: ScanResult,
-): { tone: ScanTone; note: ScanNote | null; banner: ScanBanner } {
+/** What the packer sees for a scan: tone (sound + flash) and the one banner. */
+export function scanFeedback(t: T, res: ScanResult): { tone: ScanTone; banner: ScanBanner } {
   switch (res.result) {
     case 'ok': {
       const format = bagsFormat(t, res.item.bags).toUpperCase()
@@ -74,17 +73,13 @@ export function scanFeedback(
       if (res.item.issue?.severity === 'error') {
         // Added to the list, but red: it will not be sent until it is fixed or removed.
         const text = issueText(t, res.item.issue, res.item.carrier?.name ?? '')
-        return { tone: 'err', note: null, banner: { tone: 'err', title: text, detail } }
+        return { tone: 'err', banner: { tone: 'err', title: text, detail } }
       }
-      return { tone: 'ok', note: null, banner: { tone: 'ok', title: format, detail } }
+      return { tone: 'ok', banner: { tone: 'ok', title: format, detail } }
     }
     case 'duplicate': {
       const text = t('scanDispatch.dup.ref', { ref: cleanRef(res.ref) })
-      return {
-        tone: 'warn',
-        note: { tone: 'warn', text },
-        banner: { tone: 'warn', title: t('scanDispatch.banner.dup'), detail: text },
-      }
+      return { tone: 'warn', banner: { tone: 'warn', title: t('scanDispatch.banner.dup'), detail: text } }
     }
     case 'rejected': {
       const text = t(`scanDispatch.reject.${res.reason}` as MessageKey, {
@@ -94,11 +89,12 @@ export function scanFeedback(
       })
       // Another carrier's parcel is not an error: it is just set aside (orange).
       const tone: ScanTone = res.reason === 'other_carrier' ? 'warn' : 'err'
-      return { tone, note: { tone, text }, banner: { tone, title: text, detail: '' } }
+      return { tone, banner: { tone, title: text, detail: '' } }
     }
     case 'unknown': {
-      const text = t('scanDispatch.unknown', { code: res.barcode })
-      return { tone: 'err', note: { tone: 'err', text }, banner: { tone: 'err', title: text, detail: '' } }
+      // Never the raw value as the message: a plain sentence, the value small and grey underneath.
+      const title = t(res.reason === 'other_workspace' ? 'scanDispatch.unknown.otherWorkspace' : 'scanDispatch.unknown')
+      return { tone: 'err', banner: { tone: 'err', title, detail: '', raw: shortScanRaw(res.barcode) } }
     }
   }
 }
