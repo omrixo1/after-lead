@@ -9,7 +9,8 @@ import {
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
 import { apiMessage, type ApiMessageFields } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
-import { parseScanRaw } from '../scan/parse-scan-raw'
+import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
+import { isStaleLabelRead } from '../shipping/label-barcode'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { buildLookupGuidance, type LookupGuidance } from './order-lookup.guidance'
 import { OrdersService } from './orders.service'
@@ -27,6 +28,8 @@ export type OrderLookupResult =
       message: string
       guidance: LookupGuidance
       revokedToken: boolean
+      /** The label scanned is an older version of the one the order needs now (« Étiquette périmée »). */
+      labelStale: boolean
       order: Record<string, unknown>
     }
 
@@ -52,10 +55,10 @@ export class OrderLookupService {
     path?: string
   }): Promise<OrderLookupResult> {
     const code = args.code.trim()
-    const notFound = (): OrderLookupResult => ({
+    const notFound = (otherWorkspace = false): OrderLookupResult => ({
       kind: 'not_found',
       code,
-      ...apiMessage('lookup.notRecognized'),
+      ...apiMessage(otherWorkspace ? 'scan.otherWorkspace' : 'lookup.notRecognized'),
     })
 
     if (!code) {
@@ -66,7 +69,7 @@ export class OrderLookupService {
     const resolved = await this.resolveOrderId(args.tenantId, code)
     await this.audit(args, code, resolved.orderId)
 
-    if (!resolved.orderId) return notFound()
+    if (!resolved.orderId) return notFound(resolved.otherWorkspace)
 
     let detail: Awaited<ReturnType<OrdersService['getById']>>
     try {
@@ -186,6 +189,7 @@ export class OrderLookupService {
       message: guidance.title,
       guidance,
       revokedToken: resolved.revokedToken,
+      labelStale: Boolean(resolved.labelStale),
       order: {
         ...detail,
         statusLabel: ORDER_STATUS_LABEL_FR[detail.status as OrderStatus] ?? detail.status,
@@ -211,30 +215,34 @@ export class OrderLookupService {
     return 'COD — à encaisser à la livraison'
   }
 
+  private codes: ScanCodeResolver | null = null
+  private codeResolver(): ScanCodeResolver {
+    return (this.codes ??= new ScanCodeResolver(this.prisma, this.tokens))
+  }
+
   private async resolveOrderId(
     tenantId: string,
     code: string,
-  ): Promise<{ orderId: string | null; revokedToken: boolean }> {
-    const parsed = parseScanRaw(code)
-
-    if (parsed.orderToken) {
-      const hit = await this.tokens.lookupToken(parsed.orderToken)
-      if (hit.state === 'revoked') {
-        if (hit.tenantId !== tenantId) return { orderId: null, revokedToken: false }
-        return { orderId: hit.orderId, revokedToken: true }
-      }
-      if (hit.state === 'active') {
-        if (hit.tenantId !== tenantId) return { orderId: null, revokedToken: false }
-        return { orderId: hit.orderId, revokedToken: false }
+  ): Promise<{ orderId: string | null; revokedToken: boolean; otherWorkspace?: boolean; labelStale?: boolean }> {
+    // Barcode, tracking number, QR link and #reference: the shared reader (same as every other scan screen).
+    const resolved = await this.codeResolver().findOrder(
+      tenantId,
+      code,
+      { status: true, labelPrintedAt: true, labelPrecreatedAt: true, labelVersion: true },
+      { extraOr: (c) => [{ externalNumber: `#${c}` }] },
+    )
+    if (resolved.state === 'found') {
+      return {
+        orderId: resolved.order.id,
+        revokedToken: resolved.revoked,
+        labelStale: isStaleLabelRead(resolved.order, resolved.read),
       }
     }
+    if (resolved.state === 'other_workspace') return { orderId: null, revokedToken: false, otherWorkspace: true }
+    // A link is never a phone number or a reference.
+    if (resolved.isLink) return { orderId: null, revokedToken: false }
 
-    if (parsed.lookup) {
-      const byRef = await this.findOrderByRefOrPhone(tenantId, parsed.lookup)
-      if (byRef) return { orderId: byRef, revokedToken: false }
-    }
-
-    // Code brut sans parse lookup (ex. téléphone collé tel quel)
+    // Plain code with no match: a customer phone number pasted as is.
     const byPhone = await this.findOrderByRefOrPhone(tenantId, code)
     if (byPhone) return { orderId: byPhone, revokedToken: false }
 

@@ -6,10 +6,11 @@ import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseScanRaw } from './parse-scan-raw'
 import { ScanTokenService } from './scan-token.service'
-import { labelCodeConditions } from '../shipping/label-barcode'
+import { isStaleLabelRead } from '../shipping/label-barcode'
+import { ScanCodeResolver } from './scan-code-resolver.service'
 
 export type ScanResolveResult = {
-  kind: 'order' | 'manifest' | 'lot' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked'
+  kind: 'order' | 'manifest' | 'lot' | 'not_found' | 'forbidden' | 'cancelled' | 'revoked' | 'label_stale'
   orderId?: string
   manifestId?: string
   lotId?: string
@@ -56,9 +57,6 @@ export class ScanResolveService {
     if (!q) return { kind: 'not_found', ...apiMessage('scan.empty') }
 
     const parsed = parseScanRaw(q)
-    let orderId: string | null = null
-    let fromQr = false
-
     if (parsed.manifestToken) {
       const manifest = await this.findManifestByScanToken(args.tenantId, parsed.manifestToken)
       if (!manifest) return { kind: 'not_found', ...apiMessage('scan.unknownManifestQr') }
@@ -102,77 +100,41 @@ export class ScanResolveService {
       }
     }
 
-    if (parsed.orderToken) {
-      const hit = await this.tokens.lookupToken(parsed.orderToken)
-      if (hit.state === 'unknown') {
-        /* tombe sur lookup ref / tracking */
-      } else if (hit.state === 'revoked') {
-        if (hit.tenantId !== args.tenantId) {
-          return { kind: 'not_found', ...apiMessage('scan.unknownCode') }
-        }
-        return {
-          kind: 'revoked',
-          orderId: hit.orderId,
-          ...apiMessage('scan.shipmentRevoked'),
-        }
-      } else {
-        if (hit.tenantId !== args.tenantId) {
-          return { kind: 'not_found', ...apiMessage('scan.unknownCode') }
-        }
-        if (args.role === MembershipRole.COURIER) {
-          const allowed = await this.courierCanAccessOrder(args.userId, hit.orderId)
-          if (!allowed) {
-            return { kind: 'forbidden', ...apiMessage('scan.outOfRoute') }
-          }
-        }
-        orderId = hit.orderId
-        fromQr = true
-        if (hit.cancelled) {
+    // The label's three codes (short barcode, tracking number, QR link) go through the shared reader.
+    const resolved = await this.codeResolver().findOrder(
+      args.tenantId,
+      q,
+      { status: true, cancelled: true, externalNumber: true, customerName: true, labelPrintedAt: true, labelPrecreatedAt: true, labelVersion: true },
+    )
+    if (resolved.state === 'other_workspace') {
+      return { kind: 'not_found', ...apiMessage('scan.otherWorkspace') }
+    }
+    if (resolved.state === 'unknown') {
+      if (!resolved.isLink) {
+        const manifest = await this.findManifest(args.tenantId, q)
+        if (manifest) {
           return {
-            kind: 'cancelled',
-            orderId: hit.orderId,
-            status: hit.status,
-            suggestedAction: 'cancelled_block',
-            ...apiMessage('scan.cancelledDoNotShip'),
+            kind: 'manifest',
+            manifestId: manifest.id,
+            ...apiMessage('scan.manifest', { code: manifest.code }),
           }
-        }
-      }
-    }
-
-    if (!orderId && parsed.lookup) {
-      orderId = await this.findOrderByRef(args.tenantId, parsed.lookup)
-    }
-
-    if (!orderId) {
-      const manifest = await this.findManifest(args.tenantId, q)
-      if (manifest) {
-        return {
-          kind: 'manifest',
-          manifestId: manifest.id,
-          ...apiMessage('scan.manifest', { code: manifest.code }),
         }
       }
       return { kind: 'not_found', ...apiMessage('scan.noOrder') }
     }
+    const orderId = resolved.order.id
+    if (resolved.revoked) {
+      return { kind: 'revoked', orderId, ...apiMessage('scan.shipmentRevoked') }
+    }
 
-    if (args.role === MembershipRole.COURIER && !fromQr) {
+    if (args.role === MembershipRole.COURIER) {
       const allowed = await this.courierCanAccessOrder(args.userId, orderId)
       if (!allowed) {
         return { kind: 'forbidden', ...apiMessage('scan.outOfRoute') }
       }
     }
 
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, tenantId: args.tenantId },
-      select: {
-        id: true,
-        status: true,
-        cancelled: true,
-        externalNumber: true,
-        customerName: true,
-      },
-    })
-    if (!order) throw new NotFoundException('Commande introuvable')
+    const order = resolved.order
 
     if (order.cancelled || order.status === OrderStatus.CANCELLED) {
       return {
@@ -183,6 +145,18 @@ export class ScanResolveService {
         customerName: order.customerName,
         suggestedAction: 'cancelled_block',
         ...apiMessage('scan.cancelledDoNotShip'),
+      }
+    }
+
+    // The sticker in hand is an older version of the label (the livreur changed since): never trusted.
+    if (isStaleLabelRead(order, resolved.read)) {
+      return {
+        kind: 'label_stale',
+        orderId: order.id,
+        status: order.status,
+        externalNumber: order.externalNumber,
+        customerName: order.customerName,
+        ...apiMessage('scan.labelStale'),
       }
     }
 
@@ -213,20 +187,9 @@ export class ScanResolveService {
     }
   }
 
-  private async findOrderByRef(tenantId: string, q: string): Promise<string | null> {
-    const cleaned = q.replace(/^#+/, '').trim()
-    const byExt = await this.prisma.order.findFirst({
-      where: {
-        tenantId,
-        OR: [
-          { externalNumber: `#${cleaned}` },
-          // Tracking number (legacy « ~N » suffix understood), order number, short label code (AL1055B), id.
-          ...labelCodeConditions(cleaned),
-        ],
-      },
-      select: { id: true },
-    })
-    return byExt?.id ?? null
+  private codes: ScanCodeResolver | null = null
+  private codeResolver(): ScanCodeResolver {
+    return (this.codes ??= new ScanCodeResolver(this.prisma, this.tokens))
   }
 
   private async findManifest(tenantId: string, q: string) {

@@ -26,7 +26,13 @@ export const API_MESSAGES = {
   ...CONFIRMATION_API_MESSAGES,
   ...SHIPPING_API_MESSAGES,
   'scan.empty': { fr: 'Scan vide', en: 'Empty scan', ar: 'مسح فارغ' },
-  'scan.unknownCode': { fr: 'Code inconnu', en: 'Unknown code', ar: 'رمز غير معروف' },
+  'scan.unknownCode': {
+    fr: 'Code non reconnu — scannez le code-barres de l’étiquette',
+    en: 'Code not recognised — scan the barcode on the label',
+    ar: 'رمز غير معروف — امسح الباركود الموجود على الملصق',
+  },
+  'scan.otherWorkspace': { fr: 'Étiquette d’un autre espace', en: 'Label from another workspace', ar: 'ملصق من مساحة عمل أخرى' },
+  'scan.labelStale': { fr: 'Étiquette périmée — réimprimez-la', en: 'Outdated label — reprint it', ar: 'ملصق قديم — أعد طباعته' },
   'scan.unknownManifestQr': { fr: 'QR manifeste inconnu', en: 'Unknown manifest QR', ar: 'رمز QR لبيان غير معروف' },
   'scan.unknownLotQr': { fr: 'QR lot inconnu', en: 'Unknown lot QR', ar: 'رمز QR لدفعة غير معروف' },
   'scan.manifest': { fr: 'Manifeste {code}', en: 'Manifest {code}', ar: 'البيان {code}' },
@@ -41,13 +47,21 @@ export const API_MESSAGES = {
   'scan.outOfRoute': { fr: 'Hors de votre tournée', en: 'Not on your route', ar: 'خارج جولتك' },
   'scan.cancelledDoNotShip': { fr: 'ANNULÉE — ne pas expédier', en: 'CANCELLED — do not ship', ar: 'ملغاة — لا تشحن' },
   'scan.cancelledDoNotDeliver': { fr: 'ANNULÉE — ne pas livrer', en: 'CANCELLED — do not deliver', ar: 'ملغاة — لا تسلّم' },
-  'scan.noOrder': { fr: 'Aucune commande trouvée', en: 'No order found', ar: 'لم يتم العثور على أي طلب' },
+  'scan.noOrder': {
+    fr: 'Code non reconnu — scannez le code-barres de l’étiquette',
+    en: 'Code not recognised — scan the barcode on the label',
+    ar: 'رمز غير معروف — امسح الباركود الموجود على الملصق',
+  },
   'scan.warehouseForbidden': {
     fr: 'Cette tâche appartient à un entrepôt qui ne vous est pas assigné.',
     en: 'This task belongs to a warehouse you are not assigned to.',
     ar: 'هذه المهمة تابعة لمستودع غير مخصص لك.',
   },
-  'lookup.notRecognized': { fr: 'Colis non reconnu', en: 'Parcel not recognized', ar: 'طرد غير معروف' },
+  'lookup.notRecognized': {
+    fr: 'Code non reconnu — scannez le code-barres de l’étiquette',
+    en: 'Code not recognised — scan the barcode on the label',
+    ar: 'رمز غير معروف — امسح الباركود الموجود على الملصق',
+  },
   'lookup.revoked': { fr: 'Envoi annulé — ancien bordereau', en: 'Shipment cancelled — old label', ar: 'تم إلغاء الإرسال — بوليصة قديمة' },
   'lookup.revokedDetail': {
     fr: 'Ne pas expédier avec ce QR / étiquette.',

@@ -56,7 +56,8 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
             return row()
           },
         ),
-        findMany: jest.fn(async () => []),
+        // The shared code reader looks a typed code up with findMany: same rows as findFirst.
+        findMany: jest.fn(async () => (row() ? [row()] : [])),
       },
       orderStatusHistory: { findFirst: jest.fn() },
       user: { findUnique: jest.fn() },
@@ -184,7 +185,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
     expect(res.verification).toBe('not_found')
   })
 
-  it('verify other tenant → not_found', async () => {
+  it('verify other workspace QR → « Étiquette d’un autre espace » (nothing of the order is returned)', async () => {
     const { svc, transition } = makeSvc({
       order: packingOrder,
       tokenLookup: {
@@ -196,7 +197,8 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       },
     })
     const res = await svc.scanVerify('t1', 'abcdefghijklmnopqrstuvwxyz12', 'pack')
-    expect(res.verification).toBe('not_found')
+    expect(res.verification).toBe('other_workspace')
+    expect(res.orderId).toBeUndefined()
     expect(transition).not.toHaveBeenCalled()
   })
 
@@ -237,7 +239,7 @@ describe('ShipmentService.scanVerify / scanBatch', () => {
       expect(res.verification).toBe('ok')
       expect(res.externalNumber).toBe('#1001')
     }
-    expect(byRef.prisma.order.findFirst).toHaveBeenCalled()
+    expect(byRef.prisma.order.findMany).toHaveBeenCalled()
     expect(prisma.order.findFirst).toHaveBeenCalled()
   })
 

@@ -31,6 +31,7 @@ import {
   type WaveBucket,
 } from './wms-wave-bucket'
 import { labelCodeConditions } from '../shipping/label-barcode'
+import { qrOrderIdOf } from '../scan/qr-order-id'
 
 type CreateWaveInput = {
   warehouseId: string
@@ -1104,7 +1105,8 @@ export class WmsWavePlanningService {
     if (wave.kind !== PickWaveKind.LABEL_ONLY) {
       throw new BadRequestException(apiMessage('wms.waveWrongKind'))
     }
-    const label = args.labelBarcode.trim()
+    // The QR of the label (public link) is read like its barcode: token → order of this workspace.
+    const label = (await qrOrderIdOf(this.prisma, tenantId, args.labelBarcode)) ?? args.labelBarcode.trim()
     const parcel = args.parcelBarcode.trim()
     if (!label || !parcel) {
       throw new BadRequestException(apiMessage('common.required', { field: 'barcode' }))

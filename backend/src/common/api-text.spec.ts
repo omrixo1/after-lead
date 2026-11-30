@@ -14,7 +14,7 @@ describe('api-text', () => {
 
   it('rewrites message in the request language', () => {
     const res = localizeApiResponse({ kind: 'not_found', ...apiMessage('scan.noOrder') }, 'en')
-    expect(res.message).toBe('No order found')
+    expect(res.message).toBe('Code not recognised — scan the barcode on the label')
     expect(localizeApiResponse({ ...apiMessage('pack.wrongItem', { item: 'Mug' }) }, 'ar').message).toBe(
       'المنتج «Mug» لا ينتمي إلى هذا الطلب',
     )

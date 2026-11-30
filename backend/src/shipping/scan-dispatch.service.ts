@@ -35,8 +35,9 @@ import {
 import { MOCK_CARRIER_KEY } from './carrier-guard'
 import { ShipmentService } from './shipment.service'
 import { ShippingSettingsService } from './shipping-settings.service'
-import { normalizeScanInput } from '@afterlead/shared'
-import { isLabelStale, labelCodeConditions, parseLabelBarcode, pickLabelMatch } from './label-barcode'
+import { normalizeScanInput, shortScanRaw } from '@afterlead/shared'
+import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
+import { isLabelStale, isStaleLabelRead } from './label-barcode'
 import { OrderCarrierService, type OrderCarrierRef } from './order-carrier.service'
 import { issueSentence, orderSnapshot, precheckOrder, type ScanIssue } from './scan-precheck'
 
@@ -80,7 +81,7 @@ export type ScanResult =
   | { result: 'ok'; item: ScanDispatchItem; titles: string[] }
   | { result: 'duplicate'; orderId: string; ref: string }
   | { result: 'rejected'; orderId: string; ref: string; reason: ScanRejectReason; stage?: string; carrierName?: string }
-  | { result: 'unknown'; barcode: string }
+  | { result: 'unknown'; barcode: string; reason?: 'other_workspace' }
 
 const TO_PRINT_LIMIT = 1000
 const MISSING_LIMIT = 300
@@ -154,6 +155,7 @@ export class ScanDispatchService implements OnModuleInit {
     private readonly manifests: ManifestShippingService,
     private readonly orderCarriers: OrderCarrierService,
     private readonly shippingSettings: ShippingSettingsService,
+    private readonly codes: ScanCodeResolver,
     @Optional() private readonly activity?: ActivityLogService,
   ) {}
 
@@ -701,9 +703,8 @@ export class ScanDispatchService implements OnModuleInit {
     userId: string,
     args: { barcode: string; storeIds?: string[] },
   ): Promise<ScanResult & { printedCount: number; scannedCount: number }> {
-    // What the USB scanner typed, cleaned (AZERTY digits, prefix / suffix, case): « &é"'B » is still « 1234B ».
-    const barcode = normalizeScanInput(args.barcode)
-    if (!barcode) throw new BadRequestException(apiMessage('common.required', { field: 'barcode' }))
+    const typed = args.barcode.trim()
+    if (!typed) throw new BadRequestException(apiMessage('common.required', { field: 'barcode' }))
 
     const withCounts = async (r: ScanResult, batchId: string | null) => ({
       ...r,
@@ -712,23 +713,32 @@ export class ScanDispatchService implements OnModuleInit {
 
     // Every round trip to the database costs ~100-250 ms on a pooled remote DB: independent reads run together
     // (a scan used to chain a dozen of them: 3-5 s).
-    // A label reprinted after a carrier change reads « TRACKING~2 »: the version tells which label is in hand.
-    const parsed = parseLabelBarcode(barcode)
-    const [, order, current, sending] = await Promise.all([
+    // The code is one of the three things a label carries — the short barcode (AL1058B, « TRACKING~2 » on legacy
+    // labels: the version tells which label is in hand), the carrier tracking number, or the QR link — all read by the
+    // shared resolver (AZERTY clean-up included).
+    const [, resolved, current, sending] = await Promise.all([
       this.assertParcelOnly(tenantId),
-      this.prisma.order
-        .findMany({ where: { tenantId, OR: labelCodeConditions(barcode) }, select: ORDER_SELECT, take: 10 })
-        .then(pickLabelMatch),
+      this.codes.findOrder(tenantId, typed, ORDER_SELECT),
       this.openBatch(tenantId, userId),
       this.prisma.shipmentScanBatchItem.count({
         where: { status: ShipmentScanItemStatus.SENDING, batch: { tenantId, userId, closedAt: null } },
       }),
     ])
     if (sending) throw new BadRequestException(apiMessage('scanDispatch.sendInProgress'))
-    if (!order) {
-      this.audit({ tenantId, userId, orderId: null, ref: barcode, kind: 'scan.unknown', params: { ref: barcode } })
-      return withCounts({ result: 'unknown', barcode }, current?.id ?? null)
+    if (resolved.state !== 'found') {
+      // What is shown back is the scan as received (a link stays a link): the screen cuts it short, never as the title.
+      const shown = resolved.state === 'unknown' && !resolved.isLink ? normalizeScanInput(typed) : typed
+      this.audit({ tenantId, userId, orderId: null, ref: shortScanRaw(shown), kind: 'scan.unknown', params: { ref: shortScanRaw(shown) } })
+      return withCounts(
+        {
+          result: 'unknown',
+          barcode: shown,
+          ...(resolved.state === 'other_workspace' ? { reason: 'other_workspace' as const } : {}),
+        },
+        current?.id ?? null,
+      )
     }
+    const order = resolved.order as ScanOrder
     const ref = orderRef(order)
     const reject = (reason: ScanRejectReason, stage?: string, carrierName?: string) => {
       this.audit({
@@ -760,10 +770,7 @@ export class ScanDispatchService implements OnModuleInit {
     const atCarrier = this.sentAtCarrier(order)
     if (atCarrier) return reject('sent_carrier', undefined, atCarrier)
     // The label in hand is an older version (the carrier changed since it was printed): reprint it.
-    const readsLabel = Boolean(parsed.short) || order.trackingNumber === parsed.code
-    if (readsLabel && !order.labelPrecreatedAt && order.labelPrintedAt && parsed.version !== order.labelVersion) {
-      return reject('label_stale')
-    }
+    if (isStaleLabelRead(order, resolved.read)) return reject('label_stale')
 
     const eligible = order.status === OrderStatus.CONFIRMED && Boolean(order.labelPrintedAt)
     const [dup, sentRow, allocations, carriers, sentInBatch] = await Promise.all([

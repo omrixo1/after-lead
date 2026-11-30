@@ -20,6 +20,7 @@ import { WmsLocationService } from '../inventory/wms-location.service'
 import { MockCarrierAdapter } from './carrier/adapters/mock-carrier.adapter'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { OrderCarrierBackfillService } from './order-carrier-backfill.service'
+import { ScanTokenService } from '../scan/scan-token.service'
 import { ScanDispatchService } from './scan-dispatch.service'
 import { ShipmentService } from './shipment.service'
 
@@ -892,6 +893,85 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(await scan('AL2056A')).toMatchObject({ result: 'rejected', reason: 'label_stale' })
     await printBatch([x2])
     expect(await scan('AL2056B')).toMatchObject({ result: 'ok' })
+  })
+
+  it('the QR link of the label is accepted like its barcode (any host), an old label QR is stale, another workspace\'s QR is told apart', async () => {
+    await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
+    await reserveBags('+21620008888')
+    const second = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'test', name: 'Transporteur D', credentialsEnc: '', active: true },
+    })
+    const q1 = await confirmedOrder('Q1')
+    const q2 = await confirmedOrder('Q2')
+    const printed = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [q1, q2] })
+    expect(printed.status).toBeLessThan(300)
+    const labels = (printed.body.data as Body).labels as Array<{ orderId: string; qrUrl: string; barcodeCode: string }>
+    const qr = new Map(labels.map((l) => [l.orderId, l.qrUrl]))
+    // The QR is the public link + the label version, like the barcode.
+    expect(qr.get(q1)).toMatch(/\/s\/[A-Za-z0-9_-]{16,}\?v=1$/)
+    expect((await owner('POST', '/shipping/labels/mark-printed', { orderIds: [q1, q2] })).status).toBeLessThan(300)
+
+    // Camera / scanner reads the QR: same answer as the barcode, whatever the host.
+    const q1Url = qr.get(q1)!
+    const otherHost = q1Url.replace(/^https?:\/\/[^/]+/, 'https://old-domain.example')
+    expect(await scan(q1Url)).toMatchObject({ result: 'ok', item: { orderId: q1 } })
+    expect(await scan(otherHost)).toMatchObject({ result: 'duplicate', orderId: q1 })
+    // The same order by its barcode: still the same line (a duplicate), not a second one.
+    expect(await scan(labels.find((l) => l.orderId === q1)!.barcodeCode)).toMatchObject({ result: 'duplicate', orderId: q1 })
+
+    // Not ours / unreadable: unknown, the screen shows « Code non reconnu » (never the link as the message).
+    expect(await scan('https://example.com/some/page')).toMatchObject({ result: 'unknown' })
+    expect(await scan(`https://app.afterlead.io/s/${'x'.repeat(32)}`)).toMatchObject({ result: 'unknown' })
+    expect((await scan('https://example.com/some/page')).reason).toBeUndefined()
+
+    // A well-formed QR of ANOTHER workspace.
+    const foreignTenant = await prisma.tenant.create({ data: { name: `Foreign ${stamp}`, slug: `foreign-${stamp}` } })
+    const foreignOrder = await prisma.order.create({
+      data: {
+        tenantId: foreignTenant.id,
+        source: 'manual',
+        externalId: `fo-${stamp}`,
+        externalNumber: '#FO1',
+        status: OrderStatus.CONFIRMED,
+        currency: 'TND',
+        total: 10,
+        customerName: 'Autre',
+        customerPhone: '+21690000000',
+        lines: [],
+      },
+    })
+    try {
+      const foreign = await app.get(ScanTokenService).ensureForPrint(foreignTenant.id, foreignOrder.id)
+      expect(await scan(foreign.url)).toMatchObject({ result: 'unknown', reason: 'other_workspace' })
+      const verify = await owner('POST', '/shipping/scan/verify', { raw: foreign.url, context: 'pack' })
+      expect(verify.body).toMatchObject({ verification: 'other_workspace' })
+      expect(JSON.stringify(verify.body)).not.toContain('Autre')
+    } finally {
+      await prisma.orderScanToken.deleteMany({ where: { tenantId: foreignTenant.id } })
+      await prisma.order.deleteMany({ where: { tenantId: foreignTenant.id } })
+      await prisma.tenant.delete({ where: { id: foreignTenant.id } })
+    }
+
+    // The other screens read the same QR: « Remise au livreur » / « Retours » (verify) and the global scanner.
+    const q2Url = qr.get(q2)!
+    expect(((await owner('POST', '/shipping/scan/verify', { raw: q2Url, context: 'manifest' })).body as Body).orderId).toBe(q2)
+    expect(((await owner('POST', '/shipping/scan/returns/verify', { raw: q2Url })).body as Body).orderId).toBe(q2)
+    const resolved = await owner('POST', '/scan/resolve', { raw: q2Url, context: 'default' })
+    expect(resolved.body).toMatchObject({ kind: 'order', orderId: q2 })
+    const lookup = await owner('GET', `/orders/lookup?code=${encodeURIComponent(q2Url)}`)
+    expect(lookup.body).toMatchObject({ kind: 'found', labelStale: false })
+
+    // A livreur change after printing: the old sticker's QR (and barcode) is stale, the reprint is accepted.
+    expect((await owner('POST', '/shipping/orders/carrier', { orderIds: [q2], carrierAccountId: second.id })).body).toMatchObject({ reprint: [q2] })
+    expect(await scan(q2Url)).toMatchObject({ result: 'rejected', reason: 'label_stale', orderId: q2 })
+    expect(((await owner('POST', '/shipping/scan/verify', { raw: q2Url, context: 'manifest' })).body as Body).verification).toBe('label_stale')
+    expect((await owner('POST', '/scan/resolve', { raw: q2Url, context: 'default' })).body).toMatchObject({ kind: 'label_stale' })
+    expect((await owner('GET', `/orders/lookup?code=${encodeURIComponent(q2Url)}`)).body).toMatchObject({ kind: 'found', labelStale: true })
+    const reprinted = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [q2] })
+    const newUrl = ((reprinted.body.data as Body).labels as Array<{ qrUrl: string }>)[0]!.qrUrl
+    expect(newUrl).toMatch(/\?v=2$/)
+    expect((await owner('POST', '/shipping/labels/mark-printed', { orderIds: [q2] })).status).toBeLessThan(300)
+    expect(await scan(newUrl)).toMatchObject({ result: 'ok', item: { orderId: q2 } })
   })
 
   it('carrier preview for the confirmation screen: the carrier an order will go to and whether it needs a délégation', async () => {

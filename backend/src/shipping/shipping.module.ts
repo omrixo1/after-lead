@@ -9,6 +9,7 @@ import { CourierService } from '../scan/courier.service'
 import { ScanController } from '../scan/scan.controller'
 import { ScanResolveService } from '../scan/scan-resolve.service'
 import { ScanTokenService } from '../scan/scan-token.service'
+import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
 import { InternalDeliveryAdapter } from './carrier/adapters/internal-delivery.adapter'
 import { MockCarrierAdapter } from './carrier/adapters/mock-carrier.adapter'
 import { CarrierRegistry } from './carrier/carrier-registry'
@@ -70,6 +71,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ManifestShippingService,
     ShipmentLotsService,
     ScanTokenService,
+    ScanCodeResolver,
     ScanResolveService,
     CourierService,
   ],
@@ -91,6 +93,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShipperAdapter,
     PdfModule,
     ScanTokenService,
+    ScanCodeResolver,
     ScanResolveService,
     CourierService,
   ],

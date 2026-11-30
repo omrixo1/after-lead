@@ -5,7 +5,7 @@ import { OrderLookupService } from './order-lookup.service'
 describe('OrderLookupService', () => {
   function setup() {
     const prisma = {
-      order: { findFirst: jest.fn() },
+      order: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
       shippingManifestItem: { findFirst: jest.fn().mockResolvedValue(null) },
       inventoryMovement: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findMany: jest.fn().mockResolvedValue([]) },
@@ -33,7 +33,7 @@ describe('OrderLookupService', () => {
     })
 
     expect(res.kind).toBe('not_found')
-    expect(res.message).toBe('Colis non reconnu')
+    expect(res.message).toBe('Code non reconnu — scannez le code-barres de l’étiquette')
     expect(orders.getById).not.toHaveBeenCalled()
     expect(prisma.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -45,7 +45,7 @@ describe('OrderLookupService', () => {
     )
   })
 
-  it('other tenant token → not_found (no leak)', async () => {
+  it('other workspace token → not_found, said as « Étiquette d’un autre espace » (nothing of the order leaks)', async () => {
     const { prisma, tokens, orders, svc } = setup()
     tokens.lookupToken.mockResolvedValue({
       state: 'active',
@@ -62,7 +62,7 @@ describe('OrderLookupService', () => {
     })
 
     expect(res.kind).toBe('not_found')
-    expect(res.message).toBe('Colis non reconnu')
+    expect(res.message).toBe('Étiquette d’un autre espace')
     expect(orders.getById).not.toHaveBeenCalled()
     expect(prisma.auditLog.create).toHaveBeenCalled()
   })
@@ -70,7 +70,7 @@ describe('OrderLookupService', () => {
   it('found by ref → sheet + guidance + audit found', async () => {
     const { prisma, tokens, orders, svc } = setup()
     tokens.lookupToken.mockResolvedValue({ state: 'unknown' })
-    prisma.order.findFirst.mockResolvedValueOnce({ id: 'ord-1' })
+    prisma.order.findMany.mockResolvedValueOnce([{ id: 'ord-1', trackingNumber: null, status: OrderStatus.PACKING }])
     orders.getById.mockResolvedValue({
       id: 'ord-1',
       status: OrderStatus.PACKING,
@@ -108,7 +108,8 @@ describe('OrderLookupService', () => {
   })
 
   it('revoked token same tenant → found with ancien bordereau', async () => {
-    const { tokens, orders, svc } = setup()
+    const { prisma, tokens, orders, svc } = setup()
+    prisma.order.findFirst.mockResolvedValue({ id: 'ord-1', trackingNumber: null, status: OrderStatus.CANCELLED })
     tokens.lookupToken.mockResolvedValue({
       state: 'revoked',
       tenantId: 't1',

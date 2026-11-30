@@ -21,6 +21,7 @@ import { firstEnabledStageId } from '../orders/order-stages'
 import { PrismaService } from '../prisma/prisma.service'
 import { parseLabelBarcode } from '../shipping/label-barcode'
 import { normalizeScanInput } from '@afterlead/shared'
+import { qrOrderIdOf } from '../scan/qr-order-id'
 import { InventorySettingsService } from './inventory-settings.service'
 import { WmsPrepackService } from './wms-prepack.service'
 
@@ -238,7 +239,8 @@ export class WmsEtiquetageService {
   ) {
     const t0 = performance.now()
     await this.assertParcelOnly(tenantId) // cached settings → 0 RTT when warm
-    const label = normalizeScanInput(args.labelBarcode)
+    // The QR of the label (public link) is read like its barcode: token → order of this workspace.
+    const label = (await qrOrderIdOf(this.prisma, tenantId, args.labelBarcode)) ?? normalizeScanInput(args.labelBarcode)
     if (!label) throw new BadRequestException(apiMessage('common.required', { field: 'labelBarcode' }))
 
     const warehouseId = args.warehouseId?.trim() || null

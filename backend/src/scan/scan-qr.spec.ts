@@ -61,6 +61,14 @@ describe('Shipping QR / scan', () => {
 
   describe('ScanResolveService routing', () => {
     function makeResolve(prisma: unknown, tokens: unknown) {
+      // The shared code reader finds a typed code with `findMany` (several orders can share a number): same rows.
+      const p = prisma as { order?: { findFirst: (a: unknown) => Promise<unknown>; findMany?: unknown } }
+      if (p.order && !p.order.findMany) {
+        p.order.findMany = async (a: unknown) => {
+          const r = await p.order!.findFirst(a)
+          return r ? [r] : []
+        }
+      }
       return new ScanResolveService(prisma as never, tokens as never)
     }
 
@@ -191,7 +199,15 @@ describe('Shipping QR / scan', () => {
     it('COURIER hors tournée → forbidden', async () => {
       const svc = makeResolve(
         {
-          order: { findFirst: jest.fn() },
+          order: {
+            findFirst: jest.fn(async () => ({
+              id: 'o1',
+              status: OrderStatus.OUT_FOR_DELIVERY,
+              cancelled: false,
+              externalNumber: '1',
+              customerName: 'A',
+            })),
+          },
           shippingManifest: { findFirst: jest.fn() },
           shippingManifestItem: { findFirst: jest.fn(async () => null) },
         },

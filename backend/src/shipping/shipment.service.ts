@@ -51,8 +51,9 @@ import type {
 } from './print-payload.types'
 import { ShippingCostService } from './shipping-cost.service'
 import { ShippingSettingsService } from './shipping-settings.service'
-import { isLabelStale, labelBarcode, labelCodeConditions, parseLabelBarcode } from './label-barcode'
-import { labelOrderBase } from '@afterlead/shared'
+import { isLabelStale, isStaleLabelRead, labelBarcode } from './label-barcode'
+import { ScanCodeResolver } from '../scan/scan-code-resolver.service'
+import { labelOrderBase, labelQrUrl } from '@afterlead/shared'
 import { code128LabelSvg } from './barcode-svg'
 import { OrderCarrierService } from './order-carrier.service'
 
@@ -133,6 +134,10 @@ export type ScanVerification =
   | 'already_ready'
   | 'wrong_status'
   | 'not_found'
+  /** A well-formed QR of another workspace. */
+  | 'other_workspace'
+  /** The label scanned is an older version of the one the order needs now. */
+  | 'label_stale'
 
 export type ScanVerifyResult = {
   verification: ScanVerification
@@ -1061,6 +1066,12 @@ export class ShipmentService {
     return 'awaiting_stock'
   }
 
+  private codes: ScanCodeResolver | null = null
+  /** The shared reader of scanned codes (barcode, tracking number, QR link): same one as every other scan screen. */
+  private codeResolver(): ScanCodeResolver {
+    return (this.codes ??= new ScanCodeResolver(this.prisma, this.scanTokens))
+  }
+
   /**
    * Vérifie un code scanné sans changer le statut.
    * Autre tenant → not_found (pas de fuite).
@@ -1077,7 +1088,6 @@ export class ShipmentService {
     }
 
     const parsed = parseScanRaw(q)
-    let orderId: string | null = null
     let phase = 'parse'
 
     try {
@@ -1124,50 +1134,31 @@ export class ShipmentService {
         }
       }
 
-      if (parsed.orderToken) {
-        phase = 'token_lookup'
-        const hit = await this.scanTokens.lookupToken(parsed.orderToken)
-        if (hit.state === 'revoked') {
-          if (hit.tenantId !== tenantId) {
-            return { verification: 'not_found', message: 'Code inconnu', raw: q }
-          }
-          phase = 'load_row'
-          const row = await this.loadScanRow(tenantId, hit.orderId)
-          return {
-            ...(row ?? { orderId: hit.orderId }),
-            verification: 'revoked',
-            message: 'Envoi annulé',
-            raw: q,
-          }
-        }
-        if (hit.state === 'active') {
-          if (hit.tenantId !== tenantId) {
-            return { verification: 'not_found', message: 'Code inconnu', raw: q }
-          }
-          orderId = hit.orderId
-        }
+      // The label's three codes (short barcode, tracking number, QR link) are read by the shared resolver.
+      phase = 'resolve'
+      const resolved = await this.codeResolver().findOrder(
+        tenantId,
+        q,
+        { status: true, labelPrintedAt: true, labelPrecreatedAt: true, labelVersion: true },
+        // Carrier scan code (e.g. an Intigo number stored as carrierRef), reference with its #.
+        { extraOr: (code) => [{ externalNumber: `#${code}` }, { carrierRef: code }] },
+      )
+      if (resolved.state === 'other_workspace') {
+        return { verification: 'other_workspace', message: 'Étiquette d’un autre espace', raw: q }
       }
-
-      if (!orderId && parsed.lookup) {
-        phase = 'ref_lookup'
-        const cleaned = parsed.lookup
-        const byRef = await this.prisma.order.findFirst({
-          where: {
-            tenantId,
-            OR: [
-              { externalNumber: `#${cleaned}` },
-              ...labelCodeConditions(cleaned),
-              // Code de scan transporteur (ex. nid Intigo stocké en carrierRef).
-              { carrierRef: cleaned },
-            ],
-          },
-          select: { id: true },
-        })
-        orderId = byRef?.id ?? null
+      if (resolved.state === 'unknown') {
+        return { verification: 'not_found', message: 'Code non reconnu', raw: q }
       }
-
-      if (!orderId) {
-        return { verification: 'not_found', message: 'Code inconnu', raw: q }
+      const orderId = resolved.order.id
+      if (resolved.revoked) {
+        phase = 'load_row'
+        const revokedRow = await this.loadScanRow(tenantId, orderId)
+        return {
+          ...(revokedRow ?? { orderId }),
+          verification: 'revoked',
+          message: 'Envoi annulé',
+          raw: q,
+        }
       }
 
       phase = 'load_row'
@@ -1183,6 +1174,11 @@ export class ShipmentService {
           message: 'Annulée — ne pas expédier',
           raw: q,
         }
+      }
+
+      // The sticker in hand is an older version (the livreur changed since it was printed): « Étiquette périmée ».
+      if (isStaleLabelRead(resolved.order, resolved.read)) {
+        return { ...row, verification: 'label_stale', message: 'Étiquette périmée — réimprimez-la', raw: q }
       }
 
       const okStatuses: OrderStatus[] =
@@ -1973,15 +1969,17 @@ export class ShipmentService {
       const vatAmount = totalTtc - totalHt
       const shown = parsed.slice(0, maxLines)
       const omitted = Math.max(0, parsed.length - shown.length)
+      // The QR carries the label version like the barcode does (`…/s/<token>?v=2`): an old sticker is told apart.
+      const qrUrl = labelQrUrl(issued.url, o.labelVersion)
       const [qrSvg, barcodeSvg] = await perfStep('labels.svg', () =>
         Promise.all([
-          this.labels.toSvg('qrcode', issued.url, { scale: 4, widthMm: 25 }),
+          this.labels.toSvg('qrcode', qrUrl, { scale: 4, widthMm: 25 }),
           code128LabelSvg(barcodeValue),
         ]),
       )
       if (!qrSvg || !barcodeSvg) {
         this.logger.error(
-          `Bordereau SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${issued.url.length}`,
+          `Bordereau SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${qrUrl.length}`,
         )
         throw new BadRequestException(
           apiMessage('shipping.qrBarcodeFailed'),
@@ -2033,7 +2031,7 @@ export class ShipmentService {
         linesOmitted: omitted,
         qrSvg,
         barcodeSvg,
-        qrUrl: issued.url,
+        qrUrl,
         dateLabel: formatGregorianDate(new Date()),
       }
     })

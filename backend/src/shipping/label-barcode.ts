@@ -80,6 +80,31 @@ export function pickLabelMatch<T extends { status?: unknown; labelPrintedAt?: Da
   return [...rows].sort((a, b) => score(b) - score(a) || (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))[0] ?? null
 }
 
+/** Statuses where a parcel can still be waiting for its (re)printed label: after shipping, no label is « old ». */
+const LABEL_LIVE_STATUSES: ReadonlySet<string> = new Set([
+  'PENDING',
+  'CONFIRMED',
+  'AWAITING_STOCK',
+  'AWAITING_PARCEL',
+  'PACKING',
+  'READY_TO_SHIP',
+])
+
+/**
+ * A scanned code read the label of a parcel (barcode or QR link carrying a version) and that version is no longer the
+ * order's current one: the carrier changed since, this sticker is an old label (« Étiquette périmée »). A code that
+ * carries no version (reference typed by hand, old QR printed before versions) never counts as old.
+ */
+export function isStaleLabelRead(
+  order: { status: unknown; labelPrintedAt: Date | null; labelPrecreatedAt: Date | null; labelVersion: number },
+  read: { version: number } | null,
+): boolean {
+  if (!read) return false
+  if (order.labelPrecreatedAt || !order.labelPrintedAt) return false
+  if (!LABEL_LIVE_STATUSES.has(String(order.status))) return false
+  return read.version !== order.labelVersion
+}
+
 /** The label that was printed is no longer the one the order needs (carrier changed since). */
 export function isLabelStale(o: { labelPrintedAt: Date | null; labelVersion: number; labelPrintedVersion: number | null }): boolean {
   return o.labelPrintedAt != null && (o.labelPrintedVersion ?? 1) !== o.labelVersion
