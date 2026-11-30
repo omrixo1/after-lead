@@ -65,6 +65,26 @@ export function fetchOfferAvailability(token: string, variantIds: string[]) {
   )
 }
 
+/** A row of « Tous les produits » (« + Ajouter »): a variant of the active catalogue with its offers and stock. */
+export type CatalogRow = {
+  productId: string
+  variantId: string
+  title: string
+  variantTitle: string | null
+  imageUrl: string | null
+  sku: string | null
+  /** Catalog unit price of the variant. */
+  price: number
+  availability: VariantAvailability
+  /** Null for a pack: sold as one unit. */
+  offers: VariantOffers | null
+}
+
+/** The whole active catalogue, in stock first (the picker filters it locally). */
+export function fetchOfferCatalog(token: string) {
+  return apiFetch<{ items: CatalogRow[]; truncated: boolean }>('/offers/catalog', { token })
+}
+
 /** A cross-sell product of « + Ajouter »: the variant that gets sold, its offers come from /offers/variants. */
 export type CrossSellProduct = {
   productId: string

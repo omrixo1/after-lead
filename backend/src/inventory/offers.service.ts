@@ -46,6 +46,22 @@ export type CrossSellProduct = {
   price: number
 }
 
+/** One row of the « Tous les produits » section of « + Ajouter »: a variant of the active catalogue, ready for its chips. */
+export type CatalogRow = {
+  productId: string
+  variantId: string
+  title: string
+  variantTitle: string | null
+  imageUrl: string | null
+  sku: string | null
+  /** Catalog unit price of the variant. */
+  price: number
+  /** Stock side (free units, ready bags): null `available` = never blocked (untracked, pack, sold without stock). */
+  availability: VariantAvailabilityView
+  /** Offer sizes of the variant; null for a pack (bundle): it is sold as one unit. */
+  offers: VariantOffersView | null
+}
+
 export type VariantOffersView = {
   variantId: string
   /** Catalog unit price of the variant. */
@@ -54,6 +70,9 @@ export type VariantOffersView = {
 }
 
 const MAX_UNITS = MAX_OFFER_UNITS
+/** Variants listed in « Tous les produits » (the active physical catalogue; the picker filters them locally). */
+export const CATALOG_MAX_ROWS = 1000
+const DEFAULT_VARIANT_TITLE = /^(default(\s*title)?|d[ée]faut)$/i
 /** Cross-sell suggestions shown at once. */
 export const MAX_SUGGESTIONS = 3
 const TOP_SELLERS_DAYS = 30
@@ -329,6 +348,54 @@ export class OffersService {
       }
     })
     return (await this.specsFor(tenantId, [variantId])).get(variantId) ?? null
+  }
+
+  /**
+   * The whole active catalogue for « + Ajouter » (« Tous les produits »): every variant of an ACTIVE product that is
+   * physically shipped (never a quantity offer), one row per variant, with its offers and stock. In stock first, then
+   * out of stock; by product then variant name inside each group.
+   */
+  async catalogFor(tenantId: string): Promise<{ items: CatalogRow[]; truncated: boolean }> {
+    const variants = await this.prisma.variant.findMany({
+      where: {
+        tenantId,
+        isQuantityOffer: false,
+        requiresShipping: { not: false },
+        product: { status: 'ACTIVE' },
+      },
+      orderBy: [{ product: { title: 'asc' } }, { createdAt: 'asc' }],
+      take: CATALOG_MAX_ROWS + 1,
+      select: {
+        id: true,
+        title: true,
+        sku: true,
+        price: true,
+        imageUrl: true,
+        product: { select: { id: true, title: true, imageUrl: true } },
+      },
+    })
+    const truncated = variants.length > CATALOG_MAX_ROWS
+    const rows = variants.slice(0, CATALOG_MAX_ROWS)
+    const ids = rows.map((v) => v.id)
+    const [avail, specs] = await Promise.all([this.availabilityFor(tenantId, ids), this.specsFor(tenantId, ids)])
+    const items = rows.map<CatalogRow>((v) => {
+      const title = v.title?.trim()
+      return {
+        productId: v.product.id,
+        variantId: v.id,
+        title: v.product.title,
+        variantTitle: title && !DEFAULT_VARIANT_TITLE.test(title) ? title : null,
+        imageUrl: v.imageUrl || v.product.imageUrl || null,
+        sku: v.sku ?? null,
+        price: Number(v.price),
+        availability: avail.get(v.id) ?? { variantId: v.id, tracked: false, available: null, readyBags: [] },
+        offers: specs.get(v.id) ?? null,
+      }
+    })
+    const outOfStock = (r: CatalogRow) => r.availability.tracked && (r.availability.available ?? 0) <= 0
+    // Stable: the order above (product name, creation) is kept inside each group.
+    const inStock = items.filter((r) => !outOfStock(r))
+    return { items: [...inStock, ...items.filter(outOfStock)], truncated }
   }
 
   /**

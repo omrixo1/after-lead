@@ -3,14 +3,11 @@ import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { VariantOffers } from '@/lib/offers-api'
+import type { CatalogRow, VariantOffers } from '@/lib/offers-api'
 
 import { AddProductPopover, type AddProductPick, type OrderProduct } from './AddProductPopover'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
-
-const searchVariants = vi.fn()
-vi.mock('@/lib/inventory-api', () => ({ searchVariants: (...a: unknown[]) => searchVariants(...a) }))
 
 const offersByVariant: Record<string, VariantOffers> = {
   wax: {
@@ -38,6 +35,35 @@ let suggestionsLoading = false
 vi.mock('@/lib/use-offer-suggestions', () => ({
   useOfferSuggestions: () => ({ items: suggestionItems, isLoading: suggestionsLoading }),
 }))
+
+// « Tous les produits »: rewritten by each test.
+let catalogItems: CatalogRow[] = []
+let catalogLoading = false
+vi.mock('@/lib/use-offer-catalog', () => ({
+  useOfferCatalog: () => ({ items: catalogItems, isLoading: catalogLoading }),
+}))
+
+const waxOffers: VariantOffers = {
+  variantId: 'wax2',
+  unitPrice: 24.95,
+  offers: [
+    { units: 1, price: null, discountPct: null, source: 'base' },
+    { units: 2, price: null, discountPct: 20, source: 'default' },
+    { units: 3, price: null, discountPct: 30, source: 'default' },
+  ],
+}
+const board = (id: string, variantTitle: string | null, over: Partial<CatalogRow> = {}): CatalogRow => ({
+  productId: 'board',
+  variantId: id,
+  title: 'The Collection Snowboard',
+  variantTitle,
+  imageUrl: null,
+  sku: `SKU-${id}`,
+  price: 629.95,
+  availability: { variantId: id, tracked: true, available: 5, readyBags: [] },
+  offers: { variantId: id, unitPrice: 629.95, offers: [{ units: 1, price: null, discountPct: null, source: 'base' }] },
+  ...over,
+})
 
 // Stock side: `stockByVariant` is rewritten by each test.
 let stockByVariant: Record<string, { variantId: string; tracked: boolean; available: number | null; readyBags: number[] }> = {}
@@ -87,7 +113,8 @@ const chips = () => [...document.querySelectorAll<HTMLButtonElement>('[data-test
 describe('AddProductPopover', () => {
   beforeEach(() => {
     document.body.innerHTML = ''
-    searchVariants.mockReset()
+    catalogItems = []
+    catalogLoading = false
     offersLoading = false
     stockByVariant = {}
     suggestionItems = []
@@ -178,25 +205,146 @@ describe('AddProductPopover', () => {
       act(() => last.click())
       expect(onPick).not.toHaveBeenCalled()
     })
+  })
 
-    it('searching replaces both sections by the results (no suggestions while typing)', async () => {
-      suggestionItems = [grip]
-      vi.useFakeTimers()
-      searchVariants.mockResolvedValue([
-        { id: 'wax', title: 'Default', sku: 'W', price: 24.95, available: 5, product: { id: 'p1', title: 'Ski Wax', imageUrl: null } },
-      ])
-      setup()
+  describe('« Tous les produits » (the whole catalogue)', () => {
+    const typeInto = (value: string) => {
       const input = document.querySelector('input')!
-      await act(async () => {
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!
-        setter.call(input, 'wax')
+      act(() => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(input, value)
         input.dispatchEvent(new Event('input', { bubbles: true }))
-        await vi.advanceTimersByTimeAsync(400)
       })
-      expect(document.body.textContent).not.toContain('confirmationQueue.add.suggestions')
+    }
+    const rowTexts = () => [...document.querySelectorAll('[data-testid="add-product-row"]')].map((r) => r.textContent ?? '')
+    const grip = { productId: 'p2', variantId: 'grip', title: 'Grip', variantTitle: null, imageUrl: null, sku: null, price: 10 }
+
+    it('empty search → three sections in order, products without offers get ONE « 1 unité » chip, Ski Wax its 3 offers', () => {
+      suggestionItems = [grip]
+      catalogItems = [
+        board('b-s', 'Small'),
+        board('b-l', 'Large'),
+        { ...board('wax2', null), productId: 'p3', title: 'Ski Wax 2', price: 24.95, offers: waxOffers },
+      ]
+      setup()
+      const text = document.body.textContent ?? ''
+      const at = (k: string) => text.indexOf(k)
+      expect(at('confirmationQueue.add.thisProduct')).toBeLessThan(at('confirmationQueue.add.suggestions'))
+      expect(at('confirmationQueue.add.suggestions')).toBeLessThan(at('confirmationQueue.add.allProducts'))
+      // A row per variant, none hidden for lack of offers.
+      const rows = [...document.querySelectorAll('[data-testid="add-product-row"]')]
+      expect(rows).toHaveLength(1 + 1 + 3)
+      const chipsOfRow = (needle: string) =>
+        [...rows.find((r) => r.textContent?.includes(needle))!.querySelectorAll('[data-testid="offer-chip"]')]
+      expect(chipsOfRow('Small')).toHaveLength(1)
+      expect(chipsOfRow('Small')[0]!.textContent).toContain('629.950')
+      expect(chipsOfRow('Large')).toHaveLength(1)
+      expect(chipsOfRow('Ski Wax 2')).toHaveLength(3)
+    })
+
+    it('each row shows its variant, price and « dispo X »', () => {
+      catalogItems = [board('b-s', 'Small', { availability: { variantId: 'b-s', tracked: true, available: 4, readyBags: [] } })]
+      setup()
+      const row = rowTexts().find((r) => r.includes('Small'))!
+      expect(row).toContain('The Collection Snowboard')
+      expect(row).toContain('SKU-b-s')
+      expect(row).toContain('confirmationQueue.add.available:count=4')
+      expect(row).toContain('629.950')
+    })
+
+    it('out of stock → one disabled « Rupture » chip with the « dispo 0 » tooltip; nothing is added on click', () => {
+      catalogItems = [board('b-s', 'Small', { availability: { variantId: 'b-s', tracked: true, available: 0, readyBags: [] } })]
+      const { onPick } = setup()
+      const [chip] = chips().filter((c) => c.closest('li')?.textContent?.includes('Small'))
+      expect(chip!.textContent).toBe('confirmationQueue.add.soldOut')
+      expect(chip!.disabled).toBe(true)
+      expect(chip!.parentElement!.title).toBe('confirmationQueue.add.available:count=0')
+      act(() => chip!.click())
+      expect(onPick).not.toHaveBeenCalled()
+    })
+
+    it('a product sold without stock (never blocked) keeps its enabled chip at 0 on hand', () => {
+      catalogItems = [board('b-s', 'Small', { availability: { variantId: 'b-s', tracked: false, available: null, readyBags: [] } })]
+      setup()
+      const [chip] = chips().filter((c) => c.closest('li')?.textContent?.includes('Small'))
+      expect(chip!.disabled).toBe(false)
+      expect(chip!.textContent).toContain('629.950')
+    })
+
+    it('one click on a catalogue chip adds a NEW line (not an upsell) and closes', () => {
+      catalogItems = [board('b-s', 'Small')]
+      const { onPick, states } = setup()
+      act(() => chips().at(-1)!.click())
+      expect(onPick.mock.calls[0]![0]).toMatchObject({ variantId: 'b-s', productId: 'board', units: 1, unitPrice: 629.95, upsell: false })
+      expect(states.at(-1)).toBe(false)
+    })
+
+    it('the keyboard walks on into the catalogue and Enter adds the active chip; disabled ones are skipped', () => {
+      catalogItems = [
+        board('b-out', 'Out', { availability: { variantId: 'b-out', tracked: true, available: 0, readyBags: [] } }),
+        board('b-in', 'In'),
+      ]
+      const { onPick } = setup()
+      const input = document.querySelector('input')!
+      for (let i = 0; i < 4; i += 1) {
+        act(() => {
+          input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+        })
+      }
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      })
+      // 3 wax chips, then the sold-out board (skipped), then the in-stock one.
+      expect(onPick.mock.calls[0]![0]).toMatchObject({ variantId: 'b-in' })
+    })
+
+    it('typing filters all three sections (name, variant, SKU), ignoring case and accents', () => {
+      suggestionItems = [grip, { ...grip, productId: 'p4', variantId: 'cire', title: 'Cire à farter', sku: 'CIRE-9' }]
+      catalogItems = [board('b-s', 'Small'), board('b-l', 'Large'), board('b-é', 'Édition limitée')]
+      setup()
+      typeInto('SMALL')
+      expect(rowTexts()).toHaveLength(1)
+      expect(rowTexts()[0]).toContain('Small')
+      typeInto('edition')
+      expect(rowTexts()).toHaveLength(1)
+      expect(rowTexts()[0]).toContain('Édition limitée')
+      typeInto('sku-b-l')
+      expect(rowTexts()).toHaveLength(1)
+      expect(rowTexts()[0]).toContain('Large')
+      typeInto('ski wax')
+      expect(rowTexts()).toHaveLength(1)
+      expect(document.body.textContent).toContain('confirmationQueue.add.thisProduct')
+      expect(document.body.textContent).not.toContain('confirmationQueue.add.allProducts')
+      typeInto('cire farter')
+      expect(rowTexts()).toHaveLength(1)
+      expect(document.body.textContent).toContain('confirmationQueue.add.suggestions')
       expect(document.body.textContent).not.toContain('confirmationQueue.add.thisProduct')
-      expect(document.body.textContent).not.toContain('Grip')
-      vi.useRealTimers()
+    })
+
+    it('no match → « Aucun produit trouvé »', () => {
+      catalogItems = [board('b-s', 'Small')]
+      setup()
+      typeInto('zzzz')
+      expect(rowTexts()).toHaveLength(0)
+      expect(document.body.textContent).toContain('confirmationQueue.add.none')
+    })
+
+    it('what « Ce produit » / « Suggestions » already list is not repeated in the catalogue', () => {
+      suggestionItems = [grip]
+      catalogItems = [
+        { ...board('wax', null), productId: 'p1', title: 'Ski Wax' },
+        { ...board('grip', null), productId: 'p2', title: 'Grip' },
+        board('b-s', 'Small'),
+      ]
+      setup()
+      expect(rowTexts()).toHaveLength(3)
+    })
+
+    it('while the catalogue loads: a skeleton under its title, the other sections keep their chips', () => {
+      catalogLoading = true
+      setup()
+      expect(document.querySelector('[data-testid="catalog-skeleton"]')).not.toBeNull()
+      expect(document.body.textContent).toContain('confirmationQueue.add.allProducts')
+      expect(chips()).toHaveLength(3)
     })
   })
 

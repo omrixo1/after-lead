@@ -4,11 +4,11 @@ import { Skeleton } from '@afterlead/ui'
 import type { ComputedOffer } from '@afterlead/shared'
 
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
-import type { CrossSellProduct } from '@/lib/offers-api'
-import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-display'
+import type { CatalogRow, CrossSellProduct, VariantAvailability, VariantOffers } from '@/lib/offers-api'
+import { displayProductTitle } from '@/lib/variant-display'
 import type { MessageKey } from '@/lib/i18n'
 import { useOfferAvailability } from '@/lib/use-offer-availability'
+import { useOfferCatalog } from '@/lib/use-offer-catalog'
 import { useOfferSuggestions } from '@/lib/use-offer-suggestions'
 import { useVariantOffers } from '@/lib/use-variant-offers'
 import { cn } from '@/lib/utils'
@@ -32,7 +32,7 @@ export type AddProductPick = {
   upsell: boolean
 }
 
-type ChipView = { offer: ComputedOffer; disabled: boolean; free: number | null; bagReady: boolean }
+type ChipView = { offer: ComputedOffer; disabled: boolean; free: number | null; bagReady: boolean; soldOut: boolean }
 
 type Row = {
   key: string
@@ -45,8 +45,11 @@ type Row = {
   unitPrice: number
   /** The product already has a line in the order (upsell) or not (cross-sell). */
   upsell: boolean
-  /** Where it is listed: the order's own products, a cross-sell suggestion, or a search result. */
-  section: 'order' | 'suggestion' | 'result'
+  /** Where it is listed: the order's own products, a cross-sell suggestion, or the whole catalogue. */
+  section: 'order' | 'suggestion' | 'catalog'
+  /** Catalogue rows come with their own offers and stock (one request); the other sections ask for them. */
+  offers?: VariantOffers | null
+  availability?: VariantAvailability
 }
 
 /** Products of the current order, offered first (empty search). */
@@ -61,20 +64,33 @@ export type OrderProduct = {
   unitsInOrder: number
 }
 
-function rowFromHit(hit: VariantSearchHit, upsell: boolean): Row {
-  const variantTitle = hit.title && !isDefaultVariantTitle(hit.title) ? hit.title : null
+function rowFromCatalog(c: CatalogRow, upsell: boolean): Row {
   return {
-    key: hit.id,
-    variantId: hit.id,
-    productId: hit.product.id,
-    title: hit.product.title,
-    variantTitle,
-    subtitle: hit.sku ?? null,
-    imageUrl: hit.imageUrl ?? hit.product.imageUrl ?? null,
-    unitPrice: hit.price ?? 0,
+    key: `c:${c.variantId}`,
+    variantId: c.variantId,
+    productId: c.productId,
+    title: c.title,
+    variantTitle: c.variantTitle,
+    subtitle: c.sku,
+    imageUrl: c.imageUrl,
+    unitPrice: c.price,
     upsell,
-    section: 'result',
+    section: 'catalog',
+    offers: c.offers,
+    availability: c.availability,
   }
+}
+
+/** Case- and accent-insensitive text for searching names, variants and SKUs. */
+function fold(text: string) {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+}
+
+/** Every word typed must be found in the product name, variant or SKU. */
+function matchesQuery(row: Row, words: string[]) {
+  if (!words.length) return true
+  const hay = fold(`${row.title} ${row.variantTitle ?? ''} ${row.subtitle ?? ''}`)
+  return words.every((w) => hay.includes(w))
 }
 
 function rowFromSuggestion(p: CrossSellProduct): Row {
@@ -93,9 +109,12 @@ function rowFromSuggestion(p: CrossSellProduct): Row {
 }
 
 /**
- * « + Ajouter »: the single entry point to add a product to the order. Search on top; with an empty field two sections:
- * « Ce produit » (the order's products, upsell) then « Suggestions » (cross-sell: the admin's picks, else the top sellers).
- * Every row shows its offers as chips: one click adds the line and closes.
+ * « + Ajouter »: the single entry point to add a product to the order. Search on top, then up to three sections, one
+ * scrolling list: « Ce produit » (the order's products, upsell), « Suggestions » (cross-sell: the admin's picks, else the
+ * top sellers) and « Tous les produits » (the whole active catalogue, in stock first, a row per variant).
+ * Typing filters the three sections (name, variant, SKU; case and accents ignored).
+ * Every row shows its offers as chips (a product without offers: one « 1 unité » chip; out of stock: « Rupture »):
+ * one click adds the line and closes.
  * Keyboard: ↑/↓ move between offers, Enter adds, Esc closes. Its state (open, search text) lives here so a refresh of the
  * order behind it never resets it.
  */
@@ -121,98 +140,90 @@ export function AddProductPopover({
   trigger: ReactNode
 }) {
   const [query, setQuery] = useState('')
-  const [hits, setHits] = useState<VariantSearchHit[]>([])
-  /** Query whose results are on screen: « no result » only shows once the search of the current text has finished. */
-  const [searchedFor, setSearchedFor] = useState('')
   const [active, setActive] = useState(0)
   const listRef = useRef<HTMLUListElement | null>(null)
-  const q = query.trim()
-  const searchMode = q.length >= 2
-
-  // Debounced search; the previous results stay on screen until the new ones arrive (no flicker).
-  useEffect(() => {
-    if (!token || !open || !searchMode) {
-      if (!searchMode) {
-        setHits([])
-        setSearchedFor('')
-      }
-      return
-    }
-    let cancelled = false
-    const id = window.setTimeout(() => {
-      void searchVariants(token, q)
-        .then((res) => {
-          if (!cancelled) setHits(res.slice(0, 8))
-        })
-        .catch(() => {
-          if (!cancelled) setHits([])
-        })
-        .finally(() => {
-          if (!cancelled) setSearchedFor(q)
-        })
-    }, 250)
-    return () => {
-      cancelled = true
-      window.clearTimeout(id)
-    }
-  }, [token, open, q, searchMode])
+  const words = useMemo(() => fold(query).split(/\s+/).filter(Boolean), [query])
+  const searching = words.length > 0
 
   const inOrder = useMemo(() => new Set(orderProducts.map((p) => p.variantId)), [orderProducts])
-  /** The order's own products (empty field) or the search results. */
-  const primaryRows: Row[] = useMemo(() => {
-    if (searchMode) return hits.map((h) => rowFromHit(h, inOrder.has(h.id)))
-    return orderProducts.map((p) => ({
-      key: p.variantId,
-      variantId: p.variantId,
-      productId: p.productId,
-      title: p.title,
-      variantTitle: p.variantTitle,
-      subtitle: null,
-      imageUrl: p.imageUrl,
-      unitPrice: p.unitPrice,
-      upsell: true,
-      section: 'order' as const,
-    }))
-  }, [searchMode, hits, orderProducts, inOrder])
+  const orderRows: Row[] = useMemo(
+    () =>
+      orderProducts
+        .map<Row>((p) => ({
+          key: p.variantId,
+          variantId: p.variantId,
+          productId: p.productId,
+          title: p.title,
+          variantTitle: p.variantTitle,
+          subtitle: null,
+          imageUrl: p.imageUrl,
+          unitPrice: p.unitPrice,
+          upsell: true,
+          section: 'order',
+        }))
+        .filter((r) => matchesQuery(r, words)),
+    [orderProducts, words],
+  )
 
-  // Cross-sell: asked as soon as the popover opens (cached), listed under the order's products while the field is empty.
+  // Cross-sell: asked as soon as the popover opens (cached).
   const productIds = useMemo(() => orderProducts.map((p) => p.productId).filter((id): id is string => Boolean(id)), [orderProducts])
   const suggestions = useOfferSuggestions(token, productIds, open)
-  const suggestionRows: Row[] = useMemo(
+  const allSuggestionRows: Row[] = useMemo(
     () =>
-      searchMode
-        ? []
-        : suggestions.items
-            // Cross-sell only: a product already in the order is « Ce produit », never a suggestion.
-            .filter((p) => !inOrder.has(p.variantId) && !(p.productId && productIds.includes(p.productId)))
-            .map(rowFromSuggestion),
-    [searchMode, suggestions.items, inOrder, productIds],
+      suggestions.items
+        // Cross-sell only: a product already in the order is « Ce produit », never a suggestion.
+        .filter((p) => !inOrder.has(p.variantId) && !(p.productId && productIds.includes(p.productId)))
+        .map(rowFromSuggestion),
+    [suggestions.items, inOrder, productIds],
   )
-  const suggestionsLoading = !searchMode && suggestions.isLoading
-  const rows: Row[] = useMemo(() => [...primaryRows, ...suggestionRows], [primaryRows, suggestionRows])
+  const suggestionRows = useMemo(() => allSuggestionRows.filter((r) => matchesQuery(r, words)), [allSuggestionRows, words])
 
-  // Each section answers on its own: the suggestions arriving never makes the order's chips flash back to a skeleton.
-  const offersMain = useVariantOffers(open ? token : null, primaryRows.map((r) => r.variantId))
+  // The whole catalogue, fetched once per opening and filtered here. What the sections above already list is not repeated.
+  const catalog = useOfferCatalog(token, open)
+  const catalogRows: Row[] = useMemo(() => {
+    const listedAbove = new Set([...orderProducts.map((p) => p.variantId), ...allSuggestionRows.map((r) => r.variantId)])
+    return catalog.items
+      .filter((c) => !listedAbove.has(c.variantId))
+      .map((c) => rowFromCatalog(c, false))
+      .filter((r) => matchesQuery(r, words))
+  }, [catalog.items, orderProducts, allSuggestionRows, words])
+
+  const rows: Row[] = useMemo(() => [...orderRows, ...suggestionRows, ...catalogRows], [orderRows, suggestionRows, catalogRows])
+
+  // Each section answers on its own: one arriving never makes another one's chips flash back to a skeleton.
+  const offersMain = useVariantOffers(open ? token : null, orderRows.map((r) => r.variantId))
   const offersSug = useVariantOffers(open ? token : null, suggestionRows.map((r) => r.variantId))
-  const stockMain = useOfferAvailability(token, primaryRows.map((r) => r.variantId), open)
+  const stockMain = useOfferAvailability(token, orderRows.map((r) => r.variantId), open)
   const stockSug = useOfferAvailability(token, suggestionRows.map((r) => r.variantId), open)
   const readyMain = !offersMain.isLoading && !stockMain.isLoading
   const readySug = !offersSug.isLoading && !stockSug.isLoading
-  const readyOf = (row: Row) => (row.section === 'suggestion' ? readySug : readyMain)
+  const readyOf = (row: Row) => (row.section === 'catalog' ? true : row.section === 'suggestion' ? readySug : readyMain)
   const unitsInOrder = useMemo(() => new Map(orderProducts.map((p) => [p.variantId, p.unitsInOrder])), [orderProducts])
-  const offersOf = (row: Row) => (row.section === 'suggestion' ? offersSug : offersMain).offersOf(row.variantId)
+  const offersOf = (row: Row): VariantOffers | null | undefined =>
+    row.section === 'catalog' ? row.offers : (row.section === 'suggestion' ? offersSug : offersMain).offersOf(row.variantId)
+  const availOf = (row: Row): VariantAvailability | undefined =>
+    row.section === 'catalog' ? row.availability : (row.section === 'suggestion' ? stockSug : stockMain).availabilityOf(row.variantId)
+  /** Free units of a row (null = never blocked): the stock minus what the order already holds. */
+  const freeOf = (row: Row): number | null => {
+    const avail = availOf(row)
+    return avail?.tracked && avail.available != null ? Math.max(0, avail.available - (unitsInOrder.get(row.variantId) ?? 0)) : null
+  }
 
   /** Offers configured for the product (its pack formats / overrides); a product without any gets one « 1 unité » chip. */
   const chipsOf = (row: Row): ChipView[] => {
-    const avail = (row.section === 'suggestion' ? stockSug : stockMain).availabilityOf(row.variantId)
-    const free = avail?.tracked && avail.available != null ? Math.max(0, avail.available - (unitsInOrder.get(row.variantId) ?? 0)) : null
-    return offerChoices(offersOf(row), row.unitPrice).map((offer) => ({
+    const avail = availOf(row)
+    const free = freeOf(row)
+    const offers = offerChoices(offersOf(row), row.unitPrice)
+    // Nothing left: one disabled « Rupture » chip instead of offers nobody can take.
+    if (free === 0) return [{ offer: offers[0]!, disabled: true, free, bagReady: false, soldOut: true }]
+    return offers.map((offer) => ({
       offer,
       /** Not enough free stock for this many units. */
       disabled: free != null && free < offer.units,
       free,
       /** A ready bag « Pack ×N » of exactly this size exists: ships faster. */
       bagReady: Boolean(avail?.readyBags.includes(offer.units)),
+      soldOut: false,
     }))
   }
   // Every offer chip of every ready row, in reading order: the keyboard walks this list (disabled chips are skipped).
@@ -222,23 +233,20 @@ export function AddProductPopover({
     acc.push(idx === 0 ? 0 : acc[idx - 1]! + chipRows[idx - 1]!.chips.length)
     return acc
   }, [])
-  // The active chip only resets when the main list changes: suggestions arriving never move the agent's selection.
-  const rowKeys = primaryRows.map((r) => r.key).join('|')
   const firstEnabled = Math.max(0, flat.findIndex((c) => !c.disabled))
+  // The agent's selection only resets on a new search / opening; a section arriving later never moves it. If the chip it
+  // points to disappeared or became disabled, the first enabled one takes over.
+  const activeIdx = flat[active] && !flat[active]!.disabled ? active : firstEnabled
 
   useEffect(() => {
-    setActive(firstEnabled)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowKeys, open, readyMain])
+    setActive(0)
+  }, [query, open])
   useEffect(() => {
-    if (!open) {
-      setQuery('')
-      setHits([])
-    }
+    if (!open) setQuery('')
   }, [open])
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>('[data-active="true"]')?.scrollIntoView?.({ block: 'nearest' })
-  }, [active])
+  }, [activeIdx])
 
   function pick(i: number) {
     const item = flat[i]
@@ -267,18 +275,19 @@ export function AddProductPopover({
     }
     if (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && el.selectionStart === el.value.length)) {
       e.preventDefault()
-      setActive((i) => step(i, 1))
+      setActive(step(activeIdx, 1))
     } else if (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && el.selectionStart === 0)) {
       e.preventDefault()
-      setActive((i) => step(i, -1))
+      setActive(step(activeIdx, -1))
     } else if (e.key === 'Enter') {
       e.preventDefault()
       e.stopPropagation()
-      pick(active)
+      pick(activeIdx)
     }
   }
 
-  const loading = searchMode && searchedFor !== q && hits.length === 0
+  const catalogLoading = catalog.isLoading
+  const suggestionsLoading = suggestions.isLoading
   const heading = (label: MessageKey) => (
     <li
       role="presentation"
@@ -287,13 +296,24 @@ export function AddProductPopover({
       {t(label)}
     </li>
   )
-  /** Section title above the first row of « Ce produit » / « Suggestions » (none while searching). */
-  const sectionHeading = (row: Row, idx: number) => {
-    if (searchMode) return null
-    if (row.section === 'order' && idx === 0) return heading('confirmationQueue.add.thisProduct')
-    if (row.section === 'suggestion' && rows[idx - 1]?.section !== 'suggestion') return heading('confirmationQueue.add.suggestions')
-    return null
+  const SECTION_TITLE: Record<Row['section'], MessageKey> = {
+    order: 'confirmationQueue.add.thisProduct',
+    suggestion: 'confirmationQueue.add.suggestions',
+    catalog: 'confirmationQueue.add.allProducts',
   }
+  /** Section title above the first row of each section. */
+  const sectionHeading = (row: Row, idx: number) =>
+    rows[idx - 1]?.section !== row.section ? heading(SECTION_TITLE[row.section]) : null
+  const sectionSkeleton = (label: MessageKey, testId: string) => (
+    <>
+      {heading(label)}
+      <li role="presentation" aria-busy data-testid={testId} className="space-y-2 px-1.5 py-1">
+        <Skeleton className="h-12 w-full rounded-lg" />
+        <Skeleton className="h-12 w-full rounded-lg" />
+      </li>
+    </>
+  )
+  const noRows = rows.length === 0 && !suggestionsLoading && !catalogLoading
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
@@ -311,99 +331,106 @@ export function AddProductPopover({
           className="h-10 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
         />
         <div className="mt-1.5 max-h-[min(55vh,380px)] min-h-[3rem] overflow-y-auto">
-          {loading ? (
-            <div className="space-y-2 p-1.5" aria-busy>
-              <Skeleton className="h-12 w-full rounded-lg" />
-              <Skeleton className="h-12 w-full rounded-lg" />
-            </div>
-          ) : rows.length === 0 && !suggestionsLoading ? (
-            <p className="px-1.5 py-3 text-[13px] text-neutral-500">
-              {searchMode ? t('confirmationQueue.add.none') : t('confirmationQueue.add.hint')}
-            </p>
+          {noRows ? (
+            <p className="px-1.5 py-3 text-[13px] text-neutral-500">{t('confirmationQueue.add.none')}</p>
           ) : (
             <ul id="add-product-list" ref={listRef} role="listbox">
-              {rows.map((row, rowIdx) => (
-                <Fragment key={row.key}>
-                {sectionHeading(row, rowIdx)}
-                <li
-                  data-testid="add-product-row"
-                  className={cn(
-                    'flex items-center gap-2.5 px-1.5 py-2',
-                    // A hairline between rows of a section, none under a section title.
-                    sectionHeading(row, rowIdx) == null && rowIdx > 0 && 'border-t border-neutral-100 dark:border-white/[0.06]',
-                  )}
-                >
-                  <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-white/10">
-                    {row.imageUrl ? <img src={row.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-4 text-neutral-400" />}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] font-medium" dir="auto">
-                      {displayProductTitle(row.title, row.variantTitle)}
-                    </p>
-                    {row.subtitle ? <p className="truncate text-[11px] text-neutral-500">{row.subtitle}</p> : null}
-                    <div className="mt-1 flex flex-wrap gap-1.5" aria-busy={!chipRows[rowIdx]!.ready}>
-                      {!chipRows[rowIdx]!.ready ? (
-                        <Skeleton className="h-7 w-28 rounded-md" />
-                      ) : (
-                        chipRows[rowIdx]!.chips.map(({ offer, disabled, free, bagReady }, chipIdx) => {
-                          const i = rowStarts[rowIdx] + chipIdx
-                          const isActive = i === active && !disabled
-                          const label = disabled
-                            ? t('confirmationQueue.add.noStock', { count: free ?? 0 })
-                            : bagReady
-                              ? t('confirmationQueue.add.bagReady')
-                              : undefined
-                          return (
-                            // The wrapper carries the tooltip: a disabled button fires no pointer events.
-                            <span key={offer.units} title={label} className="inline-flex">
-                              <button
-                                type="button"
-                                role="option"
-                                aria-selected={isActive}
-                                aria-disabled={disabled}
-                                disabled={disabled}
-                                data-testid="offer-chip"
-                                data-active={isActive}
-                                data-ready-bag={bagReady}
-                                onMouseEnter={() => !disabled && setActive(i)}
-                                onClick={() => pick(i)}
-                                className={cn(
-                                  'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-[12px] font-medium tabular-nums transition-colors',
-                                  disabled
-                                    ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400 line-through decoration-neutral-300 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500'
-                                    : isActive
-                                      ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
-                                      : 'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400 dark:border-white/15 dark:bg-white/[0.04] dark:text-neutral-100',
-                                )}
-                              >
-                                {bagReady && !disabled ? (
-                                  <span data-testid="offer-chip-bag" aria-label={t('confirmationQueue.add.bagReady')} className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                                ) : null}
-                                {unitsLabel(t, offer.units)} · {formatMoney(offer.price, currency)}
-                                {offer.discountPct > 0 ? (
-                                  <span className={cn('text-[11px] font-semibold', disabled ? 'text-neutral-400' : isActive ? 'text-emerald-300 dark:text-emerald-700' : 'text-emerald-700 dark:text-emerald-300')}>
-                                    {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
-                                  </span>
-                                ) : null}
-                              </button>
-                            </span>
-                          )
-                        })
+              {rows.map((row, rowIdx) => {
+                const free = freeOf(row)
+                const rowHeading = sectionHeading(row, rowIdx)
+                return (
+                  <Fragment key={row.key}>
+                    {rowHeading}
+                    <li
+                      data-testid="add-product-row"
+                      className={cn(
+                        'flex items-center gap-2.5 px-1.5 py-2',
+                        // A hairline between rows of a section, none under a section title.
+                        rowHeading == null && rowIdx > 0 && 'border-t border-neutral-100 dark:border-white/[0.06]',
                       )}
-                    </div>
-                  </div>
-                </li>
-                </Fragment>
-              ))}
-              {suggestionsLoading ? (
-                <>
-                  {heading('confirmationQueue.add.suggestions')}
-                  <li role="presentation" aria-busy data-testid="suggestions-skeleton" className="space-y-2 px-1.5 py-1">
-                    <Skeleton className="h-12 w-full rounded-lg" />
-                    <Skeleton className="h-12 w-full rounded-lg" />
-                  </li>
-                </>
-              ) : null}
+                    >
+                      <span className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-100 dark:bg-white/10">
+                        {row.imageUrl ? <img src={row.imageUrl} alt="" className="size-full object-cover" /> : <Package className="size-4 text-neutral-400" />}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] font-medium" dir="auto">
+                          {displayProductTitle(row.title, row.variantTitle)}
+                        </p>
+                        {row.subtitle || free != null ? (
+                          <p className="truncate text-[11px] text-neutral-500" data-testid="add-product-meta">
+                            {[row.subtitle, free != null ? t('confirmationQueue.add.available', { count: free }) : null]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        ) : null}
+                        <div className="mt-1 flex flex-wrap gap-1.5" aria-busy={!chipRows[rowIdx]!.ready}>
+                          {!chipRows[rowIdx]!.ready ? (
+                            <Skeleton className="h-7 w-28 rounded-md" />
+                          ) : (
+                            chipRows[rowIdx]!.chips.map(({ offer, disabled, free: chipFree, bagReady, soldOut }, chipIdx) => {
+                              const i = rowStarts[rowIdx]! + chipIdx
+                              const isActive = i === activeIdx && !disabled
+                              const label = disabled
+                                ? soldOut
+                                  ? t('confirmationQueue.add.available', { count: 0 })
+                                  : t('confirmationQueue.add.noStock', { count: chipFree ?? 0 })
+                                : bagReady
+                                  ? t('confirmationQueue.add.bagReady')
+                                  : undefined
+                              return (
+                                // The wrapper carries the tooltip: a disabled button fires no pointer events.
+                                <span key={offer.units} title={label} className="inline-flex">
+                                  <button
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isActive}
+                                    aria-disabled={disabled}
+                                    disabled={disabled}
+                                    data-testid="offer-chip"
+                                    data-active={isActive}
+                                    data-ready-bag={bagReady}
+                                    data-sold-out={soldOut || undefined}
+                                    onMouseEnter={() => !disabled && setActive(i)}
+                                    onClick={() => pick(i)}
+                                    className={cn(
+                                      'inline-flex items-center gap-1 whitespace-nowrap rounded-md border px-2 py-1 text-[12px] font-medium tabular-nums transition-colors',
+                                      soldOut
+                                        ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500'
+                                        : disabled
+                                          ? 'cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400 line-through decoration-neutral-300 dark:border-white/10 dark:bg-white/[0.02] dark:text-neutral-500'
+                                          : isActive
+                                            ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white dark:bg-white dark:text-neutral-900'
+                                            : 'border-neutral-200 bg-white text-neutral-800 hover:border-neutral-400 dark:border-white/15 dark:bg-white/[0.04] dark:text-neutral-100',
+                                    )}
+                                  >
+                                    {bagReady && !disabled ? (
+                                      <span data-testid="offer-chip-bag" aria-label={t('confirmationQueue.add.bagReady')} className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                    ) : null}
+                                    {soldOut ? (
+                                      t('confirmationQueue.add.soldOut')
+                                    ) : (
+                                      <>
+                                        {unitsLabel(t, offer.units)} · {formatMoney(offer.price, currency)}
+                                      </>
+                                    )}
+                                    {offer.discountPct > 0 && !soldOut ? (
+                                      <span className={cn('text-[11px] font-semibold', disabled ? 'text-neutral-400' : isActive ? 'text-emerald-300 dark:text-emerald-700' : 'text-emerald-700 dark:text-emerald-300')}>
+                                        {t('offers.discountBadge', { pct: Number(offer.discountPct.toFixed(1)) })}
+                                      </span>
+                                    ) : null}
+                                  </button>
+                                </span>
+                              )
+                            })
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  </Fragment>
+                )
+              })}
+              {suggestionsLoading && !searching ? sectionSkeleton('confirmationQueue.add.suggestions', 'suggestions-skeleton') : null}
+              {catalogLoading ? sectionSkeleton('confirmationQueue.add.allProducts', 'catalog-skeleton') : null}
             </ul>
           )}
         </div>

@@ -67,6 +67,14 @@ export class OffersController {
     return { items: [...(await this.offers.availabilityFor(tenantId, ids)).values()] }
   }
 
+  /** The whole active catalogue (« Tous les produits » of « + Ajouter »): one row per variant with offers and stock. */
+  @RequirePermission(...READ)
+  @Get('catalog')
+  async catalog(@Req() req: AuthedRequest) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.offers.catalogFor(tenantId)
+  }
+
   /** Cross-sell products for « + Ajouter » (admin's « Produits suggérés », else top 3 sellers of the last 30 days). */
   @RequirePermission(...READ)
   @Get('suggestions')
