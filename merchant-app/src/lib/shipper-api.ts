@@ -24,6 +24,12 @@ export type ShipperAccount = {
   warehouse?: { id: string; name: string } | null
   /** Tenant name, sent as store_name when storeName is empty. */
   defaultStoreName?: string
+  /** FEATURE_SHIPPER_FULFILLMENT: the 3PL mode can only be chosen when this is true. */
+  fulfillmentAvailable?: boolean
+  /** The CarrierAccount that makes Shipper a carrier choice (default carrier, orders, label, Expédier). */
+  carrierAccount?: { id: string; active: boolean; isDefault: boolean } | null
+  /** « Colis After Lead » (AL-PARCEL) known in the Shipper catalog. */
+  deliveryProductStatus?: 'ok' | 'missing'
 } & Partial<ShipperSettings>
 
 export function fetchShipperAccount(token: string) {
@@ -31,7 +37,14 @@ export function fetchShipperAccount(token: string) {
 }
 
 export function connectShipper(token: string, apiKey: string) {
-  return apiFetch<{ accountId: string; warehouseId: string; orgName: string }>('/fulfillment/shipper/connect', {
+  return apiFetch<{
+    accountId: string
+    warehouseId: string | null
+    orgName: string
+    serviceMode: ShipperServiceMode
+    carrierAccountId: string | null
+    deliveryProduct: { status: 'ok' | 'missing' | 'unchecked'; id: string | null }
+  }>('/fulfillment/shipper/connect', {
     token,
     method: 'POST',
     body: JSON.stringify({ apiKey }),
@@ -43,7 +56,10 @@ export function disconnectShipper(token: string) {
 }
 
 export function syncShipper(token: string) {
-  return apiFetch<{ ok: true }>('/fulfillment/shipper/sync', { token, method: 'POST' })
+  return apiFetch<{ ok: true; deliveryProduct?: { status: 'ok' | 'missing'; id: string | null } }>(
+    '/fulfillment/shipper/sync',
+    { token, method: 'POST' },
+  )
 }
 
 export function patchShipperSettings(token: string, body: Partial<ShipperSettings>) {

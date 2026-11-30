@@ -405,7 +405,9 @@ export function SettingsIntegrationDetailPage() {
                     <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">
                       {shipper.orgName ?? 'Shipper'}
                     </span>
-                    {shipper.warehouse ? (
+                    {shipper.serviceMode === 'DELIVERY_ONLY' ? (
+                      <span className="text-[12.5px] text-neutral-500">{t('shippingUi.app.modeDelivery')}</span>
+                    ) : shipper.warehouse ? (
                       <span className="text-[12.5px] text-neutral-500">
                         {t('settings.integrations.usedBy.warehouse')} : {shipper.warehouse.name}
                       </span>
@@ -423,6 +425,7 @@ export function SettingsIntegrationDetailPage() {
                   </Button>
                   {manage ? (
                     <div className="flex flex-wrap gap-2">
+                      {shipper.serviceMode === 'DELIVERY_ONLY' ? null : (
                       <Button
                         type="button"
                         variant="secondary"
@@ -443,6 +446,7 @@ export function SettingsIntegrationDetailPage() {
                         <RefreshCw className="size-3.5" />
                         {t('settings.integrations.detail.sync')}
                       </Button>
+                      )}
                       <Button
                         type="button"
                         variant="destructive"

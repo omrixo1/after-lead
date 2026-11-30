@@ -237,10 +237,10 @@ export function SettingsIntegrationsConnectionsPage() {
                     <span className="grid gap-0.5">
                       {row.usedBy.map((use) => (
                         <span key={`${use.kind}-${use.label}`} className="text-neutral-600 dark:text-neutral-300">
-                          {USED_BY_LABEL[use.kind] ? (
+                          {USED_BY_LABEL[use.kind] && use.kind !== 'service_mode' ? (
                             <span className="text-neutral-400">{t(USED_BY_LABEL[use.kind]!)} : </span>
                           ) : null}
-                          {use.label}
+                          {use.kind === 'service_mode' ? t('shippingUi.app.modeDelivery') : use.label}
                         </span>
                       ))}
                     </span>

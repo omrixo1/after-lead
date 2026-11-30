@@ -316,6 +316,8 @@ export function ShippingCarriersTab() {
       if (u.kind === 'default_carrier') lines.push(t('settings.integrations.usedBy.default_carrier'))
       else if (u.kind === 'warehouse') {
         lines.push(`${t('settings.integrations.usedBy.warehouse')} : ${u.label}`)
+      } else if (u.kind === 'service_mode') {
+        if (u.label === 'DELIVERY_ONLY') lines.push(t('shippingUi.app.modeDelivery'))
       } else if (u.kind === 'fulfillment') {
         lines.push(`${t('settings.integrations.usedBy.fulfillment')} : ${u.label}`)
       } else if (u.label) lines.push(u.label)

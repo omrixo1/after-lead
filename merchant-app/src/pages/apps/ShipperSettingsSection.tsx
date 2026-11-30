@@ -29,8 +29,6 @@ const TRIGGERS: Array<{
   { value: 'ON_STAGE', label: 'triggerOnStage' },
 ]
 
-/** Shipper fulfillment (3PL) is disabled (backend refuses it): the scan modal is the only way to send. */
-const SHIPPER_FULFILLMENT_UI = false
 const SHIPPER_DASHBOARD_URL = 'https://dashboard.shipper.network'
 
 function deliveryMessageCode(err: unknown): string | null {
@@ -71,9 +69,11 @@ export function ShipperSettingsSection({
   const serviceMode = account.serviceMode ?? 'FULFILLMENT'
   const confirmationBy = account.confirmationBy ?? 'AFTER_LEAD'
   const deliveryOnly = serviceMode === 'DELIVERY_ONLY'
+  // The 3PL mode stays hidden behind FEATURE_SHIPPER_FULFILLMENT (the backend refuses it when off).
+  const SHIPPER_FULFILLMENT_UI = account.fulfillmentAvailable === true
+  const productMissing = deliveryOnly && !account.deliveryProductExternalId
   const locked = !canManage || saving || deliveryBusy
-  const needManualUuid =
-    Boolean(deliveryError) || (deliveryOnly && !account.deliveryProductExternalId)
+  const needManualUuid = Boolean(deliveryError) || productMissing
 
   useEffect(() => {
     setTrigger(account.sendTrigger ?? 'ON_CONFIRMATION')
@@ -181,22 +181,38 @@ export function ShipperSettingsSection({
         <p className="flex flex-wrap items-center gap-1.5">
           <span className={sx.label}>{t('shippingUi.app.serviceMode')}</span>
         </p>
-        <SettingsChoiceCard
-          selected={deliveryOnly}
-          onSelect={() => {
-            void activateDeliveryOnly()
-          }}
-          title={t('shippingUi.app.modeDelivery')}
-          tip={t('shippingUi.app.modeDeliveryHint')}
-        />
+        {deliveryOnly ? (
+          <SettingsChoiceCard
+            selected
+            onSelect={() => undefined}
+            title={t('shippingUi.app.modeDelivery')}
+            tip={`${t('shippingUi.app.modeDeliveryHint')} ${t('shippingUi.app.carrierReady')}`}
+          />
+        ) : (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-[13px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+            <p className="font-medium">{t('shippingUi.app.mode3plTitle')}</p>
+            <p className="mt-1 text-[12.5px] leading-5">{t('shippingUi.app.mode3plBody')}</p>
+            <Button
+              type="button"
+              size="sm"
+              className="mt-3"
+              loading={deliveryBusy}
+              disabled={locked}
+              onClick={() => void activateDeliveryOnly()}
+            >
+              {t('shippingUi.app.switchToDelivery')}
+            </Button>
+          </div>
+        )}
 
-        {deliveryError ? (
+        {deliveryError || productMissing ? (
           <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
             <p className="font-medium">{t('shippingUi.app.deliveryProductMissingTitle')}</p>
-            {deliveryErrorCode === 'apps.shipperDeliveryProductMissing' ? (
+            {productMissing || deliveryErrorCode === 'apps.shipperDeliveryProductMissing' ? (
               <ol className="mt-2 list-decimal space-y-1 ps-4 text-[12.5px] leading-5">
                 <li>{t('shippingUi.app.deliveryProductStep1')}</li>
                 <li>{t('shippingUi.app.deliveryProductStep2')}</li>
+                <li>{t('shippingUi.app.deliveryProductStep3')}</li>
               </ol>
             ) : (
               <p className="mt-1 text-[12.5px] leading-5">{deliveryError}</p>
@@ -226,7 +242,7 @@ export function ShipperSettingsSection({
           </div>
         ) : null}
 
-        {deliveryOnly && needManualUuid ? (
+        {(deliveryOnly || Boolean(deliveryError)) && needManualUuid ? (
           <SettingsField
             label={t('shippingUi.app.deliveryProductId')}
             tip={t('shippingUi.app.deliveryProductIdHint')}

@@ -102,7 +102,11 @@ function ShipperConnectPanel() {
     try {
       const next = await patchShipperSettings(token, patch)
       setAccount((current) => (current ? { ...current, ...next } : current))
-      setNotice(t('shippingUi.app.settingSaved'))
+      setNotice(
+        patch.serviceMode === 'DELIVERY_ONLY' && account.serviceMode !== 'DELIVERY_ONLY'
+          ? t('shippingUi.app.switchedToDelivery')
+          : t('shippingUi.app.settingSaved'),
+      )
     } catch (err) {
       setAccount(previous)
       // Delivery-product errors are shown under « Livraison seule »; keep page banner for others.
@@ -186,9 +190,15 @@ function ShipperConnectPanel() {
                         </dd>
                       </div>
                       <div>
-                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">{t('shippingUi.app.warehouse')}</dt>
+                        <dt className="text-[11px] font-medium uppercase tracking-wide text-neutral-400">
+                          {account.serviceMode === 'DELIVERY_ONLY'
+                            ? t('shippingUi.app.serviceMode')
+                            : t('shippingUi.app.warehouse')}
+                        </dt>
                         <dd className="mt-0.5 font-medium text-neutral-900 dark:text-neutral-100">
-                          {account.warehouse?.name ?? 'Shipper'}
+                          {account.serviceMode === 'DELIVERY_ONLY'
+                            ? t('shippingUi.app.modeDelivery')
+                            : (account.warehouse?.name ?? 'Shipper')}
                         </dd>
                       </div>
                     </dl>
@@ -212,17 +222,28 @@ function ShipperConnectPanel() {
                         loading={busy}
                         onClick={() => {
                           if (!token) return
+                          const deliveryOnly = account.serviceMode === 'DELIVERY_ONLY'
                           setBusy(true)
                           setError(null)
                           setNotice(null)
                           void syncShipper(token)
-                            .then(() => setNotice(t('shippingUi.app.synced')))
+                            .then(async (res) => {
+                              if (!deliveryOnly) {
+                                setNotice(t('shippingUi.app.synced'))
+                                return
+                              }
+                              const next = await fetchShipperAccount(token)
+                              setAccount(next)
+                              if (res.deliveryProduct?.status === 'ok') setNotice(t('shippingUi.app.productChecked'))
+                            })
                             .catch((err: Error) => setError(err.message))
                             .finally(() => setBusy(false))
                         }}
                       >
                         <RefreshCw className="size-3.5" />
-                        {t('shippingUi.app.sync')}
+                        {account.serviceMode === 'DELIVERY_ONLY'
+                          ? t('shippingUi.app.checkProduct')
+                          : t('shippingUi.app.sync')}
                       </Button>
                       {canManage ? (
                         <Button
@@ -255,11 +276,15 @@ function ShipperConnectPanel() {
                       setBusy(true)
                       setError(null)
                       void connectShipper(token, apiKey)
-                        .then(() => fetchShipperAccount(token))
-                        .then((next) => {
+                        .then(async (connected) => {
+                          const next = await fetchShipperAccount(token)
                           setAccount(next)
                           setApiKey('')
-                          setNotice(t('shippingUi.app.shipperConnected'))
+                          setNotice(
+                            connected.deliveryProduct.status === 'missing'
+                              ? t('shippingUi.app.deliveryProductConnectedMissing')
+                              : t('shippingUi.app.shipperConnected'),
+                          )
                         })
                         .catch((err: Error) => setError(err.message))
                         .finally(() => setBusy(false))
