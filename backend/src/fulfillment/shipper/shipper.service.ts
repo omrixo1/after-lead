@@ -222,6 +222,11 @@ export class ShipperService implements OnModuleInit {
       select: SETTINGS_SELECT,
     })
     if (dto.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) {
+      // Stock is managed in After Lead only: drop the Shipper quantities kept from the 3PL mode.
+      await this.prisma.fulfillmentProductMapping.updateMany({
+        where: { accountId: account.id, availableQty: { not: 0 } },
+        data: { availableQty: 0 },
+      })
       await this.upsertShipperCarrierAccount(tenantId, account.id)
     } else if (
       dto.serviceMode === FulfillmentServiceMode.FULFILLMENT &&
@@ -592,6 +597,9 @@ export class ShipperService implements OnModuleInit {
     const existingBy = new Map(existing.map((e) => [e.externalVariantId, e]))
     const manualVariants = new Set(existing.filter((e) => e.manualLink && e.variantId).map((e) => e.variantId!))
     const deliveryOnly = account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
+    // Delivery only: stock lives in After Lead alone (Shipper products have 0 by design). The quantities the catalog
+    // returns are never stored, never used.
+    const qtyOf = (row: Row) => (deliveryOnly ? 0 : row.qty)
     const linkedNow = new Set<string>()
     for (const row of catalog) {
       const k = row.sku?.toLowerCase()
@@ -610,13 +618,13 @@ export class ShipperService implements OnModuleInit {
           externalVariantId: row.externalVariantId,
           externalSku: row.sku,
           name: row.name,
-          availableQty: row.qty,
+          availableQty: qtyOf(row),
           variantId,
         },
         update: {
           externalSku: row.sku,
           name: row.name,
-          availableQty: row.qty,
+          availableQty: qtyOf(row),
           ...relink,
           active: true,
         },
@@ -627,7 +635,7 @@ export class ShipperService implements OnModuleInit {
       where: { accountId, active: true, externalVariantId: { notIn: catalog.map((r) => r.externalVariantId) } },
       data: { active: false },
     })
-    await this.syncStock(accountId)
+    if (!deliveryOnly) await this.syncStock(accountId)
     await this.prisma.fulfillmentAccount.update({
       where: { id: accountId },
       data: { lastProductSyncAt: new Date() },
@@ -642,8 +650,9 @@ export class ShipperService implements OnModuleInit {
 
   async syncStock(accountId: string) {
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
-    // Delivery only: Shipper holds none of our stock, so there is nothing to mirror (the 3PL sync is off).
-    if (account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) return
+    // Delivery only: stock is managed in After Lead alone. Never read from Shipper, never written into any warehouse,
+    // never pushed to Shipper (the only stock flow is the 3PL mode, Shipper → After Lead).
+    if (account.serviceMode !== FulfillmentServiceMode.FULFILLMENT) return
     if (!account.warehouseId) return
     const rows = await this.prisma.fulfillmentProductMapping.findMany({
       where: { accountId, variantId: { not: null }, active: true },

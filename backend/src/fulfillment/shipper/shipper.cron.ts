@@ -18,7 +18,8 @@ export class ShipperCron {
   @Interval(10 * 60_000)
   async stock() {
     await runScheduledJob('shipper.stock', async () => {
-      await this.each(async (id) => this.shipper.syncStock(id))
+      // Only the 3PL mode mirrors Shipper stock; delivery-only accounts never read or write stock.
+      await this.each(async (id) => this.shipper.syncStock(id), { fulfillmentOnly: true })
     })
   }
 
@@ -54,9 +55,16 @@ export class ShipperCron {
     })
   }
 
-  private async each(fn: (accountId: string, tenantId: string) => Promise<unknown>) {
+  private async each(
+    fn: (accountId: string, tenantId: string) => Promise<unknown>,
+    opts: { fulfillmentOnly?: boolean } = {},
+  ) {
     const all = await this.prisma.fulfillmentAccount.findMany({
-      where: { provider: 'shipper', status: 'CONNECTED' },
+      where: {
+        provider: 'shipper',
+        status: 'CONNECTED',
+        ...(opts.fulfillmentOnly ? { serviceMode: 'FULFILLMENT' as const } : {}),
+      },
       select: { id: true, tenantId: true },
     })
     // Dev machines: only JOBS_TENANT_ALLOWLIST tenants (skips are logged).

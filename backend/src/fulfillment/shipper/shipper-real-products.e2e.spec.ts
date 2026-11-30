@@ -1,6 +1,9 @@
 import { PrismaClient } from '@prisma/client'
 
 import type { ShipperFetch } from './shipper-client'
+import * as backgroundJobs from '../../common/background-jobs'
+import * as jobsScope from '../../common/jobs-scope'
+import { ShipperCron } from './shipper.cron'
 import { ShipperProductLinkService } from './shipper-product-links.service'
 import { ShipperService } from './shipper.service'
 
@@ -54,13 +57,14 @@ const SHIPPER_CATALOG = [
 ]
 
 describe('Shipper delivery only sends the real products (linked by SKU)', () => {
+  const applyOnHand = jest.fn(async () => undefined)
   const svc = new ShipperService(
     prisma as never,
     { encryptUtf8: (v: string) => `enc:${v}`, decryptUtf8: (v: string) => v.replace(/^enc:/, '') } as never,
     { getBaseUrl: () => 'https://api.example.test' } as never,
     { transition: jest.fn() } as never,
     { resolveStageId: async () => null } as never,
-    { applyChannelOnHandTarget: async () => undefined } as never,
+    { applyChannelOnHandTarget: applyOnHand } as never,
   )
   const links = new ShipperProductLinkService(prisma as never)
   let tenantId = ''
@@ -250,6 +254,38 @@ describe('Shipper delivery only sends the real products (linked by SKU)', () => 
     await prisma.variant.update({ where: { id: v.special }, data: { sku: 'WAX-SPECIAL' } })
     await svc.syncProducts(accountId, shipperStub(catalog).fetchImpl)
     expect((await links.table(tenantId, {})).rows.find((r) => r.variantId === v.special)?.status).toBe('linked')
+  })
+
+  it('stock stays in After Lead: no Shipper quantity is stored or written, the stock sync and its cron skip delivery-only', async () => {
+    const withStock = SHIPPER_CATALOG.map((p) => ({
+      ...p,
+      available_qte: 7,
+      variants: p.variants.map((x) => ({ ...x, available_qte: 7 })),
+    }))
+    const levelsBefore = await prisma.inventoryLevel.count({ where: { variant: { tenantId } } })
+    await svc.syncProducts(accountId, shipperStub(withStock).fetchImpl)
+    await svc.syncStock(accountId)
+    expect(applyOnHand).not.toHaveBeenCalled()
+    expect(await prisma.inventoryLevel.count({ where: { variant: { tenantId } } })).toBe(levelsBefore)
+    expect(await prisma.fulfillmentProductMapping.count({ where: { accountId, availableQty: { not: 0 } } })).toBe(0)
+    // Stock reads never happen on a delivery-only account: the cron only selects 3PL accounts.
+    const findMany = jest.fn(async () => [])
+    jest.spyOn(backgroundJobs, 'backgroundJobsEnabled').mockReturnValue(true)
+    jest.spyOn(jobsScope, 'scopeJobTenants').mockResolvedValue([])
+    await new ShipperCron({ fulfillmentAccount: { findMany } } as never, svc).stock()
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ serviceMode: 'FULFILLMENT' }) }),
+    )
+    // Switching from the 3PL mode forgets old quantities.
+    await prisma.fulfillmentProductMapping.updateMany({ where: { accountId }, data: { availableQty: 9 } })
+    await prisma.fulfillmentAccount.update({ where: { id: accountId }, data: { serviceMode: 'FULFILLMENT' } })
+    jest
+      .spyOn(svc as never as { upsertShipperCarrierAccount: () => Promise<string> }, 'upsertShipperCarrierAccount')
+      .mockResolvedValue('ca')
+    process.env.FEATURE_SHIPPER_FULFILLMENT = 'true'
+    await svc.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })
+    expect(await prisma.fulfillmentProductMapping.count({ where: { accountId, availableQty: { not: 0 } } })).toBe(0)
+    jest.restoreAllMocks()
   })
 
   it('« Envoyer un colis générique » (off by default) keeps the one-parcel behaviour', async () => {
