@@ -277,7 +277,7 @@ describe('prepare + reprint reach print()', () => {
     expect(tab.location.replace).toHaveBeenCalled()
   })
 
-  it('Réimprimer le bordereau: one PDF in a new tab, the print is recorded by the server (no client mark-printed)', async () => {
+  it('Réimprimer le manifest: one PDF in a new tab, the print is recorded by the server (no client mark-printed)', async () => {
     const fetchMock = mockApi()
     const { print } = mockIframePrint()
     const tab = mockTab()

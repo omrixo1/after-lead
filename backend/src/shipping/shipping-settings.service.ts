@@ -14,7 +14,7 @@ import {
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 
-/** Réglages livraison (bordereau options) — l’expéditeur / TVA sont dans TenantCompany. */
+/** Réglages livraison (label options) — l’expéditeur / TVA sont dans TenantCompany. */
 export type ShippingSettingsView = {
   dailyCutoffTime: string
   labelFormat: LabelFormat

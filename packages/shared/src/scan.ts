@@ -6,7 +6,6 @@ export const SCAN_ENTITY_TYPES = [
   'location',
   'product',
   'variant',
-  'bordereau',
   'not_found',
   'forbidden',
   'cancelled',

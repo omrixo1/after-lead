@@ -7,8 +7,8 @@ import { ManifestShippingService } from './manifest-shipping.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 
 /**
- * The lot as a bordereau de remise: parcels sent from « Expédier » land in today's lot of their livreur, the lot has ONE
- * bordereau (its document, QR and PDF) that always lists exactly its parcels, and « Remis au livreur » on the lot moves
+ * The lot as a manifest: parcels sent from « Expédier » land in today's lot of their livreur, the lot has ONE
+ * manifest (its document, QR and PDF) that always lists exactly its parcels, and « Remis au livreur » on the lot moves
  * all of them to « En livraison ». Parcels missing at pickup are taken out first: they stay « Prêt à expédier » and go
  * into the next lot of their livreur.
  */
@@ -20,7 +20,7 @@ export class LotHandoverService {
     private readonly manifests: ManifestShippingService,
   ) {}
 
-  /** A send reached the carrier: these parcels go into today's lot of their livreur (and onto its bordereau). */
+  /** A send reached the carrier: these parcels go into today's lot of their livreur (and onto its manifest). */
   async attachSent(
     tenantId: string,
     args: {
@@ -45,8 +45,8 @@ export class LotHandoverService {
   }
 
   /**
-   * The lot's bordereau: created with the first parcel, then kept equal to the lot's parcels (parcels added, taken out,
-   * or moved from an older open bordereau). A bordereau already handed over is never touched.
+   * The lot's manifest: created with the first parcel, then kept equal to the lot's parcels (parcels added, taken out,
+   * or moved from an older open manifest). A manifest already handed over is never touched.
    */
   async syncManifest(
     tenantId: string,
@@ -57,6 +57,7 @@ export class LotHandoverService {
       where: { id: lotId, tenantId },
       select: {
         id: true,
+        ref: true,
         carrierAccountId: true,
         warehouseId: true,
         manifestId: true,
@@ -73,7 +74,7 @@ export class LotHandoverService {
     if (manifest && (manifest.locked || manifest.status !== ShippingManifestStatus.OPEN)) return manifest
     if (!manifest) {
       if (!lot.orders.length) return null
-      // The bordereau belongs to the warehouse the parcels leave from (the most frequent one when they are mixed).
+      // The manifest belongs to the warehouse the parcels leave from (the most frequent one when they are mixed).
       const tally = new Map<string, number>()
       for (const o of lot.orders) if (o.warehouseId) tally.set(o.warehouseId, (tally.get(o.warehouseId) ?? 0) + 1)
       const warehouseId = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? lot.warehouseId
@@ -82,13 +83,14 @@ export class LotHandoverService {
         scanBatchId: ctx?.scanBatchId,
         createdById: ctx?.createdById,
         warehouseId,
+        code: lot.ref.startsWith('MAN-') ? lot.ref : null,
       })
       await this.prisma.shipmentLot.update({ where: { id: lot.id }, data: { manifestId: created.id } })
       manifest = { ...created, locked: false, status: ShippingManifestStatus.OPEN }
     }
     const ids = lot.orders.map((o) => o.id)
     await this.prisma.$transaction([
-      // The parcels of the lot are on its bordereau and on no other open one.
+      // The parcels of the lot are on its manifest and on no other open one.
       this.prisma.shippingManifestItem.deleteMany({
         where: { orderId: { in: ids }, manifestId: { not: manifest.id }, manifest: { tenantId, locked: false, status: ShippingManifestStatus.OPEN } },
       }),
@@ -101,8 +103,8 @@ export class LotHandoverService {
     return { id: manifest.id, code: manifest.code }
   }
 
-  /** The bordereau to print for a lot (kept in sync first). */
-  async bordereauOf(tenantId: string, lotId: string): Promise<{ manifestId: string; code: string }> {
+  /** The manifest to print for a lot (kept in sync first). */
+  async manifestOf(tenantId: string, lotId: string): Promise<{ manifestId: string; code: string }> {
     await this.assertLot(tenantId, lotId)
     const manifest = await this.syncManifest(tenantId, lotId)
     if (!manifest) throw new BadRequestException(apiMessage('shipping.lotEmpty'))

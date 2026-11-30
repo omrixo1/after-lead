@@ -50,6 +50,6 @@ describe('API message codes', () => {
       tFor('ar'),
     )
     expect(g.title).toBe('تم تحصيل المبلغ')
-    expect(g.detail).toBe('البيان: منتهٍ')
+    expect(g.detail).toBe('المانيفست: منتهٍ')
   })
 })

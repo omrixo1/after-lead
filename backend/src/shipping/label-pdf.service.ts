@@ -57,7 +57,7 @@ export class LabelPdfService {
     private readonly legacy: LegacyPdfService,
   ) {}
 
-  /** A carrier-provided HTML document (signed bordereau) as a PDF at the exact 100×150 mm label size. */
+  /** A carrier-provided HTML document (signed label) as a PDF at the exact 100×150 mm label size. */
   async renderCarrierHtmlPdf(html: string): Promise<Buffer> {
     const pdf = await this.htmlPdf.htmlToPdf(html, { pageSize: '100mm 150mm', marginMm: 0 })
     return setExactPageSize(pdf, PAGE_MM.A6_THERMAL)
@@ -95,7 +95,7 @@ export class LabelPdfService {
     })
   }
 
-  /** Couverture QR collée devant un bordereau carrier (PDF carrier inchangé). */
+  /** Couverture QR collée devant une étiquette carrier (PDF carrier inchangé). */
   renderQrCoverSheet(data: PrintQrCoverPayload): Promise<Buffer> {
     if (pdfRendererMode() === 'legacy') return this.legacy.renderQrCoverSheet(data)
     return this.htmlPdf.htmlToPdf(buildQrCoverSheetHtml(data), { pageSize: '100mm 70mm', marginMm: 0 })

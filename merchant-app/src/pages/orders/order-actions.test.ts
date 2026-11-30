@@ -94,7 +94,7 @@ describe('getOrderActions', () => {
       'view',
       'cancel',
     ])
-    // Manifests come from the scan send: a ready order with no bordereau has no manual « add to manifest ».
+    // Manifests come from the scan send: a ready order with no manifest has no manual « add to manifest ».
     expect(
       getOrderActions({ status: 'ready', reservationMode: 'PARCEL_ONLY' }, 'AGENT').some(
         (a) => a.id === 'add_manifest',
@@ -123,7 +123,7 @@ describe('getOrderActions', () => {
     expect(ids('packing', 'AGENT', { packStation: true })).toEqual(['start_pack', 'reprint', 'view'])
   })
 
-  it('ready without a bordereau: no manual add_manifest (store pickup + reprint only)', () => {
+  it('ready without a manifest: no manual add_manifest (store pickup + reprint only)', () => {
     const list = getOrderActions({ status: 'ready' }, 'AGENT')
     expect(list.map((a) => a.id)).toEqual(['mark_store_pickup', 'reprint', 'view'])
   })

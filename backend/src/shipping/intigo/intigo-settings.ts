@@ -3,7 +3,7 @@
  * (jamais de secret — la clé API vit dans `credentialsEnc`).
  */
 export type IntigoSettings = {
-  /** Bordereau imprimé : celui d’Intigo (signé) ou celui d’After Lead. */
+  /** Étiquette imprimée : celle d’Intigo (signée) ou celle d’After Lead. */
   labelMode: 'intigo' | 'afterlead'
   /** Taille de colis par défaut (1 = Small, 4 = Large, 5 = XL). */
   packageSize: number

@@ -36,7 +36,7 @@ const ownerEmail = `la.owner.${stamp}@example.com`
 type Body = Record<string, unknown>
 
 /**
- * Lots = bordereaux de remise: one per livreur and per day, created by the sends from « Expédier » (no closing, no
+ * Lots = manifests: one per livreur and per day, created by the sends from « Expédier » (no closing, no
  * capacity, no manual setup). « Remis au livreur » hands the whole lot over; missing parcels move to the next lot.
  */
 describe('Lots: automatic per livreur and day', () => {
@@ -255,7 +255,7 @@ describe('Lots: automatic per livreur and day', () => {
     return order.id
   }
 
-  /** Print = bordereau + mark-printed (what the app does after the print dialog). */
+  /** Print = manifest + mark-printed (what the app does after the print dialog). */
   async function printBatch(ids: string[]) {
     const print = await owner('POST', '/shipping/print-jobs/labels', { orderIds: ids })
     expect(print.status).toBeLessThan(300)
@@ -287,7 +287,7 @@ describe('Lots: automatic per livreur and day', () => {
     expect(res.status).toBeLessThan(300)
     const jobId = String(res.body.jobId)
     await app.get(ShipmentPrepareQueueService).processUntilIdle(jobId)
-    // The bordereau is created when the job completes (possibly by the 50 ms kick): wait for it.
+    // The manifest is created when the job completes (possibly by the 50 ms kick): wait for it.
     for (let i = 0; i < 60; i += 1) {
       const job = await prisma.shipmentPrepareJob.findUniqueOrThrow({ where: { id: jobId } })
       const okCount = job.okCount
@@ -352,7 +352,7 @@ describe('Lots: automatic per livreur and day', () => {
     return { sheet: sheet.body, refs: (sheet.body.rows as Body[]).map((r) => String(r.ref)).sort() }
   }
 
-  it('sends create one lot per livreur and day by themselves; bordereau = the lot; hand over moves the lot to En livraison', async () => {
+  it('sends create one lot per livreur and day by themselves; manifest = the lot; hand over moves the lot to En livraison', async () => {
     await reserveBags()
     const second = await prisma.carrierAccount.create({
       data: { tenantId, carrierKey: 'test', name: 'Livreur B', credentialsEnc: '', active: true },
@@ -380,11 +380,11 @@ describe('Lots: automatic per livreur and day', () => {
     for (const id of idsA) expect(await lotOf(id)).toBe(lotA.id)
     expect(await lotOf(idsB[0]!)).toBe(lotB.id)
 
-    // The orders list tells the lot (livreur, day, bordereau) so the page can group by it.
+    // The orders list tells the lot (livreur, day, manifest) so the page can group by it.
     const row = ((await owner('GET', '/orders?pageSize=100')).body.items as Array<Body & { id: string; lot: Body | null }>).find((r) => r.id === idsA[0])
     expect(row?.lot).toMatchObject({ id: lotA.id, carrierAccountId: carrierId, day: today })
 
-    // The bordereau of a lot lists exactly its parcels (carrier name, totals), the other lot's stay apart.
+    // The manifest of a lot lists exactly its parcels (carrier name, totals), the other lot's stay apart.
     const a = await sheetRefs(lotA.id)
     expect(a.refs).toEqual(['#LAA1', '#LAA2'])
     expect(a.sheet).toMatchObject({ carrierName: 'Transporteur test', totalParcels: 2, totalCod: '54,000 TND' })
@@ -432,7 +432,7 @@ describe('Lots: automatic per livreur and day', () => {
     expect(await lotOf(a4!)).toBe(nextLotId)
     expect((await sheetRefs(nextLotId)).refs).toEqual(['#LAA2', '#LAA4'])
 
-    // A parcel whose sending is cancelled leaves its lot by itself (and its bordereau).
+    // A parcel whose sending is cancelled leaves its lot by itself (and its manifest).
     await app.get(OrderTransitionService).transition(a4!, OrderStatus.CONFIRMED, {
       tenantId,
       actorUserId: ownerId,
@@ -494,13 +494,13 @@ describe('Lots: automatic per livreur and day', () => {
     expect(lot3).not.toBe(lot1)
     expect(await lotOf(noTracking)).toBeNull()
     const l1 = await prisma.shipmentLot.findUniqueOrThrow({ where: { id: lot1! } })
-    expect(l1).toMatchObject({ tenantId, carrierAccountId: carrierId, status: 'OPEN', ref: 'LOT-260301-01' })
-    expect((await prisma.shipmentLot.findUniqueOrThrow({ where: { id: lot3! } })).ref).toBe('LOT-260302-01')
+    expect(l1).toMatchObject({ tenantId, carrierAccountId: carrierId, status: 'OPEN', ref: 'MAN-20260301-001' })
+    expect((await prisma.shipmentLot.findUniqueOrThrow({ where: { id: lot3! } })).ref).toBe('MAN-20260302-001')
     // Re-running it changes nothing.
     await prisma.$transaction(async (tx) => {
       for (const statement of sql) await tx.$executeRawUnsafe(statement)
     })
     expect(await lotOf(d1)).toBe(lot1)
-    expect(await prisma.shipmentLot.count({ where: { tenantId, ref: { startsWith: 'LOT-26030' } } })).toBe(2)
+    expect(await prisma.shipmentLot.count({ where: { tenantId, ref: { startsWith: 'MAN-2026030' } } })).toBe(2)
   })
 })

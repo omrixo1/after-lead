@@ -39,8 +39,8 @@ export function isWarehouseAutoReleaseEnabled(): boolean {
 }
 
 /**
- * FEATURE_LEGACY_MANIFESTS — création / ajout manuel de colis aux bordereaux (ancienne
- * « Remise au livreur »). Défaut : désactivé ; les bordereaux sont créés uniquement par
+ * FEATURE_LEGACY_MANIFESTS — création / ajout manuel de colis aux manifestes (ancienne
+ * « Manifestes »). Défaut : désactivé ; les manifestes sont créés uniquement par
  * l'envoi depuis « Scanner les colis » (historique en lecture seule). Code conservé.
  */
 export function isLegacyManifestEditingEnabled(): boolean {
@@ -48,7 +48,7 @@ export function isLegacyManifestEditingEnabled(): boolean {
   return v === '1' || v === 'true' || v === 'yes' || v === 'on'
 }
 
-/** 400 pour les créations/ajouts manuels de bordereau — flag off. */
+/** 400 pour les créations/ajouts manuels de manifeste — flag off. */
 export function assertLegacyManifestEditingOn(): void {
   if (!isLegacyManifestEditingEnabled()) {
     throw new BadRequestException(apiMessage('shipping.manifestOnlyViaScan'))

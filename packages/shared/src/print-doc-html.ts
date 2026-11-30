@@ -436,12 +436,12 @@ const MANIFEST_PRINT_CSS = `
     font-size: 30pt; font-weight: 800; line-height: 1.05; text-transform: uppercase; letter-spacing: 0.5pt;
     border: 1.5pt solid #000; padding: 3mm 4mm; margin: 0 0 5mm; text-align: center; overflow-wrap: anywhere;
   }
-  .bordereau-page + .bordereau-page { page-break-before: always; break-before: page; }
+  .manifest-page + .manifest-page { page-break-before: always; break-before: page; }
 `
 
 /** Document HTML — manifeste d’enlèvement (impression iframe srcdoc et PDF serveur). */
 export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintRenderOptions): string {
-  if (data.bordereau) return buildBordereauHtml(data, data.bordereau, opts)
+  if (data.sheet) return buildManifestPageHtml(data, data.sheet, opts)
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
     escapeHtml(docText(loc, key, vars))
@@ -513,11 +513,11 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
 </html>`, loc)
 }
 
-/** Bordereau de remise: corps d'une page (un transporteur). */
-/** Bordereau de remise (envoi depuis « À étiqueter »): A4, signature boxes Expéditeur / Livreur. */
-function bordereauBody(
+/** Manifest page: body of one page (un transporteur). */
+/** Manifest (send from the scan station): A4, signature boxes Expéditeur / Livreur. */
+function manifestPageBody(
   data: PrintManifestPayload,
-  info: NonNullable<PrintManifestPayload['bordereau']>,
+  info: NonNullable<PrintManifestPayload['sheet']>,
   opts?: PrintRenderOptions,
 ): string {
   const loc = docLocale(data.documentLocale)
@@ -543,42 +543,42 @@ function bordereauBody(
     .join('')
   const box = (key: Parameters<typeof docText>[1]) => `<div class="sign-box">
       <strong>${tx(key)}</strong>
-      <div>${tx('printDoc.bordereau.signName')}</div>
-      <div>${tx('printDoc.bordereau.signDate')}</div>
-      <div>${tx('printDoc.bordereau.signSignature')}</div>
+      <div>${tx('printDoc.manifestPage.signName')}</div>
+      <div>${tx('printDoc.manifestPage.signDate')}</div>
+      <div>${tx('printDoc.manifestPage.signSignature')}</div>
     </div>`
   const carrierBig = data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName
-  return `<section class="bordereau-page">
+  return `<section class="manifest-page">
   <div class="carrier-big">${bidi(escapeHtml(carrierBig), 'span', 'carrier-big-name')}</div>
-  <h1>${tx('printDoc.bordereau.title', { code: data.code })}</h1>
+  <h1>${tx('printDoc.manifestPage.title', { code: data.code })}</h1>
   <div class="meta">
-    <div>${tx('printDoc.bordereau.store', { name: info.storeName })}</div>
-    <div>${tx('printDoc.bordereau.carrier', { name: data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName })}</div>
-    <div>${tx('printDoc.bordereau.dateTime', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
-    <div>${tx('printDoc.bordereau.number', { code: data.code })}</div>
-    <div>${tx('printDoc.bordereau.preparedBy', { name: info.preparedBy })}</div>
+    <div>${tx('printDoc.manifestPage.store', { name: info.storeName })}</div>
+    <div>${tx('printDoc.manifestPage.carrier', { name: data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName })}</div>
+    <div>${tx('printDoc.manifestPage.dateTime', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
+    <div>${tx('printDoc.manifestPage.number', { code: data.code })}</div>
+    <div>${tx('printDoc.manifestPage.preparedBy', { name: info.preparedBy })}</div>
   </div>
   <table>
     <thead>
       <tr>
         <th class="num">#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
-        <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.bordereau.colZone')}</th><th class="num">${tx('printDoc.bordereau.colParcels')}</th><th>${tx('printDoc.col.cod')}</th>
+        <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.manifestPage.colZone')}</th><th class="num">${tx('printDoc.manifestPage.colParcels')}</th><th>${tx('printDoc.col.cod')}</th>
       </tr>
     </thead>
     <tbody>${rows}</tbody>
   </table>
   <div class="totals">
-    ${tx('printDoc.bordereau.totals', { orders: data.totalParcels, parcels: info.totalPieces, cod: docLtr(data.totalCod) })}
+    ${tx('printDoc.manifestPage.totals', { orders: data.totalParcels, parcels: info.totalPieces, cod: docLtr(data.totalCod) })}
   </div>
   <div class="sign-boxes">
-    ${box('printDoc.bordereau.signSender')}
-    ${box('printDoc.bordereau.signCourier')}
+    ${box('printDoc.manifestPage.signSender')}
+    ${box('printDoc.manifestPage.signCourier')}
   </div>
   <div class="foot">${tx('printDoc.footer')}</div>
 </section>`
 }
 
-function bordereauDocument(
+function manifestPageDocument(
   datas: PrintManifestPayload[],
   opts?: PrintRenderOptions,
 ): string {
@@ -586,8 +586,8 @@ function bordereauDocument(
   const loc = docLocale(first.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>
     escapeHtml(docText(loc, key, vars))
-  const title = datas.length === 1 ? tx('printDoc.bordereau.docTitle', { code: first.code }) : datas.map((d) => d.code).join(' · ')
-  const pages = datas.map((d) => bordereauBody(d, d.bordereau!, opts)).join('\n')
+  const title = datas.length === 1 ? tx('printDoc.manifestPage.docTitle', { code: first.code }) : datas.map((d) => d.code).join(' · ')
+  const pages = datas.map((d) => manifestPageBody(d, d.sheet!, opts)).join('\n')
   return finalizeBidi(`<!DOCTYPE html>
 <html lang="${loc}" dir="${docDir(loc)}">
 <head>
@@ -601,19 +601,19 @@ ${pages}
 </html>`, loc)
 }
 
-/** Bordereau de remise (envoi depuis « À étiqueter »): A4, nom du transporteur en grand, boîtes de signature. */
-function buildBordereauHtml(data: PrintManifestPayload, _info: NonNullable<PrintManifestPayload['bordereau']>, opts?: PrintRenderOptions): string {
-  return bordereauDocument([data], opts)
+/** Manifest (send from the scan station): A4, nom du transporteur en grand, boîtes de signature. */
+function buildManifestPageHtml(data: PrintManifestPayload, _info: NonNullable<PrintManifestPayload['sheet']>, opts?: PrintRenderOptions): string {
+  return manifestPageDocument([data], opts)
 }
 
 /**
- * Several bordereaux (one per carrier) in ONE document: one page set per carrier, the carrier name in big letters on
- * top of each. Payloads without `bordereau` are ignored.
+ * Several manifests (one per carrier) in ONE document: one page set per carrier, the carrier name in big letters on
+ * top of each. Payloads without `sheet` are ignored.
  */
-export function buildBordereauxPrintHtml(list: PrintManifestPayload[], opts?: PrintRenderOptions): string {
-  const only = list.filter((d) => d.bordereau)
-  if (!only.length) throw new Error('no bordereau')
-  return bordereauDocument(only, opts)
+export function buildManifestsPrintHtml(list: PrintManifestPayload[], opts?: PrintRenderOptions): string {
+  const only = list.filter((d) => d.sheet)
+  if (!only.length) throw new Error('no manifest')
+  return manifestPageDocument(only, opts)
 }
 
 const QR_COVER_PRINT_CSS = `
@@ -629,7 +629,7 @@ const QR_COVER_PRINT_CSS = `
   .cover-qr svg { width: 30mm; height: 30mm; display: block; }
 `
 
-/** Feuille QR placée devant un bordereau fourni par le transporteur (PDF serveur). */
+/** Feuille QR placée devant une étiquette fournie par le transporteur (PDF serveur). */
 export function buildQrCoverSheetHtml(data: PrintQrCoverPayload): string {
   const loc = docLocale(data.documentLocale)
   const tx = (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) =>

@@ -143,7 +143,7 @@ describe('printed documents follow the workspace document language', () => {
     expect(buildManifestPrintHtml(manifest())).toContain('Manifeste d’enlèvement MAN-1')
     const ar = buildManifestPrintHtml(manifest('ar'))
     expect(ar).toContain('dir="rtl"')
-    expect(ar).toContain('بيان الاستلام MAN-1')
+    expect(ar).toContain('مانيفست MAN-1')
     expect(ar).toContain('باجة')
   })
 

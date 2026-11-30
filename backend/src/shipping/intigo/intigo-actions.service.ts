@@ -313,8 +313,8 @@ export class IntigoActionsService {
     return created
   }
 
-  /** HTML des bordereaux Intigo (chunks de 50 nids), récupéré côté serveur. */
-  async bordereauHtml(tenantId: string, orderIds: string[], fetchImpl?: IntigoFetch): Promise<string> {
+  /** HTML des étiquettes Intigo (chunks de 50 nids), récupéré côté serveur. */
+  async labelHtml(tenantId: string, orderIds: string[], fetchImpl?: IntigoFetch): Promise<string> {
     const orders = await this.prisma.order.findMany({
       where: { tenantId, id: { in: orderIds }, trackingNumber: { not: null } },
       select: { id: true, trackingNumber: true, carrierAccountId: true },
@@ -332,7 +332,7 @@ export class IntigoActionsService {
       const account = await this.intigo.requireAccount(tenantId, accountId)
       const client = this.intigo.clientFor(account, fetchImpl)
       for (let i = 0; i < nids.length; i += 50) {
-        parts.push(await client.fetchBordereauHtml(nids.slice(i, i + 50)))
+        parts.push(await client.fetchLabelHtml(nids.slice(i, i + 50)))
       }
     }
     if (!parts.length) throw new BadRequestException(apiMessage('shipping.noIntigoToPrint'))

@@ -20,7 +20,7 @@ import { toast } from '@afterlead/ui'
 
 const tr = (key: MessageKey, vars?: Record<string, string | number>) => translate(getAppLocale(), key, vars)
 
-/** Erreur backend « pas de bordereau » (message FR côté API). */
+/** Erreur backend « pas d’étiquette » (message FR côté API). */
 export function isNoShipmentLabelError(raw: string): boolean {
   return (
     raw.includes(NO_SHIPMENT_LABEL_FRAGMENT) ||
@@ -801,7 +801,7 @@ export async function downloadManifestPdf(token: string, id: string) {
 }
 
 /**
- * The bordereaux of a send (one per carrier) as ONE PDF in a tab. `tab`: a tab opened from the click that started the
+ * The manifests of a send (one per carrier) as ONE PDF in a tab. `tab`: a tab opened from the click that started the
  * send (the browser lets it through); without one the PDF is downloaded instead.
  */
 export async function openManifestsPdf(token: string, ids: string[], tab: Window | null) {
@@ -810,7 +810,7 @@ export async function openManifestsPdf(token: string, ids: string[], tab: Window
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!res.ok) throw await pdfResponseError(res)
-  showPdfInTab(tab, await res.blob(), 'bordereau.pdf')
+  showPdfInTab(tab, await res.blob(), 'manifeste.pdf')
 }
 
 export type ManifestPrintData = {
@@ -832,15 +832,15 @@ export type ManifestPrintData = {
     cod: string
     qrUrl?: string | null
     brand?: string
-    /** Physical parcels of the order (bordereau only). */
+    /** Physical parcels of the order (manifest only). */
     parcels?: number
   }>
   totalParcels: number
   totalCod: string
   generatedAt: string
   documentLocale?: 'fr' | 'en' | 'ar'
-  /** Present on a bordereau (BRD-…, created by a send from « À étiqueter »). */
-  bordereau?: { storeName: string; preparedBy: string; totalPieces: number }
+  /** Present on a manifest (MAN-…, created by a send from « À étiqueter »). */
+  sheet?: { storeName: string; preparedBy: string; totalPieces: number }
 }
 
 export function fetchManifestPrintData(token: string, id: string) {

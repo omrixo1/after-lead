@@ -20,7 +20,7 @@ export type TransitionSource =
   | 'undo'
   | 'scan'
   | 'courier'
-  /** Envoyer en préparation / manifeste / réparation bordereau. */
+  /** Envoyer en préparation / manifeste / réparation étiquette. */
   | 'shipping'
   /** Point de vente (caisse) — encaissement immédiat autorisé. */
   | 'pos'

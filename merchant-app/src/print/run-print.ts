@@ -3,7 +3,7 @@ import { toast } from '@afterlead/ui'
 import { getAppLocale, translate, type MessageKey } from '@/lib/i18n'
 import {
   buildLabelsPrintHtml,
-  buildBordereauxPrintHtml,
+  buildManifestsPrintHtml,
   buildManifestPrintHtml,
   buildPickingPrintHtml,
   type PrintManifestPayload,
@@ -493,16 +493,16 @@ export async function printManifestPayload(data: PrintManifestPayload): Promise<
 }
 
 /**
- * Several bordereaux (one per carrier) in ONE document: one page per carrier, carrier name in big letters on top.
+ * Several manifests (one per carrier) in ONE document: one page per carrier, carrier name in big letters on top.
  * A single one prints like before.
  */
 export async function printManifestPayloads(list: PrintManifestPayload[]): Promise<PrintJobResult> {
   if (list.length === 1) return printManifestPayload(list[0]!)
-  const html = buildBordereauxPrintHtml(list)
-  debugLog(`html ready (${list.length} bordereaux)`)
+  const html = buildManifestsPrintHtml(list)
+  debugLog(`html ready (${list.length} manifests)`)
   return printHtmlDocument(html, {
     expectedPages: list.length,
-    pageSelector: '.bordereau-page',
+    pageSelector: '.manifest-page',
     toastMessage: tr('shippingUi.print.manifest', { code: list.map((d) => d.code).join(' · ') }),
   })
 }

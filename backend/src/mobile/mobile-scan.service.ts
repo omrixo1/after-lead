@@ -14,7 +14,7 @@ export class MobileScanService {
   ) {}
 
   /**
-   * Resolve unifié (order / lot / location / product / bordereau).
+   * Resolve unifié (order / lot / location / product / manifest).
    * Cible p95 &lt; 100 ms — lookups indexés, pas de joins lourds.
    */
   async resolve(args: {

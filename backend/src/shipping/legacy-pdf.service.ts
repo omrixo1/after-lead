@@ -105,7 +105,7 @@ export class LegacyPdfService {
       try {
         const mQr = await bwipjs.toBuffer({ bcid: 'qrcode', text: input.manifestQrUrl, scale: 3, includetext: false })
         doc.image(mQr, 480, 40, { width: 72, height: 72 })
-        doc.fontSize(7).text('QR bordereau', 480, 114, { width: 72, align: 'center' })
+        doc.fontSize(7).text('QR étiquette', 480, 114, { width: 72, align: 'center' })
       } catch {
         /* ignore */
       }

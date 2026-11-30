@@ -119,7 +119,7 @@ export function ShipPage() {
     refetchInterval: (q) => {
       const d = q.state.data as ScanState | undefined
       if (d?.sending) return 700
-      // Parcels went out but the bordereau is still being created: look again until it exists.
+      // Parcels went out but the manifest is still being created: look again until it exists.
       return d && isResultView(d) && d.bordereaux.length === 0 ? 1000 : false
     },
   })
@@ -180,9 +180,9 @@ export function ShipPage() {
   const sendKey = useRef<string | null>(null)
   const confirming = useRef(false)
   const guard = useRef(new ScannerGuard())
-  /** Tab opened from the click on « Envoyer »: the bordereau PDF goes in it once the send is done. */
+  /** Tab opened from the click on « Envoyer »: the manifest PDF goes in it once the send is done. */
   const bordTab = useRef<Window | null>(null)
-  const awaitingBordereau = useRef(false)
+  const awaitingManifest = useRef(false)
 
   const items = state?.items ?? []
   const summary = useMemo(() => summarizeItems(items), [items])
@@ -193,7 +193,7 @@ export function ShipPage() {
   const resultView = state ? isResultView(state) : false
   const locked = sending || resultView
   const progress = state ? sendProgress(state) : null
-  const bordereaux = state?.bordereaux ?? []
+  const sendManifests = state?.bordereaux ?? []
   const testMode = items.some((i) => carriers.find((c) => c.id === i.carrier?.id)?.testMode)
   const toPrint = toPrintQ.data
   const toPrintCount = toPrint?.orderIds.length ?? 0
@@ -337,31 +337,31 @@ export function ShipPage() {
     wasSending.current = state.sending
   }, [state, qc])
 
-  // The send started HERE is done: the bordereau (one PDF for all carriers) opens in the tab opened by the click.
+  // The send started HERE is done: the manifest (one PDF for all carriers) opens in the tab opened by the click.
   useEffect(() => {
-    if (!awaitingBordereau.current || !state || !token || state.sending) return
+    if (!awaitingManifest.current || !state || !token || state.sending) return
     if (!resultView) return
-    if (bordereaux.length === 0) {
-      // Nothing reached a carrier: no bordereau to wait for.
+    if (sendManifests.length === 0) {
+      // Nothing reached a carrier: no manifest to wait for.
       if (summary.sent === 0) {
         bordTab.current?.close()
         bordTab.current = null
-        awaitingBordereau.current = false
+        awaitingManifest.current = false
       }
       return
     }
-    awaitingBordereau.current = false
+    awaitingManifest.current = false
     const tab = bordTab.current
     bordTab.current = null
     void openManifestsPdf(
       token,
-      bordereaux.map((b) => b.id),
+      sendManifests.map((b) => b.id),
       tab,
     ).catch((e) => {
       tab?.close()
       toast.error(e instanceof Error && e.message ? e.message : t('ship.sent.error'))
     })
-  }, [state, token, resultView, bordereaux, summary.sent, t])
+  }, [state, token, resultView, sendManifests, summary.sent, t])
 
   async function guarded<T>(kind: Busy, fn: () => Promise<T>, errorKey: MessageKey): Promise<T | undefined> {
     setBusy(kind)
@@ -440,17 +440,17 @@ export function ShipPage() {
     if (guard.current.isBlocked(Date.now())) return
     confirming.current = true
     if (!sendKey.current) sendKey.current = newSendKey()
-    // Opened from the click so the browser lets it through; the bordereau goes in once the send is done.
+    // Opened from the click so the browser lets it through; the manifest goes in once the send is done.
     bordTab.current?.close()
     bordTab.current = openPendingPdfTab()
-    awaitingBordereau.current = true
+    awaitingManifest.current = true
     setBusy('send')
     postScanSend(token, { sendKey: sendKey.current })
       .then(() => refreshAll())
       .catch((e) => {
         bordTab.current?.close()
         bordTab.current = null
-        awaitingBordereau.current = false
+        awaitingManifest.current = false
         toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.sendError'))
         return refreshAll()
       })
@@ -460,13 +460,13 @@ export function ShipPage() {
       })
   }
 
-  function onReprintBordereau() {
-    if (!token || bordereaux.length === 0) return
+  function onReprintManifest() {
+    if (!token || sendManifests.length === 0) return
     const tab = openPendingPdfTab()
     setBusy('bord')
     void openManifestsPdf(
       token,
-      bordereaux.map((b) => b.id),
+      sendManifests.map((b) => b.id),
       tab,
     )
       .catch((e) => {
@@ -837,19 +837,19 @@ export function ShipPage() {
                   <p className="text-center text-[13px] text-neutral-500">{t('scanDispatch.result.failedHint')}</p>
                 ) : null}
                 <div className="flex flex-wrap items-center justify-center gap-2">
-                  {bordereaux.length === 0 && summary.sent > 0 ? (
+                  {sendManifests.length === 0 && summary.sent > 0 ? (
                     <Button type="button" size="lg" className="h-12" disabled loading>
                       {t('ship.sent.waiting')}
                     </Button>
                   ) : null}
-                  {bordereaux.length > 0 ? (
+                  {sendManifests.length > 0 ? (
                     <Button
                       type="button"
                       variant="secondary"
                       size="lg"
                       className="h-12"
                       loading={busy === 'bord'}
-                      onClick={onReprintBordereau}
+                      onClick={onReprintManifest}
                     >
                       <Printer />
                       {t('ship.sent.reprint')}

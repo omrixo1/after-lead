@@ -147,7 +147,7 @@ function orderRef(o: { externalNumber: string | null; trackingNumber: string | n
 }
 
 /**
- * « À étiqueter » → scan → send to the carrier → bordereau. One draft batch per user (server side, so it survives a
+ * « À étiqueter » → scan → send to the carrier → manifest. One draft batch per user (server side, so it survives a
  * refresh). Sending runs as a background job (one carrier call per order); a failed order never blocks the others.
  */
 @Injectable()
@@ -480,7 +480,7 @@ export class ScanDispatchService implements OnModuleInit {
         ? this.prisma.shippingManifest.findMany({
             where: {
               tenantId,
-              // The lot's bordereau of the parcels this batch sent (a lot is shared by the day's sends).
+              // The lot's manifest of the parcels this batch sent (a lot is shared by the day's sends).
               OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
             },
             orderBy: { createdAt: 'asc' },
@@ -497,7 +497,7 @@ export class ScanDispatchService implements OnModuleInit {
       this.counts(tenantId, batch?.id ?? null, storeIds),
       this.orderCarriers.choices(tenantId),
     ])
-    // Self-heal: the send finished long ago, parcels reached the carrier, but the bordereau was never written (the
+    // Self-heal: the send finished long ago, parcels reached the carrier, but the manifest was never written (the
     // process stopped between the job's end and its creation). The creation is idempotent per carrier.
     if (
       batch &&
@@ -508,12 +508,12 @@ export class ScanDispatchService implements OnModuleInit {
       Date.now() - job.finishedAt.getTime() > 10_000
     ) {
       await this.finalizeJob(job as PrepareJobRow).catch((err) =>
-        this.logger.warn(`bordereau self-heal: ${err instanceof Error ? err.message : String(err)}`),
+        this.logger.warn(`manifest self-heal: ${err instanceof Error ? err.message : String(err)}`),
       )
       manifests = await this.prisma.shippingManifest.findMany({
         where: {
               tenantId,
-              // The lot's bordereau of the parcels this batch sent (a lot is shared by the day's sends).
+              // The lot's manifest of the parcels this batch sent (a lot is shared by the day's sends).
               OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
             },
         orderBy: { createdAt: 'asc' },
@@ -1295,7 +1295,7 @@ export class ScanDispatchService implements OnModuleInit {
     return outcomes
   }
 
-  /** The job is over: the orders that reached each carrier join today's lot (bordereau) of that livreur (failures are not on it). */
+  /** The job is over: the orders that reached each carrier join today's lot (manifest) of that livreur (failures are not on it). */
   private async finalizeJob(job: PrepareJobRow) {
     if (!job.scanBatchId) return
     // Safety net: an item the queue gave up on (infrastructure error, retries exhausted) must not stay « sending ».
@@ -1333,7 +1333,7 @@ export class ScanDispatchService implements OnModuleInit {
         where: { tenantId: job.tenantId, id: { in: ids }, lotId: { not: null } },
       })
       if (already >= ids.length) continue
-      // Each parcel goes into today's lot of its livreur (created by the first one): the lot IS the bordereau de remise.
+      // Each parcel goes into today's lot of its livreur (created by the first one): the lot IS the manifest.
       const manifest = await this.lotHandover.attachSent(job.tenantId, {
         carrierAccountId,
         scanBatchId: job.scanBatchId,
@@ -1360,14 +1360,14 @@ export class ScanDispatchService implements OnModuleInit {
     }
   }
 
-  // ——— bordereaux ———
+  // ——— manifests ———
 
   list(tenantId: string, storeIds?: string[]) {
-    return this.manifests.listBordereaux(tenantId, storeIds ? { boutiqueIds: storeIds } : undefined)
+    return this.manifests.listScanManifests(tenantId, storeIds ? { boutiqueIds: storeIds } : undefined)
   }
 
-  /** Every print / PDF of a bordereau is written to the activity of each order on it (other manifests: nothing). */
-  async logBordereauPrinted(tenantId: string, userId: string, manifestId: string) {
+  /** Every print / PDF of a manifest is written to the activity of each order on it (other manifests: nothing). */
+  async logManifestPrinted(tenantId: string, userId: string, manifestId: string) {
     const manifest = await this.prisma.shippingManifest.findFirst({
       where: { id: manifestId, tenantId, scanBatchId: { not: null } },
       select: {

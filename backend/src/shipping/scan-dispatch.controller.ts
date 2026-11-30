@@ -34,7 +34,7 @@ const OPS = [
   MembershipRole.PREPARATEUR,
 ] as const
 
-/** Orders › « À étiqueter »: scan the printed parcels → send to the carrier → bordereau. */
+/** Orders › « À étiqueter »: scan the printed parcels → send to the carrier → manifest. */
 @Controller('shipping/scan-dispatch')
 @SkipTenantCheck()
 @RequireAudience(TOKEN_AUDIENCE_APP)
@@ -158,15 +158,15 @@ export class ScanDispatchController {
 
   @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
   @Get('bordereaux')
-  async bordereaux(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
+  async manifests(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId, storeIds } = await this.ctx(req, boutiqueId)
     return { items: await this.dispatch.list(tenantId, storeIds) }
   }
 
   @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
   @Post('bordereaux/:id/printed')
-  async bordereauPrinted(@Req() req: AuthedRequest, @Param('id') id: string) {
+  async manifestPrinted(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, userId } = await this.ctx(req)
-    return this.dispatch.logBordereauPrinted(tenantId, userId, id)
+    return this.dispatch.logManifestPrinted(tenantId, userId, id)
   }
 }

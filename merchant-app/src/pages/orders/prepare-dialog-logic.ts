@@ -8,7 +8,7 @@ import { matchStoredReason } from '@afterlead/shared'
 
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 
-/** Choix explicite « Sans transporteur (bordereau After Lead) ». */
+/** Choix explicite « Sans transporteur (étiquette After Lead) ». */
 export const PREPARE_NO_CARRIER = 'none'
 
 /** Auto : règles d’affectation puis défaut tenant (ne pas envoyer carrierAccountId). */
@@ -235,7 +235,7 @@ function printPrefsKey(userId: string | null | undefined) {
   return `${PREPARE_PRINT_PREFS_KEY}:${userId || 'anon'}`
 }
 
-/** Last « imprimer bordereaux / bon de préparation » choice of this user (both on by default). */
+/** Last « imprimer étiquettes / bon de préparation » choice of this user (both on by default). */
 export function readPreparePrintPrefs(
   userId: string | null | undefined,
   storage: PrefsStorage | null = typeof localStorage === 'undefined' ? null : localStorage,

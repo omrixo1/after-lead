@@ -1,5 +1,5 @@
 /**
- * Test contrôlé UNE commande Intigo : création → bordereau → annulation.
+ * Test contrôlé UNE commande Intigo : création → étiquette → annulation.
  *
  * ⚠️ ÉCRIT chez le transporteur réel. Garde-fou obligatoire :
  *   CONFIRM_LIVE_ORDER_TEST=1 npm run intigo:order-test
@@ -83,9 +83,9 @@ async function main() {
   }
   console.log(`   colis créé : NID ${created.nid} (cid ${cid})`)
 
-  console.log('3/4 Bordereau…')
-  const html = await client.fetchBordereauHtml([created.nid])
-  console.log(`   bordereau reçu (${html.length} caractères HTML) — étiquette OK`)
+  console.log('3/4 Étiquette…')
+  const html = await client.fetchLabelHtml([created.nid])
+  console.log(`   étiquette reçue (${html.length} caractères HTML) — étiquette OK`)
 
   console.log('4/4 Annulation du colis de test…')
   const cancelled = await client.cancel(created.nid)
@@ -93,7 +93,7 @@ async function main() {
 
   const detail = await client.getParcel(created.nid)
   console.log(`Vérification finale : statut brut = ${detail.status} (${detail.status_label})`)
-  console.log('TEST INTIGO TERMINÉ (création → bordereau → annulation).')
+  console.log('TEST INTIGO TERMINÉ (création → étiquette → annulation).')
 }
 
 main()

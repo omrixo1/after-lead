@@ -23,7 +23,7 @@ export type PrintLabelRow = {
   shippingZip?: string | null
   shippingNotes: string | null
   remark: string | null
-  /** Entrepôt de la commande (affiché sur le bordereau). */
+  /** Entrepôt de la commande (affiché sur l'étiquette). */
   warehouseName: string | null
   packageOpen: boolean
   isCod: boolean

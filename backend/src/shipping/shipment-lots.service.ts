@@ -36,7 +36,7 @@ export function tunisDayBounds(now = new Date()): { start: Date; end: Date } {
 }
 
 /**
- * Lots = the bordereaux de remise. One lot per livreur and per day, created by itself when parcels are sent from
+ * Lots = the manifests. One lot per livreur and per day, created by itself when parcels are sent from
  * « Expédier »: each parcel goes into today's lot of its livreur (the lot is created by the first one). No closing,
  * no capacity, no manual creation. The lot is handed over to the courier as a whole (see LotHandoverService).
  */
@@ -67,13 +67,9 @@ export class ShipmentLotsService {
     })
   }
 
-  private dayKey(d = new Date()): string {
-    return tunisDay(d).replace(/-/g, '').slice(2)
-  }
-
-  /** LOT-YYMMDD-NN, unique per workspace. */
+  /** MAN-YYYYMMDD-NNN (the manifest number of the lot), unique per workspace. */
   async nextRef(tenantId: string, now = new Date(), db: PrismaLike = this.prisma): Promise<string> {
-    const prefix = `LOT-${this.dayKey(now)}-`
+    const prefix = `MAN-${tunisDay(now).replace(/-/g, '')}-`
     const last = await db.shipmentLot.findFirst({
       where: { tenantId, ref: { startsWith: prefix } },
       orderBy: { ref: 'desc' },
@@ -84,7 +80,7 @@ export class ShipmentLotsService {
       const parsed = Number.parseInt(last.ref.slice(prefix.length), 10)
       if (Number.isFinite(parsed)) n = parsed + 1
     }
-    return `${prefix}${String(n).padStart(2, '0')}`
+    return `${prefix}${String(n).padStart(3, '0')}`
   }
 
   /**
@@ -147,7 +143,7 @@ export class ShipmentLotsService {
 
   /**
    * A parcel left « Prêt à expédier » (sending cancelled, order cancelled): it leaves its lot by itself, and the
-   * bordereau of that lot no longer lists it. A lot already handed over keeps its history.
+   * manifest of that lot no longer lists it. A lot already handed over keeps its history.
    */
   async detachOrder(tenantId: string, orderId: string) {
     const order = await this.prisma.order.findFirst({
@@ -293,7 +289,7 @@ export class ShipmentLotsService {
 
   /**
    * Scan check of a lot's content (pickup scan). `detachMissing`: parcels not scanned leave the lot (they stay
-   * « Prêt à expédier » and the bordereau no longer lists them).
+   * « Prêt à expédier » and the manifest no longer lists them).
    */
   async verifyContents(
     tenantId: string,

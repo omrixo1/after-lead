@@ -464,7 +464,7 @@ export class ShippingController {
     return this.shipments.prepareStatus(tenantId, ids)
   }
 
-  /** PDF fusionné : liste de préparation puis bordereaux. */
+  /** PDF fusionné : liste de préparation puis étiquettes. */
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('prepare/pdf')
   async preparePdf(
@@ -486,7 +486,7 @@ export class ShippingController {
     if (!result.pdf) {
       return res.json({
         printedByCarrier: result.printedByCarrier,
-        message: result.message ?? 'Bordereaux imprimés par le livreur',
+        message: result.message ?? 'Étiquettes imprimées par le livreur',
       })
     }
     res.setHeader('Content-Type', 'application/pdf')
@@ -674,7 +674,7 @@ export class ShippingController {
   }
 
   /**
-   * Données HTML bordereaux (auth) pour impression same-page.
+   * Données HTML étiquettes (auth) pour impression same-page.
    * Ou PDF carrier / download.
    */
   @RequirePermission('delivery.manage', 'orders.manage')
@@ -706,7 +706,7 @@ export class ShippingController {
     }
     setSkippedHeader(res, skipped)
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', 'attachment; filename="bordereaux.pdf"')
+    res.setHeader('Content-Disposition', 'attachment; filename="etiquettes.pdf"')
     return res.send(result.pdf)
   }
 
@@ -794,7 +794,7 @@ export class ShippingController {
     res.setHeader('Content-Type', 'application/pdf')
     res.setHeader(
       'Content-Disposition',
-      'attachment; filename="bordereaux.pdf"',
+      'attachment; filename="etiquettes.pdf"',
     )
     return res.send(result.pdf)
   }
@@ -958,7 +958,7 @@ export class ShippingController {
     })
   }
 
-  // ─── Lots (= bordereaux de remise: one per livreur and per day, created by the sends) ──────────
+  // ─── Lots (= manifests: one per livreur and per day, created by the sends) ──────────
 
   @RequirePermission('delivery.view', 'orders.view', 'manifests.view')
   @Get('lots')
@@ -985,12 +985,12 @@ export class ShippingController {
     return this.lots.get(tenantId, id)
   }
 
-  /** The lot's bordereau (kept equal to its parcels): print it with the usual bordereau print / PDF. */
+  /** The lot's manifest (kept equal to its parcels): print it with the usual manifest print / PDF. */
   @RequirePermission('manifests.view')
   @Post('lots/:id/bordereau')
-  async lotBordereau(@Req() req: AuthedRequest, @Param('id') id: string) {
+  async lotManifest(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lotHandover.bordereauOf(tenantId, id)
+    return this.lotHandover.manifestOf(tenantId, id)
   }
 
   /** « Remis au livreur »: the courier picked the lot up → all its parcels move to « En livraison ». */
@@ -1063,14 +1063,14 @@ export class ShippingController {
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const pdf = await this.manifests.pdf(tenantId, id)
-    // A bordereau (scan → send) logs each print in the history of its orders.
-    await this.scanDispatch.logBordereauPrinted(tenantId, req.user.sub, id)
+    // A manifest (scan → send) logs each print in the history of its orders.
+    await this.scanDispatch.logManifestPrinted(tenantId, req.user.sub, id)
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', `attachment; filename="bordereau-remise-${id}.pdf"`)
+    res.setHeader('Content-Disposition', `attachment; filename="manifeste-${id}.pdf"`)
     return res.send(pdf)
   }
 
-  /** The bordereaux of a send (one per carrier) as one PDF, opened in a tab (inline). */
+  /** The manifests of a send (one per carrier) as one PDF, opened in a tab (inline). */
   @RequirePermission('manifests.view')
   @Get('manifests-pdf')
   async manifestsPdf(@Req() req: AuthedRequest, @Query('ids') ids: string, @Res() res: Response) {
@@ -1078,9 +1078,9 @@ export class ShippingController {
     const list = (ids ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 20)
     if (!list.length) throw new BadRequestException(apiMessage('common.required', { field: 'ids' }))
     const pdf = await this.manifests.pdfMany(tenantId, list)
-    for (const id of list) await this.scanDispatch.logBordereauPrinted(tenantId, req.user.sub, id)
+    for (const id of list) await this.scanDispatch.logManifestPrinted(tenantId, req.user.sub, id)
     res.setHeader('Content-Type', 'application/pdf')
-    res.setHeader('Content-Disposition', 'inline; filename="bordereau.pdf"')
+    res.setHeader('Content-Disposition', 'inline; filename="manifeste.pdf"')
     return res.send(pdf)
   }
 

@@ -1,5 +1,5 @@
 /**
- * Répare PACKING / READY_TO_SHIP sans bordereau et/ou sans réservation.
+ * Répare PACKING / READY_TO_SHIP sans étiquette et/ou sans réservation.
  *
  * Usage:
  *   cd backend && npx ts-node --compiler-options '{"module":"CommonJS"}' scripts/repair-orphan-fulfillment.ts

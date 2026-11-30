@@ -26,7 +26,7 @@ export type TenantCompanyView = {
   postalCode: string | null
   vatRate: number
   documentLocale: DocumentLocale
-  /** Champs requis pour imprimer un bordereau. */
+  /** Champs requis pour imprimer une étiquette. */
   senderReady: boolean
   /** FR labels (older clients); the app translates `missingSenderFieldKeys`. */
   missingSenderFields: string[]
@@ -128,7 +128,7 @@ export class TenantCompanyService {
   }
 
   /**
-   * Expéditeur pour bordereaux / sync.
+   * Expéditeur pour étiquettes / sync.
    * Si l’entrepôt a useAsSender, son adresse remplace celle de l’entreprise
    * (nom commercial / MF / tél restent ceux de l’entreprise sauf tél WH).
    */

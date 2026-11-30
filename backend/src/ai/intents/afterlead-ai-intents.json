@@ -369,7 +369,7 @@
         ]
       },
       "answer": {
-        "fr": "Une Boutique = une marque (nom affiché sur le bordereau). Un Canal de vente = une source de commandes (Shopify, WooCommerce, Manuel) rattachée à une boutique. Le canal par défaut est utilisé pour les commandes créées à la main. Le canal « Manuel » est un canal système : il ne peut pas être supprimé.",
+        "fr": "Une Boutique = une marque (nom affiché sur l'étiquette). Un Canal de vente = une source de commandes (Shopify, WooCommerce, Manuel) rattachée à une boutique. Le canal par défaut est utilisé pour les commandes créées à la main. Le canal « Manuel » est un canal système : il ne peut pas être supprimé.",
         "en": "A Shop = a brand (name on the label). A Sales channel = an order source (Shopify, WooCommerce, Manual) attached to a shop. The default channel is used for manually created orders. 'Manual' is a system channel and can't be deleted.",
         "ar": "البوتيك = علامة تجارية، وقناة البيع = مصدر الطلبات. القناة اليدوية لا يمكن حذفها."
       },
@@ -1399,7 +1399,7 @@
       "patterns": {
         "fr": [
           "envoyer en préparation",
-          "imprimer les bordereaux",
+          "imprimer les étiquettes",
           "préparer les colis",
           "liste de préparation"
         ],
@@ -1414,11 +1414,11 @@
         ],
         "darija": [
           "kifeh nab3ath lel préparation",
-          "kifeh nimprimi bordereau"
+          "kifeh nimprimi l'étiquette"
         ]
       },
       "answer": {
-        "fr": "Commandes → onglet Confirmées → sélectionnez les commandes → « Envoyer en préparation » : choisissez l'entrepôt et le transporteur, After Lead crée les colis chez le transporteur, imprime les bordereaux (100×150) et la liste de préparation. Les commandes passent en « En préparation ».",
+        "fr": "Commandes → onglet Confirmées → sélectionnez les commandes → « Envoyer en préparation » : choisissez l'entrepôt et le transporteur, After Lead crée les colis chez le transporteur, imprime les étiquettes (100×150) et la liste de préparation. Les commandes passent en « En préparation ».",
         "en": "Orders → Confirmed tab → select orders → 'Send to preparation': pick warehouse and carrier; After Lead creates parcels with the carrier, prints labels (100×150) and the picking list.",
         "ar": "اختر الطلبات المؤكدة ← إرسال للتحضير ← اختر المخزن وشركة التوصيل."
       },
@@ -1454,7 +1454,7 @@
           "scanner les colis",
           "douchette",
           "prêt à expédier",
-          "scan qr bordereau"
+          "scan qr étiquette"
         ],
         "en": [
           "scan parcels",
@@ -1471,7 +1471,7 @@
         ]
       },
       "answer": {
-        "fr": "Une fois le colis emballé, scannez le QR du bordereau (douchette ou caméra) depuis l'onglet « En préparation » → Scanner : les colis vérifiés passent en « Prêt à expédier ». Le bouton Scanner en haut sert uniquement à consulter une commande, sans rien modifier.",
+        "fr": "Une fois le colis emballé, scannez le QR de l'étiquette (douchette ou caméra) depuis l'onglet « En préparation » → Scanner : les colis vérifiés passent en « Prêt à expédier ». Le bouton Scanner en haut sert uniquement à consulter une commande, sans rien modifier.",
         "en": "Once packed, scan the label QR (scanner or camera) from 'Packing' → Scan: verified parcels move to 'Ready to ship'. The top Scanner button is read-only lookup.",
         "ar": "امسح رمز QR للبوليصة لتصبح الطرود جاهزة للشحن."
       },
@@ -1505,7 +1505,7 @@
           "handover"
         ],
         "ar": [
-          "بيان الشحن",
+          "مانيفست",
           "استلام شركة التوصيل"
         ],
         "darija": [
@@ -1516,7 +1516,7 @@
       "answer": {
         "fr": "Commandes → Manifestes → Nouveau manifeste (transporteur + entrepôt), scannez les colis remis au livreur, imprimez le PDF à faire signer, puis « Valider l'enlèvement » : les commandes passent en « Expédiée » et le stock sort.",
         "en": "Orders → Manifests → New manifest (carrier + warehouse), scan handed-over parcels, print the PDF, then 'Validate pickup': orders become 'Shipped' and stock is deducted.",
-        "ar": "الطلبات ← بيانات الشحن ← جديد، امسح الطرود ثم صادق على الاستلام."
+        "ar": "الطلبات ← المانيفستات ← جديد، امسح الطرود ثم صادق على الاستلام."
       },
       "links": [
         {
@@ -1527,7 +1527,7 @@
       "sample_questions": {
         "fr": "manifeste",
         "en": "manifest",
-        "ar": "بيان الشحن",
+        "ar": "مانيفست",
         "darija": "manifeste kifeh"
       }
     },
@@ -1545,7 +1545,7 @@
         "fr": [
           "impression ne marche pas",
           "page grise impression",
-          "bordereau mal imprimé",
+          "étiquette mal imprimée",
           "imprimante thermique"
         ],
         "en": [
@@ -1558,7 +1558,7 @@
         ],
         "darija": [
           "l'impression ma temchich",
-          "bordereau ytla3 ghalet"
+          "etiquette ytla3 ghalet"
         ]
       },
       "answer": {

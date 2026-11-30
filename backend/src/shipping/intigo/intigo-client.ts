@@ -226,8 +226,8 @@ export class IntigoClient {
     }))
   }
 
-  /** HTML du bordereau Intigo : URL signée récupérée côté serveur (jamais exposée au navigateur avec la clé). */
-  async fetchBordereauHtml(nids: string[]): Promise<string> {
+  /** HTML de l’étiquette Intigo : URL signée récupérée côté serveur (jamais exposée au navigateur avec la clé). */
+  async fetchLabelHtml(nids: string[]): Promise<string> {
     const res = await this.request('POST', '/api/v3/parcels/bordereau/signed', { nids })
     if (res.status >= 400) {
       const mapped = intigoHttpError(res.status, res.body)

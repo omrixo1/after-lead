@@ -456,7 +456,7 @@ export function ScanBatchModal({
 
         const res = localizeScanVerify(await verifyScan(token, { raw, context: mode }), t)
 
-        // En préparation + pack verify : bordereau → checklist articles avant lot.
+        // En préparation + pack verify : étiquette → checklist articles avant lot.
         if (
           mode === 'pack' &&
           packVerifyEnabled &&
@@ -597,7 +597,7 @@ export function ScanBatchModal({
         )
       } else if (res.pdfBase64) {
         const bin = Uint8Array.from(atob(res.pdfBase64), (c) => c.charCodeAt(0))
-        downloadPdfBlob(new Blob([bin], { type: 'application/pdf' }), 'bordereaux.pdf')
+        downloadPdfBlob(new Blob([bin], { type: 'application/pdf' }), 'etiquettes.pdf')
       }
       const note = [
         `${res.ok.length} OK`,
@@ -634,7 +634,7 @@ export function ScanBatchModal({
         if (printManifestPdfOnValidate) {
           try {
             const blob = await downloadManifestPdf(token, manifestId)
-            downloadPdfBlob(blob, 'bordereau-remise.pdf')
+            downloadPdfBlob(blob, 'manifeste.pdf')
           } catch {
             /* PDF optionnel — validation déjà OK */
           }

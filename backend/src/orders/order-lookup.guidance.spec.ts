@@ -42,14 +42,14 @@ describe('buildLookupGuidance', () => {
     expect(g.title).toMatch(/ne pas expédier/i)
   })
 
-  it('revoked token → ancien bordereau', () => {
+  it('revoked token → ancienne étiquette', () => {
     const g = buildLookupGuidance({
       status: OrderStatus.SHIPPED,
       cancelled: false,
       revokedToken: true,
     })
     expect(g.tone).toBe('danger')
-    expect(g.title).toMatch(/ancien bordereau/i)
+    expect(g.title).toMatch(/ancienne étiquette/i)
   })
 
   it('STORE_PICKUP ne part pas avec le livreur', () => {

@@ -1,7 +1,7 @@
 /**
  * Types de l’API Intigo v3 (https://api.intigo.net) — seuls les endpoints
  * `/api/v3` sont utilisés. Les réponses non schématisées par l’OpenAPI
- * (bordereau signé, finance) sont typées large et parsées défensivement.
+ * (étiquette signée, finance) sont typées large et parsées défensivement.
  */
 
 import { formatApiText, type ApiMessageCode } from '@afterlead/shared'

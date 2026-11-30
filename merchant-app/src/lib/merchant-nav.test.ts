@@ -326,7 +326,7 @@ describe('merchant-nav', () => {
     const label = (key: MessageKey) => (['fr', 'en', 'ar'] as const).map((l) => translate(l, key))
     expect(label('nav.wms.preparation')).toEqual(['Préparation', 'Preparation', 'التحضير'])
     expect(label('nav.wms.reception')).toEqual(['Réception', 'Receiving', 'الاستلام'])
-    expect(label('nav.orders.manifests')).toEqual(['Remise au livreur', 'Courier handover', 'التسليم للمندوب'])
+    expect(label('nav.orders.manifests')).toEqual(['Manifestes', 'Manifests', 'المانيفستات'])
     expect(label('nav.tab.comptage')).toEqual(['Comptage', 'Stock count', 'الجرد'])
   })
 

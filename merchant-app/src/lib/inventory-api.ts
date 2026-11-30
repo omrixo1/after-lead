@@ -170,7 +170,7 @@ export type WarehouseRow = {
   archivedAt: string | null
   externalLocationId: string | null
   externalLocationMissing?: boolean
-  /** Utiliser l’adresse entrepôt comme expéditeur bordereau. */
+  /** Utiliser l’adresse entrepôt comme expéditeur étiquette. */
   useAsSender?: boolean
   stockUnits?: number
   kind?: 'INTERNAL' | 'WAREHOUSE' | 'EXTERNAL_FULFILLMENT'

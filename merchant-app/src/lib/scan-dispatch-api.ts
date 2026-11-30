@@ -78,7 +78,7 @@ export type ScanCarrier = {
   testMode: boolean
 }
 
-export type ScanBordereau = {
+export type ScanManifest = {
   id: string
   code: string
   orderCount: number
@@ -102,7 +102,7 @@ export type ScanState = {
   scannedCount: number
   sending: boolean
   job: ScanJob | null
-  bordereaux: ScanBordereau[]
+  bordereaux: ScanManifest[]
   requireScan: boolean
   carriers: ScanCarrier[]
   /** « Ne scanner que »: only this carrier's parcels are accepted (null = all). */
@@ -222,8 +222,8 @@ export function postScanClose(token: string, body: { discard?: boolean } = {}) {
   })
 }
 
-/** The print of a bordereau is written to the history of its orders. */
-export function postBordereauPrinted(token: string, manifestId: string) {
+/** The print of a manifest is written to the history of its orders. */
+export function postManifestPrinted(token: string, manifestId: string) {
   return apiFetch<{ logged: number }>(`${BASE}/bordereaux/${encodeURIComponent(manifestId)}/printed`, {
     token,
     method: 'POST',

@@ -40,7 +40,7 @@ export function isSameTunisDay(iso: string, now = new Date()): boolean {
 
 /**
  * Open manifest an order can join: same carrier account (or both none), compatible
- * warehouse, and **created today** (Africa/Tunis). One handover sheet per day —
+ * warehouse, and **created today** (Africa/Tunis). One manifest per day —
  * never reuse yesterday’s OPEN manifest.
  */
 export function pickManifestForOrder(

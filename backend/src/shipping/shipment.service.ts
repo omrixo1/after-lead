@@ -899,7 +899,7 @@ export class ShipmentService {
 
   /**
    * Répare PACKING / READY_TO_SHIP sans shipment et/ou sans réservation.
-   * Stock OK → réserve + crée le bordereau ; sinon → AWAITING_STOCK + note.
+   * Stock OK → réserve + crée l'étiquette ; sinon → AWAITING_STOCK + note.
    */
   async repairOrphanFulfillmentOrders(
     tenantId: string | null,
@@ -1000,7 +1000,7 @@ export class ShipmentService {
           action: 'fixed',
           detail: [
             missingReservation ? 'réservation créée' : null,
-            missingShipment ? 'bordereau créé' : null,
+            missingShipment ? 'étiquette créée' : null,
           ]
             .filter(Boolean)
             .join(' + '),
@@ -1332,7 +1332,7 @@ export class ShipmentService {
         }
       }
       if (result.kind === 'carrier_html') {
-        // Bordereau transporteur en HTML : impression depuis la liste des
+        // Étiquette transporteur en HTML : impression depuis la liste des
         // commandes (flux iframe), pas depuis le scan groupé.
         return {
           action: args.action,
@@ -1652,9 +1652,9 @@ export class ShipmentService {
     const missingShipment = requested.filter((o) => !o.shipmentSyncedAt || !o.trackingNumber)
     const parcelOnly = missingShipment.length ? await this.isParcelOnly(tenantId) : false
     if (missingShipment.length && parcelOnly) {
-      // PARCEL_ONLY / Étiquetage: create After Lead (or carrier) bordereau on demand —
+      // PARCEL_ONLY / Étiquetage: create After Lead (or carrier) label on demand —
       // do not send the agent back to « Confirmées ».
-      await this.ensureBordereauxForPrint(tenantId, missingShipment.map((o) => o.id))
+      await this.ensureLabelsForPrint(tenantId, missingShipment.map((o) => o.id))
       requested = await this.prisma.order.findMany({
         where: { tenantId, id: { in: ids } },
         include: LABEL_ORDER_INCLUDE,
@@ -1679,7 +1679,7 @@ export class ShipmentService {
       )
     }
 
-    // Intigo (mode « Bordereau Intigo ») : HTML signé récupéré côté serveur,
+    // Intigo (mode « Étiquette Intigo ») : HTML signé récupéré côté serveur,
     // imprimé via le flux iframe — la clé API n’est jamais exposée.
     if (this.intigo && this.intigoActions) {
       const intigoOrders = orders.filter(
@@ -1693,7 +1693,7 @@ export class ShipmentService {
             apiMessage('shipping.printIntigoSeparately'),
           )
         }
-        const html = await this.intigoActions.bordereauHtml(
+        const html = await this.intigoActions.labelHtml(
           tenantId,
           intigoOrders.map((o) => o.id),
         )
@@ -1979,7 +1979,7 @@ export class ShipmentService {
       )
       if (!qrSvg || !barcodeSvg) {
         this.logger.error(
-          `Bordereau SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${qrUrl.length}`,
+          `Label SVG vide order=${o.id} ref=${o.externalNumber ?? ''} qr=${Boolean(qrSvg)} barcode=${Boolean(barcodeSvg)} urlLen=${qrUrl.length}`,
         )
         throw new BadRequestException(
           apiMessage('shipping.qrBarcodeFailed'),
@@ -2242,7 +2242,7 @@ export class ShipmentService {
   }
 
   /**
-   * PDF fusionné : liste de préparation (agrégée) puis bordereaux.
+   * PDF fusionné : liste de préparation (agrégée) puis étiquettes.
    */
   async mergePreparePdf(
     tenantId: string,
@@ -2342,7 +2342,7 @@ export class ShipmentService {
    * Étiquetage / print: create tracking + shipmentSyncedAt for confirmed parcel orders
    * that never went through classic « préparation » handoff.
    */
-  private async ensureBordereauxForPrint(tenantId: string, orderIds: string[]) {
+  private async ensureLabelsForPrint(tenantId: string, orderIds: string[]) {
     if (!orderIds.length) return
     const settings = await this.settings.getSettings(tenantId)
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
@@ -2365,7 +2365,7 @@ export class ShipmentService {
         })
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        this.logger.warn(`ensureBordereau print ${orderId}: ${msg}`)
+        this.logger.warn(`ensureLabel print ${orderId}: ${msg}`)
         errors.push(msg)
       }
     }

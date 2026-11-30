@@ -25,7 +25,7 @@ describe('localizeScanVerify', () => {
     const res = localizeScanVerify(
       {
         verification: 'lot',
-        message: 'Lot L-1 · 3 colis — Retirer du carton : A1',
+        message: 'Manifest L-1 · 3 colis — Retirer du carton : A1',
         raw: 'L-1',
         lotId: 'l1',
         lotRef: 'L-1',
@@ -35,12 +35,12 @@ describe('localizeScanVerify', () => {
       },
       tEn,
     )
-    expect(res.message).toBe('Lot L-1 · 3 parcel(s) — Remove from the box: A1')
+    expect(res.message).toBe('Manifest L-1 · 3 parcel(s) — Remove from the box: A1')
   })
 
   it('uses fixed keys for revoked lots and unknown codes', () => {
     expect(localizeScanVerify({ verification: 'revoked', message: 'x', raw: 'q', lotId: 'l' }, tEn).message).toBe(
-      'Lot cancelled / QR revoked',
+      'Manifest cancelled / QR revoked',
     )
     expect(localizeScanVerify({ verification: 'not_found', message: 'Code inconnu', raw: 'q' }, tEn).message).toBe(
       'Code not recognised — scan the barcode on the label',

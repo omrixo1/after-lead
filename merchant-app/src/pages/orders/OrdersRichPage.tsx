@@ -206,8 +206,8 @@ import {
   type PreparePrerequisiteBlocker,
   type ShippingSettings,
 } from '@/lib/shipping-api'
-import { getShipmentLot, handOverLot, lotBordereau, removeOrdersFromLot } from '@/lib/shipping-lots-api'
-import { postBordereauPrinted } from '@/lib/scan-dispatch-api'
+import { getShipmentLot, handOverLot, lotManifest, removeOrdersFromLot } from '@/lib/shipping-lots-api'
+import { postManifestPrinted } from '@/lib/scan-dispatch-api'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import {
   fetchWarehouses,
@@ -1274,7 +1274,7 @@ export function OrdersRichPage() {
   const [pickupBusy, setPickupBusy] = useState(false)
   /** « Remis au livreur » waiting for the confirmation (the parcels are counted by the server). */
   const [handOverAsk, setHandOverAsk] = useState<{ lotId: string; carrier: string; count: number } | null>(null)
-  /** Lot whose bordereau is printing / whose hand over is running. */
+  /** Lot whose manifest is printing / whose hand over is running. */
   const [lotBusy, setLotBusy] = useState<{ lotId: string; action: 'print' | 'handOver' } | null>(null)
   const [collapsedLotKeys, setCollapsedLotKeys] = useState<Set<string>>(() => {
     const saved = readLs<string[]>(LS_COLLAPSED_LOTS, [])
@@ -1993,16 +1993,16 @@ export function OrdersRichPage() {
     [collapsedLotKeys, motionEnabled],
   )
 
-  /** The lot's bordereau (kept equal to its parcels) opens as a PDF; its print is written to the orders' history. */
-  const printLotBordereau = useCallback(
+  /** The lot's manifest (kept equal to its parcels) opens as a PDF; its print is written to the orders' history. */
+  const printLotManifest = useCallback(
     async (lotId: string) => {
       if (!token) return
       const tab = openPendingPdfTab()
       setLotBusy({ lotId, action: 'print' })
       try {
-        const { manifestId } = await lotBordereau(token, lotId)
+        const { manifestId } = await lotManifest(token, lotId)
         await openManifestsPdf(token, [manifestId], tab)
-        void postBordereauPrinted(token, manifestId).catch(() => undefined)
+        void postManifestPrinted(token, manifestId).catch(() => undefined)
       } catch (e) {
         tab?.close()
         toast.error(e instanceof Error && e.message ? e.message : t('lot.printError'))
@@ -3217,7 +3217,7 @@ export function OrdersRichPage() {
               parcelOnly ? undefined : 'prepare',
             )
           } else {
-            const friendly = /bordereau|code-barres|QR/i.test(raw)
+            const friendly = /étiquette|code-barres|QR/i.test(raw)
               ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
               : ''
             setBulkNotice(friendly || raw || t('ordersUi.labelGenerateFailed'), printedIds)
@@ -3323,7 +3323,7 @@ export function OrdersRichPage() {
           parcelOnly ? undefined : 'prepare',
         )
       } else {
-        const friendly = /bordereau|code-barres|QR/i.test(raw)
+        const friendly = /étiquette|code-barres|QR/i.test(raw)
           ? raw.replace(/AL[0-9A-Za-z]+/g, '').replace(/\s+/g, ' ').trim()
           : ''
         setBulkNotice(friendly || raw || t('ordersUi.labelGenerateFailed'), ids)
@@ -3347,7 +3347,7 @@ export function OrdersRichPage() {
           [labelRes.data.message || t('ordersUi.labelsPrintedByCarrier'), skipped].filter(Boolean).join(' — '),
         )
       } else if (labelRes.kind === 'pdf') {
-        downloadPdfBlob(labelRes.blob, 'bordereaux.pdf')
+        downloadPdfBlob(labelRes.blob, 'etiquettes.pdf')
         setBulkNotice([t('ordersUi.pdfDownloaded'), skipped].filter(Boolean).join(' — '))
       }
     } catch (e) {
@@ -3889,7 +3889,7 @@ export function OrdersRichPage() {
       return
     }
     if (stage === 'ready') {
-      // Parcels already sit on a bordereau (created by the scan send): validate the pickup there.
+      // Parcels already sit on a manifest (created by the scan send): validate the pickup there.
       navigate('/app/orders/manifests')
       return
     }
@@ -4634,7 +4634,7 @@ export function OrdersRichPage() {
                       return next
                     })
                   }}
-                  onPrintBordereau={() => void printLotBordereau(g.lotId!)}
+                  onPrintManifest={() => void printLotManifest(g.lotId!)}
                   onHandOver={() => void askLotHandOver(g.lotId!, g.carrierName ?? t('lots.noCarrier'))}
                   printBusy={lotBusy?.lotId === g.lotId && lotBusy.action === 'print'}
                   handOverBusy={lotBusy?.lotId === g.lotId && lotBusy.action === 'handOver'}

@@ -397,7 +397,7 @@ async function main() {
         printJob.data.sender.name === sender.name &&
         printJob.data.labels.length === 1
       rec(
-        'bordereau expéditeur',
+        'étiquette expéditeur',
         sender.name || '(nom entreprise)',
         printJob.kind === 'labels' ? printJob.data.sender.name : printJob.kind,
         htmlish && Boolean(sender.name),

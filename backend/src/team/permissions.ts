@@ -31,9 +31,9 @@ export const PERMISSIONS: PermissionDef[] = [
   { key: 'returns.view', module: 'returns', moduleLabel: 'Retours', label: 'Voir', description: 'Voir les retours et échanges.' },
   { key: 'returns.manage', module: 'returns', moduleLabel: 'Retours', label: 'Gérer', description: 'Traiter les retours : réception, contrôle, décision.' },
   // Manifestes
-  { key: 'manifests.view', module: 'manifests', moduleLabel: 'Bordereaux de remise', label: 'Voir', description: 'Voir les bordereaux de remise.' },
-  { key: 'manifests.create', module: 'manifests', moduleLabel: 'Bordereaux de remise', label: 'Créer', description: 'Créer des bordereaux de remise.' },
-  { key: 'manifests.manage', module: 'manifests', moduleLabel: 'Bordereaux de remise', label: 'Gérer', description: 'Modifier et clôturer les bordereaux de remise.' },
+  { key: 'manifests.view', module: 'manifests', moduleLabel: 'Manifestes', label: 'Voir', description: 'Voir les manifestes.' },
+  { key: 'manifests.create', module: 'manifests', moduleLabel: 'Manifestes', label: 'Créer', description: 'Créer des manifestes.' },
+  { key: 'manifests.manage', module: 'manifests', moduleLabel: 'Manifestes', label: 'Gérer', description: 'Modifier et clôturer les manifestes.' },
   // Produits
   { key: 'products.view', module: 'products', moduleLabel: 'Produits', label: 'Voir', description: 'Voir le catalogue produits.' },
   { key: 'products.manage', module: 'products', moduleLabel: 'Produits', label: 'Gérer', description: 'Créer et modifier les produits.' },

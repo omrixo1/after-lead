@@ -107,7 +107,7 @@ describe('OrderLookupService', () => {
     )
   })
 
-  it('revoked token same tenant → found with ancien bordereau', async () => {
+  it('revoked token same tenant → found with ancienne étiquette', async () => {
     const { prisma, tokens, orders, svc } = setup()
     prisma.order.findFirst.mockResolvedValue({ id: 'ord-1', trackingNumber: null, status: OrderStatus.CANCELLED })
     tokens.lookupToken.mockResolvedValue({
@@ -134,6 +134,6 @@ describe('OrderLookupService', () => {
     if (res.kind !== 'found') return
     expect(res.revokedToken).toBe(true)
     expect(res.guidance.tone).toBe('danger')
-    expect(res.guidance.title).toMatch(/ancien bordereau/i)
+    expect(res.guidance.title).toMatch(/ancienne étiquette/i)
   })
 })

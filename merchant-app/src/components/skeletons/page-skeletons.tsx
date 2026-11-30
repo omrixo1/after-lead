@@ -112,7 +112,7 @@ export function TablePageSkeleton({
   )
 }
 
-/** Remise (historique) : en-tête + filtre transporteur, ligne d’aide, puis liste des bordereaux. */
+/** Remise (historique) : en-tête + filtre transporteur, ligne d’aide, puis liste des manifestes. */
 export function ManifestsPageSkeleton({ withHeader = true }: { withHeader?: boolean }) {
   return (
     <div aria-busy="true" className="flex flex-col gap-3">
@@ -460,7 +460,7 @@ export function ShipPageSkeleton() {
   )
 }
 
-/** Colisage : champ bordereau + bouton, puis la file des commandes à emballer. */
+/** Colisage : champ étiquette + bouton, puis la file des commandes à emballer. */
 export function WmsPackStationSkeleton({
   withHeader = true,
   withScan = true,

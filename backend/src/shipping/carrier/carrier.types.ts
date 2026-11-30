@@ -3,9 +3,9 @@ import type { OrderStatus } from '@prisma/client'
 /** Capacités déclarées par chaque adaptateur transporteur. */
 export type CarrierCapabilities = {
   labels: {
-    /** Le carrier fournit un bordereau (PDF/URL) à createShipment. */
+    /** Le carrier fournit une étiquette (PDF/URL) à createShipment. */
     provided: boolean
-    /** Les bordereaux sont imprimés par le livreur — skip imprint tenant. */
+    /** Les étiquettes sont imprimées par le livreur — skip imprint tenant. */
     printedByCarrier: boolean
   }
   statusUpdates: 'webhook' | 'polling' | 'none'
@@ -13,7 +13,7 @@ export type CarrierCapabilities = {
   cashReport: 'api' | 'file' | 'none'
   /** Création de colis en lot (une requête pour N commandes). */
   batchCreate?: boolean
-  /** Bordereau HTML récupérable côté serveur (impression iframe). */
+  /** Étiquette HTML récupérable côté serveur (impression iframe). */
   labelHtml?: boolean
   /** Modification d’adresse après création. */
   changeAddress?: boolean

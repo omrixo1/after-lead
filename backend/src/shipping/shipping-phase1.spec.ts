@@ -33,7 +33,7 @@ describe('Shipping Phase 1', () => {
   })
 
   describe('Livraison interne end-to-end', () => {
-    it('createShipment génère le tracking ; le bordereau est rendu à l’impression', async () => {
+    it('createShipment génère le tracking ; le étiquette est rendu à l’impression', async () => {
       const adapter = new InternalDeliveryAdapter()
       const result = await adapter.createShipment(
         {
@@ -79,7 +79,7 @@ describe('Shipping Phase 1', () => {
   })
 
   describe('label merge', () => {
-    it('merge plusieurs PDF de bordereaux (template partagé)', async () => {
+    it('merge plusieurs PDF de étiquettes (template partagé)', async () => {
       const a = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'ALA1' }))
       const b = await labels.renderLabelsPdf(sampleLabelsPayload({ trackingNumber: 'ALB2' }))
       expect(renderedHtml.htmls.at(-2)).toContain('<div class="bc-code" dir="ltr">ALA1</div>')
@@ -89,7 +89,7 @@ describe('Shipping Phase 1', () => {
       expect(await pdfPageCount(merged)).toBe(2)
     })
 
-    it('bordereau serveur en arabe : RTL + gouvernorat arabe', async () => {
+    it('étiquette serveur en arabe : RTL + gouvernorat arabe', async () => {
       await labels.renderLabelsPdf(
         sampleLabelsPayload({ trackingNumber: 'ALAR1' }, { documentLocale: 'ar' }),
       )

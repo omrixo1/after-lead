@@ -19,7 +19,7 @@ const CAPABILITIES: CarrierCapabilities = {
 
 /**
  * « Mode test »: a sandbox carrier for our own test workspaces. No network call — it validates the parcel like a real
- * carrier would (address, phone) and answers with a fake tracking number, so the whole scan → send → bordereau flow
+ * carrier would (address, phone) and answers with a fake tracking number, so the whole scan → send → manifest flow
  * can be exercised without touching a real carrier account. Tenant access is enforced by `assertCarrierCallAllowed`.
  */
 @Injectable()

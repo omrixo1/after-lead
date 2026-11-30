@@ -4,7 +4,7 @@ import { OrderStatus, StockSourceMode } from '@prisma/client'
 import { NO_SHIPMENT_LABEL_MESSAGE } from './label-errors'
 import { ShipmentService } from './shipment.service'
 
-describe('orphan fulfillment repair + print sans bordereau', () => {
+describe('orphan fulfillment repair + print sans étiquette', () => {
   function makeSvc(opts: {
     orders?: Array<Record<string, unknown>>
     hasReservation?: boolean
@@ -103,7 +103,7 @@ describe('orphan fulfillment repair + print sans bordereau', () => {
     return { svc, prisma, transition, stock, tryReserveOrder }
   }
 
-  it('repair : stock OK → réserve + crée bordereau', async () => {
+  it('repair : stock OK → réserve + crée étiquette', async () => {
     const order = {
       id: 'o1034',
       tenantId: 't1',

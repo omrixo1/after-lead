@@ -36,11 +36,11 @@ const ownerEmail = `lv.owner.${stamp}@example.com`
 type Body = Record<string, unknown>
 
 /**
- * « À étiqueter » → scan → send to the carrier → bordereau (PARCEL_ONLY), on the sandbox « test » carrier:
+ * « À étiqueter » → scan → send to the carrier → manifest (PARCEL_ONLY), on the sandbox « test » carrier:
  * print keeps À étiqueter, the scan builds a draft batch, the send creates one shipment per order (never twice),
- * the orders move to « Prêt à expédier » with their tracking, failures stay in the batch, one bordereau per send.
+ * the orders move to « Prêt à expédier » with their tracking, failures stay in the batch, one manifest per send.
  */
-describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
+describe('Scan → send → manifest (PARCEL_ONLY)', () => {
   let app: INestApplication
   let base = ''
   let tenantId = ''
@@ -254,7 +254,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     return order.id
   }
 
-  /** Print = bordereau + mark-printed (what the app does after the print dialog). */
+  /** Print = manifest + mark-printed (what the app does after the print dialog). */
   async function printBatch(ids: string[]) {
     const print = await owner('POST', '/shipping/print-jobs/labels', { orderIds: ids })
     expect(print.status).toBeLessThan(300)
@@ -286,7 +286,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(res.status).toBeLessThan(300)
     const jobId = String(res.body.jobId)
     await app.get(ShipmentPrepareQueueService).processUntilIdle(jobId)
-    // The bordereau is created when the job completes (possibly by the 50 ms kick): wait for it.
+    // The manifest is created when the job completes (possibly by the 50 ms kick): wait for it.
     for (let i = 0; i < 60; i += 1) {
       const job = await prisma.shipmentPrepareJob.findUniqueOrThrow({ where: { id: jobId } })
       const okCount = job.okCount
@@ -315,7 +315,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(declared.status).toBe(201)
   }
 
-  it('print → scan 2 of 3 → missing shows 1 → send → 2 ready with tracking + one bordereau', async () => {
+  it('print → scan 2 of 3 → missing shows 1 → send → 2 ready with tracking + one manifest', async () => {
     await reserveBags()
     const [a, b, c, e, f] = await Promise.all(['A', 'B', 'C', 'E', 'F'].map(confirmedOrder))
     const d = await confirmedOrder('D')
@@ -397,26 +397,26 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(sentA.trackingNumber).not.toBe(provisionalA)
     expect((await orderOf(c!)).status).toBe(OrderStatus.CONFIRMED)
 
-    // 8 · One bordereau BRD-YYYYMMDD-001 with the two orders, 2 parcels, COD total.
+    // 8 · One manifest BRD-YYYYMMDD-001 with the two orders, 2 parcels, COD total.
     const after = await state()
     expect(after.items.map((i) => i.status)).toEqual(['SENT', 'SENT'])
     expect(after.bordereaux).toHaveLength(1)
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date()).replace(/-/g, '')
-    expect(after.bordereaux[0]).toMatchObject({ code: `BRD-${day}-001`, orderCount: 2 })
+    expect(after.bordereaux[0]).toMatchObject({ code: `MAN-${day}-001`, orderCount: 2 })
     const sheet = await owner('GET', `/shipping/manifests/${after.bordereaux[0]!.id}/print-data`)
     expect(sheet.status).toBeLessThan(300)
     expect(sheet.body).toMatchObject({
-      code: `BRD-${day}-001`,
+      code: `MAN-${day}-001`,
       carrierName: 'Transporteur test',
       totalParcels: 2,
       totalCod: '54,000 TND',
-      bordereau: { totalPieces: 2 },
+      sheet: { totalPieces: 2 },
     })
     expect((sheet.body.rows as Body[]).map((r) => r.parcels)).toEqual([1, 1])
     const listed = await owner('GET', '/shipping/scan-dispatch/bordereaux')
-    expect((listed.body.items as Body[]).map((i) => i.code)).toEqual([`BRD-${day}-001`])
+    expect((listed.body.items as Body[]).map((i) => i.code)).toEqual([`MAN-${day}-001`])
 
-    // 8b · The bordereau belongs to the orders' warehouse (never « Sans entrepôt »); an empty open manifest is not listed.
+    // 8b · The manifest belongs to the orders' warehouse (never « Sans entrepôt »); an empty open manifest is not listed.
     const ordersWarehouse = (await orderOf(a!)).warehouseId
     expect(ordersWarehouse).toBe(warehouseId)
     const stored = await prisma.shippingManifest.findUnique({ where: { id: after.bordereaux[0]!.id }, select: { warehouseId: true } })
@@ -440,7 +440,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(again).toMatchObject({ trackingNumber: sentA.trackingNumber, created: false })
     expect((await orderOf(a!)).trackingNumber).toBe(sentA.trackingNumber)
 
-    // 10 · Activity: scan, send and bordereau are in the order's history.
+    // 10 · Activity: scan, send and manifest are in the order's history.
     const logs = await prisma.auditLog.findMany({
       where: { tenantId, entityId: a!, action: { in: ['shipping.scan', 'shipping.send', 'shipping.bordereau'] } },
       orderBy: { occurredAt: 'asc' },
@@ -456,7 +456,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const refused = await prisma.auditLog.findMany({ where: { tenantId, action: 'shipping.scan', entityId: null } })
     expect(refused.map((l) => l.summaryKey)).toContain('activity.action.shipping.scan.unknown')
 
-    // 10b · Printing the bordereau is written to the history of each order on it.
+    // 10b · Printing the manifest is written to the history of each order on it.
     const printed = await owner('POST', `/shipping/scan-dispatch/bordereaux/${after.bordereaux[0]!.id}/printed`)
     expect(printed.body).toMatchObject({ logged: 2 })
     await app.get(ScanDispatchService).flushAudit()
@@ -504,7 +504,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(end.items.map((i) => i.status)).toEqual(['SENT', 'SENT'])
     expect((await orderOf(h)).status).toBe(OrderStatus.READY_TO_SHIP)
     expect((await orderOf(h)).trackingNumber).toMatch(/^TST/)
-    // One lot per livreur and per day: the retry joins the lot (and the bordereau) that the first send created.
+    // One lot per livreur and per day: the retry joins the lot (and the manifest) that the first send created.
     expect((await orderOf(h)).lotId).toBe(lotG)
     expect(end.bordereaux).toHaveLength(1)
     expect(await prisma.shipmentLot.count({ where: { tenantId, carrierAccountId: carrierId, createdAt: { gte: new Date(Date.now() - 86_400_000) } } })).toBe(1)
@@ -594,7 +594,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
       ['address', 'cancelled', 'cod', 'zone'],
     )
 
-    // The bordereau counts the two sent orders only (27 + 27), never the red lines.
+    // The manifest counts the two sent orders only (27 + 27), never the red lines.
     const st = await state()
     const sheet = await owner('GET', `/shipping/manifests/${st.bordereaux[0]!.id}/print-data`)
     // (the day's lot of the livreur also holds the parcels of the earlier sends)
@@ -648,13 +648,13 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(String(byId.get(t3!)!.lastError)).toMatch(/Pas de réponse/)
     expect(String(byId.get(t3!)!.lastError)).not.toMatch(/timeout|api|payload|job/i)
     expect(mock.parcelCount() - before).toBe(3)
-    const bordereaux = (await state()).bordereaux
-    expect(bordereaux).toHaveLength(1)
+    const sendList = (await state()).bordereaux
+    expect(sendList).toHaveLength(1)
     // The same key after the end (refresh + click again) is still the same, finished job: nothing is sent again.
     const again = await owner('POST', '/shipping/scan-dispatch/send', key)
     expect(again.body.jobId).toBe(first.body.jobId)
     expect(mock.parcelCount() - before).toBe(3)
-    const sheet = await owner('GET', `/shipping/manifests/${bordereaux[0]!.id}/print-data`)
+    const sheet = await owner('GET', `/shipping/manifests/${sendList[0]!.id}/print-data`)
     const refsT = (sheet.body.rows as Body[]).map((r) => r.ref)
     expect(refsT).toEqual(expect.arrayContaining(['#LVT1', '#LVT2']))
     expect(refsT).not.toEqual(expect.arrayContaining(['#LVT3']))
@@ -676,11 +676,11 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const last = await state()
     expect(last.bordereaux).toHaveLength(1)
     const lastSheet = await owner('GET', `/shipping/manifests/${last.bordereaux[0]!.id}/print-data`)
-    // T3 joins the lot (and bordereau) of the day, with the parcels already in it.
+    // T3 joins the lot (and manifest) of the day, with the parcels already in it.
     expect((lastSheet.body.rows as Body[]).map((r) => r.ref)).toEqual(expect.arrayContaining(['#LVT3']))
   })
 
-  it('the carrier is chosen before printing: label version, filter, one bordereau per carrier, old-flow orders refused', async () => {
+  it('the carrier is chosen before printing: label version, filter, one manifest per carrier, old-flow orders refused', async () => {
     await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
     await reserveBags('+21620005555')
     const second = await prisma.carrierAccount.create({
@@ -724,7 +724,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
       new Map([[p4!, second.id], [p1!, carrierId], [p2!, second.id]]),
     )
 
-    // One send: each group goes to its own carrier, ONE bordereau per carrier.
+    // One send: each group goes to its own carrier, ONE manifest per carrier.
     await sendAndDrain()
     expect((await orderOf(p1!)).carrierAccountId).toBe(carrierId)
     expect((await orderOf(p2!)).carrierAccountId).toBe(second.id)
@@ -964,7 +964,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
       await prisma.tenant.delete({ where: { id: foreignTenant.id } })
     }
 
-    // The other screens read the same QR: « Remise au livreur » / « Retours » (verify) and the global scanner.
+    // The other screens read the same QR: « Manifestes » / « Retours » (verify) and the global scanner.
     const q2Url = qr.get(q2)!
     expect(((await owner('POST', '/shipping/scan/verify', { raw: q2Url, context: 'manifest' })).body as Body).orderId).toBe(q2)
     expect(((await owner('POST', '/shipping/scan/returns/verify', { raw: q2Url })).body as Body).orderId).toBe(q2)

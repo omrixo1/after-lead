@@ -2,7 +2,7 @@ import { buildManifestPrintHtml, type PrintManifestPayload } from '@afterlead/sh
 
 const base: PrintManifestPayload = {
   type: 'manifest',
-  code: 'BRD-20261128-001',
+  code: 'MAN-20261128-001',
   hasCarrier: true,
   carrierName: 'Test carrier',
   warehouseName: null,
@@ -15,13 +15,13 @@ const base: PrintManifestPayload = {
   totalParcels: 2,
   totalCod: '114.770 TND',
   generatedAt: '2026-11-28T10:00:00Z',
-  bordereau: { storeName: 'Vea', preparedBy: 'Owner', totalPieces: 3 },
+  sheet: { storeName: 'Vea', preparedBy: 'Owner', totalPieces: 3 },
 }
 
-describe('bordereau HTML', () => {
+describe('manifest page HTML', () => {
   it('lists every parcel, the totals and the two signature boxes (FR)', () => {
     const html = buildManifestPrintHtml(base)
-    expect(html).toContain('BRD-20261128-001')
+    expect(html).toContain('MAN-20261128-001')
     expect(html).toContain('TST1')
     expect(html).toContain('TST2')
     expect(html).toContain('114.770')
@@ -38,8 +38,8 @@ describe('bordereau HTML', () => {
     expect(buildManifestPrintHtml({ ...base, documentLocale: 'ar' })).toContain('dir="rtl"')
   })
 
-  it('without bordereau data it stays the regular manifest', () => {
-    const { bordereau: _b, ...plain } = base
+  it('without sheet data it stays the regular manifest', () => {
+    const { sheet: _b, ...plain } = base
     expect(buildManifestPrintHtml(plain as PrintManifestPayload)).not.toContain('class="sign-box"')
   })
 })

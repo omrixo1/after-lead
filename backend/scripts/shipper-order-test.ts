@@ -13,7 +13,7 @@
  *
  * Étiquette : Shipper n’expose pas d’étiquette API dans notre intégration —
  * l’étape « étiquette » relit la commande créée (numéro de suivi) ; le
- * bordereau imprimable se génère dans After Lead (Livraison).
+ * étiquette imprimable se génère dans After Lead (Livraison).
  */
 import { config as loadDotenv } from 'dotenv'
 import { writeFileSync } from 'fs'
@@ -147,7 +147,7 @@ async function main() {
   } else {
     console.log(
       `   pas d’URL d’étiquette dans la réponse (suivi : ${String(detailBody.tracking_number ?? detailBody.tracking ?? '—')}). ` +
-        'Le bordereau s’imprime depuis After Lead.',
+        'L’étiquette s’imprime depuis After Lead.',
     )
   }
 

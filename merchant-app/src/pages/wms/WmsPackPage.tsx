@@ -28,7 +28,7 @@ import { nextPackOrder, stationOrderRef } from '@/pages/wms/next-order'
 
 /**
  * Station colisage plein écran — même checklist que le scan « En préparation ».
- * Bordereau → articles.
+ * Label → items.
  */
 export function WmsPackPage() {
   const { token } = useAuth()

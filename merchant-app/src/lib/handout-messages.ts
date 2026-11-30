@@ -232,7 +232,7 @@ export const HANDOUT_I18N = {
     'wmsHandout.prepack.reserved': 'Colis prêt réservé',
     'wmsHandout.prepack.used': 'Colis prêt utilisé',
     'wmsHandout.prepack.hint':
-      'Imprimez le bordereau puis scannez l’étiquette du colis prêt : la commande passe en Prêt à expédier.',
+      'Imprimez l’étiquette d’expédition puis scannez l’étiquette du colis prêt : la commande passe en Prêt à expédier.',
     'wmsHandout.prepack.printLabel': 'Imprimer l’étiquette',
     'wmsHandout.prepack.stockLink': '{n} colis prêts en stock',
     'wmsHandout.prepack.stockLinkDetail': '{free} libres · {reserved} réservés',

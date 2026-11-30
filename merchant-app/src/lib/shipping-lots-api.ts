@@ -8,7 +8,7 @@ export type ShipmentLotStatus =
   | 'DONE'
   | 'CANCELLED'
 
-/** A lot = the bordereau de remise of one livreur for one day (created by the sends, never by hand). */
+/** A lot = the manifest of one livreur for one day (created by the sends, never by hand). */
 export type ShipmentLotRow = {
   id: string
   ref: string
@@ -63,8 +63,8 @@ export function getShipmentLot(token: string, id: string) {
   return apiFetch<ShipmentLotRow>(`/shipping/lots/${encodeURIComponent(id)}`, { token })
 }
 
-/** Prints the lot's bordereau: its manifest id, kept equal to the lot's parcels. */
-export function lotBordereau(token: string, lotId: string) {
+/** Prints the lot's manifest: its manifest id, kept equal to the lot's parcels. */
+export function lotManifest(token: string, lotId: string) {
   return apiFetch<{ manifestId: string; code: string }>(`/shipping/lots/${encodeURIComponent(lotId)}/bordereau`, {
     token,
     method: 'POST',

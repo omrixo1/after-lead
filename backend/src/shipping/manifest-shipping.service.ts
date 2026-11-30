@@ -100,7 +100,7 @@ export class ManifestShippingService {
   }
 
   /**
-   * The bordereau of a lot (BRD-YYYYMMDD-001), created empty: the lot keeps its parcels in sync (LotHandoverService).
+   * The manifest of a lot (MAN-YYYYMMDD-001, the ref of the lot), created empty: the lot keeps its parcels in sync (LotHandoverService).
    * One per lot, so it is the lot's document: its code, its QR, its PDF.
    */
   async createLotManifest(
@@ -110,15 +110,18 @@ export class ManifestShippingService {
       scanBatchId?: string | null
       createdById?: string | null
       warehouseId?: string | null
+      /** Number of the manifest: the ref of its lot (one lot = one manifest). */
+      code?: string | null
     },
   ): Promise<{ id: string; code: string }> {
     const { start, end } = this.tunisDayBounds()
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date()).replace(/-/g, '')
     for (let attempt = 0; attempt < 6; attempt += 1) {
       const count = await this.prisma.shippingManifest.count({
-        where: { tenantId, code: { startsWith: `BRD-${day}-` }, createdAt: { gte: start, lt: end } },
+        where: { tenantId, code: { startsWith: `MAN-${day}-` }, createdAt: { gte: start, lt: end } },
       })
-      const code = `BRD-${day}-${String(count + 1 + attempt).padStart(3, '0')}`
+      const code =
+        attempt === 0 && args.code ? args.code : `MAN-${day}-${String(count + 1 + attempt).padStart(3, '0')}`
       try {
         return await this.prisma.shippingManifest.create({
           data: {
@@ -138,11 +141,11 @@ export class ManifestShippingService {
         throw err
       }
     }
-    throw new BadRequestException(apiMessage('scanDispatch.bordereauBusy'))
+    throw new BadRequestException(apiMessage('scanDispatch.manifestBusy'))
   }
 
-  /** Bordereaux (scan → send), newest first, with who prepared them and the totals. */
-  async listBordereaux(tenantId: string, opts?: { boutiqueIds?: string[]; take?: number }) {
+  /** Manifests (scan → send), newest first, with who prepared them and the totals. */
+  async listScanManifests(tenantId: string, opts?: { boutiqueIds?: string[]; take?: number }) {
     const itemsWhere = opts?.boutiqueIds ? { order: { boutiqueId: { in: opts.boutiqueIds } } } : undefined
     const rows = await this.prisma.shippingManifest.findMany({
       where: { tenantId, scanBatchId: { not: null } },
@@ -173,7 +176,7 @@ export class ManifestShippingService {
     }))
   }
 
-  /** Africa/Tunis calendar bounds for “today’s” handover sheet (UTC+1, no DST). */
+  /** Africa/Tunis calendar bounds for “today’s” manifest (UTC+1, no DST). */
   private tunisDayBounds(now = new Date()): { start: Date; end: Date } {
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(now)
     const start = new Date(`${day}T00:00:00+01:00`)
@@ -194,7 +197,7 @@ export class ManifestShippingService {
         createdAt: { gte: start, lt: end },
         warehouseId: opts.warehouseId,
         carrierAccountId: opts.carrierAccountId,
-        // A bordereau (scan → send) is its own document: never merged with the day's shared handover sheet.
+        // A manifest (scan → send) is its own document: never merged with the day's shared manifest.
         scanBatchId: null,
       },
       orderBy: { createdAt: 'asc' },
@@ -582,7 +585,7 @@ export class ManifestShippingService {
       }
     }
     const carrierName = m.carrierAccount?.name ?? (m.courierLabel?.trim() || null)
-    const bordereau = m.scanBatchId ? await this.bordereauInfo(tenantId, m, rows) : null
+    const sheet = m.scanBatchId ? await this.manifestInfo(tenantId, m, rows) : null
     const orderWarehouses = [
       ...new Set(m.items.map((it) => it.order.warehouse?.name).filter((n): n is string => Boolean(n))),
     ]
@@ -607,14 +610,14 @@ export class ManifestShippingService {
       })),
       totalParcels: m.items.length,
       totalCod: moneyText(totalCod),
-      generatedAt: (bordereau ? m.createdAt : new Date()).toISOString(),
+      generatedAt: (sheet ? m.createdAt : new Date()).toISOString(),
       documentLocale: await readDocumentLocale(this.prisma, tenantId),
-      ...(bordereau ? { bordereau } : {}),
+      ...(sheet ? { sheet } : {}),
     }
   }
 
-  /** Workspace, preparer and physical parcels per order (bags handed over), for the bordereau layout. */
-  private async bordereauInfo(
+  /** Workspace, preparer and physical parcels per order (bags handed over), for the manifest layout. */
+  private async manifestInfo(
     tenantId: string,
     m: { items: Array<{ orderId: string; order: { externalNumber: string | null; id: string } }>; createdById: string | null },
     rows: Array<{ ref: string; parcels?: number }>,
@@ -664,7 +667,7 @@ export class ManifestShippingService {
     })
   }
 
-  /** Several bordereaux (one per carrier) as ONE document, in the order given. */
+  /** Several manifests (one per carrier) as ONE document, in the order given. */
   async pdfMany(tenantId: string, manifestIds: string[]): Promise<Buffer> {
     const ids = [...new Set(manifestIds.filter(Boolean))]
     const parts: Buffer[] = []

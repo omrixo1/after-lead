@@ -22,7 +22,7 @@ export type LotGroupHeaderProps = {
   indeterminate?: boolean
   onCheckChange?: (checked: boolean) => void
   showCheckbox?: boolean
-  onPrintBordereau?: () => void
+  onPrintManifest?: () => void
   onHandOver?: () => void
   printBusy?: boolean
   handOverBusy?: boolean
@@ -63,7 +63,7 @@ function LotCarrierLogo({ carrierKey }: { carrierKey: string | null }) {
 
 /**
  * Header of a lot in « Prêt à expédier »: livreur logo + name · day · parcels · COD, then the two actions
- * (print the bordereau, hand the lot over to the courier). Click = fold / unfold the lot's parcels.
+ * (print the manifest, hand the lot over to the courier). Click = fold / unfold the lot's parcels.
  */
 export function LotGroupHeaderBar({
   carrierName,
@@ -78,7 +78,7 @@ export function LotGroupHeaderBar({
   indeterminate = false,
   onCheckChange,
   showCheckbox = false,
-  onPrintBordereau,
+  onPrintManifest,
   onHandOver,
   printBusy = false,
   handOverBusy = false,
@@ -151,10 +151,10 @@ export function LotGroupHeaderBar({
       </div>
 
       <div className="ms-auto flex shrink-0 items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-        {onPrintBordereau ? (
-          <Button type="button" variant="secondary" size="sm" loading={printBusy} onClick={onPrintBordereau}>
+        {onPrintManifest ? (
+          <Button type="button" variant="secondary" size="sm" loading={printBusy} onClick={onPrintManifest}>
             <Printer />
-            {t('lot.printBordereau')}
+            {t('lot.printManifest')}
           </Button>
         ) : null}
         {onHandOver ? (

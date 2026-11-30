@@ -6,7 +6,7 @@ import { useAuth } from '@/auth/auth-context'
 import { ManifestsPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { IconButton } from '@/components/ui/button'
 import { useI18n, type MessageKey } from '@/lib/i18n'
-import { postBordereauPrinted } from '@/lib/scan-dispatch-api'
+import { postManifestPrinted } from '@/lib/scan-dispatch-api'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { MANIFEST_STATUS_KEYS } from '@/pages/orders/order-actions'
 import {
@@ -29,7 +29,7 @@ import { cn } from '@/lib/utils'
 import { FilterSelect, FilterSelectItem, useRetainedValue, RefreshIcon } from '@afterlead/ui'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 
-/** Expédition › Remise — read-only history of bordereaux (reprint + link to orders). Sending happens in « Scanner les colis ». */
+/** Expédition › Remise — read-only history of manifests (reprint + link to orders). Sending happens in « Scanner les colis ». */
 export function ManifestsPage() {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -119,8 +119,8 @@ export function ManifestsPage() {
     try {
       const { data } = await loadPrintData(m)
       await printManifestPayload(data)
-      // A bordereau (scan → send): the print is written to the history of its orders.
-      if (data.bordereau) void postBordereauPrinted(token!, m.id).catch(() => undefined)
+      // A manifest (scan → send): the print is written to the history of its orders.
+      if (data.sheet) void postManifestPrinted(token!, m.id).catch(() => undefined)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('shippingUi.manifests.printError'))
     } finally {

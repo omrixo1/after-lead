@@ -25,7 +25,7 @@ describe('localizeMovementReason', () => {
     expect(localizeStoredReason({ reason: 'Préparation FIFO', reasonCode: 'fifoPick' }, en)).toBe('FIFO picking')
     expect(
       localizeStoredReason({ reason: 'Lot L-7 (sans scan)', reasonCode: 'lotNoScan', reasonParams: { ref: 'L-7' } }, en),
-    ).toBe('Lot L-7 (no scan)')
+    ).toBe('Manifest L-7 (no scan)')
     expect(
       localizeStoredReason(
         { reason: 'x', reasonCode: 'shortPick', reasonParams: { reason: 'Rupture emplacement' } },
@@ -39,7 +39,7 @@ describe('localizeMovementReason', () => {
     expect(localizeStoredReason({ reason: 'Manifeste M-12 — enlèvement validé' }, en)).toBe(
       'Manifest M-12 — pickup validated',
     )
-    expect(localizeStoredReason({ reason: 'Lot L-3 (sans scan)' }, en)).toBe('Lot L-3 (no scan)')
+    expect(localizeStoredReason({ reason: 'Lot L-3 (sans scan)' }, en)).toBe('Manifest L-3 (no scan)')
     expect(localizeStoredReason({ reason: 'Échec livraison : Client absent' }, en)).toBe(
       'Delivery failed: Client absent',
     )

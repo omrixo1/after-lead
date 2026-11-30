@@ -1,5 +1,5 @@
 /**
- * Locale de date côté serveur (PDF, étiquettes, bordereaux) : calendrier
+ * Locale de date côté serveur (PDF, étiquettes, manifestes) : calendrier
  * grégorien et chiffres latins forcés — jamais de date hégirienne.
  */
 export const GREGORIAN_DATE_LOCALE = 'fr-TN-u-ca-gregory-nu-latn'

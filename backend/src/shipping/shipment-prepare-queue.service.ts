@@ -738,7 +738,7 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     ) {
       return
     }
-    // Only the caller that flips the status finalizes (a second drain pass must not create a second bordereau).
+    // Only the caller that flips the status finalizes (a second drain pass must not create a second label).
     const flipped = await this.prisma.shipmentPrepareJob.updateMany({
       where: {
         id: jobId,

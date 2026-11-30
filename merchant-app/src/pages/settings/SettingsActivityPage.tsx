@@ -743,7 +743,7 @@ export function ActivityHistoryPanel({
               to={`/app/orders/manifests?manifest=${encodeURIComponent(row.summaryParams.manifestId)}`}
               className="mt-1 inline-block text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
             >
-              {t('scanDispatch.history.openBordereau', { code: String(row.summaryParams.code ?? '') })}
+              {t('scanDispatch.history.openManifest', { code: String(row.summaryParams.code ?? '') })}
             </Link>
           ) : null}
         </li>
