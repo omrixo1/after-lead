@@ -108,8 +108,6 @@
   "shipping/carrier-assignment.service.ts::carrierAssignmentRule.findFirst": 1,
   "shipping/intigo/intigo.adapter.ts::carrierAccount.findFirst": 1,
   "shipping/intigo/intigo.service.ts::carrierAccount.findMany": 1,
-  "shipping/shipment-lots.service.ts::order.count": 1,
-  "shipping/shipment-lots.service.ts::order.findMany": 2,
   "shipping/shipment-prepare-queue.service.ts::shipmentPrepareJobItem.count": 2,
   "shipping/shipment-prepare-queue.service.ts::shipmentPrepareJobItem.updateMany": 3,
   "shipping/shipper/shipper.adapter.ts::carrierAccount.findFirst": 2,

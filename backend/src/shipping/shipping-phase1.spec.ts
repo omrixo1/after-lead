@@ -872,8 +872,6 @@ describe('Shipping Phase 1', () => {
         { hashToken: (t: string) => t } as never,
         { transition } as never,
         labels,
-        { getSettings: jest.fn(async () => ({ lotsVerifyRequiredOnPickup: false })) } as never,
-        { assertNoFlaggedOrders: jest.fn(async () => undefined) } as never,
       )
       const res = await svc.validatePickup('t1', 'm1', 'user1')
       expect(res.validated).toBe(true)

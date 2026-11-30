@@ -25,6 +25,7 @@ import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { orderCod } from './cod-amount'
+import { LotHandoverService } from './lot-handover.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import {
   ShipmentPrepareQueueService,
@@ -161,6 +162,7 @@ export class ScanDispatchService implements OnModuleInit {
     private readonly queue: ShipmentPrepareQueueService,
     @Inject(ShipmentService) private readonly shipments: ShipmentService,
     private readonly manifests: ManifestShippingService,
+    private readonly lotHandover: LotHandoverService,
     private readonly orderCarriers: OrderCarrierService,
     private readonly shippingSettings: ShippingSettingsService,
     private readonly codes: ScanCodeResolver,
@@ -476,7 +478,11 @@ export class ScanDispatchService implements OnModuleInit {
         : null,
       batch
         ? this.prisma.shippingManifest.findMany({
-            where: { tenantId, scanBatchId: batch.id },
+            where: {
+              tenantId,
+              // The lot's bordereau of the parcels this batch sent (a lot is shared by the day's sends).
+              OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
+            },
             orderBy: { createdAt: 'asc' },
             select: {
               id: true,
@@ -505,7 +511,11 @@ export class ScanDispatchService implements OnModuleInit {
         this.logger.warn(`bordereau self-heal: ${err instanceof Error ? err.message : String(err)}`),
       )
       manifests = await this.prisma.shippingManifest.findMany({
-        where: { tenantId, scanBatchId: batch.id },
+        where: {
+              tenantId,
+              // The lot's bordereau of the parcels this batch sent (a lot is shared by the day's sends).
+              OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
+            },
         orderBy: { createdAt: 'asc' },
         select: {
           id: true,
@@ -1285,7 +1295,7 @@ export class ScanDispatchService implements OnModuleInit {
     return outcomes
   }
 
-  /** The job is over: ONE bordereau per carrier, holding the orders that reached it (failures are not on it). */
+  /** The job is over: the orders that reached each carrier join today's lot (bordereau) of that livreur (failures are not on it). */
   private async finalizeJob(job: PrepareJobRow) {
     if (!job.scanBatchId) return
     // Safety net: an item the queue gave up on (infrastructure error, retries exhausted) must not stay « sending ».
@@ -1318,12 +1328,13 @@ export class ScanDispatchService implements OnModuleInit {
     }
     const refOf = new Map(orders.map((o) => [o.id, orderRef(o)]))
     for (const [carrierAccountId, ids] of groups) {
-      // Already done for this carrier (finalize re-run): never a second bordereau for the same send.
-      const already = await this.prisma.shippingManifestItem.count({
-        where: { orderId: { in: ids }, manifest: { tenantId: job.tenantId, scanBatchId: job.scanBatchId, carrierAccountId } },
+      // Already done for this carrier (finalize re-run): the parcels are in their lot already.
+      const already = await this.prisma.order.count({
+        where: { tenantId: job.tenantId, id: { in: ids }, lotId: { not: null } },
       })
       if (already >= ids.length) continue
-      const manifest = await this.manifests.createBordereau(job.tenantId, {
+      // Each parcel goes into today's lot of its livreur (created by the first one): the lot IS the bordereau de remise.
+      const manifest = await this.lotHandover.attachSent(job.tenantId, {
         carrierAccountId,
         scanBatchId: job.scanBatchId,
         createdById: userId,

@@ -14,8 +14,6 @@ import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { readDocumentLocale } from '../tenant/document-locale'
 import { LabelPdfService } from './label-pdf.service'
-import { ShippingSettingsService } from './shipping-settings.service'
-import { ShipmentLotsService } from './shipment-lots.service'
 import { moneyText } from '../common/money-text'
 
 @Injectable()
@@ -25,8 +23,6 @@ export class ManifestShippingService {
     private readonly tokens: ScanTokenService,
     private readonly transitions: OrderTransitionService,
     private readonly labels: LabelPdfService,
-    private readonly shippingSettings: ShippingSettingsService,
-    private readonly lots: ShipmentLotsService,
   ) {}
 
   /** Manifests are shared per carrier + warehouse + day; `boutiqueIds` only narrows what a member sees. */
@@ -104,32 +100,18 @@ export class ManifestShippingService {
   }
 
   /**
-   * Bordereau de remise created by a send from « À étiqueter »: number BRD-YYYYMMDD-001 (one per carrier per send),
-   * holding exactly the orders that reached the carrier. Returns null when there is nothing to put on it.
+   * The bordereau of a lot (BRD-YYYYMMDD-001), created empty: the lot keeps its parcels in sync (LotHandoverService).
+   * One per lot, so it is the lot's document: its code, its QR, its PDF.
    */
-  async createBordereau(
+  async createLotManifest(
     tenantId: string,
     args: {
       carrierAccountId: string
-      scanBatchId: string
-      createdById: string
-      orderIds: string[]
+      scanBatchId?: string | null
+      createdById?: string | null
       warehouseId?: string | null
     },
-  ): Promise<{ id: string; code: string } | null> {
-    const orderIds = [...new Set(args.orderIds)]
-    if (!orderIds.length) return null
-    // The bordereau belongs to the warehouse the orders leave from (the most frequent one when they are mixed).
-    let warehouseId = args.warehouseId ?? null
-    if (!warehouseId) {
-      const rows = await this.prisma.order.findMany({
-        where: { tenantId, id: { in: orderIds }, warehouseId: { not: null } },
-        select: { warehouseId: true },
-      })
-      const tally = new Map<string, number>()
-      for (const r of rows) tally.set(r.warehouseId!, (tally.get(r.warehouseId!) ?? 0) + 1)
-      warehouseId = [...tally.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-    }
+  ): Promise<{ id: string; code: string }> {
     const { start, end } = this.tunisDayBounds()
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date()).replace(/-/g, '')
     for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -138,29 +120,18 @@ export class ManifestShippingService {
       })
       const code = `BRD-${day}-${String(count + 1 + attempt).padStart(3, '0')}`
       try {
-        return await this.prisma.$transaction(async (tx) => {
-          const manifest = await tx.shippingManifest.create({
-            data: {
-              tenantId,
-              code,
-              carrierAccountId: args.carrierAccountId,
-              warehouseId,
-              scanBatchId: args.scanBatchId,
-              createdById: args.createdById,
-              pickupDate: new Date(),
-              scanTokenHash: this.tokens.hashToken(randomBytes(18).toString('base64url')),
-            },
-            select: { id: true, code: true },
-          })
-          await tx.shippingManifestItem.createMany({
-            data: orderIds.map((orderId) => ({
-              manifestId: manifest.id,
-              orderId,
-              scannedById: args.createdById,
-            })),
-            skipDuplicates: true,
-          })
-          return manifest
+        return await this.prisma.shippingManifest.create({
+          data: {
+            tenantId,
+            code,
+            carrierAccountId: args.carrierAccountId,
+            warehouseId: args.warehouseId ?? null,
+            scanBatchId: args.scanBatchId ?? `lot-${randomBytes(6).toString('hex')}`,
+            createdById: args.createdById && args.createdById !== 'system' ? args.createdById : null,
+            pickupDate: new Date(),
+            scanTokenHash: this.tokens.hashToken(randomBytes(18).toString('base64url')),
+          },
+          select: { id: true, code: true },
         })
       } catch (err) {
         if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') continue
@@ -417,7 +388,6 @@ export class ManifestShippingService {
     if (lot.orders.length === 0) {
       throw new BadRequestException(apiMessage('shipping.lotEmpty'))
     }
-    await this.lots.assertNoFlaggedOrders(args.tenantId, lot.id)
     if (
       manifest.carrierAccountId &&
       lot.carrierAccountId &&
@@ -485,31 +455,6 @@ export class ManifestShippingService {
       throw new BadRequestException(apiMessage('shipping.manifestEmpty'))
     }
 
-    const settings = await this.shippingSettings.getSettings(tenantId)
-    const orderIds = manifest.items.map((i) => i.orderId)
-    const linkedLots = await this.prisma.shipmentLot.findMany({
-      where: {
-        tenantId,
-        OR: [
-          { manifestId },
-          { orders: { some: { id: { in: orderIds } } } },
-        ],
-        status: { in: ['OPEN', 'CLOSED', 'HANDED_OVER'] },
-      },
-      select: { id: true, ref: true, contentsVerifiedAt: true },
-    })
-    for (const lot of linkedLots) {
-      await this.lots.assertNoFlaggedOrders(tenantId, lot.id)
-    }
-    if (settings.lotsVerifyRequiredOnPickup) {
-      const unverified = linkedLots.filter((l) => !l.contentsVerifiedAt)
-      if (unverified.length > 0) {
-        throw new BadRequestException(
-          apiMessage('shipping.contentCheckRequired', { refs: unverified.map((l) => l.ref).join(', ') }),
-        )
-      }
-    }
-
     const results: Array<{ orderId: string; ok: boolean; error?: string }> = []
     for (const item of manifest.items) {
       try {
@@ -549,23 +494,29 @@ export class ManifestShippingService {
       },
     })
 
-    // Lots liés au manifeste → HANDED_OVER
-    await this.prisma.shipmentLot.updateMany({
+    // A lot is handed over once every one of its parcels is: a lot spanning several manifests stays open until then.
+    const lots = await this.prisma.shipmentLot.findMany({
       where: {
         tenantId,
-        OR: [
-          { manifestId },
-          { orders: { some: { manifestItems: { some: { manifestId } } } } },
-        ],
         status: { in: ['OPEN', 'CLOSED'] },
+        OR: [{ manifestId }, { orders: { some: { manifestItems: { some: { manifestId } } } } }],
       },
-      data: {
-        status: 'HANDED_OVER',
-        handedOverAt: new Date(),
-        closedAt: new Date(),
-        manifestId,
-      },
+      select: { id: true, orders: { select: { status: true, cancelled: true } } },
     })
+    const gone: OrderStatus[] = [
+      OrderStatus.SHIPPED,
+      OrderStatus.OUT_FOR_DELIVERY,
+      OrderStatus.DELIVERED,
+      OrderStatus.RETURNED,
+      OrderStatus.LOST,
+    ]
+    for (const lot of lots) {
+      if (!lot.orders.length || !lot.orders.every((o) => o.cancelled || gone.includes(o.status))) continue
+      await this.prisma.shipmentLot.update({
+        where: { id: lot.id },
+        data: { status: 'HANDED_OVER', handedOverAt: new Date(), closedAt: new Date() },
+      })
+    }
 
     return { validated: true as const, results, manifest: updated }
   }

@@ -107,24 +107,14 @@ describe('Manifest pickup — lots + commandes', () => {
     }
 
     const transitions = { transition: jest.fn() }
-    const settings = {
-      getSettings: jest.fn(async () => ({
-        lotsVerifyRequiredOnPickup: false,
-      })),
-    }
     prisma.shipmentLot.findMany = jest.fn(async () => [])
-    const lotsSvc = {
-      assertNoFlaggedOrders: jest.fn(async () => undefined),
-    }
     const svc = new ManifestShippingService(
       prisma as never,
       { hashToken: jest.fn(() => 'h') } as never,
       transitions as never,
       {} as never,
-      settings as never,
-      lotsSvc as never,
     )
-    return { svc, prisma, transitions, settings, lotsSvc, manifest, lot }
+    return { svc, prisma, transitions, manifest, lot }
   }
 
   it('QR commande → ajoute uniquement cette commande', async () => {
@@ -137,18 +127,6 @@ describe('Manifest pickup — lots + commandes', () => {
         data: expect.objectContaining({ orderId: 'o1', manifestId: 'm1' }),
       }),
     )
-  })
-
-  it('bloque addLot si colis flaggé à retirer', async () => {
-    const { svc, lotsSvc } = makeManifestSvc({
-      lot: { id: 'lot1', ref: 'LOT-261028-01', orderIds: ['o1'] },
-    })
-    lotsSvc.assertNoFlaggedOrders.mockRejectedValueOnce(
-      new BadRequestException('Retirez d’abord du carton : #1048'),
-    )
-    await expect(
-      svc.addLot({ tenantId: 't1', manifestId: 'm1', lotId: 'lot1' }),
-    ).rejects.toThrow(/Retirez d’abord/)
   })
 
   it('QR lot → ajoute toutes ses commandes', async () => {
@@ -242,7 +220,7 @@ describe('Manifest pickup — lots + commandes', () => {
     expect(prisma.shippingManifestItem.create).toHaveBeenCalled()
   })
 
-  it('validatePickup → SHIPPED + lots HANDED_OVER', async () => {
+  it('validatePickup → SHIPPED, and the lot is HANDED_OVER once all its parcels are gone', async () => {
     const { svc, prisma, transitions } = makeManifestSvc({})
     // get() is used by validatePickup
     ;(svc as unknown as { get: (t: string, id: string) => Promise<unknown> }).get = jest.fn(
@@ -257,12 +235,21 @@ describe('Manifest pickup — lots + commandes', () => {
         ],
       }),
     )
-
     prisma.shippingManifest.update.mockResolvedValue({
       id: 'm1',
       locked: true,
       status: ShippingManifestStatus.CLOSED,
     } as never)
+    prisma.shipmentLot.findMany.mockResolvedValue([
+      {
+        id: 'lot1',
+        orders: [
+          { status: OrderStatus.SHIPPED, cancelled: false },
+          { status: OrderStatus.SHIPPED, cancelled: false },
+        ],
+      },
+      { id: 'lot2', orders: [{ status: OrderStatus.READY_TO_SHIP, cancelled: false }] },
+    ] as never)
 
     const res = await svc.validatePickup('t1', 'm1', 'u1')
     expect(res.validated).toBe(true)
@@ -272,58 +259,14 @@ describe('Manifest pickup — lots + commandes', () => {
       OrderStatus.SHIPPED,
       expect.objectContaining({ tenantId: 't1' }),
     )
-    expect(prisma.shipmentLot.updateMany).toHaveBeenCalledWith(
+    // lot1 is fully handed over; lot2 still holds a parcel that did not leave: it stays open.
+    expect(prisma.shipmentLot.update).toHaveBeenCalledTimes(1)
+    expect(prisma.shipmentLot.update).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: { id: 'lot1' },
         data: expect.objectContaining({ status: 'HANDED_OVER' }),
       }),
     )
-  })
-
-  it('bloque validatePickup si lot non vérifié (réglage on)', async () => {
-    const { svc, prisma, settings } = makeManifestSvc({})
-    settings.getSettings.mockResolvedValue({ lotsVerifyRequiredOnPickup: true })
-    ;(svc as unknown as { get: (t: string, id: string) => Promise<unknown> }).get = jest.fn(
-      async () => ({
-        id: 'm1',
-        code: 'M-1',
-        locked: false,
-        status: ShippingManifestStatus.OPEN,
-        items: [{ orderId: 'o1', order: { status: OrderStatus.READY_TO_SHIP } }],
-      }),
-    )
-    prisma.shipmentLot.findMany.mockResolvedValue([
-      { id: 'lot1', ref: 'LOT-261028-01', contentsVerifiedAt: null },
-    ] as never)
-
-    await expect(svc.validatePickup('t1', 'm1', 'u1')).rejects.toThrow(
-      /Vérification du contenu obligatoire/,
-    )
-  })
-
-  it('validatePickup passe si lots vérifiés (réglage on)', async () => {
-    const { svc, prisma, settings, transitions } = makeManifestSvc({})
-    settings.getSettings.mockResolvedValue({ lotsVerifyRequiredOnPickup: true })
-    ;(svc as unknown as { get: (t: string, id: string) => Promise<unknown> }).get = jest.fn(
-      async () => ({
-        id: 'm1',
-        code: 'M-1',
-        locked: false,
-        status: ShippingManifestStatus.OPEN,
-        items: [{ orderId: 'o1', order: { status: OrderStatus.READY_TO_SHIP } }],
-      }),
-    )
-    prisma.shipmentLot.findMany.mockResolvedValue([
-      { id: 'lot1', ref: 'LOT-261028-01', contentsVerifiedAt: new Date() },
-    ] as never)
-    prisma.shippingManifest.update.mockResolvedValue({
-      id: 'm1',
-      locked: true,
-      status: ShippingManifestStatus.CLOSED,
-    } as never)
-
-    const res = await svc.validatePickup('t1', 'm1', 'u1')
-    expect(res.validated).toBe(true)
-    expect(transitions.transition).toHaveBeenCalled()
   })
 })
 
@@ -361,21 +304,7 @@ describe('Lot verifyContents — détachement manquants', () => {
       carrierAccount: { findFirst: jest.fn() },
       warehouse: { findFirst: jest.fn() },
     }
-    const lots = new ShipmentLotsService(
-      prisma as never,
-      {
-        getSettings: jest.fn(async () => ({
-          lotsEnabled: true,
-          lotsDefaultCapacity: 30,
-          lotsGroupByGovernorate: false,
-          lotsAutoPrintOnClose: true,
-          lotsVerifyRequiredOnPickup: false,
-        })),
-      } as never,
-      {} as never,
-      {} as never,
-      { toSvg: jest.fn(async () => '<svg></svg>') } as never,
-    )
+    const lots = new ShipmentLotsService(prisma as never, {} as never)
 
     const res = await lots.verifyContents('t1', 'lot1', ['o1'], {
       detachMissing: true,

@@ -35,6 +35,7 @@ import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { OrderCarrierService } from './order-carrier.service'
 import { ScanDispatchService } from './scan-dispatch.service'
+import { LotHandoverService } from './lot-handover.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
 import { ShipmentService } from './shipment.service'
@@ -87,6 +88,7 @@ export class ShippingController {
     private readonly prepareQueue: ShipmentPrepareQueueService,
     private readonly manifests: ManifestShippingService,
     private readonly lots: ShipmentLotsService,
+    private readonly lotHandover: LotHandoverService,
     private readonly tariffs: ShippingTariffService,
     private readonly costs: ShippingCostService,
     private readonly htmlPdf: HtmlPdfService,
@@ -956,7 +958,7 @@ export class ShippingController {
     })
   }
 
-  // ─── Lots ─────────────────────────────────────────────────────────
+  // ─── Lots (= bordereaux de remise: one per livreur and per day, created by the sends) ──────────
 
   @RequirePermission('delivery.view', 'orders.view', 'manifests.view')
   @Get('lots')
@@ -964,36 +966,14 @@ export class ShippingController {
     @Req() req: AuthedRequest,
     @Query('status') status?: string,
     @Query('carrierAccountId') carrierAccountId?: string,
-    @Query('warehouseId') warehouseId?: string,
     @Query('q') q?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return {
       items: await this.lots.list(tenantId, {
         status: status as ShipmentLotStatus | undefined,
-        carrierAccountId:
-          carrierAccountId === 'null' ? null : carrierAccountId || undefined,
-        warehouseId: warehouseId || undefined,
+        carrierAccountId: carrierAccountId === 'null' ? null : carrierAccountId || undefined,
         q,
-      }),
-    }
-  }
-
-  @RequirePermission('delivery.view', 'orders.view')
-  @Get('lots/current')
-  async currentLot(
-    @Req() req: AuthedRequest,
-    @Query('carrierAccountId') carrierAccountId?: string,
-    @Query('warehouseId') warehouseId?: string,
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return {
-      lot: await this.lots.getOpenCurrent(tenantId, {
-        carrierAccountId:
-          carrierAccountId === 'null'
-            ? null
-            : carrierAccountId || undefined,
-        warehouseId: warehouseId || undefined,
       }),
     }
   }
@@ -1005,66 +985,24 @@ export class ShippingController {
     return this.lots.get(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
-  @Post('lots')
-  async createLot(
-    @Req() req: AuthedRequest,
-    @Body()
-    body: {
-      carrierAccountId?: string | null
-      warehouseId?: string | null
-      /** Nombre 1–500, ou null pour illimité. Omit = réglage tenant. */
-      capacity?: number | null
-      governorate?: string | null
-      note?: string | null
-      boxCount?: number
-    },
-  ) {
+  /** The lot's bordereau (kept equal to its parcels): print it with the usual bordereau print / PDF. */
+  @RequirePermission('manifests.view')
+  @Post('lots/:id/bordereau')
+  async lotBordereau(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.create(tenantId, req.user.sub, body)
+    return this.lotHandover.bordereauOf(tenantId, id)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
-  @Post('lots/ensure-for-order')
-  async ensureLotForOrder(
-    @Req() req: AuthedRequest,
-    @Body() body: { orderId: string; preferredLotId?: string | null },
-  ) {
+  /** « Remis au livreur »: the courier picked the lot up → all its parcels move to « En livraison ». */
+  @RequirePermission('manifests.manage')
+  @Post('lots/:id/hand-over')
+  async handOverLot(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.ensureOpenForOrder(
-      tenantId,
-      req.user.sub,
-      body.orderId,
-      body.preferredLotId,
-    )
+    return this.lotHandover.handOver(tenantId, req.user.sub, id)
   }
 
-  @RequirePermission('delivery.manage', 'orders.manage')
-  @Post('lots/:id/attach')
-  async attachToLot(
-    @Req() req: AuthedRequest,
-    @Param('id') id: string,
-    @Body()
-    body: {
-      orderIds: string[]
-      markReady?: boolean
-      manual?: boolean
-      expectedStatus?: Record<string, OrderStatus>
-    },
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const ids = Array.isArray(body.orderIds) ? body.orderIds : []
-    const { eligible, skipped } = await this.guardIds(tenantId, ids, body.expectedStatus)
-    if (skipped.length && !eligible.length) throw statusChangedConflict(skipped)
-    const result = await this.lots.attachOrders(tenantId, req.user.sub, id, eligible, {
-      markReady: body.markReady,
-      manual: body.manual === true,
-      actorRole: req.user.membershipRole ?? null,
-    })
-    return { ...result, skipped }
-  }
-
-  @RequirePermission('delivery.manage', 'orders.manage')
+  /** Parcels missing at pickup leave the lot: they stay « Prêt à expédier » and join the next lot of their livreur. */
+  @RequirePermission('manifests.manage')
   @Post('lots/:id/remove')
   async removeFromLot(
     @Req() req: AuthedRequest,
@@ -1072,58 +1010,7 @@ export class ShippingController {
     @Body() body: { orderIds: string[] },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.removeOrders(
-      tenantId,
-      req.user.sub,
-      id,
-      Array.isArray(body.orderIds) ? body.orderIds : [],
-    )
-  }
-
-  /** Retrait physique d’un colis signalé (scan ou motif manuel) — OPEN/CLOSED. */
-  @RequirePermission('delivery.manage', 'orders.manage')
-  @Post('lots/:id/carton-remove')
-  async cartonRemove(
-    @Req() req: AuthedRequest,
-    @Param('id') id: string,
-    @Body()
-    body: {
-      orderId: string
-      scannedOrderId?: string | null
-      manualConfirmReason?: string | null
-    },
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    if (!body.orderId?.trim()) throw new BadRequestException(apiMessage('common.required', { field: 'orderId' }))
-    return this.lots.resolveCartonRemoval(tenantId, req.user.sub, id, body.orderId, {
-      scannedOrderId: body.scannedOrderId,
-      manualConfirmReason: body.manualConfirmReason,
-    })
-  }
-
-  @RequirePermission('delivery.manage', 'orders.manage')
-  @Post('lots/:id/close')
-  async closeLot(
-    @Req() req: AuthedRequest,
-    @Param('id') id: string,
-    @Body() body: { boxCount?: number },
-  ) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.close(tenantId, req.user.sub, id, body)
-  }
-
-  @RequirePermission('delivery.manage', 'orders.manage')
-  @Post('lots/:id/cancel')
-  async cancelLot(@Req() req: AuthedRequest, @Param('id') id: string) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.cancel(tenantId, req.user.sub, id)
-  }
-
-  @RequirePermission('delivery.view', 'orders.view')
-  @Get('lots/:id/print-data')
-  async lotPrintData(@Req() req: AuthedRequest, @Param('id') id: string) {
-    const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lots.printLabelData(tenantId, id, req.user.sub)
+    return this.lotHandover.removeParcels(tenantId, req.user.sub, id, Array.isArray(body.orderIds) ? body.orderIds : [])
   }
 
   @RequirePermission('manifests.manage')

@@ -3,6 +3,7 @@ import { addressDetailsPatch, type AddressDetails, type AddressDetailsBody } fro
 import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from './delegation-guard'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
+import { tunisDay } from '../shipping/shipment-lots.service'
 import {
   BadRequestException,
   ForbiddenException,
@@ -152,7 +153,7 @@ const LIST_SELECT = {
   carrierAccountId: true,
   carrierAccount: { select: { id: true, name: true } },
   lotId: true,
-  lot: { select: { id: true, ref: true, status: true } },
+  lot: { select: { id: true, ref: true, status: true, carrierAccountId: true, manifestId: true, createdAt: true } },
   parcelWaitJson: true,
 } satisfies Prisma.OrderSelect
 
@@ -1308,9 +1309,25 @@ export class OrdersService {
       lotId: (row as { lotId?: string | null }).lotId ?? null,
       lot: (() => {
         const lot = (row as {
-          lot?: { id: string; ref: string; status: string } | null
+          lot?: {
+            id: string
+            ref: string
+            status: string
+            carrierAccountId: string | null
+            manifestId: string | null
+            createdAt: Date
+          } | null
         }).lot
-        return lot ? { id: lot.id, ref: lot.ref, status: lot.status } : null
+        return lot
+          ? {
+              id: lot.id,
+              ref: lot.ref,
+              status: lot.status,
+              carrierAccountId: lot.carrierAccountId,
+              manifestId: lot.manifestId,
+              day: tunisDay(lot.createdAt),
+            }
+          : null
       })(),
       linesSummary: {
         title: displayTitle,

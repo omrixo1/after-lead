@@ -488,7 +488,11 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(byId.get(h)).toMatchObject({ status: 'FAILED', lastError: 'Refus simulé (transporteur test)' })
     expect((await orderOf(g)).status).toBe(OrderStatus.READY_TO_SHIP)
     expect((await orderOf(h)).status).toBe(OrderStatus.CONFIRMED)
-    expect(mid.bordereaux.map((b) => b.orderCount)).toEqual([1])
+    // The sent parcel went into today's lot of its livreur; the refused one is in no lot.
+    const lotG = (await orderOf(g)).lotId
+    expect(lotG).toBeTruthy()
+    expect((await orderOf(h)).lotId).toBeNull()
+    expect(mid.bordereaux).toHaveLength(1)
 
     // The failed line cannot be removed while sending, but can be while failed; fix it and retry.
     await prisma.order.update({ where: { id: h }, data: { shippingNotes: null } })
@@ -500,8 +504,10 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(end.items.map((i) => i.status)).toEqual(['SENT', 'SENT'])
     expect((await orderOf(h)).status).toBe(OrderStatus.READY_TO_SHIP)
     expect((await orderOf(h)).trackingNumber).toMatch(/^TST/)
-    // One bordereau per send: the retry has its own (the failed order was not on the first one).
-    expect(end.bordereaux.map((b) => b.orderCount)).toEqual([1, 1])
+    // One lot per livreur and per day: the retry joins the lot (and the bordereau) that the first send created.
+    expect((await orderOf(h)).lotId).toBe(lotG)
+    expect(end.bordereaux).toHaveLength(1)
+    expect(await prisma.shipmentLot.count({ where: { tenantId, carrierAccountId: carrierId, createdAt: { gte: new Date(Date.now() - 86_400_000) } } })).toBe(1)
     await app.get(ScanDispatchService).flushAudit()
     const failedLog = await prisma.auditLog.findFirst({
       where: { tenantId, entityId: h, summaryKey: 'activity.action.shipping.send.failed' },
@@ -591,8 +597,11 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     // The bordereau counts the two sent orders only (27 + 27), never the red lines.
     const st = await state()
     const sheet = await owner('GET', `/shipping/manifests/${st.bordereaux[0]!.id}/print-data`)
-    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54,000 TND' })
-    expect((sheet.body.rows as Body[]).map((r) => r.ref).sort()).toEqual(['#LVV1', '#LVV3'])
+    // (the day's lot of the livreur also holds the parcels of the earlier sends)
+    const refs = (sheet.body.rows as Body[]).map((r) => r.ref)
+    expect(refs).toEqual(expect.arrayContaining(['#LVV1', '#LVV3']))
+    expect(refs).not.toEqual(expect.arrayContaining(['#LVV2']))
+    expect(refs).not.toEqual(expect.arrayContaining(['#LVV4']))
   })
 
   it('a carrier timeout never creates a parcel twice; a double click sends once; the work survives a refresh', async () => {
@@ -646,7 +655,9 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(again.body.jobId).toBe(first.body.jobId)
     expect(mock.parcelCount() - before).toBe(3)
     const sheet = await owner('GET', `/shipping/manifests/${bordereaux[0]!.id}/print-data`)
-    expect(sheet.body).toMatchObject({ totalParcels: 2, totalCod: '54,000 TND' })
+    const refsT = (sheet.body.rows as Body[]).map((r) => r.ref)
+    expect(refsT).toEqual(expect.arrayContaining(['#LVT1', '#LVT2']))
+    expect(refsT).not.toEqual(expect.arrayContaining(['#LVT3']))
 
     // « Terminer »: the sent lines stay in the history, the error line moves to a new, small batch.
     const closed = await owner('POST', '/shipping/scan-dispatch/close', {})
@@ -665,7 +676,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const last = await state()
     expect(last.bordereaux).toHaveLength(1)
     const lastSheet = await owner('GET', `/shipping/manifests/${last.bordereaux[0]!.id}/print-data`)
-    expect(lastSheet.body).toMatchObject({ totalParcels: 1, totalCod: '100,000 TND' })
+    // T3 joins the lot (and bordereau) of the day, with the parcels already in it.
+    expect((lastSheet.body.rows as Body[]).map((r) => r.ref)).toEqual(expect.arrayContaining(['#LVT3']))
   })
 
   it('the carrier is chosen before printing: label version, filter, one bordereau per carrier, old-flow orders refused', async () => {

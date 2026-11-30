@@ -86,7 +86,7 @@ describe('labels and manifest print the COD total', () => {
       hashToken: jest.fn().mockReturnValue('h'),
       shortUrl: jest.fn().mockReturnValue('https://s/m'),
     }
-    const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never, {} as never, {} as never)
+    const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never)
     const data = await svc.printData('t1', 'm1')
     expect(data.rows[0].cod).toBe('749,950 TND')
     expect(data.totalCod).toBe('749,950 TND')
@@ -119,7 +119,7 @@ describe('labels and manifest print the COD total', () => {
       hashToken: jest.fn().mockReturnValue('h'),
       shortUrl: jest.fn().mockReturnValue('https://s/m'),
     }
-    const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never, {} as never, {} as never)
+    const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never)
     const data = await svc.printData('t1', 'm2')
     expect(data).toMatchObject({ hasCarrier: true, carrierName: 'Intigo', warehouseName: 'Entrepôt principal' })
   })

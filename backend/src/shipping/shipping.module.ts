@@ -25,6 +25,7 @@ import { ActivityModule } from '../activity/activity.module'
 import { PdfModule } from './pdf.module'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { OrderCarrierService } from './order-carrier.service'
+import { LotHandoverService } from './lot-handover.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentService } from './shipment.service'
 import { ScanDispatchController } from './scan-dispatch.controller'
@@ -70,6 +71,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     OrderCarrierBackfillService,
     ManifestShippingService,
     ShipmentLotsService,
+    LotHandoverService,
     ScanTokenService,
     ScanCodeResolver,
     ScanResolveService,
@@ -81,6 +83,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     WarehouseReleaseService,
     ManifestShippingService,
     ShipmentLotsService,
+    LotHandoverService,
     CarrierRegistry,
     ShippingSettingsService,
     CarrierAccountsService,
