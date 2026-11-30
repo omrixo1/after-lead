@@ -185,7 +185,7 @@ describe('Stock position after closing a packer dotation', () => {
         isCod: true,
         customerName: 'Client SP',
         customerPhone: '+21690000003',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue test',
         shippingGov: 'Tunis',
         lines: [{ title: 'Article', quantity: 2, unitPrice: 10, variantId }],

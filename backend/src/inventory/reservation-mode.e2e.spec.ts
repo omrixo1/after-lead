@@ -59,7 +59,8 @@ describe('Reservation mode schema + lifecycle', () => {
         customerName: 'Test',
         customerPhone: '+21620000000',
         shippingAddress: 'Tunis',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
+        shippingGov: 'Tunis',
         parcelWaitJson: [{ name: 'Pack Éclat', qty: 1, reason: 'NO_FREE' }],
       },
     })

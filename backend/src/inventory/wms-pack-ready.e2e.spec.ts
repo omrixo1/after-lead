@@ -83,7 +83,7 @@ describe('Validated packing hands the order to shipping', () => {
           isCod: true,
           customerName: 'Client PR',
           customerPhone: '+21690000001',
-          shippingCity: 'Tunis',
+          shippingCity: 'La Marsa',
           shippingAddress: '1 rue test',
           shippingGov: 'Tunis',
           warehouseId: warehouse.id,

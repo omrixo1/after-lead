@@ -240,7 +240,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
         isCod: true,
         customerName: `Client ${n}`,
         customerPhone: '+21690111222',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue LV',
         shippingGov: 'Tunis',
         lines: [{ title: 'Sac LV', quantity: 1, unitPrice: 20, variantId }],

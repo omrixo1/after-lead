@@ -255,6 +255,8 @@ describe('Canal système Manuel', () => {
     const created = await orders.createManual(tenantId, userId, {
       customerName: 'Cliente Filtres',
       customerPhone: '+21622100191',
+      shippingGov: 'Tunis',
+      shippingCity: 'La Marsa',
       total: 40,
       salesChannelId: manualId,
       lines: [{ title: 'Article', quantity: 1, unitPrice: 40 }],
@@ -272,6 +274,8 @@ describe('Canal système Manuel', () => {
     const created = await orders.createManual(tenantId, userId, {
       customerName: 'Cliente Total',
       customerPhone: '+21622100192',
+      shippingGov: 'Tunis',
+      shippingCity: 'La Marsa',
       customerPhone2: '+21622100193',
       deliveryNote: 'Appeler avant',
       total: 999,
@@ -326,7 +330,8 @@ describe('Canal système Manuel', () => {
           isCod: true,
           customerName: `Cliente ${n}`,
           customerPhone: '+21622100187',
-          shippingCity: 'Tunis',
+          shippingCity: 'La Marsa',
+          shippingGov: 'Tunis',
           shippingAddress: 'Centre',
           salesChannelId: channelId,
           boutiqueId: boutique.id,

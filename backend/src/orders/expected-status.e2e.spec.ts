@@ -48,7 +48,7 @@ describe('Bulk actions skip orders whose status changed (expectedStatus)', () =>
         isCod: true,
         customerName: 'Guard Test',
         customerPhone: '+21622100999',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: 'Centre',
         shippingGov: 'Tunis',
         lines: [{ title: 'Article', quantity: 1, unitPrice: 20, mappingStatus: 'CUSTOM', lineType: 'CUSTOM' }],

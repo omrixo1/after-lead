@@ -25,7 +25,7 @@ import { computeSellDelta } from '../analytics/sell-delta'
 import { canTransition } from '../apps/core/order-status'
 import { apiMessage } from '../common/api-text'
 import { addressDetailsPatch } from '../orders/address-details'
-import { assertDelegationInGovernorate } from '../orders/delegation-guard'
+import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from '../orders/delegation-guard'
 import { StepTimer } from '../common/step-timer'
 import { jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { reasonWithCode, storedReason } from '../common/stored-reason'
@@ -2530,6 +2530,15 @@ export class ConfirmationService {
       },
       existing,
     )
+    if (zoneRequiredFor(existing.status)) {
+      assertZoneComplete(
+        {
+          shippingGov: body.shippingGov != null ? body.shippingGov : existing.shippingGov,
+          shippingCity: body.shippingCity != null ? body.shippingCity : existing.shippingCity,
+        },
+        'orders.zoneRequired',
+      )
+    }
     const data: Prisma.OrderUpdateInput = {}
     const historyReasons: string[] = []
     if (body.customerName != null) {

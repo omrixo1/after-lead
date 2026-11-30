@@ -168,7 +168,7 @@ describe('Quantity offers', () => {
         isCod: true,
         customerName: 'Client QO',
         customerPhone: '+21690111222',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue QO',
         shippingGov: 'Tunis',
         lines: lines.map((l) => ({ ...l, unitPrice: 10 })),

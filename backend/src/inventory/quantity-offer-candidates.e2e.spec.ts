@@ -236,7 +236,7 @@ describe('Quantity offer candidates (SKU rules) — review, confirm, ignore', ()
       data: {
         tenantId: c.tenantId, warehouseId: c.warehouseId, source: 'manual', externalId: `qc-${stamp}`, externalNumber: '#QC1',
         status: OrderStatus.CONFIRMED, currency: 'TND', total: 26, shippingFee: 7, isCod: true, customerName: 'Client QC',
-        customerPhone: '+21690111222', shippingCity: 'Tunis', shippingAddress: '1 rue QC', shippingGov: 'Tunis',
+        customerPhone: '+21690111222', shippingCity: 'La Marsa', shippingAddress: '1 rue QC', shippingGov: 'Tunis',
         lines: [{ variantId: two, quantity: 1, title: '2', unitPrice: 19 }],
       },
     })

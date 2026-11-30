@@ -58,7 +58,7 @@ it('overview: same numbers as the multi-query version, in 3 statements', async (
     const o = await prisma.order.create({
       data: {
         tenantId, source: 'manual', status: s.status, currency: 'TND', total: s.total, shippingFee: 7, isCod: true,
-        customerName: 'N', customerPhone: s.phone, shippingCity: 'Tunis', shippingAddress: 'x', shippingGov: s.gov ?? 'Tunis',
+        customerName: 'N', customerPhone: s.phone, shippingCity: 'La Marsa', shippingAddress: 'x', shippingGov: s.gov ?? 'Tunis',
         carrier: s.carrier ?? null, deliveryFee: s.fee ?? null, deliveryFeeSource: (s.feeSource as never) ?? null, shippingTotalCost: s.shipCost ?? null,
         codCollectedAmount: s.cod ?? null, tags: s.tags ?? [], lines: (s.lines ?? []) as object[], createdAt: D(s.day),
         confirmedAt: s.confirmed != null ? D(s.confirmed) : null, assignedUserId: s.key === 'o7' ? a1.id : null,

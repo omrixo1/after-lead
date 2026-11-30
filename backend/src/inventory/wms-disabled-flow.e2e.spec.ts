@@ -240,7 +240,7 @@ describe('WMS OFF — simple stock keeps working', () => {
         isCod: true,
         customerName: 'Client WO',
         customerPhone: '+21690111222',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue WO',
         shippingGov: 'Tunis',
         lines: lines.map(([variantId, quantity]) => ({ title: 'Article', quantity, unitPrice: 10, variantId })),

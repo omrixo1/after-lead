@@ -1,3 +1,4 @@
+import { confirmZoneCheck } from '@afterlead/shared'
 import { Injectable, Logger, Optional } from '@nestjs/common'
 import { Order, OrderStatus, Prisma } from '@prisma/client'
 
@@ -365,6 +366,9 @@ export class OrderIngestService {
     const syncedTotal = keepAgentFee
       ? Math.round((Number(order.total) - Number(order.shippingFee ?? 0) + syncedFee) * 1000) / 1000
       : Number(order.total)
+    // A complete delivery zone (picked by an agent, or detected) survives channel re-syncs: gouvernorat + délégation are
+    // mandatory to confirm, so a store update must not blank them.
+    const keepZone = confirmZoneCheck(existing.shippingGov, existing.shippingCity).kind === 'ok'
     const fieldPatch = {
       externalNumber: order.externalNumber ?? existing.externalNumber,
       currency: order.currency || existing.currency,
@@ -379,9 +383,9 @@ export class OrderIngestService {
       customerPhone: order.customer.phone,
       customerPhone2: order.customer.phone2 ?? existing.customerPhone2,
       customerEmail: order.customer.email ?? existing.customerEmail,
-      shippingCity: order.shipping.city,
+      shippingCity: keepZone ? existing.shippingCity : order.shipping.city,
       shippingAddress: order.shipping.address,
-      shippingGov: order.shipping.governorate ?? existing.shippingGov,
+      shippingGov: keepZone ? existing.shippingGov : (order.shipping.governorate ?? existing.shippingGov),
       shippingZip: storeZip(order.shipping.zip) ?? existing.shippingZip,
       customerAddressRaw: order.shipping.raw ?? existing.customerAddressRaw,
       shippingNotes: order.shipping.notes ?? existing.shippingNotes,

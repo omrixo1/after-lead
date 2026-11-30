@@ -119,7 +119,7 @@ describe('Channel units per item (ProductMapping.unitsPerItem)', () => {
       shippingFee: 7,
       isCod: true,
       customer: { name: 'Cliente Test', phone: '+21622100187' },
-      shipping: { city: 'Tunis', address: 'Centre', governorate: 'Tunis' },
+      shipping: { city: 'La Marsa', address: 'Centre', governorate: 'Tunis' },
       lines: lines.map((l) => ({
         externalProductId: 'gid://shopify/Product/100',
         externalVariantId: `gid://shopify/ProductVariant/${l.variantId}`,

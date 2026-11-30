@@ -58,7 +58,7 @@ describe('EasySell quantity line (variant × N + line discount)', () => {
       last_name: 'EasySell',
       phone: '+21622100187',
       address1: 'Rue du Lac',
-      city: 'Tunis',
+      city: 'La Marsa',
       province: 'Tunis',
     },
     line_items: [

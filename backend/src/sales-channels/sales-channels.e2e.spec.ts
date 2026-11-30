@@ -148,7 +148,7 @@ describe('Sales channels & boutiques', () => {
       shippingFee: 7,
       isCod: true,
       customer: { name: 'Cliente Canal', phone: '+21622100187' },
-      shipping: { city: 'Tunis', address: 'Centre', governorate: 'Tunis' },
+      shipping: { city: 'La Marsa', address: 'Centre', governorate: 'Tunis' },
       lines: [{ title: 'Article', quantity: 1, unitPrice: 73 }],
       cancelled: false,
     }
@@ -212,7 +212,7 @@ describe('Sales channels & boutiques', () => {
         isCod: true,
         customerName: 'Hist',
         customerPhone: '+21622000111',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: 'x',
         shippingGov: 'Tunis',
         lines: [],
@@ -314,7 +314,7 @@ describe('Sales channels & boutiques', () => {
         shippingFee: 0,
         isCod: true,
         customer: { name: 'Cliente Étape', phone: '+21622100191' },
-        shipping: { city: 'Tunis', address: 'Centre' },
+        shipping: { city: 'La Marsa', address: 'Centre', governorate: 'Tunis' },
         lines: [{ title: 'Article', quantity: 1, unitPrice: 30 }],
         cancelled: false,
       },
@@ -350,6 +350,8 @@ describe('Sales channels & boutiques', () => {
     const manualDefault = await orders.createManual(tenantId, userId, {
       customerName: 'Cliente Manuelle',
       customerPhone: '+21622100188',
+      shippingGov: 'Tunis',
+      shippingCity: 'La Marsa',
       total: 40,
       lines,
     })
@@ -363,6 +365,8 @@ describe('Sales channels & boutiques', () => {
     const manualExplicit = await orders.createManual(tenantId, userId, {
       customerName: 'Cliente Insta',
       customerPhone: '+21622100189',
+      shippingGov: 'Tunis',
+      shippingCity: 'La Marsa',
       total: 40,
       salesChannelId: channelB,
       lines,
@@ -377,6 +381,8 @@ describe('Sales channels & boutiques', () => {
     const manualNext = await orders.createManual(tenantId, userId, {
       customerName: 'Cliente Suivante',
       customerPhone: '+21622100190',
+      shippingGov: 'Tunis',
+      shippingCity: 'La Marsa',
       total: 40,
       lines,
     })

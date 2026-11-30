@@ -134,7 +134,7 @@ describe('Stock across all locations of a warehouse (WMS ON, stock in bins)', ()
         isCod: true,
         customerName: 'Client ML',
         customerPhone: '+21690111222',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue ML',
         shippingGov: 'Tunis',
         lines: lines.map(([variantId, quantity]) => ({ title: 'Article', quantity, unitPrice: 10, variantId })),

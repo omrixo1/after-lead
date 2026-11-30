@@ -128,7 +128,8 @@ describe('Stock rule engine', () => {
         isCod: true,
         customerName: 'Cliente Test',
         customerPhone: '+21622100187',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
+        shippingGov: 'Tunis',
         shippingAddress: 'Centre',
         lines: [
           {
@@ -429,7 +430,8 @@ describe('Stock rule engine', () => {
         isCod: true,
         customerName: 'Cliente Mixte',
         customerPhone: '+21622100189',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
+        shippingGov: 'Tunis',
         shippingAddress: 'Centre',
         lines: [
           { title: 'Bon', quantity: 1, unitPrice: 25, variantId: goodId, mappingStatus: 'MAPPED', lineType: 'PRODUCT' },
@@ -657,6 +659,7 @@ describe('Stock rule engine', () => {
       customerName: 'Nouvelle Cliente',
       customerPhone: '+21622100188',
       shippingGov: 'Tunis',
+      shippingCity: 'La Marsa',
       total: 40,
       lines: [{ title: 'Article libre', quantity: 1, unitPrice: 40 }],
     })
@@ -669,19 +672,15 @@ describe('Stock rule engine', () => {
     expect(row.stageId).toBe(stageId)
     expect(Number(row.shippingFee)).toBe(7)
 
-    // Sans gouvernorat : pas de frais par défaut tant que l’adresse n’est pas complétée.
+    // Gouvernorat + délégation are mandatory to create an order: without them it is refused (no order without a zone).
     const noGov = await call('POST', '/orders', {
       customerName: 'Sans Gouvernorat',
       customerPhone: '+21622100189',
       total: 40,
       lines: [{ title: 'Article libre', quantity: 1, unitPrice: 40 }],
     })
-    expect(noGov.status).toBe(201)
-    const noGovRow = await prisma.order.findUniqueOrThrow({
-      where: { id: (noGov.body as { id: string }).id },
-      select: { shippingFee: true },
-    })
-    expect(Number(noGovRow.shippingFee)).toBe(0)
+    expect(noGov.status).toBe(400)
+    expect(noGov.body).toMatchObject({ messageCode: 'orders.zoneRequired' })
 
     await call('PATCH', '/inventory/settings', {
       manualOrderStageId: null,

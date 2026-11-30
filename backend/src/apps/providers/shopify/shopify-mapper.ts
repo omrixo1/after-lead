@@ -5,6 +5,7 @@ import {
   type NormalizedOrder,
   typedAddress,
 } from '../../core/normalized-order'
+import { detectTnZone } from '@afterlead/shared'
 import { parseUtmFromLandingSite } from '../../../analytics/sell-delta'
 import { resolveShippingGov } from '../../../orders/tn-governorates'
 import { minimizeShopifyRaw } from './shopify-raw-minimize'
@@ -100,6 +101,13 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
   const utmMedium = journeyUtm.medium || journeyUtm.utm_medium || fromLanding.utmMedium
   const utmCampaign = journeyUtm.campaign || journeyUtm.utm_campaign || fromLanding.utmCampaign
 
+  const zone = detectTnZone({
+    city: cleanShippingCity(shipping.city != null ? String(shipping.city) : ''),
+    province: shipping.province ? String(shipping.province) : null,
+    address1: shipping.address1 != null ? String(shipping.address1) : null,
+    address2: shipping.address2 != null ? String(shipping.address2) : null,
+  })
+
   return {
     externalId: String(order.id ?? order.admin_graphql_api_id ?? ''),
     externalNumber: String(order.name ?? order.order_number ?? ''),
@@ -117,13 +125,17 @@ export function mapShopifyOrder(payload: unknown): NormalizedOrder {
       email: order.email ? String(order.email) : customer.email ? String(customer.email) : undefined,
     },
     shipping: {
-      city: cleanShippingCity(shipping.city != null ? String(shipping.city) : ''),
+      // Gouvernorat + délégation are read against the official list (accents / case ignored). Only a certain match is
+      // prefilled; otherwise the délégation stays empty for the agent (the typed address is kept in `raw`).
+      city: zone.delegation ?? '',
       address: [shipping.address1, shipping.address2].filter(Boolean).map(String).join(', '),
       governorate:
+        zone.governorate ??
         resolveShippingGov(
           shipping.province ? String(shipping.province) : null,
           shipping.city ? String(shipping.city) : null,
-        ) ?? undefined,
+        ) ??
+        undefined,
       zip: shipping.zip != null ? String(shipping.zip) : undefined,
       raw: typedAddress([shipping.address1, shipping.address2, shipping.city, shipping.province, shipping.zip]),
       notes: order.note ? String(order.note) : undefined,

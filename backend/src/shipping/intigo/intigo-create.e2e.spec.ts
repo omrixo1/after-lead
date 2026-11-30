@@ -185,7 +185,7 @@ describe('Intigo createParcelsForOrders (mocked API, real DB)', () => {
         customerName: 'Sami',
         customerPhone: '98123458',
         shippingGov: 'Tunis',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '2 rue Test',
         warehouseId,
         lines: [{ title: 'Item', quantity: 1 }],

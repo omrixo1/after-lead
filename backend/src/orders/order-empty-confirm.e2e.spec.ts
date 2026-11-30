@@ -32,7 +32,7 @@ describe('empty order cannot be confirmed (real service, real database)', () => 
         isCod: true,
         customerName: 'Client EM',
         customerPhone: '+21690111444',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue EM',
         shippingGov: 'Tunis',
         lines: lines as never,

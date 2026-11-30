@@ -86,7 +86,7 @@ describe('Orders API', () => {
         isCod: true,
         customerName: 'Hanen Test',
         customerPhone: '+21622100187',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: 'Centre',
         shippingGov: 'Tunis',
         // CUSTOM = hors catalogue — confirmation sans mapping (test transition, pas stock).

@@ -1,6 +1,6 @@
 import { apiMessage, apiReasonFromError, type ApiReasonFields } from '../common/api-text'
 import { addressDetailsPatch, type AddressDetails, type AddressDetailsBody } from './address-details'
-import { assertDelegationInGovernorate } from './delegation-guard'
+import { assertDelegationInGovernorate, assertZoneComplete, zoneRequiredFor } from './delegation-guard'
 import { mapLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { perfStep } from '../common/perf-trace'
 import {
@@ -885,7 +885,8 @@ export class OrdersService {
     if (!Array.isArray(body.lines) || body.lines.length === 0) {
       throw new BadRequestException('Au moins une ligne produit est requise')
     }
-    assertDelegationInGovernorate({ shippingGov: body.shippingGov, shippingCity: body.shippingCity })
+    // « Créer une commande »: gouvernorat + délégation of that gouvernorat are mandatory (same rule as confirming).
+    assertZoneComplete({ shippingGov: body.shippingGov, shippingCity: body.shippingCity }, 'orders.zoneRequired')
     const details = addressDetailsPatch(body)
 
     const computeTotal = body.computeTotal === true
@@ -1590,6 +1591,8 @@ export class OrdersService {
       next.shippingGov !== order.shippingGov ||
       next.shippingCity !== order.shippingCity ||
       Object.keys(details).length > 0
+    // A confirmed order never goes back to an incomplete zone.
+    if (zoneRequiredFor(order.status)) assertZoneComplete(next, 'orders.zoneRequired')
     if (!changed) return this.getById(tenantId, orderId)
     const data: Prisma.OrderUpdateInput = {
       ...next,

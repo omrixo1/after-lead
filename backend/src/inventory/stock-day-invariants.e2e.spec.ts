@@ -97,7 +97,7 @@ describe('Stock invariants — a full day', () => {
         isCod: true,
         customerName: `Client ${seq}`,
         customerPhone: `+2169022${String(1000 + seq).slice(-4)}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue Day',
         shippingGov: 'Tunis',
         lines: [{ title: 'Article', quantity: qty, unitPrice: 20, variantId }],

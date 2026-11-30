@@ -575,6 +575,16 @@ export const SHIPPING_API_MESSAGES = {
     en: 'Invalid postal code “{value}”: 4 digits',
     ar: 'الرمز البريدي «{value}» غير صالح: 4 أرقام',
   },
+  'orders.confirmZoneRequired': {
+    fr: 'Gouvernorat et délégation obligatoires pour confirmer la commande',
+    en: 'Governorate and delegation are required to confirm the order',
+    ar: 'الولاية والمعتمدية إلزاميتان لتأكيد الطلب',
+  },
+  'orders.zoneRequired': {
+    fr: 'Gouvernorat et délégation obligatoires',
+    en: 'Governorate and delegation are required',
+    ar: 'الولاية والمعتمدية إلزاميتان',
+  },
   'scanDispatch.itemLocked': {
     fr: 'Cette commande est en cours d’envoi ou déjà envoyée',
     en: 'This order is being sent or was already sent',

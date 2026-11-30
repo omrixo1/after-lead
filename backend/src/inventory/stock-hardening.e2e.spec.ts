@@ -172,7 +172,7 @@ describe('Stock / packing hardening', () => {
         isCod: true,
         customerName: 'Client SH',
         customerPhone: `+2169011${String(1000 + orderSeq).slice(-4)}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue SH',
         shippingGov: 'Tunis',
         lines: [{ title: 'Article', quantity: qty, unitPrice: 20, variantId: ws.variantId }],

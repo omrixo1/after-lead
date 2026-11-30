@@ -30,7 +30,7 @@ describe('DashboardService.getAttention', () => {
         isCod: true,
         customerName: 'Attention Test',
         customerPhone: '+21620000000',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: 'Centre',
         shippingGov: 'Tunis',
         lines: [],

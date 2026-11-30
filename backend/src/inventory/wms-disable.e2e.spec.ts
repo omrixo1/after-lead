@@ -164,7 +164,7 @@ describe('WMS ON → OFF consolidation (real services and database)', () => {
         isCod: true,
         customerName: 'Client WD',
         customerPhone: '+21690111444',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue WD',
         shippingGov: 'Tunis',
         lines: [{ title: 'Article', quantity: 2, unitPrice: 5, variantId: v1 }],

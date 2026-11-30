@@ -145,7 +145,7 @@ describe('Warehouse-scoped WMS access', () => {
           isCod: true,
           customerName: 'Client Test',
           customerPhone: '+21690000000',
-          shippingCity: 'Tunis',
+          shippingCity: 'La Marsa',
           shippingAddress: '1 rue test',
           shippingGov: 'Tunis',
           lines: [],

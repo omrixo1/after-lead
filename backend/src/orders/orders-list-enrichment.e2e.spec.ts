@@ -32,7 +32,7 @@ describe('OrdersService.list enrichments', () => {
         isCod: true,
         customerName: 'Enrich Test',
         customerPhone: phone,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: 'Centre',
         shippingGov: 'Tunis',
         lines: lines as object[],

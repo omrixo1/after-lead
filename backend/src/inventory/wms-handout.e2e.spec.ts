@@ -96,7 +96,7 @@ describe('Dotations + colis prêts', () => {
         isCod: true,
         customerName: 'Client HO',
         customerPhone: '+21690000002',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue test',
         shippingGov: 'Tunis',
         lines: lines.map(([variantId, quantity]) => ({ title: 'Article', quantity, unitPrice: 10, variantId })),

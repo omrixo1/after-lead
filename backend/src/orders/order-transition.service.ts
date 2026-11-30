@@ -24,6 +24,7 @@ import { WmsPrepackService } from '../inventory/wms-prepack.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { UpsellPointsService } from '../confirmation/upsell-points.service'
 import { appendOrderEvents, eventsForTransition, productIdsFromLines } from './order-domain-events'
+import { assertZoneComplete } from './delegation-guard'
 import { OrderChangeHooks } from './order-change-hooks.service'
 import { OrderOutboxService } from './order-outbox.service'
 import { firstEnabledStageId, resolveStageAssignment } from './order-stages'
@@ -398,6 +399,7 @@ export class OrderTransitionService implements OnModuleInit {
         stageId: string | null
         total: string | null
         shippingGov: string | null
+        shippingCity: string | null
         source: string
         connectionId: string | null
         holdResumeStatus: OrderStatus | null
@@ -407,7 +409,7 @@ export class OrderTransitionService implements OnModuleInit {
       }>
     >`
       SELECT id, "tenantId", status, lines, "isCod", "stageId",
-             total::text AS total, "shippingGov", source, "connectionId",
+             total::text AS total, "shippingGov", "shippingCity", source, "connectionId",
              "holdResumeStatus", "holdKeptReservation", "stockRuleVersion",
              "updatedAt"
       FROM "Order"
@@ -446,6 +448,21 @@ export class OrderTransitionService implements OnModuleInit {
       !(Array.isArray(order.lines) && order.lines.length > 0)
     ) {
       throw new BadRequestException(apiMessage('confirmation.emptyOrder'))
+    }
+
+    // Confirming needs the delivery zone (gouvernorat + délégation of that gouvernorat), whatever the workspace or the
+    // carrier, on every path (button, bulk, API, automation). An order that is already confirmed (waiting for stock or
+    // a parcel) or resumed from a pause keeps moving.
+    if (
+      (toStatus === OrderStatus.CONFIRMED ||
+        toStatus === OrderStatus.AWAITING_STOCK ||
+        toStatus === OrderStatus.AWAITING_PARCEL) &&
+      fromStatus !== OrderStatus.CONFIRMED &&
+      fromStatus !== OrderStatus.AWAITING_STOCK &&
+      fromStatus !== OrderStatus.AWAITING_PARCEL &&
+      fromStatus !== OrderStatus.ON_HOLD
+    ) {
+      assertZoneComplete({ shippingGov: order.shippingGov, shippingCity: order.shippingCity })
     }
 
     if (fromStatus === OrderStatus.ON_HOLD && toStatus !== order.holdResumeStatus) {

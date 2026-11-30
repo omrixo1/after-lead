@@ -69,7 +69,7 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
         isCod: true,
         customerName: 'Client PF',
         customerPhone: '+21690111222',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue PF',
         shippingGov: 'Tunis',
         // EasySell: ONE line, same variant × N.

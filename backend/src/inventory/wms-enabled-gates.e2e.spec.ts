@@ -88,7 +88,7 @@ describe('wmsEnabled gates (real services, locations OFF vs ON)', () => {
         isCod: true,
         customerName: 'Client WG',
         customerPhone: '+21690111333',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue WG',
         shippingGov: 'Tunis',
         lines: [{ title: 'Article', quantity: 1, unitPrice: 10, variantId }],

@@ -40,6 +40,9 @@ describe('Shipper settings and send triggers (S1)', () => {
         total: 0,
         customerName: 'Ali',
         customerPhone: `9813${String(seq).padStart(4, '0')}`,
+        // Confirming needs a delivery zone (gouvernorat + délégation of that gouvernorat).
+        shippingGov: 'Tunis',
+        shippingCity: 'La Marsa',
         // A confirmed order always has a product (an empty one is refused).
         lines: [{ title: 'Article', quantity: 1, unitPrice: 10 }],
       },

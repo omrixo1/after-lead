@@ -92,7 +92,7 @@ describe('Confirmation queue', () => {
         isCod: true,
         customerName: 'Client Test',
         customerPhone: opts?.phone ?? `+2169${String(10000000 + n).padStart(8, '0')}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue test',
         shippingGov: 'Tunis',
         lines: [
@@ -272,7 +272,7 @@ describe('Confirmation queue', () => {
         isCod: true,
         customerName: 'Manual Client',
         customerPhone: `+2169${String(88000000 + orderIds.length).padStart(8, '0')}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue manual',
         shippingGov: 'Tunis',
         lines: [
@@ -317,6 +317,63 @@ describe('Confirmation queue', () => {
       select: { status: true },
     })
     expect(after?.status).not.toBe(OrderStatus.PENDING)
+  })
+
+  it('confirming needs gouvernorat + délégation of that gouvernorat: 400 until both are saved, then it works', async () => {
+    const order = await seedOrder(tenantId)
+    await prisma.order.update({ where: { id: order.id }, data: { shippingCity: '' } })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    const card = next.body.order as { id: string; updatedAt?: string }
+    expect(card.id).toBe(order.id)
+
+    const refused = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'confirmed', expectedUpdatedAt: card.updatedAt, clientMutationId: `zone-a-${stamp}` },
+      agentAToken,
+    )
+    expect(refused.status).toBe(400)
+    expect(refused.body).toMatchObject({ messageCode: 'orders.confirmZoneRequired' })
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(OrderStatus.PENDING)
+
+    // A délégation of another gouvernorat is refused when saved, and « La Marsa » under Ariana can never be confirmed.
+    const wrong = await call(
+      'PATCH',
+      `/confirmation/order/${order.id}`,
+      { shippingGov: 'Ariana', shippingCity: 'La Marsa' },
+      agentAToken,
+    )
+    expect(wrong.status).toBe(400)
+    expect(wrong.body).toMatchObject({ messageCode: 'orders.delegationOtherGovernorate' })
+
+    const fixed = await call('PATCH', `/confirmation/order/${order.id}`, { shippingCity: 'La Marsa' }, agentAToken)
+    expect(fixed.status).toBeLessThan(300)
+    const fresh = await prisma.order.findUniqueOrThrow({ where: { id: order.id }, select: { updatedAt: true } })
+    const ok = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'confirmed', expectedUpdatedAt: fresh.updatedAt.toISOString(), clientMutationId: `zone-b-${stamp}` },
+      agentAToken,
+    )
+    expect(ok.status).toBeLessThan(300)
+    expect((await prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).not.toBe(OrderStatus.PENDING)
+  })
+
+  it('other outcomes are never blocked by a missing zone (no answer)', async () => {
+    const order = await seedOrder(tenantId)
+    await prisma.order.update({ where: { id: order.id }, data: { shippingCity: '', shippingGov: null } })
+    await call('POST', '/confirmation/session/start', undefined, agentAToken)
+    const next = await nextNonEmpty(agentAToken)
+    const card = next.body.order as { id: string; updatedAt?: string }
+    expect(card.id).toBe(order.id)
+    const out = await call(
+      'POST',
+      '/confirmation/outcome',
+      { outcome: 'no_answer', expectedUpdatedAt: card.updatedAt, clientMutationId: `zone-c-${stamp}` },
+      agentAToken,
+    )
+    expect(out.status).toBeLessThan(300)
   })
 
   it('two agents /next never lock the same order', async () => {
@@ -840,7 +897,7 @@ describe('Confirmation queue', () => {
         isCod: true,
         cancelled: false,
         customer: { name: 'Live Client', phone: '+21691112233' },
-        shipping: { city: 'Tunis', address: '2 rue live', governorate: 'Tunis' },
+        shipping: { city: 'La Marsa', address: '2 rue live', governorate: 'Tunis' },
         lines: [{ title: 'SKU', quantity: 1, unitPrice: 92 }],
         createdAt: new Date(),
       },
@@ -1297,7 +1354,7 @@ describe('Confirmation queue', () => {
         isCod: true,
         customerName: 'Remise Client',
         customerPhone: `+2169${String(77000000 + orderIds.length).padStart(8, '0')}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue remise',
         shippingGov: 'Tunis',
         lines: [
@@ -1480,7 +1537,7 @@ describe('Confirmation queue', () => {
         isCod: true,
         customerName: 'Livraison Client',
         customerPhone: `+2169${String(78000000 + orderIds.length).padStart(8, '0')}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue livraison',
         shippingGov: 'Tunis',
         lines: [
@@ -1526,7 +1583,7 @@ describe('Confirmation queue', () => {
         isCod: true,
         customerName: 'Edit Livraison',
         customerPhone: `+2169${String(79000000 + orderIds.length).padStart(8, '0')}`,
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '1 rue edit',
         shippingGov: 'Tunis',
         lines: [
@@ -1604,7 +1661,7 @@ describe('Confirmation queue', () => {
           isCod: true,
           customerName: 'Offre Client',
           customerPhone: `+2169${String(78000000 + n * 7 + orderIds.length).padStart(8, '0')}`,
-          shippingCity: 'Tunis',
+          shippingCity: 'La Marsa',
           shippingAddress: '1 rue offre',
           shippingGov: 'Tunis',
           lines: lines as never,
@@ -1917,7 +1974,7 @@ describe('Confirmation queue', () => {
               isCod: true,
               customerName: 'Vendu',
               customerPhone: `+2169${String(79000000 + n * 7 + orderIds.length).padStart(8, '0')}`,
-              shippingCity: 'Tunis',
+              shippingCity: 'La Marsa',
               shippingAddress: '1 rue vendu',
               shippingGov: 'Tunis',
               lines: [{ title: 'x', quantity, unitPrice: 12, variantId, productId, mappingStatus: 'MAPPED' }] as never,

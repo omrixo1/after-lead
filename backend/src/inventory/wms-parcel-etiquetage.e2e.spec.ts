@@ -256,7 +256,7 @@ describe('PARCEL_ONLY Étiquetage → handover', () => {
         isCod: true,
         customerName: 'Client PE',
         customerPhone: '+21690111222',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: '10 rue PE',
         shippingGov: 'Tunis',
         lines: [{ title: 'Sac PE', quantity: 1, unitPrice: 20, variantId }],

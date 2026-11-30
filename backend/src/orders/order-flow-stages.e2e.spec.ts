@@ -33,7 +33,7 @@ describe('order flow stages', () => {
         isCod: true,
         customerName: 'Flow Test',
         customerPhone: '+21620000000',
-        shippingCity: 'Tunis',
+        shippingCity: 'La Marsa',
         shippingAddress: 'Centre',
         shippingGov: 'Tunis',
         lines: [],
