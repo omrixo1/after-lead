@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common'
+import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common'
 import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request } from 'express'
 
@@ -14,6 +14,7 @@ import { parseExpectedStatusMap, partitionByExpectedStatus } from '../../orders/
 import { PrismaService } from '../../prisma/prisma.service'
 import { isShipperFulfillmentEnabled } from '../../common/feature-flags'
 import { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
+import { ShipperProductLinkService } from './shipper-product-links.service'
 import { ShipperService } from './shipper.service'
 
 type Authed = Request & { user: JwtPayloadUser }
@@ -27,6 +28,7 @@ const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 export class ShipperController {
   constructor(
     private readonly shipper: ShipperService,
+    private readonly productLinks: ShipperProductLinkService,
     private readonly tenants: TenantContextService,
     private readonly prisma: PrismaService,
   ) {}
@@ -83,6 +85,7 @@ export class ShipperController {
       autoFulfill: row.autoFulfill,
       storeName: row.storeName,
       deliveryProductExternalId: row.deliveryProductExternalId,
+      genericParcel: row.genericParcel,
       defaultStoreName: row.tenant.name,
       lastProductSyncAt: row.lastProductSyncAt,
       lastStockSyncAt: row.lastStockSyncAt,
@@ -103,13 +106,49 @@ export class ShipperController {
       where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
     })
     if (account.serviceMode === 'DELIVERY_ONLY') {
-      // Delivery only: no products / stock to mirror. Re-check the parcel product and the delivery zones instead.
-      const deliveryProduct = await this.shipper.checkDeliveryProduct(account.id)
+      // Delivery only: read the Shipper catalog and link the variants by SKU; refresh the delivery zones too.
+      // « Colis After Lead » is only looked for when the generic parcel is on.
+      const products = await this.shipper.syncProducts(account.id)
       await this.shipper.refreshDivisions(account.id)
-      return { ok: true, deliveryProduct }
+      const deliveryProduct = account.genericParcel ? await this.shipper.checkDeliveryProduct(account.id) : undefined
+      return { ok: true, products, ...(deliveryProduct ? { deliveryProduct } : {}) }
     }
-    await this.shipper.syncProducts(account.id)
-    return { ok: true }
+    const products = await this.shipper.syncProducts(account.id)
+    return { ok: true, products }
+  }
+
+  /** Settings table: each After Lead variant and whether it is linked to a product created on Shipper. */
+  @RequirePermission('delivery.view')
+  @Get('product-links')
+  async productLinkTable(
+    @Req() req: Authed,
+    @Query('search') search?: string,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+  ) {
+    return this.productLinks.table(await this.tenants.resolveTenantId(req.user), {
+      search,
+      status,
+      page: page ? Number(page) : undefined,
+    })
+  }
+
+  /** The Shipper catalog (as of the last sync) for the manual-link dropdown. */
+  @RequirePermission('delivery.view')
+  @Get('product-links/options')
+  async productLinkOptions(@Req() req: Authed) {
+    return this.productLinks.options(await this.tenants.resolveTenantId(req.user))
+  }
+
+  /** Manual link (exception to the SKU match); mappingId null removes the link. */
+  @RequirePermission('delivery.manage')
+  @Post('product-links/:variantId')
+  async setProductLink(
+    @Req() req: Authed,
+    @Param('variantId') variantId: string,
+    @Body() body: { mappingId?: string | null },
+  ) {
+    return this.productLinks.link(await this.tenants.resolveTenantId(req.user), variantId, body.mappingId ?? null)
   }
 
   @RequirePermission('delivery.manage')
@@ -154,7 +193,7 @@ export class ShipperController {
     if (!row) return { ok: false }
     await this.prisma.fulfillmentProductMapping.update({
       where: { id },
-      data: { variantId: body.variantId },
+      data: { variantId: body.variantId, manualLink: true },
     })
     await this.shipper.syncStock(row.accountId)
     return { ok: true }

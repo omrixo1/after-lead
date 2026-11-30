@@ -20,6 +20,16 @@ export const APPS_API_MESSAGES = {
     en: 'Shipper fulfillment (3PL) mode is disabled. Send parcels from “Scan parcels”.',
     ar: 'وضع التخزين والتجهيز (3PL) لدى Shipper معطّل. أرسل الطرود من «مسح الطرود».',
   },
+  'apps.shipperProductNotFound': {
+    fr: 'Produit introuvable (After Lead ou catalogue Shipper). Synchronisez les produits Shipper puis réessayez.',
+    en: 'Product not found (After Lead or Shipper catalog). Synchronise the Shipper products, then try again.',
+    ar: 'المنتج غير موجود (After Lead أو كتالوج Shipper). زامن منتجات Shipper ثم أعد المحاولة.',
+  },
+  'apps.shipperProductAlreadyLinked': {
+    fr: 'Ce produit Shipper est déjà lié à une autre variante After Lead. Déliez-le d’abord.',
+    en: 'This Shipper product is already linked to another After Lead variant. Unlink it first.',
+    ar: 'منتج Shipper هذا مرتبط بالفعل بمتغيّر آخر في After Lead. افصل الربط أولاً.',
+  },
   'apps.shipperSendStageRequired': {
     fr: 'Choisissez l’étape qui envoie les commandes chez Shipper.',
     en: 'Choose the stage that sends orders to Shipper.',

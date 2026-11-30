@@ -326,6 +326,8 @@ describe("Shipper service", () => {
       },
       fulfillmentProductMapping: {
         upsert: jest.fn(async () => ({})),
+        updateMany: jest.fn(async () => ({ count: 0 })),
+        count: jest.fn(async () => 0),
         findMany: jest.fn(async () => [{ variantId: "v1", availableQty: 3 }]),
         findFirst: jest.fn(async () => ({ externalVariantId: "var-uuid" })),
       },
@@ -534,7 +536,7 @@ describe("Shipper service", () => {
       return prisma;
     }
 
-    it("creates the CarrierAccount « shipper » with the same credentials, no warehouse, no stock sync", async () => {
+    it("creates the CarrierAccount « shipper », links the products by SKU, no warehouse, no stock sync", async () => {
       const prisma = freshPrisma();
       const { fetchImpl } = router(
         catalog([
@@ -556,7 +558,8 @@ describe("Shipper service", () => {
         warehouseId: null,
         carrierAccountId: "ca1",
       });
-      expect(res.deliveryProduct).toEqual({ status: "ok", id: "var-al" });
+      // Real products (default): « Colis After Lead » is not looked for; the catalog is read to link by SKU.
+      expect(res.deliveryProduct).toEqual({ status: "unchecked", id: null });
       expect(prisma.fulfillmentAccount.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           create: expect.objectContaining({
@@ -566,7 +569,11 @@ describe("Shipper service", () => {
         }),
       );
       expect(prisma.warehouse.create).not.toHaveBeenCalled();
-      expect(prisma.fulfillmentProductMapping.upsert).not.toHaveBeenCalled();
+      expect(prisma.fulfillmentProductMapping.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ externalVariantId: "var-al", externalSku: "AL-PARCEL" }),
+        }),
+      );
       expect(prisma.carrierAccount.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -578,8 +585,13 @@ describe("Shipper service", () => {
       );
     });
 
-    it("connects but reports « missing » when « Colis After Lead » (AL-PARCEL) is not in the catalog", async () => {
+    it("generic parcel on: connects but reports « missing » when « Colis After Lead » (AL-PARCEL) is not in the catalog", async () => {
       const prisma = freshPrisma();
+      prisma.fulfillmentAccount.upsert = jest.fn(async () => ({
+        ...prisma.account,
+        warehouseId: null,
+        genericParcel: true,
+      })) as never;
       const { fetchImpl } = router(
         catalog([{ uuid: "other", name: "Autre", sku: "X", variants: [] }]),
       );

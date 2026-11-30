@@ -8,6 +8,7 @@ import { CarrierStageMappingController } from './carrier-stage-mapping.controlle
 import { CarrierStageMappingService } from './carrier-stage-mapping.service'
 import { ShipperController } from './shipper/shipper.controller'
 import { ShipperCron } from './shipper/shipper.cron'
+import { ShipperProductLinkService } from './shipper/shipper-product-links.service'
 import { ShipperService } from './shipper/shipper.service'
 import { ShipperWebhookController } from './shipper/shipper-webhook.controller'
 
@@ -19,7 +20,7 @@ import { ShipperWebhookController } from './shipper/shipper-webhook.controller'
     forwardRef(() => ShippingModule),
   ],
   controllers: [ShipperController, ShipperWebhookController, CarrierStageMappingController],
-  providers: [ShipperService, ShipperCron, CarrierStageMappingService],
-  exports: [ShipperService, CarrierStageMappingService],
+  providers: [ShipperService, ShipperProductLinkService, ShipperCron, CarrierStageMappingService],
+  exports: [ShipperService, ShipperProductLinkService, CarrierStageMappingService],
 })
 export class FulfillmentModule {}

@@ -36,6 +36,7 @@ import {
   verifyShipperSignature,
 } from './shipper-payload'
 import { mapShipperContactTask } from './shipper-confirmation'
+import { ShipperProductLinkService } from './shipper-product-links.service'
 import { CarrierStageMappingService } from '../carrier-stage-mapping.service'
 import type { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
 import { mapShipperStatus } from './shipper-status'
@@ -93,6 +94,7 @@ export const SETTINGS_SELECT = {
   autoFulfill: true,
   storeName: true,
   deliveryProductExternalId: true,
+  genericParcel: true,
 } as const
 
 const SHIPPER_CARRIER_KEY = 'shipper'
@@ -101,6 +103,7 @@ const SHIPPER_CARRIER_KEY = 'shipper'
 export class ShipperService implements OnModuleInit {
   private readonly logger = new Logger(ShipperService.name)
   private readonly sendSettings = new Map<string, { value: SendSettings | null; at: number }>()
+  private linkService?: ShipperProductLinkService
 
   constructor(
     private readonly prisma: PrismaService,
@@ -117,6 +120,11 @@ export class ShipperService implements OnModuleInit {
     private readonly tariffs?: ShippingTariffService,
     @Optional() private readonly changeHooks?: OrderChangeHooks,
   ) {}
+
+  /** Order lines → Shipper products (stateless: built on first use so manual constructions keep working). */
+  private get productLinks(): ShipperProductLinkService {
+    return (this.linkService ??= new ShipperProductLinkService(this.prisma))
+  }
 
   onModuleInit() {
     this.changeHooks?.register('shipper.autoSend', (change) => this.onOrderChange(change))
@@ -172,8 +180,10 @@ export class ShipperService implements OnModuleInit {
       resolvedDeliveryProduct = await this.assertDeliveryProductUuid(account.id, manualDeliveryProduct)
     } else if (
       nextMode === FulfillmentServiceMode.DELIVERY_ONLY &&
+      (dto.genericParcel ?? account.genericParcel) &&
       !account.deliveryProductExternalId
     ) {
+      // The generic parcel needs « Colis After Lead » on Shipper; the real products do not.
       resolvedDeliveryProduct = await this.ensureDeliveryProduct(account.id)
     }
     const sendTrigger = dto.sendTrigger ?? account.sendTrigger
@@ -199,6 +209,7 @@ export class ShipperService implements OnModuleInit {
         ...(dto.preferWhenStock != null ? { preferWhenStock: dto.preferWhenStock } : {}),
         ...(dto.serviceMode ? { serviceMode: dto.serviceMode } : {}),
         ...(dto.confirmationBy ? { confirmationBy: dto.confirmationBy } : {}),
+        ...(dto.genericParcel != null ? { genericParcel: dto.genericParcel } : {}),
         ...(autoFulfill !== undefined ? { autoFulfill } : {}),
         ...(storeName !== undefined ? { storeName } : {}),
         ...(resolvedDeliveryProduct !== undefined
@@ -451,7 +462,14 @@ export class ShipperService implements OnModuleInit {
         deliveryProduct: { status: 'unchecked' as const, id: null as string | null },
       }
     }
-    const deliveryProduct = await this.checkDeliveryProduct(account.id, args.fetchImpl)
+    // Delivery only: link the After Lead variants to the products created on Shipper (SKU = Référence). A catalog
+    // that cannot be read now does not block the connection: « Synchroniser les produits Shipper » retries it.
+    await this.syncProducts(account.id, args.fetchImpl).catch((err) =>
+      this.logger.warn(`Shipper sync produits impossible: ${err instanceof Error ? err.message : err}`),
+    )
+    const deliveryProduct = account.genericParcel
+      ? await this.checkDeliveryProduct(account.id, args.fetchImpl)
+      : { status: 'unchecked' as const, id: null as string | null }
     const carrierAccountId = await this.upsertShipperCarrierAccount(args.tenantId, account.id)
     return {
       accountId: account.id,
@@ -503,70 +521,123 @@ export class ShipperService implements OnModuleInit {
     return { ok: true as const }
   }
 
+  /**
+   * Reads the WHOLE Shipper catalog, then (1) refreshes the stored products, (2) links each After Lead variant to the
+   * Shipper product (or option) whose Référence equals its SKU, (3) deactivates products that left the catalog.
+   * Nothing is written when the catalog cannot be read completely. A Référence shared by several Shipper products,
+   * and links made by hand, are never auto-linked / overwritten.
+   */
   async syncProducts(accountId: string, fetchImpl?: ShipperFetch) {
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
     const key = this.crypto.decryptUtf8(account.credentialsEnc)
     const client = this.client(key, fetchImpl)
+    type Row = {
+      externalProductId: string
+      externalVariantId: string
+      sku: string | null
+      name: string
+      qty: number
+    }
+    const catalog: Row[] = []
     let page = 1
     let last = 1
-    const variants = await this.prisma.variant.findMany({
-      where: { tenantId: account.tenantId, sku: { not: null } },
-      select: { id: true, sku: true },
-    })
-    const bySku = new Map(variants.filter((v) => v.sku).map((v) => [v.sku!.trim().toLowerCase(), v.id]))
     do {
       const res = await client.request('GET', `/products?per_page=100&page=${page}`)
       if (res.status >= 400) throw new BadRequestException(frenchShipperError(res.status, res.body))
       const payload = res.body as { data?: ProductRow[]; pagination?: { last_page?: number } }
       last = payload.pagination?.last_page ?? 1
       for (const product of payload.data ?? []) {
-        const rows = product.variants?.length
-          ? product.variants.map((v) => ({
+        if (product.variants?.length) {
+          for (const v of product.variants) {
+            catalog.push({
               externalProductId: product.uuid,
               externalVariantId: v.uuid,
-              sku: v.sku || product.sku,
+              sku: (v.sku || product.sku || '').trim() || null,
               name: `${product.name} ${v.name}`.trim(),
               qty: v.available_qte ?? product.available_qte ?? 0,
-            }))
-          : [{
-              externalProductId: product.uuid,
-              externalVariantId: product.uuid,
-              sku: product.sku,
-              name: product.name,
-              qty: product.available_qte ?? 0,
-            }]
-        for (const row of rows) {
-          const variantId = row.sku ? bySku.get(row.sku.trim().toLowerCase()) ?? null : null
-          await this.prisma.fulfillmentProductMapping.upsert({
-            where: {
-              accountId_externalVariantId: { accountId, externalVariantId: row.externalVariantId },
-            },
-            create: {
-              accountId,
-              externalProductId: row.externalProductId,
-              externalVariantId: row.externalVariantId,
-              externalSku: row.sku ?? null,
-              name: row.name,
-              availableQty: row.qty,
-              variantId,
-            },
-            update: {
-              externalSku: row.sku ?? null,
-              name: row.name,
-              availableQty: row.qty,
-              ...(variantId ? { variantId } : {}),
-              active: true,
-            },
+            })
+          }
+        } else {
+          catalog.push({
+            externalProductId: product.uuid,
+            externalVariantId: product.uuid,
+            sku: (product.sku ?? '').trim() || null,
+            name: product.name,
+            qty: product.available_qte ?? 0,
           })
         }
       }
       page += 1
     } while (page <= last)
+
+    // Packs are sent as their components: only physical, non-pack variants are linked.
+    const variants = await this.prisma.variant.findMany({
+      where: { tenantId: account.tenantId, sku: { not: null }, isBundle: false },
+      select: { id: true, sku: true },
+    })
+    const bySku = new Map<string, string>()
+    for (const v of variants) {
+      const k = (v.sku ?? '').trim().toLowerCase()
+      if (k) bySku.set(k, v.id)
+    }
+    const skuCount = new Map<string, number>()
+    for (const r of catalog) {
+      const k = r.sku?.toLowerCase()
+      if (k) skuCount.set(k, (skuCount.get(k) ?? 0) + 1)
+    }
+    const existing = await this.prisma.fulfillmentProductMapping.findMany({
+      where: { accountId },
+      select: { externalVariantId: true, manualLink: true, variantId: true },
+    })
+    const existingBy = new Map(existing.map((e) => [e.externalVariantId, e]))
+    const manualVariants = new Set(existing.filter((e) => e.manualLink && e.variantId).map((e) => e.variantId!))
+    const deliveryOnly = account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
+    const linkedNow = new Set<string>()
+    for (const row of catalog) {
+      const k = row.sku?.toLowerCase()
+      let variantId: string | null = k && skuCount.get(k) === 1 ? (bySku.get(k) ?? null) : null
+      // One After Lead variant = one Shipper product: a hand-made link (or an earlier SKU match) wins.
+      if (variantId && (manualVariants.has(variantId) || linkedNow.has(variantId))) variantId = null
+      const prev = existingBy.get(row.externalVariantId)
+      if (variantId) linkedNow.add(variantId)
+      // Delivery only: the SKU is the rule, so a link whose SKU no longer matches goes away (hand-made ones stay).
+      const relink = prev?.manualLink ? {} : variantId ? { variantId } : deliveryOnly ? { variantId: null } : {}
+      await this.prisma.fulfillmentProductMapping.upsert({
+        where: { accountId_externalVariantId: { accountId, externalVariantId: row.externalVariantId } },
+        create: {
+          accountId,
+          externalProductId: row.externalProductId,
+          externalVariantId: row.externalVariantId,
+          externalSku: row.sku,
+          name: row.name,
+          availableQty: row.qty,
+          variantId,
+        },
+        update: {
+          externalSku: row.sku,
+          name: row.name,
+          availableQty: row.qty,
+          ...relink,
+          active: true,
+        },
+      })
+    }
+    // Products deleted on Shipper are no longer linkable (the whole catalog was read).
+    await this.prisma.fulfillmentProductMapping.updateMany({
+      where: { accountId, active: true, externalVariantId: { notIn: catalog.map((r) => r.externalVariantId) } },
+      data: { active: false },
+    })
     await this.syncStock(accountId)
     await this.prisma.fulfillmentAccount.update({
       where: { id: accountId },
       data: { lastProductSyncAt: new Date() },
     })
+    return {
+      products: catalog.length,
+      linked: await this.prisma.fulfillmentProductMapping.count({
+        where: { accountId, active: true, variantId: { not: null } },
+      }),
+    }
   }
 
   async syncStock(accountId: string) {
@@ -723,7 +794,8 @@ export class ShipperService implements OnModuleInit {
     if (existing?.fulfillmentExternalId && existing.trackingNumber) {
       return { trackingNumber: existing.trackingNumber, carrierRef: existing.fulfillmentExternalId }
     }
-    await this.ensureDeliveryProduct(account.id, args.fetchImpl)
+    // Only the generic parcel needs « Colis After Lead » on Shipper; the real products are linked by SKU.
+    if (account.genericParcel) await this.ensureDeliveryProduct(account.id, args.fetchImpl)
     const fresh = await this.requireAccount(args.tenantId)
     const key = this.crypto.decryptUtf8(fresh.credentialsEnc)
     const client = this.client(key, args.fetchImpl)
@@ -771,7 +843,7 @@ export class ShipperService implements OnModuleInit {
     fetchImpl?: ShipperFetch
   }) {
     const account = await this.requireAccount(args.tenantId)
-    if (account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) {
+    if (account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY && account.genericParcel) {
       await this.ensureDeliveryProduct(account.id, args.fetchImpl)
     }
     const fresh = await this.requireAccount(args.tenantId)
@@ -869,6 +941,7 @@ export class ShipperService implements OnModuleInit {
       autoFulfill: boolean
       serviceMode: FulfillmentServiceMode
       deliveryProductExternalId: string | null
+      genericParcel: boolean
     }
     orderId: string
     client: ShipperClient
@@ -944,10 +1017,25 @@ export class ShipperService implements OnModuleInit {
     }
     const deliveryOnly = args.account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
     const items: Array<{ id: string; quantity: number; total_price: number }> = []
-    if (deliveryOnly) {
+    if (deliveryOnly && args.account.genericParcel) {
+      // Setting « Envoyer un colis générique »: one parcel « Colis After Lead » for the whole amount.
       const productId =
         args.account.deliveryProductExternalId || (await this.ensureDeliveryProduct(args.account.id))
       items.push({ id: productId, quantity: 1, total_price: Number(order.total) })
+    } else if (deliveryOnly) {
+      // The order's real products, each created by hand on Shipper. The scan pre-check already told the packer what
+      // is missing; this is the safety net for every other way of sending.
+      const plan = await this.productLinks.plan(args.account.tenantId, args.account.id, order)
+      if (plan.problems.length) {
+        const message = `Produit non créé sur Shipper : ${[...new Set(plan.problems.map((p) => p.label))].join(', ')}`
+        await this.failSend(order.id, message)
+        return { orderId: order.id, ok: false, error: message }
+      }
+      if (!plan.items.length) {
+        await this.failSend(order.id, 'Aucun article physique à expédier')
+        return { orderId: order.id, ok: false, error: 'Aucun article physique à expédier' }
+      }
+      items.push(...plan.items)
     } else {
       const lines = Array.isArray(order.lines) ? (order.lines as Array<Record<string, unknown>>) : []
       let skippedNonPhysical = 0
