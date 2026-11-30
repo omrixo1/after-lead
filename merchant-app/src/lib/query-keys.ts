@@ -47,6 +47,13 @@ export const queryKeys = {
       ['integrations', ...scopePrefix(scope), 'connections'] as const,
     catalog: (scope: QueryScope) =>
       ['integrations', ...scopePrefix(scope), 'catalog'] as const,
+    /** Shipper delivery only: After Lead variants ↔ products created on Shipper (table + dropdown). */
+    shipperLinks: (scope: QueryScope) =>
+      ['integrations', ...scopePrefix(scope), 'shipperLinks'] as const,
+    shipperLinkTable: (scope: QueryScope, filters: Record<string, unknown>) =>
+      ['integrations', ...scopePrefix(scope), 'shipperLinks', 'table', filters] as const,
+    shipperLinkOptions: (scope: QueryScope) =>
+      ['integrations', ...scopePrefix(scope), 'shipperLinks', 'options'] as const,
   },
   /** Report headline numbers (Analytique overview) — memory only. */
   reports: {

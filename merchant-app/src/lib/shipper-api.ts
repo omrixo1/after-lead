@@ -14,6 +14,8 @@ export type ShipperSettings = {
   autoFulfill: boolean
   storeName: string | null
   deliveryProductExternalId: string | null
+  /** Delivery only: send ONE generic parcel (« Colis After Lead ») instead of the real products. */
+  genericParcel: boolean
 }
 
 export type ShipperAccount = {
@@ -56,7 +58,11 @@ export function disconnectShipper(token: string) {
 }
 
 export function syncShipper(token: string) {
-  return apiFetch<{ ok: true; deliveryProduct?: { status: 'ok' | 'missing'; id: string | null } }>(
+  return apiFetch<{
+    ok: true
+    products?: { products: number; linked: number }
+    deliveryProduct?: { status: 'ok' | 'missing'; id: string | null }
+  }>(
     '/fulfillment/shipper/sync',
     { token, method: 'POST' },
   )
@@ -111,5 +117,61 @@ export function linkShipperProduct(token: string, id: string, variantId: string)
     token,
     method: 'POST',
     body: JSON.stringify({ variantId }),
+  })
+}
+
+export type ShipperLinkStatus = 'linked' | 'not_created' | 'sku_missing' | 'duplicate'
+
+export type ShipperLinkRow = {
+  variantId: string
+  productTitle: string
+  /** Empty when the variant carries the product's own name (default variant). */
+  variantTitle: string
+  sku: string | null
+  imageUrl: string | null
+  status: ShipperLinkStatus
+  shipper: { mappingId: string; name: string | null; sku: string | null; manual: boolean } | null
+}
+
+export type ShipperLinkTable = {
+  rows: ShipperLinkRow[]
+  page: number
+  pageSize: number
+  total: number
+  counts: { all: number; linked: number; notCreated: number; skuMissing: number }
+  lastProductSyncAt: string | null
+}
+
+export type ShipperLinkOption = {
+  mappingId: string
+  name: string | null
+  sku: string | null
+  linkedVariantId: string | null
+}
+
+/** Each After Lead variant and whether it is linked to a product created on Shipper. */
+export function fetchShipperProductLinks(
+  token: string,
+  query: { search?: string; status?: string; page?: number },
+) {
+  const params = new URLSearchParams()
+  if (query.search?.trim()) params.set('search', query.search.trim())
+  if (query.status) params.set('status', query.status)
+  if (query.page && query.page > 1) params.set('page', String(query.page))
+  const qs = params.toString()
+  return apiFetch<ShipperLinkTable>(`/fulfillment/shipper/product-links${qs ? `?${qs}` : ''}`, { token })
+}
+
+/** The Shipper catalog as of the last sync (manual-link dropdown). */
+export function fetchShipperLinkOptions(token: string) {
+  return apiFetch<{ options: ShipperLinkOption[] }>('/fulfillment/shipper/product-links/options', { token })
+}
+
+/** Manual link (exception to the SKU match); `mappingId` null removes the link. */
+export function setShipperProductLink(token: string, variantId: string, mappingId: string | null) {
+  return apiFetch<{ ok: true }>(`/fulfillment/shipper/product-links/${encodeURIComponent(variantId)}`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({ mappingId }),
   })
 }

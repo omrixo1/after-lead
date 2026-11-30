@@ -11,6 +11,7 @@ import {
   type ShipperSettings,
 } from '@/lib/shipper-api'
 import { useStageLabel } from '@/lib/stage-label'
+import { ShipperProductLinks } from './ShipperProductLinks'
 import { fetchWorkflow, type WorkflowStage } from '@/lib/workflow-api'
 import {
   SettingsAdvanced,
@@ -71,7 +72,9 @@ export function ShipperSettingsSection({
   const deliveryOnly = serviceMode === 'DELIVERY_ONLY'
   // The 3PL mode stays hidden behind FEATURE_SHIPPER_FULFILLMENT (the backend refuses it when off).
   const SHIPPER_FULFILLMENT_UI = account.fulfillmentAvailable === true
-  const productMissing = deliveryOnly && !account.deliveryProductExternalId
+  const genericParcel = account.genericParcel === true
+  // « Colis After Lead » only matters for the generic parcel; real products are linked in the table below.
+  const productMissing = deliveryOnly && genericParcel && !account.deliveryProductExternalId
   const locked = !canManage || saving || deliveryBusy
   const needManualUuid = Boolean(deliveryError) || productMissing
 
@@ -144,6 +147,21 @@ export function ShipperSettingsSection({
         autoFulfill: false,
         deliveryProductExternalId: synced.deliveryProductExternalId,
       })
+    } catch (err) {
+      setDeliveryError(err instanceof Error ? err.message : t('common.error'))
+      setDeliveryErrorCode(deliveryMessageCode(err))
+    } finally {
+      setDeliveryBusy(false)
+    }
+  }
+
+  async function toggleGenericParcel(next: boolean) {
+    if (locked) return
+    setDeliveryBusy(true)
+    setDeliveryError(null)
+    setDeliveryErrorCode(null)
+    try {
+      await onSave({ genericParcel: next })
     } catch (err) {
       setDeliveryError(err instanceof Error ? err.message : t('common.error'))
       setDeliveryErrorCode(deliveryMessageCode(err))
@@ -261,12 +279,14 @@ export function ShipperSettingsSection({
           </SettingsField>
         ) : null}
 
-        {deliveryOnly && account.deliveryProductExternalId && !deliveryError ? (
+        {deliveryOnly && genericParcel && account.deliveryProductExternalId && !deliveryError ? (
           <p className="text-[12px] text-neutral-500">
             {t('shippingUi.app.deliveryProductLinked', { id: account.deliveryProductExternalId })}
           </p>
         ) : null}
       </div>
+
+      {deliveryOnly && !genericParcel ? <ShipperProductLinks token={token} canManage={canManage} /> : null}
 
       <div className="space-y-2">
         <p className={sx.label}>{t('shippingUi.app.confirmationBy')}</p>
@@ -353,6 +373,18 @@ export function ShipperSettingsSection({
           />
         </SettingsField>
       </div>
+
+      {deliveryOnly ? (
+        <SettingsAdvanced>
+          <SettingsToggleRow
+            label={t('shipperProducts.genericParcel')}
+            tip={t('shipperProducts.genericParcelHint')}
+            checked={genericParcel}
+            disabled={locked}
+            onCheckedChange={(checked) => void toggleGenericParcel(checked)}
+          />
+        </SettingsAdvanced>
+      ) : null}
 
       {SHIPPER_FULFILLMENT_UI ? (
       <SettingsAdvanced>

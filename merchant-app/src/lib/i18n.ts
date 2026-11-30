@@ -27,6 +27,7 @@ import { SETTINGS_INVENTORY_I18N } from '@/lib/settings-inventory-messages'
 import { CONFIRMATION_QUEUE_I18N } from '@/lib/confirmation-queue-messages'
 import { ORDERS_UI_I18N } from '@/lib/orders-messages'
 import { SCAN_DISPATCH_I18N } from '@/lib/scan-dispatch-messages'
+import { SHIPPER_PRODUCTS_I18N } from '@/lib/shipper-products-messages'
 import { SHIP_I18N } from '@/lib/ship-messages'
 import { ADDRESS_I18N } from '@/lib/address-messages'
 import { ORDER_FORM_I18N } from '@/lib/order-form-messages'
@@ -818,6 +819,7 @@ const messages = {
     ...ORDERS_UI_I18N.fr,
     ...SHIPPING_UI_I18N.fr,
     ...SCAN_DISPATCH_I18N.fr,
+    ...SHIPPER_PRODUCTS_I18N.fr,
     ...SHIP_I18N.fr,
     ...ADDRESS_I18N.fr,
     ...ORDER_FORM_I18N.fr,
@@ -4135,6 +4137,7 @@ const messages = {
     ...ORDERS_UI_I18N.en,
     ...SHIPPING_UI_I18N.en,
     ...SCAN_DISPATCH_I18N.en,
+    ...SHIPPER_PRODUCTS_I18N.en,
     ...SHIP_I18N.en,
     ...ADDRESS_I18N.en,
     ...ORDER_FORM_I18N.en,
@@ -7449,6 +7452,7 @@ const messages = {
     ...ORDERS_UI_I18N.ar,
     ...SHIPPING_UI_I18N.ar,
     ...SCAN_DISPATCH_I18N.ar,
+    ...SHIPPER_PRODUCTS_I18N.ar,
     ...SHIP_I18N.ar,
     ...ADDRESS_I18N.ar,
     ...ORDER_FORM_I18N.ar,

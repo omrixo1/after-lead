@@ -655,6 +655,27 @@ export function AppSettingsPanelsSkeleton({ fields = 6 }: { fields?: number }) {
   )
 }
 
+/** Shipper (livraison seule) : tableau des produits liés — filtres, recherche, lignes produit / SKU / lien / statut. */
+export function ShipperProductLinksSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <div aria-busy="true" className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Skeleton className="h-8 w-24 rounded-full" />
+        <Skeleton className="h-8 w-24 rounded-full" />
+        <Skeleton className="h-8 w-28 rounded-full" />
+        <Skeleton className="ms-auto h-9 w-56 max-w-full rounded-lg" />
+      </div>
+      <SkeletonTable
+        rows={rows}
+        columnWidths={['1.4fr', '110px', '1.4fr', '140px']}
+        cellKinds={['long', 'short', 'long', 'badge']}
+        doubleLineColumns={[0]}
+        minWidth={640}
+      />
+    </div>
+  )
+}
+
 /** Approvisionnement : en-tête + section formulaire + tableau. */
 export function ProcurementPageSkeleton() {
   return (

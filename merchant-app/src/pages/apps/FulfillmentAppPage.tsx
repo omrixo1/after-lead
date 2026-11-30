@@ -216,35 +216,27 @@ function ShipperConnectPanel() {
                       />
                     ) : null}
                     <div className="flex flex-wrap gap-2 border-t border-neutral-100 pt-4 dark:border-white/[0.06]">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        loading={busy}
-                        onClick={() => {
-                          if (!token) return
-                          const deliveryOnly = account.serviceMode === 'DELIVERY_ONLY'
-                          setBusy(true)
-                          setError(null)
-                          setNotice(null)
-                          void syncShipper(token)
-                            .then(async (res) => {
-                              if (!deliveryOnly) {
-                                setNotice(t('shippingUi.app.synced'))
-                                return
-                              }
-                              const next = await fetchShipperAccount(token)
-                              setAccount(next)
-                              if (res.deliveryProduct?.status === 'ok') setNotice(t('shippingUi.app.productChecked'))
-                            })
-                            .catch((err: Error) => setError(err.message))
-                            .finally(() => setBusy(false))
-                        }}
-                      >
-                        <RefreshCw className="size-3.5" />
-                        {account.serviceMode === 'DELIVERY_ONLY'
-                          ? t('shippingUi.app.checkProduct')
-                          : t('shippingUi.app.sync')}
-                      </Button>
+                      {/* Delivery only: « Synchroniser les produits Shipper » sits in the products table. */}
+                      {account.serviceMode !== 'DELIVERY_ONLY' ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          loading={busy}
+                          onClick={() => {
+                            if (!token) return
+                            setBusy(true)
+                            setError(null)
+                            setNotice(null)
+                            void syncShipper(token)
+                              .then(() => setNotice(t('shippingUi.app.synced')))
+                              .catch((err: Error) => setError(err.message))
+                              .finally(() => setBusy(false))
+                          }}
+                        >
+                          <RefreshCw className="size-3.5" />
+                          {t('shippingUi.app.sync')}
+                        </Button>
+                      ) : null}
                       {canManage ? (
                         <Button
                           type="button"
