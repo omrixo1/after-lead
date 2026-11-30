@@ -64,6 +64,34 @@ describe('buildConnectionStates', () => {
     })
   })
 
+  it('counts Shipper once when it is a carrier (DELIVERY_ONLY): the CarrierAccount is the account', () => {
+    const updated = new Date('2026-02-01T08:00:00.000Z')
+    const reconcile = new Date('2026-02-03T08:00:00.000Z')
+    const result = buildConnectionStates({
+      providers,
+      apps: [],
+      requests: [],
+      carriers: [{ carrierKey: 'shipper', name: 'Shipper', active: true, updatedAt: updated }],
+      fulfillments: [
+        {
+          provider: 'shipper',
+          status: 'CONNECTED',
+          name: 'Shipper',
+          serviceMode: 'DELIVERY_ONLY',
+          lastProductSyncAt: null,
+          lastStockSyncAt: null,
+          lastReconcileAt: reconcile,
+        },
+      ],
+    })
+    expect(result.shipper).toMatchObject({
+      state: 'CONNECTED',
+      count: 1,
+      label: 'Shipper',
+      lastSyncAt: reconcile.toISOString(),
+    })
+  })
+
   it('marks EXPIRED when authFailureCount >= 3 and no healthy account', () => {
     const result = buildConnectionStates({
       providers,

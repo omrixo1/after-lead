@@ -63,8 +63,9 @@ export class IntegrationsService {
     for (const row of carriers) {
       counts.set(row.carrierKey, (counts.get(row.carrierKey) ?? 0) + row._count._all)
     }
-    if (shipper && shipper.status !== 'DISCONNECTED') {
-      counts.set('shipper', (counts.get('shipper') ?? 0) + 1)
+    // Shipper as a carrier (DELIVERY_ONLY) is already counted through its CarrierAccount.
+    if (shipper && shipper.status !== 'DISCONNECTED' && !counts.get('shipper')) {
+      counts.set('shipper', 1)
     }
     return buildIntegrationsCatalog(this.registry.catalog(), counts)
   }
@@ -133,8 +134,22 @@ export class IntegrationsService {
       }
     })
 
+    // Shipper « Livraison uniquement » is a carrier: one card in Livraison (not a warehouse), and its CarrierAccount
+    // is not listed a second time below.
+    const shipperAsCarrier = shipper != null && shipper.serviceMode === 'DELIVERY_ONLY'
+    const shipperCarrier = shipperAsCarrier ? carriers.find((c) => c.carrierKey === 'shipper') : undefined
     if (shipper) {
       const meta = metaByKey.get('shipper')
+      const shipperUsedBy: Array<{ kind: string; label: string }> = []
+      if (shipperAsCarrier) {
+        // The card names the mode: Shipper is a carrier here, not a warehouse.
+        shipperUsedBy.push({ kind: 'service_mode', label: 'DELIVERY_ONLY' })
+        if (shipperCarrier && shippingSettings?.defaultCarrierAccountId === shipperCarrier.id) {
+          shipperUsedBy.push({ kind: 'default_carrier', label: 'Transporteur par défaut' })
+        }
+      } else if (shipper.warehouse) {
+        shipperUsedBy.push({ kind: 'warehouse', label: shipper.warehouse.name })
+      }
       rows.push({
         id: shipper.id,
         kind: 'shipper',
@@ -142,19 +157,18 @@ export class IntegrationsService {
         provider: 'shipper',
         providerName: meta?.displayName ?? 'Shipper',
         logo: meta?.logo ?? '',
-        uiCategory: 'fulfillment',
+        uiCategory: shipperAsCarrier ? 'livraison' : 'fulfillment',
         account: shipper.orgName ?? 'Shipper',
         status: unifiedStatus(shipper.status),
         rawStatus: shipper.status,
         lastError: null,
-        usedBy: shipper.warehouse
-          ? [{ kind: 'warehouse', label: shipper.warehouse.name }]
-          : [],
+        usedBy: shipperUsedBy,
         createdAt: shipper.createdAt.toISOString(),
       })
     }
 
     for (const carrier of carriers) {
+      if (shipperAsCarrier && carrier.carrierKey === 'shipper') continue
       const meta = metaByKey.get(carrier.carrierKey)
       const usedBy: Array<{ kind: string; label: string }> = []
       if (carrier.warehouse) usedBy.push({ kind: 'warehouse', label: carrier.warehouse.name })

@@ -781,6 +781,7 @@ export class ConnectionRequestsService {
           provider: true,
           status: true,
           name: true,
+          serviceMode: true,
           lastProductSyncAt: true,
           lastStockSyncAt: true,
           lastReconcileAt: true,

@@ -12,6 +12,7 @@ import { TenantRoleGuard } from '../../common/guards/tenant-role.guard'
 import { TenantContextService } from '../../common/tenant/tenant-context.service'
 import { parseExpectedStatusMap, partitionByExpectedStatus } from '../../orders/expected-status'
 import { PrismaService } from '../../prisma/prisma.service'
+import { isShipperFulfillmentEnabled } from '../../common/feature-flags'
 import { PatchShipperSettingsDto } from './dto/patch-shipper-settings.dto'
 import { ShipperService } from './shipper.service'
 
@@ -56,8 +57,19 @@ export class ShipperController {
       where: { tenantId, provider: 'shipper' },
       include: { warehouse: { select: { id: true, name: true } }, tenant: { select: { name: true } } },
     })
-    if (!row) return { connected: false }
+    if (!row) return { connected: false, fulfillmentAvailable: isShipperFulfillmentEnabled() }
+    const carrier = await this.prisma.carrierAccount.findFirst({
+      where: { tenantId, carrierKey: 'shipper' },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, active: true, isDefault: true },
+    })
     return {
+      /** FEATURE_SHIPPER_FULFILLMENT: the 3PL mode can only be chosen when this is on. */
+      fulfillmentAvailable: isShipperFulfillmentEnabled(),
+      /** The CarrierAccount that makes Shipper a choice in « Transporteur par défaut », orders, labels, Expédier. */
+      carrierAccount: carrier ? { id: carrier.id, active: carrier.active, isDefault: carrier.isDefault } : null,
+      /** « Colis After Lead » (AL-PARCEL) known in the Shipper catalog; checked live on connect / Réessayer. */
+      deliveryProductStatus: row.deliveryProductExternalId ? 'ok' : 'missing',
       connected: row.status === 'CONNECTED',
       accountId: row.id,
       status: row.status,
@@ -90,6 +102,12 @@ export class ShipperController {
     const account = await this.prisma.fulfillmentAccount.findFirstOrThrow({
       where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
     })
+    if (account.serviceMode === 'DELIVERY_ONLY') {
+      // Delivery only: no products / stock to mirror. Re-check the parcel product and the delivery zones instead.
+      const deliveryProduct = await this.shipper.checkDeliveryProduct(account.id)
+      await this.shipper.refreshDivisions(account.id)
+      return { ok: true, deliveryProduct }
+    }
     await this.shipper.syncProducts(account.id)
     return { ok: true }
   }

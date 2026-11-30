@@ -30,6 +30,8 @@ export type FulfillmentAccountStateRow = {
   provider: string
   status: string
   name: string | null
+  /** DELIVERY_ONLY = Shipper as a carrier: its CarrierAccount is the account, not a second one. */
+  serviceMode?: string
   lastProductSyncAt: Date | null
   lastStockSyncAt: Date | null
   lastReconcileAt: Date | null
@@ -151,11 +153,16 @@ export function buildConnectionStates(input: {
       acc.hasDisconnected = true
       continue
     }
-    addAccount(
-      acc,
-      row.name,
-      maxDate([row.lastProductSyncAt, row.lastStockSyncAt, row.lastReconcileAt]),
-    )
+    if (row.serviceMode === 'DELIVERY_ONLY' && acc.count > 0) {
+      // Already counted through its CarrierAccount: only the sync date and the health are merged.
+      acc.lastSyncAt = maxDate([acc.lastSyncAt, row.lastReconcileAt])
+    } else {
+      addAccount(
+        acc,
+        row.name,
+        maxDate([row.lastProductSyncAt, row.lastStockSyncAt, row.lastReconcileAt]),
+      )
+    }
     if (row.status === 'ERROR') acc.hasError = true
     else acc.hasConnected = true
   }

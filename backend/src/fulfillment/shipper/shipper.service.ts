@@ -282,7 +282,8 @@ export class ShipperService implements OnModuleInit {
     return null
   }
 
-  private async upsertShipperCarrierAccount(tenantId: string, fulfillmentAccountId: string) {
+  /** The CarrierAccount « shipper » (same credentials as the integration) the carrier pickers and sends use. */
+  async upsertShipperCarrierAccount(tenantId: string, fulfillmentAccountId: string): Promise<string> {
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({
       where: { id: fulfillmentAccountId },
     })
@@ -317,12 +318,24 @@ export class ShipperService implements OnModuleInit {
     await this.tariffs?.ensureTariff(tenantId, { carrierAccountId: carrierId }).catch((err) =>
       this.logger.warn(`Shipper tariff: ${err instanceof Error ? err.message : err}`),
     )
+    return carrierId
   }
 
   private async deactivateShipperCarrierAccount(tenantId: string) {
+    const rows = await this.prisma.carrierAccount.findMany({
+      where: { tenantId, carrierKey: SHIPPER_CARRIER_KEY },
+      select: { id: true },
+    })
+    if (!rows.length) return
+    const ids = rows.map((r) => r.id)
     await this.prisma.carrierAccount.updateMany({
       where: { tenantId, carrierKey: SHIPPER_CARRIER_KEY },
-      data: { active: false },
+      data: { active: false, isDefault: false },
+    })
+    // A default that points at a deactivated Shipper would silently fall back to « any carrier »: clear it.
+    await this.prisma.tenantShippingSettings.updateMany({
+      where: { tenantId, defaultCarrierAccountId: { in: ids } },
+      data: { defaultCarrierAccountId: null },
     })
   }
 
@@ -341,11 +354,37 @@ export class ShipperService implements OnModuleInit {
     return { ok: true as const, country: tn?.name ?? 'Tunisia' }
   }
 
-  async connect(args: { tenantId: string; apiKey: string; fetchImpl?: ShipperFetch }) {
+  /**
+   * Connect (or reconnect) the Shipper account. A new connection is « Livraison uniquement » (Shipper is a carrier,
+   * our own warehouse prepares the parcels): no Shipper warehouse, no stock sync, and a CarrierAccount "shipper" with
+   * the same credentials so Shipper shows up as a carrier everywhere. The 3PL warehouse setup only runs for an account
+   * in FULFILLMENT mode (FEATURE_SHIPPER_FULFILLMENT). The « Colis After Lead » (AL-PARCEL) product is checked here:
+   * a missing product never fails the connection, it is reported so the merchant can create it before the first send.
+   */
+  async connect(args: {
+    tenantId: string
+    apiKey: string
+    fetchImpl?: ShipperFetch
+    /** FULFILLMENT is honoured only when FEATURE_SHIPPER_FULFILLMENT is on. */
+    serviceMode?: FulfillmentServiceMode
+  }) {
     const key = args.apiKey.trim()
     if (key.length < 8) throw new BadRequestException('Clé API requise')
     const probe = await this.testKey(key, args.fetchImpl)
     const secret = newWebhookSecret()
+    const previous = await this.prisma.fulfillmentAccount.findUnique({
+      where: { tenantId_provider: { tenantId: args.tenantId, provider: 'shipper' } },
+      select: { serviceMode: true },
+    })
+    const requested =
+      args.serviceMode === FulfillmentServiceMode.FULFILLMENT && isShipperFulfillmentEnabled()
+        ? FulfillmentServiceMode.FULFILLMENT
+        : FulfillmentServiceMode.DELIVERY_ONLY
+    // A reconnect keeps the mode the account is in, except 3PL when that mode is switched off.
+    const mode =
+      previous && (previous.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY || isShipperFulfillmentEnabled())
+        ? previous.serviceMode
+        : requested
     const account = await this.prisma.fulfillmentAccount.upsert({
       where: { tenantId_provider: { tenantId: args.tenantId, provider: 'shipper' } },
       create: {
@@ -356,6 +395,8 @@ export class ShipperService implements OnModuleInit {
         credentialsEnc: this.crypto.encryptUtf8(key),
         webhookSecretEnc: this.crypto.encryptUtf8(secret),
         orgName: probe.country,
+        serviceMode: mode,
+        autoFulfill: mode === FulfillmentServiceMode.FULFILLMENT,
       },
       update: {
         status: 'CONNECTED',
@@ -363,38 +404,80 @@ export class ShipperService implements OnModuleInit {
         webhookSecretEnc: this.crypto.encryptUtf8(secret),
         disconnectedAt: null,
         orgName: probe.country,
+        serviceMode: mode,
+        ...(mode === FulfillmentServiceMode.DELIVERY_ONLY ? { autoFulfill: false } : {}),
       },
     })
-    let warehouse = account.warehouseId
-      ? await this.prisma.warehouse.findFirst({ where: { id: account.warehouseId, tenantId: args.tenantId } })
-      : await this.prisma.warehouse.findFirst({ where: { tenantId: args.tenantId, code: 'SHIPPER' } })
-    if (!warehouse) {
-      warehouse = await this.prisma.warehouse.create({
-        data: {
-          tenantId: args.tenantId,
-          name: 'Shipper',
-          code: 'SHIPPER',
-          kind: 'EXTERNAL_FULFILLMENT',
-          stockLocked: true,
-          active: true,
-        },
+    let warehouseId: string | null = account.warehouseId
+    if (mode === FulfillmentServiceMode.FULFILLMENT) {
+      let warehouse = account.warehouseId
+        ? await this.prisma.warehouse.findFirst({ where: { id: account.warehouseId, tenantId: args.tenantId } })
+        : await this.prisma.warehouse.findFirst({ where: { tenantId: args.tenantId, code: 'SHIPPER' } })
+      if (!warehouse) {
+        warehouse = await this.prisma.warehouse.create({
+          data: {
+            tenantId: args.tenantId,
+            name: 'Shipper',
+            code: 'SHIPPER',
+            kind: 'EXTERNAL_FULFILLMENT',
+            stockLocked: true,
+            active: true,
+          },
+        })
+        await seedWarehouseLocations(this.prisma, args.tenantId, warehouse.id, { internal: false })
+      } else {
+        warehouse = await this.prisma.warehouse.update({
+          where: { id: warehouse.id },
+          data: { name: 'Shipper', kind: 'EXTERNAL_FULFILLMENT', stockLocked: true, active: true, archivedAt: null },
+        })
+      }
+      await this.prisma.fulfillmentAccount.update({
+        where: { id: account.id },
+        data: { warehouseId: warehouse.id },
       })
-      await seedWarehouseLocations(this.prisma, args.tenantId, warehouse.id, { internal: false })
-    } else {
-      warehouse = await this.prisma.warehouse.update({
-        where: { id: warehouse.id },
-        data: { name: 'Shipper', kind: 'EXTERNAL_FULFILLMENT', stockLocked: true, active: true, archivedAt: null },
-      })
+      warehouseId = warehouse.id
     }
-    await this.prisma.fulfillmentAccount.update({
-      where: { id: account.id },
-      data: { warehouseId: warehouse.id },
-    })
     this.sendSettings.delete(args.tenantId)
     await this.registerWebhooks(account.id, secret, args.fetchImpl)
     await this.refreshDivisions(account.id, args.fetchImpl)
-    await this.syncProducts(account.id, args.fetchImpl)
-    return { accountId: account.id, warehouseId: warehouse.id, orgName: probe.country }
+    if (mode === FulfillmentServiceMode.FULFILLMENT) {
+      await this.syncProducts(account.id, args.fetchImpl)
+      return {
+        accountId: account.id,
+        warehouseId,
+        orgName: probe.country,
+        serviceMode: mode,
+        carrierAccountId: null as string | null,
+        deliveryProduct: { status: 'unchecked' as const, id: null as string | null },
+      }
+    }
+    const deliveryProduct = await this.checkDeliveryProduct(account.id, args.fetchImpl)
+    const carrierAccountId = await this.upsertShipperCarrierAccount(args.tenantId, account.id)
+    return {
+      accountId: account.id,
+      warehouseId,
+      orgName: probe.country,
+      serviceMode: mode,
+      carrierAccountId,
+      deliveryProduct,
+    }
+  }
+
+  /**
+   * Is « Colis After Lead » (AL-PARCEL) in the Shipper catalog? Reads the live catalog and caches the UUID when found;
+   * never throws on « missing » (the caller shows the steps), only on an unreachable Shipper.
+   */
+  async checkDeliveryProduct(
+    accountId: string,
+    fetchImpl?: ShipperFetch,
+  ): Promise<{ status: 'ok' | 'missing'; id: string | null }> {
+    try {
+      const id = await this.ensureDeliveryProduct(accountId, fetchImpl)
+      return { status: 'ok', id }
+    } catch (err) {
+      if (err instanceof BadRequestException) return { status: 'missing', id: null }
+      throw err
+    }
   }
 
   async disconnect(tenantId: string, fetchImpl?: ShipperFetch) {
@@ -416,6 +499,7 @@ export class ShipperService implements OnModuleInit {
         data: { active: false },
       })
     }
+    await this.deactivateShipperCarrierAccount(tenantId)
     return { ok: true as const }
   }
 
@@ -487,6 +571,8 @@ export class ShipperService implements OnModuleInit {
 
   async syncStock(accountId: string) {
     const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
+    // Delivery only: Shipper holds none of our stock, so there is nothing to mirror (the 3PL sync is off).
+    if (account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY) return
     if (!account.warehouseId) return
     const rows = await this.prisma.fulfillmentProductMapping.findMany({
       where: { accountId, variantId: { not: null }, active: true },

@@ -137,6 +137,51 @@ describe('IntegrationsService.connections', () => {
   })
 })
 
+describe('IntegrationsService — Shipper as a carrier (DELIVERY_ONLY)', () => {
+  function deliveryOnlyService() {
+    const prisma = fakePrisma() as unknown as Record<string, unknown>
+    prisma.fulfillmentAccount = {
+      findFirst: async () => ({
+        id: 'fa-1',
+        provider: 'shipper',
+        name: 'Shipper',
+        status: 'CONNECTED',
+        serviceMode: 'DELIVERY_ONLY',
+        orgName: 'Tunisia',
+        warehouseId: 'w-1',
+        warehouse: { name: 'Shipper' },
+        createdAt: NOW,
+      }),
+    }
+    prisma.carrierAccount = {
+      groupBy: async () => [{ carrierKey: 'shipper', _count: { _all: 1 } }],
+      findMany: async () => [
+        { id: 'car-s', carrierKey: 'shipper', name: 'Shipper', active: true, warehouseId: null, warehouse: null, createdAt: NOW },
+      ],
+    }
+    prisma.tenantShippingSettings = { findUnique: async () => ({ defaultCarrierAccountId: 'car-s' }) }
+    return new IntegrationsService(
+      prisma as never,
+      REGISTRY as never,
+      { getOwned: async () => ({ id: 'conn-1' }) } as never,
+    )
+  }
+
+  it('one card in Livraison naming the mode, no warehouse line, no duplicate carrier row', async () => {
+    const rows = await deliveryOnlyService().connections('t1')
+    const shipperRows = rows.filter((r) => r.provider === 'shipper')
+    expect(shipperRows).toHaveLength(1)
+    expect(shipperRows[0]).toMatchObject({ kind: 'shipper', uiCategory: 'livraison' })
+    expect(shipperRows[0]!.usedBy.map((u) => u.kind)).toEqual(['service_mode', 'default_carrier'])
+    expect(shipperRows[0]!.usedBy.some((u) => u.kind === 'warehouse')).toBe(false)
+  })
+
+  it('counts Shipper once in the catalog', async () => {
+    const catalog = await deliveryOnlyService().catalog('t1')
+    expect(catalog.find((e) => e.key === 'shipper')?.connectedCount).toBe(1)
+  })
+})
+
 describe('IntegrationsService garde de suppression', () => {
   it('explique le blocage quand canal et commandes utilisent la connexion', async () => {
     const service = makeService()
