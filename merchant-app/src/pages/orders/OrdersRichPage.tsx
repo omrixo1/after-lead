@@ -45,6 +45,7 @@ import {
   StickyNote,
   Truck,
   X,
+  Undo2,
 } from 'lucide-react'
 
 import { canManageApps, canManageTeam } from '@/auth/access'
@@ -62,11 +63,9 @@ import {
   type DataColumn,
   type StatusTone,
 } from '@/components/data-table'
-import { AssignToLotDialog } from '@/pages/orders/AssignToLotDialog'
 import { ChangeCarrierDialog, usableCarriers } from '@/pages/orders/ChangeCarrierDialog'
 import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
 import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view'
-import { canManualLotAttach } from '@/pages/orders/assign-to-lot'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
 import { ChangeWarehouseDialog } from '@/pages/orders/ChangeWarehouseDialog'
 import { CreateOrderDialog } from '@/pages/orders/CreateOrderDialog'
@@ -195,6 +194,8 @@ import {
   downloadPdfBlob,
   isNoShipmentLabelError,
   printAfterPrepare,
+  openManifestsPdf,
+  openPendingPdfTab,
   printLabelsFromClick,
   printPickingFromClick,
   fetchPrepareJob,
@@ -205,8 +206,8 @@ import {
   type PreparePrerequisiteBlocker,
   type ShippingSettings,
 } from '@/lib/shipping-api'
-import { cancelShipmentLot, fetchLotPrintData } from '@/lib/shipping-lots-api'
-import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
+import { getShipmentLot, handOverLot, lotBordereau, removeOrdersFromLot } from '@/lib/shipping-lots-api'
+import { postBordereauPrinted } from '@/lib/scan-dispatch-api'
 import { fetchCarrierEstimates } from '@/lib/shipping-tariff-api'
 import {
   fetchWarehouses,
@@ -312,6 +313,8 @@ type OrderRow = {
   address: string
   status: Status
   total: string
+  /** Amount to collect, as a number (for the COD total of a lot). */
+  codValue?: number
   fee: string
   /** Pre-discount lines subtotal, channel discount (0 = none) and its channel name — for drawer / hover breakdown. */
   subtotalLabel: string
@@ -326,7 +329,8 @@ type OrderRow = {
   carrierAccountId?: string | null
   lotId?: string | null
   lotRef?: string | null
-  lotStatus?: 'OPEN' | 'CLOSED' | 'HANDED_OVER' | 'DONE' | 'CANCELLED' | null
+  /** Tunis day of the lot (« 2026-11-30 »): a lot = one livreur + one day. */
+  lotDay?: string | null
   brand: string
   channelName?: string | null
   boutiqueName?: string | null
@@ -402,7 +406,6 @@ const LS_COLS_PREFIX_V2 = 'orders.visibleCols.v2.'
 const LS_DENSITY = 'orders.tableDensity'
 const PREF_DENSITY = 'orders.density'
 const PREF_TABS = 'orders.tabs'
-const LS_GROUP_BY_LOT = 'orders.groupByLot'
 const LS_COLLAPSED_LOTS = 'orders.collapsedLotKeys'
 const LS_LOT_COLLAPSE_SEEN = 'orders.lotCollapseSeen'
 const PAGE_SIZES = [25, 50, 100] as const
@@ -804,6 +807,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     governorate: item.governorate || null,
     address: item.address || '',
     status: (API_TO_UI_STATUS[item.status] as Status) || 'pending',
+    codValue: resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
     total: moneyLabel(
       resolveCodTotal({ total: item.total, shippingFee: item.shippingFee }).total,
       item.currency,
@@ -823,7 +827,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     carrierAccountId: item.carrierAccountId ?? item.carrierAccount?.id ?? null,
     lotId: item.lotId ?? item.lot?.id ?? null,
     lotRef: item.lot?.ref ?? null,
-    lotStatus: (item.lot?.status as OrderRow['lotStatus']) ?? null,
+    lotDay: item.lot?.day ?? null,
     brand: item.salesChannel?.name ?? item.connection?.name ?? '—',
     channelName: item.salesChannel?.name ?? null,
     boutiqueName: item.boutique?.name ?? null,
@@ -1239,22 +1243,6 @@ export function OrdersRichPage() {
   const [matchingTotal, setMatchingTotal] = useState(0)
   const [shippingSettingsOverride, setShippingSettings] = useState<ShippingSettings | null>(null)
   const shippingSettings = shippingSettingsOverride ?? shippingQ.data ?? null
-  const lotsEnabled = shippingSettings?.lotsEnabled === true
-  const canAssignLotManual = canManualLotAttach(
-    membershipRole,
-    shippingSettings?.lotsAllowManualAttachForAgents === true,
-  )
-  const [assignLotOpen, setAssignLotOpen] = useState(false)
-  const [assignLotMode, setAssignLotMode] = useState<'pack' | 'ready'>('pack')
-  const [assignLotOrders, setAssignLotOrders] = useState<OrderRow[]>([])
-  const assignLotExpected = useMemo(() => {
-    const out: ExpectedStatusMap = {}
-    for (const o of assignLotOrders) {
-      const status = UI_TO_API_STATUS[o.status] as OrderStatusApi | undefined
-      if (status) out[o.internalId] = status
-    }
-    return out
-  }, [assignLotOrders])
   const [carrierAccounts, setCarrierAccounts] = useState<CarrierAccount[]>([])
   const [prepareOpen, setPrepareOpen] = useState(false)
   const [prepareCarrierId, setPrepareCarrierId] = useState<string>('')
@@ -1283,9 +1271,11 @@ export function OrdersRichPage() {
   const [pickupScanOpen, setPickupScanOpen] = useState(false)
   const [pickupScanRows, setPickupScanRows] = useState<ScanBatchRow[]>([])
   const [pickupManifestId, setPickupManifestId] = useState<string | null>(null)
-  const [pickupSeedLotId, setPickupSeedLotId] = useState<string | null>(null)
   const [pickupBusy, setPickupBusy] = useState(false)
-  const [groupByLot, setGroupByLot] = useState(() => readLs<boolean>(LS_GROUP_BY_LOT, true))
+  /** « Remis au livreur » waiting for the confirmation (the parcels are counted by the server). */
+  const [handOverAsk, setHandOverAsk] = useState<{ lotId: string; carrier: string; count: number } | null>(null)
+  /** Lot whose bordereau is printing / whose hand over is running. */
+  const [lotBusy, setLotBusy] = useState<{ lotId: string; action: 'print' | 'handOver' } | null>(null)
   const [collapsedLotKeys, setCollapsedLotKeys] = useState<Set<string>>(() => {
     const saved = readLs<string[]>(LS_COLLAPSED_LOTS, [])
     return new Set(Array.isArray(saved) ? saved : [])
@@ -1736,7 +1726,7 @@ export function OrdersRichPage() {
   }, [searchParams, setSearchParams])
 
   const openPickupScan = useCallback(
-    async (opts?: { lotId?: string | null }) => {
+    async () => {
       if (!token) return
       setPickupBusy(true)
       try {
@@ -1750,7 +1740,6 @@ export function OrdersRichPage() {
         }
         if (!mid) throw new Error(t('ordersUi.manifestCreateFailed'))
         setPickupManifestId(mid)
-        setPickupSeedLotId(opts?.lotId ?? null)
         setPickupScanOpen(true)
       } catch (e) {
         window.alert(e instanceof Error ? e.message : t('ordersUi.pickupScanFailed'))
@@ -1761,11 +1750,10 @@ export function OrdersRichPage() {
     [token],
   )
 
-  /** Deep-link : ?scanAction=pickup&lotId=… depuis Lots. */
+  /** Deep-link : ?scanAction=pickup (manifest pickup scan). */
   useEffect(() => {
     const scanAction = searchParams.get('scanAction')
     if (scanAction !== 'pickup') return
-    const lotId = searchParams.get('lotId')
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
       next.delete('scanAction')
@@ -1773,7 +1761,7 @@ export function OrdersRichPage() {
       if (!next.get('status')) next.set('status', 'ready')
       return next
     }, { replace: true })
-    void openPickupScan({ lotId })
+    void openPickupScan()
   }, [searchParams, setSearchParams, openPickupScan])
 
   /** Retour depuis Réglages → Entreprise (ou autre prérequis) : rouvre le dialogue. */
@@ -1888,57 +1876,50 @@ export function OrdersRichPage() {
 
   const pageRows = useMemo(() => (rowsReady ? orders : []), [orders, rowsReady])
 
-  /** Grouper par lot sur Prêt ; aussi En préparation dès qu’un lot est présent. */
+  /**
+   * « Prêt à expédier »: one group per lot (= one livreur + one day), newest day first. A parcel without a lot (sent
+   * before lots were automatic) sits under the groups, with no header.
+   */
   const readyLotGroups = useMemo(() => {
-    if (!groupByLot) return null
-    if (stage !== 'ready' && stage !== 'packing' && stage !== 'toPack') return null
-    if ((stage === 'packing' || stage === 'toPack') && !pageRows.some((o) => o.lotId)) return null
+    if (stage !== 'ready') return null
     const map = new Map<
       string,
       {
         key: string
         lotId: string | null
-        lotRef: string
-        lotStatus: OrderRow['lotStatus']
-        carrier: string
-        warehouseName: string | null
+        day: string
+        carrierName: string | null
+        carrierKey: string | null
         orders: OrderRow[]
         codSum: number
       }
     >()
     for (const o of pageRows) {
       const key = o.lotId || '__none__'
-      const ref = o.lotRef || t('lots.ungrouped')
       let g = map.get(key)
       if (!g) {
         g = {
           key,
           lotId: o.lotId ?? null,
-          lotRef: ref,
-          lotStatus: o.lotStatus ?? null,
-          carrier: o.carrier || '',
-          warehouseName: o.warehouseName ?? null,
+          day: o.lotDay ?? '',
+          carrierName: o.assignedCarrier?.name ?? (o.carrier && o.carrier !== '—' ? o.carrier : null),
+          carrierKey: o.assignedCarrier?.carrierKey ?? null,
           orders: [],
           codSum: 0,
         }
         map.set(key, g)
       }
       g.orders.push(o)
-      const n = Number.parseFloat(String(o.total).replace(/[^\d.-]/g, ''))
-      if (Number.isFinite(n)) g.codSum += n
+      if (o.codValue != null && Number.isFinite(o.codValue)) g.codSum += o.codValue
     }
     const groups = [...map.values()]
     groups.sort((a, b) => {
       if (a.key === '__none__') return 1
       if (b.key === '__none__') return -1
-      return a.lotRef.localeCompare(b.lotRef)
+      return b.day.localeCompare(a.day) || (a.carrierName ?? a.key).localeCompare(b.carrierName ?? b.key)
     })
     return groups
-  }, [groupByLot, stage, pageRows, t])
-
-  useEffect(() => {
-    localStorage.setItem(LS_GROUP_BY_LOT, JSON.stringify(groupByLot))
-  }, [groupByLot])
+  }, [stage, pageRows])
 
   useEffect(() => {
     localStorage.setItem(LS_COLLAPSED_LOTS, JSON.stringify([...collapsedLotKeys]))
@@ -2010,6 +1991,76 @@ export function OrdersRichPage() {
       lotCollapseTimers.current.set(key, tmr)
     },
     [collapsedLotKeys, motionEnabled],
+  )
+
+  /** The lot's bordereau (kept equal to its parcels) opens as a PDF; its print is written to the orders' history. */
+  const printLotBordereau = useCallback(
+    async (lotId: string) => {
+      if (!token) return
+      const tab = openPendingPdfTab()
+      setLotBusy({ lotId, action: 'print' })
+      try {
+        const { manifestId } = await lotBordereau(token, lotId)
+        await openManifestsPdf(token, [manifestId], tab)
+        void postBordereauPrinted(token, manifestId).catch(() => undefined)
+      } catch (e) {
+        tab?.close()
+        toast.error(e instanceof Error && e.message ? e.message : t('lot.printError'))
+      } finally {
+        setLotBusy(null)
+      }
+    },
+    [token, t],
+  )
+
+  /** « Remis au livreur »: ask first, with the exact number of parcels of the lot. */
+  const askLotHandOver = useCallback(
+    async (lotId: string, carrier: string) => {
+      if (!token) return
+      setLotBusy({ lotId, action: 'handOver' })
+      try {
+        const lot = await getShipmentLot(token, lotId)
+        setHandOverAsk({ lotId, carrier, count: lot.orderCount })
+      } catch (e) {
+        toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
+      } finally {
+        setLotBusy(null)
+      }
+    },
+    [token, t],
+  )
+
+  const confirmLotHandOver = useCallback(async () => {
+    if (!token || !handOverAsk) return
+    const ask = handOverAsk
+    setLotBusy({ lotId: ask.lotId, action: 'handOver' })
+    try {
+      const res = await handOverLot(token, ask.lotId)
+      if (res.failed.length) toast.warning(t('lot.handOverFailed', { count: res.failed.length }))
+      if (res.handedOver > 0) toast.success(t('lot.handOverDone', { count: res.handedOver, carrier: ask.carrier }))
+      setHandOverAsk(null)
+      setSelected(new Set())
+      await loadOrders({ silent: true })
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
+    } finally {
+      setLotBusy(null)
+    }
+  }, [token, handOverAsk, t, loadOrders])
+
+  /** A parcel missing at pickup leaves the lot: still « Prêt à expédier », in the next lot of its livreur. */
+  const removeParcelFromLot = useCallback(
+    async (order: OrderRow) => {
+      if (!token || !order.lotId) return
+      try {
+        await removeOrdersFromLot(token, order.lotId, { orderIds: [order.internalId] })
+        toast.success(t('lot.removed'))
+        await loadOrders({ silent: true })
+      } catch (e) {
+        toast.error(e instanceof Error && e.message ? e.message : t('lot.removeError'))
+      }
+    },
+    [token, t, loadOrders],
   )
 
   const page = Math.min(pageIndex, Math.max(0, pageCount - 1))
@@ -4483,22 +4534,6 @@ export function OrdersRichPage() {
                     </label>
                   ))}
                 </div>
-                {lotsEnabled && (stage === 'packing' || stage === 'toPack' || stage === 'ready') ? (
-                  <DropdownMenuSeparator />
-                ) : null}
-                {lotsEnabled && (stage === 'packing' || stage === 'toPack' || stage === 'ready') ? (
-                  <DropdownMenuItem
-                    onSelect={(e) => {
-                      e.preventDefault()
-                      setGroupByLot((v) => !v)
-                    }}
-                  >
-                    <span className="flex-1">{t('lots.groupByLot')}</span>
-                    <span className="text-[11px] text-neutral-400">
-                      {groupByLot ? t('orders.viewOn') : t('orders.viewOff')}
-                    </span>
-                  </DropdownMenuItem>
-                ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -4546,8 +4581,8 @@ export function OrdersRichPage() {
                 const items: Array<
                   | { kind: 'lot'; group: (typeof readyLotGroups)[number] }
                   | { kind: 'order'; order: OrderRow; groupKey: string; index: number; exiting: boolean }
-                > = [{ kind: 'lot', group: g }]
-                const collapsed = collapsedLotKeys.has(g.key)
+                > = g.lotId ? [{ kind: 'lot', group: g }] : []
+                const collapsed = g.lotId != null && collapsedLotKeys.has(g.key)
                 const exiting = exitingLotKeys.has(g.key)
                 if (!collapsed || exiting) {
                   g.orders.forEach((o, index) =>
@@ -4577,11 +4612,9 @@ export function OrdersRichPage() {
                 <LotGroupHeaderRow
                   key={`lot-group-${g.key}`}
                   colSpan={columns.length}
-                  lotId={g.lotId}
-                  lotRef={g.lotRef}
-                  status={g.lotStatus ?? null}
-                  carrierName={g.carrier}
-                  warehouseName={g.warehouseName}
+                  carrierName={g.carrierName}
+                  carrierKey={g.carrierKey}
+                  day={g.day}
                   orderCount={g.orders.length}
                   codSum={g.codSum}
                   collapsed={collapsed}
@@ -4601,67 +4634,10 @@ export function OrdersRichPage() {
                       return next
                     })
                   }}
-                  onPrintBordereaux={
-                    g.lotId
-                      ? () => {
-                          void printLabelsFromClick(
-                            token!,
-                            g.orders.map((o) => o.internalId),
-                          ).catch((e) =>
-                            window.alert(
-                              e instanceof Error ? e.message : t('ordersUi.printFailed'),
-                            ),
-                          )
-                        }
-                      : undefined
-                  }
-                  onPrintLotLabel={
-                    g.lotId
-                      ? () => {
-                          if (!token || !g.lotId) return
-                          void fetchLotPrintData(token, g.lotId)
-                            .then((data) => printLotLabelHtml(buildLotLabelHtml(data)))
-                            .catch((e) =>
-                              window.alert(
-                                e instanceof Error ? e.message : t('ordersUi.printFailed'),
-                              ),
-                            )
-                        }
-                      : undefined
-                  }
-                  onOpenLot={
-                    g.lotId
-                      ? () => navigate(`/app/orders/lots?lot=${encodeURIComponent(g.lotId!)}`)
-                      : undefined
-                  }
-                  onAddOrders={
-                    g.lotId && canAssignLotManual
-                      ? () => navigate(`/app/orders/lots?lot=${encodeURIComponent(g.lotId!)}`)
-                      : undefined
-                  }
-                  onCancelLot={
-                    g.lotId
-                      ? () => {
-                          if (!token || !g.lotId) return
-                          if (!window.confirm(t('lots.cancelConfirm'))) return
-                          void cancelShipmentLot(token, g.lotId)
-                            .then(() => loadOrders({ silent: true }))
-                            .catch((e) =>
-                              window.alert(e instanceof Error ? e.message : t('ordersUi.cancelFailed')),
-                            )
-                        }
-                      : undefined
-                  }
-                  canAssignToLot={!g.lotId && canAssignLotManual}
-                  onAssignToLot={
-                    !g.lotId && canAssignLotManual
-                      ? () => {
-                          setAssignLotMode(stage === 'ready' ? 'ready' : 'pack')
-                          setAssignLotOrders(g.orders)
-                          setAssignLotOpen(true)
-                        }
-                      : undefined
-                  }
+                  onPrintBordereau={() => void printLotBordereau(g.lotId!)}
+                  onHandOver={() => void askLotHandOver(g.lotId!, g.carrierName ?? t('lots.noCarrier'))}
+                  printBusy={lotBusy?.lotId === g.lotId && lotBusy.action === 'print'}
+                  handOverBusy={lotBusy?.lotId === g.lotId && lotBusy.action === 'handOver'}
                 />
               )
             }
@@ -4877,13 +4853,7 @@ export function OrdersRichPage() {
                       )
                     ) : col.id === 'lot' ? (
                       order.lotRef ? (
-                        <Link
-                          to={`/app/orders/lots?lot=${encodeURIComponent(order.lotId || '')}`}
-                          className={cn('text-[13px] font-medium text-primary hover:underline', dt.truncate)}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {order.lotRef}
-                        </Link>
+                        <span className={cn('text-[13px]', dt.truncate, dt.secondary)}>{order.lotRef}</span>
                       ) : (
                         <span className={cn('text-[13px]', dt.secondary)}>—</span>
                       )
@@ -4947,6 +4917,12 @@ export function OrdersRichPage() {
                             </DropdownMenuItem>
                           )
                         })}
+                        {order.lotId && order.status === 'ready' ? (
+                          <DropdownMenuItem onSelect={() => void removeParcelFromLot(order)} title={t('lot.removeFromLotHint')}>
+                            <Undo2 aria-hidden />
+                            {t('lot.removeFromLot')}
+                          </DropdownMenuItem>
+                        ) : null}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -5098,34 +5074,6 @@ export function OrdersRichPage() {
                 run: () => void
               }
               const items: BulkItem[] = []
-              if (lotsEnabled && canAssignLotManual && (stage === 'packing' || stage === 'toPack')) {
-                items.push({
-                  id: 'lot-pack',
-                  label: t('lots.assignBulkPack'),
-                  primary: true,
-                  disabled: shipBusy,
-                  run: () => {
-                    setAssignLotMode('pack')
-                    setAssignLotOrders(selectedOrders)
-                    setAssignLotOpen(true)
-                  },
-                })
-              }
-              if (lotsEnabled && canAssignLotManual && stage === 'ready') {
-                items.push({
-                  id: 'lot-ready',
-                  label: t('lots.assignBulkReady'),
-                  primary: true,
-                  disabled: shipBusy || selectedOrders.every((o) => Boolean(o.lotId)),
-                  run: () => {
-                    const loose = selectedOrders.filter((o) => !o.lotId)
-                    if (!loose.length) return
-                    setAssignLotMode('ready')
-                    setAssignLotOrders(loose)
-                    setAssignLotOpen(true)
-                  },
-                })
-              }
               if (stage === 'confirmed') {
                 items.push({
                   id: 'picking',
@@ -6169,20 +6117,26 @@ export function OrdersRichPage() {
         }}
       />
 
-      <AssignToLotDialog
-        open={assignLotOpen}
-        onOpenChange={setAssignLotOpen}
-        mode={assignLotMode}
-        orders={assignLotOrders}
-        settings={shippingSettings}
-        expectedStatus={assignLotExpected}
-        onDone={(skipped) => {
-          setSelected(new Set())
-          setSelectAllMatching(false)
-          if (skipped.length) reportSkipped(skipped)
-          else void loadOrders({ silent: true })
-        }}
-      />
+      <Dialog open={handOverAsk != null} onOpenChange={(open) => (!open && lotBusy == null ? setHandOverAsk(null) : undefined)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t('lot.handOverTitle')}</DialogTitle>
+            <DialogDescription>
+              {handOverAsk ? t('lot.handOverConfirm', { count: handOverAsk.count, carrier: handOverAsk.carrier }) : ''}
+              {' '}
+              {t('lot.handOverHint')}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="secondary" disabled={lotBusy != null} onClick={() => setHandOverAsk(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="button" loading={lotBusy?.action === 'handOver'} onClick={() => void confirmLotHandOver()}>
+              {t('lot.handOverAction')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <ScanBatchModal
         open={scanModalOpen}
@@ -6199,11 +6153,9 @@ export function OrdersRichPage() {
         open={pickupScanOpen}
         onOpenChange={(v) => {
           setPickupScanOpen(v)
-          if (!v) setPickupSeedLotId(null)
         }}
         mode="manifest"
         manifestId={pickupManifestId}
-        seedLotId={pickupSeedLotId}
         rows={pickupScanRows}
         onRowsChange={setPickupScanRows}
         onApplied={() => {

@@ -8,10 +8,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import { Link } from 'react-router-dom'
 import { Camera, ScanLine, X } from 'lucide-react'
 
-import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import {
@@ -34,7 +32,6 @@ import { scanBeep } from '@/lib/scan-sounds'
 import {
   downloadManifestPdf,
   downloadPdfBlob,
-  fetchShippingSettings,
   printLabelsFromClick,
   scanBatch,
   validateManifest,
@@ -45,23 +42,14 @@ import {
 } from '@/lib/shipping-api'
 import {
   addLotToManifest,
-  attachOrdersToLot,
-  closeShipmentLot,
-  createShipmentLot,
-  ensureLotForOrder,
-  fetchLotPrintData,
-  getShipmentLot,
   verifyLotContents,
-  type ShipmentLotRow,
 } from '@/lib/shipping-lots-api'
-import { ApiError } from '@/lib/api'
-import { buildLotLabelHtml, printLotLabelHtml } from '@/print/build-lot-label-html'
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
-import { toast, useFreshIds, useRetainedValue } from '@afterlead/ui'
+import { useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { governorateLabel } from '@/lib/governorate-labels'
@@ -133,9 +121,8 @@ export function ScanBatchModal({
   onApplied,
   onValidatedPickup,
 }: Props) {
-  const { token, user } = useAuth()
+  const { token } = useAuth()
   const { t, locale } = useI18n()
-  const showLotsAdminHint = canManageApps(user)
   const [busy, setBusy] = useState(false)
   const [camera, setCamera] = useState(false)
   const [statusMsg, setStatusMsg] = useState(() => t('scanUi.scanParcels'))
@@ -146,14 +133,6 @@ export function ScanBatchModal({
   const [cancelBlock, setCancelBlock] = useState<ScanBatchRow | null>(null)
   const [confirmClose, setConfirmClose] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
-  const [lotsEnabled, setLotsEnabled] = useState(false)
-  const [lotsCapacityLimited, setLotsCapacityLimited] = useState(true)
-  const [lotsDefaultCapacity, setLotsDefaultCapacity] = useState(30)
-  const [verifyRequiredOnPickup, setVerifyRequiredOnPickup] = useState(false)
-  const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
-  const [lotNotice, setLotNotice] = useState<string | null>(null)
-  const [newLotPrompt, setNewLotPrompt] = useState(false)
-  const [newLotCapacity, setNewLotCapacity] = useState('')
   /** Lots ajoutés au manifeste (pour « Vérifier le contenu »). */
   const [manifestLots, setManifestLots] = useState<
     Array<{ lotId: string; ref: string; orderIds: string[]; verified?: boolean }>
@@ -161,36 +140,10 @@ export function ScanBatchModal({
   const [verifyLotId, setVerifyLotId] = useState<string | null>(null)
   const [verifyScanned, setVerifyScanned] = useState<string[]>([])
   const [verifyResult, setVerifyResult] = useState<string | null>(null)
-  const [capacityFull, setCapacityFull] = useState<{
-    lot: ShipmentLotRow
-    pendingOrderId: string | null
-  } | null>(null)
-  const [closeLotPrompt, setCloseLotPrompt] = useState(false)
-  const [closeLotBoxCount, setCloseLotBoxCount] = useState(1)
   const seededLotRef = useRef<string | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const cancelBlockShown = useRetainedValue(cancelBlock)
-  const capacityFullShown = useRetainedValue(capacityFull)
-  const closeLotShown = useRetainedValue(closeLotPrompt ? currentLot : null)
 
-  function offerBordereaux(ref: string, orderIds: string[]) {
-    toast.info(t('lots.printBordereauxToast', { ref }), {
-      durationMs: 12000,
-      action: {
-        label: t('lots.reprintAllLabels'),
-        onClick: () => {
-          if (!token) return
-          setBusy(true)
-          void printLabelsFromClick(token, orderIds)
-            .then(() => setLotNotice(t('lots.bordereauxPrinted')))
-            .catch((e) =>
-              setLotNotice(e instanceof Error ? e.message : t('scanUi.printFailed')),
-            )
-            .finally(() => setBusy(false))
-        },
-      },
-    })
-  }
   const [packVerifyEnabled, setPackVerifyEnabled] = useState(false)
   const [activePack, setActivePack] = useState<WmsPackVerification | null>(null)
   const { access, can } = useMyAccess(token)
@@ -216,25 +169,6 @@ export function ScanBatchModal({
       setActivePack(null)
       setActivePackOrder(null)
     }
-    void fetchShippingSettings(token)
-      .then((s) => {
-        if (cancelled) return
-        setLotsEnabled(s.lotsEnabled === true)
-        setLotsCapacityLimited(s.lotsCapacityLimited !== false)
-        setLotsDefaultCapacity(
-          s.lotsDefaultCapacity != null && Number.isFinite(s.lotsDefaultCapacity)
-            ? Math.max(1, Math.min(500, s.lotsDefaultCapacity))
-            : 30,
-        )
-        setVerifyRequiredOnPickup(s.lotsVerifyRequiredOnPickup === true)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setLotsEnabled(false)
-        setLotsCapacityLimited(true)
-        setLotsDefaultCapacity(30)
-        setVerifyRequiredOnPickup(false)
-      })
     return () => {
       cancelled = true
     }
@@ -381,30 +315,7 @@ export function ScanBatchModal({
       if (res.verification === 'ok') {
         scanBeep('ok')
         setFlashZone('ok')
-        if (lotsEnabled && mode === 'pack' && res.orderId && token) {
-          void ensureLotForOrder(token, {
-            orderId: res.orderId,
-            preferredLotId: currentLot?.id,
-          })
-            .then((lot) => {
-              setCurrentLot(lot)
-              setLotNotice(null)
-            })
-            .catch((e) => {
-              const msg =
-                e instanceof ApiError
-                  ? e.message
-                  : e instanceof Error
-                    ? e.message
-                    : t('scanUi.lotUnavailable')
-              setLotNotice(msg)
-              if (/capacité|LOT_CAPACITY/i.test(msg) && currentLot) {
-                setStatusMsg(msg)
-                setCapacityFull({ lot: currentLot, pendingOrderId: res.orderId ?? null })
-              }
-            })
-        }
-      } else if (res.verification === 'already_ready') {
+            } else if (res.verification === 'already_ready') {
         scanBeep('warn')
         setFlashZone('warn')
       } else {
@@ -440,7 +351,7 @@ export function ScanBatchModal({
       onRowsChange((prev) => [row, ...prev])
       window.setTimeout(() => setFlashZone(null), 700)
     },
-    [onRowsChange, rows, lotsEnabled, mode, token, currentLot?.id, t],
+    [onRowsChange, rows, t],
   )
 
   /** Line action (missing / +1 without scan): auto-close the pack when every line is resolved. */
@@ -697,17 +608,6 @@ export function ScanBatchModal({
         .join(' · ')
       setActionNotice(note)
       if (res.ok.length) {
-        if (action === 'mark_ready' && lotsEnabled && currentLot && token) {
-          try {
-            const lot = await attachOrdersToLot(token, currentLot.id, {
-              orderIds: res.ok.map((o) => o.orderId),
-              markReady: false,
-            })
-            setCurrentLot(lot)
-          } catch (e) {
-            setLotNotice(e instanceof Error ? e.message : t('scanUi.lotAttachFailed'))
-          }
-        }
         const done = new Set(res.ok.map((o) => o.orderId))
         onRowsChange((prev) => prev.filter((r) => !r.orderId || !done.has(r.orderId)))
         onApplied?.({ action, okCount: res.ok.length })
@@ -727,11 +627,6 @@ export function ScanBatchModal({
     setBusy(true)
     setActionNotice(null)
     try {
-      if (verifyRequiredOnPickup && manifestLots.some((l) => !l.verified)) {
-        setActionNotice(t('scanUi.verifyLotsFirst'))
-        scanBeep('warn')
-        return
-      }
       const res = await validateManifest(token, manifestId)
       if (res.validated) {
         setActionNotice(t('orders.pickupValidated'))
@@ -1004,59 +899,6 @@ export function ScanBatchModal({
               {' · '}
               {counts.ok} OK
             </DialogDescription>
-            {mode === 'pack' && lotsEnabled ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[12px]">
-                <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium dark:bg-white/10">
-                  {currentLot
-                    ? t('scanUi.currentLot', {
-                        ref: currentLot.ref,
-                        carrier: currentLot.carrierName || t('scanUi.noCarrier'),
-                        warehouse: currentLot.warehouseName || '—',
-                        count:
-                          currentLot.capacity == null || currentLot.capacity <= 0
-                            ? t('lots.parcelsCount', { count: currentLot.orderCount })
-                            : t('scanUi.lotFill', { count: currentLot.orderCount, capacity: currentLot.capacity }),
-                      })
-                    : t('lots.headerNone')}
-                </span>
-                <button
-                  type="button"
-                  disabled={busy || !token}
-                  className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-white/10"
-                  onClick={() => {
-                    setNewLotCapacity(
-                      lotsCapacityLimited ? String(lotsDefaultCapacity) : '',
-                    )
-                    setNewLotPrompt(true)
-                  }}
-                >
-                  {t('scanUi.newLot')}
-                </button>
-                <button
-                  type="button"
-                  disabled={busy || !token || !currentLot}
-                  className="rounded-md border border-neutral-200 px-2 py-0.5 dark:border-white/10"
-                  onClick={() => {
-                    if (!currentLot) return
-                    setCloseLotBoxCount(Math.max(1, currentLot.boxCount || 1))
-                    setCloseLotPrompt(true)
-                  }}
-                >
-                  {t('scanUi.closeLot')}
-                </button>
-                {lotNotice ? <span className="text-amber-700 dark:text-amber-300">{lotNotice}</span> : null}
-              </div>
-            ) : null}
-            {mode === 'pack' && !lotsEnabled && showLotsAdminHint ? (
-              <p className="mt-1.5 text-[11px] text-neutral-500">
-                <Link
-                  to="/app/settings/shipping"
-                  className="font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
-                >
-                  {t('lots.scanLotsDisabledHint')}
-                </Link>
-              </p>
-            ) : null}
           </div>
           <Button
             type="button"
@@ -1298,8 +1140,7 @@ export function ScanBatchModal({
         {(ignored > 0 && okIds.length > 0) ||
         actionNotice ||
         (mode === 'manifest' &&
-          (verifyRequiredOnPickup ||
-            manifestLots.length > 0 ||
+          (manifestLots.length > 0 ||
             verifyResult)) ? (
           <div className="shrink-0 space-y-2 border-t border-neutral-200 px-4 py-2 dark:border-white/10">
             {ignored > 0 && okIds.length > 0 ? (
@@ -1314,12 +1155,6 @@ export function ScanBatchModal({
             ) : null}
             {mode === 'manifest' ? (
               <>
-                {verifyRequiredOnPickup && manifestLots.length > 0 ? (
-                  <p className="text-[12px] text-amber-800 dark:text-amber-200">
-                    {t('scanUi.contentCheckRequired')}
-                    {manifestLots.some((l) => !l.verified) ? ` — ${t('scanUi.pending')}` : ' — OK'}
-                  </p>
-                ) : null}
                 {manifestLots.length > 0 ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {manifestLots.map((lot) => (
@@ -1409,220 +1244,6 @@ export function ScanBatchModal({
         </DialogContent>
       </Dialog>
 
-      <Dialog
-        open={Boolean(capacityFull && currentLot && capacityFull.lot.capacity != null)}
-        onOpenChange={(next) => !next && setCapacityFull(null)}
-      >
-        <DialogContent
-          overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-surface-2 p-5"
-        >
-          {capacityFullShown ? (
-            <>
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">
-              {t('lots.capacityFullTitle', {
-                count: capacityFullShown.lot.orderCount,
-                capacity: capacityFullShown.lot.capacity ?? 0,
-              })}
-            </DialogTitle>
-            <DialogDescription className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
-              {capacityFullShown.lot.ref} · {t('lots.capacityFullAction')}
-            </DialogDescription>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setCapacityFull(null)}>
-                {t('lots.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !token}
-                onClick={() => {
-                  if (!token || !capacityFull) return
-                  const pending = capacityFull.pendingOrderId
-                  const full = capacityFull.lot
-                  setBusy(true)
-                  setCapacityFull(null)
-                  void (async () => {
-                    try {
-                      const { lot, autoPrint } = await closeShipmentLot(token, full.id, {
-                        boxCount: Math.max(1, full.boxCount || 1),
-                      })
-                      if (autoPrint) {
-                        const data = await fetchLotPrintData(token, lot.id)
-                        printLotLabelHtml(buildLotLabelHtml(data))
-                      }
-                      const next = await createShipmentLot(token, {
-                        carrierAccountId: full.carrierAccountId,
-                        warehouseId: full.warehouseId,
-                        capacity: full.capacity,
-                        governorate: full.governorate,
-                      })
-                      setCurrentLot(next)
-                      setLotNotice(t('scanUi.lotRotated', { ref: lot.ref, next: next.ref }))
-                      try {
-                        const closedFull = await getShipmentLot(token, lot.id)
-                        const orderIds = (closedFull.orders ?? []).map((o) => o.id)
-                        if (orderIds.length) offerBordereaux(lot.ref, orderIds)
-                      } catch {
-                        /* ignore */
-                      }
-                      if (pending) {
-                        const attached = await ensureLotForOrder(token, {
-                          orderId: pending,
-                          preferredLotId: next.id,
-                        })
-                        setCurrentLot(attached)
-                      }
-                    } catch (e) {
-                      setLotNotice(
-                        e instanceof Error ? e.message : t('scanUi.lotRotateFailed'),
-                      )
-                    } finally {
-                      setBusy(false)
-                    }
-                  })()
-                }}
-              >
-                {t('lots.capacityFullAction')}
-              </Button>
-            </div>
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={newLotPrompt} onOpenChange={setNewLotPrompt}>
-        <DialogContent
-          overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-surface-2 p-5"
-        >
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.newLotTitle')}</DialogTitle>
-            <DialogDescription className="mt-1 text-[13px] text-neutral-500">{t('lots.newLotDesc')}</DialogDescription>
-            <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-              {t('lots.lotCapacityOverride')}
-              <input
-                type="number"
-                min={1}
-                max={500}
-                placeholder={
-                  lotsCapacityLimited
-                    ? String(lotsDefaultCapacity)
-                    : t('lots.lotCapacityUnlimited')
-                }
-                value={newLotCapacity}
-                onChange={(e) => setNewLotCapacity(e.target.value)}
-                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-neutral-950"
-              />
-            </label>
-            <p className="mt-1 text-[11px] text-neutral-500">{t('lots.lotCapacityOverrideHelp')}</p>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setNewLotPrompt(false)}>
-                {t('lots.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !token}
-                onClick={() => {
-                  if (!token) return
-                  const trimmed = newLotCapacity.trim()
-                  let capacity: number | null | undefined
-                  if (trimmed === '') {
-                    capacity = lotsCapacityLimited ? undefined : null
-                  } else {
-                    capacity = Math.max(1, Math.min(500, Number(trimmed) || 1))
-                  }
-                  setNewLotPrompt(false)
-                  setBusy(true)
-                  void createShipmentLot(token, {
-                    carrierAccountId: currentLot?.carrierAccountId,
-                    warehouseId: currentLot?.warehouseId,
-                    capacity,
-                  })
-                    .then((lot) => {
-                      setCurrentLot(lot)
-                      setLotNotice(null)
-                    })
-                    .catch((e) =>
-                      setLotNotice(e instanceof Error ? e.message : t('scanUi.lotCreateFailed')),
-                    )
-                    .finally(() => setBusy(false))
-                }}
-              >
-                {t('lots.newLotTitle')}
-              </Button>
-            </div>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={closeLotPrompt && currentLot != null} onOpenChange={setCloseLotPrompt}>
-        <DialogContent
-          overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-surface-2 p-5"
-        >
-          {closeLotShown ? (
-            <>
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('lots.closeDialogTitle')}</DialogTitle>
-            <DialogDescription className="mt-1 text-[13px] text-neutral-500">
-              {closeLotShown.ref} ·{' '}
-              {closeLotShown.capacity == null || closeLotShown.capacity <= 0
-                ? t('lots.parcelsCount', { count: closeLotShown.orderCount })
-                : `${closeLotShown.orderCount}/${closeLotShown.capacity}`}
-            </DialogDescription>
-            <label className="mt-3 block text-[12px] font-medium text-neutral-600 dark:text-neutral-300">
-              {t('lots.boxCountLabel')}
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={closeLotBoxCount}
-                onChange={(e) =>
-                  setCloseLotBoxCount(Math.max(1, Number(e.target.value) || 1))
-                }
-                className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] dark:border-white/10 dark:bg-neutral-950"
-              />
-            </label>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setCloseLotPrompt(false)}>
-                {t('lots.cancel')}
-              </Button>
-              <Button
-                type="button"
-                disabled={busy || !token}
-                onClick={() => {
-                  if (!token || !currentLot) return
-                  const lotId = currentLot.id
-                  setCloseLotPrompt(false)
-                  setBusy(true)
-                  void closeShipmentLot(token, lotId, {
-                    boxCount: Math.max(1, closeLotBoxCount),
-                  })
-                    .then(async ({ lot, autoPrint }) => {
-                      setCurrentLot(null)
-                      setLotNotice(t('scanUi.lotClosed', { ref: lot.ref }))
-                      if (autoPrint) {
-                        const data = await fetchLotPrintData(token, lot.id)
-                        printLotLabelHtml(buildLotLabelHtml(data))
-                      }
-                      try {
-                        const full = await getShipmentLot(token, lot.id)
-                        const orderIds = (full.orders ?? []).map((o) => o.id)
-                        if (orderIds.length) offerBordereaux(lot.ref, orderIds)
-                      } catch {
-                        /* ignore */
-                      }
-                    })
-                    .catch((e) =>
-                      setLotNotice(e instanceof Error ? e.message : t('scanUi.lotCloseFailed')),
-                    )
-                    .finally(() => setBusy(false))
-                }}
-              >
-                {t('lots.closeAndPrint')}
-              </Button>
-            </div>
-            </>
-          ) : null}
-        </DialogContent>
-      </Dialog>
       </DialogContent>
     </Dialog>
   )

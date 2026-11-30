@@ -1,5 +1,4 @@
 import { apiFetch } from '@/lib/api'
-import type { ExpectedStatusMap, SkippedOrder } from '@/lib/skipped-orders'
 import type { PrintLotLabelPayload } from '@afterlead/shared'
 
 export type ShipmentLotStatus =
@@ -9,6 +8,7 @@ export type ShipmentLotStatus =
   | 'DONE'
   | 'CANCELLED'
 
+/** A lot = the bordereau de remise of one livreur for one day (created by the sends, never by hand). */
 export type ShipmentLotRow = {
   id: string
   ref: string
@@ -16,33 +16,15 @@ export type ShipmentLotRow = {
   carrierAccountId: string | null
   carrierName: string | null
   carrierKey: string | null
-  warehouseId: string | null
-  warehouseName: string | null
-  /** null = illimité */
-  capacity: number | null
-  boxCount: number
-  governorate: string | null
+  warehouseId?: string | null
+  warehouseName?: string | null
+  /** Tunis calendar day, « 2026-11-30 ». */
+  day: string
   orderCount: number
   totalCod: number | null
-  createdById: string | null
-  createdByName: string | null
-  closedAt: string | null
-  handedOverAt: string | null
-  cancelledAt: string | null
-  doneAt: string | null
-  contentsVerifiedAt?: string | null
-  labelNeedsReprintAt?: string | null
-  flaggedCount?: number
   manifestId: string | null
-  note: string | null
+  handedOverAt: string | null
   createdAt: string
-  updatedAt: string
-  timeline?: Array<{
-    action: string
-    at: string
-    actorUserId: string | null
-    metadata?: Record<string, unknown> | null
-  }>
   orders?: Array<{
     id: string
     ref: string | null
@@ -51,9 +33,6 @@ export type ShipmentLotRow = {
     total: number
     currency: string
     status: string
-    lotBoxIndex: number | null
-    lotRemovalRequiredAt?: string | null
-    lotRemovalReason?: string | null
   }>
 }
 
@@ -64,7 +43,6 @@ export function listShipmentLots(
   params?: {
     status?: string
     carrierAccountId?: string | null
-    warehouseId?: string
     q?: string
   },
 ) {
@@ -74,7 +52,6 @@ export function listShipmentLots(
     qs.set('carrierAccountId', params.carrierAccountId)
   }
   if (params?.carrierAccountId === null) qs.set('carrierAccountId', 'null')
-  if (params?.warehouseId) qs.set('warehouseId', params.warehouseId)
   if (params?.q) qs.set('q', params.q)
   const q = qs.toString()
   return apiFetch<{ items: ShipmentLotRow[] }>(`/shipping/lots${q ? `?${q}` : ''}`, {
@@ -86,120 +63,29 @@ export function getShipmentLot(token: string, id: string) {
   return apiFetch<ShipmentLotRow>(`/shipping/lots/${encodeURIComponent(id)}`, { token })
 }
 
-export function getCurrentLot(
-  token: string,
-  params?: { carrierAccountId?: string | null; warehouseId?: string | null },
-) {
-  const qs = new URLSearchParams()
-  if (params?.carrierAccountId === null) qs.set('carrierAccountId', 'null')
-  else if (params?.carrierAccountId) qs.set('carrierAccountId', params.carrierAccountId)
-  if (params?.warehouseId) qs.set('warehouseId', params.warehouseId)
-  const q = qs.toString()
-  return apiFetch<{ lot: ShipmentLotRow | null }>(
-    `/shipping/lots/current${q ? `?${q}` : ''}`,
-    { token },
-  )
-}
-
-export function createShipmentLot(
-  token: string,
-  body: {
-    carrierAccountId?: string | null
-    warehouseId?: string | null
-    /** Override 1–500, ou null pour illimité. Omit = réglage tenant. */
-    capacity?: number | null
-    governorate?: string | null
-    note?: string | null
-    boxCount?: number
-  },
-) {
-  return apiFetch<ShipmentLotRow>('/shipping/lots', {
-    token,
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export function ensureLotForOrder(
-  token: string,
-  body: { orderId: string; preferredLotId?: string | null },
-) {
-  return apiFetch<ShipmentLotRow>('/shipping/lots/ensure-for-order', {
-    token,
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export function attachOrdersToLot(
-  token: string,
-  lotId: string,
-  body: { orderIds: string[]; markReady?: boolean; manual?: boolean; expectedStatus?: ExpectedStatusMap },
-) {
-  return apiFetch<ShipmentLotRow & { skipped?: SkippedOrder[] }>(`/shipping/lots/${encodeURIComponent(lotId)}/attach`, {
-    token,
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export function removeOrdersFromLot(
-  token: string,
-  lotId: string,
-  body: { orderIds: string[] },
-) {
-  return apiFetch<ShipmentLotRow>(`/shipping/lots/${encodeURIComponent(lotId)}/remove`, {
-    token,
-    method: 'POST',
-    body: JSON.stringify(body),
-  })
-}
-
-export function cartonRemoveFromLot(
-  token: string,
-  lotId: string,
-  body: {
-    orderId: string
-    scannedOrderId?: string | null
-    manualConfirmReason?: string | null
-  },
-) {
-  return apiFetch<ShipmentLotRow>(
-    `/shipping/lots/${encodeURIComponent(lotId)}/carton-remove`,
-    {
-      token,
-      method: 'POST',
-      body: JSON.stringify(body),
-    },
-  )
-}
-
-export function closeShipmentLot(
-  token: string,
-  lotId: string,
-  body?: { boxCount?: number },
-) {
-  return apiFetch<{ lot: ShipmentLotRow; autoPrint: boolean }>(
-    `/shipping/lots/${encodeURIComponent(lotId)}/close`,
-    {
-      token,
-      method: 'POST',
-      body: JSON.stringify(body ?? {}),
-    },
-  )
-}
-
-export function cancelShipmentLot(token: string, lotId: string) {
-  return apiFetch<ShipmentLotRow>(`/shipping/lots/${encodeURIComponent(lotId)}/cancel`, {
+/** Prints the lot's bordereau: its manifest id, kept equal to the lot's parcels. */
+export function lotBordereau(token: string, lotId: string) {
+  return apiFetch<{ manifestId: string; code: string }>(`/shipping/lots/${encodeURIComponent(lotId)}/bordereau`, {
     token,
     method: 'POST',
     body: JSON.stringify({}),
   })
 }
 
-export function fetchLotPrintData(token: string, lotId: string) {
-  return apiFetch<LotPrintData>(`/shipping/lots/${encodeURIComponent(lotId)}/print-data`, {
+/** « Remis au livreur »: every parcel of the lot moves to En livraison. */
+export function handOverLot(token: string, lotId: string) {
+  return apiFetch<{ validated: boolean; handedOver: number; failed: Array<{ orderId: string; error?: string }> }>(
+    `/shipping/lots/${encodeURIComponent(lotId)}/hand-over`,
+    { token, method: 'POST', body: JSON.stringify({}) },
+  )
+}
+
+/** Parcels missing at pickup leave the lot: they stay « Prêt à expédier », in the next lot of their livreur. */
+export function removeOrdersFromLot(token: string, lotId: string, body: { orderIds: string[] }) {
+  return apiFetch<{ moved: number; lotId: string; lotRef: string }>(`/shipping/lots/${encodeURIComponent(lotId)}/remove`, {
     token,
+    method: 'POST',
+    body: JSON.stringify(body),
   })
 }
 

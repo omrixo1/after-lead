@@ -124,18 +124,14 @@ function LotSheet({
           {t('scanUi.lookup.lotTitle', { ref: lot.ref })}
         </p>
         <p className="mt-1 text-[12px] opacity-90">
-          {lot.carrierName || '—'} · {lot.warehouseName || '—'} · {t(`lots.status.${lot.status}` as MessageKey)}
+          {lot.carrierName || '—'} · {fmtDate(lot.createdAt)} · {t(`lots.status.${lot.status}` as MessageKey)}
         </p>
       </div>
       <Section title={t('scanUi.lookup.contents')}>
         <dl className="grid grid-cols-2 gap-2">
           <Kv
             label={t('scanUi.lookup.parcels')}
-            value={
-              lot.capacity == null || lot.capacity <= 0
-                ? `${lot.orderCount}`
-                : `${lot.orderCount}/${lot.capacity}`
-            }
+            value={`${lot.orderCount}`}
           />
           <Kv
             label="COD"
@@ -145,7 +141,6 @@ function LotSheet({
                 : '—'
             }
           />
-          <Kv label={t('scanUi.lookup.boxes')} value={String(lot.boxCount)} />
           <Kv
             label={t('scanUi.lookup.created')}
             value={fmtDate(lot.createdAt)}
@@ -557,9 +552,9 @@ export function GlobalScanner() {
     navigate(`/app/orders?order=${encodeURIComponent(orderId)}`)
   }
 
-  function openLot(lotId: string) {
+  function openLot() {
     close()
-    navigate(`/app/orders/lots?lot=${encodeURIComponent(lotId)}`)
+    navigate('/app/orders?stage=ready')
   }
 
   async function copyRef(order: OrderLookupOrder) {
@@ -691,7 +686,7 @@ export function GlobalScanner() {
                 ) : null}
 
                 {currentLot ? (
-                  <LotSheet lot={currentLot} onOpen={() => openLot(currentLot.id)} />
+                  <LotSheet lot={currentLot} onOpen={() => openLot()} />
                 ) : null}
 
                 {current?.kind === 'found' && current.labelStale ? (

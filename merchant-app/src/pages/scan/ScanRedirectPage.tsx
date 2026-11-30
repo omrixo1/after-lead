@@ -44,7 +44,7 @@ export function ScanRedirectPage() {
           return
         }
         if (res.kind === 'lot' && res.lotId) {
-          navigate(`/app/orders/lots?lot=${res.lotId}`, { replace: true })
+          navigate('/app/orders?stage=ready', { replace: true })
           return
         }
         if (res.kind === 'order' && res.orderId) {

@@ -59,16 +59,6 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
       s.costDiscrepancyThresholdTnd != null && Number.isFinite(s.costDiscrepancyThresholdTnd)
         ? s.costDiscrepancyThresholdTnd
         : 1,
-    lotsEnabled: s.lotsEnabled === true,
-    lotsCapacityLimited: s.lotsCapacityLimited !== false,
-    lotsDefaultCapacity:
-      s.lotsDefaultCapacity != null && Number.isFinite(s.lotsDefaultCapacity)
-        ? Math.max(1, Math.min(500, s.lotsDefaultCapacity))
-        : 30,
-    lotsGroupByGovernorate: s.lotsGroupByGovernorate === true,
-    lotsAutoPrintOnClose: s.lotsAutoPrintOnClose !== false,
-    lotsVerifyRequiredOnPickup: s.lotsVerifyRequiredOnPickup === true,
-    lotsAllowManualAttachForAgents: s.lotsAllowManualAttachForAgents === true,
     verifyLabelsByScan: s.verifyLabelsByScan !== false,
   }
 }
@@ -372,91 +362,6 @@ export function SettingsShippingPage() {
               }
             />
           </SettingsField>
-        </SettingsSection>
-
-        <SettingsSection
-          title={t('lots.settingsTitle')}
-          tip={t('lots.settingsHelp')}
-        >
-          <SettingsToggleRow
-            label={t('lots.settingsEnabled')}
-            tip={t('lots.settingsEnabledHelp')}
-            checked={settings.lotsEnabled === true}
-            disabled={!canManage}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, lotsEnabled: v } : s))
-            }
-          />
-          <SettingsToggleRow
-            label={t('lots.settingsCapacityLimited')}
-            tip={t('lots.settingsCapacityLimitedHelp')}
-            checked={settings.lotsCapacityLimited !== false}
-            disabled={!canManage || !settings.lotsEnabled}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, lotsCapacityLimited: v } : s))
-            }
-          />
-          {settings.lotsCapacityLimited !== false ? (
-            <SettingsField label={t('lots.settingsCapacity')} tip={t('lots.settingsCapacityHelp')}>
-              <input
-                className={sx.control}
-                disabled={!canManage || !settings.lotsEnabled}
-                inputMode="numeric"
-                value={String(settings.lotsDefaultCapacity ?? 30)}
-                onChange={(e) =>
-                  setSettings((s) =>
-                    s
-                      ? {
-                          ...s,
-                          lotsDefaultCapacity: Math.max(
-                            1,
-                            Math.min(500, Number(e.target.value) || 30),
-                          ),
-                        }
-                      : s,
-                  )
-                }
-              />
-            </SettingsField>
-          ) : null}
-          <SettingsToggleRow
-            label={t('lots.settingsGroupByGov')}
-            tip={t('lots.settingsGroupByGovHelp')}
-            checked={settings.lotsGroupByGovernorate === true}
-            disabled={!canManage || !settings.lotsEnabled}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, lotsGroupByGovernorate: v } : s))
-            }
-          />
-          <SettingsToggleRow
-            label={t('lots.settingsAutoPrint')}
-            tip={t('lots.settingsAutoPrintHelp')}
-            checked={settings.lotsAutoPrintOnClose !== false}
-            disabled={!canManage || !settings.lotsEnabled}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, lotsAutoPrintOnClose: v } : s))
-            }
-          />
-          <SettingsToggleRow
-            label={t('lots.settingsVerifyRequired')}
-            tip={t('lots.settingsVerifyRequiredHelp')}
-            checked={settings.lotsVerifyRequiredOnPickup === true}
-            disabled={!canManage || !settings.lotsEnabled}
-            onCheckedChange={(v) =>
-              setSettings((s) => (s ? { ...s, lotsVerifyRequiredOnPickup: v } : s))
-            }
-          />
-          <SettingsToggleRow
-            label={t('lots.settingsAllowManualAgents')}
-            tip={t('lots.settingsAllowManualAgentsHelp')}
-            checked={settings.lotsAllowManualAttachForAgents === true}
-            disabled={!canManage || !settings.lotsEnabled}
-            onCheckedChange={(v) =>
-              setSettings((s) =>
-                s ? { ...s, lotsAllowManualAttachForAgents: v } : s,
-              )
-            }
-          />
         </SettingsSection>
 
         <ShippingTariffPanel

@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { Check, RotateCcw, ScanBarcode } from 'lucide-react'
 
 import { ImageThumb } from '@/components/data-table'
@@ -37,7 +36,6 @@ type Props = {
   hideComplete?: boolean
   /** Modal batch : scan géré par le shell parent. */
   hideScanInput?: boolean
-  lotSlot?: ReactNode
 }
 
 /** Checklist colisage partagée (scan En préparation + station /app/wms/pack). */
@@ -54,14 +52,12 @@ export function WmsPackPanel({
   onReset,
   hideComplete = false,
   hideScanInput = false,
-  lotSlot,
 }: Props) {
   const { t } = useI18n()
   const compact = variant === 'embedded'
 
   return (
     <div className={cn('flex flex-col gap-3', compact ? 'gap-2' : 'gap-4')}>
-      {lotSlot}
       {!hideScanInput ? (
         <div className="relative">
           <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />

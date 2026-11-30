@@ -21,19 +21,14 @@ import { useQueryScope } from '@/lib/use-query-scope'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
 import { cn } from '@/lib/utils'
 import { fetchWmsPackQueue } from '@/lib/inventory-api'
-import { fetchShippingSettings, verifyScan } from '@/lib/shipping-api'
+import { verifyScan } from '@/lib/shipping-api'
 import { MyHandoutStrip } from '@/pages/wms/handouts/MyHandoutStrip'
 import { OrderPrepackBanner } from '@/pages/wms/handouts/OrderPrepackBanner'
 import { nextPackOrder, stationOrderRef } from '@/pages/wms/next-order'
-import {
-  ensureLotForOrder,
-  getCurrentLot,
-  type ShipmentLotRow,
-} from '@/lib/shipping-lots-api'
 
 /**
  * Station colisage plein écran — même checklist que le scan « En préparation ».
- * Bordereau → articles → (lot si lotsEnabled).
+ * Bordereau → articles.
  */
 export function WmsPackPage() {
   const { token } = useAuth()
@@ -42,8 +37,6 @@ export function WmsPackPage() {
   const orderIdParam = params.get('orderId')?.trim() || ''
   const [inputOrder, setInputOrder] = useState(orderIdParam)
   const [scan, setScan] = useState('')
-  const [lotsEnabled, setLotsEnabled] = useState(false)
-  const [currentLot, setCurrentLot] = useState<ShipmentLotRow | null>(null)
   const { access, can } = useMyAccess(token)
   const canManualConfirm = Boolean(access?.isAdmin || can('wms.pack.manual_confirm'))
   const queryScope = useQueryScope()
@@ -60,29 +53,8 @@ export function WmsPackPage() {
       if (queryScope) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.orders.packQueue(queryScope, warehouseId) })
       }
-      if (!token || !lotsEnabled || !orderIdParam) return
-      void ensureLotForOrder(token, {
-        orderId: orderIdParam,
-        preferredLotId: currentLot?.id,
-      })
-        .then((lot) => setCurrentLot(lot))
-        .catch(() => undefined)
     },
   })
-
-  useEffect(() => {
-    if (!token) return
-    void fetchShippingSettings(token)
-      .then(async (s) => {
-        const on = s.lotsEnabled === true
-        setLotsEnabled(on)
-        if (on) {
-          const cur = await getCurrentLot(token).catch(() => ({ lot: null }))
-          setCurrentLot(cur.lot)
-        }
-      })
-      .catch(() => setLotsEnabled(false))
-  }, [token])
 
   const startOrder = useCallback(
     async (id: string) => {
@@ -235,15 +207,6 @@ export function WmsPackPage() {
           onReset={() => {
             void session.reset()
           }}
-          lotSlot={
-            lotsEnabled ? (
-              <p className="rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-xs text-neutral-600 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300">
-                {currentLot
-                  ? t('wms.st.pack.currentLot', { ref: currentLot.ref })
-                  : t('wms.st.pack.noLot')}
-              </p>
-            ) : null
-          }
         />
       ) : null}
 

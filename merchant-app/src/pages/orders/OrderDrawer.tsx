@@ -764,7 +764,7 @@ export function OrderDrawer({
                         <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.lot')}</dt>
                         <dd>
                           <Link
-                            to={`/app/orders/lots?lot=${encodeURIComponent(detail?.lot?.id || order.lotId || '')}`}
+                            to="/app/orders?stage=ready"
                             className="font-medium text-primary hover:underline"
                           >
                             {detail?.lot?.ref || order.lotRef}

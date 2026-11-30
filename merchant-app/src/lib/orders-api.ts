@@ -141,7 +141,7 @@ export type OrderListItem = {
   internalNote?: string | null
   packageOpen?: boolean | null
   lotId?: string | null
-  lot?: { id: string; ref: string; status?: string } | null
+  lot?: { id: string; ref: string; status?: string; carrierAccountId?: string | null; manifestId?: string | null; day?: string } | null
 }
 
 export type OrderDetail = OrderListItem & {

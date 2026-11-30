@@ -758,8 +758,9 @@ export const appRoutes: RouteObject[] = [
                 ),
               },
               {
+                // Lots are the groups of « Prêt à expédier » now (old links and QR codes land there).
                 path: 'orders/lots',
-                element: <RedirectToTab to="/app/orders/manifests" tab="lots" />,
+                element: <Navigate to="/app/orders?stage=ready" replace />,
               },
               {
                 path: 'products/inventory',

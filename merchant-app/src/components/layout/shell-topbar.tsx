@@ -65,12 +65,6 @@ function buildCrumbs(): Crumb[] {
       pageKey: 'nav.orders.manifests',
       icon: ClipboardList,
     },
-    {
-      prefix: '/app/orders/lots',
-      moduleKey: 'nav.shipping',
-      pageKey: 'nav.orders.lots',
-      icon: ClipboardList,
-    },
     { prefix: '/app/orders', moduleKey: 'nav.orders', pageKey: 'nav.orders.list', icon: ShoppingCart },
     {
       prefix: '/app/products/achats',
