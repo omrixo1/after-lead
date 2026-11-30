@@ -442,65 +442,6 @@ describe("Shipper service", () => {
     ).toBe(true);
   });
 
-  it("resolveDeliveryProduct lit le catalogue LIVE (GET /products paginé), pas search", async () => {
-    const prisma = basePrisma();
-    const { fetchImpl, seen } = router({
-      "GET /products?per_page=100&page=1": {
-        status: 200,
-        body: {
-          data: [{ uuid: "other", name: "Autre", sku: "X", variants: [] }],
-          pagination: { last_page: 2 },
-        },
-      },
-      "GET /products?per_page=100&page=2": {
-        status: 200,
-        body: {
-          data: [
-            {
-              uuid: "prod-al",
-              name: "Colis After Lead",
-              sku: "AL-PARCEL",
-              variants: [{ uuid: "var-al", name: "Default", sku: "AL-PARCEL" }],
-            },
-          ],
-          pagination: { last_page: 2 },
-        },
-      },
-    });
-    const svc = service(prisma);
-    const id = await svc.resolveDeliveryProduct("acc", fetchImpl);
-    expect(id).toBe("var-al");
-    expect(seen.some((r) => r.url.includes("search="))).toBe(false);
-    expect(
-      seen.filter((r) => r.url.includes("/products?per_page=100")).length,
-    ).toBe(2);
-  });
-
-  it("assertDeliveryProductUuid refuse un UUID inconnu", async () => {
-    const prisma = basePrisma();
-    const { fetchImpl } = router({
-      "GET /products/bad-id": { status: 404, body: { message: "Not found" } },
-    });
-    const svc = service(prisma);
-    await expect(
-      svc.assertDeliveryProductUuid("acc", "bad-id", fetchImpl),
-    ).rejects.toThrow();
-  });
-
-  it("assertDeliveryProductUuid accepte un UUID existant", async () => {
-    const prisma = basePrisma();
-    const { fetchImpl } = router({
-      "GET /products/good-id": {
-        status: 200,
-        body: { uuid: "good-id", name: "Colis After Lead" },
-      },
-    });
-    const svc = service(prisma);
-    await expect(
-      svc.assertDeliveryProductUuid("acc", "good-id", fetchImpl),
-    ).resolves.toBe("good-id");
-  });
-
   describe("connect as a carrier (« Livraison uniquement », 3PL flag off)", () => {
     const catalog = (rows: unknown[]) => ({
       "GET /countries": {
@@ -558,8 +499,7 @@ describe("Shipper service", () => {
         warehouseId: null,
         carrierAccountId: "ca1",
       });
-      // Real products (default): « Colis After Lead » is not looked for; the catalog is read to link by SKU.
-      expect(res.deliveryProduct).toEqual({ status: "unchecked", id: null });
+      // The catalog is read to link the variants by SKU; no « Colis After Lead » is looked for.
       expect(prisma.fulfillmentAccount.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           create: expect.objectContaining({
@@ -585,13 +525,8 @@ describe("Shipper service", () => {
       );
     });
 
-    it("generic parcel on: connects but reports « missing » when « Colis After Lead » (AL-PARCEL) is not in the catalog", async () => {
+    it("connects without any « Colis After Lead » product in the catalog (nothing is asked of Shipper)", async () => {
       const prisma = freshPrisma();
-      prisma.fulfillmentAccount.upsert = jest.fn(async () => ({
-        ...prisma.account,
-        warehouseId: null,
-        genericParcel: true,
-      })) as never;
       const { fetchImpl } = router(
         catalog([{ uuid: "other", name: "Autre", sku: "X", variants: [] }]),
       );
@@ -600,7 +535,7 @@ describe("Shipper service", () => {
         apiKey: "secret-key",
         fetchImpl,
       });
-      expect(res.deliveryProduct).toEqual({ status: "missing", id: null });
+      expect(res).not.toHaveProperty("deliveryProduct");
       expect(res.carrierAccountId).toBe("ca1");
     });
 

@@ -60,7 +60,6 @@ export class ShipperProductLinkService {
         provider: 'shipper',
         status: 'CONNECTED',
         serviceMode: FulfillmentServiceMode.DELIVERY_ONLY,
-        genericParcel: false,
       },
       select: { id: true },
     })

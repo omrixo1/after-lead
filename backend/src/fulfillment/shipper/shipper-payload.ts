@@ -69,9 +69,6 @@ export function buildShipperOrderBody(args: {
   }
 }
 
-/** Catalog product used as a single COD line for delivery-only parcels. */
-export const SHIPPER_DELIVERY_PRODUCT_SKU = 'AL-PARCEL'
-export const SHIPPER_DELIVERY_PRODUCT_NAME = 'Colis After Lead'
 /** Order tag: confirmation is handled by Shipper (skip our call queue). */
 export const SHIPPER_CONFIRMATION_TAG = 'confirmation:shipper'
 

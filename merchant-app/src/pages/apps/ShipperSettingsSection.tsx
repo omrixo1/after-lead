@@ -1,11 +1,8 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, RefreshCw } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { ApiError } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import {
-  syncShipperDeliveryProduct,
   type ShipperAccount,
   type ShipperSendTrigger,
   type ShipperSettings,
@@ -30,16 +27,6 @@ const TRIGGERS: Array<{
   { value: 'ON_STAGE', label: 'triggerOnStage' },
 ]
 
-const SHIPPER_DASHBOARD_URL = 'https://dashboard.shipper.network'
-
-function deliveryMessageCode(err: unknown): string | null {
-  if (!(err instanceof ApiError)) return null
-  const body = err.body
-  if (!body || typeof body !== 'object') return null
-  const code = (body as { messageCode?: unknown }).messageCode
-  return typeof code === 'string' ? code : null
-}
-
 export function ShipperSettingsSection({
   token,
   account,
@@ -63,32 +50,17 @@ export function ShipperSettingsSection({
   const [stages, setStages] = useState<WorkflowStage[]>([])
   const [trigger, setTrigger] = useState<ShipperSendTrigger>(account.sendTrigger ?? 'ON_CONFIRMATION')
   const [storeName, setStoreName] = useState(account.storeName ?? '')
-  const [deliveryProductId, setDeliveryProductId] = useState(account.deliveryProductExternalId ?? '')
-  const [deliveryError, setDeliveryError] = useState<string | null>(null)
-  const [deliveryErrorCode, setDeliveryErrorCode] = useState<string | null>(null)
   const [deliveryBusy, setDeliveryBusy] = useState(false)
   const serviceMode = account.serviceMode ?? 'FULFILLMENT'
   const confirmationBy = account.confirmationBy ?? 'AFTER_LEAD'
   const deliveryOnly = serviceMode === 'DELIVERY_ONLY'
   // The 3PL mode stays hidden behind FEATURE_SHIPPER_FULFILLMENT (the backend refuses it when off).
   const SHIPPER_FULFILLMENT_UI = account.fulfillmentAvailable === true
-  const genericParcel = account.genericParcel === true
-  // « Colis After Lead » only matters for the generic parcel; real products are linked in the table below.
-  const productMissing = deliveryOnly && genericParcel && !account.deliveryProductExternalId
   const locked = !canManage || saving || deliveryBusy
-  const needManualUuid = Boolean(deliveryError) || productMissing
 
   useEffect(() => {
     setTrigger(account.sendTrigger ?? 'ON_CONFIRMATION')
   }, [account.sendTrigger])
-
-  useEffect(() => {
-    setDeliveryProductId(account.deliveryProductExternalId ?? '')
-    if (account.deliveryProductExternalId) {
-      setDeliveryError(null)
-      setDeliveryErrorCode(null)
-    }
-  }, [account.deliveryProductExternalId])
 
   useEffect(() => {
     void fetchWorkflow(token)
@@ -105,87 +77,14 @@ export function ShipperSettingsSection({
     else if (account.sendStageId) await onSave({ sendTrigger: next, sendStageId: account.sendStageId })
   }
 
-  async function activateDeliveryOnly(opts?: { productId?: string }) {
+  async function activateDeliveryOnly() {
     if (locked || deliveryOnly) return
     setDeliveryBusy(true)
-    setDeliveryError(null)
-    setDeliveryErrorCode(null)
     try {
-      const trimmed = (opts?.productId ?? deliveryProductId).trim()
-      await onSave({
-        serviceMode: 'DELIVERY_ONLY',
-        autoFulfill: false,
-        ...(trimmed ? { deliveryProductExternalId: trimmed } : {}),
-      })
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : t('common.error'))
-      setDeliveryErrorCode(deliveryMessageCode(err))
-    } finally {
-      setDeliveryBusy(false)
-    }
-  }
-
-  async function retryDeliveryProduct() {
-    if (locked) return
-    setDeliveryBusy(true)
-    setDeliveryError(null)
-    setDeliveryErrorCode(null)
-    try {
-      const trimmed = deliveryProductId.trim()
-      if (trimmed) {
-        await onSave({
-          serviceMode: 'DELIVERY_ONLY',
-          autoFulfill: false,
-          deliveryProductExternalId: trimmed,
-        })
-        return
-      }
-      const synced = await syncShipperDeliveryProduct(token)
-      setDeliveryProductId(synced.deliveryProductExternalId)
-      await onSave({
-        serviceMode: 'DELIVERY_ONLY',
-        autoFulfill: false,
-        deliveryProductExternalId: synced.deliveryProductExternalId,
-      })
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : t('common.error'))
-      setDeliveryErrorCode(deliveryMessageCode(err))
-    } finally {
-      setDeliveryBusy(false)
-    }
-  }
-
-  async function toggleGenericParcel(next: boolean) {
-    if (locked) return
-    setDeliveryBusy(true)
-    setDeliveryError(null)
-    setDeliveryErrorCode(null)
-    try {
-      await onSave({ genericParcel: next })
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : t('common.error'))
-      setDeliveryErrorCode(deliveryMessageCode(err))
-    } finally {
-      setDeliveryBusy(false)
-    }
-  }
-
-  async function saveManualUuid() {
-    if (locked) return
-    const trimmed = deliveryProductId.trim()
-    const current = account.deliveryProductExternalId ?? ''
-    if (trimmed === current) return
-    setDeliveryBusy(true)
-    setDeliveryError(null)
-    setDeliveryErrorCode(null)
-    try {
-      await onSave({
-        deliveryProductExternalId: trimmed || null,
-        ...(trimmed && !deliveryOnly ? { serviceMode: 'DELIVERY_ONLY', autoFulfill: false } : {}),
-      })
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : t('common.error'))
-      setDeliveryErrorCode(deliveryMessageCode(err))
+      // Nothing is required on Shipper: the real products are linked by SKU (table below). A failure is shown by the page.
+      await onSave({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false })
+    } catch {
+      /* shown by the page banner */
     } finally {
       setDeliveryBusy(false)
     }
@@ -223,70 +122,9 @@ export function ShipperSettingsSection({
           </div>
         )}
 
-        {deliveryError || productMissing ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-            <p className="font-medium">{t('shippingUi.app.deliveryProductMissingTitle')}</p>
-            {productMissing || deliveryErrorCode === 'apps.shipperDeliveryProductMissing' ? (
-              <ol className="mt-2 list-decimal space-y-1 ps-4 text-[12.5px] leading-5">
-                <li>{t('shippingUi.app.deliveryProductStep1')}</li>
-                <li>{t('shippingUi.app.deliveryProductStep2')}</li>
-                <li>{t('shippingUi.app.deliveryProductStep3')}</li>
-              </ol>
-            ) : (
-              <p className="mt-1 text-[12.5px] leading-5">{deliveryError}</p>
-            )}
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                loading={deliveryBusy}
-                disabled={locked}
-                onClick={() => void retryDeliveryProduct()}
-              >
-                <RefreshCw className="size-3.5" />
-                {t('shippingUi.app.deliveryProductRetry')}
-              </Button>
-              <a
-                href={SHIPPER_DASHBOARD_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-neutral-200 bg-surface-2 px-3 text-[12.5px] font-medium text-neutral-800 hover:bg-neutral-100 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800"
-              >
-                <ExternalLink className="size-3.5" />
-                {t('shippingUi.app.openShipperDashboard')}
-              </a>
-            </div>
-          </div>
-        ) : null}
-
-        {(deliveryOnly || Boolean(deliveryError)) && needManualUuid ? (
-          <SettingsField
-            label={t('shippingUi.app.deliveryProductId')}
-            tip={t('shippingUi.app.deliveryProductIdHint')}
-          >
-            <input
-              className={sx.control}
-              value={deliveryProductId}
-              maxLength={80}
-              disabled={locked}
-              placeholder={t('shippingUi.app.deliveryProductIdPlaceholder')}
-              onChange={(e) => setDeliveryProductId(e.target.value)}
-              onBlur={() => {
-                void saveManualUuid()
-              }}
-            />
-          </SettingsField>
-        ) : null}
-
-        {deliveryOnly && genericParcel && account.deliveryProductExternalId && !deliveryError ? (
-          <p className="text-[12px] text-neutral-500">
-            {t('shippingUi.app.deliveryProductLinked', { id: account.deliveryProductExternalId })}
-          </p>
-        ) : null}
       </div>
 
-      {deliveryOnly && !genericParcel ? <ShipperProductLinks token={token} canManage={canManage} /> : null}
+      {deliveryOnly ? <ShipperProductLinks token={token} canManage={canManage} /> : null}
 
       <div className="space-y-2">
         <p className={sx.label}>{t('shippingUi.app.confirmationBy')}</p>
@@ -374,18 +212,6 @@ export function ShipperSettingsSection({
         </SettingsField>
       </div>
 
-      {deliveryOnly ? (
-        <SettingsAdvanced>
-          <SettingsToggleRow
-            label={t('shipperProducts.genericParcel')}
-            tip={t('shipperProducts.genericParcelHint')}
-            checked={genericParcel}
-            disabled={locked}
-            onCheckedChange={(checked) => void toggleGenericParcel(checked)}
-          />
-        </SettingsAdvanced>
-      ) : null}
-
       {SHIPPER_FULFILLMENT_UI ? (
       <SettingsAdvanced>
         <div className="space-y-3">
@@ -393,8 +219,6 @@ export function ShipperSettingsSection({
             selected={!deliveryOnly}
             onSelect={() => {
               if (locked || serviceMode === 'FULFILLMENT') return
-              setDeliveryError(null)
-              setDeliveryErrorCode(null)
               void onSave({ serviceMode: 'FULFILLMENT' })
             }}
             title={t('shippingUi.app.modeFulfillment')}

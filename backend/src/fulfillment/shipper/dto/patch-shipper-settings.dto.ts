@@ -36,16 +36,4 @@ export class PatchShipperSettingsDto {
   @IsString()
   @MaxLength(80)
   storeName?: string | null
-
-  /** Delivery only: send ONE generic parcel (« Colis After Lead ») instead of the order's real products. */
-  @IsOptional()
-  @IsBoolean()
-  genericParcel?: boolean
-
-  /** Manual override when GET /products cannot find « Colis After Lead » yet. */
-  @IsOptional()
-  @ValidateIf((_, value) => value !== null)
-  @IsString()
-  @MaxLength(80)
-  deliveryProductExternalId?: string | null
 }

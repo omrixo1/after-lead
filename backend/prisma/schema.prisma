@@ -1312,9 +1312,9 @@ model FulfillmentAccount {
   autoFulfill        Boolean                   @default(true)
   /// store_name sent to the provider; empty = tenant name.
   storeName          String?
-  /// Shipper product/variant UUID for delivery-only parcels (« Colis After Lead »).
+  /// Legacy (unused): former « Colis After Lead » UUID; delivery-only now sends the real products.
   deliveryProductExternalId String?
-  /// DELIVERY_ONLY: send ONE generic parcel (deliveryProductExternalId) instead of the order's real products.
+  /// Legacy (unused): the generic parcel was removed; delivery-only always sends the real products.
   genericParcel      Boolean                   @default(false)
   divisionsJson      Json?
   divisionsCachedAt  DateTime?

@@ -92,52 +92,15 @@ describe('Shipper settings and send triggers (S1)', () => {
     await prisma.$disconnect()
   })
 
-  it('validates settings: DELIVERY_ONLY needs « Colis After Lead » only for the generic parcel, PROVIDER ok, stage required and Confirmed', async () => {
-    const ensure = jest
-      .spyOn(shipper, 'ensureDeliveryProduct')
-      .mockRejectedValueOnce(new Error('missing delivery product'))
-      .mockResolvedValue('delivery-product-uuid')
-    const assertUuid = jest
-      .spyOn(shipper, 'assertDeliveryProductUuid')
-      .mockImplementation(async (_id, uuid) => uuid)
+  it('validates settings: DELIVERY_ONLY needs no product on Shipper, PROVIDER ok, stage required and Confirmed', async () => {
     jest.spyOn(shipper as never as { upsertShipperCarrierAccount: () => Promise<void> }, 'upsertShipperCarrierAccount').mockResolvedValue()
     jest
       .spyOn(shipper as never as { deactivateShipperCarrierAccount: () => Promise<void> }, 'deactivateShipperCarrierAccount')
       .mockResolvedValue()
 
-    // Real products (default): no « Colis After Lead » needed, Shipper is not asked for it.
-    const realProducts = await shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })
-    expect(realProducts).toMatchObject({ serviceMode: 'DELIVERY_ONLY', genericParcel: false })
-    expect(ensure).not.toHaveBeenCalled()
-    // « Envoyer un colis générique » on: the product must exist on Shipper.
-    await expect(
-      shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY', genericParcel: true }),
-    ).rejects.toThrow()
-    await prisma.fulfillmentAccount.updateMany({ where: { tenantId }, data: { genericParcel: false } })
-    ensure.mockClear()
-    const withManualId = await shipper.updateSettings(tenantId, {
-      serviceMode: 'DELIVERY_ONLY',
-      deliveryProductExternalId: 'manual-delivery-uuid',
-    })
-    expect(withManualId).toMatchObject({
-      serviceMode: 'DELIVERY_ONLY',
-      autoFulfill: false,
-      deliveryProductExternalId: 'manual-delivery-uuid',
-    })
-    expect(assertUuid).toHaveBeenCalledWith(expect.any(String), 'manual-delivery-uuid')
-    expect(ensure).not.toHaveBeenCalled()
-
-    await prisma.fulfillmentAccount.updateMany({
-      where: { tenantId },
-      data: { deliveryProductExternalId: null },
-    })
-    const delivery = await shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY', genericParcel: true })
-    expect(delivery).toMatchObject({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false, genericParcel: true })
-    expect(ensure).toHaveBeenCalled()
-    await prisma.fulfillmentAccount.updateMany({
-      where: { tenantId },
-      data: { deliveryProductExternalId: 'delivery-product-uuid' },
-    })
+    // The order's real products are sent: nothing is asked of Shipper to switch to « Livraison seule ».
+    const delivery = await shipper.updateSettings(tenantId, { serviceMode: 'DELIVERY_ONLY' })
+    expect(delivery).toMatchObject({ serviceMode: 'DELIVERY_ONLY', autoFulfill: false })
 
     const provider = await shipper.updateSettings(tenantId, { confirmationBy: 'PROVIDER' })
     expect(provider).toMatchObject({ confirmationBy: 'PROVIDER' })

@@ -70,8 +70,6 @@ export class ShipperController {
       fulfillmentAvailable: isShipperFulfillmentEnabled(),
       /** The CarrierAccount that makes Shipper a choice in « Transporteur par défaut », orders, labels, Expédier. */
       carrierAccount: carrier ? { id: carrier.id, active: carrier.active, isDefault: carrier.isDefault } : null,
-      /** « Colis After Lead » (AL-PARCEL) known in the Shipper catalog; checked live on connect / Réessayer. */
-      deliveryProductStatus: row.deliveryProductExternalId ? 'ok' : 'missing',
       connected: row.status === 'CONNECTED',
       accountId: row.id,
       status: row.status,
@@ -84,8 +82,6 @@ export class ShipperController {
       sendStageId: row.sendStageId,
       autoFulfill: row.autoFulfill,
       storeName: row.storeName,
-      deliveryProductExternalId: row.deliveryProductExternalId,
-      genericParcel: row.genericParcel,
       defaultStoreName: row.tenant.name,
       lastProductSyncAt: row.lastProductSyncAt,
       lastStockSyncAt: row.lastStockSyncAt,
@@ -107,11 +103,9 @@ export class ShipperController {
     })
     if (account.serviceMode === 'DELIVERY_ONLY') {
       // Delivery only: read the Shipper catalog and link the variants by SKU; refresh the delivery zones too.
-      // « Colis After Lead » is only looked for when the generic parcel is on.
       const products = await this.shipper.syncProducts(account.id)
       await this.shipper.refreshDivisions(account.id)
-      const deliveryProduct = account.genericParcel ? await this.shipper.checkDeliveryProduct(account.id) : undefined
-      return { ok: true, products, ...(deliveryProduct ? { deliveryProduct } : {}) }
+      return { ok: true, products }
     }
     const products = await this.shipper.syncProducts(account.id)
     return { ok: true, products }
@@ -149,17 +143,6 @@ export class ShipperController {
     @Body() body: { mappingId?: string | null },
   ) {
     return this.productLinks.link(await this.tenants.resolveTenantId(req.user), variantId, body.mappingId ?? null)
-  }
-
-  @RequirePermission('delivery.manage')
-  @Post('sync-delivery-product')
-  async syncDeliveryProduct(@Req() req: Authed) {
-    const tenantId = await this.tenants.resolveTenantId(req.user)
-    const account = await this.prisma.fulfillmentAccount.findFirstOrThrow({
-      where: { tenantId, provider: 'shipper', status: 'CONNECTED' },
-    })
-    const deliveryProductExternalId = await this.shipper.ensureDeliveryProduct(account.id)
-    return { ok: true as const, deliveryProductExternalId }
   }
 
   @RequirePermission('delivery.view')

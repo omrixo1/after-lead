@@ -1,19 +1,9 @@
 /** API messages (APPS_API_MESSAGES): `code` -> FR/EN/AR, merged into API_MESSAGES. */
 export const APPS_API_MESSAGES = {
-  'apps.shipperDeliveryProductMissing': {
-    fr: 'Créez le produit « Colis After Lead » (SKU AL-PARCEL) dans le catalogue Shipper, puis réessayez. L’API Shipper ne permet pas de le créer.',
-    en: 'Create the product “Colis After Lead” (SKU AL-PARCEL) in the Shipper catalog, then try again. Shipper’s API cannot create it.',
-    ar: 'أنشئ المنتج «Colis After Lead» (SKU AL-PARCEL) في كتالوج Shipper ثم أعد المحاولة. واجهة Shipper لا تسمح بإنشائه.',
-  },
-  'apps.shipperDeliveryProductInvalid': {
-    fr: 'UUID produit introuvable chez Shipper. Vérifiez l’URL du produit dans le même compte que la clé API.',
-    en: 'Product UUID not found in Shipper. Check the product URL in the same account as the API key.',
-    ar: 'معرّف المنتج غير موجود في Shipper. تحقق من رابط المنتج في نفس الحساب كمفتاح API.',
-  },
-  'apps.shipperDeliveryOnlyRequiresProduct': {
-    fr: 'Le mode « livraison seule » nécessite le produit « Colis After Lead » dans Shipper.',
-    en: 'Delivery-only mode requires the “Colis After Lead” product in Shipper.',
-    ar: 'وضع «التوصيل فقط» يتطلب منتج «Colis After Lead» في Shipper.',
+  'apps.shipperNotDeliveryOnly': {
+    fr: 'Le compte Shipper n’est pas en mode « livraison seule ».',
+    en: 'The Shipper account is not in “delivery only” mode.',
+    ar: 'حساب Shipper ليس في وضع «التوصيل فقط».',
   },
   'apps.shipperFulfillmentDisabled': {
     fr: 'Le mode fulfillment (3PL) de Shipper est désactivé. Envoyez les colis depuis « Scanner les colis ».',

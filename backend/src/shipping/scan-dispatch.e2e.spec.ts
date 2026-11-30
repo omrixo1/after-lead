@@ -1011,11 +1011,6 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     const after = (await state()).items.find((i) => i.orderId === id) as Body | undefined
     expect(after?.issue ?? null).toBeNull()
 
-    // Generic parcel on: no check at all.
-    await prisma.fulfillmentProductMapping.deleteMany({ where: { accountId: account.id } })
-    await prisma.fulfillmentAccount.update({ where: { id: account.id }, data: { genericParcel: true } })
-    expect(((await state()).items.find((i) => i.orderId === id) as Body | undefined)?.issue ?? null).toBeNull()
-
     await app.get(ScanDispatchService).close(tenantId, ownerId, { discard: true })
     await prisma.fulfillmentAccount.delete({ where: { id: account.id } })
     await prisma.carrierAccount.update({ where: { id: shipperCarrier.id }, data: { active: false } })

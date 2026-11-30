@@ -15,7 +15,6 @@ import {
 import type { AppCatalogItem } from '@/lib/apps-api'
 import { fetchWarehouses } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
-import { ApiError } from '@/lib/api'
 import {
   connectShipper,
   disconnectShipper,
@@ -109,17 +108,8 @@ function ShipperConnectPanel() {
       )
     } catch (err) {
       setAccount(previous)
-      // Delivery-product errors are shown under « Livraison seule »; keep page banner for others.
       const message = err instanceof Error ? err.message : t('common.error')
-      const messageCode =
-        err instanceof ApiError && err.body && typeof err.body === 'object'
-          ? (err.body as { messageCode?: unknown }).messageCode
-          : undefined
-      const deliveryRelated =
-        messageCode === 'apps.shipperDeliveryProductMissing' ||
-        messageCode === 'apps.shipperDeliveryProductInvalid' ||
-        messageCode === 'apps.shipperDeliveryOnlyRequiresProduct'
-      if (!deliveryRelated) setError(message)
+      setError(message)
       throw err instanceof Error ? err : new Error(message)
     } finally {
       saveInFlight.current = false
@@ -268,15 +258,11 @@ function ShipperConnectPanel() {
                       setBusy(true)
                       setError(null)
                       void connectShipper(token, apiKey)
-                        .then(async (connected) => {
+                        .then(async () => {
                           const next = await fetchShipperAccount(token)
                           setAccount(next)
                           setApiKey('')
-                          setNotice(
-                            connected.deliveryProduct.status === 'missing'
-                              ? t('shippingUi.app.deliveryProductConnectedMissing')
-                              : t('shippingUi.app.shipperConnected'),
-                          )
+                          setNotice(t('shippingUi.app.shipperConnected'))
                         })
                         .catch((err: Error) => setError(err.message))
                         .finally(() => setBusy(false))

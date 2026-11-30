@@ -29,8 +29,6 @@ import {
   frenchShipperError,
   newWebhookSecret,
   SHIPPER_CONFIRMATION_TAG,
-  SHIPPER_DELIVERY_PRODUCT_NAME,
-  SHIPPER_DELIVERY_PRODUCT_SKU,
   shipperExternalOrderId,
   shipperPhones,
   verifyShipperSignature,
@@ -70,21 +68,6 @@ type ProductRow = {
   variants?: Array<{ uuid: string; name: string; sku?: string | null; available_qte?: number }>
 }
 
-function pickDeliveryProductId(rows: ProductRow[]): string | null {
-  const wantName = SHIPPER_DELIVERY_PRODUCT_NAME.toLowerCase()
-  const wantSku = SHIPPER_DELIVERY_PRODUCT_SKU.toLowerCase()
-  for (const p of rows) {
-    const name = (p.name ?? '').trim().toLowerCase()
-    const sku = (p.sku ?? '').trim().toLowerCase()
-    const variant =
-      p.variants?.find((v) => (v.sku ?? '').trim().toLowerCase() === wantSku) ?? null
-    if (name === wantName || sku === wantSku || variant) {
-      return variant?.uuid ?? p.variants?.[0]?.uuid ?? p.uuid
-    }
-  }
-  return null
-}
-
 export const SETTINGS_SELECT = {
   preferWhenStock: true,
   serviceMode: true,
@@ -93,8 +76,6 @@ export const SETTINGS_SELECT = {
   sendStageId: true,
   autoFulfill: true,
   storeName: true,
-  deliveryProductExternalId: true,
-  genericParcel: true,
 } as const
 
 const SHIPPER_CARRIER_KEY = 'shipper'
@@ -171,21 +152,6 @@ export class ShipperService implements OnModuleInit {
       throw new BadRequestException(apiMessage('apps.shipperFulfillmentDisabled'))
     }
     const nextMode = dto.serviceMode ?? account.serviceMode
-    const manualDeliveryProduct =
-      dto.deliveryProductExternalId !== undefined
-        ? dto.deliveryProductExternalId?.trim() || null
-        : undefined
-    let resolvedDeliveryProduct = manualDeliveryProduct
-    if (manualDeliveryProduct) {
-      resolvedDeliveryProduct = await this.assertDeliveryProductUuid(account.id, manualDeliveryProduct)
-    } else if (
-      nextMode === FulfillmentServiceMode.DELIVERY_ONLY &&
-      (dto.genericParcel ?? account.genericParcel) &&
-      !account.deliveryProductExternalId
-    ) {
-      // The generic parcel needs « Colis After Lead » on Shipper; the real products do not.
-      resolvedDeliveryProduct = await this.ensureDeliveryProduct(account.id)
-    }
     const sendTrigger = dto.sendTrigger ?? account.sendTrigger
     const sendStageId = dto.sendStageId !== undefined ? dto.sendStageId : account.sendStageId
     if (sendTrigger === FulfillmentSendTrigger.ON_STAGE) {
@@ -209,12 +175,8 @@ export class ShipperService implements OnModuleInit {
         ...(dto.preferWhenStock != null ? { preferWhenStock: dto.preferWhenStock } : {}),
         ...(dto.serviceMode ? { serviceMode: dto.serviceMode } : {}),
         ...(dto.confirmationBy ? { confirmationBy: dto.confirmationBy } : {}),
-        ...(dto.genericParcel != null ? { genericParcel: dto.genericParcel } : {}),
         ...(autoFulfill !== undefined ? { autoFulfill } : {}),
         ...(storeName !== undefined ? { storeName } : {}),
-        ...(resolvedDeliveryProduct !== undefined
-          ? { deliveryProductExternalId: resolvedDeliveryProduct }
-          : {}),
         sendTrigger,
         sendStageId: sendTrigger === FulfillmentSendTrigger.ON_STAGE ? sendStageId : null,
         autoSend: sendTrigger !== FulfillmentSendTrigger.MANUAL,
@@ -236,66 +198,6 @@ export class ShipperService implements OnModuleInit {
     }
     this.sendSettings.delete(tenantId)
     return updated
-  }
-
-  /** Resolve & cache the Shipper catalog UUID for « Colis After Lead » (API cannot create products). */
-  async ensureDeliveryProduct(accountId: string, fetchImpl?: ShipperFetch): Promise<string> {
-    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
-    if (account.deliveryProductExternalId) return account.deliveryProductExternalId
-    const id = await this.resolveDeliveryProduct(accountId, fetchImpl)
-    await this.prisma.fulfillmentAccount.update({
-      where: { id: accountId },
-      data: { deliveryProductExternalId: id },
-    })
-    return id
-  }
-
-  async resolveDeliveryProduct(accountId: string, fetchImpl?: ShipperFetch): Promise<string> {
-    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
-    if (account.deliveryProductExternalId) return account.deliveryProductExternalId
-    const key = this.crypto.decryptUtf8(account.credentialsEnc)
-    const client = this.client(key, fetchImpl)
-    // LIVE catalog (paginated) — search?q= often misses SKUs that exist in GET /products.
-    const hit = await this.findDeliveryProductInLiveCatalog(client)
-    if (hit) return hit
-    throw new BadRequestException(apiMessage('apps.shipperDeliveryProductMissing'))
-  }
-
-  /** Confirm a pasted catalog UUID exists before saving (GET /products/{uuid}). */
-  async assertDeliveryProductUuid(
-    accountId: string,
-    uuid: string,
-    fetchImpl?: ShipperFetch,
-  ): Promise<string> {
-    const id = uuid.trim()
-    if (!id) throw new BadRequestException(apiMessage('apps.shipperDeliveryProductMissing'))
-    const account = await this.prisma.fulfillmentAccount.findUniqueOrThrow({ where: { id: accountId } })
-    const key = this.crypto.decryptUtf8(account.credentialsEnc)
-    const client = this.client(key, fetchImpl)
-    const res = await client.request('GET', `/products/${encodeURIComponent(id)}`)
-    if (res.status >= 400) {
-      throw new BadRequestException(apiMessage('apps.shipperDeliveryProductInvalid'))
-    }
-    const body = res.body as { uuid?: string; data?: { uuid?: string } } | null
-    const resolved = body?.uuid ?? body?.data?.uuid ?? id
-    return resolved
-  }
-
-  private async findDeliveryProductInLiveCatalog(client: {
-    request: (method: string, path: string) => Promise<{ status: number; body: unknown }>
-  }): Promise<string | null> {
-    let page = 1
-    let last = 1
-    do {
-      const res = await client.request('GET', `/products?per_page=100&page=${page}`)
-      if (res.status >= 400) return null
-      const payload = res.body as { data?: ProductRow[]; pagination?: { last_page?: number } }
-      last = payload.pagination?.last_page ?? 1
-      const found = pickDeliveryProductId(payload.data ?? [])
-      if (found) return found
-      page += 1
-    } while (page <= last)
-    return null
   }
 
   /** The CarrierAccount « shipper » (same credentials as the integration) the carrier pickers and sends use. */
@@ -374,8 +276,8 @@ export class ShipperService implements OnModuleInit {
    * Connect (or reconnect) the Shipper account. A new connection is « Livraison uniquement » (Shipper is a carrier,
    * our own warehouse prepares the parcels): no Shipper warehouse, no stock sync, and a CarrierAccount "shipper" with
    * the same credentials so Shipper shows up as a carrier everywhere. The 3PL warehouse setup only runs for an account
-   * in FULFILLMENT mode (FEATURE_SHIPPER_FULFILLMENT). The « Colis After Lead » (AL-PARCEL) product is checked here:
-   * a missing product never fails the connection, it is reported so the merchant can create it before the first send.
+   * in FULFILLMENT mode (FEATURE_SHIPPER_FULFILLMENT). Nothing is required on Shipper to connect: the real products are
+   * linked by SKU afterwards (settings table).
    */
   async connect(args: {
     tenantId: string
@@ -464,7 +366,6 @@ export class ShipperService implements OnModuleInit {
         orgName: probe.country,
         serviceMode: mode,
         carrierAccountId: null as string | null,
-        deliveryProduct: { status: 'unchecked' as const, id: null as string | null },
       }
     }
     // Delivery only: link the After Lead variants to the products created on Shipper (SKU = Référence). A catalog
@@ -472,9 +373,6 @@ export class ShipperService implements OnModuleInit {
     await this.syncProducts(account.id, args.fetchImpl).catch((err) =>
       this.logger.warn(`Shipper sync produits impossible: ${err instanceof Error ? err.message : err}`),
     )
-    const deliveryProduct = account.genericParcel
-      ? await this.checkDeliveryProduct(account.id, args.fetchImpl)
-      : { status: 'unchecked' as const, id: null as string | null }
     const carrierAccountId = await this.upsertShipperCarrierAccount(args.tenantId, account.id)
     return {
       accountId: account.id,
@@ -482,24 +380,6 @@ export class ShipperService implements OnModuleInit {
       orgName: probe.country,
       serviceMode: mode,
       carrierAccountId,
-      deliveryProduct,
-    }
-  }
-
-  /**
-   * Is « Colis After Lead » (AL-PARCEL) in the Shipper catalog? Reads the live catalog and caches the UUID when found;
-   * never throws on « missing » (the caller shows the steps), only on an unreachable Shipper.
-   */
-  async checkDeliveryProduct(
-    accountId: string,
-    fetchImpl?: ShipperFetch,
-  ): Promise<{ status: 'ok' | 'missing'; id: string | null }> {
-    try {
-      const id = await this.ensureDeliveryProduct(accountId, fetchImpl)
-      return { status: 'ok', id }
-    } catch (err) {
-      if (err instanceof BadRequestException) return { status: 'missing', id: null }
-      throw err
     }
   }
 
@@ -794,7 +674,7 @@ export class ShipperService implements OnModuleInit {
   }): Promise<{ trackingNumber: string; carrierRef: string }> {
     const account = await this.requireAccount(args.tenantId)
     if (account.serviceMode !== FulfillmentServiceMode.DELIVERY_ONLY) {
-      throw new BadRequestException(apiMessage('apps.shipperDeliveryOnlyRequiresProduct'))
+      throw new BadRequestException(apiMessage('apps.shipperNotDeliveryOnly'))
     }
     const existing = await this.prisma.order.findFirst({
       where: { id: args.orderId, tenantId: args.tenantId },
@@ -803,8 +683,6 @@ export class ShipperService implements OnModuleInit {
     if (existing?.fulfillmentExternalId && existing.trackingNumber) {
       return { trackingNumber: existing.trackingNumber, carrierRef: existing.fulfillmentExternalId }
     }
-    // Only the generic parcel needs « Colis After Lead » on Shipper; the real products are linked by SKU.
-    if (account.genericParcel) await this.ensureDeliveryProduct(account.id, args.fetchImpl)
     const fresh = await this.requireAccount(args.tenantId)
     const key = this.crypto.decryptUtf8(fresh.credentialsEnc)
     const client = this.client(key, args.fetchImpl)
@@ -852,9 +730,6 @@ export class ShipperService implements OnModuleInit {
     fetchImpl?: ShipperFetch
   }) {
     const account = await this.requireAccount(args.tenantId)
-    if (account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY && account.genericParcel) {
-      await this.ensureDeliveryProduct(account.id, args.fetchImpl)
-    }
     const fresh = await this.requireAccount(args.tenantId)
     const key = this.crypto.decryptUtf8(fresh.credentialsEnc)
     const client = this.client(key, args.fetchImpl)
@@ -949,8 +824,6 @@ export class ShipperService implements OnModuleInit {
       warehouseId: string | null
       autoFulfill: boolean
       serviceMode: FulfillmentServiceMode
-      deliveryProductExternalId: string | null
-      genericParcel: boolean
     }
     orderId: string
     client: ShipperClient
@@ -1026,12 +899,7 @@ export class ShipperService implements OnModuleInit {
     }
     const deliveryOnly = args.account.serviceMode === FulfillmentServiceMode.DELIVERY_ONLY
     const items: Array<{ id: string; quantity: number; total_price: number }> = []
-    if (deliveryOnly && args.account.genericParcel) {
-      // Setting « Envoyer un colis générique »: one parcel « Colis After Lead » for the whole amount.
-      const productId =
-        args.account.deliveryProductExternalId || (await this.ensureDeliveryProduct(args.account.id))
-      items.push({ id: productId, quantity: 1, total_price: Number(order.total) })
-    } else if (deliveryOnly) {
+    if (deliveryOnly) {
       // The order's real products, each created by hand on Shipper. The scan pre-check already told the packer what
       // is missing; this is the safety net for every other way of sending.
       const plan = await this.productLinks.plan(args.account.tenantId, args.account.id, order)

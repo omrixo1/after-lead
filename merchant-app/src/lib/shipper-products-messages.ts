@@ -40,9 +40,6 @@ export const SHIPPER_PRODUCTS_I18N = {
     'shipperProducts.page': 'Page {page} / {pages}',
     'shipperProducts.prev': 'Page précédente',
     'shipperProducts.next': 'Page suivante',
-    'shipperProducts.genericParcel': 'Envoyer un colis générique',
-    'shipperProducts.genericParcelHint':
-      'Désactivé (recommandé) : Shipper reçoit les vrais produits de la commande. Activé : un seul colis « Colis After Lead » pour tout le montant.',
     'scanDispatch.issue.shipper_product': 'Produit non créé sur {carrier} : {product}',
     'scanDispatch.issue.shipper_sku':
       'SKU manquant : {product}. Ajoutez le SKU au produit, puis synchronisez les produits Shipper.',
@@ -85,9 +82,6 @@ export const SHIPPER_PRODUCTS_I18N = {
     'shipperProducts.page': 'Page {page} / {pages}',
     'shipperProducts.prev': 'Previous page',
     'shipperProducts.next': 'Next page',
-    'shipperProducts.genericParcel': 'Send a generic parcel',
-    'shipperProducts.genericParcelHint':
-      'Off (recommended): Shipper receives the real products of the order. On: a single “Colis After Lead” parcel for the whole amount.',
     'scanDispatch.issue.shipper_product': 'Product not created on {carrier}: {product}',
     'scanDispatch.issue.shipper_sku':
       'SKU missing: {product}. Add the SKU to the product, then synchronise the Shipper products.',
@@ -130,9 +124,6 @@ export const SHIPPER_PRODUCTS_I18N = {
     'shipperProducts.page': 'الصفحة {page} / {pages}',
     'shipperProducts.prev': 'الصفحة السابقة',
     'shipperProducts.next': 'الصفحة التالية',
-    'shipperProducts.genericParcel': 'إرسال طرد عام',
-    'shipperProducts.genericParcelHint':
-      'معطّل (موصى به): يستلم Shipper المنتجات الحقيقية للطلب. مفعّل: طرد واحد «Colis After Lead» بكامل المبلغ.',
     'scanDispatch.issue.shipper_product': 'منتج غير منشأ على {carrier}: {product}',
     'scanDispatch.issue.shipper_sku':
       'SKU مفقود: {product}. أضف SKU إلى المنتج ثم زامن منتجات Shipper.',

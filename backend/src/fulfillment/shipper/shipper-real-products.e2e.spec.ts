@@ -287,14 +287,4 @@ describe('Shipper delivery only sends the real products (linked by SKU)', () => 
     expect(await prisma.fulfillmentProductMapping.count({ where: { accountId, availableQty: { not: 0 } } })).toBe(0)
     jest.restoreAllMocks()
   })
-
-  it('« Envoyer un colis générique » (off by default) keeps the one-parcel behaviour', async () => {
-    await prisma.fulfillmentAccount.update({ where: { id: accountId }, data: { genericParcel: true } })
-    expect(await links.realProductsAccount(tenantId)).toBeNull()
-    const stub = shipperStub(SHIPPER_CATALOG)
-    const order = await newOrder([{ variantId: v.sample, quantity: 3, unitPrice: 5, lineType: 'PRODUCT' }], 15)
-    await svc.createDeliveryOnlyParcel({ tenantId, orderId: order.id, fetchImpl: stub.fetchImpl })
-    expect(stub.calls.bodies[0]).toMatchObject({ items: [{ id: 'generic-uuid', quantity: 1, total_price: 15 }] })
-    await prisma.fulfillmentAccount.update({ where: { id: accountId }, data: { genericParcel: false } })
-  })
 })

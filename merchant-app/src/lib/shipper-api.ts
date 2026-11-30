@@ -13,9 +13,6 @@ export type ShipperSettings = {
   sendStageId: string | null
   autoFulfill: boolean
   storeName: string | null
-  deliveryProductExternalId: string | null
-  /** Delivery only: send ONE generic parcel (« Colis After Lead ») instead of the real products. */
-  genericParcel: boolean
 }
 
 export type ShipperAccount = {
@@ -30,8 +27,6 @@ export type ShipperAccount = {
   fulfillmentAvailable?: boolean
   /** The CarrierAccount that makes Shipper a carrier choice (default carrier, orders, label, Expédier). */
   carrierAccount?: { id: string; active: boolean; isDefault: boolean } | null
-  /** « Colis After Lead » (AL-PARCEL) known in the Shipper catalog. */
-  deliveryProductStatus?: 'ok' | 'missing'
 } & Partial<ShipperSettings>
 
 export function fetchShipperAccount(token: string) {
@@ -45,7 +40,6 @@ export function connectShipper(token: string, apiKey: string) {
     orgName: string
     serviceMode: ShipperServiceMode
     carrierAccountId: string | null
-    deliveryProduct: { status: 'ok' | 'missing' | 'unchecked'; id: string | null }
   }>('/fulfillment/shipper/connect', {
     token,
     method: 'POST',
@@ -61,7 +55,6 @@ export function syncShipper(token: string) {
   return apiFetch<{
     ok: true
     products?: { products: number; linked: number }
-    deliveryProduct?: { status: 'ok' | 'missing'; id: string | null }
   }>(
     '/fulfillment/shipper/sync',
     { token, method: 'POST' },
@@ -74,14 +67,6 @@ export function patchShipperSettings(token: string, body: Partial<ShipperSetting
     method: 'PATCH',
     body: JSON.stringify(body),
   })
-}
-
-/** LIVE resolve of « Colis After Lead » (SKU AL-PARCEL) in Shipper’s catalog. */
-export function syncShipperDeliveryProduct(token: string) {
-  return apiFetch<{ ok: true; deliveryProductExternalId: string }>(
-    '/fulfillment/shipper/sync-delivery-product',
-    { token, method: 'POST' },
-  )
 }
 
 export function sendOrdersToShipper(token: string, orderIds: string[], expectedStatus?: ExpectedStatusMap) {
