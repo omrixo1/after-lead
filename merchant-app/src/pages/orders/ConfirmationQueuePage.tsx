@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
   BellOff,
@@ -47,8 +47,6 @@ import { AnimatePresence, motion } from 'motion/react'
 import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
-import { queryKeys } from '@/lib/query-keys'
-import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
@@ -453,7 +451,7 @@ function DecisionPanel(props: {
   /** No product line: « Confirmer » is disabled (the server rejects it too). */
   emptyOrder: boolean
   /** The order's carrier needs a délégation and it is empty: « Confirmer » is disabled. */
-  delegationMissing: boolean
+  zoneMissing: boolean
   /** PARCEL_ONLY: the wait is « Attente colis » (no free bag for the quantity), never « Attente stock ». */
   parcelMode: boolean
   chipPanel: ChipPanel
@@ -488,7 +486,7 @@ function DecisionPanel(props: {
     copied,
     willAwaitStock,
     emptyOrder,
-    delegationMissing,
+    zoneMissing,
     parcelMode,
     chipPanel,
     onChipPanelChange,
@@ -554,7 +552,13 @@ function DecisionPanel(props: {
         </p>
 
         <div
-          title={emptyOrder ? t('confirmationQueue.emptyOrderHint') : undefined}
+          title={
+            emptyOrder
+              ? t('confirmationQueue.emptyOrderHint')
+              : zoneMissing
+                ? t('confirmationQueue.zoneRequired')
+                : undefined
+          }
           className={cn(
             'flex h-16 w-full overflow-hidden rounded-lg',
             willAwaitStock ? 'bg-amber-600' : 'bg-emerald-600',
@@ -566,7 +570,7 @@ function DecisionPanel(props: {
         >
           <button
             type="button"
-            disabled={disabled || emptyOrder || delegationMissing}
+            disabled={disabled || emptyOrder || zoneMissing}
             aria-label={t('confirmationQueue.confirmAria')}
             className={cn(
               'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 px-3 text-[16px] font-semibold text-white transition-colors disabled:opacity-50',
@@ -575,8 +579,8 @@ function DecisionPanel(props: {
             title={
               emptyOrder
                 ? t('confirmationQueue.emptyOrderHint')
-                : delegationMissing
-                  ? t('confirmationQueue.delegationMissingHint')
+                : zoneMissing
+                  ? t('confirmationQueue.zoneRequired')
                   : willAwaitStock
                   ? t(parcelMode ? 'confirmationQueue.insufficientToAwaitParcel' : 'confirmationQueue.insufficientToAwait')
                   : t('confirmationQueue.confirmHint')
@@ -604,17 +608,21 @@ function DecisionPanel(props: {
               <span className="truncate">
                 {props.okFlash
                   ? t('confirmationQueue.saved')
-                  : delegationMissing
-                    ? t('confirmationQueue.delegationMissing')
-                    : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
+                  : `${t('confirmationQueue.confirm')}${willAwaitStock ? t(parcelMode ? 'confirmationQueue.confirmAwaitParcelSuffix' : 'confirmationQueue.confirmAwaitSuffix') : ''}`}
               </span>
               <OutcomeHint dark>C</OutcomeHint>
           </button>
-          <DropdownMenu open={props.statusMenuOpen} onOpenChange={props.onStatusMenuChange}>
+          <DropdownMenu
+            open={props.statusMenuOpen}
+            onOpenChange={(open) => {
+              if (open && zoneMissing) return
+              props.onStatusMenuChange(open)
+            }}
+          >
             <DropdownMenuTrigger asChild>
               <button
                 type="button"
-                disabled={disabled || emptyOrder || delegationMissing}
+                disabled={disabled || emptyOrder || zoneMissing}
                 aria-label={t('confirmationQueue.confirmTo')}
                 className={cn(
                   'inline-flex w-12 shrink-0 items-center justify-center border-s border-white/25 text-white transition-colors disabled:opacity-50',
@@ -975,21 +983,12 @@ export function ConfirmationQueuePage() {
   const motionEnabled = useMotionEnabled()
   const orderRef = useRef<ConfirmationOrderCard | null>(null)
   // The order's carrier (rules by gouvernorat, store, default) and whether it needs a délégation: « Confirmer » waits for it.
-  const carrierPreviewQ = useQuery({
-    queryKey: queryScope
-      ? queryKeys.config.settings(
-          queryScope,
-          `carrierPreview:${order?.id ?? ''}:${order?.shippingGov ?? ''}:${order?.shippingCity ?? ''}`,
-        )
-      : ['config', 'settings', 'carrierPreview', 'disabled'],
-    queryFn: () => fetchOrderCarrierPreview(token!, order!.id),
-    enabled: Boolean(token && queryScope && order?.id),
-    staleTime: 30_000,
-    placeholderData: keepPreviousData,
-  })
-  const delegationRequired = carrierPreviewQ.data?.requireDelegation === true
-  const delegationBlocks = (o: AddressValue) => delegationRequired && addressIssues(o, { requireDelegation: true }).delegation
-  const delegationMissing = Boolean(order) && delegationBlocks(toAddressValue(order!))
+  // Gouvernorat + délégation (of that gouvernorat, from the list) are mandatory to confirm: every workspace, every carrier.
+  const zoneBlocks = (o: AddressValue) => {
+    const issues = addressIssues(o, { requireDelegation: true })
+    return issues.governorate || issues.delegation
+  }
+  const zoneMissing = Boolean(order) && zoneBlocks(toAddressValue(order!))
   const stateRef = useRef<ConfirmationSessionState | null>(null)
   const baseTitleRef = useRef(typeof document !== 'undefined' ? document.title : 'After Lead')
   const [editForm, setEditForm] = useState({
@@ -1512,9 +1511,9 @@ export function ConfirmationQueuePage() {
   ) {
     if (!token || !order) return
     if (outcomeInflightRef.current.has(order.id)) return
-    // A carrier that needs a délégation: never confirm without it (the field is already open and focused).
-    if (outcome === 'confirmed' && delegationBlocks(toAddressValue(orderRef.current?.id === order.id ? orderRef.current : order))) {
-      toast.error(t('confirmationQueue.delegationMissingHint'))
+    // Never confirm without gouvernorat + délégation (the address card is already open on the missing field).
+    if (outcome === 'confirmed' && zoneBlocks(toAddressValue(orderRef.current?.id === order.id ? orderRef.current : order))) {
+      toast.error(t('confirmationQueue.zoneRequired'))
       return
     }
     // Never confirm an empty order (the server rejects it too).
@@ -1754,8 +1753,8 @@ export function ConfirmationQueuePage() {
 
   async function onSaveCustomer(thenConfirm?: boolean) {
     if (!token || !order) return
-    if (thenConfirm && delegationBlocks(editForm)) {
-      toast.error(t('confirmationQueue.delegationMissingHint'))
+    if (thenConfirm && zoneBlocks(editForm)) {
+      toast.error(t('confirmationQueue.zoneRequired'))
       return
     }
     if (zoneEditInvalid(toAddressValue(order), editForm) || zipInvalid(editForm.shippingZip)) return
@@ -2208,6 +2207,7 @@ export function ConfirmationQueuePage() {
       if (e.key === 'Enter') {
         if (statusMenuOpen) return
         e.preventDefault()
+        if (zoneMissing) return
         setStatusMenuOpen(true)
         setRecallMenuOpen(false)
         setChipPanel('none')
@@ -2217,6 +2217,8 @@ export function ConfirmationQueuePage() {
       const k = e.key.toLowerCase()
       if (k === 'c') {
         e.preventDefault()
+        // No gouvernorat / délégation yet: « Confirmer » is disabled, so the shortcut does nothing.
+        if (zoneMissing) return
         setStatusMenuOpen((v) => !v)
         setRecallMenuOpen(false)
         setChipPanel('none')
@@ -2255,7 +2257,7 @@ export function ConfirmationQueuePage() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen])
+  }, [order, state?.state, busy, chipPanel, recallMenuOpen, statusMenuOpen, zoneMissing])
 
   if (loading || !state) {
     if (error && !loading) {
@@ -2708,9 +2710,9 @@ export function ConfirmationQueuePage() {
                   </details>
                 ) : null}
                 <CustomerAddressBlock
-                  key={`${order.id}:${delegationRequired}`}
+                  key={order.id}
                   order={order}
-                  requireDelegation={delegationRequired}
+                  requireDelegation
                   onSave={saveAddress}
                 />
               </div>
@@ -3057,7 +3059,7 @@ export function ConfirmationQueuePage() {
               copied={copied}
               willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
               emptyOrder={(order.lines ?? []).length === 0}
-              delegationMissing={delegationMissing}
+              zoneMissing={zoneMissing}
               parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
               chipPanel={chipPanel}
               onChipPanelChange={setChipPanel}
@@ -3083,12 +3085,12 @@ export function ConfirmationQueuePage() {
             <div className="grid grid-cols-[1.3fr_1.15fr_1.2fr_1.05fr_0.72fr] gap-1.5">
               <button
                 type="button"
-                disabled={busy || !active || (order.lines ?? []).length === 0 || delegationMissing}
+                disabled={busy || !active || (order.lines ?? []).length === 0 || zoneMissing}
                 title={
                   (order.lines ?? []).length === 0
                     ? t('confirmationQueue.emptyOrderHint')
-                    : delegationMissing
-                      ? t('confirmationQueue.delegationMissingHint')
+                    : zoneMissing
+                      ? t('confirmationQueue.zoneRequired')
                       : undefined
                 }
                 onClick={() => void onOutcome('confirmed')}
@@ -3098,7 +3100,7 @@ export function ConfirmationQueuePage() {
                 )}
               >
                 <CheckCircle2 className="size-4 shrink-0 max-[479px]:hidden" />
-                {delegationMissing ? t('confirmationQueue.delegationMissing') : t('confirmationQueue.confirm')}
+                {t('confirmationQueue.confirm')}
               </button>
               <button
                 type="button"
@@ -3178,7 +3180,7 @@ export function ConfirmationQueuePage() {
                 copied={copied}
                 willAwaitStock={Boolean(stockPreview?.willAwaitStock)}
                 emptyOrder={(order.lines ?? []).length === 0}
-              delegationMissing={delegationMissing}
+              zoneMissing={zoneMissing}
                 parcelMode={stockPreview?.reservationMode === 'PARCEL_ONLY'}
                 chipPanel={chipPanel}
                 onChipPanelChange={setChipPanel}
@@ -3281,7 +3283,7 @@ export function ConfirmationQueuePage() {
             <AddressFields
               value={editForm}
               onChange={(next) => setEditForm((f) => ({ ...f, ...next }))}
-              requireDelegation={delegationRequired}
+              requireDelegation
             />
             {order ? (
               <OrderLinesEditor

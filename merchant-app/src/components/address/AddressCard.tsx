@@ -45,10 +45,11 @@ export function AddressCard({
   const issues = addressIssues(value, { requireDelegation })
   const canEdit = !readOnly && Boolean(onSave)
   const [editing, setEditing] = useState(() => canEdit && autoOpenMissing && issues.incomplete)
-  // Opened by itself: only a délégation the carrier requires takes the keyboard (pages have shortcuts).
+  // Opened by itself: the first missing zone field takes the keyboard (gouvernorat, then délégation); a missing street does not.
   const [autoOpened, setAutoOpened] = useState(editing)
   const [draft, setDraft] = useState<AddressValue>(value)
   const [saving, setSaving] = useState(false)
+  const [reopenKey, setReopenKey] = useState(0)
 
   const open = () => {
     setDraft(value)
@@ -70,7 +71,15 @@ export function AddressCard({
     setSaving(true)
     try {
       await onSave?.(patch)
-      setEditing(false)
+      const after = addressIssues({ ...value, ...patch }, { requireDelegation })
+      if (autoOpenMissing && requireDelegation && (after.governorate || after.delegation)) {
+        // The zone is still incomplete: stay on the missing field instead of leaving the agent on an orange card.
+        setDraft({ ...value, ...patch })
+        setAutoOpened(true)
+        setReopenKey((k) => k + 1)
+      } else {
+        setEditing(false)
+      }
     } catch {
       // The caller shows the error; the editor stays open with the draft.
     } finally {
@@ -155,11 +164,18 @@ export function AddressCard({
           }}
         >
           <AddressFields
+            key={reopenKey}
             value={draft}
             onChange={setDraft}
             requireDelegation={requireDelegation}
             focusField={
-              autoOpened ? (issues.delegation ? 'shippingCity' : null) : (draftIssues.first ?? 'shippingAddress')
+              autoOpened
+                ? draftIssues.governorate
+                  ? 'shippingGov'
+                  : draftIssues.delegation
+                    ? 'shippingCity'
+                    : null
+                : (draftIssues.first ?? 'shippingAddress')
             }
           />
           <div className="flex justify-end gap-2">

@@ -65,6 +65,18 @@ const submit = async () => {
 }
 
 describe('address model', () => {
+  it('confirming: gouvernorat AND délégation (of that gouvernorat) are both mandatory, free text is not a délégation', () => {
+    const blocks = (v: AddressValue) => {
+      const i = addressIssues(v, { requireDelegation: true })
+      return i.governorate || i.delegation
+    }
+    expect(blocks(complete)).toBe(false)
+    expect(blocks({ ...complete, shippingGov: '' })).toBe(true)
+    expect(blocks({ ...complete, shippingCity: '' })).toBe(true)
+    expect(blocks({ ...complete, shippingCity: 'Ennasr 2' })).toBe(true)
+    expect(blocks({ ...complete, shippingGov: 'Ariana', shippingCity: 'La Marsa' })).toBe(true)
+  })
+
   it('délégation must come from the list of its gouvernorat when the carrier requires it', () => {
     expect(addressIssues(complete, { requireDelegation: true }).incomplete).toBe(false)
     expect(addressIssues({ ...complete, shippingCity: 'Sfax Ville' }, { requireDelegation: true })).toMatchObject({
@@ -168,6 +180,26 @@ describe('AddressCard', () => {
     expect($('address-card')!.dataset.incomplete).toBe('true')
     expect($('address-missing')!.textContent).toContain('address.missing.delegation')
     expect(document.activeElement).toBe(combo())
+  })
+
+  it('saving a gouvernorat change that leaves the délégation empty keeps the editor on the délégation', async () => {
+    mount(complete)
+    act(() => buttonByText('address.edit').click())
+    pick($('address-gov') as HTMLSelectElement, 'Ariana')
+    await submit()
+    expect($('address-fields')).not.toBeNull()
+    expect(document.activeElement).toBe(combo())
+  })
+
+  it('missing gouvernorat → orange card, editor already open on the gouvernorat select, délégation list filtered by it', () => {
+    mount({ ...complete, shippingGov: '', shippingCity: '' })
+    expect($('address-card')!.dataset.incomplete).toBe('true')
+    expect($('address-missing')!.textContent).toContain('address.missing.governorate')
+    expect(document.activeElement).toBe($('address-gov'))
+    pick($('address-gov') as HTMLSelectElement, 'Ariana')
+    act(() => combo().focus())
+    type(combo(), 'Marsa')
+    expect(options()).not.toContain('La Marsa')
   })
 
   it('missing street opens the editor but never steals the keyboard from page shortcuts', () => {

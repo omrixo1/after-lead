@@ -3,7 +3,7 @@ import type { ComputedOffer } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
 
 import { AddressFields, addressLabelCls } from '@/components/address/AddressFields'
-import { EMPTY_ADDRESS, zipInvalid, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
+import { addressIssues, EMPTY_ADDRESS, zipInvalid, zoneEditInvalid, type AddressValue } from '@/components/address/address-model'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -125,7 +125,10 @@ export function CreateOrderDialog({
     })
   }
 
-  const addressInvalid = zoneEditInvalid(EMPTY_ADDRESS, address) || zipInvalid(address.shippingZip)
+  // Gouvernorat + délégation (of that gouvernorat, from the list) are mandatory, as to confirm.
+  const zoneIssues = addressIssues(address, { requireDelegation: true })
+  const missingZone = zoneIssues.governorate || zoneIssues.delegation
+  const addressInvalid = missingZone || zoneEditInvalid(EMPTY_ADDRESS, address) || zipInvalid(address.shippingZip)
 
   async function submit() {
     setTried(true)
@@ -239,7 +242,7 @@ export function CreateOrderDialog({
               <h3 className="text-[12px] font-semibold uppercase tracking-[0.04em] text-neutral-600 dark:text-neutral-300">
                 {t('address.title')}
               </h3>
-              <AddressFields value={address} onChange={setAddress} requireDelegation={false} showErrors={tried} />
+              <AddressFields value={address} onChange={setAddress} requireDelegation showErrors={tried} />
             </section>
 
             <OrderLinesEditor
@@ -264,9 +267,15 @@ export function CreateOrderDialog({
               />
             </label>
 
-            {tried && (missingName || missingPhone || missingLines) ? (
+            {tried && (missingName || missingPhone || missingLines || missingZone) ? (
               <p role="alert" className="text-[13px] font-medium text-red-600 dark:text-red-400">
-                {missingName ? t('orderForm.missingName') : missingPhone ? t('orderForm.missingPhone') : t('orderForm.missingLines')}
+                {missingName
+                  ? t('orderForm.missingName')
+                  : missingPhone
+                    ? t('orderForm.missingPhone')
+                    : missingLines
+                      ? t('orderForm.missingLines')
+                      : t('orderForm.missingZone')}
               </p>
             ) : null}
           </div>

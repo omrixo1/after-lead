@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { lineDiscountAmount, lineGross } from '@afterlead/shared'
 import { toast } from '@afterlead/ui'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { Copy, MessageCircle, Phone, X } from 'lucide-react'
 
@@ -56,8 +55,6 @@ import { appDateLocale } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { AddressCard } from '@/components/address/AddressCard'
 import type { AddressValue } from '@/components/address/address-model'
-import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
-import { queryKeys } from '@/lib/query-keys'
 import { shipmentEventText } from '@/lib/shipment-events'
 import { orderStatusText, useStageLabel } from '@/lib/stage-label'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
@@ -276,18 +273,8 @@ export function OrderDrawer({
       }
     : null
   const canEditAddress = Boolean(onAddressSave && order && canEditNotes && !order.trackingNumber)
-  const carrierPreviewQ = useQuery({
-    queryKey: queryScope
-      ? queryKeys.config.settings(
-          queryScope,
-          `carrierPreview:${order?.internalId ?? ''}:${order?.governorate ?? ''}:${order?.city ?? ''}`,
-        )
-      : ['config', 'settings', 'carrierPreview', 'disabled'],
-    queryFn: () => fetchOrderCarrierPreview(token!, order!.internalId),
-    enabled: Boolean(open && canEditAddress && token && queryScope && order),
-    staleTime: 30_000,
-  })
-  const requireDelegation = carrierPreviewQ.data?.requireDelegation === true
+  // Gouvernorat + délégation are mandatory on every editable order (confirming needs them, whatever the carrier).
+  const requireDelegation = canEditAddress
 
   const lines =
     detail?.lines?.map((line, i) => ({
@@ -523,7 +510,7 @@ export function OrderDrawer({
                   </Section>
                   {addressValue ? (
                     <AddressCard
-                      key={`${order.internalId}:${requireDelegation}`}
+                      key={order.internalId}
                       value={addressValue}
                       requireDelegation={requireDelegation}
                       readOnly={!canEditAddress}
