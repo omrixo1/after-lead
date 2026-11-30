@@ -479,7 +479,8 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     expect(await scan('#LVG2')).toMatchObject({ result: 'ok' })
     expect(await scan('#LVH2')).toMatchObject({ result: 'ok' })
 
-    await sendAndDrain()
+    // Same confirmation key for both sends (the page keeps it until « Terminer »): the retry must still be sent.
+    await sendAndDrain({ sendKey: 'k-refusal' })
     const mid = await state()
     const byId = new Map(mid.items.map((i) => [i.orderId, i]))
     expect(byId.get(g)).toMatchObject({ status: 'SENT' })
@@ -493,7 +494,7 @@ describe('Scan → send → bordereau (PARCEL_ONLY)', () => {
     // « Réessayer » only makes the line ready again; the next confirmation sends it (the carrier is asked first).
     expect((await owner('POST', '/shipping/scan-dispatch/retry', { orderId: h })).body).toMatchObject({ reset: 1 })
     expect((await state()).items.find((i) => i.orderId === h)).toMatchObject({ status: 'SCANNED', lastError: null })
-    await sendAndDrain()
+    await sendAndDrain({ sendKey: 'k-refusal' })
     const end = await state()
     expect(end.items.map((i) => i.status)).toEqual(['SENT', 'SENT'])
     expect((await orderOf(h)).status).toBe(OrderStatus.READY_TO_SHIP)

@@ -1069,6 +1069,8 @@ export class ScanDispatchService implements OnModuleInit {
       data: { status: ShipmentScanItemStatus.SCANNED, lastError: null },
     })
     if (!res.count) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
+    // The retried lines need a real new send: the key of the previous confirmation must not answer with its old job.
+    await this.prisma.shipmentScanBatch.update({ where: { id: batch.id }, data: { sendKey: null } })
     return { reset: res.count }
   }
 

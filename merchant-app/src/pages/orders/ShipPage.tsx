@@ -419,7 +419,11 @@ export function ShipPage() {
   async function onRetryLine(orderId: string) {
     if (!token) return
     const res = await guarded('retry', () => postScanRetry(token, { orderId }), 'scanDispatch.retryError')
-    if (res) await refreshAll()
+    if (res) {
+      // A new confirmation: the key of the previous send would answer with the job that already ran.
+      sendKey.current = null
+      await refreshAll()
+    }
     focusScan()
   }
 
