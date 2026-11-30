@@ -1314,6 +1314,8 @@ model FulfillmentAccount {
   storeName          String?
   /// Shipper product/variant UUID for delivery-only parcels (« Colis After Lead »).
   deliveryProductExternalId String?
+  /// DELIVERY_ONLY: send ONE generic parcel (deliveryProductExternalId) instead of the order's real products.
+  genericParcel      Boolean                   @default(false)
   divisionsJson      Json?
   divisionsCachedAt  DateTime?
   lastProductSyncAt  DateTime?
@@ -1362,6 +1364,8 @@ model FulfillmentProductMapping {
   availableQty      Int                @default(0)
   variantId         String?
   variant           Variant?           @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  /// Linked by hand in the settings table (an exception to the SKU match): a catalog sync never replaces it.
+  manualLink        Boolean            @default(false)
   active            Boolean            @default(true)
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
