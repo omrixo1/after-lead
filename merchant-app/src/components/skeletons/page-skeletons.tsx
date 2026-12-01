@@ -112,27 +112,6 @@ export function TablePageSkeleton({
   )
 }
 
-/** Remise (historique) : en-tête + filtre transporteur, ligne d’aide, puis liste des manifestes. */
-export function ManifestsPageSkeleton({ withHeader = true }: { withHeader?: boolean }) {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-3">
-      {withHeader ? (
-        <div aria-hidden className="flex flex-wrap items-center gap-2">
-          <Skeleton className="h-7 w-40 rounded-md" />
-          <Skeleton className="h-8 w-8 rounded-lg" />
-          <Skeleton className="ms-auto h-8 w-44 rounded-lg" />
-        </div>
-      ) : null}
-      <Skeleton aria-hidden className="h-4 w-72 rounded" />
-      <SkeletonTable
-        rows={5}
-        columnWidths={['1.2fr', '1fr', '1fr', '1fr', '100px', '120px', '1.4fr']}
-        cellKinds={['long', 'badge', 'medium', 'medium', 'badge', 'medium', 'medium']}
-      />
-    </div>
-  )
-}
-
 /**
  * Commandes : bandeau d’actions, puis carte avec onglets défilants, barre d’outils
  * et lignes 52 px (client · produits · lieu · total · statut · alertes · date).
@@ -433,28 +412,33 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
   )
 }
 
-/** Page « Expédier » : trois grandes étapes (imprimer, scanner, envoyer) l'une sous l'autre. */
-export function ShipPageSkeleton() {
+/**
+ * Page « Expédition » : titre, cinq compteurs, puis la station de scan (60 %) à gauche et « Aujourd'hui »
+ * (cartes par livreur, 40 %) à droite.
+ */
+export function ExpeditionPageSkeleton() {
   return (
-    <div aria-busy="true" className="mx-auto flex w-full max-w-4xl flex-col gap-4">
-      <div className="space-y-2">
-        <Skeleton className="h-8 w-40 rounded-md" />
-        <Skeleton className="h-4 w-72 rounded-md" />
-      </div>
-      <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-5 dark:border-neutral-800">
-        <Skeleton className="h-5 w-32 rounded-md" />
-        <Skeleton className="h-16 w-full rounded-xl" />
-      </div>
-      <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-5 dark:border-neutral-800">
-        <Skeleton className="h-5 w-40 rounded-md" />
-        <Skeleton className="h-14 w-full rounded-lg" />
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-14 w-full rounded-lg" />
-        ))}
-      </div>
-      <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-5 dark:border-neutral-800">
-        <Skeleton className="h-5 w-28 rounded-md" />
-        <Skeleton className="h-16 w-full rounded-xl" />
+    <div aria-busy="true" className="mx-auto flex w-full max-w-[1600px] flex-col gap-3">
+      <Skeleton className="h-7 w-40 rounded-md" />
+      <Skeleton className="h-9 w-full max-w-2xl rounded-lg" />
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
+            <Skeleton className="h-16 w-full rounded-lg" />
+            <Skeleton className="h-4 w-64 rounded-md" />
+          </div>
+          <Skeleton className="h-6 w-32 rounded-md" />
+          <Skeleton className="h-11 w-full rounded-lg" />
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-14 w-full rounded-lg" />
+          ))}
+        </div>
+        <div className="hidden flex-col gap-3 xl:flex">
+          <Skeleton className="h-6 w-28 rounded-md" />
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Skeleton key={i} className="h-36 w-full rounded-xl" />
+          ))}
+        </div>
       </div>
     </div>
   )

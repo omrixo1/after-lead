@@ -1,0 +1,382 @@
+import { useEffect, useState } from 'react'
+import { ArrowRight, Printer, ScanLine } from 'lucide-react'
+
+import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from '@afterlead/ui'
+import { formatMoney } from '@afterlead/shared'
+
+import { LivreurLogo } from '@/components/livreur/LivreurLogo'
+import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { useI18n } from '@/lib/i18n'
+import type { ScanMissingItem, ScanToPrint } from '@/lib/scan-dispatch-api'
+import { cn } from '@/lib/utils'
+import { cleanRef, type CarrierGroup } from '@/pages/orders/label-scan-view'
+
+export type CounterKey = 'toPrint' | 'toScan' | 'ready' | 'sent' | 'handed'
+export type TodayFilterKey = 'late'
+
+const COUNTER_LABEL = {
+  toPrint: 'exp.counter.toPrint',
+  toScan: 'exp.counter.toScan',
+  ready: 'exp.counter.ready',
+  sent: 'exp.counter.sent',
+  handed: 'exp.counter.handed',
+} as const
+
+const COUNTER_TONE: Record<CounterKey, string> = {
+  toPrint: 'text-amber-600 dark:text-amber-400',
+  toScan: 'text-neutral-900 dark:text-neutral-50',
+  ready: 'text-emerald-600 dark:text-emerald-400',
+  sent: 'text-sky-600 dark:text-sky-400',
+  handed: 'text-neutral-900 dark:text-neutral-50',
+}
+
+/**
+ * Compact funnel for today: « À imprimer 0 › À scanner 0 › À envoyer 0 › Envoyés 2 › Remis 2 ».
+ * Each step is a clickable filter; optional late count sits before the funnel in red.
+ */
+export function ExpeditionCounters({
+  values,
+  late,
+  active,
+  onPick,
+  onPickLate,
+}: {
+  values: Record<CounterKey, number | null>
+  late?: number | null
+  active: CounterKey | TodayFilterKey | null
+  onPick: (key: CounterKey) => void
+  onPickLate?: () => void
+}) {
+  const { t } = useI18n()
+  const order: CounterKey[] = ['toPrint', 'toScan', 'ready', 'sent', 'handed']
+  return (
+    <div
+      role="group"
+      aria-label={t('exp.counters.label')}
+      className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      {late != null && onPickLate ? (
+        <button
+          type="button"
+          onClick={onPickLate}
+          className={cn(
+            'me-1 inline-flex items-baseline gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-neutral-800',
+            active === 'late' && 'bg-neutral-100 ring-1 ring-primary dark:bg-neutral-800',
+          )}
+        >
+          <span className="font-medium text-neutral-500 dark:text-neutral-400">{t('exp.counter.late')}</span>
+          <span className={cn('font-extrabold tabular-nums', late > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-400')}>
+            {late}
+          </span>
+        </button>
+      ) : null}
+      {late != null && onPickLate ? <span className="pe-1 text-neutral-300 dark:text-neutral-600">{t('exp.counter.sep')}</span> : null}
+      {order.map((key, i) => {
+        const value = values[key]
+        return (
+          <span key={key} className="inline-flex items-center gap-1">
+            {i > 0 ? <span className="px-0.5 text-neutral-300 dark:text-neutral-600">{t('exp.counter.sep')}</span> : null}
+            <button
+              type="button"
+              aria-pressed={active === key}
+              onClick={() => onPick(key)}
+              className={cn(
+                'inline-flex items-baseline gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-neutral-800',
+                active === key && 'bg-neutral-100 ring-1 ring-primary dark:bg-neutral-800',
+              )}
+            >
+              <span className="font-medium text-neutral-500 dark:text-neutral-400">{t(COUNTER_LABEL[key])}</span>
+              {value == null ? (
+                <Skeleton className="h-4 w-5 rounded" />
+              ) : (
+                <span className={cn('font-extrabold tabular-nums', value > 0 ? COUNTER_TONE[key] : 'text-neutral-400')}>{value}</span>
+              )}
+            </button>
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A livreur's scanned parcels: logo, name, count, COD, and its own « Envoyer N → » (no separate step). */
+export function SendGroup({
+  group,
+  sending,
+  onSend,
+  children,
+}: {
+  group: CarrierGroup
+  sending: boolean
+  onSend: () => void
+  children: React.ReactNode
+}) {
+  const { t } = useI18n()
+  const ready = group.summary.ready
+  const errors = group.summary.blocked
+  return (
+    <section className="space-y-2" aria-label={group.name ?? t('scanDispatch.group.none')}>
+      <header
+        className={cn(
+          'flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2',
+          group.name ? 'bg-neutral-100 dark:bg-neutral-800' : 'bg-red-600 text-white',
+        )}
+      >
+        {group.name ? <LivreurLogo carrierKey={group.items[0]?.carrier?.carrierKey ?? 'none'} size="sm" /> : null}
+        <h4 className="min-w-0 truncate text-[15px] font-extrabold tracking-tight">{group.name ?? t('scanDispatch.group.none')}</h4>
+        <span className="text-[13px] font-semibold tabular-nums opacity-80">
+          {t('scanDispatch.group.meta', { count: group.count, amount: formatMoney(group.cod) })}
+        </span>
+        {group.name ? (
+          <Button type="button" size="sm" className="ms-auto" disabled={ready === 0 || sending} onClick={onSend}>
+            {t('exp.group.send', { count: ready })}
+            <ArrowRight className="rtl:rotate-180" />
+          </Button>
+        ) : null}
+      </header>
+      {children}
+      {errors > 0 ? (
+        <p className="px-1 text-[12px] font-semibold text-red-700 dark:text-red-300">
+          {t(errors === 1 ? 'exp.group.errors.one' : 'exp.group.errors', { count: errors })}
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+/** « À imprimer » drawer: the labels still to come out of the printer. */
+export function ToPrintSheet({
+  open,
+  onOpenChange,
+  toPrint,
+  busy,
+  onPrint,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  toPrint: ScanToPrint | undefined
+  busy: boolean
+  onPrint: () => void
+}) {
+  const { t } = useI18n()
+  const items = toPrint?.items ?? []
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{t('exp.drawer.print.title', { count: toPrint?.orderIds.length ?? 0 })}</SheetTitle>
+          <SheetDescription className="sr-only">{t('exp.counter.toPrint')}</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4">
+          {items.length === 0 ? (
+            <p className="text-sm text-neutral-500">{t('exp.drawer.print.empty')}</p>
+          ) : (
+            items.map((i) => (
+              <div
+                key={i.orderId}
+                className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+              >
+                <span className="font-mono font-semibold">#{cleanRef(i.ref)}</span>
+                <span className="min-w-0 flex-1 truncate">{i.customerName}</span>
+                <span className="text-neutral-500">{i.governorate ?? '—'}</span>
+                {i.reprint ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">
+                    {t('exp.drawer.print.redo')}
+                  </span>
+                ) : null}
+              </div>
+            ))
+          )}
+        </div>
+        <SheetFooter>
+          <Button type="button" disabled={items.length === 0 || busy} loading={busy} onClick={onPrint}>
+            <Printer />
+            {t(items.length === 1 ? 'ship.print.button.one' : 'ship.print.button', { count: items.length })}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** Printed labels not scanned yet — inline block (not a side sheet). */
+export function ToScanSection({
+  total,
+  items,
+  loading,
+  error,
+  className,
+}: {
+  total: number
+  items: ScanMissingItem[]
+  loading: boolean
+  error: boolean
+  className?: string
+}) {
+  const { t } = useI18n()
+  if (!loading && !error && total === 0) return null
+  return (
+    <section className={cn('scroll-mt-4 space-y-2', className)} aria-labelledby="exp-to-scan-heading">
+      <h2 id="exp-to-scan-heading" className="flex items-center gap-2 text-lg font-bold tracking-tight">
+        <ScanLine className="size-5" aria-hidden />
+        {t('exp.toScan.title')}
+        {total > 0 ? (
+          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[13px] font-semibold tabular-nums dark:bg-neutral-800">
+            {total}
+          </span>
+        ) : null}
+      </h2>
+      {loading ? (
+        <div className="space-y-1.5" aria-busy>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-10 w-full rounded-lg" />
+          ))}
+        </div>
+      ) : error ? (
+        <p className="text-[13px] text-red-600">{t('scanDispatch.missing.error')}</p>
+      ) : items.length === 0 ? (
+        <p className="text-[13px] text-neutral-500">{t('scanDispatch.missing.empty')}</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {items.map((m) => (
+            <li
+              key={m.orderId}
+              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+            >
+              <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
+              <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
+              <span className="text-neutral-500">{m.governorate ?? '—'}</span>
+              <span className="tabular-nums">{formatMoney(m.cod, m.currency)}</span>
+              {m.carrier?.name ? <span className="text-[12px] text-neutral-500">{m.carrier.name}</span> : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+export function MissingSheet({
+  open,
+  onOpenChange,
+  query,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  query: { data?: { items: ScanMissingItem[]; total: number }; isPending: boolean; isError: boolean }
+}) {
+  const { t } = useI18n()
+  const items = query.data?.items ?? []
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent className="w-full sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{t('exp.drawer.missing.title', { count: query.data?.total ?? 0 })}</SheetTitle>
+          <SheetDescription className="sr-only">{t('exp.counter.toScan')}</SheetDescription>
+        </SheetHeader>
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 pb-4">
+          {query.isPending ? (
+            [0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)
+          ) : query.isError ? (
+            <p className="text-sm text-red-600">{t('scanDispatch.missing.error')}</p>
+          ) : items.length === 0 ? (
+            <p className="text-sm text-neutral-500">{t('scanDispatch.missing.empty')}</p>
+          ) : (
+            items.map((m) => (
+              <div
+                key={m.orderId}
+                className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+              >
+                <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
+                <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
+                <span className="text-neutral-500">{m.governorate ?? '—'}</span>
+                <span className="tabular-nums">{formatMoney(m.cod)}</span>
+              </div>
+            ))
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+/** « Réimprimer… »: pick printed labels to print again. */
+export function ReprintDialog({
+  open,
+  onOpenChange,
+  query,
+  onPrint,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  query: { data?: { items: ScanMissingItem[]; total: number }; isPending: boolean; isError: boolean }
+  onPrint: (ids: string[]) => void
+}) {
+  const { t } = useI18n()
+  const [picked, setPicked] = useState<Set<string>>(new Set())
+  useEffect(() => {
+    if (!open) setPicked(new Set())
+  }, [open])
+  const rows = query.data?.items ?? []
+  const toggle = (id: string, on: boolean) =>
+    setPicked((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[85vh] max-w-2xl gap-4 sm:max-w-2xl">
+        <DialogHeader className="px-5 pt-5">
+          <DialogTitle>{t('ship.reprint.title')}</DialogTitle>
+          <DialogDescription>{t('ship.reprint.hint')}</DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-5">
+          {query.isPending ? (
+            <div className="space-y-1.5" aria-busy>
+              {[0, 1, 2].map((i) => (
+                <Skeleton key={i} className="h-10 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : query.isError ? (
+            <p className="text-sm text-red-600">{t('scanDispatch.missing.error')}</p>
+          ) : rows.length === 0 ? (
+            <p className="text-sm text-neutral-500">{t('ship.reprint.empty')}</p>
+          ) : (
+            <>
+              <label className="flex items-center gap-2 px-1 text-[13px] font-medium">
+                <Checkbox
+                  checked={picked.size === rows.length}
+                  onCheckedChange={(on) => setPicked(on === true ? new Set(rows.map((r) => r.orderId)) : new Set())}
+                />
+                {t('ship.reprint.selectAll')}
+              </label>
+              {rows.map((r) => (
+                <label
+                  key={r.orderId}
+                  className="flex cursor-pointer items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+                >
+                  <Checkbox checked={picked.has(r.orderId)} onCheckedChange={(on) => toggle(r.orderId, on === true)} />
+                  <span className="font-mono font-semibold">#{cleanRef(r.ref)}</span>
+                  <span className="min-w-0 flex-1 truncate">{r.customerName}</span>
+                  <span className="text-neutral-500">{r.governorate ?? '—'}</span>
+                  <span className="tabular-nums">{formatMoney(r.cod)}</span>
+                </label>
+              ))}
+            </>
+          )}
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
+            {t('ship.reprint.cancel')}
+          </Button>
+          <Button type="button" disabled={picked.size === 0} onClick={() => onPrint([...picked])}>
+            <Printer />
+            {t('ship.reprint.button', { count: picked.size })}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

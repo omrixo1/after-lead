@@ -940,7 +940,7 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
                     {r.sku ?? '—'}
                   </td>
                   <td className={cn('px-3 py-2 text-end tabular-nums', dt.nums)}>
-                    <PhysicalQty value={r.onHand} inBags={r.inBags} />
+                    <PhysicalQty value={r.onHand} inBags={r.inBags} inExpedition={r.inExpedition} />
                     {(r.withPacker ?? 0) > 0 ? (
                       <span className="block text-[11px] font-normal text-amber-600 dark:text-amber-400">
                         {t('productsUi.inv.withPacker', { n: r.withPacker ?? 0 })}

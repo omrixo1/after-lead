@@ -87,6 +87,7 @@ export class ProductsService {
         warehouseName: g.name,
         onHand: pos.onHand,
         inBags: pos.inBags,
+        inExpedition: pos.inExpedition,
         withPacker: pos.withPacker,
         reserved: channelMode ? 0 : pos.reserved,
         reservedBags: pos.reservedBags,
@@ -102,6 +103,7 @@ export class ProductsService {
     return {
       onHand: sum((r) => r.onHand),
       inBags: sum((r) => r.inBags),
+      inExpedition: sum((r) => r.inExpedition),
       withPacker: sum((r) => r.withPacker),
       reserved: sum((r) => r.reserved),
       reservedBags: sum((r) => r.reservedBags),
@@ -1234,8 +1236,10 @@ export class ProductsService {
       available: number | null
       reserved: number
       onHand: number
-      /** Of En main: units inside ready bags (Colis prêts). */
+      /** Of En main: units in « Colis prêts » (COLIS-PRETS only). */
       inBags: number
+      /** Of En main: units of bags staged for a send (STAGING-OUT), not labelled as bags. */
+      inExpedition: number
       /** Units with a packer (open dotation): not in En main, not disponible. */
       withPacker: number
       /** Of Engagé: units of ready bags reserved by orders. */
@@ -1253,6 +1257,7 @@ export class ProductsService {
         warehouseName: string
         onHand: number
         inBags: number
+        inExpedition: number
         withPacker: number
         reserved: number
         qualityControl: number
@@ -1301,6 +1306,7 @@ export class ProductsService {
         reserved,
         onHand,
         inBags: summed.inBags,
+        inExpedition: summed.inExpedition,
         withPacker: summed.withPacker,
         reservedBags: summed.reservedBags,
         qualityControl: summed.qualityControl,

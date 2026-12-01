@@ -75,6 +75,13 @@ export const queryKeys = {
     scanMissing: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanMissing'] as const,
     scanToPrint: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanToPrint'] as const,
     scanPrinted: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'scanPrinted'] as const,
+    /** « Expédition » · « Aujourd'hui »: today's manifests (one per livreur) with their parcels. */
+    shipToday: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'shipToday'] as const,
+    expeditionPage: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'expeditionPage'] as const,
+    /** Sidebar badge for Expédition (late + today's to-dos). */
+    shipBadge: (scope: QueryScope) => ['orders', ...scopePrefix(scope), 'shipBadge'] as const,
+    shipHistory: (scope: QueryScope, q: string, manifestId: string | null) =>
+      ['orders', ...scopePrefix(scope), 'shipHistory', q, manifestId] as const,
     /** Orders waiting at the pack station; under `orders` so order SSE events refresh it. */
     packQueue: (scope: QueryScope, warehouseId: string | null) =>
       ['orders', ...scopePrefix(scope), 'packQueue', warehouseId] as const,

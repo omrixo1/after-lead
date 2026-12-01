@@ -28,7 +28,14 @@ const password = 'StockDay!2026Aa'
 const email = `day.owner.${stamp}@example.com`
 
 type Body = Record<string, unknown>
-type Snapshot = { onHand: number; inBags: number; withPacker: number; reserved: number; available: number }
+type Snapshot = {
+  onHand: number
+  inBags: number
+  inExpedition?: number
+  withPacker: number
+  reserved: number
+  available: number
+}
 
 /**
  * One full day in « Colis prêts uniquement » (default rules: deduct at shipping). After every step:
@@ -64,6 +71,7 @@ describe('Stock invariants — a full day', () => {
       step: name,
       onHand: row.onHand,
       inBags: row.inBags,
+      ...(want.inExpedition !== undefined ? { inExpedition: row.inExpedition ?? 0 } : {}),
       withPacker: row.withPacker,
       reserved: row.reserved,
       available: row.available,
@@ -72,7 +80,7 @@ describe('Stock invariants — a full day', () => {
       samples: report.samples,
     }
     log.push(
-      `${name.padEnd(34)} onHand=${got.onHand} inBags=${got.inBags} withPacker=${got.withPacker} reserved=${got.reserved} available=${got.available} push=${pushValue} consistency=${report.mismatches}`,
+      `${name.padEnd(34)} onHand=${got.onHand} inBags=${got.inBags} inExpedition=${row.inExpedition ?? 0} withPacker=${got.withPacker} reserved=${got.reserved} available=${got.available} push=${pushValue} consistency=${report.mismatches}`,
     )
     expect(got).toEqual({ step: name, ...want, push: Math.max(0, want.available), mismatches: 0, samples: [] })
   }
@@ -151,6 +159,13 @@ describe('Stock invariants — a full day', () => {
     base = `http://127.0.0.1:${address.port}`
 
     tenantId = (await prisma.tenant.create({ data: { name: `Day ${stamp}`, slug: `day-${stamp}` } })).id
+    // Offers exist only where configured: these suites exercise ×2 / ×3 offers, so the workspace sets them explicitly.
+    await prisma.tenantOfferDefault.createMany({
+      data: [
+        { tenantId, units: 2, discountPct: 20 },
+        { tenantId, units: 3, discountPct: 30 },
+      ],
+    })
     await prisma.tenantInventorySettings.create({
       data: { tenantId, wmsEnabled: true, wmsPackVerify: true, reservationMode: 'PARCEL_ONLY', warehouseReleaseMode: 'AUTO_ON_CONFIRM' },
     })
@@ -276,34 +291,34 @@ describe('Stock invariants — a full day', () => {
     await step('confirm ×2 (Pack ×2 reserved)', { onHand: 10, inBags: 4, withPacker: 0, reserved: 2, available: 7 })
 
     await printScanSend(a, 2)
-    await step('print → scan → send', { onHand: 10, inBags: 4, withPacker: 0, reserved: 2, available: 7 })
+    await step('print → scan → send', { onHand: 10, inBags: 2, inExpedition: 2, withPacker: 0, reserved: 2, available: 7 })
 
     await move(a, OrderStatus.SHIPPED, 'shipping')
-    await step('shipped (stock out)', { onHand: 8, inBags: 2, withPacker: 0, reserved: 0, available: 7 })
+    await step('shipped (stock out)', { onHand: 8, inBags: 2, inExpedition: 0, withPacker: 0, reserved: 0, available: 7 })
     await move(a, OrderStatus.DELIVERED, 'shipping')
-    await step('delivered', { onHand: 8, inBags: 2, withPacker: 0, reserved: 0, available: 7 })
+    await step('delivered', { onHand: 8, inBags: 2, inExpedition: 0, withPacker: 0, reserved: 0, available: 7 })
 
     // Cancel after send: carrier cancel, the bag comes back to Colis prêts with « Étiquette à retirer ».
     const b = await order(1)
     await move(b, OrderStatus.CONFIRMED)
     await step('confirm ×1 (Unité reserved)', { onHand: 8, inBags: 2, withPacker: 0, reserved: 1, available: 6 })
     await printScanSend(b, 1)
-    await step('print → scan → send', { onHand: 8, inBags: 2, withPacker: 0, reserved: 1, available: 6 })
+    await step('print → scan → send', { onHand: 8, inBags: 1, inExpedition: 1, withPacker: 0, reserved: 1, available: 6 })
     await move(b, OrderStatus.CANCELLED, 'table')
     expect(await staging()).toBe(0)
     expect((await prisma.order.findUniqueOrThrow({ where: { id: b } })).trackingNumber).toBeNull()
-    await step('cancel after send', { onHand: 8, inBags: 2, withPacker: 0, reserved: 0, available: 7 })
+    await step('cancel after send', { onHand: 8, inBags: 2, inExpedition: 0, withPacker: 0, reserved: 0, available: 7 })
 
     // Return: shipped, then back intact → the bag is back in Colis prêts.
     const c = await order(1)
     await move(c, OrderStatus.CONFIRMED)
     await printScanSend(c, 1)
-    await step('3rd order sent', { onHand: 8, inBags: 2, withPacker: 0, reserved: 1, available: 6 })
+    await step('3rd order sent', { onHand: 8, inBags: 1, inExpedition: 1, withPacker: 0, reserved: 1, available: 6 })
     await move(c, OrderStatus.SHIPPED, 'shipping')
-    await step('shipped', { onHand: 7, inBags: 1, withPacker: 0, reserved: 0, available: 6 })
+    await step('shipped', { onHand: 7, inBags: 1, inExpedition: 0, withPacker: 0, reserved: 0, available: 6 })
     await move(c, OrderStatus.RETURN_IN_TRANSIT, 'shipping')
-    await step('return in transit', { onHand: 7, inBags: 1, withPacker: 0, reserved: 0, available: 6 })
+    await step('return in transit', { onHand: 7, inBags: 1, inExpedition: 0, withPacker: 0, reserved: 0, available: 6 })
     await move(c, OrderStatus.RETURNED, 'shipping')
-    await step('returned intact', { onHand: 8, inBags: 2, withPacker: 0, reserved: 0, available: 7 })
+    await step('returned intact', { onHand: 8, inBags: 2, inExpedition: 0, withPacker: 0, reserved: 0, available: 7 })
   })
 })

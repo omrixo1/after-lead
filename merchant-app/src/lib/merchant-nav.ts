@@ -82,17 +82,11 @@ export const WAREHOUSE_NAV: MerchantNavItem[] = [
 /** Expédition — handoff + returns. */
 export const SHIPPING_NAV: MerchantNavItem[] = [
   {
+    // One page for the day: print, scan, send, and today's manifests (the old « Manifestes » entry is gone).
     id: 'shipping.ship',
-    to: '/app/orders/expedier',
-    labelKey: 'nav.orders.ship',
-    viewPermission: ['delivery.manage', 'orders.manage'],
-    requireParcelOnly: true,
-  },
-  {
-    id: 'shipping.manifests',
-    to: '/app/orders/manifests',
-    labelKey: 'nav.orders.manifests',
-    viewPermission: 'manifests.view',
+    to: '/app/orders/expedition',
+    labelKey: 'nav.orders.expedition',
+    viewPermission: ['manifests.view', 'delivery.manage', 'orders.manage'],
   },
   {
     id: 'shipping.returns',

@@ -192,7 +192,7 @@ export class WmsEtiquetageService {
       const key = it.carrier?.id ?? '__none__'
       const cur = carriers.get(key) ?? {
         id: it.carrier?.id ?? null,
-        name: it.carrier?.name ?? 'Sans transporteur',
+        name: it.carrier?.name ?? 'Sans livreur',
         count: 0,
       }
       cur.count += 1
@@ -288,7 +288,9 @@ export class WmsEtiquetageService {
       throw new BadRequestException(apiMessage('etiquetage.noReservedBags', { ref }))
     }
 
-    const committed = await this.commitReady(tenantId, order, args.actorUserId)
+    // Await the COLIS-PRETS → STAGING-OUT move: a lost setImmediate left bags USED while units stayed in COLIS
+    // (inBags inflated vs bag counters). The send path already awaited this.
+    const committed = await this.commitReady(tenantId, order, args.actorUserId, { awaitFinalize: true })
     if (!committed) {
       if (
         order.status === OrderStatus.READY_TO_SHIP ||
@@ -323,6 +325,13 @@ export class WmsEtiquetageService {
     tenantId: string,
     order: { id: string; status: OrderStatus; stageId: string | null },
     actorUserId: string,
+    opts: {
+      /**
+       * Wait for the stock moves (COLIS-PRETS → STAGING-OUT) before answering instead of deferring them: the send
+       * flow is not latency-critical, and a crash can then never leave a USED bag with its units still on the shelf.
+       */
+      awaitFinalize?: boolean
+    } = {},
   ): Promise<{ bagsUsed: number; serverMs: number } | null> {
     const t0 = performance.now()
     const args = { actorUserId }
@@ -393,9 +402,8 @@ export class WmsEtiquetageService {
       `etiquetage.scan ok order=${order.id} bags=${bagsUsed} criticalQueries=2 serverMs=${serverMs}`,
     )
 
-    // After response: location moves, history, stage, events, SSE.
-    setImmediate(() => {
-      void this.finalizeScan({
+    const finalize = () =>
+      this.finalizeScan({
         tenantId,
         orderId: order.id,
         actorUserId: args.actorUserId,
@@ -403,11 +411,18 @@ export class WmsEtiquetageService {
         fromStageId: order.stageId,
         claimed,
       }).catch((err) =>
+        // Never fails the send (the parcel exists at the carrier): the consistency check flags a missed move.
         this.logger.error(
           `etiquetage.scan finalize ${order.id}: ${err instanceof Error ? err.message : String(err)}`,
         ),
       )
-    })
+    if (opts.awaitFinalize) {
+      // Send flow: the bag's units reach STAGING-OUT before the send answers.
+      await finalize()
+    } else {
+      // After response: location moves, history, stage, events, SSE.
+      setImmediate(() => void finalize())
+    }
 
     return { bagsUsed, serverMs }
   }

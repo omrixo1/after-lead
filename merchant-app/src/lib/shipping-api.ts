@@ -94,6 +94,8 @@ export type CarrierAccount = {
   requireDelegation?: boolean
   /** Sandbox carrier (« Mode test »). */
   testMode?: boolean
+  /** Gouvernorats this livreur delivers; null = no list known (assumed everywhere). */
+  coveredGovernorates?: string[] | null
 }
 
 export type CarrierAssignmentRule = {
@@ -250,7 +252,7 @@ export function fetchCarrierAccounts(token: string) {
 
 /** Carrier the order will go to and whether it needs a délégation (nothing is persisted). */
 export function fetchOrderCarrierPreview(token: string, orderId: string) {
-  return apiFetch<{ carrierId: string | null; carrierName: string | null; requireDelegation: boolean }>(
+  return apiFetch<{ carrierId: string | null; carrierName: string | null; carrierKey?: string | null; requireDelegation: boolean }>(
     `/shipping/orders/${encodeURIComponent(orderId)}/carrier-preview`,
     { token },
   )
@@ -532,7 +534,7 @@ export type MarkPrintedResult = {
   batch?: { id: string; number: number; orderCount: number; createdAt: string } | null
 }
 
-export const SCAN_PARCELS_PATH = '/app/orders/expedier'
+export const SCAN_PARCELS_PATH = '/app/orders/expedition'
 
 /** After a print run in « Colis prêts »: a shortcut to scan the parcels and send them. */
 export function announcePrintedBatch(count: number) {
@@ -599,6 +601,8 @@ export async function printLabelsFromClick(
   count?: number
   message?: string
   printed?: boolean
+  /** `false`: the browser blocked the tab, the PDF was downloaded instead. */
+  opened?: boolean
   skipped: SkippedOrder[]
 }> {
   const tab = openPendingPdfTab()
@@ -623,9 +627,18 @@ export async function printLabelsFromClick(
     const count = Number(res.headers.get('X-Label-Count')) || orderIds.length - skipped.length
     const batchCount = Number(res.headers.get('X-Label-Batch-Count'))
     const blob = await res.blob()
-    showPdfInTab(tab, blob, 'etiquettes.pdf')
+    // ONE message for the caller to show: opened in the tab, or (pop-up blocked) downloaded instead, never both.
+    const opened = showPdfInTab(tab, blob, 'etiquettes.pdf')
+    if (!opened) toast.info(tr('shippingUi.print.popupBlocked'), { durationMs: 9000 })
     if (Number.isFinite(batchCount) && batchCount > 0) announcePrintedBatch(batchCount)
-    return { kind: 'pdf', count, printed: true, message: tr('shippingUi.print.pdfOpened', { count }), skipped }
+    return {
+      kind: 'pdf',
+      count,
+      printed: true,
+      opened,
+      message: opened ? tr('shippingUi.print.pdfOpened', { count }) : tr('shippingUi.print.popupBlocked'),
+      skipped,
+    }
   } catch (err) {
     tab?.close()
     throw err
@@ -646,16 +659,19 @@ export function openPendingPdfTab(): Window | null {
   }
 }
 
-/** Shows the PDF in the pending tab (or downloads it when the browser blocked the tab). */
-export function showPdfInTab(tab: Window | null, blob: Blob, filename: string) {
+/**
+ * Shows the PDF in the pending tab, or downloads it when the browser blocked the tab. Returns whether the tab was
+ * used; it never toasts, the caller shows ONE message from the result.
+ */
+export function showPdfInTab(tab: Window | null, blob: Blob, filename: string): boolean {
   if (!tab || tab.closed) {
     downloadPdfBlob(blob, filename)
-    toast.info(tr('shippingUi.print.popupBlocked'), { durationMs: 9000 })
-    return
+    return false
   }
   const url = URL.createObjectURL(blob)
   tab.location.replace(url)
   window.setTimeout(() => URL.revokeObjectURL(url), 10 * 60_000)
+  return true
 }
 
 /** `job`: a picking job already requested (fetched while another print runs). */
@@ -806,13 +822,20 @@ export async function downloadManifestPdf(token: string, id: string) {
  * The manifests of a send (one per carrier) as ONE PDF in a tab. `tab`: a tab opened from the click that started the
  * send (the browser lets it through); without one the PDF is downloaded instead.
  */
-export async function openManifestsPdf(token: string, ids: string[], tab: Window | null) {
+export async function openManifestsPdf(
+  token: string,
+  ids: string[],
+  tab: Window | null,
+  opts?: { downloadedMessage?: string },
+) {
   const base = getApiFetchBase()
   const res = await fetch(`${base}/shipping/manifests-pdf?ids=${encodeURIComponent(ids.join(','))}`, {
     headers: { Authorization: `Bearer ${token}` },
   })
   if (!res.ok) throw await pdfResponseError(res)
-  showPdfInTab(tab, await res.blob(), 'manifeste.pdf')
+  if (!showPdfInTab(tab, await res.blob(), 'manifeste.pdf')) {
+    toast.success(opts?.downloadedMessage ?? tr('shippingUi.print.popupBlocked'), { durationMs: 9000 })
+  }
 }
 
 export type ManifestPrintData = {
@@ -950,7 +973,7 @@ export function scanBatch(
     body: JSON.stringify(body),
   })
 }
-export type ChangeCarrierSkipReason = 'not_found' | 'stage' | 'sent' | 'in_send' | 'cancel_failed'
+export type ChangeCarrierSkipReason = 'not_found' | 'stage' | 'sent' | 'in_send' | 'cancel_failed' | 'not_covered'
 
 export type ChangeCarrierResult = {
   changed: string[]

@@ -142,9 +142,10 @@ export class ScanDispatchController {
 
   @RequirePermission('delivery.manage', 'orders.manage')
   @Post('send')
-  async send(@Req() req: AuthedRequest, @Body() body: { sendKey?: string }) {
+  async send(@Req() req: AuthedRequest, @Body() body: { sendKey?: string; carrierAccountId?: string }) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.send(tenantId, userId, {
+      ...(typeof body?.carrierAccountId === 'string' && body.carrierAccountId ? { carrierAccountId: body.carrierAccountId } : {}),
       ...(typeof body?.sendKey === 'string' && body.sendKey.trim() ? { sendKey: body.sendKey.trim().slice(0, 80) } : {}),
     })
   }
@@ -154,6 +155,42 @@ export class ScanDispatchController {
   async retry(@Req() req: AuthedRequest, @Body() body: { orderId?: string }) {
     const { tenantId, userId } = await this.ctx(req)
     return this.dispatch.retry(tenantId, userId, { ...(body?.orderId ? { orderId: body.orderId } : {}) })
+  }
+
+  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @Get('today')
+  async today(@Req() req: AuthedRequest) {
+    const { tenantId, storeIds } = await this.ctx(req)
+    return this.dispatch.today(tenantId, storeIds)
+  }
+
+  /** Full Expédition page payload (station + today + late) — one round trip on first load. */
+  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage', 'wms.pack')
+  @Get('page')
+  async page(@Req() req: AuthedRequest) {
+    const { tenantId, userId, storeIds } = await this.ctx(req)
+    return this.dispatch.page(tenantId, userId, storeIds)
+  }
+
+  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @Get('nav-badge')
+  async navBadge(@Req() req: AuthedRequest) {
+    const { tenantId, userId, storeIds } = await this.ctx(req)
+    return this.dispatch.navBadge(tenantId, userId, storeIds)
+  }
+
+  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @Get('history')
+  async history(
+    @Req() req: AuthedRequest,
+    @Query('q') q?: string,
+    @Query('before') before?: string,
+    @Query('take') take?: string,
+    @Query('manifestId') manifestId?: string,
+  ) {
+    const { tenantId, storeIds } = await this.ctx(req)
+    const n = take ? Number.parseInt(take, 10) : undefined
+    return this.dispatch.history(tenantId, { q, before, manifestId, take: Number.isFinite(n) ? n : undefined, storeIds })
   }
 
   @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')

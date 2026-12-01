@@ -4,7 +4,7 @@ import { OrderStatus, ShipmentLotStatus, ShippingManifestStatus } from '@prisma/
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import { ManifestShippingService } from './manifest-shipping.service'
-import { ShipmentLotsService } from './shipment-lots.service'
+import { ShipmentLotsService, tunisDay } from './shipment-lots.service'
 
 /**
  * The lot as a manifest: parcels sent from « Expédier » land in today's lot of their livreur, the lot has ONE
@@ -20,7 +20,10 @@ export class LotHandoverService {
     private readonly manifests: ManifestShippingService,
   ) {}
 
-  /** A send reached the carrier: these parcels go into today's lot of their livreur (and onto its manifest). */
+  /**
+   * A send reached the carrier: these parcels go into the livreur's lot for that send day (and onto its manifest).
+   * `sentAt` defaults to now (today's lot); orphan repair passes the original sync time so late parcels keep their day.
+   */
   async attachSent(
     tenantId: string,
     args: {
@@ -29,11 +32,14 @@ export class LotHandoverService {
       scanBatchId?: string | null
       createdById?: string | null
       warehouseId?: string | null
+      /** When the parcels were actually sent (Tunis day of the lot). */
+      sentAt?: Date | null
     },
   ): Promise<{ id: string; code: string; lotId: string; lotRef: string } | null> {
     const orderIds = [...new Set(args.orderIds)]
     if (!orderIds.length) return null
-    const lot = await this.lots.ensureTodayLot(tenantId, args.carrierAccountId, args.createdById, {
+    const day = tunisDay(args.sentAt ?? new Date())
+    const lot = await this.lots.ensureLotForDay(tenantId, args.carrierAccountId, day, args.createdById, {
       warehouseId: args.warehouseId ?? null,
     })
     await this.lots.attach(tenantId, args.createdById ?? null, lot.id, orderIds)

@@ -397,6 +397,18 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     expect(sentA.trackingNumber).not.toBe(provisionalA)
     expect((await orderOf(c!)).status).toBe(OrderStatus.CONFIRMED)
 
+    // 7b · The units of the two sent bags left « Colis prêts » for « Staging out » BEFORE the send answered
+    // (never « sent » while the units still sit with the ready parcels).
+    const unitsAt = async (code: string) =>
+      (
+        await prisma.inventoryLevel.aggregate({
+          _sum: { onHand: true },
+          where: { variantId, location: { tenantId, code } },
+        })
+      )._sum.onHand ?? 0
+    expect(await unitsAt('STAGING-OUT')).toBe(2)
+    expect(await unitsAt('COLIS-PRETS')).toBe(8)
+
     // 8 · One manifest BRD-YYYYMMDD-001 with the two orders, 2 parcels, COD total.
     const after = await state()
     expect(after.items.map((i) => i.status)).toEqual(['SENT', 'SENT'])
@@ -430,6 +442,14 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     expect(listedIds).toContain(after.bordereaux[0]!.id)
     expect((manifests.body.items as Body[]).find((m) => m.id === after.bordereaux[0]!.id)).toMatchObject({ warehouse: { id: warehouseId } })
     expect(listedIds).not.toContain(String(emptyManifest.id))
+    // Closed and empty (an emptied old manifest) is not listed either: 0-parcel manifests are noise.
+    const closedEmpty = await prisma.shippingManifest.create({
+      data: { tenantId, code: `EMPTYC-${day}`, status: 'CLOSED', locked: true, scanTokenHash: `emptyc-${day}-${Date.now()}` },
+      select: { id: true },
+    })
+    const manifests2 = await owner('GET', '/shipping/manifests')
+    expect((manifests2.body.items as Body[]).map((m) => m.id)).not.toContain(String(closedEmpty.id))
+    await prisma.shippingManifest.delete({ where: { id: String(closedEmpty.id) } })
     await prisma.shippingManifest.delete({ where: { id: String(emptyManifest.id) } })
 
     // 9 · Idempotent: sending an order already at the carrier reuses its shipment (no second parcel).
@@ -485,7 +505,7 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     const mid = await state()
     const byId = new Map(mid.items.map((i) => [i.orderId, i]))
     expect(byId.get(g)).toMatchObject({ status: 'SENT' })
-    expect(byId.get(h)).toMatchObject({ status: 'FAILED', lastError: 'Refus simulé (transporteur test)' })
+    expect(byId.get(h)).toMatchObject({ status: 'FAILED', lastError: 'Refus simulé (livreur test)' })
     expect((await orderOf(g)).status).toBe(OrderStatus.READY_TO_SHIP)
     expect((await orderOf(h)).status).toBe(OrderStatus.CONFIRMED)
     // The sent parcel went into today's lot of its livreur; the refused one is in no lot.
@@ -743,12 +763,25 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     })
     expect(await scan('OLDFLOW1')).toMatchObject({ result: 'rejected', reason: 'sent_carrier', carrierName: 'Transporteur B' })
 
-    // Printing is refused for an order that has no carrier (no account at all).
+    // An order with no livreur at all (no account) is never a dead end: « to print » lists it as missing a livreur, and
+    // printing gives it « Mes propres livreurs » (created as the default) instead of refusing.
     await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: false } })
     const [p5] = await Promise.all(['P5'].map(confirmedOrder))
-    const blocked = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [p5!] })
-    expect(blocked.status).toBe(400)
-    await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: true } })
+    // The confirmation hook assigns a livreur in the background (here « Mes propres livreurs », created on the spot):
+    // let it settle, then put the order back in the « no livreur at all » state this case is about.
+    for (let i = 0; i < 60 && !(await orderOf(p5!)).assignedCarrierAccountId; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+    await prisma.carrierAccount.updateMany({ where: { tenantId }, data: { active: false } })
+    await prisma.order.update({ where: { id: p5! }, data: { assignedCarrierAccountId: null } })
+    const toPrintNow = (await owner('GET', '/shipping/scan-dispatch/to-print')).body as { missingCarrier?: Array<{ orderId: string }> }
+    expect(toPrintNow.missingCarrier?.map((m) => m.orderId)).toContain(p5)
+    const printedNoCarrier = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [p5!] })
+    expect(printedNoCarrier.status).toBeLessThan(300)
+    const own = await prisma.carrierAccount.findFirst({ where: { tenantId, carrierKey: 'internal' } })
+    expect(own).toMatchObject({ active: true, isDefault: true })
+    expect((await orderOf(p5!)).assignedCarrierAccountId).toBe(own!.id)
+    await prisma.carrierAccount.updateMany({ where: { tenantId, carrierKey: { not: 'internal' } }, data: { active: true } })
   })
 
   it('a carrier that needs its own tracking on the parcel is created BEFORE printing, and the send reuses it', async () => {
@@ -1055,5 +1088,21 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     const off = await owner('GET', `/shipping/orders/${id}/carrier-preview`)
     expect(off.body).toMatchObject({ requireDelegation: false })
     expect((await owner('GET', '/shipping/orders/does-not-exist/carrier-preview')).status).toBe(404)
+  })
+
+  it('manual order: the delivery fee is prefilled from the livreur tariff, never 0', async () => {
+    // The livreur's tariff wins: a Tunis delivery costs what the tariff says.
+    const fromLivreur = await owner('GET', '/shipping/tariffs/default-fee?governorate=Tunis')
+    expect(fromLivreur.status).toBe(200)
+    expect(Number(fromLivreur.body.fee)).toBeGreaterThan(0)
+    expect(['livreur', 'workspace']).toContain(fromLivreur.body.source)
+    // A store with its own fee overrides everything.
+    const store = await prisma.boutique.create({
+      data: { tenantId, name: `Fee ${stamp}`, shippingFeeOverride: 9.5 },
+      select: { id: true },
+    })
+    const fromStore = await owner('GET', `/shipping/tariffs/default-fee?boutiqueId=${store.id}&governorate=Tunis`)
+    expect(fromStore.body).toMatchObject({ fee: 9.5, source: 'store' })
+    await prisma.boutique.delete({ where: { id: store.id } })
   })
 })

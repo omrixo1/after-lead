@@ -53,10 +53,11 @@ import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
 import { useNavGroupState } from '@/lib/nav-groups'
 import { academyNavBadge } from '@/lib/academy-ui'
 import { fetchUnmappedCount } from '@/lib/inventory-api'
+import { fetchExpeditionNavBadge } from '@/lib/expedition-api'
 import { useInventorySettingsQuery, useShippingSettingsQuery } from '@/lib/config-queries'
 import { SIDEBAR_TOGGLE_CODE } from '@/lib/keyboard-shortcuts'
 import { badgeCount, flowStepCount, type OrderFlowStep } from '@/lib/order-flow'
-import { useOrderCountsQuery } from '@/lib/orders-queries'
+import { useOrderCountsQuery, useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import {
@@ -219,7 +220,7 @@ export function AppShell() {
 
   const path = location.pathname
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`)
-  const shippingActive = ['/app/orders/expedier', '/app/orders/manifests', '/app/orders/returns'].some(under)
+  const shippingActive = ['/app/orders/expedition', '/app/orders/returns'].some(under)
   const ordersActive = under('/app/orders') && !shippingActive
   const warehouseActive = under('/app/wms')
   const productsActive = under('/app/products')
@@ -353,23 +354,47 @@ export function AppShell() {
   )
 
   const countsQ = useOrderCountsQuery(token, queryScope, {}, canSee('orders.view'))
+  const canExpeditionBadge = canSee('manifests.view') || canSee('delivery.manage') || canSee('orders.manage')
+  const shipBadgeQ = useQuery({
+    queryKey: queryScope ? queryKeys.orders.shipBadge(queryScope) : ['orders', 'shipBadge', 'idle'],
+    queryFn: () => fetchExpeditionNavBadge(token!),
+    enabled: Boolean(token && queryScope && canExpeditionBadge),
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+  })
+  // Badges follow order changes from ANY page (dotation promotions, confirmations, sends): recount in ~2 s.
+  useOrdersSse(token, canSee('orders.view') ? queryScope : null, {
+    countsOnly: true,
+    softKeys: canExpeditionBadge ? ['shipBadge', 'shipToday', 'scanDispatch', 'scanToPrint'] : undefined,
+  })
   const flowBadges = useMemo(() => {
     const step = (s: OrderFlowStep, key: MessageKey) => {
       const n = flowStepCount(countsQ.data, s)
       return { value: badgeCount(n), label: n > 0 ? t(key, { n }) : undefined }
     }
-    const none = { value: null, label: undefined }
-    const readyForCourier = step('readyForCourier', 'nav.badge.readyForCourier')
-    // « Colis prêts »: orders are never packed; labels are printed on Expédition › Expédier.
-    const toLabel = parcelOnly ? step('toLabel', 'nav.badge.toLabel') : none
+    const none = { value: null as string | null, label: undefined as string | undefined }
+    const b = shipBadgeQ.data
+    const shipping =
+      b && b.count > 0
+        ? {
+            value: badgeCount(b.count),
+            label: t('exp.badge.tooltip', {
+              late: b.late,
+              toPrint: b.toPrint,
+              toScan: b.toScan,
+              ready: b.ready,
+              waiting: b.waiting,
+            }),
+          }
+        : b
+          ? { value: null, label: t('exp.badge.tooltip.zero') }
+          : none
     return {
-      toConfirm: step('toConfirm', 'nav.badge.toConfirm'),
+      toConfirm: step('toCall', 'nav.badge.toConfirm'),
       toPack: parcelOnly ? none : step('toPack', 'nav.badge.toPack'),
-      toLabel,
-      readyForCourier,
-      shipping: toLabel.value ? toLabel : readyForCourier,
+      shipping,
     }
-  }, [countsQ.data, parcelOnly, t])
+  }, [countsQ.data, parcelOnly, shipBadgeQ.data, t])
   const itemBadge = (item: MerchantNavItem): string | null =>
     item.badge === 'unmapped'
       ? badgeCount(unmappedCount)
@@ -378,14 +403,15 @@ export function AppShell() {
         : item.id === 'warehouse.preparation'
           ? flowBadges.toPack.value
           : item.id === 'shipping.ship'
-            ? flowBadges.toLabel.value
-            : item.id === 'shipping.manifests'
-              ? flowBadges.readyForCourier.value
-              : null
+            ? flowBadges.shipping.value
+            : null
+  const itemBadgeLabel = (item: MerchantNavItem): string | undefined =>
+    item.id === 'shipping.ship' ? flowBadges.shipping.label : undefined
 
   const renderItems = (items: MerchantNavItem[]) =>
     items.map((item) => {
       const badge = itemBadge(item)
+      const tip = itemBadgeLabel(item)
       return (
         <NavTreeLink
           key={item.id}
@@ -395,7 +421,11 @@ export function AppShell() {
           activeClassName={childPillClass}
         >
           <span className={sidebarFadeClass(false)}>{t(item.labelKey as MessageKey)}</span>
-          {badge ? <span className={cn(academyNavBadge, 'ms-auto')}>{badge}</span> : null}
+          {badge ? (
+            <span className={cn(academyNavBadge, 'ms-auto')} title={tip}>
+              {badge}
+            </span>
+          ) : null}
         </NavTreeLink>
       )
     })

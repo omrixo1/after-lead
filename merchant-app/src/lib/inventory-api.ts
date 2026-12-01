@@ -7,6 +7,8 @@ export type WarehouseStockBreakdown = {
   onHand: number
   /** Of Physique: units inside ready bags. */
   inBags?: number
+  /** Of Physique: packed units awaiting carrier (not in ready bags). */
+  inExpedition?: number
   /** Units with a packer (open dotation): not in Physique, not disponible. */
   withPacker?: number
   reserved: number
@@ -1162,6 +1164,8 @@ export type StockVariantRow = {
   onHand: number
   /** Of Physique: units inside ready bags (Colis prêts). */
   inBags?: number
+  /** Of Physique: packed, awaiting carrier send (En expédition). */
+  inExpedition?: number
   /** Units with a packer (open dotation): not in Physique, not disponible until the dotation is closed. */
   withPacker?: number
   /** Of Réservé: units of ready bags reserved by orders. */

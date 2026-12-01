@@ -84,20 +84,22 @@ export class ShipmentLotsService {
   }
 
   /**
-   * Today's lot of a livreur (the newest one still open, created today), created when there is none yet.
+   * Open lot of a livreur for a Tunis calendar day (newest still open that day), created when there is none yet.
    * `excludeLotIds`: never one of these (the lot a parcel is being taken out of).
    * Serialized per livreur so two parcels sent at the same time never create two lots.
    */
-  async ensureTodayLot(
+  async ensureLotForDay(
     tenantId: string,
     carrierAccountId: string,
+    day: string,
     actorUserId?: string | null,
     opts?: { excludeLotIds?: string[]; warehouseId?: string | null },
   ): Promise<{ id: string; ref: string; manifestId: string | null; created: boolean }> {
-    const { start, end } = tunisDayBounds()
+    const start = new Date(`${day}T00:00:00+01:00`)
+    const end = new Date(start.getTime() + 24 * 60 * 60 * 1000)
     const result = await this.prisma.$transaction(async (tx) => {
       // tenant-scope-ignore: advisory lock key only (no row is read)
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lot:${tenantId}:${carrierAccountId}`}))`
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`lot:${tenantId}:${carrierAccountId}:${day}`}))`
       const open = await tx.shipmentLot.findFirst({
         where: {
           tenantId,
@@ -110,7 +112,7 @@ export class ShipmentLotsService {
         select: { id: true, ref: true, manifestId: true },
       })
       if (open) return { ...open, created: false }
-      const ref = await this.nextRef(tenantId, new Date(), tx)
+      const ref = await this.nextRef(tenantId, start, tx)
       const lot = await tx.shipmentLot.create({
         data: {
           tenantId,
@@ -118,6 +120,8 @@ export class ShipmentLotsService {
           carrierAccountId,
           warehouseId: opts?.warehouseId ?? null,
           createdById: actorUserId && actorUserId !== 'system' ? actorUserId : null,
+          // Stamp the send day so late banners / history day match the real send, not "now".
+          createdAt: start,
         },
         select: { id: true, ref: true, manifestId: true },
       })
@@ -125,9 +129,19 @@ export class ShipmentLotsService {
     })
     if (result.created) {
       await this.scanTokens.issueForLot(tenantId, result.id)
-      await this.audit(tenantId, actorUserId, 'lot.create', result.id, { ref: result.ref, auto: true })
+      await this.audit(tenantId, actorUserId, 'lot.create', result.id, { ref: result.ref, auto: true, day })
     }
     return result
+  }
+
+  /** Today's lot of a livreur (see {@link ensureLotForDay}). */
+  async ensureTodayLot(
+    tenantId: string,
+    carrierAccountId: string,
+    actorUserId?: string | null,
+    opts?: { excludeLotIds?: string[]; warehouseId?: string | null },
+  ): Promise<{ id: string; ref: string; manifestId: string | null; created: boolean }> {
+    return this.ensureLotForDay(tenantId, carrierAccountId, tunisDay(), actorUserId, opts)
   }
 
   /** Puts parcels in a lot (they are in no other one). */

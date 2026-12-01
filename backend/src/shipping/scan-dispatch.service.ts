@@ -8,24 +8,28 @@ import {
   Optional,
   forwardRef,
 } from '@nestjs/common'
+import { Cron, CronExpression } from '@nestjs/schedule'
 import {
   AuditSource,
   OrderStatus,
   Prisma,
+  ShipmentLotStatus,
   ShipmentScanItemStatus,
   WmsPrepackAllocationStatus,
 } from '@prisma/client'
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { runScheduledJob } from '../common/run-job'
 import { assertDelegationInGovernorate } from '../orders/delegation-guard'
 import { CARRIER_NONE } from '../common/feature-flags'
 import type { StoredOrderLine } from '../inventory/inventory.types'
 import { normalizeTnPhone } from '../apps/core/normalized-order'
 import { StockService } from '../inventory/stock.service'
 import { PrismaService } from '../prisma/prisma.service'
-import { orderCod } from './cod-amount'
+import { orderCod, sumCod } from './cod-amount'
 import { LotHandoverService } from './lot-handover.service'
+import { tunisDay, tunisDayBounds } from './shipment-lots.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import {
   ShipmentPrepareQueueService,
@@ -177,6 +181,77 @@ export class ScanDispatchService implements OnModuleInit {
       process: (job, items) => this.processJob(job, items),
       finalize: (job) => this.finalizeJob(job),
     })
+    // Attach any READY_TO_SHIP orphans that lost their lot (older bug / crashed finalize).
+    void this.repairOrphanLotAttachments().catch((err) =>
+      this.logger.warn(`orphan lot repair on boot: ${err instanceof Error ? err.message : String(err)}`),
+    )
+  }
+
+  /** Periodic safety net for READY_TO_SHIP orphans without a lot (also runs on boot and on `today`/`page`). */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async repairOrphanLotsCron() {
+    await runScheduledJob('shipping.orphan-lots', async () => {
+      await this.repairOrphanLotAttachments()
+    })
+  }
+
+  /**
+   * READY_TO_SHIP with a carrier tracking but no lot: attach each to the livreur's manifest for the send day.
+   * Scoped by JOBS_TENANT_ALLOWLIST on local; all tenants in production. Safe to re-run (idempotent).
+   */
+  async repairOrphanLotAttachments(tenantId?: string): Promise<{ attached: number }> {
+    const { jobTenantIds, jobTenantIdFilter } = await import('../common/jobs-scope')
+    const allow = tenantId ? null : await jobTenantIds(this.prisma)
+    if (!tenantId && allow && !allow.length) return { attached: 0 }
+    const orphans = await this.prisma.order.findMany({
+      where: {
+        status: OrderStatus.READY_TO_SHIP,
+        cancelled: false,
+        lotId: null,
+        carrierAccountId: { not: null },
+        trackingNumber: { not: null },
+        shipmentSyncedAt: { not: null },
+        ...(tenantId ? { tenantId } : jobTenantIdFilter(allow)),
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        carrierAccountId: true,
+        warehouseId: true,
+        shipmentSyncedAt: true,
+      },
+      take: 500,
+    })
+    if (!orphans.length) return { attached: 0 }
+    // Group by tenant + carrier + Tunis send day.
+    const groups = new Map<string, typeof orphans>()
+    for (const o of orphans) {
+      if (!o.carrierAccountId || !o.shipmentSyncedAt) continue
+      const key = `${o.tenantId}|${o.carrierAccountId}|${tunisDay(o.shipmentSyncedAt)}`
+      const list = groups.get(key) ?? []
+      list.push(o)
+      groups.set(key, list)
+    }
+    let attached = 0
+    for (const [, list] of groups) {
+      const first = list[0]!
+      try {
+        const manifest = await this.lotHandover.attachSent(first.tenantId, {
+          carrierAccountId: first.carrierAccountId!,
+          orderIds: list.map((o) => o.id),
+          createdById: 'system',
+          warehouseId: first.warehouseId,
+          sentAt: first.shipmentSyncedAt,
+        })
+        if (manifest) attached += list.length
+      } catch (err) {
+        this.logger.warn(
+          `orphan lot repair ${first.tenantId}/${first.carrierAccountId}: ${err instanceof Error ? err.message : String(err)}`,
+        )
+      }
+    }
+    if (attached) this.logger.log(`orphan lot repair: attached ${attached} parcel(s)`)
+    return { attached }
   }
 
   /** Waits for the pending audit rows (tests, shutdown). */
@@ -611,7 +686,22 @@ export class ScanDispatchService implements OnModuleInit {
       where: { tenantId, status: OrderStatus.CONFIRMED, cancelled: false, ...this.storeFilter(storeIds) },
       orderBy: { createdAt: 'asc' },
       take: TO_PRINT_LIMIT,
-      select: { id: true, labelPrintedAt: true, labelVersion: true, labelPrintedVersion: true },
+      select: {
+        id: true,
+        externalNumber: true,
+        labelPrintedAt: true,
+        labelVersion: true,
+        labelPrintedVersion: true,
+        assignedCarrierAccountId: true,
+        warehouseId: true,
+        shippingGov: true,
+        shippingCity: true,
+        boutiqueId: true,
+        customerName: true,
+        total: true,
+        shippingFee: true,
+        currency: true,
+      },
     })
     const fresh: string[] = []
     const stale: string[] = []
@@ -619,7 +709,26 @@ export class ScanDispatchService implements OnModuleInit {
       if (!r.labelPrintedAt) fresh.push(r.id)
       else if (r.labelPrintedVersion !== r.labelVersion) stale.push(r.id)
     }
-    return { orderIds: [...fresh, ...stale], newCount: fresh.length, reprintCount: stale.length }
+    // Orders no livreur resolves for (legacy, or nothing configured yet): the page asks which one before printing.
+    const resolved = await this.orderCarriers.resolveMany(tenantId, rows)
+    const missingCarrier = rows
+      .filter((r) => !resolved.get(r.id))
+      .map((r) => ({ orderId: r.id, ref: r.externalNumber?.trim() || r.id.slice(0, 8) }))
+    const byId = new Map(rows.map((r) => [r.id, r]))
+    const items = [...fresh, ...stale].map((id) => {
+      const r = byId.get(id)!
+      return {
+        orderId: id,
+        ref: r.externalNumber?.trim() || id.slice(0, 8),
+        customerName: r.customerName,
+        governorate: r.shippingGov,
+        cod: orderCod(r).total,
+        currency: r.currency,
+        /** Printed before, for an older version of the label (carrier changed since). */
+        reprint: Boolean(r.labelPrintedAt),
+      }
+    })
+    return { orderIds: [...fresh, ...stale], newCount: fresh.length, reprintCount: stale.length, missingCarrier, items }
   }
 
   /** « Réimprimer… »: labels already printed and still waiting in « À étiqueter » (to pick the ones to print again). */
@@ -676,16 +785,287 @@ export class ScanDispatchService implements OnModuleInit {
       }),
       this.prisma.order.count({ where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) } }),
     ])
+    const carriers = await this.orderCarriers.resolveMany(
+      tenantId,
+      orders.map((o) => ({
+        id: o.id,
+        assignedCarrierAccountId: o.assignedCarrierAccountId,
+        warehouseId: o.warehouseId,
+        shippingGov: o.shippingGov,
+        shippingCity: o.shippingCity,
+        boutiqueId: o.boutiqueId,
+      })),
+    )
     return {
       total,
-      items: orders.map((o) => ({
-        orderId: o.id,
-        ref: orderRef(o),
-        customerName: o.customerName,
-        governorate: o.shippingGov,
-        cod: orderCod(o).total,
-        currency: o.currency,
+      items: orders.map((o) => {
+        const carrier = carriers.get(o.id) ?? null
+        return {
+          orderId: o.id,
+          ref: orderRef(o),
+          customerName: o.customerName,
+          governorate: o.shippingGov,
+          cod: orderCod(o).total,
+          currency: o.currency,
+          labelPrintedAt: o.labelPrintedAt?.toISOString() ?? null,
+          carrier: carrier
+            ? { id: carrier.id, name: carrier.name, carrierKey: carrier.carrierKey }
+            : null,
+        }
+      }),
+    }
+  }
+
+  /**
+   * « Expédition › Aujourd'hui »: today's lots (one card = one ramassage), plus previous-day lots still waiting
+   * as `late` (red banner). Parcels carry the label ref, the carrier tracking and the bag format.
+   */
+  async today(tenantId: string, storeIds?: string[]) {
+    // Late = any parcel sent before today and not handed over — including former lotId=null orphans.
+    await this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
+    const { start, end } = tunisDayBounds()
+    const todayDay = tunisDay()
+    const lots = await this.prisma.shipmentLot.findMany({
+      where: {
+        tenantId,
+        carrierAccountId: { not: null },
+        OR: [
+          { createdAt: { gte: start, lt: end } },
+          { handedOverAt: { gte: start, lt: end } },
+          { status: { in: [ShipmentLotStatus.OPEN, ShipmentLotStatus.CLOSED] } },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      take: 200,
+      select: {
+        id: true,
+        ref: true,
+        status: true,
+        manifestId: true,
+        handedOverAt: true,
+        createdAt: true,
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+      },
+    })
+    const orders = lots.length
+      ? await this.prisma.order.findMany({
+          where: { tenantId, lotId: { in: lots.map((l) => l.id) }, ...this.storeFilter(storeIds) },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            lotId: true,
+            externalNumber: true,
+            customerName: true,
+            shippingGov: true,
+            total: true,
+            shippingFee: true,
+            currency: true,
+            status: true,
+            trackingNumber: true,
+            carrierRef: true,
+            shipmentSyncedAt: true,
+          },
+        })
+      : []
+    const bags = await this.bagsByOrder(
+      tenantId,
+      orders.map((o) => o.id),
+      WmsPrepackAllocationStatus.USED,
+    )
+    const byLot = new Map<string, typeof orders>()
+    for (const o of orders) {
+      const list = byLot.get(o.lotId as string) ?? []
+      list.push(o)
+      byLot.set(o.lotId as string, list)
+    }
+    const toParcel = (o: (typeof orders)[number]) => ({
+      orderId: o.id,
+      ref: o.externalNumber?.trim() || o.id.slice(0, 8),
+      customerName: o.customerName,
+      governorate: o.shippingGov,
+      cod: orderCod(o).total,
+      currency: o.currency,
+      status: o.status,
+      trackingNumber: o.trackingNumber,
+      carrierRef: o.carrierRef,
+      bags: bags.get(o.id) ?? [],
+    })
+    const cards = lots
+      .map((lot) => {
+        const parcels = byLot.get(lot.id) ?? []
+        const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE
+        const sentAt =
+          parcels
+            .map((p) => p.shipmentSyncedAt?.getTime() ?? 0)
+            .filter((n) => n > 0)
+            .sort((a, b) => a - b)[0] ?? lot.createdAt.getTime()
+        return {
+          lotId: lot.id,
+          // Display always MAN-; legacy BRD- rows are renamed on vea and mapped for other tenants.
+          ref: lot.ref.startsWith('BRD-') ? `MAN-${lot.ref.slice(4)}` : lot.ref,
+          manifestId: lot.manifestId,
+          handed,
+          handedOverAt: lot.handedOverAt?.toISOString() ?? null,
+          sentAt: new Date(sentAt).toISOString(),
+          day: tunisDay(lot.createdAt),
+          carrier: lot.carrierAccount
+            ? { id: lot.carrierAccount.id, name: lot.carrierAccount.name, carrierKey: lot.carrierAccount.carrierKey }
+            : null,
+          orderCount: parcels.length,
+          totalCod: sumCod(parcels),
+          currency: parcels[0]?.currency ?? 'TND',
+          parcels: parcels.map(toParcel),
+        }
+      })
+      .filter((c) => c.orderCount > 0)
+
+    // Previous-day lots still waiting (red banner). Today's cards = today or handed today.
+    const late = cards.filter((c) => !c.handed && c.day !== todayDay)
+    const todayCards = cards.filter((c) => c.handed || c.day === todayDay)
+
+    let sent = 0
+    let handedOver = 0
+    let lateCount = 0
+    for (const c of cards) {
+      if (c.handed) {
+        if (c.handedOverAt && tunisDay(new Date(c.handedOverAt)) === todayDay) handedOver += c.orderCount
+      } else if (c.day === todayDay) {
+        sent += c.orderCount
+      } else {
+        lateCount += c.orderCount
+      }
+    }
+    return {
+      cards: todayCards,
+      late,
+      counters: {
+        /** Waiting for the livreur today only (not late, not cumulative with Remis). */
+        sent,
+        handedOver,
+        /** Previous days, still not handed. */
+        late: lateCount,
+      },
+    }
+  }
+
+  /**
+   * One payload for the Expédition page: station + to-print + missing + index + today/late.
+   * Avoids one query per card and the ~8s staggered skeleton on first load.
+   */
+  async page(tenantId: string, userId: string, storeIds?: string[]) {
+    const today = await this.today(tenantId, storeIds)
+    let parcelOnly = false
+    try {
+      await this.assertParcelOnly(tenantId)
+      parcelOnly = true
+    } catch {
+      parcelOnly = false
+    }
+    if (!parcelOnly) {
+      return {
+        parcelOnly: false,
+        today,
+        state: null,
+        toPrint: null,
+        missing: null,
+        index: null,
+      }
+    }
+    const [state, toPrint, missing, index] = await Promise.all([
+      this.state(tenantId, userId, storeIds),
+      this.toPrint(tenantId, storeIds),
+      this.missing(tenantId, userId, storeIds),
+      this.index(tenantId, userId, storeIds),
+    ])
+    return { parcelOnly: true, today, state, toPrint, missing, index }
+  }
+
+  /**
+   * Sidebar badge for « Expédition »: late parcels + today's to-dos (to print, to scan, scanned waiting to send,
+   * sent waiting for the livreur). Returns the breakdown for the tooltip.
+   */
+  async navBadge(tenantId: string, userId: string, storeIds?: string[]) {
+    const today = await this.today(tenantId, storeIds)
+    const late = today.counters.late
+    const waiting = today.counters.sent
+    let toPrint = 0
+    let toScan = 0
+    let ready = 0
+    try {
+      await this.assertParcelOnly(tenantId)
+      const [print, missing, state] = await Promise.all([
+        this.toPrint(tenantId, storeIds),
+        this.missing(tenantId, userId, storeIds),
+        this.state(tenantId, userId, storeIds),
+      ])
+      toPrint = print.orderIds.length
+      toScan = missing.total
+      ready = state.items.filter((i) => i.status === 'SCANNED' || i.status === 'FAILED').length
+    } catch {
+      // Not parcel-only / no station: the badge still counts late + waiting hand-over.
+    }
+    const count = late + toPrint + toScan + ready + waiting
+    return { count, late, toPrint, toScan, ready, waiting }
+  }
+
+  /**
+   * « Jours précédents »: manifests of earlier days, newest first, searchable by number or livreur, with keyset paging
+   * (`before` = createdAt of the last row received). Empty manifests are never listed.
+   */
+  async history(
+    tenantId: string,
+    args: { q?: string; before?: string; take?: number; manifestId?: string; storeIds?: string[] },
+  ) {
+    const { start } = tunisDayBounds()
+    const take = Math.min(Math.max(args.take ?? 20, 1), 50)
+    const before = args.before ? new Date(args.before) : null
+    const q = args.q?.trim()
+    const where: Prisma.ShippingManifestWhereInput = {
+      tenantId,
+      // A link to one manifest (QR, activity log) finds it whatever its day.
+      ...(args.manifestId
+        ? { id: args.manifestId }
+        : { createdAt: { lt: before && !Number.isNaN(before.getTime()) && before < start ? before : start } }),
+      items: { some: { order: { tenantId, ...this.storeFilter(args.storeIds) } } },
+      ...(q
+        ? {
+            OR: [
+              { code: { contains: q, mode: 'insensitive' } },
+              { carrierAccount: { is: { name: { contains: q, mode: 'insensitive' } } } },
+              { courierLabel: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    }
+    const rows = await this.prisma.shippingManifest.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: take + 1,
+      select: {
+        id: true,
+        code: true,
+        createdAt: true,
+        validatedAt: true,
+        courierLabel: true,
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+        items: { select: { order: { select: { total: true, shippingFee: true, currency: true } } } },
+      },
+    })
+    const page = rows.slice(0, take)
+    return {
+      items: page.map((m) => ({
+        manifestId: m.id,
+        // Display MAN- for legacy BRD- codes (vea data is renamed; other tenants mapped at read time only).
+        code: m.code.startsWith('BRD-') ? `MAN-${m.code.slice(4)}` : m.code,
+        day: tunisDay(m.createdAt),
+        carrier: m.carrierAccount,
+        carrierLabel: m.courierLabel,
+        handedOverAt: m.validatedAt?.toISOString() ?? null,
+        orderCount: m.items.length,
+        totalCod: sumCod(m.items.map((i) => i.order)),
+        currency: m.items[0]?.order.currency ?? 'TND',
       })),
+      next: rows.length > take ? page[page.length - 1]!.createdAt.toISOString() : null,
     }
   }
 
@@ -1074,7 +1454,7 @@ export class ScanDispatchService implements OnModuleInit {
    * since the scan); red lines are never sent and stay in the batch. The same `sendKey` (double click, refresh, retry
    * of the request) never sends twice: it answers with the job already created.
    */
-  async send(tenantId: string, userId: string, args: { sendKey?: string }) {
+  async send(tenantId: string, userId: string, args: { sendKey?: string; carrierAccountId?: string }) {
     await this.assertParcelOnly(tenantId)
     const first = await this.openBatch(tenantId, userId)
     if (!first) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
@@ -1122,11 +1502,13 @@ export class ScanDispatchService implements OnModuleInit {
           covered.get(carrier?.carrierKey ?? null) ?? null,
           missing.get(o.id),
         )
+        // « Envoyer N → » of one livreur's group: only that livreur's parcels go; the others stay scanned.
+        if (args.carrierAccountId && carrier?.id !== args.carrierAccountId) continue
         if (!issue || issue.severity === 'warn') eligible.push(o.id)
       }
       if (!eligible.length) throw new BadRequestException(apiMessage('scanDispatch.nothingToSend'))
       const res = await this.enqueue(tenantId, userId, batch.id, eligible, args.sendKey)
-      return { ...res, skipped: rows.length - eligible.length, alreadyRunning: false }
+      return { ...res, skipped: Math.max(0, rows.length - eligible.length), alreadyRunning: false }
     })
   }
 
@@ -1238,6 +1620,14 @@ export class ScanDispatchService implements OnModuleInit {
           carrierAccountId: carrier.id,
           actorUserId: userId,
         })
+        // Attach the livreur's manifest in the same turn as the carrier create — lotId=null after a send is a bug.
+        const attached = await this.lotHandover.attachSent(job.tenantId, {
+          carrierAccountId: carrier.id,
+          orderIds: [item.orderId],
+          scanBatchId: batchId,
+          createdById: userId,
+          sentAt: new Date(),
+        })
         if (batchId) {
           await this.prisma.shipmentScanBatchItem.updateMany({
             where: { batchId, orderId: item.orderId },
@@ -1248,6 +1638,12 @@ export class ScanDispatchService implements OnModuleInit {
               sentAt: new Date(),
             },
           })
+          if (attached) {
+            await this.prisma.shipmentScanBatch.update({
+              where: { id: batchId },
+              data: { manifestId: attached.id },
+            })
+          }
         }
         this.audit({
           tenantId: job.tenantId,
@@ -1256,8 +1652,25 @@ export class ScanDispatchService implements OnModuleInit {
           ref,
           kind: 'send.ok',
           params: { ref, carrier: sent.carrierName, tracking: sent.trackingNumber },
-          metadata: { carrierAccountId: carrier.id, previousTracking: sent.previousTracking, created: sent.created },
+          metadata: {
+            carrierAccountId: carrier.id,
+            previousTracking: sent.previousTracking,
+            created: sent.created,
+            lotId: attached?.lotId ?? null,
+            manifestId: attached?.id ?? null,
+          },
         })
+        if (attached) {
+          this.audit({
+            tenantId: job.tenantId,
+            userId,
+            orderId: item.orderId,
+            ref,
+            kind: 'bordereau.created',
+            params: { ref, code: attached.code, manifestId: attached.id },
+            metadata: { manifestId: attached.id, code: attached.code, lotId: attached.lotId },
+          })
+        }
         outcomes.push({ itemId: item.id, outcome: 'ok', trackingNumber: sent.trackingNumber })
       } catch (err) {
         const raw = (err instanceof Error ? err.message : String(err)).slice(0, 500)
@@ -1265,7 +1678,7 @@ export class ScanDispatchService implements OnModuleInit {
         // Out of attempts on a timeout: say what to do, not what failed technically.
         const reason =
           !retry && !(err instanceof NonRetryable) && isTransientError(raw)
-            ? `Pas de réponse de ${carrier?.name ?? 'le transporteur'} : réessayez dans un instant.`
+            ? `Pas de réponse de ${carrier?.name ?? 'le livreur'} : réessayez dans un instant.`
             : raw
         if (!retry) {
           if (batchId) {

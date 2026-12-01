@@ -125,10 +125,29 @@ export type ScanMissingItem = {
   governorate: string | null
   cod: number
   currency: string
+  labelPrintedAt?: string | null
+  carrier?: { id: string; name: string; carrierKey: string } | null
 }
 
 /** Step 1 « Imprimer »: orders whose label still has to come out (never printed, or printed for an older version). */
-export type ScanToPrint = { orderIds: string[]; newCount: number; reprintCount: number }
+export type ScanToPrint = {
+  orderIds: string[]
+  newCount: number
+  reprintCount: number
+  /** Orders no livreur resolves for: the page asks which one before printing. */
+  missingCarrier?: Array<{ orderId: string; ref: string }>
+  /** The labels to print, one line each (the « À imprimer » drawer). */
+  items?: Array<{
+    orderId: string
+    ref: string
+    customerName: string
+    governorate: string | null
+    cod: number
+    currency: string
+    /** Printed before for an older version of the label. */
+    reprint: boolean
+  }>
+}
 
 export function fetchScanToPrint(token: string) {
   return apiFetch<ScanToPrint>(`${BASE}/to-print`, { token })
@@ -199,8 +218,11 @@ export function putScanFilter(token: string, carrierAccountId: string | null) {
   })
 }
 
-/** `sendKey` identifies one confirmation: a double click or a repeated request never sends twice. */
-export function postScanSend(token: string, body: { sendKey: string }) {
+/**
+ * `sendKey` identifies one confirmation: a double click or a repeated request never sends twice.
+ * `carrierAccountId`: send only this livreur's scanned parcels (« Envoyer N → » of a group); none = everyone's.
+ */
+export function postScanSend(token: string, body: { sendKey: string; carrierAccountId?: string }) {
   return apiFetch<{ jobId: string; total: number; skipped: number; alreadyRunning: boolean }>(`${BASE}/send`, {
     token,
     method: 'POST',

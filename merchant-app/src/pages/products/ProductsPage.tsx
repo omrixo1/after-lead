@@ -78,7 +78,7 @@ import { SharedScopeHint } from '@/components/layout/StoreSwitcher'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
-import { bagUnitsOf } from '@/lib/stock-figures'
+import { bagUnitsOf, expeditionUnitsOf } from '@/lib/stock-figures'
 import { PhysicalQty } from '@/components/stock/PhysicalQty'
 import { CreateProductDialog } from '@/pages/products/CreateProductDialog'
 import { ImportProductsDialog } from '@/pages/products/ImportProductsDialog'
@@ -967,7 +967,11 @@ export function ProductsPage() {
                                       <span className="font-medium">{v.available}</span>
                                     </span>
                                     <span className={cn('text-[12px] text-neutral-500', dt.nums)}>
-                                      <PhysicalQty value={v.onHand} inBags={bagUnitsOf(v.byWarehouse)}>
+                                      <PhysicalQty
+                                        value={v.onHand}
+                                        inBags={bagUnitsOf(v.byWarehouse)}
+                                        inExpedition={expeditionUnitsOf(v.byWarehouse)}
+                                      >
                                         {t('productsUi.onHand', { count: v.onHand ?? '—' })}
                                       </PhysicalQty>
                                       {invSettings?.stockSourceMode !== 'CHANNEL' && v.reserved

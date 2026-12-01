@@ -27,12 +27,11 @@ import {
   AiChatSkeleton,
   HomePageSkeleton,
   KpiBoardSkeleton,
-  ManifestsPageSkeleton,
+  ExpeditionPageSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
   ProcurementPageSkeleton,
   SettingsShellSkeleton,
-  ShipPageSkeleton,
   TabbedWorkspaceSkeleton,
   TablePageSkeleton,
   WarehouseLayoutSkeleton,
@@ -75,9 +74,6 @@ const NoWorkspacePage = lazy(() => import('@/pages/auth/NoWorkspacePage'))
 const OrdersWorkspacePage = lazy(() =>
   import('@/pages/orders/OrdersWorkspacePage').then((m) => ({ default: m.OrdersWorkspacePage })),
 )
-const HandoverWorkspacePage = lazy(() =>
-  import('@/pages/orders/HandoverWorkspacePage').then((m) => ({ default: m.HandoverWorkspacePage })),
-)
 const MyUpsellPointsPage = lazy(() =>
   import('@/pages/orders/MyUpsellPointsPage').then((m) => ({
     default: m.MyUpsellPointsPage,
@@ -86,8 +82,8 @@ const MyUpsellPointsPage = lazy(() =>
 const UiGalleryPage = lazy(() =>
   import('@/pages/_ui/UiGalleryPage').then((m) => ({ default: m.UiGalleryPage })),
 )
-const ShipPage = lazy(() =>
-  import('@/pages/orders/ShipPage').then((m) => ({ default: m.ShipPage })),
+const ExpeditionPage = lazy(() =>
+  import('@/pages/expedition/ExpeditionPage').then((m) => ({ default: m.ExpeditionPage })),
 )
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
@@ -365,8 +361,7 @@ const returnsFallback = withPagePad(
     doubleLineColumns={[0]}
   />,
 )
-const shipFallback = withPagePad(<ShipPageSkeleton />)
-const manifestsFallback = <div className="bg-surface-1 p-4"><ManifestsPageSkeleton /></div>
+const expeditionFallback = withPagePad(<ExpeditionPageSkeleton />)
 const locationsFallback = withPagePad(
   <TablePageSkeleton
     columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px']}
@@ -436,7 +431,13 @@ function RedirectToTab({ to, tab }: { to: string; tab: string }) {
   return <Navigate to={`${to}${q ? `?${q}` : ''}${hash}`} replace />
 }
 
-/** PARCEL_ONLY: labels → Expédier, pick/pack → Emballage; classic → Vagues. */
+/** Old « Manifestes » page (and its QR / activity deep links): the merged Expédition page, same `?manifest=`. */
+function ManifestsRedirect() {
+  const { search, hash } = useLocation()
+  return <Navigate to={`/app/orders/expedition${search}${hash}`} replace />
+}
+
+/** PARCEL_ONLY: labels → Expédition, pick/pack → Emballage; classic → Vagues. */
 function ParcelAwarePrepRedirect({ classicTab, parcelTab, parcelTo }: { classicTab: string; parcelTab?: string; parcelTo?: string }) {
   const { token } = useAuth()
   const queryScope = useQueryScope()
@@ -732,31 +733,20 @@ export const appRoutes: RouteObject[] = [
                 ),
               },
               {
-                // « Expédition › Expédier »: print → scan → send on one page (replaces the scan modal).
-                path: 'orders/expedier',
+                // « Expédition »: the day on one screen — counters, scan station, today's manifests.
+                path: 'orders/expedition',
                 element: (
-                  <PermissionGate anyOf={['delivery.manage', 'orders.manage']}>
-                    <LazyOutlet fallback={shipFallback}>
-                      <ShipPage />
+                  <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
+                    <LazyOutlet fallback={expeditionFallback}>
+                      <ExpeditionPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),
               },
-              {
-                // Old « Expédition › Vérification » link and the old « ?scan=1 » modal: now the Expédier page.
-                path: 'orders/verification',
-                element: <Navigate to="/app/orders/expedier" replace />,
-              },
-              {
-                path: 'orders/manifests',
-                element: (
-                  <PermissionGate anyOf={['manifests.view', 'delivery.view', 'orders.view']}>
-                    <LazyOutlet fallback={manifestsFallback}>
-                      <HandoverWorkspacePage />
-                    </LazyOutlet>
-                  </PermissionGate>
-                ),
-              },
+              // Old links (Expédier, Manifestes, Vérification, QR / activity deep links) land on the merged page.
+              { path: 'orders/expedier', element: <Navigate to="/app/orders/expedition" replace /> },
+              { path: 'orders/verification', element: <Navigate to="/app/orders/expedition" replace /> },
+              { path: 'orders/manifests', element: <ManifestsRedirect /> },
               {
                 // Lots are the groups of « Prêt à expédier » now (old links and QR codes land there).
                 path: 'orders/lots',
@@ -949,7 +939,7 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'wms/labels',
-                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTo="/app/orders/expedier" />,
+                    element: <ParcelAwarePrepRedirect classicTab="vagues" parcelTo="/app/orders/expedition" />,
                   },
                   {
                     // Entrepôt › Inventaire merged into Produits › Stock › Comptage.

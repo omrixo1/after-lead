@@ -35,8 +35,13 @@ export type PositionLevel = {
 export type StockPosition = {
   /** Physical units in the warehouse (loose + in ready bags), without open dotations. */
   onHand: number
-  /** Of which inside ready bags (on the shelf or scanned and waiting in staging). */
+  /** Of which sitting in « Colis prêts » (COLIS-PRETS shelf only — not staged for a send). */
   inBags: number
+  /**
+   * Units of bags already scanned / sent and waiting in STAGING-OUT (not shipped out of stock yet).
+   * Still part of onHand and engaged; shown separately so packers do not read them as « en colis prêts ».
+   */
+  inExpedition: number
   /** Units currently with a packer (open dotation). */
   withPacker: number
   /** Orders' reservations: loose + bags. */
@@ -81,12 +86,15 @@ export function positionOf(levels: readonly PositionLevel[], opts: PositionOpts 
     incoming += l.incoming ?? 0
   }
   const reservedBags = opts.channelMode ? 0 : Math.max(0, opts.bagEngaged ?? 0)
-  if (!opts.channelMode) inBags = Math.min(onHand, inBags + Math.max(0, opts.bagStaged ?? 0))
+  // Staged bags stay in onHand / engaged, but are NOT labelled « colis prêts ».
+  const staged = opts.channelMode ? 0 : Math.max(0, opts.bagStaged ?? 0)
+  const inExpedition = Math.min(Math.max(0, onHand - inBags), staged)
   const engaged = reserved + reservedBags
   const available = opts.channelMode ? onHand - reserved : onHand - engaged - qc - damaged - safety
   return {
     onHand,
     inBags,
+    inExpedition,
     withPacker,
     reserved: engaged,
     reservedBags,

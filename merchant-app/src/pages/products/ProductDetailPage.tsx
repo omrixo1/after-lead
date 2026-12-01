@@ -55,7 +55,7 @@ import {
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { normalizeShopifyShop, shopifyShopPrefix } from '@/lib/shopify-shop'
 import { cn } from '@/lib/utils'
-import { bagUnitsOf } from '@/lib/stock-figures'
+import { bagUnitsOf, expeditionUnitsOf } from '@/lib/stock-figures'
 import { PhysicalQty } from '@/components/stock/PhysicalQty'
 import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
 
@@ -320,6 +320,7 @@ export function ProductDetailSheet({
     let reserved = 0
     let available = 0
     let inBags = 0
+    let inExpedition = 0
     let value = 0
     let usedCost = false
     let usedPrice = false
@@ -334,6 +335,7 @@ export function ProductDetailSheet({
       reserved += channelLocked ? 0 : rs
       available += channelLocked ? oh : (v.available ?? oh - rs)
       inBags += bagUnitsOf(v.byWarehouse)
+      inExpedition += expeditionUnitsOf(v.byWarehouse)
       const cost = v.costPrice != null ? Number(v.costPrice) : NaN
       // Valeur stock = Σ qty × coût uniquement (jamais le prix de vente).
       if (Number.isFinite(cost) && cost > 0) {
@@ -363,6 +365,7 @@ export function ProductDetailSheet({
       reserved,
       available,
       inBags,
+      inExpedition,
       value,
       maxReorder,
       valueBasis: usedCost && !usedPrice
@@ -696,7 +699,7 @@ export function ProductDetailSheet({
                               dt.nums,
                             )}
                           >
-                            <PhysicalQty value={totals.onHand} inBags={totals.inBags} />
+                            <PhysicalQty value={totals.onHand} inBags={totals.inBags} inExpedition={totals.inExpedition} />
                           </div>
                         </div>
                         <div className={cn('rounded-2xl border px-3.5 py-4', dt.surface, dt.headerLine)}>
@@ -887,7 +890,11 @@ export function ProductDetailSheet({
                                 />
                               </td>
                               <td className={cn('px-2 py-2.5 tabular-nums', dt.nums)}>
-                                <PhysicalQty value={onHand} inBags={bagUnitsOf(v.byWarehouse)} />
+                                <PhysicalQty
+                                  value={onHand}
+                                  inBags={bagUnitsOf(v.byWarehouse)}
+                                  inExpedition={expeditionUnitsOf(v.byWarehouse)}
+                                />
                               </td>
                               <td className={cn('px-2 py-2.5 tabular-nums', dt.nums)}>{reserved}</td>
                               <td className="px-2 py-2.5">

@@ -29,6 +29,7 @@ const KNOWN_APP_ROUTES = [
   '/app/orders/returns',
   '/app/orders/manifests',
   '/app/orders/expedier',
+  '/app/orders/expedition',
   '/app/orders/verification',
   '/app/orders/lots',
   '/app/products',
@@ -121,6 +122,9 @@ const KNOWN_APP_ROUTES = [
 const DEEP_LINK_WHITELIST = new Set<string>([
   // Redirect only (old « Vérification » bookmarks → orders list with the scan modal open).
   '/app/orders/verification',
+  // Redirects only: the old « Expédier » and « Manifestes » pages were merged into « Expédition ».
+  '/app/orders/expedier',
+  '/app/orders/manifests',
   '/app/ai',
   '/app/ai/:conversationId',
   '/app/pos/encaisser',
@@ -281,15 +285,15 @@ describe('merchant-nav', () => {
       'warehouse.handouts',
       'warehouse.reception',
     ])
-    expect(ids('shipping')).toEqual(['shipping.manifests', 'shipping.returns'])
-    // « Expédier » (print → scan → send) only exists in « Colis prêts » mode.
+    // « Expédition » is ONE page (print → scan → send + today's manifests) in every mode: no « Manifestes » item.
+    expect(ids('shipping')).toEqual(['shipping.ship', 'shipping.returns'])
     expect(
       filterNavByFlags([...ALL_MERCHANT_NAV_GROUPS.find((g) => g.id === 'shipping')!.items], {
         wmsEnabled: false,
         lotsEnabled: false,
         parcelOnly: true,
       }).map((i) => i.id),
-    ).toEqual(['shipping.ship', 'shipping.manifests', 'shipping.returns'])
+    ).toEqual(['shipping.ship', 'shipping.returns'])
     expect(ids('products')).toEqual(['products.catalog', 'products.inventory', 'products.purchasing'])
     expect(ids('finance')).toEqual(['finance.home'])
     expect(ids('analytics')).toEqual(['analytics.home'])
@@ -326,7 +330,7 @@ describe('merchant-nav', () => {
     const label = (key: MessageKey) => (['fr', 'en', 'ar'] as const).map((l) => translate(l, key))
     expect(label('nav.wms.preparation')).toEqual(['Préparation', 'Preparation', 'التحضير'])
     expect(label('nav.wms.reception')).toEqual(['Réception', 'Receiving', 'الاستلام'])
-    expect(label('nav.orders.manifests')).toEqual(['Manifestes', 'Manifests', 'المانيفستات'])
+    expect(label('nav.orders.expedition')).toEqual(['Expédition', 'Shipping', 'الشحن'])
     expect(label('nav.tab.comptage')).toEqual(['Comptage', 'Stock count', 'الجرد'])
   })
 

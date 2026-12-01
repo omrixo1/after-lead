@@ -398,6 +398,9 @@ describe('Lots: automatic per livreur and day', () => {
     expect((await lots()).filter((l) => l.carrierAccountId === carrierId)).toHaveLength(1)
     expect((await sheetRefs(lotA.id)).refs).toEqual(['#LAA1', '#LAA2', '#LAA3'])
 
+    // The livreur of a parcel already sent cannot be changed.
+    const tryChange = await owner('POST', '/shipping/orders/carrier', { orderIds: [idsA[0]], carrierAccountId: second.id })
+    expect(tryChange.body).toMatchObject({ changed: [], skipped: [{ orderId: idsA[0], reason: 'sent' }] })
     expect(await lotOf(idsA[0]!)).toBe(lotA.id)
 
     // A parcel missing at pickup leaves the lot: still « Prêt à expédier », in the next lot of its livreur.
@@ -442,6 +445,100 @@ describe('Lots: automatic per livreur and day', () => {
     for (let i = 0; i < 50 && (await lotOf(a4!)); i += 1) await new Promise((r) => setTimeout(r, 100))
     expect(await lotOf(a4!)).toBeNull()
     expect((await sheetRefs(nextLotId)).refs).toEqual(['#LAA2'])
+  })
+
+  it('Expédition page: « Envoyer N → » per livreur, today\'s cards + counters, hand-over, previous days', async () => {
+    await reserveBags()
+    const second = await prisma.carrierAccount.create({
+      data: { tenantId, carrierKey: 'test', name: 'Livreur C', credentialsEnc: '', active: true },
+    })
+    const idsDefault = await Promise.all(['X1', 'X2'].map(confirmedOrder))
+    const idsC = await Promise.all(['X3'].map(confirmedOrder))
+    expect(
+      (await owner('POST', '/shipping/orders/carrier', { orderIds: idsC, carrierAccountId: second.id })).body,
+    ).toMatchObject({ changed: idsC })
+    await printBatch([...idsDefault, ...idsC])
+    for (const r of ['X1', 'X2', 'X3']) expect(await scan(`#LA${r}`)).toMatchObject({ result: 'ok' })
+
+    type Card = {
+      lotId: string
+      ref: string
+      handed: boolean
+      handedOverAt: string | null
+      carrier: { id: string; name: string } | null
+      orderCount: number
+      totalCod: number
+      parcels: Array<{ ref: string; cod: number }>
+    }
+    const today = async () =>
+      (await owner('GET', '/shipping/scan-dispatch/today')).body as { cards: Card[]; counters: { sent: number; handedOver: number } }
+
+    // « Envoyer 2 → » of the default livreur: only its two parcels leave; Livreur C's stays scanned.
+    await sendAndDrain({ carrierAccountId: carrierId })
+    expect((await orderOf(idsDefault[0]!)).status).toBe(OrderStatus.READY_TO_SHIP)
+    expect((await orderOf(idsDefault[1]!)).status).toBe(OrderStatus.READY_TO_SHIP)
+    expect((await orderOf(idsC[0]!)).status).toBe(OrderStatus.CONFIRMED)
+    expect((await state()).items.find((i) => i.orderId === idsC[0])).toMatchObject({ status: 'SCANNED' })
+
+    // Then Livreur C's own send.
+    await sendAndDrain({ carrierAccountId: second.id })
+    expect((await orderOf(idsC[0]!)).status).toBe(OrderStatus.READY_TO_SHIP)
+
+    // Today: one card per livreur with its parcels and COD; the counters follow.
+    const t1 = await today()
+    const cardDefault = t1.cards.find((c) => c.carrier?.id === carrierId && c.parcels.some((p) => p.ref === '#LAX1'))!
+    const cardC = t1.cards.find((c) => c.carrier?.id === second.id)!
+    expect(cardDefault.parcels.map((p) => p.ref)).toEqual(expect.arrayContaining(['#LAX1', '#LAX2']))
+    expect(cardDefault).toMatchObject({ handed: false, handedOverAt: null })
+    expect(cardC).toMatchObject({ orderCount: 1, totalCod: 27, handed: false, carrier: { name: 'Livreur C' } })
+    expect(cardC.ref.startsWith('MAN-')).toBe(true)
+    expect(t1.cards.every((c) => c.orderCount > 0)).toBe(true)
+    expect(t1.counters.sent).toBeGreaterThanOrEqual(3)
+
+    // « Remis au livreur » on Livreur C's card: it turns handed, the counters move from « Envoyés » to « Remis ».
+    const handed = await owner('POST', `/shipping/lots/${cardC.lotId}/hand-over`)
+    expect(handed.body).toMatchObject({ validated: true, handedOver: 1 })
+    const t2 = await today()
+    expect(t2.cards.find((c) => c.lotId === cardC.lotId)).toMatchObject({ handed: true })
+    expect(t2.cards.find((c) => c.lotId === cardC.lotId)!.handedOverAt).toBeTruthy()
+    expect(t2.counters.sent).toBe(t1.counters.sent - 1)
+    expect(t2.counters.handedOver).toBe(t1.counters.handedOver + 1)
+
+    // Previous days: older manifests (searchable); empty ones are never listed; today's are not « previous ».
+    const old = await prisma.shippingManifest.create({
+      data: { tenantId, code: 'BRD-20260101-001', carrierAccountId: carrierId, createdAt: new Date('2026-01-01T10:00:00Z') },
+    })
+    await prisma.shippingManifestItem.create({ data: { manifestId: old.id, orderId: idsDefault[0]! } })
+    const older = await prisma.shippingManifest.create({
+      data: { tenantId, code: 'BRD-20260103-001', carrierAccountId: carrierId, createdAt: new Date('2026-01-03T10:00:00Z') },
+    })
+    await prisma.shippingManifestItem.create({ data: { manifestId: older.id, orderId: idsDefault[1]! } })
+    await prisma.shippingManifest.create({
+      data: { tenantId, code: 'BRD-20260102-EMPTY', carrierAccountId: carrierId, createdAt: new Date('2026-01-02T10:00:00Z') },
+    })
+    type Hist = { items: Array<{ manifestId: string; code: string; orderCount: number; totalCod: number; carrier: { name: string } | null }>; next: string | null }
+    const hist = async (qs = '') => (await owner('GET', `/shipping/scan-dispatch/history${qs}`)).body as Hist
+    const all = await hist()
+    // Legacy BRD- codes are mapped to MAN- at read time (DB still holds BRD- in this fixture).
+    expect(all.items.map((i) => i.code)).toContain('MAN-20260101-001')
+    expect(all.items.map((i) => i.code)).not.toContain('BRD-20260102-EMPTY')
+    expect(all.items.map((i) => i.code)).not.toContain('MAN-20260102-EMPTY')
+    expect(all.items.find((i) => i.code === 'MAN-20260101-001')).toMatchObject({ orderCount: 1, totalCod: 27 })
+    // Newest first (search still matches the stored BRD- code).
+    expect((await hist('?q=brd-2026')).items.map((i) => i.code)).toEqual(['MAN-20260103-001', 'MAN-20260101-001'])
+    expect((await hist('?q=transporteur')).items.map((i) => i.code)).toContain('MAN-20260101-001')
+    expect((await hist('?q=zzzz-none')).items).toEqual([])
+    // A deep link to one manifest finds it whatever its day.
+    expect((await hist(`?manifestId=${cardC.lotId}`)).items).toEqual([])
+    const todayManifest = await prisma.shipmentLot.findUniqueOrThrow({ where: { id: cardC.lotId } })
+    expect((await hist(`?manifestId=${todayManifest.manifestId}`)).items).toHaveLength(1)
+    // Paging: take=1 returns a cursor, the next page starts after it.
+    const page1 = await hist('?take=1')
+    expect(page1.items.map((i) => i.code)).toEqual(['MAN-20260103-001'])
+    expect(page1.next).toBeTruthy()
+    const page2 = await hist(`?take=1&before=${encodeURIComponent(page1.next!)}`)
+    expect(page2.items.map((i) => i.code)).toEqual(['MAN-20260101-001'])
+    expect(page2.next).toBeNull()
   })
 
   it('migration: parcels « Prêt à expédier » without a lot go into the lot of their livreur for their send day', async () => {
