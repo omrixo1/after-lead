@@ -1926,6 +1926,7 @@ export class ShipmentService {
         : '—')
     const storeName = firstSender.name || tenant?.name?.trim() || 'Boutique'
     const decimals = settings.labelDecimals === 2 ? 2 : 3
+    const showTaxId = settings.showTaxIdOnLabel === true
     const maxLines = 8
 
     // Two orders of the workspace with the same number cannot share a short code: those use the id-based one.
@@ -2014,7 +2015,8 @@ export class ShipmentService {
           name: sender.name,
           phone: sender.phone,
           address: sender.address,
-          mf: sender.mf,
+          // The matricule fiscal never leaves the server unless the label setting is on.
+          mf: showTaxId ? sender.mf : '',
         },
         storeName: sender.name || tenant?.name?.trim() || 'Boutique',
         packageOpen,
@@ -2042,12 +2044,13 @@ export class ShipmentService {
       carrierName,
       storeName,
       showHtVat: settings.showHtVat,
+      showTaxId,
       decimals,
       sender: {
         name: firstSender.name,
         phone: firstSender.phone,
         address: firstSender.address,
-        mf: firstSender.mf,
+        mf: showTaxId ? firstSender.mf : '',
       },
       labels,
       createdAt: new Date().toISOString(),

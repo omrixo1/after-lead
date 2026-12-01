@@ -3119,6 +3119,8 @@ model TenantShippingSettings {
   vatRate                  Decimal      @default(19) @db.Decimal(5, 2)
   /// Afficher ligne T.HT / TVA sur le bordereau.
   showHtVat                Boolean      @default(true)
+  /// Afficher le matricule fiscal (MF) dans le bloc Expéditeur de l'étiquette (défaut non ; les factures le gardent).
+  showTaxIdOnLabel         Boolean      @default(false)
   /// Défaut « Ouverture du colis » (surchargeable par commande).
   packageOpenDefault       Boolean      @default(true)
   /// Décimales montants (2 ou 3).

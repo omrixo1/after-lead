@@ -822,6 +822,24 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
     expect(events).toBe(ids.length)
   })
 
+  it('label: the matricule fiscal is off the Expéditeur block by default, and only travels when the setting is on', async () => {
+    const [id] = await Promise.all(['TX1'].map(confirmedOrder))
+    const settingsNow = await owner('GET', '/shipping/settings')
+    expect(settingsNow.body.showTaxIdOnLabel).toBe(false)
+    const off = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [id] })
+    expect(off.status).toBeLessThan(300)
+    type LabelsBody = { data: { showTaxId: boolean; sender: { mf: string } } }
+    expect((off.body as LabelsBody).data.showTaxId).toBe(false)
+    expect((off.body as LabelsBody).data.sender.mf).toBe('')
+    expect(JSON.stringify(off.body)).not.toContain('1234567/A/M/000')
+
+    expect((await owner('PATCH', '/shipping/settings', { showTaxIdOnLabel: true })).status).toBeLessThan(300)
+    const on = await owner('POST', '/shipping/print-jobs/labels', { orderIds: [id] })
+    expect((on.body as LabelsBody).data.showTaxId).toBe(true)
+    expect((on.body as LabelsBody).data.sender.mf).toBe('1234567/A/M/000')
+    expect((await owner('PATCH', '/shipping/settings', { showTaxIdOnLabel: false })).status).toBeLessThan(300)
+  })
+
   it('backfill: orders confirmed before the carrier feature get the workspace carrier; nothing else is touched', async () => {
     const [a, b] = await Promise.all(['BF1', 'BF2'].map(confirmedOrder))
     // The confirmation assigns the carrier in the background: let it land first, then strip it (the pre-feature state).

@@ -53,6 +53,7 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
     ...s,
     printMode: s.printMode === 'PDF' ? 'PDF' : 'BROWSER',
     showHtVat: s.showHtVat !== false,
+    showTaxIdOnLabel: s.showTaxIdOnLabel === true,
     packageOpenDefault: s.packageOpenDefault !== false,
     labelDecimals: s.labelDecimals === 2 ? 2 : 3,
     costDiscrepancyThresholdTnd:
@@ -337,6 +338,13 @@ export function SettingsShippingPage() {
               <option value={2}>{t('shippingUi.settings.decimalsExample', { n: 2, sample: '79.00' })}</option>
             </select>
           </SettingsField>
+          <SettingsToggleRow
+            label={t('shippingUi.settings.showTaxId')}
+            tip={t('shippingUi.settings.showTaxIdHelp')}
+            checked={settings.showTaxIdOnLabel === true}
+            disabled={!canManage}
+            onCheckedChange={(v) => setSettings((s) => (s ? { ...s, showTaxIdOnLabel: v } : s))}
+          />
           <SettingsField
             label={t('settings.shipping.tariff.discrepancyThreshold')}
             tip={t('settings.shipping.tariff.discrepancyThresholdHelp')}

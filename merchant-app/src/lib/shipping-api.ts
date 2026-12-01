@@ -43,6 +43,8 @@ export type ShippingSettings = {
   printMode?: PrintMode
   defaultCarrierAccountId: string | null
   showHtVat: boolean
+  /** MF dans le bloc Expéditeur de l'étiquette (défaut false). */
+  showTaxIdOnLabel?: boolean
   packageOpenDefault: boolean
   labelDecimals: number
   costDiscrepancyThresholdTnd?: number

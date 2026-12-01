@@ -22,6 +22,8 @@ export type ShippingSettingsView = {
   printMode: PrintMode
   defaultCarrierAccountId: string | null
   showHtVat: boolean
+  /** MF dans le bloc Expéditeur de l'étiquette (défaut false). */
+  showTaxIdOnLabel: boolean
   packageOpenDefault: boolean
   labelDecimals: number
   /** Seuil TND pour flag « Écart de coût » (|API − estimé|). */
@@ -109,6 +111,7 @@ export class ShippingSettingsService {
         : { disconnect: true }
     }
     if (patch.showHtVat !== undefined) data.showHtVat = patch.showHtVat
+    if (patch.showTaxIdOnLabel !== undefined) data.showTaxIdOnLabel = patch.showTaxIdOnLabel === true
     if (patch.packageOpenDefault !== undefined) data.packageOpenDefault = patch.packageOpenDefault
     if (patch.labelDecimals !== undefined) data.labelDecimals = patch.labelDecimals
     if (patch.costDiscrepancyThresholdTnd !== undefined) {
@@ -142,6 +145,7 @@ export class ShippingSettingsService {
         printMode: patch.printMode ?? PrintMode.BROWSER,
         defaultCarrierAccountId: patch.defaultCarrierAccountId ?? null,
         showHtVat: patch.showHtVat ?? true,
+        showTaxIdOnLabel: patch.showTaxIdOnLabel === true,
         packageOpenDefault: patch.packageOpenDefault ?? true,
         labelDecimals: patch.labelDecimals ?? 3,
         costDiscrepancyThresholdTnd: patch.costDiscrepancyThresholdTnd ?? 1,
@@ -177,6 +181,7 @@ export class ShippingSettingsService {
     printMode?: PrintMode | null
     defaultCarrierAccountId: string | null
     showHtVat: boolean
+    showTaxIdOnLabel?: boolean
     packageOpenDefault: boolean
     labelDecimals: number
     costDiscrepancyThresholdTnd?: { toNumber?: () => number } | number | null
@@ -199,6 +204,7 @@ export class ShippingSettingsService {
       printMode: row.printMode === PrintMode.PDF ? PrintMode.PDF : PrintMode.BROWSER,
       defaultCarrierAccountId: row.defaultCarrierAccountId,
       showHtVat: row.showHtVat,
+      showTaxIdOnLabel: row.showTaxIdOnLabel === true,
       packageOpenDefault: row.packageOpenDefault,
       labelDecimals: row.labelDecimals === 2 ? 2 : 3,
       costDiscrepancyThresholdTnd: Number.isFinite(threshold) ? threshold : 1,

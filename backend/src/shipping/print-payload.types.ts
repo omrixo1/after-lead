@@ -50,6 +50,8 @@ export type PrintLabelsPayload = {
   carrierName: string
   storeName: string
   showHtVat: boolean
+  /** The matricule fiscal shows in the Expéditeur block only when true. */
+  showTaxId?: boolean
   decimals: number
   sender: {
     name: string
