@@ -817,11 +817,10 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   /**
-   * « Expédition › Aujourd'hui »: today's lots (one card = one ramassage), plus previous-day lots still waiting
-   * as `late` (red banner). Parcels carry the label ref, the carrier tracking and the bag format.
+   * « Expédition › Aujourd'hui »: summary cards only (COUNT/SUM per lot — never load parcel rows).
+   * Late = previous-day OPEN/CLOSED lots still waiting. Parcels live on GET /shipping/lots/:id/parcels.
    */
   async today(tenantId: string, storeIds?: string[]) {
-    // Late = any parcel sent before today and not handed over — including former lotId=null orphans.
     await this.repairOrphanLotAttachments(tenantId).catch(() => undefined)
     const { start, end } = tunisDayBounds()
     const todayDay = tunisDay()
@@ -847,79 +846,64 @@ export class ScanDispatchService implements OnModuleInit {
         carrierAccount: { select: { id: true, name: true, carrierKey: true } },
       },
     })
-    const orders = lots.length
-      ? await this.prisma.order.findMany({
-          where: { tenantId, lotId: { in: lots.map((l) => l.id) }, ...this.storeFilter(storeIds) },
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            lotId: true,
-            externalNumber: true,
-            customerName: true,
-            shippingGov: true,
-            total: true,
-            shippingFee: true,
-            currency: true,
-            status: true,
-            trackingNumber: true,
-            carrierRef: true,
-            shipmentSyncedAt: true,
-          },
-        })
-      : []
-    const bags = await this.bagsByOrder(
-      tenantId,
-      orders.map((o) => o.id),
-      WmsPrepackAllocationStatus.USED,
-    )
-    const byLot = new Map<string, typeof orders>()
-    for (const o of orders) {
-      const list = byLot.get(o.lotId as string) ?? []
-      list.push(o)
-      byLot.set(o.lotId as string, list)
+    const lotIds = lots.map((l) => l.id)
+    const store = this.storeFilter(storeIds)
+    const [counts, mins] = lotIds.length
+      ? await Promise.all([
+          this.prisma.order.groupBy({
+            by: ['lotId', 'currency'],
+            where: { tenantId, lotId: { in: lotIds }, cancelled: false, ...store },
+            _count: { _all: true },
+            _sum: { total: true, shippingFee: true },
+          }),
+          this.prisma.order.groupBy({
+            by: ['lotId'],
+            where: { tenantId, lotId: { in: lotIds }, cancelled: false, shipmentSyncedAt: { not: null }, ...store },
+            _min: { shipmentSyncedAt: true },
+          }),
+        ])
+      : [[], []]
+    type Agg = { orderCount: number; totalCod: number; currency: string }
+    const byLot = new Map<string, Agg>()
+    for (const row of counts) {
+      if (!row.lotId) continue
+      const prev = byLot.get(row.lotId) ?? { orderCount: 0, totalCod: 0, currency: row.currency || 'TND' }
+      // À encaisser = order.total (shipping line already included) — same as orderCod().
+      const codTotal = Math.round(Number(row._sum.total ?? 0) * 1000) / 1000
+      byLot.set(row.lotId, {
+        orderCount: prev.orderCount + row._count._all,
+        totalCod: Math.round((prev.totalCod + codTotal) * 1000) / 1000,
+        currency: prev.currency || row.currency || 'TND',
+      })
     }
-    const toParcel = (o: (typeof orders)[number]) => ({
-      orderId: o.id,
-      ref: o.externalNumber?.trim() || o.id.slice(0, 8),
-      customerName: o.customerName,
-      governorate: o.shippingGov,
-      cod: orderCod(o).total,
-      currency: o.currency,
-      status: o.status,
-      trackingNumber: o.trackingNumber,
-      carrierRef: o.carrierRef,
-      bags: bags.get(o.id) ?? [],
-    })
+    const sentAtByLot = new Map(mins.map((m) => [m.lotId as string, m._min.shipmentSyncedAt]))
     const cards = lots
       .map((lot) => {
-        const parcels = byLot.get(lot.id) ?? []
+        const agg = byLot.get(lot.id)
+        if (!agg || agg.orderCount <= 0) return null
         const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE
-        const sentAt =
-          parcels
-            .map((p) => p.shipmentSyncedAt?.getTime() ?? 0)
-            .filter((n) => n > 0)
-            .sort((a, b) => a - b)[0] ?? lot.createdAt.getTime()
+        const sentAt = sentAtByLot.get(lot.id) ?? lot.createdAt
         return {
           lotId: lot.id,
-          // Display always MAN-; legacy BRD- rows are renamed on vea and mapped for other tenants.
           ref: lot.ref.startsWith('BRD-') ? `MAN-${lot.ref.slice(4)}` : lot.ref,
           manifestId: lot.manifestId,
           handed,
           handedOverAt: lot.handedOverAt?.toISOString() ?? null,
-          sentAt: new Date(sentAt).toISOString(),
+          sentAt: sentAt.toISOString(),
           day: tunisDay(lot.createdAt),
           carrier: lot.carrierAccount
             ? { id: lot.carrierAccount.id, name: lot.carrierAccount.name, carrierKey: lot.carrierAccount.carrierKey }
             : null,
-          orderCount: parcels.length,
-          totalCod: sumCod(parcels),
-          currency: parcels[0]?.currency ?? 'TND',
-          parcels: parcels.map(toParcel),
+          orderCount: agg.orderCount,
+          totalCod: agg.totalCod,
+          currency: agg.currency,
+          /** Progress: on the lot = « scannés »; remis = full count once handed (handover-scan fills this later). */
+          scannedCount: agg.orderCount,
+          remisCount: handed ? agg.orderCount : 0,
         }
       })
-      .filter((c) => c.orderCount > 0)
+      .filter((c): c is NonNullable<typeof c> => c != null)
 
-    // Previous-day lots still waiting (red banner). Today's cards = today or handed today.
     const late = cards.filter((c) => !c.handed && c.day !== todayDay)
     const todayCards = cards.filter((c) => c.handed || c.day === todayDay)
 
@@ -938,13 +922,7 @@ export class ScanDispatchService implements OnModuleInit {
     return {
       cards: todayCards,
       late,
-      counters: {
-        /** Waiting for the livreur today only (not late, not cumulative with Remis). */
-        sent,
-        handedOver,
-        /** Previous days, still not handed. */
-        late: lateCount,
-      },
+      counters: { sent, handedOver, late: lateCount },
     }
   }
 
@@ -985,27 +963,31 @@ export class ScanDispatchService implements OnModuleInit {
    * sent waiting for the livreur). Returns the breakdown for the tooltip.
    */
   async navBadge(tenantId: string, userId: string, storeIds?: string[]) {
-    const today = await this.today(tenantId, storeIds)
-    const late = today.counters.late
-    const waiting = today.counters.sent
-    let toPrint = 0
-    let toScan = 0
-    let ready = 0
-    try {
-      await this.assertParcelOnly(tenantId)
-      const [print, missing, state] = await Promise.all([
-        this.toPrint(tenantId, storeIds),
-        this.missing(tenantId, userId, storeIds),
-        this.state(tenantId, userId, storeIds),
-      ])
-      toPrint = print.orderIds.length
-      toScan = missing.total
-      ready = state.items.filter((i) => i.status === 'SCANNED' || i.status === 'FAILED').length
-    } catch {
-      // Not parcel-only / no station: the badge still counts late + waiting hand-over.
-    }
-    const count = late + toPrint + toScan + ready + waiting
-    return { count, late, toPrint, toScan, ready, waiting }
+    // Lightweight: counters only — never load parcel rows (today() is already aggregated, but avoid station work twice).
+    const [{ counters }, station] = await Promise.all([
+      this.today(tenantId, storeIds),
+      (async () => {
+        try {
+          await this.assertParcelOnly(tenantId)
+          const [print, missing, state] = await Promise.all([
+            this.toPrint(tenantId, storeIds),
+            this.missing(tenantId, userId, storeIds),
+            this.state(tenantId, userId, storeIds),
+          ])
+          return {
+            toPrint: print.orderIds.length,
+            toScan: missing.total,
+            ready: state.items.filter((i) => i.status === 'SCANNED' || i.status === 'FAILED').length,
+          }
+        } catch {
+          return { toPrint: 0, toScan: 0, ready: 0 }
+        }
+      })(),
+    ])
+    const late = counters.late
+    const waiting = counters.sent
+    const { toPrint, toScan, ready } = station
+    return { count: late + toPrint + toScan + ready + waiting, late, toPrint, toScan, ready, waiting }
   }
 
   /**
@@ -1014,18 +996,43 @@ export class ScanDispatchService implements OnModuleInit {
    */
   async history(
     tenantId: string,
-    args: { q?: string; before?: string; take?: number; manifestId?: string; storeIds?: string[] },
+    args: {
+      q?: string
+      before?: string
+      take?: number
+      manifestId?: string
+      storeIds?: string[]
+      /** Tunis calendar day YYYY-MM-DD (inclusive). */
+      from?: string
+      /** Tunis calendar day YYYY-MM-DD (inclusive). */
+      to?: string
+    },
   ) {
     const { start } = tunisDayBounds()
     const take = Math.min(Math.max(args.take ?? 20, 1), 50)
     const before = args.before ? new Date(args.before) : null
     const q = args.q?.trim()
+    const fromDay = args.from?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(args.from.trim()) ? args.from.trim() : null
+    const toDay = args.to?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(args.to.trim()) ? args.to.trim() : null
+    const rangeStart = fromDay ? new Date(`${fromDay}T00:00:00+01:00`) : null
+    const rangeEnd = toDay ? new Date(`${toDay}T00:00:00+01:00`) : null
+    const rangeEndExclusive = rangeEnd ? new Date(rangeEnd.getTime() + 24 * 60 * 60 * 1000) : null
+    const createdAt: Prisma.DateTimeFilter = {}
+    if (args.manifestId) {
+      // deep link: ignore day window
+    } else if (rangeStart || rangeEndExclusive) {
+      if (rangeStart) createdAt.gte = rangeStart
+      const uppers: Date[] = []
+      if (rangeEndExclusive) uppers.push(rangeEndExclusive)
+      if (before && !Number.isNaN(before.getTime())) uppers.push(before)
+      if (uppers.length) createdAt.lt = new Date(Math.min(...uppers.map((d) => d.getTime())))
+    } else {
+      createdAt.lt = before && !Number.isNaN(before.getTime()) && before < start ? before : start
+    }
     const where: Prisma.ShippingManifestWhereInput = {
       tenantId,
       // A link to one manifest (QR, activity log) finds it whatever its day.
-      ...(args.manifestId
-        ? { id: args.manifestId }
-        : { createdAt: { lt: before && !Number.isNaN(before.getTime()) && before < start ? before : start } }),
+      ...(args.manifestId ? { id: args.manifestId } : { createdAt }),
       items: { some: { order: { tenantId, ...this.storeFilter(args.storeIds) } } },
       ...(q
         ? {

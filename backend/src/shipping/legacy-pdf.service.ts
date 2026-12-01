@@ -92,12 +92,25 @@ export class LegacyPdfService {
   }
 
   async renderManifestPdf(input: PrintManifestPayload): Promise<Buffer> {
-    const doc = new PDFDocument({ size: 'A4', margin: 40 })
+    const doc = new PDFDocument({ size: 'A4', margin: 40, bufferPages: true })
     const done = this.collect(doc)
+    const parseCod = (s: string) => {
+      const n = Number.parseFloat(String(s).replace(/[^\d.,-]/g, '').replace(',', '.'))
+      return Number.isFinite(n) ? n : 0
+    }
+    let pageSubtotal = 0
+    let pageIndex = 1
+
+    const drawFooter = () => {
+      const y = 800
+      doc.font('Helvetica').fontSize(8)
+      doc.text(`Page ${pageIndex}`, 40, y, { continued: false })
+      doc.text(`Sous-total page: ${pageSubtotal.toFixed(3)} TND`, 200, y)
+    }
 
     doc.fontSize(16).font('Helvetica-Bold').text(`Manifeste ${input.code}`)
     doc.fontSize(10).font('Helvetica')
-    doc.text(`Transporteur: ${input.carrierName}`)
+    doc.text(`Livreur: ${input.carrierName}`)
     if (input.warehouseName) doc.text(`Entrepôt: ${input.warehouseName}`)
     if (input.pickupDate) doc.text(`Enlèvement: ${formatGregorianDate(new Date(input.pickupDate))}`)
 
@@ -125,7 +138,12 @@ export class LegacyPdfService {
     doc.font('Helvetica').fontSize(8)
 
     for (const row of input.rows) {
-      if (doc.y > 700) doc.addPage()
+      if (doc.y > 700) {
+        drawFooter()
+        doc.addPage()
+        pageIndex += 1
+        pageSubtotal = 0
+      }
       const y = doc.y
       const vals = [row.ref, row.tracking, row.client, row.phone, row.governorate, row.cod]
       x = 40
@@ -133,6 +151,7 @@ export class LegacyPdfService {
         doc.text(String(vals[i]).slice(0, 20), x, y, { width: cols[i] })
         x += cols[i]!
       }
+      pageSubtotal += parseCod(row.cod)
       if (row.qrUrl) {
         try {
           const qr = await bwipjs.toBuffer({ bcid: 'qrcode', text: row.qrUrl, scale: 1, includetext: false })
@@ -144,6 +163,7 @@ export class LegacyPdfService {
       doc.moveDown(1.6)
     }
 
+    drawFooter()
     doc.moveDown()
     doc.font('Helvetica-Bold').fontSize(11)
     doc.text(`Total colis: ${input.totalParcels}`)
@@ -153,6 +173,14 @@ export class LegacyPdfService {
     doc.text('Signature entrepôt: ______________________')
     doc.moveDown()
     doc.text('Signature livreur: ______________________')
+
+    // Stamp final page count on every page (X/Y).
+    const range = doc.bufferedPageRange()
+    for (let i = 0; i < range.count; i++) {
+      doc.switchToPage(range.start + i)
+      doc.font('Helvetica').fontSize(8)
+      doc.text(`Page ${i + 1}/${range.count}`, 480, 800, { width: 80, align: 'right' })
+    }
 
     doc.end()
     return done

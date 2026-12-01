@@ -444,6 +444,30 @@ export function ExpeditionPageSkeleton() {
   )
 }
 
+/** Expédition lot parcels: back + search + sticky header + virtualized rows. */
+export function ExpeditionLotParcelsSkeleton() {
+  return (
+    <div aria-busy="true" className="mx-auto flex w-full max-w-[1400px] flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <Skeleton className="h-7 w-56 rounded-md" />
+        <Skeleton className="h-9 w-28 rounded-md" />
+      </div>
+      <Skeleton className="h-10 w-full max-w-md rounded-lg" />
+      <div className="flex flex-wrap gap-2">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <Skeleton key={i} className="h-7 w-20 rounded-full" />
+        ))}
+      </div>
+      <div className="overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
+        <Skeleton className="h-9 w-full rounded-none" />
+        {Array.from({ length: 12 }).map((_, i) => (
+          <Skeleton key={i} className="h-11 w-full rounded-none border-t border-neutral-100 dark:border-neutral-800" />
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Colisage : champ étiquette + bouton, puis la file des commandes à emballer. */
 export function WmsPackStationSkeleton({
   withHeader = true,

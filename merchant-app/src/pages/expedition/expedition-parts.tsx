@@ -199,22 +199,28 @@ export function ToPrintSheet({
   )
 }
 
-/** Printed labels not scanned yet — inline block (not a side sheet). */
+const STATION_PREVIEW = 10
+
+/** Printed labels not scanned yet — inline block (not a side sheet). Cap preview + « Voir tout ». */
 export function ToScanSection({
   total,
   items,
   loading,
   error,
   className,
+  onSeeAll,
 }: {
   total: number
   items: ScanMissingItem[]
   loading: boolean
   error: boolean
   className?: string
+  onSeeAll?: () => void
 }) {
   const { t } = useI18n()
   if (!loading && !error && total === 0) return null
+  const preview = items.slice(0, STATION_PREVIEW)
+  const overflow = Math.max(total, items.length) > STATION_PREVIEW
   return (
     <section className={cn('scroll-mt-4 space-y-2', className)} aria-labelledby="exp-to-scan-heading">
       <h2 id="exp-to-scan-heading" className="flex items-center gap-2 text-lg font-bold tracking-tight">
@@ -237,20 +243,27 @@ export function ToScanSection({
       ) : items.length === 0 ? (
         <p className="text-[13px] text-neutral-500">{t('scanDispatch.missing.empty')}</p>
       ) : (
-        <ul className="space-y-1.5">
-          {items.map((m) => (
-            <li
-              key={m.orderId}
-              className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
-            >
-              <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
-              <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
-              <span className="text-neutral-500">{m.governorate ?? '—'}</span>
-              <span className="tabular-nums">{formatMoney(m.cod, m.currency)}</span>
-              {m.carrier?.name ? <span className="text-[12px] text-neutral-500">{m.carrier.name}</span> : null}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-1.5">
+            {preview.map((m) => (
+              <li
+                key={m.orderId}
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+              >
+                <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
+                <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
+                <span className="text-neutral-500">{m.governorate ?? '—'}</span>
+                <span className="tabular-nums">{formatMoney(m.cod, m.currency)}</span>
+                {m.carrier?.name ? <span className="text-[12px] text-neutral-500">{m.carrier.name}</span> : null}
+              </li>
+            ))}
+          </ul>
+          {overflow && onSeeAll ? (
+            <Button type="button" variant="ghost" size="sm" onClick={onSeeAll}>
+              {t('exp.seeAll', { count: total })}
+            </Button>
+          ) : null}
+        </>
       )}
     </section>
   )

@@ -337,7 +337,7 @@ export function useOrdersSse(
       if (countsOnly || softKeys?.length) {
         if (countsOnly) scheduleCountsRefresh(queryClient, s)
         if (softKeys?.length) {
-          // Coalesce SSE bursts: one station/badge refetch per 2 s max.
+          // Coalesce SSE bursts: one station/badge refetch per ~1 s max (Expédition scale).
           if (softKeysTimer) return
           softKeysTimer = setTimeout(() => {
             softKeysTimer = null
@@ -349,7 +349,7 @@ export function useOrdersSse(
                 refetchType: 'active',
               })
             }
-          }, 2_000)
+          }, 1_000)
         }
         return
       }

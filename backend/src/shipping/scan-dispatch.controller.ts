@@ -187,10 +187,20 @@ export class ScanDispatchController {
     @Query('before') before?: string,
     @Query('take') take?: string,
     @Query('manifestId') manifestId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
   ) {
     const { tenantId, storeIds } = await this.ctx(req)
     const n = take ? Number.parseInt(take, 10) : undefined
-    return this.dispatch.history(tenantId, { q, before, manifestId, take: Number.isFinite(n) ? n : undefined, storeIds })
+    return this.dispatch.history(tenantId, {
+      q,
+      before,
+      manifestId,
+      take: Number.isFinite(n) ? n : undefined,
+      storeIds,
+      from,
+      to,
+    })
   }
 
   @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')

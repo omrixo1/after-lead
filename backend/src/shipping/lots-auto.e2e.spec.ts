@@ -468,7 +468,8 @@ describe('Lots: automatic per livreur and day', () => {
       carrier: { id: string; name: string } | null
       orderCount: number
       totalCod: number
-      parcels: Array<{ ref: string; cod: number }>
+      scannedCount: number
+      remisCount: number
     }
     const today = async () =>
       (await owner('GET', '/shipping/scan-dispatch/today')).body as { cards: Card[]; counters: { sent: number; handedOver: number } }
@@ -484,13 +485,31 @@ describe('Lots: automatic per livreur and day', () => {
     await sendAndDrain({ carrierAccountId: second.id })
     expect((await orderOf(idsC[0]!)).status).toBe(OrderStatus.READY_TO_SHIP)
 
-    // Today: one card per livreur with its parcels and COD; the counters follow.
+    // Today: summary cards only (parcels live on GET /lots/:id/parcels); the counters follow.
     const t1 = await today()
-    const cardDefault = t1.cards.find((c) => c.carrier?.id === carrierId && c.parcels.some((p) => p.ref === '#LAX1'))!
     const cardC = t1.cards.find((c) => c.carrier?.id === second.id)!
-    expect(cardDefault.parcels.map((p) => p.ref)).toEqual(expect.arrayContaining(['#LAX1', '#LAX2']))
-    expect(cardDefault).toMatchObject({ handed: false, handedOverAt: null })
-    expect(cardC).toMatchObject({ orderCount: 1, totalCod: 27, handed: false, carrier: { name: 'Livreur C' } })
+    expect(cardC).toMatchObject({ orderCount: 1, totalCod: 27, handed: false, carrier: { name: 'Livreur C' }, remisCount: 0 })
+    // Default livreur card: summary only — resolve by listing parcels (same route the UI uses).
+    const defaultCards = t1.cards.filter((c) => c.carrier?.id === carrierId && !c.handed)
+    expect(defaultCards.length).toBeGreaterThanOrEqual(1)
+    let cardDefault = defaultCards[0]!
+    let parcelsDefault = (await owner('GET', `/shipping/lots/${cardDefault.lotId}/parcels?take=50`)).body as {
+      items: Array<{ ref: string }>
+      total: number
+    }
+    for (const c of defaultCards) {
+      const page = (await owner('GET', `/shipping/lots/${c.lotId}/parcels?take=50`)).body as {
+        items: Array<{ ref: string }>
+        total: number
+      }
+      if (page.items.some((p) => p.ref === '#LAX1')) {
+        cardDefault = c
+        parcelsDefault = page
+        break
+      }
+    }
+    expect(cardDefault).toMatchObject({ handed: false, handedOverAt: null, remisCount: 0 })
+    expect(parcelsDefault.items.map((p) => p.ref)).toEqual(expect.arrayContaining(['#LAX1', '#LAX2']))
     expect(cardC.ref.startsWith('MAN-')).toBe(true)
     expect(t1.cards.every((c) => c.orderCount > 0)).toBe(true)
     expect(t1.counters.sent).toBeGreaterThanOrEqual(3)

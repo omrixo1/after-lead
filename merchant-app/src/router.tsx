@@ -28,6 +28,7 @@ import {
   HomePageSkeleton,
   KpiBoardSkeleton,
   ExpeditionPageSkeleton,
+  ExpeditionLotParcelsSkeleton,
   OrdersPageSkeleton,
   PosSellSkeleton,
   ProcurementPageSkeleton,
@@ -84,6 +85,9 @@ const UiGalleryPage = lazy(() =>
 )
 const ExpeditionPage = lazy(() =>
   import('@/pages/expedition/ExpeditionPage').then((m) => ({ default: m.ExpeditionPage })),
+)
+const ExpeditionLotParcelsPage = lazy(() =>
+  import('@/pages/expedition/ExpeditionLotParcelsPage').then((m) => ({ default: m.ExpeditionLotParcelsPage })),
 )
 const ReturnsPage = lazy(() =>
   import('@/pages/orders/ReturnsPage').then((m) => ({ default: m.ReturnsPage })),
@@ -362,6 +366,7 @@ const returnsFallback = withPagePad(
   />,
 )
 const expeditionFallback = withPagePad(<ExpeditionPageSkeleton />)
+const expeditionParcelsFallback = withPagePad(<ExpeditionLotParcelsSkeleton />)
 const locationsFallback = withPagePad(
   <TablePageSkeleton
     columnWidths={['1.2fr', '1fr', '1fr', '100px', '100px']}
@@ -739,6 +744,26 @@ export const appRoutes: RouteObject[] = [
                   <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
                     <LazyOutlet fallback={expeditionFallback}>
                       <ExpeditionPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'orders/expedition/lots/:lotId',
+                element: (
+                  <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
+                    <LazyOutlet fallback={expeditionParcelsFallback}>
+                      <ExpeditionLotParcelsPage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'orders/expedition/parcels',
+                element: (
+                  <PermissionGate anyOf={['manifests.view', 'delivery.manage', 'orders.manage']}>
+                    <LazyOutlet fallback={expeditionParcelsFallback}>
+                      <ExpeditionLotParcelsPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

@@ -302,6 +302,124 @@ export class ShipmentLotsService {
   }
 
   /**
+   * Paginated parcels of a lot (Expédition « Voir les colis »). Keyset on (createdAt, id).
+   * Filters: toHand | handed | cancelled | carrierError | governorate; q = ref/phone/client/tracking.
+   */
+  async listParcels(
+    tenantId: string,
+    lotId: string,
+    args: {
+      take?: number
+      cursor?: string | null
+      q?: string
+      filter?: string | null
+      governorate?: string | null
+    },
+  ) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      select: { id: true, ref: true, status: true, handedOverAt: true },
+    })
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
+    const take = Math.min(Math.max(args.take ?? 50, 1), 100)
+    const q = args.q?.trim()
+    const filter = args.filter?.trim() || null
+    const gov = args.governorate?.trim() || null
+    let cursorCreatedAt: Date | null = null
+    let cursorId: string | null = null
+    if (args.cursor) {
+      const [ts, id] = args.cursor.split('|')
+      if (ts && id) {
+        cursorCreatedAt = new Date(ts)
+        cursorId = id
+      }
+    }
+    const and: Prisma.OrderWhereInput[] = []
+    if (filter === 'toHand') and.push({ status: OrderStatus.READY_TO_SHIP })
+    else if (filter === 'handed') and.push({ status: { in: [OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY] } })
+    else if (filter === 'cancelled') and.push({ OR: [{ cancelled: true }, { status: OrderStatus.CANCELLED }] })
+    else if (filter === 'carrierError') and.push({ shipmentLastError: { not: null } })
+    else if (filter === 'missing') and.push({ shipmentLastError: { contains: 'Manquant' } })
+    if (gov) and.push({ shippingGov: { equals: gov, mode: 'insensitive' } })
+    if (q) {
+      and.push({
+        OR: [
+          { externalNumber: { contains: q, mode: 'insensitive' } },
+          { trackingNumber: { contains: q, mode: 'insensitive' } },
+          { carrierRef: { contains: q, mode: 'insensitive' } },
+          { customerName: { contains: q, mode: 'insensitive' } },
+          { customerPhone: { contains: q, mode: 'insensitive' } },
+        ],
+      })
+    }
+    const filterWhere: Prisma.OrderWhereInput = { tenantId, lotId, ...(and.length ? { AND: and } : {}) }
+    const pageWhere: Prisma.OrderWhereInput = {
+      ...filterWhere,
+      ...(cursorCreatedAt && cursorId
+        ? {
+            AND: [
+              ...(Array.isArray(filterWhere.AND) ? filterWhere.AND : filterWhere.AND ? [filterWhere.AND] : []),
+              {
+                OR: [
+                  { createdAt: { gt: cursorCreatedAt } },
+                  { AND: [{ createdAt: cursorCreatedAt }, { id: { gt: cursorId } }] },
+                ],
+              },
+            ],
+          }
+        : {}),
+    }
+    const [total, rows] = await Promise.all([
+      this.prisma.order.count({ where: filterWhere }),
+      this.prisma.order.findMany({
+        where: pageWhere,
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: take + 1,
+        select: {
+          id: true,
+          externalNumber: true,
+          customerName: true,
+          customerPhone: true,
+          shippingGov: true,
+          total: true,
+          shippingFee: true,
+          currency: true,
+          status: true,
+          cancelled: true,
+          trackingNumber: true,
+          carrierRef: true,
+          shipmentLastError: true,
+          createdAt: true,
+        },
+      }),
+    ])
+    const page = rows.slice(0, take)
+    const last = page[page.length - 1]
+    return {
+      lotId: lot.id,
+      lotRef: lot.ref.startsWith('BRD-') ? `MAN-${lot.ref.slice(4)}` : lot.ref,
+      handed: lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE,
+      handedOverAt: lot.handedOverAt?.toISOString() ?? null,
+      total,
+      items: page.map((o) => ({
+        orderId: o.id,
+        ref: o.externalNumber?.trim() || o.id.slice(0, 8),
+        customerName: o.customerName,
+        customerPhone: o.customerPhone,
+        governorate: o.shippingGov,
+        cod: orderCod(o).total,
+        currency: o.currency,
+        status: o.status,
+        cancelled: o.cancelled,
+        trackingNumber: o.trackingNumber,
+        carrierRef: o.carrierRef,
+        lastError: o.shipmentLastError,
+      })),
+      next: rows.length > take && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
+    }
+  }
+
+  /**
    * Scan check of a lot's content (pickup scan). `detachMissing`: parcels not scanned leave the lot (they stay
    * « Prêt à expédier » and the manifest no longer lists them).
    */

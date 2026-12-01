@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, ChevronRight, FileText, Search, Truck, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Check, ChevronDown, ChevronRight, FileText, Package, Search, Truck, X } from 'lucide-react'
 
 import { Button, ConfirmDialog, Input, Skeleton, Spinner, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
@@ -11,19 +12,17 @@ import {
   fetchExpeditionHistory,
   type ExpeditionCard,
   type ExpeditionHistoryItem,
-  type ExpeditionParcel,
 } from '@/lib/expedition-api'
 import { formatAppTime } from '@/lib/date-format'
-import { useI18n, type MessageKey } from '@/lib/i18n'
-import type { OrderStatusApi } from '@/lib/orders-api'
+import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { postManifestPrinted } from '@/lib/scan-dispatch-api'
-import { handOverLot, lotManifest } from '@/lib/shipping-lots-api'
-import { cancelShipment, openManifestsPdf, openPendingPdfTab } from '@/lib/shipping-api'
+import { fetchExpeditionJob, handOverLot, startLotManifestPdfJob } from '@/lib/shipping-lots-api'
+import { getApiFetchBase } from '@/lib/api-base'
+import { downloadPdfBlob, openManifestsPdf, openPendingPdfTab } from '@/lib/shipping-api'
 import { isTunisToday, shortDate } from '@/lib/tunis-day'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { bagsFormat, cleanRef } from '@/pages/orders/label-scan-view'
 
 export type TodayFilter = 'sent' | 'handed' | null
 
@@ -70,52 +69,32 @@ function groupByLivreur(cards: ExpeditionCard[]): LivreurGroup[] {
   return [...map.values()]
 }
 
-function parcelShipLabel(
-  parcel: ExpeditionParcel,
-  lotHanded: boolean,
-): { key: MessageKey; className: string } {
-  const s = parcel.status
-  if (s === 'DELIVERED' || s === 'PAID') {
-    return { key: 'exp.ship.delivered', className: 'bg-sky-100 text-sky-800 dark:bg-sky-950/50 dark:text-sky-200' }
+async function printManifestPdf(token: string, lotId: string, downloadedMessage: string) {
+  const started = await startLotManifestPdfJob(token, lotId)
+  let status = started.status
+  let downloadPath = started.downloadPath
+  let error = started.error
+  const deadline = Date.now() + 180_000
+  while (status !== 'done' && status !== 'failed' && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 400))
+    const polled = await fetchExpeditionJob(token, started.jobId)
+    status = polled.status
+    downloadPath = polled.downloadPath ?? null
+    error = polled.error ?? null
   }
-  if (s.startsWith('RETURN')) {
-    return { key: 'exp.ship.return', className: 'bg-orange-100 text-orange-900 dark:bg-orange-950/50 dark:text-orange-200' }
+  if (status !== 'done' || !downloadPath) {
+    throw new Error(error || 'PDF')
   }
-  if (lotHanded || s === 'OUT_FOR_DELIVERY' || s === 'SHIPPED') {
-    return { key: 'exp.ship.handed', className: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200' }
-  }
-  if (s === 'READY_TO_SHIP') {
-    return { key: 'exp.ship.sent', className: 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200' }
-  }
-  return {
-    key: `workflow.status.${s}` as MessageKey,
-    className: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200',
-  }
-}
-
-function carrierTrackingLabel(
-  t: (k: MessageKey, p?: Record<string, string | number>) => string,
-  carrierName: string,
-  p: ExpeditionParcel,
-) {
-  const ref = (p.carrierRef?.trim() || p.trackingNumber?.trim() || '').replace(/^#/, '')
-  if (!ref) return null
-  return t('exp.parcel.carrierTracking', { carrier: carrierName, ref })
-}
-
-async function printManifestPdf(
-  token: string,
-  lotId: string,
-  downloadedMessage: string,
-) {
-  const tab = openPendingPdfTab()
-  const { manifestId } = await lotManifest(token, lotId)
-  await openManifestsPdf(token, [manifestId], tab, { downloadedMessage })
-  void postManifestPrinted(token, manifestId).catch(() => undefined)
+  const res = await fetch(`${getApiFetchBase()}${downloadPath}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error(downloadedMessage)
+  downloadPdfBlob(await res.blob(), `manifeste-${lotId}.pdf`)
+  toast.success(downloadedMessage)
 }
 
 /**
- * « Aujourd'hui »: one card per livreur with its ramassages inside; late parcels as a red banner on top.
+ * « Aujourd'hui »: summary cards per livreur / ramassage — parcels live on the dedicated lot page.
  */
 export function TodayColumn({
   cards,
@@ -127,7 +106,6 @@ export function TodayColumn({
   loading,
   highlightManifestId,
   onChanged,
-  onOpenOrder,
 }: {
   cards: ExpeditionCard[]
   late: ExpeditionCard[]
@@ -142,28 +120,15 @@ export function TodayColumn({
 }) {
   const { t } = useI18n()
   const { token } = useAuth()
+  const navigate = useNavigate()
   const [askHandOver, setAskHandOver] = useState<{
     lotIds: string[]
     count: number
     carrierName: string
   } | null>(null)
   const [busy, setBusy] = useState<{ key: string; action: 'print' | 'handOver' } | null>(null)
-  const [openPickups, setOpenPickups] = useState<Set<string>>(new Set())
-  const [lateOpen, setLateOpen] = useState<Set<string>>(new Set())
   const [handedOpen, setHandedOpen] = useState<Set<string>>(new Set())
-  const [cancelAsk, setCancelAsk] = useState<{ orderId: string; status: string } | null>(null)
-  const [cancelBusy, setCancelBusy] = useState(false)
-
-  const seen = useRef<Set<string> | null>(null)
-  const fresh = useMemo(() => {
-    const now = new Set(cards.flatMap((c) => c.parcels.map((p) => p.orderId)))
-    const out = new Set<string>()
-    if (seen.current) for (const id of now) if (!seen.current.has(id)) out.add(id)
-    return { now, out }
-  }, [cards])
-  useEffect(() => {
-    seen.current = fresh.now
-  }, [fresh])
+  const [lateOpen, setLateOpen] = useState<Set<string>>(new Set())
 
   const shown = useMemo(
     () => cards.filter((c) => (filter === 'sent' ? !c.handed : filter === 'handed' ? c.handed : true)),
@@ -208,33 +173,8 @@ export function TodayColumn({
     }
   }
 
-  async function confirmCancelSend() {
-    if (!token || !cancelAsk) return
-    setCancelBusy(true)
-    try {
-      await cancelShipment(token, cancelAsk.orderId, cancelAsk.status as OrderStatusApi)
-      toast.success(t('orderActions.cancelShipment'))
-      setCancelAsk(null)
-      onChanged()
-    } catch (e) {
-      toast.error(e instanceof Error && e.message ? e.message : t('exp.error.load'))
-    } finally {
-      setCancelBusy(false)
-    }
-  }
-
-  /** Open ramassages: set = parcels collapsed. Handed ramassages inside the group: set = parcels expanded. */
-  function togglePickup(lotId: string) {
-    setOpenPickups((prev) => {
-      const next = new Set(prev)
-      if (next.has(lotId)) next.delete(lotId)
-      else next.add(lotId)
-      return next
-    })
-  }
-
-  function parcelsExpanded(lotId: string, handed: boolean) {
-    return handed ? openPickups.has(lotId) : !openPickups.has(lotId)
+  function openParcels(lotId: string) {
+    navigate(`/app/orders/expedition/lots/${encodeURIComponent(lotId)}`)
   }
 
   return (
@@ -303,20 +243,26 @@ export function TodayColumn({
                 </div>
                 {open ? (
                   <ul className="space-y-1 border-t border-red-200 bg-white/70 px-2 py-2 dark:border-red-900 dark:bg-neutral-950/40">
-                    {g.pickups.flatMap((card) =>
-                      card.parcels.map((p) => (
-                        <ParcelRow
-                          key={p.orderId}
-                          parcel={p}
-                          carrierName={g.carrier.name}
-                          lotHanded={card.handed}
-                          fresh={false}
-                          canCancel={canHandOver && !card.handed}
-                          onCancel={() => setCancelAsk({ orderId: p.orderId, status: p.status })}
-                          onOpen={() => onOpenOrder?.(p.orderId)}
+                    {g.pickups.map((card) => (
+                      <li key={card.lotId}>
+                        <PickupRow
+                          card={card}
+                          pickupN={null}
+                          busy={busy}
+                          canHandOver={canHandOver}
+                          highlightManifestId={highlightManifestId}
+                          onManifest={() => void onManifest(card)}
+                          onHandOver={() =>
+                            setAskHandOver({
+                              lotIds: [card.lotId],
+                              count: card.orderCount,
+                              carrierName: g.carrier.name,
+                            })
+                          }
+                          onParcels={() => openParcels(card.lotId)}
                         />
-                      )),
-                    )}
+                      </li>
+                    ))}
                   </ul>
                 ) : null}
               </div>
@@ -413,14 +359,10 @@ export function TodayColumn({
                                   <PickupRow
                                     key={card.lotId}
                                     card={card}
-                                    carrierName={g.carrier.name}
                                     pickupN={null}
                                     busy={busy}
                                     canHandOver={canHandOver}
                                     highlightManifestId={highlightManifestId}
-                                    fresh={fresh}
-                                    parcelsOpen={parcelsExpanded(card.lotId, true)}
-                                    onToggleParcels={() => togglePickup(card.lotId)}
                                     onManifest={() => void onManifest(card)}
                                     onHandOver={() =>
                                       setAskHandOver({
@@ -429,8 +371,7 @@ export function TodayColumn({
                                         carrierName: g.carrier.name,
                                       })
                                     }
-                                    onCancelParcel={(p) => setCancelAsk({ orderId: p.orderId, status: p.status })}
-                                    onOpenOrder={onOpenOrder}
+                                    onParcels={() => openParcels(card.lotId)}
                                   />
                                 ))
                               : null}
@@ -439,26 +380,21 @@ export function TodayColumn({
                         {openCards.map((card, idx) => (
                           <li key={card.lotId} className="px-3 py-2.5">
                             <PickupRow
-                            card={card}
-                            carrierName={g.carrier.name}
-                            pickupN={idx + 1}
-                            busy={busy}
-                            canHandOver={canHandOver}
-                            highlightManifestId={highlightManifestId}
-                            fresh={fresh}
-                            parcelsOpen={parcelsExpanded(card.lotId, false)}
-                            onToggleParcels={() => togglePickup(card.lotId)}
-                            onManifest={() => void onManifest(card)}
-                            onHandOver={() =>
-                              setAskHandOver({
-                                lotIds: [card.lotId],
-                                count: card.orderCount,
-                                carrierName: g.carrier.name,
-                              })
-                            }
-                            onCancelParcel={(p) => setCancelAsk({ orderId: p.orderId, status: p.status })}
-                            onOpenOrder={onOpenOrder}
-                          />
+                              card={card}
+                              pickupN={idx + 1}
+                              busy={busy}
+                              canHandOver={canHandOver}
+                              highlightManifestId={highlightManifestId}
+                              onManifest={() => void onManifest(card)}
+                              onHandOver={() =>
+                                setAskHandOver({
+                                  lotIds: [card.lotId],
+                                  count: card.orderCount,
+                                  carrierName: g.carrier.name,
+                                })
+                              }
+                              onParcels={() => openParcels(card.lotId)}
+                            />
                           </li>
                         ))}
                       </>
@@ -490,20 +426,6 @@ export function TodayColumn({
       />
 
       <ConfirmDialog
-        open={cancelAsk != null}
-        onOpenChange={(o) => {
-          if (!o && !cancelBusy) setCancelAsk(null)
-        }}
-        title={t('exp.late.cancelSend')}
-        description={t('exp.parcel.cancelConfirm')}
-        confirmLabel={t('exp.late.cancelSend')}
-        cancelLabel={t('common.cancel')}
-        destructive
-        loading={cancelBusy}
-        onConfirm={() => void confirmCancelSend()}
-      />
-
-      <ConfirmDialog
         open={askHandOver != null}
         onOpenChange={(o) => {
           if (!o && !busy) setAskHandOver(null)
@@ -525,35 +447,27 @@ export function TodayColumn({
 
 function PickupRow({
   card,
-  carrierName,
   pickupN,
   busy,
   canHandOver,
   highlightManifestId,
-  fresh,
-  parcelsOpen,
-  onToggleParcels,
   onManifest,
   onHandOver,
-  onCancelParcel,
-  onOpenOrder,
+  onParcels,
 }: {
   card: ExpeditionCard
-  carrierName: string
   pickupN: number | null
   busy: { key: string; action: 'print' | 'handOver' } | null
   canHandOver: boolean
   highlightManifestId: string | null
-  fresh: { out: Set<string> }
-  parcelsOpen: boolean
-  onToggleParcels: () => void
   onManifest: () => void
   onHandOver: () => void
-  onCancelParcel: (p: ExpeditionParcel) => void
-  onOpenOrder?: (orderId: string) => void
+  onParcels: () => void
 }) {
   const { t } = useI18n()
   const isBusy = busy?.key === card.lotId
+  const scanned = card.scannedCount ?? card.orderCount
+  const remis = card.remisCount ?? (card.handed ? card.orderCount : 0)
   const meta = card.handed
     ? card.handedOverAt
       ? t('exp.pickup.handedMeta', { time: formatAppTime(card.handedOverAt) })
@@ -580,20 +494,16 @@ function PickupRow({
               amount: formatMoney(card.totalCod, card.currency),
             })}
           </p>
+          <p className="text-[12px] font-medium tabular-nums text-neutral-600 dark:text-neutral-300">
+            {t('exp.card.progress', { scanned, total: card.orderCount, remis })}
+          </p>
           {pickupN != null ? (
             <p className="font-mono text-[11px] text-neutral-400" dir="ltr">
               {card.ref}
             </p>
           ) : null}
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          loading={isBusy && busy?.action === 'print'}
-          disabled={busy != null}
-          onClick={onManifest}
-        >
+        <Button type="button" variant="secondary" size="sm" loading={isBusy && busy?.action === 'print'} disabled={busy != null} onClick={onManifest}>
           <FileText />
           {t('exp.card.manifest')}
         </Button>
@@ -603,100 +513,16 @@ function PickupRow({
             {t('exp.card.handOver')}
           </Button>
         ) : null}
-        <Button type="button" variant="secondary" size="sm" aria-expanded={parcelsOpen} onClick={onToggleParcels}>
-          {parcelsOpen ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />}
-          {parcelsOpen ? t('exp.card.hideParcels') : t('exp.card.showParcels')}
+        <Button type="button" variant="secondary" size="sm" onClick={onParcels}>
+          <Package className="size-3.5" aria-hidden />
+          {t('exp.card.showParcels')}
         </Button>
       </div>
-      {parcelsOpen ? (
-        <ul className="mt-2 space-y-1">
-          {card.parcels.map((p) => (
-            <ParcelRow
-              key={p.orderId}
-              parcel={p}
-              carrierName={carrierName}
-              lotHanded={card.handed}
-              fresh={fresh.out.has(p.orderId)}
-              canCancel={!card.handed && canHandOver}
-              onCancel={() => onCancelParcel(p)}
-              onOpen={() => onOpenOrder?.(p.orderId)}
-            />
-          ))}
-        </ul>
-      ) : null}
     </div>
   )
 }
 
-function ParcelRow({
-  parcel,
-  carrierName,
-  lotHanded,
-  fresh,
-  canCancel,
-  onCancel,
-  onOpen,
-}: {
-  parcel: ExpeditionParcel
-  carrierName: string
-  lotHanded: boolean
-  fresh: boolean
-  canCancel: boolean
-  onCancel: () => void
-  onOpen: () => void
-}) {
-  const { t } = useI18n()
-  const tracking = carrierTrackingLabel(t, carrierName, parcel)
-  const pack = bagsFormat(t, parcel.bags)
-  const chip = parcelShipLabel(parcel, lotHanded)
-  return (
-    <li>
-      <button
-        type="button"
-        onClick={onOpen}
-        className={cn(
-          'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-[12px] transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/60',
-          fresh && 'animate-in fade-in slide-in-from-left-2 bg-emerald-50 dark:bg-emerald-950/30',
-        )}
-      >
-        <span className="w-14 shrink-0 font-mono font-bold">#{cleanRef(parcel.ref)}</span>
-        <span className="min-w-0 flex-1 truncate font-medium">{parcel.customerName}</span>
-        <span className="shrink-0 text-neutral-500">{pack}</span>
-        <span className="shrink-0 tabular-nums font-semibold">{formatMoney(parcel.cod, parcel.currency)}</span>
-        {tracking ? (
-          <span className="hidden max-w-[9rem] truncate text-neutral-500 sm:inline" dir="ltr" title={tracking}>
-            {tracking}
-          </span>
-        ) : null}
-        <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold', chip.className)}>{t(chip.key)}</span>
-        {canCancel ? (
-          <span
-            role="button"
-            tabIndex={0}
-            className="shrink-0 rounded p-0.5 opacity-60 hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10"
-            title={t('exp.late.cancelSend')}
-            aria-label={t('exp.late.cancelSend')}
-            onClick={(e) => {
-              e.stopPropagation()
-              onCancel()
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                e.stopPropagation()
-                onCancel()
-              }
-            }}
-          >
-            <X className="size-3.5" aria-hidden />
-          </span>
-        ) : null}
-      </button>
-    </li>
-  )
-}
-
-/** « Jours précédents »: collapsed; the past manifests, searchable, each reprintable. */
+/** « Jours précédents »: collapsed; searchable + optional Tunis date range. */
 function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId: string | null; autoOpen: boolean }) {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -707,6 +533,8 @@ function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId
   }, [autoOpen])
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
 
   useEffect(() => {
@@ -715,12 +543,16 @@ function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId
   }, [search])
 
   const q = useInfiniteQuery({
-    queryKey: scope ? queryKeys.orders.shipHistory(scope, debounced, highlightManifestId) : ['orders', 'shipHistory', 'idle'],
+    queryKey: scope
+      ? [...queryKeys.orders.shipHistory(scope, debounced, highlightManifestId), from, to]
+      : ['orders', 'shipHistory', 'idle'],
     queryFn: ({ pageParam }) =>
       fetchExpeditionHistory(token!, {
         q: debounced,
         before: pageParam,
         manifestId: debounced ? null : highlightManifestId,
+        from: from || null,
+        to: to || null,
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.next,
@@ -734,8 +566,7 @@ function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId
     const tab = openPendingPdfTab()
     setBusyId(row.manifestId)
     try {
-      const opened = await openManifestsPdf(token, [row.manifestId], tab)
-      void opened
+      await openManifestsPdf(token, [row.manifestId], tab)
       void postManifestPrinted(token, row.manifestId).catch(() => undefined)
     } catch (e) {
       tab?.close()
@@ -766,6 +597,23 @@ function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId
               placeholder={t('exp.history.search')}
               aria-label={t('exp.history.search')}
               className="ps-8"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="date"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              aria-label={t('exp.history.from')}
+              className="w-auto"
+            />
+            <span className="text-[12px] text-neutral-500">{t('exp.history.rangeSep')}</span>
+            <Input
+              type="date"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              aria-label={t('exp.history.to')}
+              className="w-auto"
             />
           </div>
           {q.isPending ? (

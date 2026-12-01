@@ -16,7 +16,7 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import { apiMessage } from '../common/api-text'
-import { assertLegacyManifestEditingOn, isInternalDeliveryEnabled } from '../common/feature-flags'
+import { assertLegacyManifestEditingOn } from '../common/feature-flags'
 import { MembershipRole, OrderStatus } from '@prisma/client'
 import type { Request, Response } from 'express'
 
@@ -35,6 +35,7 @@ import { HtmlPdfService } from './html-pdf.service'
 import { ManifestShippingService } from './manifest-shipping.service'
 import { OrderCarrierService } from './order-carrier.service'
 import { ScanDispatchService } from './scan-dispatch.service'
+import { ExpeditionJobsService } from './expedition-jobs.service'
 import { LotHandoverService } from './lot-handover.service'
 import { ShipmentLotsService } from './shipment-lots.service'
 import { ShipmentPrepareQueueService } from './shipment-prepare-queue.service'
@@ -89,6 +90,7 @@ export class ShippingController {
     private readonly manifests: ManifestShippingService,
     private readonly lots: ShipmentLotsService,
     private readonly lotHandover: LotHandoverService,
+    private readonly expeditionJobs: ExpeditionJobsService,
     private readonly tariffs: ShippingTariffService,
     private readonly costs: ShippingCostService,
     private readonly htmlPdf: HtmlPdfService,
@@ -137,6 +139,10 @@ export class ShippingController {
   @Get('accounts')
   async listAccounts(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    // The default livreur is required: heal it (disconnected / switched off) before the list is read.
+    await this.accounts.ensureDefault(tenantId)
+    // « Mes propres livreurs » is always available as a livreur (never the default unless nothing else exists).
+    await this.accounts.ensureInternal(tenantId)
     return { items: await this.accounts.list(tenantId) }
   }
 
@@ -170,9 +176,8 @@ export class ShippingController {
   @Post('ensure-internal')
   @TenantRoles(...ALL)
   async ensureInternal(@Req() req: AuthedRequest) {
-    if (!isInternalDeliveryEnabled()) throw new NotFoundException()
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const acc = await this.accounts.ensureInternalDefault(tenantId)
+    const acc = await this.accounts.ensureInternal(tenantId)
     return { id: acc.id, carrierKey: acc.carrierKey, name: acc.name }
   }
 
@@ -297,6 +302,51 @@ export class ShippingController {
       },
       req.user.membershipRole!,
     )
+  }
+
+  /**
+   * Delivery fee to prefill on a manual order: the store's own fee if set, else the tariff of the livreur the order
+   * would go to (for its gouvernorat / délégation), else the workspace default.
+   */
+  @RequirePermission('delivery.view', 'orders.view')
+  @Get('tariffs/default-fee')
+  async defaultManualFee(
+    @Req() req: AuthedRequest,
+    @Query('boutiqueId') boutiqueId?: string,
+    @Query('governorate') governorate?: string,
+    @Query('delegation') delegation?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const gov = governorate?.trim() || null
+    const deleg = delegation?.trim() || null
+    const store = boutiqueId
+      ? await this.prisma.boutique.findFirst({
+          where: { id: boutiqueId, tenantId },
+          select: { shippingFeeOverride: true },
+        })
+      : null
+    if (store?.shippingFeeOverride != null) {
+      return { fee: Number(store.shippingFeeOverride), source: 'store' as const, livreur: null }
+    }
+    const account = await this.accounts.resolveForOrder(tenantId, null, null, {
+      warehouseId: null,
+      shippingGov: gov,
+      shippingCity: deleg,
+      boutiqueId: boutiqueId || null,
+    })
+    if (account) {
+      const est = await this.tariffs.estimateForOrder(tenantId, { carrierAccountId: account.id }, gov, deleg)
+      if (est) return { fee: est.deliveryFee, source: 'livreur' as const, livreur: account.name }
+    }
+    const workspace = await this.prisma.tenantInventorySettings.findUnique({
+      where: { tenantId },
+      select: { manualOrderShippingFee: true },
+    })
+    const workspaceFee = Number(workspace?.manualOrderShippingFee ?? 0)
+    if (workspaceFee > 0) return { fee: workspaceFee, source: 'workspace' as const, livreur: null }
+    // Nothing configured at all: the in-house tariff (default 7 TND, editable) rather than a free delivery.
+    const internal = await this.tariffs.estimateForOrder(tenantId, { scopeKey: 'internal' }, gov, deleg)
+    return { fee: internal?.deliveryFee ?? 0, source: 'workspace' as const, livreur: null }
   }
 
   /** Estimés par transporteur pour le gouvernorat d’une commande (helper préparation). */
@@ -651,11 +701,11 @@ export class ShippingController {
     })
     if (!order) throw new NotFoundException(apiMessage('inventory.orderNotFound'))
     const ref = (await this.orderCarriers.resolveMany(tenantId, [order])).get(order.id) ?? null
-    return { carrierId: ref?.id ?? null, carrierName: ref?.name ?? null, requireDelegation: ref ? ref.requireDelegation : false }
+    return { carrierId: ref?.id ?? null, carrierName: ref?.name ?? null, carrierKey: ref?.carrierKey ?? null, requireDelegation: ref ? ref.requireDelegation : false }
   }
 
   /**
-   * « Changer de transporteur » (one order or in bulk, orders still in « À étiqueter »). A printed label becomes
+   * « Changer de livreur » (one order or in bulk, any order that has not left yet). A printed label becomes
    * « à réimprimer »; orders being sent or already sent come back as `skipped`.
    */
   @RequirePermission('delivery.manage', 'orders.manage')
@@ -985,6 +1035,28 @@ export class ShippingController {
     return this.lots.get(tenantId, id)
   }
 
+  /** Paginated parcels of a lot (Expédition scale — never embed parcels in today()). */
+  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @Get('lots/:id/parcels')
+  async lotParcels(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('take') take?: string,
+    @Query('cursor') cursor?: string,
+    @Query('q') q?: string,
+    @Query('filter') filter?: string,
+    @Query('governorate') governorate?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.lots.listParcels(tenantId, id, {
+      take: take ? Number(take) : undefined,
+      cursor: cursor || null,
+      q,
+      filter: filter || null,
+      governorate: governorate || null,
+    })
+  }
+
   /** The lot's manifest (kept equal to its parcels): print it with the usual manifest print / PDF. */
   @RequirePermission('manifests.view')
   @Post('lots/:id/bordereau')
@@ -993,12 +1065,77 @@ export class ShippingController {
     return this.lotHandover.manifestOf(tenantId, id)
   }
 
-  /** « Remis au livreur »: the courier picked the lot up → all its parcels move to « En livraison ». */
+  /**
+   * « Remis au livreur » as one server job (optional contrôle-à-la-remise via scannedOrderIds).
+   * Default waits until done (compat); `async=1` returns `{ jobId, status }` for polling.
+   */
   @RequirePermission('manifests.manage')
   @Post('lots/:id/hand-over')
-  async handOverLot(@Req() req: AuthedRequest, @Param('id') id: string) {
+  async handOverLot(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('async') asyncFlag?: string,
+    @Body()
+    body?: { scannedOrderIds?: string[]; detachMissing?: boolean },
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    return this.lotHandover.handOver(tenantId, req.user.sub, id)
+    const asyncMode = asyncFlag === '1' || asyncFlag === 'true'
+    const job = await this.expeditionJobs.startHandover(tenantId, req.user.sub, id, {
+      scannedOrderIds: Array.isArray(body?.scannedOrderIds) ? body!.scannedOrderIds : undefined,
+      detachMissing: body?.detachMissing === true,
+      asyncMode,
+    })
+    if (asyncMode) {
+      return { jobId: job.id, status: job.status, kind: job.kind }
+    }
+    if (job.status === 'failed') {
+      throw new BadRequestException(job.error || apiMessage('shipping.lotInvalidHandoverStatus'))
+    }
+    return {
+      jobId: job.id,
+      validated: job.failed.length === 0 && job.handedOver > 0,
+      handedOver: job.handedOver,
+      failed: job.failed,
+      missing: job.missing,
+    }
+  }
+
+  /** Poll Expédition scale jobs (handover / manifest PDF). */
+  @RequirePermission('manifests.view', 'delivery.manage', 'orders.manage')
+  @Get('expedition-jobs/:jobId')
+  async expeditionJob(@Req() req: AuthedRequest, @Param('jobId') jobId: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.expeditionJobs.getJob(tenantId, jobId)
+  }
+
+  /** Enqueue async manifest PDF for a lot (page X/Y + COD subtotals in renderer). */
+  @RequirePermission('manifests.view')
+  @Post('lots/:id/manifest-pdf')
+  async lotManifestPdfJob(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('async') asyncFlag?: string,
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const asyncMode = asyncFlag !== '0' && asyncFlag !== 'false'
+    const job = await this.expeditionJobs.startManifestPdf(tenantId, req.user.sub, id, { asyncMode })
+    return {
+      jobId: job.id,
+      status: job.status,
+      kind: job.kind,
+      downloadPath: job.downloadPath,
+      error: job.error,
+    }
+  }
+
+  @RequirePermission('manifests.view')
+  @Get('expedition-jobs/:jobId/pdf')
+  async expeditionJobPdf(@Req() req: AuthedRequest, @Param('jobId') jobId: string, @Res() res: Response) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    const pdf = this.expeditionJobs.getPdfBuffer(tenantId, jobId)
+    res.setHeader('Content-Type', 'application/pdf')
+    res.setHeader('Content-Disposition', `attachment; filename="manifeste-${jobId}.pdf"`)
+    return res.send(pdf)
   }
 
   /** Parcels missing at pickup leave the lot: they stay « Prêt à expédier » and join the next lot of their livreur. */

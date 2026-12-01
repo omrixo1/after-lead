@@ -1137,7 +1137,11 @@ model Order {
   @@index([tenantId, needsReviewAt])
   @@index([tenantId, carrier])
   @@index([lotId])
+  /// Expédition: COUNT/SUM per lot without loading parcels.
+  @@index([tenantId, lotId, status])
   @@index([tenantId, shipmentSyncedAt])
+  /// Late orphans / sent-before-today aggregates.
+  @@index([tenantId, status, shipmentSyncedAt])
   @@index([tenantId, releasedToWarehouseAt])
   @@index([carrierAccountId])
   @@index([fulfillmentAccountId])
@@ -3117,8 +3121,8 @@ model TenantShippingSettings {
   senderMf                 String?
   /// Taux TVA % (défaut 19).
   vatRate                  Decimal      @default(19) @db.Decimal(5, 2)
-  /// Afficher ligne T.HT / TVA sur le bordereau.
-  showHtVat                Boolean      @default(true)
+  /// Entreprise assujettie à la TVA : affiche T.HT / TVA / T.TTC sur l'étiquette (défaut non : « Total » seul).
+  showHtVat                Boolean      @default(false)
   /// Afficher le matricule fiscal (MF) dans le bloc Expéditeur de l'étiquette (défaut non ; les factures le gardent).
   showTaxIdOnLabel         Boolean      @default(false)
   /// Défaut « Ouverture du colis » (surchargeable par commande).

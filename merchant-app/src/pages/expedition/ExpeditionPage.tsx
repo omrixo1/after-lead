@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Camera, ExternalLink, Printer, Truck, WifiOff } from 'lucide-react'
 
@@ -80,6 +80,10 @@ const TONE_FLASH: Record<ScanTone, string> = {
 const CAMERA_REPEAT_MS = 2500
 const FLASH_MS = 550
 const SETTLE_MAX_MS = 15_000
+/** Cap « À envoyer » / « À scanner » preview rows before « Voir tout ». */
+const STATION_PREVIEW = 10
+/** Scan feedback ring: keep last N lines on screen (full batch still in state). */
+const SCAN_RING = 20
 
 type Busy = 'print' | 'send' | 'retry' | 'resume'
 
@@ -104,6 +108,7 @@ export function ExpeditionPage() {
   const { t } = useI18n()
   const { token } = useAuth()
   const scope = useQueryScope()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const [searchParams] = useSearchParams()
   const { boutiqueId } = useStoreScope()
@@ -240,6 +245,7 @@ export function ExpeditionPage() {
   /** Parcels leaving at this very moment: gone from the left list, shown as « en cours » on the right. */
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [pendingSend, setPendingSend] = useState<PendingSend[]>([])
+  const [sendSummary, setSendSummary] = useState<{ sent: number; errors: ScanItem[] } | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -332,31 +338,26 @@ export function ExpeditionPage() {
     seededPage.current = null
   }, [qc, stateKey, pageKey, missingKey, indexKey, toPrintKey, printedKey, todayKey])
 
-  // A send finished: today's manifests and the orders list are out of date.
+  // A send finished: today's manifests and the orders list are out of date; surface error summary for retry.
   const wasSending = useRef(false)
   useEffect(() => {
     if (!state) return
     if (wasSending.current && !state.sending) {
+      const failed = state.items.filter((i) => i.status === 'FAILED' || i.issue?.severity === 'error')
+      const ok = state.job?.okCount ?? state.items.filter((i) => i.status === 'SENT').length
+      setSendSummary({ sent: ok, errors: failed })
       void qc.invalidateQueries({ queryKey: ['orders'] })
       if (todayKey) void qc.invalidateQueries({ queryKey: todayKey })
     }
     wasSending.current = state.sending
   }, [state, qc, todayKey])
 
-  // Once the send is over AND the parcels are on their livreur's card (the manifest is attached just after the
-  // last parcel is sent), the « leaving » placeholders go. A short bounded wait, never a hang.
-  const todayParcelIds = useMemo(
-    () => new Set((today?.cards ?? []).flatMap((c) => c.parcels.map((p) => p.orderId))),
-    [today],
-  )
-  const waitingForToday = useMemo(
-    () =>
-      [...hidden].some((id) => {
-        const it = items.find((i) => i.orderId === id)
-        return it?.status === 'SENT' && !todayParcelIds.has(id)
-      }),
-    [hidden, items, todayParcelIds],
-  )
+  // Once the send is over, clear « leaving » placeholders when today cards catch up (summary counts) or settle times out.
+  const waitingForToday = useMemo(() => {
+    if (pendingSend.length === 0 && hidden.size === 0) return false
+    // Without embedded parcels, treat any open pending-send as still settling until timeout / next today refresh.
+    return pendingSend.length > 0 || [...hidden].some((id) => items.find((i) => i.orderId === id)?.status === 'SENT')
+  }, [hidden, items, pendingSend])
   waitingTodayRef.current = waitingForToday && busy !== 'send' && !sending
   const [settleExpired, setSettleExpired] = useState(false)
   useEffect(() => {
@@ -524,6 +525,24 @@ export function ExpeditionPage() {
     const res = await guarded('retry', () => postScanRetry(token, { orderId }), 'scanDispatch.retryError')
     if (res) await refreshAll()
     focusScan()
+  }
+
+  async function onRetryErrors() {
+    if (!token || !sendSummary?.errors.length) return
+    const ids = sendSummary.errors.map((e) => e.orderId)
+    setBusy('retry')
+    try {
+      for (const orderId of ids) {
+        await postScanRetry(token, { orderId })
+      }
+      setSendSummary(null)
+      await refreshAll()
+      startSend()
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('scanDispatch.retryError'))
+    } finally {
+      setBusy(null)
+    }
   }
 
   async function onStartOver() {
@@ -928,6 +947,34 @@ export function ExpeditionPage() {
                     </Button>
                   ) : null}
                 </div>
+                {sendSummary && !sending ? (
+                  <div className="space-y-2 rounded-lg border border-neutral-200 bg-white px-3 py-2 dark:border-neutral-800 dark:bg-neutral-900">
+                    <p className="text-[13px] font-semibold">
+                      {sendSummary.errors.length
+                        ? t('exp.group.sendSummary', { sent: sendSummary.sent, errors: sendSummary.errors.length })
+                        : t('exp.group.sendSummary.ok', { sent: sendSummary.sent })}
+                    </p>
+                    {sendSummary.errors.length > 0 ? (
+                      <>
+                        <ul className="max-h-40 space-y-1 overflow-y-auto text-[12px]">
+                          {sendSummary.errors.map((e) => (
+                            <li key={e.orderId} className="flex items-center gap-2 text-red-700 dark:text-red-300">
+                              <span className="font-mono font-semibold">#{cleanRef(e.ref)}</span>
+                              <span className="min-w-0 flex-1 truncate">{e.lastError ?? e.issue?.code ?? e.status}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <Button type="button" size="sm" loading={busy === 'retry'} disabled={busy !== null} onClick={() => void onRetryErrors()}>
+                          {t('exp.group.retryErrors')}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setSendSummary(null)}>
+                        {t('common.cancel')}
+                      </Button>
+                    )}
+                  </div>
+                ) : null}
                 {leftItems.length === 0 ? (
                   <p className="px-1 text-[13px] text-neutral-500">
                     {state && state.printedCount === 0
@@ -935,11 +982,26 @@ export function ExpeditionPage() {
                       : t('exp.toSend.empty')}
                   </p>
                 ) : (
-                  groups.map((g) => (
-                    <SendGroup key={g.key} group={g} sending={sending || busy !== null} onSend={() => startSend(g)}>
-                      {g.items.map((i) => recentLine(i))}
-                    </SendGroup>
-                  ))
+                  groups.map((g) => {
+                    const ring = g.items.slice(0, SCAN_RING)
+                    const preview = ring.slice(0, STATION_PREVIEW)
+                    const more = Math.max(g.items.length - STATION_PREVIEW, 0)
+                    return (
+                      <SendGroup key={g.key} group={g} sending={sending || busy !== null} onSend={() => startSend(g)}>
+                        {preview.map((i) => recentLine(i))}
+                        {more > 0 ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => navigate('/app/orders/expedition/parcels?scope=batch')}
+                          >
+                            {t('exp.seeAll', { count: g.items.length })}
+                          </Button>
+                        ) : null}
+                      </SendGroup>
+                    )
+                  })
                 )}
               </section>
             ) : (
@@ -952,6 +1014,7 @@ export function ExpeditionPage() {
                 items={missingQ.data?.items ?? pageQ.data?.missing?.items ?? []}
                 loading={missingQ.isPending && !missingQ.data}
                 error={missingQ.isError}
+                onSeeAll={() => navigate('/app/orders/expedition/parcels?scope=missing')}
               />
             </div>
           </div>

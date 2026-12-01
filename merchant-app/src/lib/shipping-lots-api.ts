@@ -72,12 +72,50 @@ export function lotManifest(token: string, lotId: string) {
   })
 }
 
-/** « Remis au livreur »: every parcel of the lot moves to En livraison. */
-export function handOverLot(token: string, lotId: string) {
-  return apiFetch<{ validated: boolean; handedOver: number; failed: Array<{ orderId: string; error?: string }> }>(
-    `/shipping/lots/${encodeURIComponent(lotId)}/hand-over`,
-    { token, method: 'POST', body: JSON.stringify({}) },
-  )
+/** « Remis au livreur »: every parcel of the lot moves to En livraison (one server job). */
+export function handOverLot(
+  token: string,
+  lotId: string,
+  body?: { scannedOrderIds?: string[]; detachMissing?: boolean },
+) {
+  return apiFetch<{
+    jobId?: string
+    validated: boolean
+    handedOver: number
+    failed: Array<{ orderId: string; error?: string }>
+    missing?: Array<{ id: string; ref: string | null; customerName: string }>
+  }>(`/shipping/lots/${encodeURIComponent(lotId)}/hand-over`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body ?? {}),
+  })
+}
+
+/** Async manifest PDF job for a lot — poll then download. */
+export function startLotManifestPdfJob(token: string, lotId: string) {
+  return apiFetch<{
+    jobId: string
+    status: string
+    downloadPath: string | null
+    error: string | null
+  }>(`/shipping/lots/${encodeURIComponent(lotId)}/manifest-pdf`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export function fetchExpeditionJob(token: string, jobId: string) {
+  return apiFetch<{
+    id: string
+    kind: string
+    status: string
+    downloadPath?: string | null
+    error?: string | null
+    handedOver?: number
+    failed?: Array<{ orderId: string; error?: string }>
+    missing?: Array<{ id: string; ref: string | null; customerName: string }>
+  }>(`/shipping/expedition-jobs/${encodeURIComponent(jobId)}`, { token })
 }
 
 /** Parcels missing at pickup leave the lot: they stay « Prêt à expédier », in the next lot of their livreur. */
