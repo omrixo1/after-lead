@@ -243,27 +243,36 @@ export function ExpeditionPage() {
   const [counterFocus, setCounterFocus] = useState<CounterKey | TodayFilterKey | null>(null)
   const [rightTab, setRightTab] = useState<RightTab>('livreurs')
   const sessionKey = useMemo(() => expeditionSessionKey(scope), [scope])
-  const sessionPersistReady = useRef(false)
+  /** Last payload written (or hydrated) — avoids wiping sessionStorage with the initial zeros. */
+  const sessionWritten = useRef('')
   const [sessionStats, setSessionStats] = useState({ scanned: 0, dup: 0, err: 0 })
   const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([])
 
   useEffect(() => {
     if (!sessionKey) {
-      sessionPersistReady.current = false
+      sessionWritten.current = ''
       return
     }
-    sessionPersistReady.current = false
     const data = readExpeditionSession(sessionKey)
-    setSessionStats({ scanned: data.scanned, dup: data.dup, err: data.err })
-    setRecentScans(data.recent)
-    sessionPersistReady.current = true
+    const payload: SessionPersist = {
+      scanned: data.scanned,
+      dup: data.dup,
+      err: data.err,
+      recent: data.recent.slice(0, SCAN_RING),
+    }
+    sessionWritten.current = JSON.stringify(payload)
+    setSessionStats({ scanned: payload.scanned, dup: payload.dup, err: payload.err })
+    setRecentScans(payload.recent)
   }, [sessionKey])
 
   useEffect(() => {
-    if (!sessionKey || !sessionPersistReady.current) return
+    if (!sessionKey) return
     const payload: SessionPersist = { ...sessionStats, recent: recentScans.slice(0, SCAN_RING) }
+    const raw = JSON.stringify(payload)
+    if (raw === sessionWritten.current) return
+    sessionWritten.current = raw
     try {
-      sessionStorage.setItem(sessionKey, JSON.stringify(payload))
+      sessionStorage.setItem(sessionKey, raw)
     } catch {
       /* quota / private mode */
     }
@@ -468,6 +477,8 @@ export function ExpeditionPage() {
       } else {
         setSessionStats((s) => ({ ...s, err: s.err + 1 }))
         setAddedCarrier(null)
+        // Stale sticker is forced back into « À imprimer » on the server — refresh the tile.
+        if (res.result === 'rejected' && res.reason === 'label_stale') void refreshAll()
       }
     },
     [t, fire, markRecent, refreshAll, pushRecentScan],

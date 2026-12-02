@@ -87,6 +87,7 @@ export class IntigoController {
     const account = await this.intigo.findAccount(tenantId)
     if (!account) return { connected: false as const }
     const publicBase =
+      process.env.WEBHOOK_PUBLIC_URL?.replace(/\/$/, '') ||
       process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
       process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
       'https://api.afterlead.io'

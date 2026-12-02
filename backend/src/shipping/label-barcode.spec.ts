@@ -1,4 +1,11 @@
-import { isLabelStale, labelBarcode, labelCodeConditions, parseLabelBarcode, pickLabelMatch } from './label-barcode'
+import {
+  isLabelStale,
+  isStaleLabelRead,
+  labelBarcode,
+  labelCodeConditions,
+  parseLabelBarcode,
+  pickLabelMatch,
+} from './label-barcode'
 import { code128LabelSvg, LABEL_BARCODE } from './barcode-svg'
 
 describe('label barcode (short code AL + number + version letter)', () => {
@@ -50,6 +57,20 @@ describe('label barcode (short code AL + number + version letter)', () => {
     expect(isLabelStale({ labelPrintedAt: printed, labelVersion: 2, labelPrintedVersion: 1 })).toBe(true)
     expect(isLabelStale({ labelPrintedAt: printed, labelVersion: 2, labelPrintedVersion: 2 })).toBe(false)
     expect(isLabelStale({ labelPrintedAt: null, labelVersion: 2, labelPrintedVersion: null })).toBe(false)
+  })
+
+  it('scanning an older letter is a stale read even when printedVersion was bumped', () => {
+    const printed = new Date()
+    const order = {
+      status: 'CONFIRMED',
+      labelPrintedAt: printed,
+      labelPrecreatedAt: null,
+      labelVersion: 2,
+    }
+    expect(isStaleLabelRead(order, { version: 1 })).toBe(true)
+    expect(isStaleLabelRead(order, { version: 2 })).toBe(false)
+    // After a stale scan we store printedVersion = scanned letter → À imprimer again.
+    expect(isLabelStale({ labelPrintedAt: printed, labelVersion: 2, labelPrintedVersion: 1 })).toBe(true)
   })
 })
 

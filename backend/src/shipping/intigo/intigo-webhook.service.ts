@@ -49,6 +49,7 @@ export class IntigoWebhookService {
       data: { webhookSecretEnc: enc },
     })
     const publicBase =
+      process.env.WEBHOOK_PUBLIC_URL?.replace(/\/$/, '') ||
       process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
       process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
       'https://api.afterlead.io'
