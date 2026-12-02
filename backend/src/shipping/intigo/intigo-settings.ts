@@ -4,10 +4,15 @@
  *
  * Labels: always Intigo’s bordereau (never After Lead ALM). Format A4/Zebra is set in their portal.
  * Polling: safety net only (6 h default) when webhooks are silent.
+ * Environment: production vs staging (partner-staging) — base URL is per account.
  */
+export type IntigoEnvironment = 'production' | 'staging'
+
 export type IntigoSettings = {
   /** Always `intigo` — kept for backwards-compatible JSON. */
   labelMode: 'intigo'
+  /** Production (`api.intigo.net`) or staging (`dev-api.intigo.net`, partner-staging). */
+  environment: IntigoEnvironment
   /** Taille de colis par défaut (1 = Small, 4 = Large, 5 = XL). */
   packageSize: number
   /** Autoriser les COD > 1000 TND à la création. */
@@ -28,8 +33,21 @@ export type IntigoSettings = {
 /** Default: poll at most every 6 hours (webhook is primary). */
 export const INTIGO_DEFAULT_POLL_MINUTES = 360
 
+/** Production partner API. */
+export const INTIGO_PRODUCTION_BASE = 'https://api.intigo.net'
+/**
+ * Staging / partner-staging API host (answers `/api/v3/*` with X-Api-Key).
+ * Portal is partner-staging; the v3 API host that responds is `dev-api.intigo.net`.
+ */
+export const INTIGO_STAGING_BASE = 'https://dev-api.intigo.net'
+
+export function intigoBaseUrl(environment: IntigoEnvironment): string {
+  return environment === 'staging' ? INTIGO_STAGING_BASE : INTIGO_PRODUCTION_BASE
+}
+
 export const INTIGO_DEFAULT_SETTINGS: IntigoSettings = {
   labelMode: 'intigo',
+  environment: 'production',
   packageSize: 1,
   allowHighCod: false,
   pickupByWarehouse: {},
@@ -52,8 +70,11 @@ export function parseIntigoSettings(raw: unknown): IntigoSettings {
   if (Number.isFinite(polling) && polling >= 60 && polling <= 24 * 60) {
     pollingMinutes = Math.trunc(polling)
   }
+  const envRaw = typeof obj.environment === 'string' ? obj.environment.trim().toLowerCase() : ''
+  const environment: IntigoEnvironment = envRaw === 'staging' || envRaw === 'sandbox' ? 'staging' : 'production'
   return {
     labelMode: 'intigo',
+    environment,
     packageSize: Number.isFinite(size) && size >= 1 && size <= 7 ? Math.trunc(size) : 1,
     allowHighCod: obj.allowHighCod === true,
     pickupByWarehouse: pickup,

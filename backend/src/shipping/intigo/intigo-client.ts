@@ -14,8 +14,10 @@ import {
   type IntigoStatusItem,
 } from './intigo.types'
 import { formatApiText } from '@afterlead/shared'
+import { INTIGO_PRODUCTION_BASE } from './intigo-settings'
 
-export const INTIGO_BASE = process.env.INTIGO_API_BASE?.replace(/\/$/, '') || 'https://api.intigo.net'
+/** @deprecated Prefer per-account `intigoBaseUrl(environment)`. Env override still wins for tests. */
+export const INTIGO_BASE = process.env.INTIGO_API_BASE?.replace(/\/$/, '') || INTIGO_PRODUCTION_BASE
 
 export type IntigoFetchResponse = {
   status: number
@@ -66,19 +68,27 @@ const defaultFetch: IntigoFetch = async (input) => {
  * erreurs ni les logs.
  */
 export class IntigoClient {
+  private readonly baseUrl: string
+
   constructor(
     private readonly apiKey: string,
     private readonly fetchImpl: IntigoFetch = defaultFetch,
     private readonly sleep: (ms: number) => Promise<void> = (ms) =>
       new Promise((r) => setTimeout(r, ms)),
-  ) {}
+    baseUrl?: string,
+  ) {
+    this.baseUrl =
+      process.env.INTIGO_API_BASE?.replace(/\/$/, '') ||
+      baseUrl?.replace(/\/$/, '') ||
+      INTIGO_PRODUCTION_BASE
+  }
 
   async request(method: string, path: string, body?: unknown, attempt = 0): Promise<IntigoFetchResponse> {
     let response: IntigoFetchResponse
     try {
       response = await this.fetchImpl({
         method,
-        url: `${INTIGO_BASE}${path}`,
+        url: `${this.baseUrl}${path}`,
         headers: {
           'X-Api-Key': this.apiKey,
           Accept: 'application/json',

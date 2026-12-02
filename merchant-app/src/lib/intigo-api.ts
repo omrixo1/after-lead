@@ -12,6 +12,8 @@ export type IntigoPickupAddress = {
 export type IntigoSettings = {
   /** Always `intigo` — After Lead labels are not offered. */
   labelMode: 'intigo'
+  /** Production (`api.intigo.net`) or staging (`dev-api.intigo.net`). */
+  environment: 'production' | 'staging'
   packageSize: number
   allowHighCod: boolean
   pickupByWarehouse: Record<string, number>
@@ -63,15 +65,23 @@ export function fetchIntigoAccount(token: string) {
   return apiFetch<IntigoAccountState>('/shipping/intigo/account', { token })
 }
 
-export function testIntigoKey(token: string, apiKey: string) {
+export function testIntigoKey(
+  token: string,
+  apiKey: string,
+  environment: 'production' | 'staging' = 'production',
+) {
   return apiFetch<{ ok: true; pickups: IntigoPickupAddress[] }>('/shipping/intigo/test', {
     token,
     method: 'POST',
-    body: JSON.stringify({ apiKey }),
+    body: JSON.stringify({ apiKey, environment }),
   })
 }
 
-export function connectIntigo(token: string, apiKey: string, name?: string) {
+export function connectIntigo(
+  token: string,
+  apiKey: string,
+  opts?: { name?: string; environment?: 'production' | 'staging' },
+) {
   return apiFetch<{
     accountId: string
     name: string
@@ -80,7 +90,11 @@ export function connectIntigo(token: string, apiKey: string, name?: string) {
   }>('/shipping/intigo/connect', {
     token,
     method: 'POST',
-    body: JSON.stringify({ apiKey, name }),
+    body: JSON.stringify({
+      apiKey,
+      name: opts?.name,
+      environment: opts?.environment ?? 'production',
+    }),
   })
 }
 

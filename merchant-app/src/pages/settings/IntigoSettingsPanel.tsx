@@ -57,6 +57,7 @@ export function IntigoSettingsPanel() {
   const [account, setAccount] = useState<Connected | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [apiKey, setApiKey] = useState('')
+  const [connectEnvironment, setConnectEnvironment] = useState<'production' | 'staging'>('production')
   const [busy, setBusy] = useState(false)
   const [pickups, setPickups] = useState<IntigoPickupAddress[]>([])
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
@@ -136,7 +137,7 @@ export function IntigoSettingsPanel() {
   function onTest() {
     if (!token || !apiKey.trim()) return
     void run(async () => {
-      const res = await testIntigoKey(token, apiKey.trim())
+      const res = await testIntigoKey(token, apiKey.trim(), connectEnvironment)
       showSuccess(t('settings.integrations.intigo.testOk', { count: res.pickups.length }))
     })
   }
@@ -144,7 +145,7 @@ export function IntigoSettingsPanel() {
   function onConnect() {
     if (!token || !apiKey.trim()) return
     void run(async () => {
-      await connectIntigo(token, apiKey.trim())
+      await connectIntigo(token, apiKey.trim(), { environment: connectEnvironment })
       setApiKey('')
       showSuccess(t('settings.integrations.status.connected'))
       void invalidateConnectionStates(scope)
@@ -256,6 +257,21 @@ export function IntigoSettingsPanel() {
     return (
       <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
         <div className="grid max-w-md gap-3">
+          <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
+            {t('settings.integrations.intigo.environment')}
+            <select
+              className={inputClass}
+              value={connectEnvironment}
+              onChange={(e) => setConnectEnvironment(e.target.value === 'staging' ? 'staging' : 'production')}
+              aria-label={t('settings.integrations.intigo.environment')}
+            >
+              <option value="production">{t('settings.integrations.intigo.environmentProduction')}</option>
+              <option value="staging">{t('settings.integrations.intigo.environmentStaging')}</option>
+            </select>
+            <span className="text-[12px] font-normal text-neutral-500">
+              {t('settings.integrations.intigo.environmentHelp')}
+            </span>
+          </label>
           <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
             {t('settings.integrations.intigo.keyLabel')}
             <input
@@ -438,6 +454,25 @@ export function IntigoSettingsPanel() {
       {settings ? (
         <SettingsSection title={t('settings.integrations.intigo.settingsTitle')}>
           <p className="text-[12.5px] text-neutral-500">{t('settings.integrations.intigo.labelModeForced')}</p>
+          <SettingsField
+            label={t('settings.integrations.intigo.environment')}
+            tip={t('settings.integrations.intigo.environmentHelp')}
+          >
+            <select
+              className={`${inputClass} max-w-[280px]`}
+              value={settings.environment ?? 'production'}
+              onChange={(e) =>
+                setSettings({
+                  ...settings,
+                  environment: e.target.value === 'staging' ? 'staging' : 'production',
+                })
+              }
+              aria-label={t('settings.integrations.intigo.environment')}
+            >
+              <option value="production">{t('settings.integrations.intigo.environmentProduction')}</option>
+              <option value="staging">{t('settings.integrations.intigo.environmentStaging')}</option>
+            </select>
+          </SettingsField>
           <SettingsField label={t('settings.integrations.intigo.packageSize')}>
             <select
               className={`${inputClass} max-w-[280px]`}

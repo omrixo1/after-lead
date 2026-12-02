@@ -53,18 +53,24 @@ export class IntigoController {
 
   @RequirePermission('delivery.manage')
   @Post('test')
-  test(@Body() body: { apiKey?: string }) {
-    return this.intigo.testKey(body.apiKey ?? '')
+  test(@Body() body: { apiKey?: string; environment?: 'production' | 'staging' }) {
+    return this.intigo.testKey(body.apiKey ?? '', {
+      environment: body.environment === 'staging' ? 'staging' : 'production',
+    })
   }
 
   @RequirePermission('delivery.manage')
   @Post('connect')
-  async connect(@Req() req: AuthedRequest, @Body() body: { apiKey?: string; name?: string }) {
+  async connect(
+    @Req() req: AuthedRequest,
+    @Body() body: { apiKey?: string; name?: string; environment?: 'production' | 'staging' },
+  ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const { account, pickups } = await this.intigo.connect({
       tenantId,
       apiKey: body.apiKey ?? '',
       name: body.name,
+      environment: body.environment === 'staging' ? 'staging' : 'production',
     })
     return {
       accountId: account.id,

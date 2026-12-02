@@ -13,7 +13,12 @@ import { DEFAULT_BASE_DELIVERY_FEE } from '../shipping-cost.logic'
 import { ShippingCostService } from '../shipping-cost.service'
 import { ShippingTariffService } from '../shipping-tariff.service'
 import { IntigoClient, type IntigoFetch } from './intigo-client'
-import { parseIntigoSettings, type IntigoSettings } from './intigo-settings'
+import {
+  intigoBaseUrl,
+  parseIntigoSettings,
+  type IntigoEnvironment,
+  type IntigoSettings,
+} from './intigo-settings'
 import { mapIntigoStatus } from './intigo-status-map'
 import { matchCityToGovernorate } from './intigo-regions'
 import {
@@ -82,12 +87,16 @@ export class IntigoService {
     private readonly tariffs: ShippingTariffService,
   ) {}
 
-  client(apiKey: string, fetchImpl?: IntigoFetch) {
-    return new IntigoClient(apiKey, fetchImpl)
+  client(apiKey: string, fetchImpl?: IntigoFetch, environment: IntigoEnvironment = 'production') {
+    return new IntigoClient(apiKey, fetchImpl, undefined, intigoBaseUrl(environment))
   }
 
-  clientFor(account: Pick<CarrierAccount, 'credentialsEnc'>, fetchImpl?: IntigoFetch) {
-    return new IntigoClient(this.apiKeyOf(account), fetchImpl)
+  clientFor(
+    account: Pick<CarrierAccount, 'credentialsEnc' | 'settingsJson'>,
+    fetchImpl?: IntigoFetch,
+  ) {
+    const env = this.settingsOf(account).environment
+    return new IntigoClient(this.apiKeyOf(account), fetchImpl, undefined, intigoBaseUrl(env))
   }
 
   apiKeyOf(account: Pick<CarrierAccount, 'credentialsEnc'>): string {
@@ -128,11 +137,11 @@ export class IntigoService {
   // ————————————————— Connexion —————————————————
 
   /** Test de clé : GET /api/v3/pickup-addresses/ (lecture seule). */
-  async testKey(apiKey: string, fetchImpl?: IntigoFetch) {
+  async testKey(apiKey: string, opts?: { environment?: IntigoEnvironment; fetchImpl?: IntigoFetch }) {
     const key = apiKey.trim()
     if (key.length < 8) throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
     try {
-      const pickups = await this.client(key, fetchImpl).listPickupAddresses()
+      const pickups = await this.client(key, opts?.fetchImpl, opts?.environment ?? 'production').listPickupAddresses()
       return { ok: true as const, pickups }
     } catch (err) {
       this.rethrowIntigoHttp(err)
@@ -155,15 +164,30 @@ export class IntigoService {
    * Connecte (ou reconnecte) Intigo : la clé est testée puis stockée
    * chiffrée dans un CarrierAccount dédié.
    */
-  async connect(args: { tenantId: string; apiKey: string; name?: string; fetchImpl?: IntigoFetch }) {
-    const { pickups } = await this.testKey(args.apiKey, args.fetchImpl)
+  async connect(args: {
+    tenantId: string
+    apiKey: string
+    name?: string
+    environment?: IntigoEnvironment
+    fetchImpl?: IntigoFetch
+  }) {
+    const environment = args.environment === 'staging' ? 'staging' : 'production'
+    const { pickups } = await this.testKey(args.apiKey, {
+      environment,
+      fetchImpl: args.fetchImpl,
+    })
     const credentialsEnc = this.crypto.encryptJson({ apiKey: args.apiKey.trim() })
     const existing = await this.findAccount(args.tenantId)
     let account: CarrierAccount
     if (existing) {
+      const prev = this.settingsOf(existing)
       account = await this.prisma.carrierAccount.update({
         where: { id: existing.id },
-        data: { credentialsEnc, active: true },
+        data: {
+          credentialsEnc,
+          active: true,
+          settingsJson: { ...prev, environment } as unknown as object,
+        },
       })
       await this.tariffs.ensureTariff(args.tenantId, { carrierAccountId: account.id })
     } else {
@@ -176,7 +200,7 @@ export class IntigoService {
           credentialsEnc,
           isDefault: count === 0,
           defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
-          settingsJson: { ...parseIntigoSettings(null) } as object,
+          settingsJson: { ...parseIntigoSettings({ environment }) } as object,
         },
       })
       // Grille initiale : base 7.000 TND, 2 relances gratuites (défaut Intigo).
