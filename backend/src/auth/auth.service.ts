@@ -420,12 +420,19 @@ export class AuthService {
     },
     audience: TokenAudience,
     meta?: { userAgent?: string; ip?: string },
+    opts?: { membership?: { tenantId: string; role: MembershipRole } },
   ) {
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
     const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
     const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+
+    // Resolve workspace before creating the session so AuthSession.tenantId is pinned.
+    const membership =
+      audience === TOKEN_AUDIENCE_APP
+        ? (opts?.membership ?? (await this.requireActiveMembership(user.id)))
+        : null
 
     const session = await this.prisma.authSession.create({
       data: {
@@ -434,6 +441,7 @@ export class AuthService {
         ip,
         refreshTokenHash,
         audience: audience === TOKEN_AUDIENCE_ADMIN ? AuthTokenAudience.ADMIN : AuthTokenAudience.APP,
+        tenantId: membership?.tenantId ?? null,
         lastSeenAt: new Date(),
       },
     })
@@ -442,8 +450,6 @@ export class AuthService {
       data: { lastLoginAt: new Date() },
     })
 
-    const membership =
-      audience === TOKEN_AUDIENCE_APP ? await this.requireActiveMembership(user.id) : null
     if (membership) await this.enforceSingleSession(user.id, membership.tenantId, session.id)
     const { accessToken, expiresIn } = await this.issueAccessToken(
       await this.accessPayload(user, session.id, audience, membership),
@@ -455,18 +461,31 @@ export class AuthService {
 
     // Espace exigeant la 2FA pour les admins : signaler l’activation requise.
     let mustEnrollTotp = false
-    if (
-      audience === TOKEN_AUDIENCE_APP &&
-      membership &&
-      !user.totpEnabled &&
-      (membership.role === MembershipRole.OWNER ||
-        membership.role === MembershipRole.TENANT_ADMIN)
-    ) {
+    let tenantMeta: { tenantName?: string; tenantLogo?: string | null; tenantSlug?: string } = {}
+    if (audience === TOKEN_AUDIENCE_APP && membership) {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: membership.tenantId },
-        select: { requireTwoFactorForAdmins: true },
+        select: {
+          name: true,
+          slug: true,
+          appearanceDefaults: true,
+          requireTwoFactorForAdmins: true,
+        },
       })
-      mustEnrollTotp = tenant?.requireTwoFactorForAdmins ?? false
+      if (tenant) {
+        tenantMeta = {
+          tenantName: tenant.name,
+          tenantLogo: this.workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          tenantSlug: tenant.slug,
+        }
+        if (
+          !user.totpEnabled &&
+          (membership.role === MembershipRole.OWNER ||
+            membership.role === MembershipRole.TENANT_ADMIN)
+        ) {
+          mustEnrollTotp = tenant.requireTwoFactorForAdmins
+        }
+      }
     }
 
     return {
@@ -475,6 +494,7 @@ export class AuthService {
       expiresIn,
       user: {
         ...this.sanitizeUser(user, membership),
+        ...tenantMeta,
         sessionId: session.id,
         ...(mustEnrollTotp ? { mustEnrollTotp: true } : {}),
       },
@@ -776,21 +796,6 @@ export class AuthService {
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const refreshTokenHash = this.hashRefreshToken(refreshToken)
 
-    const session = await this.prisma.authSession.create({
-      data: {
-        userId: user.id,
-        userAgent: meta.userAgent,
-        ip: meta.ip,
-        refreshTokenHash,
-        audience: AuthTokenAudience.APP,
-        lastSeenAt: new Date(),
-      },
-    })
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
-    })
-
     let membership: { tenantId: string; role: MembershipRole }
     try {
       membership = await this.requireActiveMembership(user.id)
@@ -802,6 +807,23 @@ export class AuthService {
       )
       throw e
     }
+
+    const session = await this.prisma.authSession.create({
+      data: {
+        userId: user.id,
+        userAgent: meta.userAgent,
+        ip: meta.ip,
+        refreshTokenHash,
+        audience: AuthTokenAudience.APP,
+        tenantId: membership.tenantId,
+        lastSeenAt: new Date(),
+      },
+    })
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    })
+
     await this.enforceSingleSession(user.id, membership.tenantId, session.id)
 
     const { accessToken, expiresIn } = await this.issueAccessToken(
@@ -1065,8 +1087,8 @@ export class AuthService {
   }
 
   /**
-   * Active membership for JWT / login: prefer `User.tenantId` (last workspace),
-   * else the oldest active membership.
+   * Login-default membership only: prefer `User.tenantId` (last workspace for NEXT login),
+   * else the oldest active membership. Never use this for /me or refresh mid-session.
    */
   private async requireActiveMembership(userId: string): Promise<{
     tenantId: string
@@ -1091,12 +1113,27 @@ export class AuthService {
     if (!membership) {
       throw new ForbiddenException(apiMessage('auth.noActiveOrgContactOwner'))
     }
-    // Align User.tenantId with the membership we actually signed.
+    // Align User.tenantId with the membership we actually signed (login default).
     if (user?.tenantId !== membership.tenantId) {
       await this.prisma.user.update({
         where: { id: userId },
         data: { tenantId: membership.tenantId },
       })
+    }
+    return membership
+  }
+
+  /** Active membership for this request/session — ALWAYS from token/session tenantId. */
+  private async requireMembershipForTenant(
+    userId: string,
+    tenantId: string,
+  ): Promise<{ tenantId: string; role: MembershipRole }> {
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, tenantId, disabledAt: null },
+      select: { tenantId: true, role: true },
+    })
+    if (!membership) {
+      throw new ForbiddenException(apiMessage('auth.noActiveOrgContactOwner'))
     }
     return membership
   }
@@ -1107,8 +1144,11 @@ export class AuthService {
     return typeof logo === 'string' && logo.trim() ? logo.trim() : null
   }
 
-  /** Workspaces the user can enter (active memberships). */
-  async listWorkspaces(userId: string) {
+  /**
+   * Workspaces the user can enter. `activeTenantId` comes from the request token —
+   * never from User.tenantId (that is only the next-login default).
+   */
+  async listWorkspaces(userId: string, tokenTenantId?: string | null) {
     const rows = await this.prisma.membership.findMany({
       where: { userId, disabledAt: null },
       orderBy: { createdAt: 'asc' },
@@ -1118,32 +1158,31 @@ export class AuthService {
         tenant: { select: { id: true, name: true, slug: true, appearanceDefaults: true } },
       },
     })
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { tenantId: true },
-    })
+    const activeTenantId = tokenTenantId?.trim() || rows[0]?.tenantId || null
     return {
-      activeTenantId: user?.tenantId ?? rows[0]?.tenantId ?? null,
+      activeTenantId,
       workspaces: rows.map((r) => ({
         tenantId: r.tenant.id,
         name: r.tenant.name,
         slug: r.tenant.slug,
         logo: this.workspaceLogoFromAppearance(r.tenant.appearanceDefaults),
         role: r.role,
-        active: r.tenant.id === (user?.tenantId ?? rows[0]?.tenantId),
+        active: r.tenant.id === activeTenantId,
       })),
     }
   }
 
   /**
-   * Switch active workspace: verify membership, remember on User.tenantId,
+   * Switch active workspace: verify membership, remember on User.tenantId (next login only),
    * revoke current session, issue new access + refresh scoped to the target tenant.
+   * Other sessions keep their own AuthSession.tenantId.
    */
   async switchWorkspace(
     userId: string,
     tenantId: string,
     currentSessionId: string | undefined,
     meta?: { userAgent?: string; ip?: string },
+    fromTokenTenantId?: string | null,
   ) {
     const membership = await this.prisma.membership.findFirst({
       where: { userId, tenantId, disabledAt: null },
@@ -1161,7 +1200,8 @@ export class AuthService {
       throw new ForbiddenException(apiMessage('auth.useAdminHost'))
     }
 
-    const fromTenantId = user.tenantId
+    const fromTenantId = fromTokenTenantId ?? user.tenantId
+    // User.tenantId = default for the NEXT login only — does not move other live sessions.
     await this.prisma.user.update({
       where: { id: userId },
       data: { tenantId: membership.tenantId },
@@ -1199,6 +1239,7 @@ export class AuthService {
       { ...user, tenantId: membership.tenantId },
       TOKEN_AUDIENCE_APP,
       meta,
+      { membership: { tenantId: membership.tenantId, role: membership.role } },
     )
   }
 
@@ -1208,6 +1249,7 @@ export class AuthService {
     input: { name: string; logo?: string | null },
     currentSessionId: string | undefined,
     meta?: { userAgent?: string; ip?: string },
+    fromTokenTenantId?: string | null,
   ) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -1246,7 +1288,7 @@ export class AuthService {
       },
     })
 
-    return this.switchWorkspace(userId, tenant.id, currentSessionId, meta)
+    return this.switchWorkspace(userId, tenant.id, currentSessionId, meta, fromTokenTenantId)
   }
 
   private async accessPayload(
@@ -1382,17 +1424,45 @@ export class AuthService {
         apiMessage('auth.useAdminHost'),
       )
     }
-    const membership =
-      audience === TOKEN_AUDIENCE_APP ? await this.requireActiveMembership(user.id) : null
+    // Refresh keeps THIS session's workspace — never User.tenantId (other tabs may have switched).
+    let membership: { tenantId: string; role: MembershipRole } | null = null
+    if (audience === TOKEN_AUDIENCE_APP) {
+      if (session.tenantId) {
+        membership = await this.requireMembershipForTenant(user.id, session.tenantId)
+      } else {
+        // Legacy session row without tenantId: pin from login default once, then stay put.
+        membership = await this.requireActiveMembership(user.id)
+        await this.prisma.authSession.update({
+          where: { id: session.id },
+          data: { tenantId: membership.tenantId },
+        })
+      }
+    }
     const { accessToken, expiresIn } = await this.issueAccessToken(
       await this.accessPayload(user, session.id, audience, membership),
     )
+
+    let tenantMeta: { tenantName?: string; tenantLogo?: string | null; tenantSlug?: string } = {}
+    if (membership) {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: membership.tenantId },
+        select: { name: true, slug: true, appearanceDefaults: true },
+      })
+      if (tenant) {
+        tenantMeta = {
+          tenantName: tenant.name,
+          tenantLogo: this.workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          tenantSlug: tenant.slug,
+        }
+      }
+    }
 
     return {
       access_token: accessToken,
       expiresIn,
       user: {
         ...this.sanitizeUser(user, membership),
+        ...tenantMeta,
         sessionId: session.id,
       },
     }
@@ -1430,14 +1500,25 @@ export class AuthService {
     this.jwtAuthCache.invalidateSession(userId, sessionId)
   }
 
-  async me(userId: string, sessionId?: string, audience?: TokenAudience) {
+  /**
+   * Profile for the current request. Active workspace ALWAYS from the JWT/session
+   * tenantId — never User.tenantId (that is only the next-login default).
+   */
+  async me(
+    userId: string,
+    sessionId?: string,
+    audience?: TokenAudience,
+    tokenTenantId?: string | null,
+  ) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: this.authUserSelect(),
     })
     const membership =
       audience !== TOKEN_AUDIENCE_ADMIN && !user.platformRole && !user.isSuperAdmin
-        ? await this.requireActiveMembership(userId)
+        ? tokenTenantId
+          ? await this.requireMembershipForTenant(userId, tokenTenantId)
+          : await this.requireActiveMembership(userId)
         : null
     let tenantMeta: { tenantName?: string; tenantLogo?: string | null; tenantSlug?: string } = {}
     if (membership) {

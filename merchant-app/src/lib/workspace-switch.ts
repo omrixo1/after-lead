@@ -7,6 +7,7 @@ import {
   setStoredToken,
 } from '@/auth/token-storage'
 import { wipeClientCaches } from '@/lib/cache-lifecycle'
+import { broadcastWorkspaceSwitch } from '@/lib/workspace-sync'
 import { PREPARE_RESUME_KEY } from '@/pages/orders/prepare-dialog-logic'
 
 const ASK_AI_KEYS = ['afterlead.askAi.open', 'afterlead.askAi.returnPath'] as const
@@ -22,7 +23,7 @@ const SESSION_KEYS_TO_CLEAR = [
 
 /**
  * After POST /auth/switch-workspace (or create): replace tokens, wipe all client
- * state, then hard-navigate so no previous workspace data stays in memory.
+ * state, notify other tabs, then hard-navigate so no previous workspace data stays in memory.
  */
 export function applyWorkspaceSwitch(queryClient: QueryClient, res: LoginResponse, rememberMe = true) {
   wipeClientCaches(queryClient)
@@ -49,6 +50,14 @@ export function applyWorkspaceSwitch(queryClient: QueryClient, res: LoginRespons
   setStoredToken(res.access_token, rememberMe)
   if (res.refresh_token) setStoredRefreshToken(res.refresh_token, rememberMe)
   setStoredAuthUser(res.user, rememberMe)
+
+  if (res.user.tenantId) {
+    broadcastWorkspaceSwitch({
+      tenantId: res.user.tenantId,
+      name: res.user.tenantName?.trim() || res.user.tenantId,
+      sessionId: res.user.sessionId,
+    })
+  }
 
   // Hard navigation tears down SSE / React trees; Accueil = /app.
   window.location.assign('/app')

@@ -1,3 +1,4 @@
+import { toast } from '@afterlead/ui'
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
@@ -25,9 +26,15 @@ import {
 } from '@/auth/token-storage'
 import { apiFetch } from '@/lib/api'
 import { ensureCacheScope, onLogoutWipe } from '@/lib/cache-lifecycle'
+import { useI18n } from '@/lib/i18n'
+import {
+  consumeWorkspaceSwitchToast,
+  installWorkspaceSwitchListener,
+} from '@/lib/workspace-sync'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
+  const { t } = useI18n()
   const initialToken = getStoredToken()
   const initialUser = initialToken ? getStoredAuthUser() : null
   const [token, setToken] = useState<string | null>(initialToken)
@@ -37,6 +44,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const meQ = useAuthMeQuery(token)
+
+  // Other tabs switched workspace → hard-reload (shared localStorage tokens).
+  useEffect(() => {
+    if (!token) return
+    return installWorkspaceSwitchListener({})
+  }, [token])
+
+  // Toast after a cross-tab reload into the new workspace.
+  useEffect(() => {
+    const name = consumeWorkspaceSwitchToast()
+    if (!name) return
+    toast.success(t('workspace.changedToast', { name }))
+  }, [t])
 
   // Silent refresh writes storage only — sync React state so queries/SSE stop replaying a dead JWT.
   useEffect(() => onAccessTokenChange((next) => {

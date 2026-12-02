@@ -32,6 +32,7 @@ model Tenant {
   memberships     Membership[]
   membershipStoreAccess MembershipStoreAccess[]
   invitations     TenantInvitation[]
+  authSessions    AuthSession[]
   auditLogs       AuditLog[]
   auditChain      TenantAuditChain?
   appConnections      AppConnection[]
@@ -415,6 +416,9 @@ model AuthSession {
   revokedAt        DateTime?
   /// Portée du refresh / access token (marchand vs admin).
   audience         AuthTokenAudience @default(APP)
+  /// Workspace pinned to this session (JWT tenantId). User.tenantId is login default only.
+  tenantId         String?
+  tenant           Tenant?           @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   /// web (défaut) | mobile — sessions staff app.
   clientKind       String            @default("web")
   /// Identifiant stable appareil (app staff).
@@ -427,6 +431,7 @@ model AuthSession {
   @@index([userId])
   @@index([refreshTokenHash])
   @@index([audience])
+  @@index([tenantId])
   @@index([userId, deviceId])
   @@index([clientKind, revokedAt])
 }

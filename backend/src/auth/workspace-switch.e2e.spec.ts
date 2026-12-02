@@ -220,4 +220,61 @@ describe('workspace switch isolation', () => {
     expect(login.status).toBe(201)
     expect((login.body.user as { tenantId?: string })?.tenantId).toBe(tenantB)
   })
+
+  it('two sessions: switch in one leaves the other on its own workspace', async () => {
+    const login1 = await call('POST', '/auth/login', {
+      body: { email, password, cfTurnstileToken: 'test' },
+    })
+    expect(login1.status).toBe(201)
+    const pin1 = await call('POST', '/auth/switch-workspace', {
+      token: String(login1.body.access_token),
+      body: { tenantId: tenantA },
+    })
+    expect(pin1.status).toBe(201)
+    const token1 = String(pin1.body.access_token)
+
+    const login2 = await call('POST', '/auth/login', {
+      body: { email, password, cfTurnstileToken: 'test' },
+    })
+    expect(login2.status).toBe(201)
+    const pin2 = await call('POST', '/auth/switch-workspace', {
+      token: String(login2.body.access_token),
+      body: { tenantId: tenantA },
+    })
+    expect(pin2.status).toBe(201)
+    const token2 = String(pin2.body.access_token)
+    const refresh2 = String(pin2.body.refresh_token)
+
+    // Session 1 switches to B → User.tenantId becomes B, but session 2 stays on A.
+    const switched = await call('POST', '/auth/switch-workspace', {
+      token: token1,
+      body: { tenantId: tenantB },
+    })
+    expect(switched.status).toBe(201)
+    expect((switched.body.user as { tenantId?: string })?.tenantId).toBe(tenantB)
+    expect((switched.body.user as { tenantName?: string })?.tenantName).toContain('WS B')
+
+    const me2 = await call('GET', '/auth/me', { token: token2 })
+    expect(me2.status).toBe(200)
+    expect((me2.body as { tenantId?: string }).tenantId).toBe(tenantA)
+    expect((me2.body as { tenantName?: string }).tenantName).toContain('WS A')
+
+    const ws2 = await call('GET', '/auth/workspaces', { token: token2 })
+    expect(ws2.status).toBe(200)
+    expect(ws2.body.activeTenantId).toBe(tenantA)
+    expect(
+      (ws2.body.workspaces as Array<{ tenantId: string; active: boolean }>).find((w) => w.active)
+        ?.tenantId,
+    ).toBe(tenantA)
+
+    const refreshed = await call('POST', '/auth/refresh', {
+      body: { refreshToken: refresh2 },
+    })
+    expect(refreshed.status).toBe(201)
+    expect((refreshed.body.user as { tenantId?: string })?.tenantId).toBe(tenantA)
+
+    const me1 = await call('GET', '/auth/me', { token: String(switched.body.access_token) })
+    expect(me1.status).toBe(200)
+    expect((me1.body as { tenantId?: string }).tenantId).toBe(tenantB)
+  })
 })

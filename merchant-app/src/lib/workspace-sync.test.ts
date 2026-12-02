@@ -1,0 +1,138 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import {
+  WORKSPACE_SWITCH_SELF_KEY,
+  WORKSPACE_SWITCH_STORAGE_KEY,
+  WORKSPACE_SWITCH_TOAST_KEY,
+  broadcastWorkspaceSwitch,
+  consumeWorkspaceSwitchToast,
+  installWorkspaceSwitchListener,
+} from '@/lib/workspace-sync'
+
+class FakeBroadcastChannel {
+  static instances: FakeBroadcastChannel[] = []
+  name: string
+  onmessage: ((ev: MessageEvent) => void) | null = null
+  constructor(name: string) {
+    this.name = name
+    FakeBroadcastChannel.instances.push(this)
+  }
+  postMessage(data: unknown) {
+    for (const other of FakeBroadcastChannel.instances) {
+      if (other === this) continue
+      other.onmessage?.({ data } as MessageEvent)
+    }
+  }
+  close() {
+    FakeBroadcastChannel.instances = FakeBroadcastChannel.instances.filter((c) => c !== this)
+  }
+}
+
+describe('workspace-sync cross-tab', () => {
+  const originalBC = globalThis.BroadcastChannel
+
+  beforeEach(() => {
+    FakeBroadcastChannel.instances = []
+    // @ts-expect-error test double
+    globalThis.BroadcastChannel = FakeBroadcastChannel
+    sessionStorage.clear()
+    localStorage.clear()
+  })
+
+  afterEach(() => {
+    globalThis.BroadcastChannel = originalBC
+    vi.restoreAllMocks()
+  })
+
+  it('broadcast writes storage + notifies other channel subscribers', () => {
+    const seen: unknown[] = []
+    const bc = new BroadcastChannel('afterlead-workspace')
+    bc.onmessage = (ev) => seen.push(ev.data)
+
+    broadcastWorkspaceSwitch({
+      tenantId: 't-b',
+      name: 'WMS Demo',
+      sessionId: 'sid-new',
+    })
+
+    expect(JSON.parse(localStorage.getItem(WORKSPACE_SWITCH_STORAGE_KEY) ?? '{}')).toMatchObject({
+      type: 'workspace-switch',
+      tenantId: 't-b',
+      name: 'WMS Demo',
+      sessionId: 'sid-new',
+    })
+    expect(sessionStorage.getItem(WORKSPACE_SWITCH_SELF_KEY)).toBe('1')
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toMatchObject({ type: 'workspace-switch', tenantId: 't-b', name: 'WMS Demo' })
+    bc.close()
+  })
+
+  it('other tab listener hard-reloads; switching tab ignores via sessionStorage', () => {
+    // Simulate other tab (no self flag).
+    const reloadOther = vi.fn()
+    const unsubOther = installWorkspaceSwitchListener({ onReload: reloadOther })
+
+    // Switching tab sets SELF_KEY then broadcasts — other tab still receives.
+    sessionStorage.clear() // other tab's storage is separate; in this unit test we install first
+    // Re-install "other" without self flag:
+    unsubOther()
+    sessionStorage.clear()
+    const reloadPeer = vi.fn()
+    const unsubPeer = installWorkspaceSwitchListener({ onReload: reloadPeer })
+
+    // Peer receives a storage-style / channel message without having set SELF.
+    const payload = {
+      type: 'workspace-switch',
+      tenantId: 't-b',
+      name: 'WMS Demo (test)',
+      sessionId: 'sid-new',
+      at: Date.now(),
+    }
+    const bc = new BroadcastChannel('afterlead-workspace')
+    bc.postMessage(payload)
+    expect(reloadPeer).toHaveBeenCalledWith('WMS Demo (test)')
+    unsubPeer()
+    bc.close()
+
+    // Switching tab: SELF_KEY set → ignore own broadcast.
+    sessionStorage.setItem(WORKSPACE_SWITCH_SELF_KEY, '1')
+    const reloadSelf = vi.fn()
+    const unsubSelf = installWorkspaceSwitchListener({ onReload: reloadSelf })
+    broadcastWorkspaceSwitch({
+      tenantId: 't-b',
+      name: 'WMS Demo (test)',
+      sessionId: 'sid-new',
+    })
+    expect(reloadSelf).not.toHaveBeenCalled()
+    unsubSelf()
+  })
+
+  it('storage event also triggers reload for other tabs', () => {
+    const reload = vi.fn()
+    const unsub = installWorkspaceSwitchListener({ onReload: reload })
+
+    const payload = {
+      type: 'workspace-switch',
+      tenantId: 't-b',
+      name: 'Espace B',
+      sessionId: 'sid-new',
+      at: Date.now(),
+    }
+    localStorage.setItem(WORKSPACE_SWITCH_STORAGE_KEY, JSON.stringify(payload))
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: WORKSPACE_SWITCH_STORAGE_KEY,
+        newValue: JSON.stringify(payload),
+      }),
+    )
+    expect(reload).toHaveBeenCalledWith('Espace B')
+    unsub()
+  })
+
+  it('consumeWorkspaceSwitchToast reads once', () => {
+    sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, 'Vea')
+    expect(consumeWorkspaceSwitchToast()).toBe('Vea')
+    expect(consumeWorkspaceSwitchToast()).toBeNull()
+  })
+})

@@ -84,6 +84,14 @@ export class MobileAuthService {
       this.jwtAuthCache.invalidateSession(userId, base.user.sessionId)
     }
 
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, disabledAt: null },
+      select: { tenantId: true, role: true },
+    })
+    if (!membership) {
+      throw new ForbiddenException('Aucun espace de travail actif.')
+    }
+
     const refreshToken = crypto.randomBytes(32).toString('base64url')
     const session = await this.prisma.authSession.create({
       data: {
@@ -97,16 +105,9 @@ export class MobileAuthService {
         userAgent: args.meta?.userAgent?.slice(0, 512) ?? null,
         ip: args.meta?.ip?.slice(0, 128) ?? null,
         refreshTokenHash: this.hashRefreshToken(refreshToken),
+        tenantId: membership.tenantId,
       },
     })
-
-    const membership = await this.prisma.membership.findFirst({
-      where: { userId, disabledAt: null },
-      select: { tenantId: true, role: true },
-    })
-    if (!membership) {
-      throw new ForbiddenException('Aucun espace de travail actif.')
-    }
 
     const payload: JwtPayloadUser = {
       sub: user.id,

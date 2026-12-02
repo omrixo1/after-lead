@@ -88,7 +88,7 @@ export function WorkspaceSwitcher({
   const [logo, setLogo] = useState<string | null>(null)
 
   const listQ = useQuery({
-    queryKey: ['auth', 'workspaces', user?.id],
+    queryKey: ['auth', 'workspaces', user?.id, user?.tenantId],
     queryFn: () => fetchWorkspaces(token!),
     enabled: Boolean(token && user?.id),
     staleTime: 60_000,

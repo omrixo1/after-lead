@@ -339,7 +339,7 @@ export class AuthController {
   @UseGuards(JwtAuthGuard)
   @Get('me')
   me(@Req() req: { user: JwtPayloadUser }) {
-    return this.auth.me(req.user.sub, req.user.sid, req.user.aud)
+    return this.auth.me(req.user.sub, req.user.sid, req.user.aud, req.user.tenantId)
   }
 
   /** Memberships of the logged-in merchant (workspace switcher). */
@@ -347,7 +347,7 @@ export class AuthController {
   @RequireAudience(TOKEN_AUDIENCE_APP)
   @Get('workspaces')
   listWorkspaces(@Req() req: { user: JwtPayloadUser }) {
-    return this.auth.listWorkspaces(req.user.sub)
+    return this.auth.listWorkspaces(req.user.sub, req.user.tenantId)
   }
 
   /** Switch active workspace — new access + refresh tokens for that tenant. */
@@ -356,10 +356,16 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('switch-workspace')
   switchWorkspace(@Body() dto: SwitchWorkspaceDto, @Req() req: Request & { user: JwtPayloadUser }) {
-    return this.auth.switchWorkspace(req.user.sub, dto.tenantId, req.user.sid, {
-      userAgent: req.headers['user-agent'],
-      ip: getClientIp(req),
-    })
+    return this.auth.switchWorkspace(
+      req.user.sub,
+      dto.tenantId,
+      req.user.sid,
+      {
+        userAgent: req.headers['user-agent'],
+        ip: getClientIp(req),
+      },
+      req.user.tenantId,
+    )
   }
 
   /** Create a workspace (+ Owner membership + defaults) and switch into it. */
@@ -376,6 +382,7 @@ export class AuthController {
         userAgent: req.headers['user-agent'],
         ip: getClientIp(req),
       },
+      req.user.tenantId,
     )
   }
 

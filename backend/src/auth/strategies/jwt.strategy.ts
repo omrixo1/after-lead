@@ -154,12 +154,14 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
         isSuperAdmin: boolean
         sessionAudience: string | null
         sessionLastSeenAt: Date | null
+        sessionTenantId: string | null
         membershipRole: MembershipRole | null
       }>
     >`
       SELECT u.id, u.email, u.status::text AS status, u."tokenVersion", u."platformRole"::text AS "platformRole",
              u."isSuperAdmin",
              s.audience::text AS "sessionAudience", s."lastSeenAt" AS "sessionLastSeenAt",
+             s."tenantId" AS "sessionTenantId",
              m.role::text AS "membershipRole"
       FROM "User" u
       LEFT JOIN "AuthSession" s ON s.id = ${payload.sid} AND s."userId" = u.id AND s."revokedAt" IS NULL
@@ -172,7 +174,11 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     `
     const user = row ?? null
     const session = row?.sessionAudience
-      ? { audience: row.sessionAudience, lastSeenAt: row.sessionLastSeenAt }
+      ? {
+          audience: row.sessionAudience,
+          lastSeenAt: row.sessionLastSeenAt,
+          tenantId: row.sessionTenantId,
+        }
       : null
     const membership = row?.membershipRole ? { role: row.membershipRole } : null
     if (!user) throw new UnauthorizedException()
@@ -194,6 +200,16 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
 
     if (!membership) {
       throw new UnauthorizedException(apiMessage('auth.membershipInactive'))
+    }
+
+    // Legacy sessions: pin JWT tenant onto the row so refresh never picks User.tenantId.
+    if (session && !session.tenantId) {
+      void this.prisma.authSession
+        .updateMany({
+          where: { id: payload.sid, userId: payload.sub, tenantId: null, revokedAt: null },
+          data: { tenantId },
+        })
+        .catch(() => undefined)
     }
 
     return {

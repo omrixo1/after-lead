@@ -39,6 +39,9 @@ function tenantScopedModels(): Set<string> {
   const out = new Set<string>()
   const re = /^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm
   for (let m = re.exec(schema); m; m = re.exec(schema)) {
+    // AuthSession.tenantId pins the workspace for refresh/me — lookups are by sid / userId /
+    // refresh hash, not tenant-scoped data isolation.
+    if (m[1] === 'AuthSession') continue
     if (/^\s+tenantId\s+String\b/m.test(m[2])) out.add(m[1].charAt(0).toLowerCase() + m[1].slice(1))
   }
   return out

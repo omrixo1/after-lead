@@ -67,11 +67,16 @@ describe('JwtStrategy when the database is unreachable', () => {
           isSuperAdmin: false,
           sessionAudience: 'APP',
           sessionLastSeenAt: new Date(),
+          sessionTenantId: 't1',
           membershipRole: 'OWNER',
         },
       ]),
+      authSession: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
     }
     await expect(strategy(prisma).validate(payload)).resolves.toMatchObject({ sub: 'u1', tenantId: 't1', membershipRole: 'OWNER' })
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
+    expect(prisma.authSession.updateMany).not.toHaveBeenCalled()
   })
 })
