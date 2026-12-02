@@ -52,7 +52,7 @@ function normalizeSettings(s: ShippingSettings): ShippingSettings {
   return {
     ...s,
     printMode: s.printMode === 'PDF' ? 'PDF' : 'BROWSER',
-    showHtVat: s.showHtVat !== false,
+    showHtVat: s.showHtVat === true,
     showTaxIdOnLabel: s.showTaxIdOnLabel === true,
     packageOpenDefault: s.packageOpenDefault !== false,
     labelDecimals: s.labelDecimals === 2 ? 2 : 3,
@@ -338,6 +338,13 @@ export function SettingsShippingPage() {
               <option value={2}>{t('shippingUi.settings.decimalsExample', { n: 2, sample: '79.00' })}</option>
             </select>
           </SettingsField>
+          <SettingsToggleRow
+            label={t('shippingUi.settings.showHtVat')}
+            tip={t('shippingUi.settings.showHtVatHelp')}
+            checked={settings.showHtVat === true}
+            disabled={!canManage}
+            onCheckedChange={(v) => setSettings((s) => (s ? { ...s, showHtVat: v } : s))}
+          />
           <SettingsToggleRow
             label={t('shippingUi.settings.showTaxId')}
             tip={t('shippingUi.settings.showTaxIdHelp')}

@@ -56,6 +56,8 @@ export type PrintLabelRow = {
   discount: number
   /** Channel's name for the discount (« QUANTITY DISCOUNT »…). */
   discountLabel?: string | null
+  /** Units of the quantity offer that earned the discount (« Remise (offre 2 unités) »). */
+  discountUnits?: number | null
   totalTtc: number
   totalHt: number
   vatAmount: number
@@ -157,6 +159,8 @@ export type PrintManifestPayload = {
   totalCod: string
   generatedAt: string
   documentLocale?: DocLocale
+  /** Sender block: store name, pickup address and phone (where the courier collects, who to call). */
+  sender?: { name: string; address: string; phone: string }
   /** Present = manifest page (MAN-…): workspace, prepared by, parcel counts and signature boxes. */
   sheet?: {
     storeName: string

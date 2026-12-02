@@ -53,14 +53,19 @@ function formatMoney(n: number, decimals: number, locale: DocLocale): string {
   }
 }
 
+function money0(n: number, locale: DocLocale): string {
+  return docLtr(formatMoney(n, 0, locale))
+}
+
 function bidi(inner: string, tag = 'div', className?: string): string {
   const cls = className ? ` class="${className}"` : ''
   return `<${tag}${cls} dir="auto" style="unicode-bidi:plaintext">${inner}</${tag}>`
 }
 
 /**
- * Label layout, built for the courier: the CLIENT block is the biggest, the amount to collect is a black bar, the
- * pack size is huge. Nothing is printed below 7 pt. Sizes are in pt / mm so a 100×150 mm page prints exactly as shown.
+ * Label = the classic « Bon de livraison » (100×150 mm): carrier bar, codes, delivery-note box, sender | client, lines,
+ * totals, amount to collect, pack size. Readability rules: client name 10 pt, phone 14 pt, address 9 pt (all bold);
+ * sender 7.5 pt; tables 8 pt; nothing below 7 pt. Sizes are in pt / mm so the page prints exactly as shown.
  */
 export const LABEL_MIN_FONT_PT = 7
 
@@ -94,11 +99,12 @@ export function labelPrintCss(format?: PrintLabelsPayload['labelFormat']): strin
   .label {
     width: 100mm;
     height: 149.8mm;
-    padding: 3mm;
+    padding: 2.5mm;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 1.6mm;
+    justify-content: space-between;
+    gap: 1mm;
     zoom: ${zoom};
     ${sheet ? '' : 'page-break-after: always; break-after: page;'}
   }
@@ -117,47 +123,69 @@ export function labelPrintCss(format?: PrintLabelsPayload['labelFormat']): strin
   .svg-wrap { display: inline-block; line-height: 0; max-width: 100%; }
   .carrier-banner {
     display: flex; align-items: center; justify-content: center; gap: 3mm; flex-shrink: 0;
-    background: #000 !important; color: #fff !important; padding: 1.6mm 2mm;
-    font-weight: 800; font-size: 20pt; line-height: 1.05; letter-spacing: 0.5pt; text-transform: uppercase;
+    background: #000 !important; color: #fff !important; padding: 1.4mm 2mm;
+    font-weight: 800; font-size: 15pt; line-height: 1.05; letter-spacing: 0.5pt; text-transform: uppercase;
     overflow-wrap: anywhere; text-align: center;
   }
-  .carrier-banner img { max-height: 8mm; max-width: 26mm; display: block; background: #fff; padding: 0.4mm; }
-  .codes { display: grid; grid-template-columns: minmax(0, 1fr) 25mm; gap: 2mm; align-items: center; flex-shrink: 0; }
-  .bc-cell { display: flex; flex-direction: column; align-items: center; min-width: 0; }
-  .bc-cell svg { display: block; max-width: 100%; }
-  .bc-code { font-size: 15pt; font-weight: 800; letter-spacing: 1.2pt; line-height: 1.1; margin-top: 0.6mm; }
-  .trk { font-size: 7pt; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+  .carrier-banner img { max-height: 7mm; max-width: 24mm; display: block; background: #fff; padding: 0.4mm; }
+  .top-codes {
+    display: grid; grid-template-columns: 26mm minmax(0, 1fr); gap: 1.5mm; align-items: center; flex-shrink: 0;
+    border: 1.2pt solid #000; padding: 1mm;
+  }
   .qr-cell { width: 25mm; height: 25mm; overflow: hidden; }
   .qr-cell svg { width: 25mm !important; height: 25mm !important; display: block; }
   .qr-ph { width: 25mm; height: 25mm; border: 1pt solid #000; display: flex; align-items: center; justify-content: center; font-size: 8pt; }
-  .client {
-    flex: 1 1 auto; min-height: 0; border: 1.6pt solid #000; padding: 2mm 2.5mm; display: flex; flex-direction: column;
-    gap: 1.2mm; overflow: hidden;
+  .bc-cell { display: flex; flex-direction: column; align-items: center; min-width: 0; overflow: hidden; }
+  .bc-cell svg { display: block; max-width: 100%; }
+  .bc-code { font-size: 13pt; font-weight: 800; letter-spacing: 1pt; line-height: 1.1; margin-top: 0.6mm; }
+  .trk { font-size: 7pt; font-weight: 600; line-height: 1.1; overflow-wrap: anywhere; text-align: center; }
+  .cut-line { border-top: 1pt dashed #000; flex-shrink: 0; }
+  .header-box { border: 1.2pt solid #000; padding: 1mm 1.5mm; flex-shrink: 0; min-width: 0; }
+  .bon-title { font-weight: 800; font-size: 10pt; line-height: 1.15; overflow-wrap: break-word; }
+  .bon-meta { display: flex; justify-content: space-between; gap: 1.5mm; font-weight: 700; font-size: 8pt; margin-top: 0.4mm; min-width: 0; }
+  .bon-meta .livreur { text-align: end; overflow-wrap: break-word; }
+  .party-table, .lines-table { width: 100%; max-width: 100%; border-collapse: collapse; table-layout: fixed; flex-shrink: 0; }
+  .party-table th, .party-table td, .lines-table th, .lines-table td {
+    border: 1pt solid #000; padding: 0.8mm 1.2mm; vertical-align: top; overflow-wrap: break-word;
   }
-  .client-tag { font-size: 7pt; font-weight: 800; letter-spacing: 1.2pt; text-transform: uppercase; }
-  .client-name { font-weight: 800; font-size: 12pt; line-height: 1.15; overflow-wrap: anywhere; }
-  .client-phone { font-weight: 800; font-size: 16pt; line-height: 1.1; }
-  .client-addr { font-weight: 700; font-size: 10pt; line-height: 1.25; overflow-wrap: anywhere; }
-  .client-zone { font-weight: 800; font-size: 10pt; line-height: 1.25; }
+  .party-table th, .lines-table th { font-size: 7.5pt; font-weight: 700; text-align: center; background: #fff; }
+  .party-table th { width: 50%; }
+  .party-cell { font-size: 7.5pt; line-height: 1.25; }
+  .party-name { font-weight: 700; }
+  .client-name { font-weight: 800; font-size: 10pt; line-height: 1.15; overflow-wrap: anywhere; }
+  .client-phone { font-weight: 800; font-size: 14pt; line-height: 1.1; margin: 0.5mm 0; }
+  .client-addr { font-weight: 700; font-size: 9pt; line-height: 1.2; overflow-wrap: anywhere; }
+  .lines-table { font-size: 8pt; }
+  .lines-table col.col-qty { width: 10mm; }
+  .lines-table col.col-des { width: auto; }
+  .lines-table col.col-pu { width: 18mm; }
+  .lines-table col.col-tot { width: 20mm; }
+  .des-cell { text-align: start; line-height: 1.2; }
+  .label.dense { gap: 0.5mm; }
+  .lines-table.dense th, .lines-table.dense td { padding-top: 0.45mm; padding-bottom: 0.45mm; }
+  .lines-table.dense .des-clamp { -webkit-line-clamp: 1; }
+  .des-clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .num-cell { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .qty-black { background: #000 !important; color: #fff !important; font-weight: 800; font-size: 10pt; text-align: center; }
+  .qty-black span { color: #fff !important; }
+  .qty-plain { background: #fff !important; color: #000 !important; font-weight: 700; text-align: center; }
+  .vat-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); font-size: 8pt; font-weight: 700; border: 1pt solid #000;
+    flex-shrink: 0; min-width: 0;
+  }
+  .vat-row > span { padding: 0.9mm 1.2mm; text-align: center; white-space: nowrap; }
+  .vat-row > span + span { border-inline-start: 1pt solid #000; }
+  .vat-row.ttc-only { grid-template-columns: 1fr; }
   .pay-bar {
     background: #000 !important; color: #fff !important; font-weight: 800; font-size: 14pt; line-height: 1.1;
     text-align: center; padding: 1.8mm 1mm; flex-shrink: 0;
   }
   .pack-row { display: flex; align-items: center; justify-content: space-between; gap: 2mm; flex-shrink: 0; }
-  .pack { font-weight: 800; font-size: 22pt; line-height: 1; border: 1.6pt solid #000; padding: 1mm 3mm; text-transform: uppercase; }
+  .pack { font-weight: 800; font-size: 14pt; line-height: 1.1; }
   .open-row { font-size: 8pt; font-weight: 700; text-align: end; line-height: 1.2; }
-  .items { flex-shrink: 0; font-size: 8pt; line-height: 1.25; margin: 0; padding: 0; list-style: none; }
-  .items li { display: flex; gap: 1.5mm; align-items: baseline; }
-  .items .q { font-weight: 800; flex-shrink: 0; min-width: 6mm; }
-  .items .more { font-weight: 700; }
   .remark { font-size: 8pt; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; flex-shrink: 0; }
-  .sender {
-    flex-shrink: 0; font-size: 7pt; line-height: 1.25; border-top: 0.6pt solid #000; padding-top: 0.8mm;
-    display: flex; justify-content: space-between; gap: 2mm;
-  }
-  .sender .from { min-width: 0; flex: 1; overflow-wrap: anywhere; }
-  .sender .logo { max-height: 6mm; max-width: 16mm; flex-shrink: 0; display: block; }
-  .sender .ref { flex-shrink: 0; text-align: end; font-weight: 700; }
+  .logo { max-height: 8mm; max-width: 28mm; display: block; margin-bottom: 0.5mm; }
+  .footer { font-size: 7pt; text-align: center; color: #000; border-top: 0.5pt solid #000; padding-top: 0.5mm; flex-shrink: 0; }
   bdi { unicode-bidi: isolate; }
 `
 }
@@ -205,6 +233,7 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
   const phone = formatLabelPhone(label.customerPhone)
   const sender = label.sender ?? data.sender
   const d = data.decimals
+  const money = (n: number) => docLtr(formatMoney(n, d, loc))
   // COD only: the customer always pays on delivery.
   const payText = escapeHtml(
     tx('printDoc.label.amountDue', { amount: docLtr(`${formatMoney(label.totalTtc, d, loc)} ${label.currency || 'TND'}`) }),
@@ -213,9 +242,10 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
   const qr = label.qrSvg ? `<span class="svg-wrap">${label.qrSvg}</span>` : `<div class="qr-ph">QR</div>`
   const barcode = label.barcodeSvg ? `<span class="svg-wrap">${label.barcodeSvg}</span>` : ''
   const code = (label.barcodeCode ?? label.trackingNumber).trim()
-  const trackingText = label.barcodeCode && label.trackingNumber && label.trackingNumber !== label.barcodeCode
-    ? `<div class="trk">${escapeHtml(tx('printDoc.label.tracking', { number: label.trackingNumber }))}</div>`
-    : ''
+  const trackingText =
+    label.trackingNumber && label.trackingNumber !== code
+      ? `<div class="trk" dir="ltr">${escapeHtml(tx('printDoc.label.tracking', { number: label.trackingNumber }))}</div>`
+      : ''
 
   const carrierShown = (label.carrierName ?? data.carrierName ?? '').trim()
   const carrierLogo =
@@ -224,61 +254,127 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
       : ''
   const carrierBanner =
     carrierShown && carrierShown !== '—'
-      ? `<div class="carrier-banner">${carrierLogo}${bidi(escapeHtml(carrierShown), 'span')}</div>`
+      ? `<div class="carrier-banner">${carrierLogo}${bidi(escapeHtml(tx('printDoc.label.courier', { name: carrierShown })), 'span')}</div>`
       : ''
 
   const zone = [label.shippingLocality, label.shippingCity, docGovernorate(loc, label.shippingGov), label.shippingZip]
     .map((x) => x?.trim())
     .filter(Boolean)
-    .join(' · ')
+    .join(', ')
   const street = [label.shippingAddress, label.shippingLandmark]
     .map((x) => x?.trim())
     .filter(Boolean)
     .join(' · ')
 
-  const MAX_ITEMS = 6
-  const shown = label.lines.slice(0, MAX_ITEMS)
+  // Fewer product rows when the shipping and discount rows also need room: the rest is « +N articles ».
+  const extraRows = (label.shippingFee > 0 || label.discount > 0 ? 1 : 0) + (label.discount > 0 ? 1 : 0)
+  const maxItems = Math.max(3, 6 - extraRows)
+  const shown = label.lines.slice(0, maxItems)
   const hidden = label.linesOmitted + (label.lines.length - shown.length)
-  const items = shown
-    .map((l) => `<li><span class="q">${escapeHtml(String(l.qty))}×</span>${bidi(escapeHtml(l.title), 'span')}</li>`)
+  const linesHtml = shown
+    .map(
+      (l) => `
+      <tr>
+        <td class="qty-black"><span>${escapeHtml(String(l.qty))}</span></td>
+        <td class="des-cell"><div class="des-clamp" dir="auto" style="unicode-bidi:plaintext">${escapeHtml(l.title)}</div></td>
+        <td class="num-cell">${money(l.unitPrice)}</td>
+        <td class="num-cell">${money(l.lineTotal)}</td>
+      </tr>`,
+    )
     .join('')
-  const more = hidden > 0 ? `<li class="more">${escapeHtml(tx('printDoc.label.moreItems', { count: hidden }))}</li>` : ''
+  const dense = shown.length + extraRows + (hidden > 0 ? 1 : 0) >= 5
+  const omitted =
+    hidden > 0
+      ? `<tr><td class="qty-plain">+</td><td class="des-cell" colspan="3">${escapeHtml(tx('printDoc.label.moreItems', { count: hidden }))}</td></tr>`
+      : ''
+  const shipping =
+    label.shippingFee > 0 || label.discount > 0
+      ? `<tr>
+          <td class="qty-plain"></td>
+          <td class="des-cell">${escapeHtml(tx('printDoc.label.shippingFee'))}</td>
+          <td class="num-cell">${money(label.shippingFee)}</td>
+          <td class="num-cell">${money(label.shippingFee)}</td>
+        </tr>`
+      : ''
+  const discountName = label.discountUnits
+    ? tx('printDoc.label.discountOffer', { units: label.discountUnits })
+    : label.discountLabel
+      ? `${tx('printDoc.discount')} (${label.discountLabel})`
+      : tx('printDoc.discount')
+  const discount =
+    label.discount > 0
+      ? `<tr>
+          <td class="qty-plain"></td>
+          <td class="des-cell">${escapeHtml(discountName)}</td>
+          <td class="num-cell">−${money(label.discount)}</td>
+          <td class="num-cell">−${money(label.discount)}</td>
+        </tr>`
+      : ''
+
+  const vatRow = data.showHtVat
+    ? `<div class="vat-row">
+      <span>${escapeHtml(tx('printDoc.label.totalHt', { amount: money(label.totalHt) }))}</span>
+      <span>${escapeHtml(tx('printDoc.label.vat', { rate: money0(label.vatRate, loc) }))}</span>
+      <span>${escapeHtml(tx('printDoc.label.totalTtc', { amount: money(label.totalTtc) }))}</span>
+    </div>`
+    : `<div class="vat-row ttc-only"><span>${escapeHtml(tx('printDoc.label.total', { amount: money(label.totalTtc) }))}</span></div>`
 
   const pack = label.bagFormat?.trim() ? `<div class="pack">${escapeHtml(label.bagFormat.trim())}</div>` : '<div></div>'
   const remark = label.remark?.trim()
-  const senderLine = [sender.name, label.warehouseName?.trim(), sender.address].map((x) => x?.trim()).filter(Boolean).join(' · ')
-  const senderPhone = formatLabelPhone(sender.phone)
+  const logo = logoDataUrl && logoDataUrl.startsWith('data:') ? `<img class="logo" alt="" src="${logoDataUrl}" />` : ''
+  const courierName = carrierShown && carrierShown !== '—' ? carrierShown : (data.carrierName ?? '')
 
   return `
-  <article class="label">
+  <article class="label${dense ? ' dense' : ''}">
     ${carrierBanner}
-    <div class="codes">
+    <div class="top-codes">
+      <div class="qr-cell">${qr}</div>
       <div class="bc-cell">
         ${barcode}
         <div class="bc-code" dir="ltr">${escapeHtml(code)}</div>
         ${trackingText}
       </div>
-      <div class="qr-cell">${qr}</div>
     </div>
-    <section class="client">
-      <div class="client-tag">${escapeHtml(tx('printDoc.col.client'))}</div>
-      ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
-      ${phone ? `<div class="client-phone">${escapeHtml(docLtr(phone))}</div>` : ''}
-      ${street ? bidi(escapeHtml(street), 'div', 'client-addr') : ''}
-      ${zone ? bidi(escapeHtml(zone), 'div', 'client-zone') : ''}
-    </section>
+    <div class="cut-line"></div>
+    <div class="header-box">
+      ${logo}
+      ${bidi(escapeHtml(tx('printDoc.label.title', { number: code })), 'div', 'bon-title')}
+      <div class="bon-meta">
+        <span>${escapeHtml(tx('printDoc.label.date', { date: label.dateLabel }))}</span>
+        ${bidi(escapeHtml(tx('printDoc.label.courier', { name: courierName })), 'span', 'livreur')}
+      </div>
+    </div>
+    <table class="party-table">
+      <thead><tr><th>${escapeHtml(tx('printDoc.label.sender'))}</th><th>${escapeHtml(tx('printDoc.col.client'))}</th></tr></thead>
+      <tbody><tr>
+        <td class="party-cell">
+          ${bidi(escapeHtml(sender.name), 'div', 'party-name')}
+          ${label.warehouseName?.trim() ? bidi(escapeHtml(tx('printDoc.warehouse', { name: label.warehouseName.trim() })), 'div') : ''}
+          ${sender.address?.trim() ? bidi(escapeHtml(tx('printDoc.label.address', { address: sender.address.trim() })), 'div') : ''}
+          ${data.showTaxId === true && sender.mf?.trim() ? `<div>${escapeHtml(tx('printDoc.label.taxId', { value: docLtr(sender.mf.trim()) }))}</div>` : ''}
+          ${sender.phone?.trim() ? `<div>${escapeHtml(tx('printDoc.label.phone', { phone: docLtr(formatLabelPhone(sender.phone)) }))}</div>` : ''}
+        </td>
+        <td class="party-cell">
+          ${label.customerName?.trim() ? bidi(escapeHtml(label.customerName.trim()), 'div', 'client-name') : ''}
+          ${phone ? `<div class="client-phone">${escapeHtml(docLtr(phone))}</div>` : ''}
+          ${street ? bidi(escapeHtml(street), 'div', 'client-addr') : ''}
+          ${zone ? bidi(escapeHtml(zone), 'div', 'client-addr') : ''}
+        </td>
+      </tr></tbody>
+    </table>
+    <table class="lines-table${dense ? ' dense' : ''}">
+      <colgroup><col class="col-qty" /><col class="col-des" /><col class="col-pu" /><col class="col-tot" /></colgroup>
+      <thead><tr><th>${escapeHtml(tx('printDoc.col.qty'))}</th><th>${escapeHtml(tx('printDoc.col.item'))}</th><th>${escapeHtml(tx('printDoc.col.unitPrice'))}</th><th>${escapeHtml(tx('printDoc.col.total'))}</th></tr></thead>
+      <tbody>${linesHtml}${omitted}${shipping}${discount}</tbody>
+    </table>
+    ${vatRow}
     <div class="pay-bar">${payText}</div>
     <div class="pack-row">
       ${pack}
       <div class="open-row">${escapeHtml(tx('printDoc.label.packageOpen', { value: tx(label.packageOpen ? 'printDoc.yes' : 'printDoc.no') }))}</div>
     </div>
-    <ul class="items">${items}${more}</ul>
     ${remark ? bidi(escapeHtml(tx('printDoc.label.remark', { text: remark })), 'div', 'remark') : ''}
-    <div class="sender">
-      ${logoDataUrl && logoDataUrl.startsWith('data:') ? `<img class="logo" alt="" src="${logoDataUrl}" />` : ''}
-      ${bidi(escapeHtml(tx('printDoc.label.from', { sender: senderLine })), 'div', 'from')}
-      <div class="ref">${escapeHtml(label.ref)}${senderPhone ? ` · ${escapeHtml(docLtr(senderPhone))}` : ''}</div>
-    </div>
+    <div class="footer">${escapeHtml(tx('printDoc.footer'))}</div>
   </article>`
 }
 
@@ -432,12 +528,27 @@ const MANIFEST_PRINT_CSS = `
   .sign-box strong { display: block; font-size: 10pt; margin-bottom: 3mm; }
   .sign-box div { margin-bottom: 4mm; }
   td.num, th.num { text-align: center; white-space: nowrap; }
+  /* Phone and COD never wrap: they get the width they need, the other columns give way. */
+  td.phone, th.phone { white-space: nowrap; min-width: 30mm; }
+  td.cod, th.cod { white-space: nowrap; min-width: 30mm; text-align: end; }
   .carrier-big {
     font-size: 30pt; font-weight: 800; line-height: 1.05; text-transform: uppercase; letter-spacing: 0.5pt;
     border: 1.5pt solid #000; padding: 3mm 4mm; margin: 0 0 5mm; text-align: center; overflow-wrap: anywhere;
   }
   .manifest-page + .manifest-page { page-break-before: always; break-before: page; }
 `
+
+/** Sender block of a manifest: pickup address and phone under the store name. */
+function senderLines(data: PrintManifestPayload, tx: (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) => string): string {
+  const s = data.sender
+  if (!s) return ''
+  return [
+    s.address.trim()
+      ? `<div dir="auto" style="unicode-bidi:plaintext">${tx('printDoc.manifestPage.pickupAddress', { address: s.address.trim() })}</div>`
+      : '',
+    s.phone.trim() ? `<div>${tx('printDoc.manifestPage.phone', { phone: docLtr(formatLabelPhone(s.phone)) })}</div>` : '',
+  ].join('')
+}
 
 /** Document HTML — manifeste d’enlèvement (impression iframe srcdoc et PDF serveur). */
 export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintRenderOptions): string {
@@ -459,13 +570,13 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
       <td>${escapeHtml(r.tracking)}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.client)}</td>
       ${withBrand ? `<td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.brand ?? '—')}</td>` : ''}
-      <td>${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
+      <td class="phone">${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(
         [r.governorate && r.governorate !== '—' ? docGovernorate(loc, r.governorate) : '', r.city]
           .filter((x) => x && x !== '—')
           .join(' · ') || '—',
       )}</td>
-      <td>${escapeHtml(docLtr(r.cod))}</td>
+      <td class="cod">${escapeHtml(docLtr(r.cod))}</td>
       ${withQr ? `<td class="qr-cell">${r.qrSvg ?? ''}</td>` : ''}
     </tr>`,
     )
@@ -483,6 +594,8 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
     <div>
       <h1>${tx('printDoc.manifest.title', { code: data.code })}</h1>
       <div class="meta">
+        ${data.sender?.name?.trim() ? `<div dir="auto" style="unicode-bidi:plaintext">${tx('printDoc.manifest.sender', { name: data.sender.name.trim() })}</div>` : ''}
+        ${senderLines(data, tx)}
         <div>${tx('printDoc.manifest.carrier', { name: data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName })}</div>
         <div>${tx('printDoc.warehouse', { name: data.warehouseName?.trim() || docText(loc, 'printDoc.noWarehouse') })}</div>
         <div>${tx('printDoc.manifest.pickupDate', { date: pickup })}</div>
@@ -495,7 +608,7 @@ export function buildManifestPrintHtml(data: PrintManifestPayload, opts?: PrintR
     <thead>
       <tr>
         <th>#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
-        ${withBrand ? `<th>${tx('printDoc.col.brand')}</th>` : ''}<th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.col.governorate')}</th><th>${tx('printDoc.col.cod')}</th>
+        ${withBrand ? `<th>${tx('printDoc.col.brand')}</th>` : ''}<th class="phone">${tx('printDoc.col.phone')}</th><th>${tx('printDoc.col.governorate')}</th><th class="cod">${tx('printDoc.col.cod')}</th>
         ${withQr ? `<th>${tx('printDoc.col.qr')}</th>` : ''}
       </tr>
     </thead>
@@ -530,14 +643,14 @@ function manifestPageBody(
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.ref)}</td>
       <td>${escapeHtml(r.tracking)}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(r.client)}</td>
-      <td>${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
+      <td class="phone">${escapeHtml(docLtr(formatLabelPhone(r.phone)))}</td>
       <td dir="auto" style="unicode-bidi:plaintext">${escapeHtml(
         [r.governorate && r.governorate !== '—' ? docGovernorate(loc, r.governorate) : '', r.city]
           .filter((x) => x && x !== '—')
           .join(' · ') || '—',
       )}</td>
       <td class="num">${r.parcels ?? 1}</td>
-      <td>${escapeHtml(docLtr(r.cod))}</td>
+      <td class="cod">${escapeHtml(docLtr(r.cod))}</td>
     </tr>`,
     )
     .join('')
@@ -553,6 +666,7 @@ function manifestPageBody(
   <h1>${tx('printDoc.manifestPage.title', { code: data.code })}</h1>
   <div class="meta">
     <div>${tx('printDoc.manifestPage.store', { name: info.storeName })}</div>
+    ${senderLines(data, tx)}
     <div>${tx('printDoc.manifestPage.carrier', { name: data.hasCarrier === false ? docText(loc, 'printDoc.lot.noCarrier') : data.carrierName })}</div>
     <div>${tx('printDoc.manifestPage.dateTime', { date: docDateTime(loc, data.generatedAt, opts?.timeZone) })}</div>
     <div>${tx('printDoc.manifestPage.number', { code: data.code })}</div>
@@ -562,7 +676,7 @@ function manifestPageBody(
     <thead>
       <tr>
         <th class="num">#</th><th>${tx('printDoc.col.ref')}</th><th>${tx('printDoc.col.tracking')}</th><th>${tx('printDoc.col.client')}</th>
-        <th>${tx('printDoc.col.phone')}</th><th>${tx('printDoc.manifestPage.colZone')}</th><th class="num">${tx('printDoc.manifestPage.colParcels')}</th><th>${tx('printDoc.col.cod')}</th>
+        <th class="phone">${tx('printDoc.col.phone')}</th><th>${tx('printDoc.manifestPage.colZone')}</th><th class="num">${tx('printDoc.manifestPage.colParcels')}</th><th class="cod">${tx('printDoc.col.cod')}</th>
       </tr>
     </thead>
     <tbody>${rows}</tbody>

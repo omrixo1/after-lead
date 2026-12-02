@@ -29,6 +29,15 @@ describe('buildLabelsPrintHtml', () => {
     expect(html).toContain('AL79TN1042')
   })
 
+  it('the matricule fiscal is hidden from the Expéditeur block unless the setting is on', () => {
+    const opts = { senderName: 'Shop', senderPhone: '98111222', senderAddress: 'Rue 1', senderMf: '1234567/A/M/000' }
+    expect(buildLabelsPrintHtml(buildSampleLabelPayload(opts))).not.toContain('1234567/A/M/000')
+    expect(buildLabelsPrintHtml(buildSampleLabelPayload({ ...opts, showTaxId: true }))).toContain('1234567/A/M/000')
+    // A payload without the flag (older job) hides it too.
+    const { showTaxId: _omit, ...legacy } = buildSampleLabelPayload({ ...opts, showTaxId: true })
+    expect(buildLabelsPrintHtml(legacy as ReturnType<typeof buildSampleLabelPayload>)).not.toContain('1234567/A/M/000')
+  })
+
   it('no text below 7pt anywhere on the label', () => {
     const html = buildLabelsPrintHtml(
       buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' }),
@@ -41,20 +50,50 @@ describe('buildLabelsPrintHtml', () => {
     }
   })
 
-  it('the client block is the biggest text: name 12pt, phone 16pt bold, address and zone 10pt bold', () => {
+  it('readability sizes: client name 10pt, phone 14pt, address 9pt (bold), sender 7.5pt, tables 8pt', () => {
     const html = buildLabelsPrintHtml(
       buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' }),
     )
     const rule = (selector: string) => new RegExp(`\\${selector}\\s*\\{([^}]*)\\}`).exec(html)?.[1] ?? ''
     const bold = /font-weight:\s*(700|800|900)/
-    expect(rule('.client-name')).toMatch(/font-size:\s*12pt/)
-    expect(rule('.client-phone')).toMatch(/font-size:\s*16pt/)
+    expect(rule('.client-name')).toMatch(/font-size:\s*10pt/)
+    expect(rule('.client-name')).toMatch(bold)
+    expect(rule('.client-phone')).toMatch(/font-size:\s*14pt/)
     expect(rule('.client-phone')).toMatch(bold)
-    for (const sel of ['.client-addr', '.client-zone']) {
-      expect(rule(sel)).toMatch(/font-size:\s*10pt/)
-      expect(rule(sel)).toMatch(bold)
-    }
+    expect(rule('.client-addr')).toMatch(/font-size:\s*9pt/)
+    expect(rule('.client-addr')).toMatch(bold)
+    expect(rule('.party-cell')).toMatch(/font-size:\s*7\.5pt/)
+    expect(html).toMatch(/\.lines-table\s*\{\s*font-size:\s*8pt/)
     expect(rule('.pay-bar')).toMatch(/font-size:\s*14pt/)
+  })
+
+  it('is the classic « Bon de livraison »: codes, delivery-note box, sender | client, lines, totals, pay bar, footer', () => {
+    const data = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    const html = buildLabelsPrintHtml({ ...data, showHtVat: true })
+    const order = ['carrier-banner', 'top-codes', 'cut-line', 'header-box', 'party-table', 'lines-table', 'vat-row', 'pay-bar', 'pack-row', 'footer']
+    const at = order.map((c) => html.indexOf(`class="${c}`))
+    expect(at.every((i) => i >= 0)).toBe(true)
+    expect([...at].sort((x, y) => x - y)).toEqual(at)
+    expect(html).toContain('Bon de livraison N°')
+    expect(html).toContain('Livreur : ')
+    expect(html).toMatch(/T\.HT : [^<]+<\/span>\s*<span>TVA 19 %<\/span>\s*<span>T\.TTC : /)
+  })
+
+  it('the discount row names the offer (« Remise (offre 2 unités) ») after the shipping row', () => {
+    const data = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    const label = { ...data.labels[0]!, discount: 9.98, discountUnits: 2 }
+    const html = buildLabelsPrintHtml({ ...data, labels: [label] })
+    expect(html).toContain('Remise (offre 2 unités)')
+    expect(html.indexOf('Frais de livraison')).toBeLessThan(html.indexOf('Remise (offre 2 unités)'))
+  })
+
+  it('shows the first lines and « +N articles » when the order has more lines than fit', () => {
+    const data = buildSampleLabelPayload({ senderName: 'S', senderPhone: '98', senderAddress: 'A', senderMf: '' })
+    const lines = Array.from({ length: 9 }, (_, i) => ({ qty: 1, title: `Produit ${i + 1}`, unitPrice: 10, lineTotal: 10 }))
+    const html = buildLabelsPrintHtml({ ...data, labels: [{ ...data.labels[0]!, lines, linesOmitted: 0 }] })
+    expect(html).toContain('Produit 1')
+    expect(html).not.toContain('Produit 9')
+    expect(html).toMatch(/\+\d+ articles/)
   })
 
   it('the label carries the repère after the street, and localité + code postal in the zone line', () => {
@@ -70,7 +109,7 @@ describe('buildLabelsPrintHtml', () => {
     }
     const html = buildLabelsPrintHtml({ ...data, labels: [label] })
     expect(html).toContain('12 rue de Marseille · face à la poste')
-    expect(html).toMatch(/Marsa Plage · La Marsa · [^<]*Tunis[^<]* · 2070/)
+    expect(html).toMatch(/Marsa Plage, La Marsa, [^<]*Tunis[^<]*, 2070/)
   })
 
   it('A4 prints four labels per sheet, A6 prints the label at 105×148 mm', () => {

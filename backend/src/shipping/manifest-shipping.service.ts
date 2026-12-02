@@ -13,6 +13,7 @@ import { OrderTransitionService } from '../orders/order-transition.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { ScanTokenService } from '../scan/scan-token.service'
 import { readDocumentLocale } from '../tenant/document-locale'
+import { TenantCompanyService } from '../tenant/tenant-company.service'
 import { LabelPdfService } from './label-pdf.service'
 import { moneyText } from '../common/money-text'
 
@@ -23,14 +24,16 @@ export class ManifestShippingService {
     private readonly tokens: ScanTokenService,
     private readonly transitions: OrderTransitionService,
     private readonly labels: LabelPdfService,
+    /** Sender block of the manifest page (store name, pickup address, phone). */
+    private readonly company?: TenantCompanyService,
   ) {}
 
   /** Manifests are shared per carrier + warehouse + day; `boutiqueIds` only narrows what a member sees. */
   async list(tenantId: string, opts?: { boutiqueIds?: string[] }) {
     const itemsWhere = opts?.boutiqueIds ? { order: { boutiqueId: { in: opts.boutiqueIds } } } : undefined
     const rows = await this.prisma.shippingManifest.findMany({
-      // Empty open manifests (created by the old flow, never filled) are noise: not listed.
-      where: { tenantId, NOT: { status: ShippingManifestStatus.OPEN, items: { none: {} } } },
+      // A manifest without a parcel (old flow, emptied lot) is noise whatever its status: not listed.
+      where: { tenantId, items: { some: itemsWhere ? itemsWhere : {} } },
       orderBy: { createdAt: 'desc' },
       take: 100,
       include: {
@@ -396,7 +399,7 @@ export class ManifestShippingService {
       lot.carrierAccountId &&
       manifest.carrierAccountId !== lot.carrierAccountId
     ) {
-      const name = lot.carrierAccount?.name || 'un autre transporteur'
+      const name = lot.carrierAccount?.name || 'un autre livreur'
       throw new BadRequestException(apiMessage('shipping.carrierMismatchNamed', { name }))
     }
     if (
@@ -585,7 +588,13 @@ export class ManifestShippingService {
       }
     }
     const carrierName = m.carrierAccount?.name ?? (m.courierLabel?.trim() || null)
-    const sheet = m.scanBatchId ? await this.manifestInfo(tenantId, m, rows) : null
+    // Sender block (store name, pickup address, phone): same resolution as the labels (store > warehouse > company).
+    const sender = this.company
+      ? await this.company
+          .resolveSender(tenantId, m.warehouse?.id ?? null, m.items[0]?.order.boutique?.id ?? null)
+          .catch(() => null)
+      : null
+    const sheet = m.scanBatchId ? await this.manifestInfo(tenantId, m, rows, sender) : null
     const orderWarehouses = [
       ...new Set(m.items.map((it) => it.order.warehouse?.name).filter((n): n is string => Boolean(n))),
     ]
@@ -593,7 +602,7 @@ export class ManifestShippingService {
       type: 'manifest' as const,
       code: m.code,
       hasCarrier: carrierName != null,
-      carrierName: carrierName ?? 'Sans transporteur',
+      carrierName: carrierName ?? 'Sans livreur',
       warehouseName: m.warehouse?.name ?? (orderWarehouses.length ? orderWarehouses.join(', ') : null),
       pickupDate: m.pickupDate?.toISOString() ?? null,
       manifestQrUrl: manifestQr.url,
@@ -612,6 +621,15 @@ export class ManifestShippingService {
       totalCod: moneyText(totalCod),
       generatedAt: (sheet ? m.createdAt : new Date()).toISOString(),
       documentLocale: await readDocumentLocale(this.prisma, tenantId),
+      ...(sender
+        ? {
+            sender: {
+              name: sender.name?.trim() || '',
+              address: sender.address?.trim() || '',
+              phone: sender.phone?.trim() || '',
+            },
+          }
+        : {}),
       ...(sheet ? { sheet } : {}),
     }
   }
@@ -621,6 +639,7 @@ export class ManifestShippingService {
     tenantId: string,
     m: { items: Array<{ orderId: string; order: { externalNumber: string | null; id: string } }>; createdById: string | null },
     rows: Array<{ ref: string; parcels?: number }>,
+    sender: { name: string } | null,
   ) {
     const [tenant, user, bags] = await Promise.all([
       this.prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }),
@@ -645,7 +664,7 @@ export class ManifestShippingService {
       totalPieces += parcels
     })
     return {
-      storeName: tenant?.name ?? '—',
+      storeName: sender?.name?.trim() || tenant?.name || '—',
       preparedBy: user?.fullName?.trim() || user?.email || user?.phone || '—',
       totalPieces,
     }

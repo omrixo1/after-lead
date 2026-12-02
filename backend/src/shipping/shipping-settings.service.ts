@@ -64,14 +64,13 @@ export class ShippingSettingsService {
     if (!MANAGERS.has(role)) {
       throw new ForbiddenException(apiMessage('shipping.adminOnly'))
     }
+    if (patch.defaultCarrierAccountId === null) {
+      // The default livreur is required: it can be replaced, never removed.
+      throw new BadRequestException(apiMessage('shipping.defaultCarrierRequired'))
+    }
     if (patch.defaultCarrierAccountId) {
       const acc = await this.prisma.carrierAccount.findFirst({
-        where: {
-          id: patch.defaultCarrierAccountId,
-          tenantId,
-          active: true,
-          NOT: { carrierKey: 'internal' },
-        },
+        where: { id: patch.defaultCarrierAccountId, tenantId, active: true },
       })
       if (!acc) throw new NotFoundException(apiMessage('shipping.carrierAccountNotFound'))
     }
@@ -144,7 +143,7 @@ export class ShippingSettingsService {
         labelFormat: patch.labelFormat ?? LabelFormat.A6_THERMAL,
         printMode: patch.printMode ?? PrintMode.BROWSER,
         defaultCarrierAccountId: patch.defaultCarrierAccountId ?? null,
-        showHtVat: patch.showHtVat ?? true,
+        showHtVat: patch.showHtVat ?? false,
         showTaxIdOnLabel: patch.showTaxIdOnLabel === true,
         packageOpenDefault: patch.packageOpenDefault ?? true,
         labelDecimals: patch.labelDecimals ?? 3,
@@ -161,6 +160,17 @@ export class ShippingSettingsService {
       },
       update: { ...data, updatedAt: new Date() },
     })
+    if (patch.defaultCarrierAccountId) {
+      // The account flag follows the setting: exactly one default livreur.
+      await this.prisma.carrierAccount.updateMany({
+        where: { tenantId, id: { not: patch.defaultCarrierAccountId } },
+        data: { isDefault: false },
+      })
+      await this.prisma.carrierAccount.updateMany({
+        where: { tenantId, id: patch.defaultCarrierAccountId },
+        data: { isDefault: true },
+      })
+    }
     return this.toView(row)
   }
 

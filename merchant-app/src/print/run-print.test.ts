@@ -294,7 +294,9 @@ describe('prepare + reprint reach print()', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:labels', revokeObjectURL: () => undefined }))
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
     const res = await printLabelsFromClick('tok', ['o1'])
-    expect(res).toMatchObject({ kind: 'pdf', printed: true })
+    // One message only: « downloaded », never « opened » at the same time.
+    expect(res).toMatchObject({ kind: 'pdf', printed: true, opened: false })
+    expect(res.message).not.toMatch(/ouvert|opened/i)
     expect(click).toHaveBeenCalledTimes(1)
   })
 })

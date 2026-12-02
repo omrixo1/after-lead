@@ -22,6 +22,11 @@ export type TablePrintDocument = {
   sections: TablePrintSection[]
 }
 
+/** Up to 5 boxes share one row (never one orphan box that wraps); more than 5 wrap in rows of 4. */
+function kpiColumns(n: number): number {
+  return n >= 1 && n <= 5 ? n : 4
+}
+
 const CSS = [
   '@page{size:A4;margin:12mm}',
   'body{font-family:system-ui,-apple-system,sans-serif;font-size:11px;color:#111;margin:0}',
@@ -64,7 +69,7 @@ function sectionHtml(s: TablePrintSection): string {
     `<h1>${esc(s.title)}</h1>`,
     s.meta ? `<div class="meta">${esc(s.meta)}</div>` : '',
     s.kpis?.length
-      ? `<div class="kpis">${s.kpis.map(([k, v]) => `<div class="kpi">${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>`
+      ? `<div class="kpis" style="grid-template-columns:repeat(${kpiColumns(s.kpis.length)},1fr)">${s.kpis.map(([k, v]) => `<div class="kpi">${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>`
       : '',
     `<table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table>`,
     s.signatures?.length ? `<div class="sign">${s.signatures.map((x) => `<div>${esc(x)}</div>`).join('')}</div>` : '',

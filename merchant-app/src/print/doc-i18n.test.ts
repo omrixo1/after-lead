@@ -41,8 +41,9 @@ describe('printed documents follow the workspace document language', () => {
     expect(html).toContain('Suivi : AL79TN1042')
     expect(html).toContain('Ouverture du colis : oui')
     expect(html).toContain('Montant à payer : 79,000 TND')
-    // The label carries no HT / TVA line (that stays on invoices) and no invisible bidi marker.
-    expect(html).not.toMatch(/\bTVA\b|\bHT\b/)
+    // The T.HT | TVA | T.TTC row follows the « show HT / TVA » setting; no invisible bidi marker.
+    expect(html).toMatch(/T\.HT : [^<]+<\/span>\s*<span>TVA 19 %<\/span>/)
+    expect(buildLabelsPrintHtml({ ...sample(), showHtVat: false })).not.toMatch(/\bTVA\b|\bHT\b/)
     expect(html).not.toMatch(/[\u2066-\u2069]/)
   })
 
@@ -148,14 +149,14 @@ describe('printed documents follow the workspace document language', () => {
   })
 
   it('manifest without carrier or warehouse says so in the document language (never « — »)', () => {
-    const bare = { ...manifest(), hasCarrier: false, carrierName: 'Sans transporteur', warehouseName: null }
+    const bare = { ...manifest(), hasCarrier: false, carrierName: 'Sans livreur', warehouseName: null }
     const fr = buildManifestPrintHtml(bare)
-    expect(fr).toContain('Transporteur / livreur : Sans transporteur')
+    expect(fr).toContain('Livreur : Sans livreur')
     expect(fr).toContain('Entrepôt : Sans entrepôt')
     const en = buildManifestPrintHtml({ ...bare, documentLocale: 'en' })
-    expect(en).toContain('Carrier / courier: No carrier')
+    expect(en).toContain('Courier: No courier')
     expect(en).toContain('Warehouse: No warehouse')
-    expect(buildManifestPrintHtml({ ...bare, documentLocale: 'ar' })).toContain('بدون شركة شحن')
+    expect(buildManifestPrintHtml({ ...bare, documentLocale: 'ar' })).toContain('بدون موصّل')
   })
 
   it('times use a 24-hour clock (fr-TN would print AM/PM)', () => {
@@ -170,7 +171,7 @@ describe('printed documents follow the workspace document language', () => {
       lotId: 'l1',
       ref: 'LOT-1',
       status: 'OPEN',
-      carrierName: 'Sans transporteur',
+      carrierName: 'Sans livreur',
       hasCarrier: false,
       documentLocale: 'en',
       warehouseName: 'WH',
@@ -182,10 +183,10 @@ describe('printed documents follow the workspace document language', () => {
       pages: [{ boxIndex: 1, boxCount: 2, continuation: 1, continuationTotal: 1, orders: [] }],
     }
     const html = buildLotLabelHtml(lot)
-    expect(html).toContain('No carrier')
+    expect(html).toContain('No courier')
     expect(html).toContain('Box 1/2')
     expect(html).toContain('3 parcels')
-    expect(html).not.toContain('Sans transporteur')
+    expect(html).not.toContain('Sans livreur')
   })
 
   it('POS receipt in Arabic', () => {

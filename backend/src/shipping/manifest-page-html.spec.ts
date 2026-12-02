@@ -30,6 +30,22 @@ describe('manifest page HTML', () => {
     expect(html.match(/class="sign-box"/g)).toHaveLength(2)
   })
 
+  it('prints the sender block (store, pickup address, phone) and never wraps the phone / COD columns', () => {
+    const html = buildManifestPrintHtml({
+      ...base,
+      sender: { name: 'Vea', address: '12 rue de la Liberté, Tunis, 1002', phone: '71123456' },
+    })
+    expect(html).toContain('12 rue de la Liberté, Tunis, 1002')
+    expect(html).toMatch(/Adresse d’enlèvement/)
+    expect(html).toContain('71 123 456')
+    expect(html).toMatch(/th class="phone"/)
+    expect(html).toMatch(/th class="cod"/)
+    expect(html).toMatch(/td class="phone"/)
+    expect(html).toMatch(/td\.phone, th\.phone \{ white-space: nowrap/)
+    // without sender data no empty lines are printed
+    expect(buildManifestPrintHtml(base)).not.toMatch(/Adresse d’enlèvement/)
+  })
+
   it('escapes customer data', () => {
     expect(buildManifestPrintHtml(base)).not.toContain('Sana <b>')
   })

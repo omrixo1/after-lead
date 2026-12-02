@@ -19,6 +19,7 @@ export function buildSampleLabelPayload(opts: {
   storeName?: string
   vatRate?: number
   showHtVat?: boolean
+  showTaxId?: boolean
   labelDecimals?: number
   packageOpenDefault?: boolean
   /** Remarque d’exemple (par commande en prod). */
@@ -39,6 +40,7 @@ export function buildSampleLabelPayload(opts: {
     carrierName: opts.carrierName || 'Livraison interne',
     storeName: opts.storeName?.trim() || name,
     showHtVat: opts.showHtVat !== false,
+    showTaxId: opts.showTaxId === true,
     decimals,
     sender: {
       name,
