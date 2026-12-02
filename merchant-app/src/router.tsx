@@ -1160,11 +1160,11 @@ export const appRoutes: RouteObject[] = [
                   },
                   {
                     path: 'integrations',
-                    element: <RedirectToTab to="/app/settings/marques" tab="connexions" />,
+                    element: <RedirectToTab to="/app/settings/marques" tab="canaux" />,
                   },
                   {
                     path: 'integrations/connexions',
-                    element: <RedirectToTab to="/app/settings/marques" tab="connexions" />,
+                    element: <RedirectToTab to="/app/settings/marques" tab="canaux" />,
                   },
                   {
                     path: 'integrations/p/:provider',

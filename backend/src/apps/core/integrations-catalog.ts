@@ -102,12 +102,23 @@ export function extraCatalogEntries(): AppCatalogMeta[] {
   ]
 }
 
-/** Statut unifié affiché dans Réglages → Intégrations → Connexions. */
-export function unifiedStatus(raw: string, authFailureCount = 0): IntegrationStatus {
+/**
+ * One vocabulary for list / card / detail:
+ * Connecté | Action requise | Non connecté (pending maps to Non connecté in UI).
+ */
+export function unifiedStatus(
+  raw: string,
+  authFailureCount = 0,
+  lastError?: string | null,
+): IntegrationStatus {
   switch (raw) {
     case 'CONNECTED':
-      return authFailureCount >= 3 ? 'action_required' : 'connected'
+      if (authFailureCount >= 3) return 'action_required'
+      // Stale sync / network error while status still CONNECTED.
+      if (typeof lastError === 'string' && lastError.trim()) return 'action_required'
+      return 'connected'
     case 'ERROR':
+    case 'MISSING_CREDENTIALS':
       return 'action_required'
     case 'DISCONNECTED':
     case 'INACTIVE':
@@ -115,6 +126,23 @@ export function unifiedStatus(raw: string, authFailureCount = 0): IntegrationSta
     default:
       return 'pending'
   }
+}
+
+/** One-line reason under « Action requise ». */
+export function actionRequiredReason(
+  opts: {
+    rawStatus?: string | null
+    lastError?: string | null
+    authFailureCount?: number
+    missingCredentials?: boolean
+  },
+): 'missing_api_key' | 'token_expired' | 'sync_error' | null {
+  if (opts.missingCredentials || opts.rawStatus === 'MISSING_CREDENTIALS') return 'missing_api_key'
+  if ((opts.authFailureCount ?? 0) >= 3 || /token|auth|401|unauthorized|jeté|jeton|expired/i.test(opts.lastError ?? '')) {
+    return 'token_expired'
+  }
+  if (opts.lastError?.trim() || opts.rawStatus === 'ERROR') return 'sync_error'
+  return null
 }
 
 /**

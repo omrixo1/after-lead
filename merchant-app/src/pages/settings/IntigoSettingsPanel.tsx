@@ -27,7 +27,7 @@ import { useInvalidateConnectionStates } from '@/lib/integrations-queries'
 import { formatMoney } from '@/lib/money'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { IntegrationLogo } from '@/pages/settings/integrations-ui'
+import { IntegrationLogo, IntegrationStatusPill } from '@/pages/settings/integrations-ui'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import {
   SettingsToast,
@@ -547,7 +547,7 @@ export function IntigoSettingsPanel() {
         <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Intigo</h1>
         {showConnected ? (
           <>
-            <Chip tone="green">● {t('settings.integrations.status.connected')}</Chip>
+            <IntegrationStatusPill status="connected" />
             <Chip tone="neutral">
               {settings?.environment === 'staging'
                 ? t('settings.integrations.intigo.environmentStaging')
@@ -561,9 +561,17 @@ export function IntigoSettingsPanel() {
             ) : null}
           </>
         ) : (
-          <Chip tone="amber">
-            {t('settings.integrations.intigo.setupProgress', { done: setupDoneCount, total: 3 })}
-          </Chip>
+          <>
+            <IntegrationStatusPill
+              status="action_required"
+              reason={hasKey ? null : 'missing_api_key'}
+              label={
+                hasKey
+                  ? t('settings.integrations.intigo.setupProgress', { done: setupDoneCount, total: 3 })
+                  : undefined
+              }
+            />
+          </>
         )}
       </header>
 

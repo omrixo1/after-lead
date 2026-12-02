@@ -28,6 +28,12 @@ import {
 } from '@/components/ui/sheet'
 import { fetchAppConnections, type AppConnectionRow } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
+import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
+import {
+  formatActionRequiredLine,
+  inferActionRequiredReason,
+} from '@/lib/integration-status'
+import { testAppConnection } from '@/lib/integrations-api'
 import {
   connectionStateLabel,
   integrationLabel,
@@ -49,7 +55,6 @@ import {
   sx,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-import { currentAppDateLocale } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { Button } from '@/components/ui/button'
 import { AnimatedTabs } from '@afterlead/ui'
@@ -73,29 +78,35 @@ type Draft = {
 
 function StatePill({
   state,
+  lastError,
   onClick,
 }: {
   state: ChannelConnectionState
+  lastError?: string | null
   onClick?: () => void
 }) {
   const { t } = useI18n()
+  const line =
+    state === 'action_required'
+      ? formatActionRequiredLine(t, inferActionRequiredReason({ lastError }) ?? (lastError?.trim() ? 'sync_error' : null))
+      : connectionStateLabel(state, t)
   const classes = cn(
     'rounded-full px-2 py-0.5 text-[11px] font-medium',
     state === 'connected' && 'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
     state === 'action_required' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
-    state === 'pending' && 'bg-neutral-100 text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300',
-    (state === 'soon' || state === 'none') && 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
+    (state === 'pending' || state === 'soon' || state === 'none') &&
+      'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
     onClick && 'cursor-pointer transition hover:underline',
   )
-  if (!onClick) return <span className={classes}>{connectionStateLabel(state, t)}</span>
+  if (!onClick) return <span className={classes}>{line}</span>
   return (
     <button
       type="button"
       onClick={onClick}
-      title={t('channelsUi.sales.openConnection')}
+      title={lastError?.trim() || t('channelsUi.sales.openConnection')}
       className={classes}
     >
-      {connectionStateLabel(state, t)}
+      {line}
     </button>
   )
 }
@@ -124,6 +135,7 @@ export function SettingsSalesChannelsPage() {
     newDefaultId: string
     busy: boolean
   } | null>(null)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
 
   const linkedConnectionIds = useMemo(
     () => new Set(items.map((c) => c.connection?.id).filter(Boolean) as string[]),
@@ -384,7 +396,12 @@ export function SettingsSalesChannelsPage() {
               </option>
             ))}
         </select>
-        {defaultChannel ? <StatePill state={defaultChannel.connectionState} /> : null}
+        {defaultChannel ? (
+          <StatePill
+            state={defaultChannel.connectionState}
+            lastError={defaultChannel.connection?.lastError}
+          />
+        ) : null}
       </div>
 
       <div className="mb-4 flex items-center justify-between gap-3">
@@ -478,18 +495,57 @@ export function SettingsSalesChannelsPage() {
                 </td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.boutique.name}</td>
                 <td className="px-3 py-3">
-                  <span className="flex items-center gap-2">
-                    <span className="text-neutral-600 dark:text-neutral-300">
-                      {integrationLabel(c.integration, t)}
+                  <span className="flex flex-col items-start gap-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-neutral-600 dark:text-neutral-300">
+                        {integrationLabel(c.integration, t)}
+                      </span>
+                      <StatePill
+                        state={c.connectionState}
+                        lastError={c.connection?.lastError}
+                        onClick={
+                          c.integration === 'shopify' || c.integration === 'woocommerce'
+                            ? () => navigate(`/app/settings/integrations/p/${c.integration}`)
+                            : undefined
+                        }
+                      />
                     </span>
-                    <StatePill
-                      state={c.connectionState}
-                      onClick={
-                        c.integration === 'shopify' || c.integration === 'woocommerce'
-                          ? () => navigate(`/app/settings/integrations/p/${c.integration}`)
-                          : undefined
-                      }
-                    />
+                    {c.connectionState === 'action_required' && c.connection?.lastError?.trim() ? (
+                      <span className="flex flex-wrap items-center gap-2 text-[11.5px] text-neutral-500">
+                        {c.connection.updatedAt ? (
+                          <span>
+                            {t('channelsUi.sales.lastErrorAt', {
+                              when: formatAppDateTime(c.connection.updatedAt),
+                            })}
+                          </span>
+                        ) : null}
+                        {canManage && c.connection.id ? (
+                          <button
+                            type="button"
+                            disabled={retryingId === c.connection.id}
+                            className="font-medium text-amber-800 underline-offset-2 hover:underline disabled:opacity-60 dark:text-amber-300"
+                            onClick={() => {
+                              void (async () => {
+                                if (!token || !c.connection?.id) return
+                                setRetryingId(c.connection.id)
+                                try {
+                                  const res = await testAppConnection(token, c.connection.id)
+                                  if (res.ok) showSuccess(res.message)
+                                  else showError(res.message)
+                                  await load()
+                                } catch (e) {
+                                  showError(e instanceof Error ? e.message : t('common.error'))
+                                } finally {
+                                  setRetryingId(null)
+                                }
+                              })()
+                            }}
+                          >
+                            {t('channelsUi.sales.retry')}
+                          </button>
+                        ) : null}
+                      </span>
+                    ) : null}
                   </span>
                 </td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{c.ordersCount}</td>

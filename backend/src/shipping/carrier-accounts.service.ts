@@ -100,8 +100,10 @@ export class CarrierAccountsService {
       orderBy: [{ isDefault: 'desc' }, { name: 'asc' }],
       include: { warehouse: { select: { id: true, name: true } } },
     })
-    const coverage = await this.coverageByKey(rows.map((r) => r.carrierKey))
-    return rows.map((r) => this.toView(r, coverage.get(r.carrierKey) ?? null))
+    const allowMock = await isMockCarrierTenant(this.prisma, tenantId)
+    const visible = allowMock ? rows : rows.filter((r) => r.carrierKey !== MOCK_CARRIER_KEY)
+    const coverage = await this.coverageByKey(visible.map((r) => r.carrierKey))
+    return visible.map((r) => this.toView(r, coverage.get(r.carrierKey) ?? null))
   }
 
   /** Governorates each carrier delivers (Intigo: its synchronised regions); null = no list known. */

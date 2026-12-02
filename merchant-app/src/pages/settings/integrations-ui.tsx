@@ -1,32 +1,56 @@
 import { APP_LOGO_SRC, appLogoBg } from '@/lib/apps-logos'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
+import {
+  connectionStatusLabelKey,
+  formatActionRequiredLine,
+  inferActionRequiredReason,
+  toDisplayStatus,
+  type ActionRequiredReason,
+  type ConnectionDisplayStatus,
+} from '@/lib/integration-status'
 import type { IntegrationStatus } from '@/lib/integrations-api'
 import { cn } from '@/lib/utils'
 
-const STATUS_LABEL: Record<IntegrationStatus, MessageKey> = {
-  connected: 'settings.integrations.status.connected',
-  action_required: 'settings.integrations.status.action_required',
-  pending: 'settings.integrations.status.pending',
-  disconnected: 'settings.integrations.status.disconnected',
-}
-
-export function IntegrationStatusPill({ status, label }: { status: IntegrationStatus; label?: string }) {
+export function IntegrationStatusPill({
+  status,
+  label,
+  reason,
+  lastError,
+  missingCredentials,
+}: {
+  status: IntegrationStatus | ConnectionDisplayStatus
+  /** Override the whole pill text when needed. */
+  label?: string
+  reason?: ActionRequiredReason | null
+  lastError?: string | null
+  missingCredentials?: boolean
+}) {
   const { t } = useI18n()
+  const display = toDisplayStatus(status)
+  const inferred =
+    reason ??
+    (display === 'action_required'
+      ? inferActionRequiredReason({ lastError, missingCredentials })
+      : null)
+  const text =
+    label ??
+    (display === 'action_required' && inferred
+      ? formatActionRequiredLine(t, inferred)
+      : t(connectionStatusLabelKey(display)))
   return (
     <span
       className={cn(
         'inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium',
-        status === 'connected' &&
+        display === 'connected' &&
           'bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-300',
-        status === 'action_required' &&
+        display === 'action_required' &&
           'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
-        status === 'pending' &&
-          'bg-neutral-100 text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300',
-        status === 'disconnected' &&
+        display === 'disconnected' &&
           'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400',
       )}
+      title={lastError?.trim() || undefined}
     >
-      {label ?? t(STATUS_LABEL[status])}
+      {text}
     </span>
   )
 }

@@ -13,7 +13,7 @@ import {
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { livreurName, OWN_LIVREURS_KEY, usableLivreurs } from '@/lib/livreur'
 import { formatAppDateTime } from '@/lib/date-format'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
 import {
   useConnectionStatesQuery,
   useUnifiedConnectionsQuery,
@@ -39,8 +39,16 @@ import { cn } from '@/lib/utils'
 import { ConfirmDialog, toast } from '@afterlead/ui'
 import { isApiDown } from '@/lib/api-reachability'
 import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
+import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
+import type { ConnectionDisplayStatus } from '@/lib/integration-status'
 
 type CardTone = 'connected' | 'idle' | 'error' | 'expired'
+
+function toneToDisplay(tone: CardTone): ConnectionDisplayStatus {
+  if (tone === 'connected') return 'connected'
+  if (tone === 'error' || tone === 'expired') return 'action_required'
+  return 'disconnected'
+}
 
 const DETAIL_BASE = '/app/settings/livraison'
 const HIDDEN_KEYS = new Set([
@@ -383,7 +391,10 @@ export function ShippingCarriersTab() {
           >
             <img src={logo} alt="" className="size-full object-contain" loading="lazy" />
           </span>
-          <StatusPill tone={cardTone} t={t} />
+          <IntegrationStatusPill
+            status={toneToDisplay(cardTone)}
+            reason={cardTone === 'expired' ? 'token_expired' : cardTone === 'error' ? 'sync_error' : null}
+          />
         </div>
         <div className="mt-4 min-w-0 flex-1">
           <h3 className="truncate text-[15px] font-semibold leading-5 tracking-tight text-neutral-900 dark:text-neutral-100">
@@ -550,8 +561,10 @@ export function ShippingCarriersTab() {
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label={t('livreur.settings.title')}>
         {[...external, ...(own ? [own] : [])].map((a) => {
           const isOwn = a.carrierKey === OWN_LIVREURS_KEY
+          const isTest = a.carrierKey === 'test' || a.testMode === true
           const selected = a.id === defaultId
           const name = livreurName(a, t) || a.displayName
+          const configureHref = isOwn ? '/app/settings/livraison?tab=options' : `${DETAIL_BASE}/${a.carrierKey}`
           return (
             <div
               key={a.id}
@@ -576,15 +589,20 @@ export function ShippingCarriersTab() {
             >
               <div className="flex items-start justify-between gap-2">
                 <LivreurLogo carrierKey={a.carrierKey} size="lg" />
-                {selected ? (
-                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
-                    {t('livreur.badge.default')}
-                  </span>
-                ) : isOwn ? null : (
-                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
-                    {t('livreur.badge.connected')}
-                  </span>
-                )}
+                <span className="flex flex-wrap items-center justify-end gap-1">
+                  {isTest ? (
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-500/10 dark:text-sky-300">
+                      {t('livreur.badge.test')}
+                    </span>
+                  ) : null}
+                  {selected ? (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-semibold text-white">
+                      {t('livreur.badge.default')}
+                    </span>
+                  ) : (
+                    <IntegrationStatusPill status="connected" />
+                  )}
+                </span>
               </div>
               <h3 className="mt-3 truncate text-[15px] font-semibold leading-5 text-neutral-900 dark:text-neutral-100">
                 {name}
@@ -592,25 +610,17 @@ export function ShippingCarriersTab() {
               <p className="mt-0.5 min-h-[18px] truncate text-[12.5px] text-neutral-500 dark:text-neutral-400">
                 {isOwn ? t('livreur.own.desc') : (a.warehouseName ?? '')}
               </p>
-              {!isOwn ? (
-                <div className="mt-auto flex items-center justify-between pt-2">
-                  {selected ? (
-                    <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
-                      {t('livreur.badge.connected')}
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                  <Link
-                    to={`${DETAIL_BASE}/${a.carrierKey}`}
-                    onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 text-[12px] font-medium text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
-                  >
-                    <Settings2 className="size-3.5" />
-                    {t('settings.shipping.carriers.configure')}
-                  </Link>
-                </div>
-              ) : null}
+              <div className="mt-auto flex items-center justify-between pt-2">
+                {selected ? <IntegrationStatusPill status="connected" /> : <span />}
+                <Link
+                  to={configureHref}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-1 text-[12px] font-medium text-neutral-500 hover:text-neutral-900 dark:hover:text-neutral-100"
+                >
+                  <Settings2 className="size-3.5" />
+                  {t('settings.shipping.carriers.configure')}
+                </Link>
+              </div>
             </div>
           )
         })}
@@ -623,14 +633,13 @@ export function ShippingCarriersTab() {
               <span className="opacity-70">
                 <LivreurLogo carrierKey={app.key} size="lg" />
               </span>
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
-                {t('livreur.notConnected')}
-              </span>
+              <IntegrationStatusPill status="disconnected" />
             </div>
             <h3 className="mt-3 truncate text-[15px] font-semibold leading-5 text-neutral-700 dark:text-neutral-200">
               {app.displayName}
             </h3>
             <Button asChild size="sm" variant="outline" className="mt-auto self-start">
+              {/* Intigo → 3-step setup panel; other carriers → same integrations detail route. */}
               <Link to={`/app/settings/integrations/p/${app.key}`}>{t('livreur.connect')}</Link>
             </Button>
           </div>
@@ -812,32 +821,3 @@ function CatalogGroup({ title, count, children }: { title: string; count: number
   )
 }
 
-function StatusPill({
-  tone,
-  t,
-}: {
-  tone: CardTone
-  t: (key: MessageKey, vars?: Record<string, string | number>) => string
-}) {
-  const label =
-    tone === 'connected'
-      ? t('apps.badge.CONNECTED')
-      : tone === 'error'
-        ? t('apps.badge.ERROR')
-        : tone === 'expired'
-          ? t('apps.badge.EXPIRED')
-          : t('apps.badge.NOT_REQUESTED')
-  return (
-    <span
-      className={cn(
-        'rounded-full px-2 py-0.5 text-[11px] font-medium',
-        tone === 'connected' && 'bg-green-50 text-green-700',
-        tone === 'error' && 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300',
-        tone === 'expired' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
-        tone === 'idle' && 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300',
-      )}
-    >
-      {label}
-    </span>
-  )
-}

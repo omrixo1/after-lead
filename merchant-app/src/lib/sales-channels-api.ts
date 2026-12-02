@@ -45,6 +45,8 @@ export type SalesChannelView = {
     externalAccountId: string
     lastSyncAt: string | null
     lastError: string | null
+    /** Moves when lastError is noted — used as last-error time. */
+    updatedAt?: string | null
   } | null
   connectionState: ChannelConnectionState
   isDefault: boolean
@@ -94,14 +96,15 @@ export function integrationLabel(integration: string, t: Translate): string {
 const CONNECTION_STATE_LABEL_KEYS: Record<ChannelConnectionState, MessageKey | null> = {
   connected: 'channelsUi.state.connected',
   action_required: 'channelsUi.state.action_required',
-  pending: 'channelsUi.state.pending',
+  // Same vocabulary everywhere: pending / none → Non connecté.
+  pending: 'settings.integrations.notConnectedBadge',
   soon: 'channelsUi.state.soon',
-  none: null,
+  none: 'settings.integrations.notConnectedBadge',
 }
 
 export function connectionStateLabel(state: ChannelConnectionState, t: Translate): string {
   const key = CONNECTION_STATE_LABEL_KEYS[state]
-  return key ? t(key) : '—'
+  return key ? t(key) : t('settings.integrations.notConnectedBadge')
 }
 
 export function fetchBoutiques(token: string) {

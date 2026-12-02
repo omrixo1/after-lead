@@ -393,7 +393,15 @@ export class SalesChannelsService {
       include: {
         boutique: { select: { id: true, name: true } },
         connection: {
-          select: { id: true, status: true, provider: true, externalAccountId: true, lastSyncAt: true, lastError: true },
+          select: {
+            id: true,
+            status: true,
+            provider: true,
+            externalAccountId: true,
+            lastSyncAt: true,
+            lastError: true,
+            updatedAt: true,
+          },
         },
         _count: { select: { orders: true } },
       },
@@ -422,6 +430,8 @@ export class SalesChannelsService {
               externalAccountId: c.connection.externalAccountId,
               lastSyncAt: c.connection.lastSyncAt?.toISOString() ?? null,
               lastError: c.connection.lastError,
+              // updatedAt moves when lastError is noted — used as last-error time in Canaux.
+              updatedAt: c.connection.updatedAt.toISOString(),
             }
           : null,
         connectionState: this.connectionState(c),
@@ -440,13 +450,17 @@ export class SalesChannelsService {
 
   private connectionState(c: {
     integration: string
-    connection: { status: string } | null
+    connection: { status: string; lastError?: string | null } | null
   }): ChannelConnectionState {
     if (c.integration === 'manual' || c.integration === 'pos') return 'connected'
     if (!CONNECTED_INTEGRATIONS.has(c.integration)) return 'soon'
     if (!c.connection) return 'action_required'
-    if (c.connection.status === 'CONNECTED') return 'connected'
     if (c.connection.status === 'PENDING') return 'pending'
+    if (c.connection.status === 'CONNECTED') {
+      // Network / sync failure stored without flipping status — still Action requise.
+      if (c.connection.lastError?.trim()) return 'action_required'
+      return 'connected'
+    }
     return 'action_required'
   }
 

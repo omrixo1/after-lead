@@ -91,6 +91,11 @@ describe('unifiedStatus', () => {
     expect(unifiedStatus('CONNECTED', 3)).toBe('action_required')
     expect(unifiedStatus('CONNECTED', 1)).toBe('connected')
   })
+
+  it('marque action requise quand CONNECTED a un lastError (sync)', () => {
+    expect(unifiedStatus('CONNECTED', 0, 'fetch failed')).toBe('action_required')
+    expect(unifiedStatus('CONNECTED', 0, '  ')).toBe('connected')
+  })
 })
 
 describe('disconnectBlock', () => {

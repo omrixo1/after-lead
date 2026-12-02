@@ -1172,8 +1172,13 @@ export class ShopifyAdapter implements AppAdapter {
         await this.connections.recordAuthFailure(connection.id, err.message).catch(() => undefined)
         throw err
       }
-      const message =
+      const raw =
         err instanceof ShopifyGraphqlError || err instanceof Error ? err.message : String(err)
+      // Undici's bare "fetch failed" is useless in the UI — store a clear sync error.
+      const message =
+        /^fetch failed$/i.test(raw.trim()) || /ECONNRESET|ETIMEDOUT|ENOTFOUND|UND_ERR/i.test(raw)
+          ? 'Erreur de synchronisation (réseau Shopify)'
+          : raw
       if (connection.id) {
         await this.connections.noteLastError(connection.id, message).catch(() => undefined)
       }

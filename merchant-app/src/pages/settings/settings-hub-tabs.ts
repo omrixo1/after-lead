@@ -71,11 +71,12 @@ export const QUERY_TAB_HUBS = [
   },
   {
     hub: '/app/settings/marques',
-    tabs: ['marques', 'canaux', 'connexions', 'sync-stock', 'sync-catalogue'],
+    tabs: ['marques', 'canaux', 'sync-stock', 'sync-catalogue'],
     legacy: [
       ['/app/settings/canaux', 'marques'],
-      ['/app/settings/integrations', 'connexions'],
-      ['/app/settings/integrations/connexions', 'connexions'],
+      // Connexions tab removed: stores → Canaux, livreurs → Livraison.
+      ['/app/settings/integrations', 'canaux'],
+      ['/app/settings/integrations/connexions', 'canaux'],
       ['/app/products/stock-sync', 'sync-stock'],
     ],
   },

@@ -187,6 +187,7 @@ describe('IntegrationsService — Shipper as a carrier (DELIVERY_ONLY)', () => {
     expect(shipperRows).toHaveLength(1)
     expect(shipperRows[0]).toMatchObject({ kind: 'shipper', uiCategory: 'livraison' })
     expect(shipperRows[0]!.usedBy.map((u) => u.kind)).toEqual(['service_mode', 'default_carrier'])
+    expect(shipperRows[0]!.usedBy.find((u) => u.kind === 'default_carrier')?.label).toBe('')
     expect(shipperRows[0]!.usedBy.some((u) => u.kind === 'warehouse')).toBe(false)
   })
 

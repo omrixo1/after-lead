@@ -125,7 +125,7 @@ export class IntegrationsService {
         logo: meta?.logo ?? '',
         uiCategory: meta ? uiCategoryOf(meta) : 'boutiques',
         account: app.externalAccountId,
-        status: unifiedStatus(app.status, app.authFailureCount),
+        status: unifiedStatus(app.status, app.authFailureCount, app.lastError),
         rawStatus: app.status,
         lastError: app.lastError,
         usedBy: channel
@@ -146,7 +146,8 @@ export class IntegrationsService {
         // The card names the mode: Shipper is a carrier here, not a warehouse.
         shipperUsedBy.push({ kind: 'service_mode', label: 'DELIVERY_ONLY' })
         if (shipperCarrier && shippingSettings?.defaultCarrierAccountId === shipperCarrier.id) {
-          shipperUsedBy.push({ kind: 'default_carrier', label: 'Livreur par défaut' })
+          // Label empty: UI shows the kind once (« Livreur par défaut »), not « … : … ».
+          shipperUsedBy.push({ kind: 'default_carrier', label: '' })
         }
       } else if (shipper.warehouse) {
         shipperUsedBy.push({ kind: 'warehouse', label: shipper.warehouse.name })
@@ -174,7 +175,7 @@ export class IntegrationsService {
       const usedBy: Array<{ kind: string; label: string }> = []
       if (carrier.warehouse) usedBy.push({ kind: 'warehouse', label: carrier.warehouse.name })
       if (shippingSettings?.defaultCarrierAccountId === carrier.id) {
-        usedBy.push({ kind: 'default_carrier', label: 'Livreur par défaut' })
+        usedBy.push({ kind: 'default_carrier', label: '' })
       }
       const intigoMissingKey = carrier.carrierKey === 'intigo' && !carrier.credentialsEnc
       rows.push({

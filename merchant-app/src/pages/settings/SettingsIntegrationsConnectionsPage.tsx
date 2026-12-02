@@ -228,21 +228,42 @@ export function SettingsIntegrationsConnectionsPage() {
                 </td>
                 <td className="px-3 py-3 text-neutral-600 dark:text-neutral-300">{row.account}</td>
                 <td className="px-3 py-3">
-                  <IntegrationStatusPill status={row.status} />
+                  <IntegrationStatusPill
+                    status={row.status}
+                    lastError={row.lastError}
+                    missingCredentials={row.rawStatus === 'MISSING_CREDENTIALS'}
+                  />
                 </td>
                 <td className="px-3 py-3">
                   {row.usedBy.length === 0 ? (
                     <span className="text-neutral-400">—</span>
                   ) : (
                     <span className="grid gap-0.5">
-                      {row.usedBy.map((use) => (
-                        <span key={`${use.kind}-${use.label}`} className="text-neutral-600 dark:text-neutral-300">
-                          {USED_BY_LABEL[use.kind] && use.kind !== 'service_mode' ? (
-                            <span className="text-neutral-400">{t(USED_BY_LABEL[use.kind]!)} : </span>
-                          ) : null}
-                          {use.kind === 'service_mode' ? t('shippingUi.app.modeDelivery') : use.label}
-                        </span>
-                      ))}
+                      {row.usedBy.map((use) => {
+                        const kindLabel =
+                          use.kind !== 'service_mode' && USED_BY_LABEL[use.kind]
+                            ? t(USED_BY_LABEL[use.kind]!)
+                            : null
+                        const value =
+                          use.kind === 'service_mode'
+                            ? t('shippingUi.app.modeDelivery')
+                            : use.label.trim()
+                        // « Livreur par défaut : Livreur par défaut » → show the kind once.
+                        const text =
+                          use.kind === 'default_carrier' || !value || (kindLabel && value === kindLabel)
+                            ? kindLabel ?? value
+                            : kindLabel
+                              ? `${kindLabel} : ${value}`
+                              : value
+                        return (
+                          <span
+                            key={`${use.kind}-${use.label}`}
+                            className="text-neutral-600 dark:text-neutral-300"
+                          >
+                            {text}
+                          </span>
+                        )
+                      })}
                     </span>
                   )}
                 </td>

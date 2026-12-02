@@ -555,7 +555,7 @@ export function SettingsIntegrationDetailPage() {
                           {row.account}
                         </span>
                       </span>
-                      <IntegrationStatusPill status={row.status} />
+                      <IntegrationStatusPill status={row.status} lastError={row.lastError} />
                       {manage ? (
                         <>
                           <Button
