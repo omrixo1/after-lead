@@ -75,7 +75,6 @@ import {
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
 import { SharedScopeHint } from '@/components/layout/StoreSwitcher'
-import { useStoreScope } from '@/lib/use-store-scope'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { bagUnitsOf, expeditionUnitsOf } from '@/lib/stock-figures'
@@ -139,7 +138,6 @@ export function ProductsPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { id: routeProductId } = useParams<{ id?: string }>()
-  const brandFilter = useStoreScope()
   const detailId =
     routeProductId &&
     routeProductId !== 'unmapped' &&
@@ -235,7 +233,6 @@ export function ProductsPage() {
           outOfStock: stockFilter === 'out',
           unmapped: unmappedOnly || undefined,
           connectionId: connectionId || undefined,
-          boutiqueId: brandFilter.boutiqueId || undefined,
           status: statusFilter,
           categoryId: categoryFilter || undefined,
           page,
@@ -269,7 +266,7 @@ export function ProductsPage() {
     setSelected(new Set())
     void reload()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, categoryFilter, page, pageSize, brandFilter.boutiqueId])
+  }, [token, q, stockFilter, statusFilter, connectionId, unmappedOnly, categoryFilter, page, pageSize])
 
   useEffect(() => {
     if (!token) return

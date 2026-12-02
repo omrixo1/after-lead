@@ -119,15 +119,18 @@ export class FinanceService {
 
   async overview(
     tenantId: string,
-    filters: { from: Date; to: Date; boutiqueId?: string | null },
+    filters: { from: Date; to: Date; boutiqueId?: string | null; boutiqueIds?: string[] },
   ) {
     await this.ensureDefaults(tenantId)
+    const boutiqueFilter = filters.boutiqueIds
+      ? { boutiqueId: { in: filters.boutiqueIds } }
+      : filters.boutiqueId
+        ? { boutiqueId: filters.boutiqueId }
+        : {}
     const orderWhere: Prisma.OrderWhereInput = {
       tenantId,
       createdAt: { gte: filters.from, lte: filters.to },
-      ...(filters.boutiqueId
-        ? { boutiqueId: filters.boutiqueId }
-        : {}),
+      ...boutiqueFilter,
     }
     const orders = await this.prisma.order.findMany({
       where: orderWhere,
@@ -192,7 +195,7 @@ export class FinanceService {
         tenantId,
         deletedAt: null,
         date: { gte: filters.from, lte: filters.to },
-        ...(filters.boutiqueId ? { boutiqueId: filters.boutiqueId } : {}),
+        ...boutiqueFilter,
       },
       _sum: { amountMillimes: true },
     })
@@ -260,14 +263,19 @@ export class FinanceService {
 
   private async monthlySeries(
     tenantId: string,
-    filters: { from: Date; to: Date; boutiqueId?: string | null },
+    filters: { from: Date; to: Date; boutiqueId?: string | null; boutiqueIds?: string[] },
   ) {
+    const boutiqueFilter = filters.boutiqueIds
+      ? { boutiqueId: { in: filters.boutiqueIds } }
+      : filters.boutiqueId
+        ? { boutiqueId: filters.boutiqueId }
+        : {}
     const orders = await this.prisma.order.findMany({
       where: {
         tenantId,
         createdAt: { gte: filters.from, lte: filters.to },
         status: { in: [OrderStatus.DELIVERED, OrderStatus.PAID, OrderStatus.PARTIALLY_DELIVERED] },
-        ...(filters.boutiqueId ? { boutiqueId: filters.boutiqueId } : {}),
+        ...boutiqueFilter,
       },
       select: {
         createdAt: true,
@@ -304,15 +312,16 @@ export class FinanceService {
 
   // ─── Remittances / reconciliation ─────────────────────────────────
 
-  async listRemittances(tenantId: string, filters?: { boutiqueId?: string | null }) {
+  async listRemittances(tenantId: string, filters?: { boutiqueId?: string | null; boutiqueIds?: string[] }) {
     let idFilter: { id: { in: string[] } } | Record<string, never> = {}
-    if (filters?.boutiqueId) {
-      // Remittances carry no store: keep those that settle at least one order of the store.
+    const ids = filters?.boutiqueIds ?? (filters?.boutiqueId ? [filters.boutiqueId] : null)
+    if (ids) {
+      // Remittances carry no store: keep those that settle at least one order of the store(s).
       const rows = await this.prisma.$queryRaw<Array<{ remittanceId: string }>>`
         SELECT DISTINCT m."remittanceId" AS "remittanceId"
         FROM "FinanceRemittanceMatch" m
         JOIN "Order" o ON o."id" = m."orderId"
-        WHERE o."tenantId" = ${tenantId} AND o."boutiqueId" = ${filters.boutiqueId}
+        WHERE o."tenantId" = ${tenantId} AND o."boutiqueId" IN (${Prisma.join(ids)})
       `
       idFilter = { id: { in: rows.map((r) => r.remittanceId) } }
     }
@@ -490,11 +499,16 @@ export class FinanceService {
     })
   }
 
-  async reconciliationSummary(tenantId: string, filters?: { boutiqueId?: string | null }) {
+  async reconciliationSummary(tenantId: string, filters?: { boutiqueId?: string | null; boutiqueIds?: string[] }) {
+    const boutiqueFilter = filters?.boutiqueIds
+      ? { boutiqueId: { in: filters.boutiqueIds } }
+      : filters?.boutiqueId
+        ? { boutiqueId: filters.boutiqueId }
+        : {}
     const delivered = await this.prisma.order.findMany({
       where: {
         tenantId,
-        ...(filters?.boutiqueId ? { boutiqueId: filters.boutiqueId } : {}),
+        ...boutiqueFilter,
         status: {
           in: [OrderStatus.DELIVERED, OrderStatus.PARTIALLY_DELIVERED, OrderStatus.PAID],
         },
@@ -593,13 +607,21 @@ export class FinanceService {
     if (!ok) throw new BadRequestException(apiMessage('common.invalid', { field: 'boutiqueId' }))
   }
 
-  async listExpenses(tenantId: string, filters?: { from?: Date; to?: Date; boutiqueId?: string | null }) {
+  async listExpenses(
+    tenantId: string,
+    filters?: { from?: Date; to?: Date; boutiqueId?: string | null; boutiqueIds?: string[] },
+  ) {
+    const boutiqueFilter = filters?.boutiqueIds
+      ? { boutiqueId: { in: filters.boutiqueIds } }
+      : filters?.boutiqueId
+        ? { boutiqueId: filters.boutiqueId }
+        : {}
     return this.prisma.financeExpense.findMany({
       where: {
         tenantId,
         deletedAt: null,
         // A selected store shows its own expenses only; shared ones (no store) stay in « Toutes ».
-        ...(filters?.boutiqueId ? { boutiqueId: filters.boutiqueId } : {}),
+        ...boutiqueFilter,
         ...(filters?.from || filters?.to
           ? {
               date: {

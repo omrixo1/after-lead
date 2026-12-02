@@ -15,23 +15,31 @@ import { useQueryScope } from '@/lib/use-query-scope'
 /** URL param carrying the active store (`?store=<boutiqueId>`); it wins over the persisted choice. */
 export const STORE_URL_PARAM = 'store'
 
-/** Store-scoped query roots refetched when the active store changes. */
+/**
+ * Commercial query roots refetched when the active store changes.
+ * Shared (stock, WMS, préparation, livreurs, team) stay out of this list.
+ */
 const STORE_SCOPED_ROOTS = [
   'orders',
-  'products',
-  'inventory',
   'finance',
   'reports',
   'dashboard',
   'confirmation',
   'manifests',
-  'wms',
+  'pos',
 ] as const
+
+/** Custom event: ⌘K / account menu ask the sidebar switcher to open. */
+export const OPEN_STORE_SWITCHER_EVENT = 'afterlead:open-store-switcher'
+
+export function requestOpenStoreSwitcher() {
+  window.dispatchEvent(new CustomEvent(OPEN_STORE_SWITCHER_EVENT))
+}
 
 /**
  * Global store (boutique) scope: `null` = « Toutes les boutiques ».
  * Order of precedence: `?store=` in the URL, then the choice persisted on the membership of this workspace.
- * Only stores the member may use are offered; a single allowed store is locked.
+ * Only stores the member may use are offered; a single allowed store is locked (no « Toutes »).
  */
 export function useStoreScope() {
   const { token } = useAuth()
@@ -53,7 +61,13 @@ export function useStoreScope() {
 
   const urlId = valid(params.get(STORE_URL_PARAM))
   const persistedId = valid(prefsQ.data?.selectedBoutiqueId)
-  const boutiqueId = locked ? boutiques[0]!.id : (urlId ?? persistedId)
+  // One accessible shop → that shop (no « Toutes »). Restricted → never « Toutes ».
+  const boutiqueId =
+    boutiques.length === 1
+      ? boutiques[0]!.id
+      : restricted
+        ? (urlId ?? persistedId ?? boutiques[0]?.id ?? null)
+        : (urlId ?? persistedId)
   const boutique = boutiques.find((b) => b.id === boutiqueId) ?? null
 
   const persist = useMutation({
@@ -74,9 +88,20 @@ export function useStoreScope() {
     }
   }, [token, prefsQ.data, urlId, locked, persist])
 
+  // Restricted + no selection yet: pin the first allowed shop so the server and UI stay aligned.
+  useEffect(() => {
+    if (!token || !prefsQ.data || !restricted || locked) return
+    if (boutiqueId && !prefsQ.data.selectedBoutiqueId && lastPersisted.current !== boutiqueId) {
+      lastPersisted.current = boutiqueId
+      persist.mutate(boutiqueId)
+    }
+  }, [token, prefsQ.data, restricted, locked, boutiqueId, persist])
+
   const select = useCallback(
     (id: string | null) => {
       if (locked) return
+      // Restricted members cannot clear to « Toutes ».
+      if (restricted && !id) return
       const next = new URLSearchParams(params)
       if (id) next.set(STORE_URL_PARAM, id)
       else next.delete(STORE_URL_PARAM)
@@ -84,7 +109,7 @@ export function useStoreScope() {
       lastPersisted.current = id
       persist.mutate(id)
     },
-    [locked, params, setParams, persist],
+    [locked, restricted, params, setParams, persist],
   )
 
   return {
@@ -94,9 +119,13 @@ export function useStoreScope() {
     restricted,
     locked,
     loading: optionsQ.isLoading || prefsQ.isLoading,
-    /** Switcher is useful from two stores; a single locked store shows a badge instead. */
+    /** Dropdown when 2+ accessible shops. */
     showSwitcher: boutiques.length > 1,
+    /** One accessible shop: name only (no dropdown). */
+    showSingleLabel: boutiques.length === 1,
     showLockedBadge: locked,
+    /** « Toutes les boutiques » only when the member can access every shop. */
+    allowAllOption: !restricted,
     select,
     selecting: persist.isPending,
   }

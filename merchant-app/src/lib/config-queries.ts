@@ -48,10 +48,11 @@ export function useChannelOptionsQuery(token: string | null, scope: QueryScope |
     queryKey: scope ? queryKeys.config.channels(scope) : ['config', 'channels', 'disabled'],
     queryFn: () => fetchChannelOptions(token!),
     enabled: configEnabled(token, scope),
-    staleTime: CONFIG_STALE_MS,
+    // Short: shop create/restrict must show in the selector without a full logout.
+    staleTime: 30_000,
     gcTime: CONFIG_GC_MS,
-    refetchOnMount: true,
-    refetchOnWindowFocus: false,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   })
 }
 

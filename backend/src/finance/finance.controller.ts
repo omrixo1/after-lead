@@ -24,6 +24,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { resolvePeriod } from '../dashboard/dashboard.service'
 
@@ -46,6 +47,7 @@ export class FinanceController {
     private readonly procurement: ProcurementService,
     private readonly storage: FinanceStorageService,
     private readonly tenantContext: TenantContextService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   private async ctx(req: AuthedRequest) {
@@ -57,10 +59,13 @@ export class FinanceController {
     }
   }
 
-  /** Finance is OWNER / TENANT_ADMIN only (never store-restricted): the store is a view filter. */
-  private storeParam(raw?: string) {
-    const v = raw?.trim()
-    return v && v !== 'all' ? v : undefined
+  /** Active shop ∩ restrictStores — undefined = every allowed shop. */
+  private async storeFilter(req: AuthedRequest, tenantId: string, raw?: string) {
+    const ids = this.stores.resolve(
+      await this.stores.scopeForRequest(req.user, tenantId),
+      raw?.trim() && raw.trim() !== 'all' ? raw.trim() : null,
+    )
+    return { boutiqueIds: ids }
   }
 
   /** Default: the same last-30-calendar-days window as Home / Analytics (`resolvePeriod('30d')`). */
@@ -84,7 +89,10 @@ export class FinanceController {
     @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.overview(tenantId, { ...this.period(from, to), boutiqueId: this.storeParam(boutiqueId) })
+    return this.finance.overview(tenantId, {
+      ...this.period(from, to),
+      ...(await this.storeFilter(req, tenantId, boutiqueId)),
+    })
   }
 
   @RequirePermission('finance.view')
@@ -112,7 +120,7 @@ export class FinanceController {
   @Get('remittances')
   async listRemittances(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.listRemittances(tenantId, { boutiqueId: this.storeParam(boutiqueId) })
+    return this.finance.listRemittances(tenantId, await this.storeFilter(req, tenantId, boutiqueId))
   }
 
   @RequirePermission('finance.view')
@@ -120,7 +128,7 @@ export class FinanceController {
   @Get('reconciliation')
   async reconciliation(@Req() req: AuthedRequest, @Query('boutiqueId') boutiqueId?: string) {
     const { tenantId } = await this.ctx(req)
-    return this.finance.reconciliationSummary(tenantId, { boutiqueId: this.storeParam(boutiqueId) })
+    return this.finance.reconciliationSummary(tenantId, await this.storeFilter(req, tenantId, boutiqueId))
   }
 
   @RequirePermission('finance.manage')
@@ -179,7 +187,10 @@ export class FinanceController {
   ) {
     const { tenantId, actor } = await this.ctx(req)
     await this.finance.runDueRecurring(tenantId, actor.userId)
-    return this.finance.listExpenses(tenantId, { ...this.period(from, to), boutiqueId: this.storeParam(boutiqueId) })
+    return this.finance.listExpenses(tenantId, {
+      ...this.period(from, to),
+      ...(await this.storeFilter(req, tenantId, boutiqueId)),
+    })
   }
 
   @RequirePermission('finance.manage')
@@ -191,11 +202,15 @@ export class FinanceController {
       typeof body.amountMillimes === 'number'
         ? body.amountMillimes
         : dinarsToMillimes(body.amountTnd as number)
+    const boutiqueId = (body.boutiqueId as string | undefined)?.trim() || undefined
+    if (boutiqueId) {
+      this.stores.assert(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId)
+    }
     return this.finance.createExpense(tenantId, actor, {
       date: String(body.date),
       categoryId: String(body.categoryId),
       amountMillimes,
-      boutiqueId: body.boutiqueId as string | undefined,
+      boutiqueId,
       paymentMethod: body.paymentMethod as never,
       supplier: body.supplier as string | undefined,
       note: body.note as string | undefined,
@@ -220,12 +235,16 @@ export class FinanceController {
       typeof body.amountMillimes === 'number'
         ? body.amountMillimes
         : dinarsToMillimes(body.amountTnd as number)
+    const boutiqueId = (body.boutiqueId as string | undefined)?.trim() || undefined
+    if (boutiqueId) {
+      this.stores.assert(await this.stores.scopeForRequest(req.user, tenantId), boutiqueId)
+    }
     return this.finance.createRecurring(tenantId, actor, {
       categoryId: String(body.categoryId),
       amountMillimes,
       recurrence: body.recurrence as never,
       nextRunAt: String(body.nextRunAt),
-      boutiqueId: body.boutiqueId as string | undefined,
+      boutiqueId,
       paymentMethod: body.paymentMethod as never,
       supplier: body.supplier as string | undefined,
       note: body.note as string | undefined,
@@ -243,7 +262,10 @@ export class FinanceController {
     @Query('boutiqueId') boutiqueId?: string,
   ) {
     const { tenantId } = await this.ctx(req)
-    const rows = await this.finance.listExpenses(tenantId, { ...this.period(from, to), boutiqueId: this.storeParam(boutiqueId) })
+    const rows = await this.finance.listExpenses(tenantId, {
+      ...this.period(from, to),
+      ...(await this.storeFilter(req, tenantId, boutiqueId)),
+    })
     const csv = this.finance.expensesToCsv(
       rows.map((r) => ({
         date: r.date.toISOString().slice(0, 10),

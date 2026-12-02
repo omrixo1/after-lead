@@ -198,6 +198,7 @@ export function SettingsUsersPage() {
   const searchRef = useRef<HTMLInputElement>(null)
   const isOwner =
     user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
+  const storeOptions = useChannelOptionsQuery(token, scope).data?.boutiques ?? []
 
   async function reload() {
     if (!token) return
@@ -397,6 +398,7 @@ export function SettingsUsersPage() {
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.phone')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.tier')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
+              <th className="px-3 py-2.5 font-medium">{t('team.stores.col')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
               {isOwner ? (
@@ -440,6 +442,7 @@ export function SettingsUsersPage() {
                       )}
                     </span>
                   </td>
+                  <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   {isOwner ? <td className="px-3 py-2.5 text-neutral-400">—</td> : null}
@@ -513,6 +516,28 @@ export function SettingsUsersPage() {
                         <span className="text-neutral-400">—</span>
                       )}
                     </span>
+                  </td>
+                  <td className="px-3 py-2.5">
+                    {row.member.role === 'OWNER' || row.member.role === 'TENANT_ADMIN' || !row.member.restrictStores ? (
+                      <span className="text-neutral-600 dark:text-neutral-300">{t('team.stores.all')}</span>
+                    ) : (
+                      <span className="flex max-w-[220px] flex-wrap gap-1">
+                        {row.member.storeBoutiqueIds.length ? (
+                          row.member.storeBoutiqueIds.map((id) => {
+                            const store = storeOptions.find((b) => b.id === id)
+                            return store ? (
+                              <StoreBadge key={id} boutique={store} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium dark:bg-neutral-800" />
+                            ) : (
+                              <span key={id} className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] dark:bg-neutral-800">
+                                {id.slice(0, 6)}
+                              </span>
+                            )
+                          })
+                        ) : (
+                          <span className="text-neutral-400">—</span>
+                        )}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2.5">
                     <Switch
@@ -678,7 +703,7 @@ export function SettingsUsersPage() {
             )}
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={isOwner ? 9 : 8} className="px-3 py-8 text-center text-neutral-500">
+                <td colSpan={isOwner ? 10 : 9} className="px-3 py-8 text-center text-neutral-500">
                   {t('settings.users.empty')}
                 </td>
               </tr>
@@ -953,6 +978,8 @@ function UserDrawer({
       setIsAdmin(false)
       setTeamIds([])
       setStaffWhIds([])
+      setRestrictStores(false)
+      setAllowedStoreIds([])
       setAiChoice('inherit')
     } else {
       setFullName(state.member.user.fullName ?? '')
@@ -1013,6 +1040,11 @@ function UserDrawer({
           setBusy(false)
           return
         }
+        if (storeOptions.length > 1 && restrictStores && allowedStoreIds.length === 0) {
+          setFormError(t('team.stores.pickOne'))
+          setBusy(false)
+          return
+        }
         const created = await createEmployee(token, {
           fullName: fullName.trim(),
           phone: phone.trim(),
@@ -1022,6 +1054,12 @@ function UserDrawer({
           role: newRole,
           mustChangePassword: mustChange,
         })
+        if (storeOptions.length > 1 && newRole !== 'TENANT_ADMIN') {
+          await setMemberStores(token, created.membershipId, {
+            restrictStores,
+            boutiqueIds: restrictStores ? allowedStoreIds : [],
+          })
+        }
         if (aiChoice !== 'inherit' && aiConfig) {
           const next = setUserAccessChoice(aiConfig, created.userId, aiChoice)
           const res = await updateAiAccessConfig(token, next)
@@ -1389,73 +1427,73 @@ function UserDrawer({
                 </div>
               ) : null}
 
-              {member && storeOptions.length > 1 ? (
+              {storeOptions.length > 1 &&
+              (member ? !isAdmin : newRole !== 'TENANT_ADMIN') ? (
                 <div>
                   <span className={sx.label}>{t('team.stores.title')}</span>
-                  {isAdmin ? (
-                    <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.adminNote')}</p>
-                  ) : (
-                    <>
-                      <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.help')}</p>
-                      <div className="mt-2 flex gap-2" role="radiogroup" aria-label={t('team.stores.title')}>
-                        {[
-                          { value: false, label: t('team.stores.all') },
-                          { value: true, label: t('team.stores.selection') },
-                        ].map((opt) => (
+                  <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.help')}</p>
+                  <div className="mt-2 flex gap-2" role="radiogroup" aria-label={t('team.stores.title')}>
+                    {[
+                      { value: false, label: t('team.stores.all') },
+                      { value: true, label: t('team.stores.selection') },
+                    ].map((opt) => (
+                      <label
+                        key={String(opt.value)}
+                        className={cn(
+                          'flex flex-1 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-[13px] font-medium',
+                          restrictStores === opt.value
+                            ? 'border-primary/40 bg-primary/5'
+                            : 'border-neutral-200 dark:border-neutral-700',
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          className="sr-only"
+                          name="store-access"
+                          checked={restrictStores === opt.value}
+                          onChange={() => setRestrictStores(opt.value)}
+                        />
+                        {opt.label}
+                      </label>
+                    ))}
+                  </div>
+                  {restrictStores ? (
+                    <div className="mt-2 space-y-1.5">
+                      {storeOptions.map((store) => {
+                        const checked = allowedStoreIds.includes(store.id)
+                        return (
                           <label
-                            key={String(opt.value)}
+                            key={store.id}
                             className={cn(
-                              'flex flex-1 cursor-pointer items-center justify-center rounded-xl border px-3 py-2 text-[13px] font-medium',
-                              restrictStores === opt.value
+                              'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
+                              checked
                                 ? 'border-primary/40 bg-primary/5'
                                 : 'border-neutral-200 dark:border-neutral-700',
                             )}
                           >
                             <input
-                              type="radio"
-                              className="sr-only"
-                              name="store-access"
-                              checked={restrictStores === opt.value}
-                              onChange={() => setRestrictStores(opt.value)}
+                              type="checkbox"
+                              className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
+                              checked={checked}
+                              onChange={(event) =>
+                                setAllowedStoreIds(
+                                  event.target.checked
+                                    ? [...allowedStoreIds, store.id]
+                                    : allowedStoreIds.filter((id) => id !== store.id),
+                                )
+                              }
                             />
-                            {opt.label}
+                            <StoreBadge boutique={store} className="text-[13px] font-medium" />
                           </label>
-                        ))}
-                      </div>
-                      {restrictStores ? (
-                        <div className="mt-2 space-y-1.5">
-                          {storeOptions.map((store) => {
-                            const checked = allowedStoreIds.includes(store.id)
-                            return (
-                              <label
-                                key={store.id}
-                                className={cn(
-                                  'flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5',
-                                  checked
-                                    ? 'border-primary/40 bg-primary/5'
-                                    : 'border-neutral-200 dark:border-neutral-700',
-                                )}
-                              >
-                                <input
-                                  type="checkbox"
-                                  className="size-3.5 accent-neutral-900 dark:accent-neutral-100"
-                                  checked={checked}
-                                  onChange={(event) =>
-                                    setAllowedStoreIds(
-                                      event.target.checked
-                                        ? [...allowedStoreIds, store.id]
-                                        : allowedStoreIds.filter((id) => id !== store.id),
-                                    )
-                                  }
-                                />
-                                <StoreBadge boutique={store} className="text-[13px] font-medium" />
-                              </label>
-                            )
-                          })}
-                        </div>
-                      ) : null}
-                    </>
-                  )}
+                        )
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+              ) : member && storeOptions.length > 1 && isAdmin ? (
+                <div>
+                  <span className={sx.label}>{t('team.stores.title')}</span>
+                  <p className="mt-1 text-[12px] text-neutral-500">{t('team.stores.adminNote')}</p>
                 </div>
               ) : null}
 

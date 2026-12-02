@@ -47,6 +47,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
+import { StoreSwitcher } from '@/components/layout/StoreSwitcher'
 import { UserMenu } from '@/components/layout/user-menu'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
@@ -459,6 +460,9 @@ export function AppShell() {
         sidebar={
           <>
             <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
+            <div className={cn('mb-1 shrink-0', collapsed ? 'flex justify-center' : 'px-1')}>
+              <StoreSwitcher variant="sidebar" compact={collapsed} />
+            </div>
             <div className="sticky top-0 z-20 shrink-0 bg-surface-0 pb-1">
               <SidebarSearch collapsed={collapsed} />
             </div>

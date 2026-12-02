@@ -19,6 +19,7 @@ import { RequirePermission } from '../common/decorators/require-permission.decor
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../common/guards/tenant-role.guard'
+import { StoreAccessService } from '../common/tenant/store-access.service'
 import { TenantContextService } from '../common/tenant/tenant-context.service'
 import { TeamService } from '../team/team.service'
 import { PosService, type FinalizePosSaleInput, type PosPaymentMethod } from './pos.service'
@@ -42,6 +43,7 @@ export class PosController {
     private readonly pos: PosService,
     private readonly tenantContext: TenantContextService,
     private readonly team: TeamService,
+    private readonly stores: StoreAccessService,
   ) {}
 
   private async access(req: AuthedRequest) {
@@ -55,7 +57,9 @@ export class PosController {
   @Get('register')
   async getRegister(@Req() req: AuthedRequest, @Query('deviceKey') deviceKey: string) {
     const { tenantId } = await this.access(req)
-    return this.pos.getRegister(tenantId, deviceKey)
+    const register = await this.pos.getRegister(tenantId, deviceKey)
+    this.stores.assert(await this.stores.scopeForRequest(req.user, tenantId), register.boutiqueId)
+    return register
   }
 
   @RequirePermission('pos.settings')
@@ -75,6 +79,9 @@ export class PosController {
     },
   ) {
     const { tenantId, role } = await this.access(req)
+    if (body.boutiqueId) {
+      this.stores.assert(await this.stores.scopeForRequest(req.user, tenantId), body.boutiqueId)
+    }
     return this.pos.patchRegister(tenantId, body.deviceKey, body, {
       userId: req.user.sub,
       role,
@@ -132,6 +139,8 @@ export class PosController {
     },
   ) {
     const { tenantId, role, access } = await this.access(req)
+    const register = await this.pos.getRegister(tenantId, body.deviceKey)
+    this.stores.assert(await this.stores.scopeForRequest(req.user, tenantId), register.boutiqueId)
     return this.pos.finalizeSale(
       tenantId,
       { userId: req.user.sub, role },

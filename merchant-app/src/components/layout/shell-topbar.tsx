@@ -20,9 +20,10 @@ import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { GlobalScanner } from '@/components/scan/GlobalScanner'
-import { StoreSwitcher } from '@/components/layout/StoreSwitcher'
+import { StoreActiveCue } from '@/components/layout/StoreSwitcher'
 import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
 import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useStoreScope } from '@/lib/use-store-scope'
 
 type Crumb = {
   prefix: string
@@ -95,6 +96,7 @@ function buildCrumbs(): Crumb[] {
 export function ShellTopbar() {
   const { pathname } = useLocation()
   const { t } = useI18n()
+  const { boutique } = useStoreScope()
   const isHome = pathname === '/app' || pathname === '/app/'
   const crumbs = buildCrumbs()
   const match = isHome
@@ -103,12 +105,20 @@ export function ShellTopbar() {
   const Icon = match?.icon ?? House
   const sameModulePage = match && match.moduleKey === match.pageKey
   const onWms = pathname.startsWith('/app/wms')
+  const accent = boutique?.color || null
 
   return (
     <header
-      className="flex h-12 shrink-0 items-center gap-3 border-b border-surface-border bg-surface-1 px-4"
+      className="relative flex h-12 shrink-0 items-center gap-3 border-b border-surface-border bg-surface-1 px-4"
       style={shopifyFont}
     >
+      {accent ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-0.5"
+          style={{ backgroundColor: accent }}
+        />
+      ) : null}
       <div className="flex min-w-0 items-center gap-2">
         <Icon className="size-4 shrink-0 text-neutral-500" />
         {isHome ? (
@@ -130,14 +140,9 @@ export function ShellTopbar() {
           <>
             <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
             <WarehouseSwitcher />
-            <StoreSwitcher />
           </>
-        ) : (
-          <>
-            <span className="h-4 w-px shrink-0 bg-neutral-200 dark:bg-white/10" aria-hidden />
-            <StoreSwitcher />
-          </>
-        )}
+        ) : null}
+        <StoreActiveCue className="ms-1 hidden sm:inline-flex" />
       </div>
       <div className="ms-auto flex items-center gap-1">
         <AskAiTopbarButton />
