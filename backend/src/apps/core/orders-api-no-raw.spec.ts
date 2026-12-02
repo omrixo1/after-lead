@@ -8,6 +8,7 @@ describe('OrdersService PII', () => {
       {
         order: { findMany, count },
         variant: { findMany: jest.fn().mockResolvedValue([]) },
+        tenantConfirmationSettings: { findUnique: jest.fn().mockResolvedValue(null) },
       } as never,
       { transition: jest.fn() } as never,
       { computeShortages: jest.fn().mockResolvedValue([]) } as never,

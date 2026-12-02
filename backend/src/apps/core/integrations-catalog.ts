@@ -128,7 +128,7 @@ export function defaultSetupSteps(meta: AppCatalogMeta): Array<{ title: string; 
     return [
       {
         title: 'Créez ou récupérez votre compte',
-        body: 'Vos identifiants auprès du transporteur ou du centre de fulfillment.',
+        body: 'Vos identifiants auprès du livreur ou du centre de fulfillment.',
       },
       {
         title: 'Connectez le compte',
@@ -136,7 +136,7 @@ export function defaultSetupSteps(meta: AppCatalogMeta): Array<{ title: string; 
       },
       {
         title: 'Réglez le métier dans Livraison',
-        body: 'Transporteur par défaut, entrepôt rattaché et correspondance des étapes se règlent dans Réglages → Livraison.',
+        body: 'Livreur par défaut, entrepôt rattaché et correspondance des étapes se règlent dans Réglages → Livraison.',
       },
     ]
   }

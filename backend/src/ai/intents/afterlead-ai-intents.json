@@ -1521,7 +1521,7 @@
       "links": [
         {
           "label": "Commandes / Manifestes",
-          "path": "/app/orders/manifests"
+          "path": "/app/orders/expedition"
         }
       ],
       "sample_questions": {

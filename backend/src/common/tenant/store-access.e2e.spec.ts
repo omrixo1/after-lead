@@ -317,7 +317,7 @@ describe('Store (boutique) access inside a workspace', () => {
     expect(foreignCarrier.status).toBe(400)
 
     const account = await prisma.carrierAccount.create({
-      data: { tenantId, carrierKey: 'shipper', name: `Store carrier ${stamp}`, credentialsEnc: '' },
+      data: { tenantId, carrierKey: 'shipper', name: `Store carrier ${stamp}`, credentialsEnc: 'connected-placeholder' },
     })
     await prisma.salesChannel.create({
       data: { tenantId, boutiqueId: storeA, name: 'A manual', integration: 'manual', active: true },

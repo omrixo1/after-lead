@@ -21,7 +21,7 @@ const KNOWN_APP_ROUTES = new Set([
   '/app/orders/mes-points',
   '/app/orders/supervision',
   '/app/orders/returns',
-  '/app/orders/manifests',
+  '/app/orders/expedition',
   '/app/products',
   '/app/products/inventory',
   '/app/products/approvisionnement/fournisseurs',

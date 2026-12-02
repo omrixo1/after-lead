@@ -145,7 +145,7 @@ export class IntegrationsService {
         // The card names the mode: Shipper is a carrier here, not a warehouse.
         shipperUsedBy.push({ kind: 'service_mode', label: 'DELIVERY_ONLY' })
         if (shipperCarrier && shippingSettings?.defaultCarrierAccountId === shipperCarrier.id) {
-          shipperUsedBy.push({ kind: 'default_carrier', label: 'Transporteur par défaut' })
+          shipperUsedBy.push({ kind: 'default_carrier', label: 'Livreur par défaut' })
         }
       } else if (shipper.warehouse) {
         shipperUsedBy.push({ kind: 'warehouse', label: shipper.warehouse.name })
@@ -173,7 +173,7 @@ export class IntegrationsService {
       const usedBy: Array<{ kind: string; label: string }> = []
       if (carrier.warehouse) usedBy.push({ kind: 'warehouse', label: carrier.warehouse.name })
       if (shippingSettings?.defaultCarrierAccountId === carrier.id) {
-        usedBy.push({ kind: 'default_carrier', label: 'Transporteur par défaut' })
+        usedBy.push({ kind: 'default_carrier', label: 'Livreur par défaut' })
       }
       rows.push({
         id: carrier.id,
