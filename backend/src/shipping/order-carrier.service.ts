@@ -96,9 +96,8 @@ export class OrderCarrierService implements OnModuleInit {
       string,
       unknown
     >
-    if (account.carrierKey === 'intigo') {
-      return this.intigo ? this.intigo.settingsOf(account).labelMode === 'intigo' : s.labelMode !== 'afterlead'
-    }
+    // Intigo always prints their bordereau (create-at-print); never After Lead ALM.
+    if (account.carrierKey === 'intigo') return true
     // The sandbox carrier can behave like Intigo (tests only).
     return account.carrierKey === MOCK_CARRIER_KEY && s.labelFirst === true
   }

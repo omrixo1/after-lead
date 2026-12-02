@@ -1689,19 +1689,16 @@ export class ShipmentService {
       )
     }
 
-    // Intigo (mode « Étiquette Intigo ») : HTML signé récupéré côté serveur,
-    // imprimé via le flux iframe — la clé API n’est jamais exposée.
+    // Intigo: always their signed bordereau (never After Lead ALM). Key stays server-side.
     if (this.intigo && this.intigoActions) {
-      const intigoOrders = orders.filter(
-        (o) =>
-          o.carrierAccount?.carrierKey === 'intigo' &&
-          this.intigo!.settingsOf(o.carrierAccount).labelMode === 'intigo',
-      )
+      const intigoOrders = orders.filter((o) => o.carrierAccount?.carrierKey === 'intigo')
       if (intigoOrders.length > 0) {
         if (intigoOrders.length !== orders.length) {
-          throw new BadRequestException(
-            apiMessage('shipping.printIntigoSeparately'),
-          )
+          throw new BadRequestException(apiMessage('shipping.printIntigoSeparately'))
+        }
+        const missingNid = intigoOrders.filter((o) => !o.trackingNumber)
+        if (missingNid.length) {
+          throw new BadRequestException(NO_SHIPMENT_LABEL_PARCEL_MESSAGE)
         }
         const html = await this.intigoActions.labelHtml(
           tenantId,
@@ -1775,6 +1772,7 @@ export class ShipmentService {
    * Before printing in « À étiqueter »: assigns the carrier of every order that has none (an order that still has none
    * blocks the print: « Choisissez un transporteur »), then creates the parcel at the carriers that require their own
    * label / tracking barcode. Idempotent: an order already created at its carrier is left alone.
+   * Intigo: batch create (chunks of 50); per-order failures are persisted as shipmentLastError (Corriger / Réessayer).
    */
   private async prepareCarriersForPrint(tenantId: string, orders: LabelOrder[]) {
     const service = this.orderCarriers
@@ -1798,10 +1796,50 @@ export class ShipmentService {
     if (!needing.length) return
     const settings = await this.settings.getSettings(tenantId)
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
-    for (const o of needing) {
+
+    const intigoNeeding = needing.filter((o) => refs.get(o.id)!.carrierKey === 'intigo')
+    const otherNeeding = needing.filter((o) => refs.get(o.id)!.carrierKey !== 'intigo')
+
+    if (intigoNeeding.length && this.intigo) {
+      const byAccount = new Map<string, typeof intigoNeeding>()
+      for (const o of intigoNeeding) {
+        const accountId = refs.get(o.id)!.id
+        const list = byAccount.get(accountId) ?? []
+        list.push(o)
+        byAccount.set(accountId, list)
+      }
+      for (const [accountId, group] of byAccount) {
+        const account = await this.prisma.carrierAccount.findUnique({ where: { id: accountId } })
+        if (!account) continue
+        const fresh = await this.prisma.order.findMany({
+          where: { tenantId, id: { in: group.map((g) => g.id) } },
+          include: LABEL_ORDER_INCLUDE,
+        })
+        const outcomes = await this.intigo.createParcelsForOrders({ account, orders: fresh })
+        for (const order of fresh) {
+          const outcome = outcomes.get(order.id)
+          if (!outcome) continue
+          await this.intigo.persistCreateOutcome(order.id, account.id, outcome)
+          if (outcome.ok) {
+            await this.prisma.order.updateMany({
+              where: { id: order.id, tenantId },
+              data: {
+                labelPrecreatedAt: new Date(),
+                ...(order.labelPrintedAt && order.carrier === CARRIER_NONE
+                  ? { labelVersion: { increment: 1 } }
+                  : {}),
+              },
+            })
+          }
+        }
+      }
+      // Failures stay without NID → createLabelsPrintJob filters them; UI Corriger via shipmentLastError.
+      // If every Intigo order failed, the outer stillMissing check throws.
+    }
+
+    for (const o of otherNeeding) {
       const carrier = refs.get(o.id)!
       const atCarrier = Boolean(o.shipmentSyncedAt && o.trackingNumber && o.carrier && o.carrier !== CARRIER_NONE)
-      // Already created here for its label, or sent by the old flow: nothing to create.
       if (atCarrier) continue
       try {
         await this.syncOne(tenantId, o.id, {
@@ -1826,7 +1864,6 @@ export class ShipmentService {
         where: { id: o.id, tenantId },
         data: {
           labelPrecreatedAt: new Date(),
-          // The provisional After Lead label that was printed no longer matches: it has to be reprinted.
           ...(o.labelPrintedAt && o.carrier === CARRIER_NONE ? { labelVersion: { increment: 1 } } : {}),
         },
       })
@@ -1837,12 +1874,8 @@ export class ShipmentService {
   private usesAfterLeadLabel(o: LabelOrder): boolean {
     const key = o.carrierAccount?.carrierKey || o.carrier || ''
     if (!key || key === 'internal' || key === CARRIER_NONE) return true
-    return (
-      key === 'intigo' &&
-      !!o.carrierAccount &&
-      !!this.intigo &&
-      this.intigo.settingsOf(o.carrierAccount).labelMode === 'afterlead'
-    )
+    // Intigo (and other label-first carriers) never use the After Lead ALM template.
+    return false
   }
 
   /** « Unité » / « Pack ×2 » (several bags joined) per order, in the document language, from the reserved bags. */

@@ -10,13 +10,20 @@ export type IntigoPickupAddress = {
 }
 
 export type IntigoSettings = {
-  labelMode: 'intigo' | 'afterlead'
+  /** Always `intigo` — After Lead labels are not offered. */
+  labelMode: 'intigo'
   packageSize: number
   allowHighCod: boolean
   pickupByWarehouse: Record<string, number>
   pollingMinutes: number
   lastPolledAt?: string | null
   shopUrl?: string | null
+}
+
+export type IntigoWebhookInfo = {
+  url: string
+  hasSecret: boolean
+  lastWebhookAt: string | null
 }
 
 export type IntigoAccountState =
@@ -29,6 +36,7 @@ export type IntigoAccountState =
       isDefault: boolean
       hasCredentials: boolean
       settings: IntigoSettings
+      webhook?: IntigoWebhookInfo
     }
 
 export type IntigoRegion = {
@@ -82,6 +90,13 @@ export function patchIntigoSettings(token: string, accountId: string, patch: Par
     method: 'PATCH',
     body: JSON.stringify(patch),
   })
+}
+
+export function generateIntigoWebhookSecret(token: string, accountId: string) {
+  return apiFetch<{ secret: string; url: string }>(
+    `/shipping/intigo/accounts/${accountId}/webhook-secret`,
+    { token, method: 'POST', body: '{}' },
+  )
 }
 
 export function fetchIntigoPickups(token: string, accountId: string) {

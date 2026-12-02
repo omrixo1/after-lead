@@ -3,10 +3,12 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Camera, ExternalLink, Printer, WifiOff } from 'lucide-react'
 
-import { Button, ConfirmDialog, Input, PageHeader, Skeleton, Spinner, toast } from '@afterlead/ui'
+import { AnimatedTabs, Button, ConfirmDialog, Input, PageHeader, Skeleton, Spinner, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
+import { ApiError, NETWORK_ERROR_STATUS } from '@/lib/api'
 import { useAuth } from '@/auth/auth-context'
+import { formatRequestRef, toUserFacingError } from '@/lib/user-error'
 import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
@@ -70,8 +72,6 @@ import {
   type ScanBanner,
   type ScanTone,
 } from '@/pages/orders/label-scan-view'
-import { OWN_LIVREURS_KEY } from '@/lib/livreur'
-
 const TONE_FLASH: Record<ScanTone, string> = {
   ok: 'bg-emerald-500',
   warn: 'bg-amber-500',
@@ -400,7 +400,13 @@ export function ExpeditionPage() {
         markRecent(res.item.orderId)
         setSessionStats((s) => ({ ...s, scanned: s.scanned + 1 }))
         setAddedCarrier(res.item.issue?.severity === 'error' ? null : (res.item.carrier?.name ?? ''))
-        setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
+        // Intigo auto-finalizes on scan (SENT → today's lot): skip « À envoyer », show Livreurs.
+        if (res.item.status === 'SENT') {
+          setRightTab('livreurs')
+          void refreshAll()
+        } else {
+          setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
+        }
       } else if (res.result === 'duplicate') {
         setSessionStats((s) => ({ ...s, dup: s.dup + 1 }))
       } else {
@@ -409,7 +415,7 @@ export function ExpeditionPage() {
         setRightTab('errors')
       }
     },
-    [t, fire, markRecent],
+    [t, fire, markRecent, refreshAll],
   )
 
   const submitScan = useCallback(
@@ -551,9 +557,7 @@ export function ExpeditionPage() {
     if (guard.current.isBlocked(Date.now())) return
     const targets = group ? [group] : readyGroups
     if (targets.length === 0) return
-    // Own livreurs: postScanSend only. Never printLabelsFromClick, window.open, or a carrier URL.
-    // Own livreurs: API send only — never printLabelsFromClick, window.open, or a carrier URL.
-    void targets.filter((g) => (g.items[0]?.carrier?.carrierKey ?? '') === OWN_LIVREURS_KEY)
+    // Send is API-only (incl. in-house livreurs): never printLabelsFromClick / window.open / carrier portal.
     confirming.current = true
     // The parcels leave the list at once and appear on the livreur's card as « en cours ».
     const leaving = targets.flatMap((g) => g.items.filter((i) => i.status === 'SCANNED' && i.issue?.severity !== 'error').map((i) => i.orderId))
@@ -691,24 +695,54 @@ export function ExpeditionPage() {
     return sorted.slice(0, SCAN_RING)
   }, [items])
 
-  const ready =
-    inventoryQ.isSuccess &&
-    accessLoaded &&
-    pageQ.isSuccess &&
-    (!stationOn || state != null || pageQ.data?.parcelOnly === false)
-  if (!ready) {
+  const pageNetworkDown =
+    (pageQ.error instanceof ApiError && pageQ.error.status === NETWORK_ERROR_STATUS) ||
+    (typeof navigator !== 'undefined' && navigator.onLine === false)
+  const pageServerError = pageQ.isError && !pageNetworkDown
+  const pageFacing = pageQ.isError ? toUserFacingError(pageQ.error) : null
+  const pageRequestRef = formatRequestRef(pageFacing?.requestId)
+  const hasPageShell = Boolean(pageQ.data || localState || localToday || localToPrint)
+
+  // Keep the station usable after a failed refetch if we already have a shell; first-load failure → error panel (not « Connexion perdue »).
+  if (!inventoryQ.isSuccess || !accessLoaded) {
     return (
       <div className="p-4">
-        {pageQ.isError ? (
-          <p className="text-sm text-red-600">{t('scanDispatch.offline')}</p>
+        <ExpeditionPageSkeleton />
+      </div>
+    )
+  }
+  if (pageQ.isPending && !hasPageShell) {
+    return (
+      <div className="p-4">
+        <ExpeditionPageSkeleton />
+      </div>
+    )
+  }
+  if (pageQ.isError && !hasPageShell) {
+    return (
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-3 p-6 text-center">
+        {pageNetworkDown ? (
+          <>
+            <WifiOff className="size-6 text-amber-600" aria-hidden />
+            <p className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-50">{t('scanDispatch.offline')}</p>
+          </>
         ) : (
-          <ExpeditionPageSkeleton />
+          <>
+            <p className="text-[15px] font-semibold text-red-700 dark:text-red-300">{t('scanDispatch.serverError')}</p>
+            <p className="max-w-md text-[13px] text-neutral-600 dark:text-neutral-300">{t('scanDispatch.serverErrorDetail')}</p>
+            {pageRequestRef ? (
+              <p className="font-mono text-[12px] text-neutral-400">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</p>
+            ) : null}
+          </>
         )}
+        <Button type="button" size="sm" onClick={() => void pageQ.refetch()}>
+          {t('scanDispatch.retry')}
+        </Button>
       </div>
     )
   }
 
-  const offline = pageQ.isError
+  const offline = pageNetworkDown
   const counterValues: Record<CounterKey, number | null> = {
     toPrint: pageQ.isSuccess ? toPrintCount : null,
     toScan: toScanCount,
@@ -778,40 +812,19 @@ export function ExpeditionPage() {
       ref={todayRef}
       className="min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900"
     >
-      <div className="flex gap-0.5 overflow-x-auto border-b border-neutral-100 px-2 pt-1.5 dark:border-neutral-800" role="tablist">
-        {rightTabs.map((tab) => {
-          const on = rightTab === tab.id
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 px-2.5 py-2 text-[13px] font-semibold',
-                on
-                  ? 'border-b-2 border-neutral-900 text-neutral-900 dark:border-neutral-100 dark:text-neutral-50'
-                  : 'border-b-2 border-transparent text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200',
-              )}
-              onClick={() => setRightTab(tab.id)}
-            >
-              {t(tab.label)}
-              <span
-                className={cn(
-                  'rounded-full px-1.5 text-[11px] font-semibold tabular-nums',
-                  on
-                    ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-                    : tab.err && tab.count > 0
-                      ? 'bg-red-50 text-red-700 dark:bg-red-950/50 dark:text-red-300'
-                      : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800',
-                )}
-              >
-                {tab.count}
-              </span>
-            </button>
-          )
-        })}
-      </div>
+      <AnimatedTabs
+        variant="underline"
+        ariaLabel={t('exp.tab.livreurs')}
+        className="px-2 pt-1"
+        itemClassName="px-2.5 py-2 text-[13px] font-semibold"
+        items={rightTabs.map((tab) => ({
+          id: tab.id,
+          label: t(tab.label),
+          count: tab.count,
+        }))}
+        value={rightTab}
+        onChange={(id) => setRightTab(id as RightTab)}
+      />
       <div className={cn('min-h-[12rem]', rightTab === 'livreurs' ? 'px-0 py-0' : 'p-3')}>
         {rightTab === 'livreurs' ? todayColumn : null}
         {rightTab === 'toScan' ? (
@@ -949,6 +962,18 @@ export function ExpeditionPage() {
         <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-[13px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
           <WifiOff className="size-4" aria-hidden />
           {t('scanDispatch.offline')}
+        </div>
+      ) : null}
+      {pageServerError ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-[13px] text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
+          <span className="font-semibold">{t('scanDispatch.serverError')}</span>
+          <span className="text-red-800/80 dark:text-red-200/80">{t('scanDispatch.serverErrorDetail')}</span>
+          {pageRequestRef ? (
+            <span className="font-mono text-[11px] opacity-70">{t('scanDispatch.serverErrorRef', { id: pageRequestRef })}</span>
+          ) : null}
+          <Button type="button" variant="secondary" size="sm" onClick={() => void pageQ.refetch()}>
+            {t('scanDispatch.retry')}
+          </Button>
         </div>
       ) : null}
 

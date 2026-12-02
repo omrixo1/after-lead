@@ -13,6 +13,7 @@ import {
   fetchIntigoPaymentRequests,
   fetchIntigoPickups,
   fetchIntigoRegions,
+  generateIntigoWebhookSecret,
   patchIntigoSettings,
   syncIntigoRegions,
   testIntigoKey,
@@ -20,6 +21,7 @@ import {
   type IntigoPickupAddress,
   type IntigoRegion,
   type IntigoSettings,
+  type IntigoWebhookInfo,
 } from '@/lib/intigo-api'
 import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
@@ -60,6 +62,8 @@ export function IntigoSettingsPanel() {
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [cities, setCities] = useState<IntigoRegion[]>([])
   const [settings, setSettings] = useState<IntigoSettings | null>(null)
+  const [webhook, setWebhook] = useState<IntigoWebhookInfo | null>(null)
+  const [webhookSecretOnce, setWebhookSecretOnce] = useState<string | null>(null)
   const [newPickup, setNewPickup] = useState({ street: '', cityId: '' })
   const [payments, setPayments] = useState<Array<Record<string, unknown>>>([])
   const [paymentType, setPaymentType] = useState(2)
@@ -81,12 +85,15 @@ export function IntigoSettingsPanel() {
         if (state.connected) {
           setAccount(state)
           setSettings(state.settings)
+          setWebhook(state.webhook ?? null)
+          setWebhookSecretOnce(null)
           loadPickups(state.accountId)
           fetchIntigoPaymentRequests(token, state.accountId)
             .then((res) => setPayments(res.items))
             .catch(() => setPayments([]))
         } else {
           setAccount(null)
+          setWebhook(null)
         }
         setLoaded(true)
       })
@@ -202,6 +209,39 @@ export function IntigoSettingsPanel() {
       const res = await fetchIntigoPaymentRequests(token, account.accountId)
       setPayments(res.items)
     })
+  }
+
+  function onGenerateWebhookSecret() {
+    if (!token || !account) return
+    void run(async () => {
+      const res = await generateIntigoWebhookSecret(token, account.accountId)
+      setWebhookSecretOnce(res.secret)
+      setWebhook({
+        url: res.url,
+        hasSecret: true,
+        lastWebhookAt: webhook?.lastWebhookAt ?? null,
+      })
+      showSuccess(t('settings.integrations.intigo.webhookSecretGenerated'))
+    })
+  }
+
+  function copyText(value: string) {
+    void navigator.clipboard?.writeText(value).then(
+      () => showSuccess(t('settings.integrations.intigo.copied')),
+      () => showError(t('common.error')),
+    )
+  }
+
+  function lastWebhookLabel(iso: string | null | undefined): string {
+    if (!iso) return t('settings.integrations.intigo.webhookNever')
+    const ms = Date.now() - new Date(iso).getTime()
+    if (!Number.isFinite(ms) || ms < 0) return t('settings.integrations.intigo.webhookNever')
+    const mins = Math.max(0, Math.round(ms / 60_000))
+    if (mins < 1) return t('settings.integrations.intigo.webhookJustNow')
+    if (mins < 60) return t('settings.integrations.intigo.webhookMinutesAgo', { n: mins })
+    const hours = Math.round(mins / 60)
+    if (hours < 48) return t('settings.integrations.intigo.webhookHoursAgo', { n: hours })
+    return t('settings.integrations.intigo.webhookDaysAgo', { n: Math.round(hours / 24) })
   }
 
   if (!loaded) {
@@ -340,19 +380,64 @@ export function IntigoSettingsPanel() {
         </SettingsField>
       </SettingsSection>
 
+      <SettingsSection title={t('settings.integrations.intigo.webhookTitle')}>
+        <p className="text-[12.5px] text-neutral-500">{t('settings.integrations.intigo.webhookHelp')}</p>
+        <SettingsField label={t('settings.integrations.intigo.webhookUrl')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              readOnly
+              value={webhook?.url ?? ''}
+              className={`${inputClass} max-w-[420px] font-mono text-[12px]`}
+              aria-label={t('settings.integrations.intigo.webhookUrl')}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={!webhook?.url}
+              onClick={() => webhook?.url && copyText(webhook.url)}
+            >
+              {t('settings.integrations.intigo.copy')}
+            </Button>
+          </div>
+        </SettingsField>
+        <SettingsField label={t('settings.integrations.intigo.webhookSecret')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" size="sm" loading={busy} onClick={onGenerateWebhookSecret}>
+              {webhook?.hasSecret
+                ? t('settings.integrations.intigo.webhookSecretRotate')
+                : t('settings.integrations.intigo.webhookSecretGenerate')}
+            </Button>
+            {webhookSecretOnce ? (
+              <>
+                <input
+                  readOnly
+                  value={webhookSecretOnce}
+                  className={`${inputClass} max-w-[320px] font-mono text-[12px]`}
+                  aria-label={t('settings.integrations.intigo.webhookSecret')}
+                />
+                <Button type="button" variant="secondary" size="sm" onClick={() => copyText(webhookSecretOnce)}>
+                  {t('settings.integrations.intigo.copy')}
+                </Button>
+                <span className="text-[12px] text-amber-700 dark:text-amber-300">
+                  {t('settings.integrations.intigo.webhookSecretOnce')}
+                </span>
+              </>
+            ) : webhook?.hasSecret ? (
+              <span className="text-[12.5px] text-neutral-500">
+                {t('settings.integrations.intigo.webhookSecretSet')}
+              </span>
+            ) : null}
+          </div>
+        </SettingsField>
+        <p className="text-[12.5px] text-neutral-500">
+          {t('settings.integrations.intigo.webhookLast', { when: lastWebhookLabel(webhook?.lastWebhookAt) })}
+        </p>
+      </SettingsSection>
+
       {settings ? (
         <SettingsSection title={t('settings.integrations.intigo.settingsTitle')}>
-          <SettingsField label={t('settings.integrations.intigo.labelMode')}>
-            <select
-              className={`${inputClass} max-w-[280px]`}
-              value={settings.labelMode}
-              onChange={(e) => setSettings({ ...settings, labelMode: e.target.value as IntigoSettings['labelMode'] })}
-              aria-label={t('settings.integrations.intigo.labelMode')}
-            >
-              <option value="intigo">{t('settings.integrations.intigo.labelModeIntigo')}</option>
-              <option value="afterlead">{t('settings.integrations.intigo.labelModeAfterlead')}</option>
-            </select>
-          </SettingsField>
+          <p className="text-[12.5px] text-neutral-500">{t('settings.integrations.intigo.labelModeForced')}</p>
           <SettingsField label={t('settings.integrations.intigo.packageSize')}>
             <select
               className={`${inputClass} max-w-[280px]`}
@@ -371,11 +456,14 @@ export function IntigoSettingsPanel() {
             checked={settings.allowHighCod}
             onCheckedChange={(v) => setSettings({ ...settings, allowHighCod: v })}
           />
-          <SettingsField label={t('settings.integrations.intigo.polling')}>
+          <SettingsField
+            label={t('settings.integrations.intigo.polling')}
+            tip={t('settings.integrations.intigo.pollingHelp')}
+          >
             <input
               type="number"
-              min={5}
-              max={240}
+              min={60}
+              max={1440}
               value={settings.pollingMinutes}
               onChange={(e) => setSettings({ ...settings, pollingMinutes: Number(e.target.value) })}
               className={`${inputClass} max-w-[140px]`}

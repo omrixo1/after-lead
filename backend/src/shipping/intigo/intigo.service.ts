@@ -405,7 +405,7 @@ export class IntigoService {
   }
 
   /**
-   * Crée les colis d’un lot de commandes (chunks de 100). Idempotent like
+   * Crée les colis d’un lot de commandes (chunks de 50). Idempotent like
    * Shipper S0: lookup by `cid` before every create (and again after batch
    * failure) so a crash mid-create never duplicates the parcel.
    */
@@ -463,8 +463,8 @@ export class IntigoService {
       pending.push(order)
     }
 
-    for (let i = 0; i < pending.length; i += 100) {
-      const chunk = pending.slice(i, i + 100)
+    for (let i = 0; i < pending.length; i += 50) {
+      const chunk = pending.slice(i, i + 50)
       const shopUrl = await this.shopUrlForOrder(chunk[0]!, settings.shopUrl ?? null)
       const source = this.sourceFor(shopUrl)
       const items = chunk.map((o) => this.buildParcelItem(o, settings, source))
@@ -572,7 +572,10 @@ export class IntigoService {
 
   // ————————————————— Polling des statuts —————————————————
 
-  /** Comptes Intigo dont la cadence de polling est échue. */
+  /**
+   * Safety-net poll: only when webhooks are silent and parcels have had no
+   * inbox event for 24 h. Cadence defaults to 6 h (settings.pollingMinutes).
+   */
   async pollDueAccounts(
     fetchImpl?: IntigoFetch,
     opts?: { jobScope?: boolean },
@@ -585,10 +588,15 @@ export class IntigoService {
       ? await scopeJobTenants(this.prisma, 'intigo.poll', all, (a) => a.tenantId)
       : all
     let polled = 0
+    const now = Date.now()
+    const WEBHOOK_SILENT_MS = 6 * 60 * 60 * 1000
     for (const account of accounts) {
       const settings = this.settingsOf(account)
       const last = settings.lastPolledAt ? new Date(settings.lastPolledAt).getTime() : 0
-      if (Date.now() - last < settings.pollingMinutes * 60_000) continue
+      if (now - last < settings.pollingMinutes * 60_000) continue
+      // Skip if webhooks are healthy (event within 6 h).
+      const lastWh = account.lastWebhookAt?.getTime() ?? 0
+      if (lastWh && now - lastWh < WEBHOOK_SILENT_MS) continue
       try {
         await this.pollAccount(account, fetchImpl)
         polled += 1
@@ -603,6 +611,14 @@ export class IntigoService {
 
   async pollAccount(account: CarrierAccount, fetchImpl?: IntigoFetch): Promise<{ checked: number; changed: number }> {
     const client = this.clientFor(account, fetchImpl)
+    const staleBefore = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    // Parcels with a recent webhook event for their NID are skipped (webhook is source of truth).
+    const recentNids = await this.prisma.intigoWebhookEvent.findMany({
+      where: { accountId: account.id, createdAt: { gte: staleBefore } },
+      select: { nid: true },
+      distinct: ['nid'],
+    })
+    const recentSet = new Set(recentNids.map((r) => r.nid))
     const orders = await this.prisma.order.findMany({
       where: {
         tenantId: account.tenantId,
@@ -613,9 +629,10 @@ export class IntigoService {
       take: 1000,
       orderBy: { carrierUpdatedAt: 'asc' },
     })
+    const due = orders.filter((o) => o.trackingNumber && !recentSet.has(o.trackingNumber))
     let changed = 0
-    for (let i = 0; i < orders.length; i += 200) {
-      const chunk = orders.slice(i, i + 200)
+    for (let i = 0; i < due.length; i += 200) {
+      const chunk = due.slice(i, i + 200)
       const nids = chunk.map((o) => o.trackingNumber!).filter(Boolean)
       if (!nids.length) continue
       const statuses = await client.bulkStatus(nids)
@@ -636,7 +653,7 @@ export class IntigoService {
         settingsJson: { ...settings, lastPolledAt: new Date().toISOString() } as unknown as object,
       },
     })
-    return { checked: orders.length, changed }
+    return { checked: due.length, changed }
   }
 
   /**

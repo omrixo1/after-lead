@@ -429,16 +429,20 @@ export class ShipmentLotsService {
         take: take + 1,
         select: orderSelect,
       }),
-      this.prisma.order.count({ where: countWhere({}) }),
-      this.prisma.order.count({ where: countWhere({ status: OrderStatus.READY_TO_SHIP }) }),
+      this.prisma.order.count({ where: { tenantId, ...countWhere({}) } }),
+      this.prisma.order.count({ where: { tenantId, ...countWhere({ status: OrderStatus.READY_TO_SHIP }) } }),
       this.prisma.order.count({
-        where: countWhere({ status: { in: [OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY] } }),
+        where: { tenantId, ...countWhere({ status: { in: [OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY] } }) },
       }),
-      this.prisma.order.count({ where: countWhere({ shipmentLastError: { contains: 'Manquant' } }) }),
       this.prisma.order.count({
-        where: countWhere({ OR: [{ cancelled: true }, { status: OrderStatus.CANCELLED }] }),
+        where: { tenantId, ...countWhere({ shipmentLastError: { contains: 'Manquant' } }) },
       }),
-      this.prisma.order.count({ where: countWhere({ shipmentLastError: { not: null } }) }),
+      this.prisma.order.count({
+        where: { tenantId, ...countWhere({ OR: [{ cancelled: true }, { status: OrderStatus.CANCELLED }] }) },
+      }),
+      this.prisma.order.count({
+        where: { tenantId, ...countWhere({ shipmentLastError: { not: null } }) },
+      }),
     ])
     if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE

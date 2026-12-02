@@ -1,0 +1,275 @@
+import { Injectable, Logger, NotFoundException } from '@nestjs/common'
+import { ShipmentLotStatus, WebhookReceiptStatus, type CarrierAccount } from '@prisma/client'
+import { createHash, randomBytes } from 'crypto'
+
+import { CredentialsCryptoService } from '../../apps/core/credentials-crypto'
+import { apiMessage } from '../../common/api-text'
+import { PrismaService } from '../../prisma/prisma.service'
+import { LotHandoverService } from '../lot-handover.service'
+import { INTIGO_KEY, IntigoService } from './intigo.service'
+import { intigoLeftPickupPending } from './intigo-status-map'
+import { verifyIntigoWebhookSignature } from './intigo-webhook-signature'
+
+type IntigoWebhookPayload = {
+  event?: string
+  event_type?: string
+  timestamp?: string | number
+  data?: {
+    nid?: string
+    old_status?: number | string
+    new_status?: number | string
+    status_label?: string
+  }
+}
+
+@Injectable()
+export class IntigoWebhookService {
+  private readonly logger = new Logger(IntigoWebhookService.name)
+  private processing = false
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly crypto: CredentialsCryptoService,
+    private readonly intigo: IntigoService,
+    private readonly lotHandover: LotHandoverService,
+  ) {}
+
+  webhookUrl(accountId: string, publicBase: string): string {
+    const base = publicBase.replace(/\/$/, '')
+    return `${base}/webhooks/shipping/intigo/${accountId}`
+  }
+
+  /** Generate a new HMAC secret; plaintext returned once. */
+  async generateWebhookSecret(tenantId: string, accountId: string): Promise<{ secret: string; url: string }> {
+    const account = await this.requireIntigoAccount(tenantId, accountId)
+    const secret = randomBytes(32).toString('hex')
+    const enc = this.crypto.encryptUtf8(secret)
+    await this.prisma.carrierAccount.update({
+      where: { id: account.id },
+      data: { webhookSecretEnc: enc },
+    })
+    const publicBase =
+      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
+      process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
+      'https://api.afterlead.io'
+    return { secret, url: this.webhookUrl(account.id, publicBase) }
+  }
+
+  secretOf(account: Pick<CarrierAccount, 'webhookSecretEnc'>): string | null {
+    if (!account.webhookSecretEnc) return null
+    try {
+      return this.crypto.decryptUtf8(account.webhookSecretEnc)
+    } catch {
+      try {
+        const j = this.crypto.decryptJson(account.webhookSecretEnc) as { secret?: string }
+        return typeof j.secret === 'string' ? j.secret : null
+      } catch {
+        return null
+      }
+    }
+  }
+
+  /**
+   * Verify signature, store inbox row (dedupe), bump lastWebhookAt, return fast.
+   * Processing is async via `processPending`.
+   */
+  async ingest(accountId: string, rawBody: Buffer, signatureHeader: string | undefined): Promise<{ accepted: boolean }> {
+    // tenant-scope-ignore: public webhook keyed by accountId (tenant comes from the account row)
+    const account = await this.prisma.carrierAccount.findFirst({
+      where: { id: accountId, carrierKey: INTIGO_KEY, active: true },
+    })
+    if (!account) return { accepted: false }
+    const secret = this.secretOf(account)
+    if (!secret) return { accepted: false }
+    if (!verifyIntigoWebhookSignature(secret, rawBody, signatureHeader)) return { accepted: false }
+
+    let payload: IntigoWebhookPayload
+    try {
+      payload = JSON.parse(rawBody.toString('utf8')) as IntigoWebhookPayload
+    } catch {
+      this.logger.warn(`Intigo webhook ${accountId}: invalid JSON`)
+      return { accepted: true }
+    }
+
+    const data = payload.data ?? {}
+    const nid = String(data.nid ?? '').trim()
+    const newStatus = Number(data.new_status)
+    const oldStatus = data.old_status != null ? Number(data.old_status) : null
+    const eventAt = parseEventAt(payload.timestamp)
+    if (!nid || !Number.isFinite(newStatus) || !eventAt) {
+      this.logger.warn(`Intigo webhook ${accountId}: missing nid/status/timestamp`)
+      await this.touchLastWebhook(account.id)
+      return { accepted: true }
+    }
+
+    try {
+      await this.prisma.intigoWebhookEvent.create({
+        data: {
+          id: cuidLike(),
+          accountId: account.id,
+          nid,
+          newStatus: Math.trunc(newStatus),
+          oldStatus: oldStatus != null && Number.isFinite(oldStatus) ? Math.trunc(oldStatus) : null,
+          eventAt,
+          eventType: typeof payload.event_type === 'string' ? payload.event_type : payload.event ?? null,
+          statusLabel: typeof data.status_label === 'string' ? data.status_label : null,
+          payload: payload as object,
+          status: WebhookReceiptStatus.PENDING,
+        },
+      })
+    } catch (err) {
+      // Unique violation = duplicate → ignore
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!/unique|duplicate/i.test(msg)) {
+        this.logger.warn(`Intigo webhook store ${accountId}: ${msg}`)
+      }
+    }
+
+    await this.touchLastWebhook(account.id)
+    setImmediate(() => {
+      void this.processPending().catch((e) =>
+        this.logger.warn(`Intigo webhook process: ${e instanceof Error ? e.message : e}`),
+      )
+    })
+    return { accepted: true }
+  }
+
+  async processPending(limit = 40): Promise<number> {
+    if (this.processing) return 0
+    this.processing = true
+    let done = 0
+    try {
+      const rows = await this.prisma.intigoWebhookEvent.findMany({
+        where: { status: WebhookReceiptStatus.PENDING },
+        orderBy: { createdAt: 'asc' },
+        take: limit,
+        include: { account: true },
+      })
+      for (const row of rows) {
+        await this.processOne(row)
+        done += 1
+      }
+    } finally {
+      this.processing = false
+    }
+    return done
+  }
+
+  private async processOne(
+    row: Awaited<ReturnType<typeof this.prisma.intigoWebhookEvent.findFirstOrThrow>> & {
+      account: CarrierAccount
+    },
+  ) {
+    const mark = async (status: WebhookReceiptStatus, lastError?: string) => {
+      await this.prisma.intigoWebhookEvent.update({
+        where: { id: row.id },
+        data: {
+          status,
+          processedAt: new Date(),
+          attempts: { increment: 1 },
+          lastError: lastError?.slice(0, 500) ?? null,
+        },
+      })
+    }
+
+    try {
+      const order = await this.prisma.order.findFirst({
+        where: {
+          tenantId: row.account.tenantId,
+          carrierAccountId: row.accountId,
+          OR: [{ trackingNumber: row.nid }, { carrierRef: row.nid }],
+        },
+      })
+      if (!order) {
+        this.logger.warn(`Intigo webhook unknown nid=${row.nid} account=${row.accountId}`)
+        await mark(WebhookReceiptStatus.DONE, 'unknown_nid')
+        return
+      }
+
+      // Ignore out-of-order: older than last applied event for this NID
+      const newer = await this.prisma.intigoWebhookEvent.findFirst({
+        where: {
+          accountId: row.accountId,
+          nid: row.nid,
+          status: WebhookReceiptStatus.DONE,
+          eventAt: { gt: row.eventAt },
+          id: { not: row.id },
+        },
+        select: { id: true },
+      })
+      if (newer) {
+        await mark(WebhookReceiptStatus.DONE, 'out_of_order')
+        return
+      }
+
+      const prevRaw = order.carrierStatusRaw ? Number(order.carrierStatusRaw) : null
+      const leftPickup =
+        intigoLeftPickupPending(row.newStatus) &&
+        (prevRaw === 1000 || prevRaw == null || !intigoLeftPickupPending(prevRaw))
+
+      const client = this.intigo.clientFor(row.account)
+      await this.intigo.applyPolledStatus(
+        row.account,
+        order,
+        row.newStatus,
+        row.statusLabel,
+        client,
+      )
+
+      if (leftPickup && order.lotId) {
+        await this.autoRemis(row.account.tenantId, order.lotId)
+      }
+
+      await mark(WebhookReceiptStatus.DONE)
+    } catch (err) {
+      await mark(WebhookReceiptStatus.FAILED, err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  /** Mark lot Remis when Intigo moves parcels out of pickup_pending (1000). */
+  private async autoRemis(tenantId: string, lotId: string) {
+    const lot = await this.prisma.shipmentLot.findFirst({
+      where: { id: lotId, tenantId },
+      select: { id: true, status: true },
+    })
+    if (!lot) return
+    if (lot.status !== ShipmentLotStatus.OPEN && lot.status !== ShipmentLotStatus.CLOSED) return
+    try {
+      await this.lotHandover.handOver(tenantId, 'system', lotId)
+    } catch (err) {
+      this.logger.warn(
+        `Intigo auto-Remis lot=${lotId}: ${err instanceof Error ? err.message : err}`,
+      )
+    }
+  }
+
+  private async touchLastWebhook(accountId: string) {
+    await this.prisma.carrierAccount.update({
+      where: { id: accountId },
+      data: { lastWebhookAt: new Date() },
+    })
+  }
+
+  private async requireIntigoAccount(tenantId: string, accountId: string) {
+    const account = await this.prisma.carrierAccount.findFirst({
+      where: { id: accountId, tenantId, carrierKey: INTIGO_KEY },
+    })
+    if (!account) throw new NotFoundException(apiMessage('shipping.intigoAccountNotFound'))
+    return account
+  }
+}
+
+function parseEventAt(raw: string | number | undefined): Date | null {
+  if (raw == null) return new Date()
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const ms = raw < 1e12 ? raw * 1000 : raw
+    const d = new Date(ms)
+    return Number.isNaN(d.getTime()) ? null : d
+  }
+  const d = new Date(String(raw))
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+function cuidLike(): string {
+  return `c${createHash('sha256').update(randomBytes(16)).digest('hex').slice(0, 24)}`
+}

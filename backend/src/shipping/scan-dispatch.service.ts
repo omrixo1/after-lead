@@ -128,6 +128,7 @@ const ORDER_SELECT = {
   labelPrintedVersion: true,
   labelPrecreatedAt: true,
   assignedCarrierAccountId: true,
+  carrierAccountId: true,
   carrier: true,
   shipmentSyncedAt: true,
   customerName: true,
@@ -1208,8 +1209,18 @@ export class ScanDispatchService implements OnModuleInit {
     }
     if (order.cancelled || order.status === OrderStatus.CANCELLED) return reject('cancelled')
     // Already at a carrier (old flow): red « Déjà envoyé à … », never sent again.
-    const atCarrier = this.sentAtCarrier(order)
-    if (atCarrier) return reject('sent_carrier', undefined, atCarrier)
+    const atCarrierKey = this.sentAtCarrier(order)
+    if (atCarrierKey) {
+      const accountName = order.carrierAccountId
+        ? (
+            await this.prisma.carrierAccount.findFirst({
+              where: { id: order.carrierAccountId, tenantId },
+              select: { name: true },
+            })
+          )?.name
+        : null
+      return reject('sent_carrier', undefined, accountName ?? atCarrierKey)
+    }
     // The label in hand is an older version (the carrier changed since it was printed): reprint it.
     if (isStaleLabelRead(order, resolved.read)) return reject('label_stale')
 
@@ -1286,10 +1297,107 @@ export class ScanDispatchService implements OnModuleInit {
     const lines = (Array.isArray(order.lines) ? order.lines : []) as unknown as StoredOrderLine[]
     const titles = [...new Set(lines.map((l) => (l.title ?? '').trim()).filter(Boolean))]
     const missing = (await this.missingShipperProducts(tenantId, [{ order, carrier }])).get(order.id)
+
+    // Intigo + NID (created at print): skip « À envoyer » — finalize into today's lot immediately.
+    if (carrier.carrierKey === 'intigo' && order.trackingNumber) {
+      try {
+        const finalized = await this.finalizeIntigoScan(tenantId, userId, batch.id, order, carrier)
+        return withCounts({ result: 'ok', item: finalized, titles }, batch.id)
+      } catch (err) {
+        const reason = (err instanceof Error ? err.message : String(err)).slice(0, 500)
+        this.logger.warn(`Intigo scan auto-finalize ${order.id}: ${reason}`)
+        const failed = await this.prisma.shipmentScanBatchItem.update({
+          where: { batchId_orderId: { batchId: batch.id, orderId: order.id } },
+          data: { status: ShipmentScanItemStatus.FAILED, lastError: reason },
+        })
+        return withCounts(
+          {
+            result: 'ok',
+            item: this.toItem(order, failed, this.bagsOf(allocations), carrier, covered, missing),
+            titles,
+          },
+          batch.id,
+        )
+      }
+    }
+
     return withCounts(
       { result: 'ok', item: this.toItem(order, row, this.bagsOf(allocations), carrier, covered, missing), titles },
       batch.id,
     )
+  }
+
+  /**
+   * Intigo parcels already have a NID from print: same outcome as Envoyer (commit + attach today's lot)
+   * without a separate « À envoyer » step.
+   */
+  private async finalizeIntigoScan(
+    tenantId: string,
+    userId: string,
+    batchId: string,
+    order: ScanOrder,
+    carrier: OrderCarrierRef,
+  ): Promise<ScanDispatchItem> {
+    const sent = await this.shipments.sendScannedOrder(tenantId, order.id, {
+      carrierAccountId: carrier.id,
+      actorUserId: userId,
+    })
+    const attached = await this.lotHandover.attachSent(tenantId, {
+      carrierAccountId: carrier.id,
+      orderIds: [order.id],
+      scanBatchId: batchId,
+      createdById: userId,
+      sentAt: new Date(),
+    })
+    const row = await this.prisma.shipmentScanBatchItem.update({
+      where: { batchId_orderId: { batchId, orderId: order.id } },
+      data: {
+        status: ShipmentScanItemStatus.SENT,
+        trackingNumber: sent.trackingNumber,
+        lastError: null,
+        sentAt: new Date(),
+      },
+    })
+    if (attached) {
+      await this.prisma.shipmentScanBatch.update({
+        where: { id: batchId },
+        data: { manifestId: attached.id },
+      })
+    }
+    const ref = orderRef(order)
+    this.audit({
+      tenantId,
+      userId,
+      orderId: order.id,
+      ref,
+      kind: 'send.ok',
+      params: { ref, carrier: sent.carrierName, tracking: sent.trackingNumber },
+      metadata: {
+        carrierAccountId: carrier.id,
+        previousTracking: sent.previousTracking,
+        created: sent.created,
+        lotId: attached?.lotId ?? null,
+        manifestId: attached?.id ?? null,
+        auto: true,
+      },
+    })
+    if (attached) {
+      this.audit({
+        tenantId,
+        userId,
+        orderId: order.id,
+        ref,
+        kind: 'bordereau.created',
+        params: { ref, code: attached.code, manifestId: attached.id },
+        metadata: { manifestId: attached.id, code: attached.code, lotId: attached.lotId },
+      })
+    }
+    const fresh = await this.prisma.order.findFirstOrThrow({
+      where: { id: order.id, tenantId },
+      select: ORDER_SELECT,
+    })
+    const bags = await this.bagsByOrder(tenantId, [order.id], WmsPrepackAllocationStatus.USED)
+    return this.toItem(fresh, row, bags.get(order.id) ?? [], carrier, null)
   }
 
   /**

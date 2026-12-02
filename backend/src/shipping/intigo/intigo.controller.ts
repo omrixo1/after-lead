@@ -25,6 +25,7 @@ import { TenantRoleGuard } from '../../common/guards/tenant-role.guard'
 import { TenantContextService } from '../../common/tenant/tenant-context.service'
 import { IntigoService } from './intigo.service'
 import { IntigoActionsService } from './intigo-actions.service'
+import { IntigoWebhookService } from './intigo-webhook.service'
 import type { IntigoSettings } from './intigo-settings'
 
 type AuthedRequest = Request & { user: JwtPayloadUser }
@@ -40,6 +41,7 @@ export class IntigoController {
   constructor(
     private readonly intigo: IntigoService,
     private readonly actions: IntigoActionsService,
+    private readonly webhooks: IntigoWebhookService,
     private readonly tenantContext: TenantContextService,
   ) {}
 
@@ -78,6 +80,10 @@ export class IntigoController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const account = await this.intigo.findAccount(tenantId)
     if (!account) return { connected: false as const }
+    const publicBase =
+      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
+      process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
+      'https://api.afterlead.io'
     return {
       connected: true as const,
       accountId: account.id,
@@ -86,7 +92,19 @@ export class IntigoController {
       isDefault: account.isDefault,
       hasCredentials: Boolean(account.credentialsEnc),
       settings: this.intigo.settingsOf(account),
+      webhook: {
+        url: this.webhooks.webhookUrl(account.id, publicBase),
+        hasSecret: Boolean(account.webhookSecretEnc),
+        lastWebhookAt: account.lastWebhookAt?.toISOString() ?? null,
+      },
     }
+  }
+
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/webhook-secret')
+  async generateWebhookSecret(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    return this.webhooks.generateWebhookSecret(tenantId, id)
   }
 
   @RequirePermission('delivery.manage')

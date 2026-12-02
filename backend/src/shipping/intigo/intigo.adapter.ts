@@ -14,7 +14,7 @@ import { mapIntigoStatus } from './intigo-status-map'
 
 const CAPABILITIES: CarrierCapabilities = {
   labels: { provided: true, printedByCarrier: false },
-  statusUpdates: 'polling',
+  statusUpdates: 'webhook',
   // Intigo v3 exposes pickup *addresses* and manifests in-app, but no
   // “request pickup for today” API endpoint — handoff stays via Remise/manifests.
   pickupRequest: false,
@@ -62,7 +62,7 @@ export class IntigoAdapter implements CarrierAdapter {
     if (!outcome.ok) throw new Error(outcome.error)
     await this.intigo.persistCreateOutcome(order.id, account.id, outcome)
 
-    // Both label modes print at print time: Intigo's signed HTML, or the After Lead template (labelMode 'afterlead').
+    // Label is always Intigo’s signed bordereau, printed later via createLabelsPrintJob.
     return { trackingNumber: outcome.trackingNumber, carrierRef: outcome.trackingNumber }
   }
 

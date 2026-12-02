@@ -66,7 +66,7 @@ export function carrierLabelRequired(
 ): boolean {
   const s = (settingsJson && typeof settingsJson === 'object' ? settingsJson : {}) as Record<string, unknown>
   if (typeof s.labelRequired === 'boolean') return s.labelRequired
-  if (carrierKey === 'intigo') return s.labelMode !== 'afterlead'
+  if (carrierKey === 'intigo') return true
   return caps.labels.provided || caps.labels.printedByCarrier
 }
 

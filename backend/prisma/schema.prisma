@@ -3169,8 +3169,12 @@ model CarrierAccount {
   name            String
   /// JSON chiffré AES-GCM.
   credentialsEnc  String    @default("")
+  /// Secret webhook Intigo (HMAC), chiffré AES-GCM. Jamais en clair hors « Générer ».
+  webhookSecretEnc String?
+  /// Dernier webhook Intigo accepté (signature OK).
+  lastWebhookAt   DateTime?
   /// Réglages propres au transporteur (Intigo : bordereau, pickup par
-  /// entrepôt, plafond COD, cadence de polling…). Jamais de secrets ici.
+  /// entrepôt, plafond COD…). Jamais de secrets ici.
   settingsJson    Json?
   isDefault       Boolean   @default(false)
   active          Boolean   @default(true)
@@ -3184,6 +3188,7 @@ model CarrierAccount {
   orders          Order[]
   manifests       ShippingManifest[]
   shipmentLots    ShipmentLot[]
+  intigoWebhookEvents IntigoWebhookEvent[]
   defaultForSettings TenantShippingSettings[] @relation("DefaultCarrierAccount")
   shippingTariffs    ShippingTariff[]
   assignmentRules    CarrierAssignmentRule[]
@@ -3193,6 +3198,29 @@ model CarrierAccount {
   @@index([tenantId, carrierKey])
   @@index([tenantId, isDefault])
   @@index([warehouseId])
+}
+
+/// Inbox webhook Intigo (réponse 200 rapide, traitement async).
+model IntigoWebhookEvent {
+  id          String               @id @default(cuid())
+  accountId   String
+  account     CarrierAccount       @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  nid         String
+  newStatus   Int
+  oldStatus   Int?
+  eventAt     DateTime
+  eventType   String?
+  statusLabel String?
+  payload     Json
+  status      WebhookReceiptStatus @default(PENDING)
+  attempts    Int                  @default(0)
+  lastError   String?
+  createdAt   DateTime             @default(now())
+  processedAt DateTime?
+
+  @@unique([accountId, nid, newStatus, eventAt])
+  @@index([status, createdAt])
+  @@index([accountId, nid, eventAt])
 }
 
 /// Règles d’affectation transporteur (gouvernorat / délégation / entrepôt / marque).

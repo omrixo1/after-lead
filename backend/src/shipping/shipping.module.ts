@@ -20,6 +20,8 @@ import { IntigoActionsService } from './intigo/intigo-actions.service'
 import { IntigoController } from './intigo/intigo.controller'
 import { IntigoPollCron } from './intigo/intigo.poll'
 import { IntigoService } from './intigo/intigo.service'
+import { IntigoWebhookController } from './intigo/intigo-webhook.controller'
+import { IntigoWebhookService } from './intigo/intigo-webhook.service'
 import { ShipperAdapter } from './shipper/shipper.adapter'
 import { ActivityModule } from '../activity/activity.module'
 import { PdfModule } from './pdf.module'
@@ -49,7 +51,13 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     PdfModule,
     ActivityModule,
   ],
-  controllers: [ShippingController, ScanDispatchController, ScanController, IntigoController],
+  controllers: [
+    ShippingController,
+    ScanDispatchController,
+    ScanController,
+    IntigoController,
+    IntigoWebhookController,
+  ],
   providers: [
     InternalDeliveryAdapter,
     MockCarrierAdapter,
@@ -57,6 +65,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShippingCostService,
     IntigoService,
     IntigoActionsService,
+    IntigoWebhookService,
     IntigoAdapter,
     IntigoPollCron,
     ShipperAdapter,
@@ -95,6 +104,7 @@ import { WarehouseReleaseService } from './warehouse-release.service'
     ShippingCostService,
     IntigoService,
     IntigoActionsService,
+    IntigoWebhookService,
     ShipperAdapter,
     PdfModule,
     ScanTokenService,

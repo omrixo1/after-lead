@@ -3,30 +3,30 @@ import { OrderStatus } from '@prisma/client'
 /**
  * Table de correspondance Intigo → statuts After Lead.
  *
- * DONNÉES (pas de logique) : compléter ici quand Intigo transmettra sa
- * liste complète des statuts. Les codes exacts priment sur les plages.
- * Codes documentés / connus à ce jour :
- * - 99    réacheminé
- * - 1000  en attente d’enlèvement
- * - 1100  enlèvement annulé
- * - 2001  relance (échec de livraison à relancer)
- * - 2004  reçu en dépôt
- * - 2100  vérification (échec de livraison à relancer)
- * - 2xxx  en dépôt / en livraison
- * - 3xxx  transfert
- * - 6000  préparation retour
- * Les plages 4xxx (en livraison), 5xxx (livré) et 6xxx/7xxx (retours)
- * suivent la convention Intigo (les modifications sont bloquées ≥ 5000) ;
- * à confirmer avec la liste officielle.
+ * Exact codes win over ranges. Known event types from Intigo webhooks:
+ * - 1000 pickup_pending
+ * - 2000 pending_delivery
+ * - 2004 in_depot
+ * - 3100 in_transit
+ * - 4000 out_for_delivery
+ * - 5000 delivered
+ * - 6000 return_pending
+ * - 6900 returned (« Retour reçu ») → RETURNED (restock)
  */
 export const INTIGO_STATUS_EXACT: Record<number, { status: OrderStatus; label: string }> = {
   99: { status: OrderStatus.SHIPPED, label: 'Réacheminé' },
   1000: { status: OrderStatus.AT_FULFILLMENT, label: 'En attente d’enlèvement' },
   1100: { status: OrderStatus.CANCELLED, label: 'Enlèvement annulé' },
+  2000: { status: OrderStatus.SHIPPED, label: 'En attente de livraison' },
   2001: { status: OrderStatus.DELIVERY_FAILED, label: 'Échec de livraison — à relancer' },
   2004: { status: OrderStatus.SHIPPED, label: 'Reçu en dépôt' },
   2100: { status: OrderStatus.DELIVERY_FAILED, label: 'Échec de livraison — à relancer' },
+  3100: { status: OrderStatus.SHIPPED, label: 'En transit' },
+  4000: { status: OrderStatus.OUT_FOR_DELIVERY, label: 'En cours de livraison' },
+  5000: { status: OrderStatus.DELIVERED, label: 'Livré' },
   6000: { status: OrderStatus.RETURN_IN_TRANSIT, label: 'Préparation retour' },
+  /** « Retour reçu » — must restock (not RETURN_IN_TRANSIT). */
+  6900: { status: OrderStatus.RETURNED, label: 'Retour reçu' },
 }
 
 export const INTIGO_STATUS_RANGES: Array<{
@@ -39,7 +39,8 @@ export const INTIGO_STATUS_RANGES: Array<{
   { from: 3000, to: 3999, status: OrderStatus.SHIPPED, label: 'Transfert' },
   { from: 4000, to: 4999, status: OrderStatus.OUT_FOR_DELIVERY, label: 'En cours de livraison' },
   { from: 5000, to: 5999, status: OrderStatus.DELIVERED, label: 'Livré' },
-  { from: 6001, to: 6999, status: OrderStatus.RETURN_IN_TRANSIT, label: 'Retour en cours' },
+  { from: 6001, to: 6899, status: OrderStatus.RETURN_IN_TRANSIT, label: 'Retour en cours' },
+  { from: 6901, to: 6999, status: OrderStatus.RETURN_IN_TRANSIT, label: 'Retour en cours' },
   { from: 7000, to: 7999, status: OrderStatus.RETURNED, label: 'Retourné' },
 ]
 
@@ -60,4 +61,12 @@ export function mapIntigoStatus(code: number | null | undefined): IntigoMappedSt
     }
   }
   return { status: null, known: false, label: null }
+}
+
+/** Pickup pending at Intigo — livreur has not collected yet. */
+export const INTIGO_STATUS_PICKUP_PENDING = 1000
+
+/** True when the parcel has left « en attente d’enlèvement » (auto-Remis). */
+export function intigoLeftPickupPending(newStatus: number): boolean {
+  return Number.isFinite(newStatus) && newStatus !== INTIGO_STATUS_PICKUP_PENDING && newStatus !== 1100
 }
