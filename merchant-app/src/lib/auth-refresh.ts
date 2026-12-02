@@ -2,6 +2,7 @@ import { ApiError, apiFetch } from '@/lib/api'
 import { notifyAccessTokenChange } from '@/auth/token-events'
 import {
   getStoredRefreshToken,
+  getStoredToken,
   isRememberedSession,
   setStoredAuthUser,
   setStoredToken,
@@ -28,9 +29,12 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
   if (!refreshInFlight) {
     refreshInFlight = (async () => {
       try {
+        // Send current access JWT (may be expired) so the API can backfill
+        // AuthSession.tenantId from the token — never from User.tenantId.
+        const accessToken = getStoredToken() ?? undefined
         const res = await apiFetch<RefreshResponse>('/auth/refresh', {
           method: 'POST',
-          body: JSON.stringify({ refreshToken }),
+          body: JSON.stringify({ refreshToken, ...(accessToken ? { accessToken } : {}) }),
         })
         const remember = isRememberedSession()
         setStoredToken(res.access_token, remember)

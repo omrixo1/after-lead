@@ -132,7 +132,7 @@ export class AuthController {
   @Public()
   @Post('refresh')
   refresh(@Body() dto: RefreshTokenDto) {
-    return this.auth.refreshAccessToken(dto.refreshToken)
+    return this.auth.refreshAccessToken(dto.refreshToken, dto.accessToken)
   }
 
   /** Démarre OAuth Google. Query `intent=login|signup` stockée dans le state signé. */

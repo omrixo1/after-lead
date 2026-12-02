@@ -1447,7 +1447,22 @@ export class AuthService {
     return { accessToken, expiresIn }
   }
 
-  async refreshAccessToken(refreshToken: string) {
+  /** Read tenantId from an access JWT without requiring it to still be valid (ignore exp). */
+  private peekTenantIdFromAccessToken(accessToken: string, expectedUserId: string, sid?: string): string | null {
+    try {
+      const payload = this.jwt.verify(accessToken.trim(), {
+        ignoreExpiration: true,
+      }) as JwtPayloadUser
+      if (!payload?.sub || payload.sub !== expectedUserId) return null
+      if (sid && payload.sid && payload.sid !== sid) return null
+      const tid = payload.tenantId?.trim()
+      return tid || null
+    } catch {
+      return null
+    }
+  }
+
+  async refreshAccessToken(refreshToken: string, accessTokenHint?: string | null) {
     const hash = this.hashRefreshToken(refreshToken.trim())
     const session = await this.prisma.authSession.findFirst({
       where: { refreshTokenHash: hash, revokedAt: null },
@@ -1484,11 +1499,17 @@ export class AuthService {
       if (session.tenantId) {
         membership = await this.requireMembershipForTenant(user.id, session.tenantId)
       } else {
-        // Legacy session row without tenantId: pin from login default once, then stay put.
-        membership = await this.requireActiveMembership(user.id)
+        // Legacy NULL: pin from the access token's tenantId only — never User.tenantId.
+        const fromToken = accessTokenHint
+          ? this.peekTenantIdFromAccessToken(accessTokenHint, user.id, session.id)
+          : null
+        if (!fromToken) {
+          throw new UnauthorizedException(apiMessage('auth.refreshInvalidOrExpired'))
+        }
+        membership = await this.requireMembershipForTenant(user.id, fromToken)
         await this.prisma.authSession.update({
           where: { id: session.id },
-          data: { tenantId: membership.tenantId },
+          data: { tenantId: fromToken },
         })
       }
     }
