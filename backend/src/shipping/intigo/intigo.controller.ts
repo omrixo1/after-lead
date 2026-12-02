@@ -23,7 +23,7 @@ import { SkipTenantCheck } from '../../common/decorators/skip-tenant.decorator'
 import { TenantRoles } from '../../common/decorators/tenant-roles.decorator'
 import { TenantRoleGuard } from '../../common/guards/tenant-role.guard'
 import { TenantContextService } from '../../common/tenant/tenant-context.service'
-import { IntigoService } from './intigo.service'
+import { IntigoService, type IntigoPickupSyncRow } from './intigo.service'
 import { IntigoActionsService } from './intigo-actions.service'
 import { IntigoWebhookService } from './intigo-webhook.service'
 import type { IntigoSettings } from './intigo-settings'
@@ -94,15 +94,27 @@ export class IntigoController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const account = await this.intigo.findAccount(tenantId)
     if (!account) return { connected: false as const }
+    const hasCredentials = Boolean(this.intigo.apiKeyOf(account))
     const resolved = await this.webhooks.resolveWebhookPublicBase()
+    let pickupSync: IntigoPickupSyncRow[] = []
+    if (hasCredentials) {
+      try {
+        const synced = await this.intigo.syncWarehousePickups(tenantId, account.id)
+        pickupSync = synced.items
+      } catch {
+        pickupSync = await this.intigo.describePickupSync(tenantId, account.id).catch(() => [])
+      }
+    }
+    const fresh = await this.intigo.requireAccount(tenantId, account.id)
     return {
       connected: true as const,
       accountId: account.id,
       name: account.name,
       active: account.active,
       isDefault: account.isDefault,
-      hasCredentials: Boolean(account.credentialsEnc),
-      settings: this.intigo.settingsOf(account),
+      hasCredentials,
+      settings: this.intigo.settingsOf(fresh),
+      pickupSync,
       webhook: {
         url: resolved.base ? this.webhooks.webhookUrl(account.id, resolved.base) : null,
         hasSecret: Boolean(account.webhookSecretEnc),
@@ -140,6 +152,31 @@ export class IntigoController {
     return { items }
   }
 
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/pickup-addresses/sync')
+  async syncPickupAddresses(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body()
+    body?: {
+      /** warehouseId → Intigo city_id when auto-map failed */
+      cityOverrides?: Record<string, number>
+      warehouseId?: string
+      cityId?: number
+    },
+  ) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.intigo.requireAccount(tenantId, id)
+    const cityOverrides: Record<string, number> = { ...(body?.cityOverrides ?? {}) }
+    if (body?.warehouseId && body.cityId != null && Number.isFinite(Number(body.cityId))) {
+      cityOverrides[body.warehouseId] = Math.trunc(Number(body.cityId))
+    }
+    return this.intigo.syncWarehousePickups(tenantId, id, {
+      cityOverrides: Object.keys(cityOverrides).length ? cityOverrides : undefined,
+    })
+  }
+
+  /** @deprecated Manual street create removed — use pickup-addresses/sync. Kept for old clients. */
   @RequirePermission('delivery.manage')
   @Post('accounts/:id/pickup-addresses')
   async createPickupAddress(

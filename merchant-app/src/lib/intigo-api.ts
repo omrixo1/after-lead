@@ -17,11 +17,29 @@ export type IntigoSettings = {
   packageSize: number
   allowHighCod: boolean
   pickupByWarehouse: Record<string, number>
+  pickupIdByWarehouse?: Record<string, number>
+  pickupCityOverrideByWarehouse?: Record<string, number>
   pollingMinutes: number
   lastPolledAt?: string | null
   shopUrl?: string | null
   apiKeyLast4?: string | null
   regionsSyncedAt?: string | null
+}
+
+export type IntigoPickupSyncRow = {
+  warehouseId: string
+  warehouseName: string
+  isDefault: boolean
+  source: 'warehouse' | 'company' | 'none'
+  street: string | null
+  city: string | null
+  governorate: string | null
+  summary: string | null
+  status: 'synced' | 'needs_city' | 'needs_address' | 'error'
+  intigoPickupIndex: number | null
+  intigoPickupId: number | null
+  intigoCityId: number | null
+  error?: string
 }
 
 export type IntigoWebhookInfo = {
@@ -43,6 +61,7 @@ export type IntigoAccountState =
       isDefault: boolean
       hasCredentials: boolean
       settings: IntigoSettings
+      pickupSync?: IntigoPickupSyncRow[]
       webhook?: IntigoWebhookInfo
     }
 
@@ -130,6 +149,21 @@ export function fetchIntigoPickups(token: string, accountId: string) {
   return apiFetch<{ items: IntigoPickupAddress[] }>(
     `/shipping/intigo/accounts/${accountId}/pickup-addresses`,
     { token },
+  )
+}
+
+export function syncIntigoPickups(
+  token: string,
+  accountId: string,
+  body?: { warehouseId?: string; cityId?: number; cityOverrides?: Record<string, number> },
+) {
+  return apiFetch<{ items: IntigoPickupSyncRow[]; settings: IntigoSettings }>(
+    `/shipping/intigo/accounts/${accountId}/pickup-addresses/sync`,
+    {
+      token,
+      method: 'POST',
+      body: JSON.stringify(body ?? {}),
+    },
   )
 }
 

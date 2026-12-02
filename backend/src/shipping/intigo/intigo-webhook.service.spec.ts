@@ -50,6 +50,23 @@ describe('IntigoWebhookService.ingest (happy path, mocked)', () => {
     expect(prisma.intigoWebhookEvent.create).not.toHaveBeenCalled()
   })
 
+  it('does not mark Actif on signature-ok but incomplete payload', async () => {
+    const prisma = {
+      carrierAccount: {
+        findFirst: jest.fn(async () => account),
+        update: jest.fn(),
+      },
+      intigoWebhookEvent: { create: jest.fn() },
+    }
+    const svc = buildService(prisma)
+    const body = Buffer.from(JSON.stringify({ event_type: 'ping', data: {} }))
+    const sig = intigoWebhookSignature(secret, body)
+    const ok = await svc.ingest(account.id, body, sig)
+    expect(ok.accepted).toBe(true)
+    expect(prisma.intigoWebhookEvent.create).not.toHaveBeenCalled()
+    expect(prisma.carrierAccount.update).not.toHaveBeenCalled()
+  })
+
   it('stores inbox row and returns accepted on valid HMAC', async () => {
     const prisma = {
       carrierAccount: {

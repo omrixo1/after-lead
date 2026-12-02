@@ -3,9 +3,11 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import { MembershipRole, Prisma } from '@prisma/client'
 
 import { PrismaService } from '../prisma/prisma.service'
+import { IntigoService } from '../shipping/intigo/intigo.service'
 import { normalizeDocumentLocale, readDocumentLocale, type DocumentLocale } from './document-locale'
 import type { UpdateTenantCompanyDto } from './dto/update-tenant-company.dto'
 
@@ -57,7 +59,19 @@ function cleanLogo(value: string | null | undefined): string | null {
 
 @Injectable()
 export class TenantCompanyService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly moduleRef: ModuleRef,
+  ) {}
+
+  private scheduleIntigoPickupSync(tenantId: string) {
+    try {
+      const intigo = this.moduleRef.get(IntigoService, { strict: false })
+      intigo?.schedulePickupSync(tenantId)
+    } catch {
+      /* ShippingModule absent in some unit tests */
+    }
+  }
 
   async get(tenantId: string): Promise<TenantCompanyView> {
     const row =
@@ -120,6 +134,13 @@ export class TenantCompanyService {
       },
       update: { ...data, updatedAt: new Date() },
     })
+    if (
+      dto.address !== undefined ||
+      dto.city !== undefined ||
+      dto.governorate !== undefined
+    ) {
+      this.scheduleIntigoPickupSync(tenantId)
+    }
     return this.toView(row)
   }
 

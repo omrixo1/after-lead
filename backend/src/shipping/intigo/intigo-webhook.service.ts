@@ -148,8 +148,8 @@ export class IntigoWebhookService {
     const oldStatus = data.old_status != null ? Number(data.old_status) : null
     const eventAt = parseEventAt(payload.timestamp)
     if (!nid || !Number.isFinite(newStatus) || !eventAt) {
+      // Signature OK but not a real parcel event — do not mark webhook "Actif".
       this.logger.warn(`Intigo webhook ${accountId}: missing nid/status/timestamp`)
-      await this.touchLastWebhook(account.id)
       return { accepted: true }
     }
 

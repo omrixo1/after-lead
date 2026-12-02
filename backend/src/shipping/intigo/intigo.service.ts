@@ -22,12 +22,34 @@ import {
 import { mapIntigoStatus } from './intigo-status-map'
 import { matchCityToGovernorate } from './intigo-regions'
 import {
+  pickupSummaryLine,
+  resolveIntigoCityId,
+  resolvePickupAddressSource,
+} from './intigo-pickup-sync'
+import {
   IntigoApiError,
   normalizeTnPhone8,
   type IntigoParcelByName,
+  type IntigoPickupAddress,
   type IntigoSource,
 } from './intigo.types'
 import { moneyAmountText } from '../../common/money-text'
+
+export type IntigoPickupSyncRow = {
+  warehouseId: string
+  warehouseName: string
+  isDefault: boolean
+  source: 'warehouse' | 'company' | 'none'
+  street: string | null
+  city: string | null
+  governorate: string | null
+  summary: string | null
+  status: 'synced' | 'needs_city' | 'needs_address' | 'error'
+  intigoPickupIndex: number | null
+  intigoPickupId: number | null
+  intigoCityId: number | null
+  error?: string
+}
 
 export const INTIGO_KEY = 'intigo'
 const INTIGO_PLATFORM = 'afterlead'
@@ -210,11 +232,287 @@ export class IntigoService {
       // Grille initiale : base 7.000 TND, 2 relances gratuites (défaut Intigo).
       await this.tariffs.ensureTariff(args.tenantId, { carrierAccountId: account.id })
     }
-    // Régions : première synchronisation (villes + délégations) en arrière-plan.
-    void this.syncRegions(account.id, { neighborhoods: false, fetchImpl: args.fetchImpl }).catch((err) =>
-      this.logger.warn(`Intigo régions (connexion): ${err instanceof Error ? err.message : err}`),
-    )
+    // Régions then warehouse pickups (address → Intigo city_id).
+    try {
+      await this.syncRegions(account.id, { neighborhoods: false, fetchImpl: args.fetchImpl })
+    } catch (err) {
+      this.logger.warn(`Intigo régions (connexion): ${err instanceof Error ? err.message : err}`)
+    }
+    try {
+      await this.syncWarehousePickups(args.tenantId, account.id, { fetchImpl: args.fetchImpl })
+    } catch (err) {
+      this.logger.warn(`Intigo pickups (connexion): ${err instanceof Error ? err.message : err}`)
+    }
     return { account, pickups }
+  }
+
+  /**
+   * Create/update Intigo pickup addresses from warehouse (or company) addresses.
+   * Maps gouvernorat → Intigo city_id; stores pickup index + id on the warehouse map.
+   */
+  async syncWarehousePickups(
+    tenantId: string,
+    accountId: string,
+    opts?: {
+      fetchImpl?: IntigoFetch
+      /** Force Intigo city_id for one warehouse when auto-map failed. */
+      cityOverrides?: Record<string, number>
+    },
+  ): Promise<{ items: IntigoPickupSyncRow[]; settings: IntigoSettings }> {
+    const account = await this.requireAccount(tenantId, accountId)
+    if (!this.apiKeyOf(account)) {
+      throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
+    }
+    let settings = this.settingsOf(account)
+    if (opts?.cityOverrides) {
+      settings = {
+        ...settings,
+        pickupCityOverrideByWarehouse: {
+          ...settings.pickupCityOverrideByWarehouse,
+          ...opts.cityOverrides,
+        },
+      }
+    }
+
+    const [warehouses, company, cityRegions] = await Promise.all([
+      this.prisma.warehouse.findMany({
+        where: { tenantId, archivedAt: null, active: true },
+        orderBy: [{ isDefault: 'desc' }, { priority: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          isDefault: true,
+          address: true,
+          city: true,
+          governorate: true,
+        },
+      }),
+      this.prisma.tenantCompany.findUnique({
+        where: { tenantId },
+        select: { address: true, city: true, governorate: true },
+      }),
+      this.prisma.carrierRegion.findMany({
+        where: { carrierKey: INTIGO_KEY, level: 'city' },
+        select: {
+          externalId: true,
+          name: true,
+          matchedGov: true,
+          matchKind: true,
+          parentExternalId: true,
+        },
+      }),
+    ])
+
+    const client = this.clientFor(account, opts?.fetchImpl)
+    const existing: IntigoPickupAddress[] = await client
+      .listPickupAddresses()
+      .catch(() => [] as IntigoPickupAddress[])
+    const pickupByWarehouse = { ...settings.pickupByWarehouse }
+    const pickupIdByWarehouse = { ...settings.pickupIdByWarehouse }
+    const items: IntigoPickupSyncRow[] = []
+
+    for (const wh of warehouses) {
+      const resolved = resolvePickupAddressSource({ warehouse: wh, company })
+      if (!resolved) {
+        items.push({
+          warehouseId: wh.id,
+          warehouseName: wh.name,
+          isDefault: wh.isDefault,
+          source: 'none',
+          street: null,
+          city: null,
+          governorate: null,
+          summary: null,
+          status: 'needs_address',
+          intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
+          intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
+          intigoCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
+        })
+        continue
+      }
+
+      const mapped = resolveIntigoCityId({
+        governorate: resolved.governorate,
+        city: resolved.city,
+        overrideCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
+        cityRegions,
+      })
+      if (mapped.cityId == null) {
+        items.push({
+          warehouseId: wh.id,
+          warehouseName: wh.name,
+          isDefault: wh.isDefault,
+          source: resolved.source,
+          street: resolved.street,
+          city: resolved.city,
+          governorate: resolved.governorate,
+          summary: pickupSummaryLine(resolved),
+          status: 'needs_city',
+          intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
+          intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
+          intigoCityId: null,
+        })
+        continue
+      }
+
+      const alreadyId = pickupIdByWarehouse[wh.id]
+      const already = alreadyId != null ? existing.find((p) => p.id === alreadyId) : null
+      const sameStreet =
+        already &&
+        (already.street_address ?? '').trim().toLowerCase() === resolved.street.trim().toLowerCase()
+
+      try {
+        let pickup = already && sameStreet ? already : null
+        if (!pickup) {
+          pickup = await client.createPickupAddress({
+            street_address: resolved.street,
+            city_id: mapped.cityId,
+            is_primary: wh.isDefault,
+          })
+        }
+        const index = pickup.index != null && Number.isFinite(pickup.index) ? pickup.index : pickup.id
+        pickupByWarehouse[wh.id] = index
+        pickupIdByWarehouse[wh.id] = pickup.id
+        items.push({
+          warehouseId: wh.id,
+          warehouseName: wh.name,
+          isDefault: wh.isDefault,
+          source: resolved.source,
+          street: resolved.street,
+          city: resolved.city,
+          governorate: resolved.governorate,
+          summary: pickupSummaryLine(resolved),
+          status: 'synced',
+          intigoPickupIndex: index,
+          intigoPickupId: pickup.id,
+          intigoCityId: mapped.cityId,
+        })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        this.logger.warn(`Intigo pickup sync ${wh.id}: ${msg}`)
+        items.push({
+          warehouseId: wh.id,
+          warehouseName: wh.name,
+          isDefault: wh.isDefault,
+          source: resolved.source,
+          street: resolved.street,
+          city: resolved.city,
+          governorate: resolved.governorate,
+          summary: pickupSummaryLine(resolved),
+          status: 'error',
+          intigoPickupIndex: pickupByWarehouse[wh.id] ?? null,
+          intigoPickupId: pickupIdByWarehouse[wh.id] ?? null,
+          intigoCityId: mapped.cityId,
+          error: msg,
+        })
+      }
+    }
+
+    const next: IntigoSettings = {
+      ...settings,
+      pickupByWarehouse,
+      pickupIdByWarehouse,
+      pickupCityOverrideByWarehouse: settings.pickupCityOverrideByWarehouse,
+    }
+    const parsed = parseIntigoSettings(next)
+    await this.prisma.carrierAccount.update({
+      where: { id: account.id },
+      data: { settingsJson: parsed as unknown as object },
+    })
+    return { items, settings: parsed }
+  }
+
+  /** Status-only (no Intigo writes) — for the settings UI. */
+  async describePickupSync(tenantId: string, accountId: string): Promise<IntigoPickupSyncRow[]> {
+    const account = await this.requireAccount(tenantId, accountId)
+    const settings = this.settingsOf(account)
+    const [warehouses, company, cityRegions] = await Promise.all([
+      this.prisma.warehouse.findMany({
+        where: { tenantId, archivedAt: null, active: true },
+        orderBy: [{ isDefault: 'desc' }, { priority: 'asc' }, { name: 'asc' }],
+        select: {
+          id: true,
+          name: true,
+          isDefault: true,
+          address: true,
+          city: true,
+          governorate: true,
+        },
+      }),
+      this.prisma.tenantCompany.findUnique({
+        where: { tenantId },
+        select: { address: true, city: true, governorate: true },
+      }),
+      this.prisma.carrierRegion.findMany({
+        where: { carrierKey: INTIGO_KEY, level: 'city' },
+        select: {
+          externalId: true,
+          name: true,
+          matchedGov: true,
+          matchKind: true,
+          parentExternalId: true,
+        },
+      }),
+    ])
+
+    return warehouses.map((wh) => {
+      const resolved = resolvePickupAddressSource({ warehouse: wh, company })
+      if (!resolved) {
+        return {
+          warehouseId: wh.id,
+          warehouseName: wh.name,
+          isDefault: wh.isDefault,
+          source: 'none' as const,
+          street: null,
+          city: null,
+          governorate: null,
+          summary: null,
+          status: 'needs_address' as const,
+          intigoPickupIndex: settings.pickupByWarehouse[wh.id] ?? null,
+          intigoPickupId: settings.pickupIdByWarehouse[wh.id] ?? null,
+          intigoCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
+        }
+      }
+      const mapped = resolveIntigoCityId({
+        governorate: resolved.governorate,
+        city: resolved.city,
+        overrideCityId: settings.pickupCityOverrideByWarehouse[wh.id] ?? null,
+        cityRegions,
+      })
+      const synced = mapped.cityId != null && settings.pickupIdByWarehouse[wh.id] != null
+      return {
+        warehouseId: wh.id,
+        warehouseName: wh.name,
+        isDefault: wh.isDefault,
+        source: resolved.source,
+        street: resolved.street,
+        city: resolved.city,
+        governorate: resolved.governorate,
+        summary: pickupSummaryLine(resolved),
+        status:
+          mapped.cityId == null
+            ? ('needs_city' as const)
+            : synced
+              ? ('synced' as const)
+              : ('error' as const),
+        intigoPickupIndex: settings.pickupByWarehouse[wh.id] ?? null,
+        intigoPickupId: settings.pickupIdByWarehouse[wh.id] ?? null,
+        intigoCityId: mapped.cityId,
+        ...(mapped.cityId != null && !synced ? { error: 'not_synced' } : {}),
+      }
+    })
+  }
+
+  /** Fire-and-forget sync when warehouse/company address changes (vea/test or any connected tenant). */
+  schedulePickupSync(tenantId: string): void {
+    void this.findAccount(tenantId)
+      .then(async (account) => {
+        if (!account || !this.apiKeyOf(account)) return
+        await this.syncWarehousePickups(tenantId, account.id)
+      })
+      .catch((err) =>
+        this.logger.warn(`Intigo pickup sync schedule: ${err instanceof Error ? err.message : err}`),
+      )
   }
 
   async updateSettings(

@@ -17,8 +17,12 @@ export type IntigoSettings = {
   packageSize: number
   /** Autoriser les COD > 1000 TND à la création. */
   allowHighCod: boolean
-  /** Entrepôt (id) → pickup_index Intigo. */
+  /** Entrepôt (id) → pickup_index Intigo (parcel create). */
   pickupByWarehouse: Record<string, number>
+  /** Entrepôt (id) → Intigo pickup address id (API row id). */
+  pickupIdByWarehouse: Record<string, number>
+  /** Manual Intigo city_id when auto gouvernorat→city map fails. */
+  pickupCityOverrideByWarehouse: Record<string, number>
   /**
    * Safety-net poll cadence in minutes (default 360 = 6 h).
    * Only runs when the webhook has been silent and parcels have no recent event.
@@ -55,18 +59,23 @@ export const INTIGO_DEFAULT_SETTINGS: IntigoSettings = {
   packageSize: 1,
   allowHighCod: false,
   pickupByWarehouse: {},
+  pickupIdByWarehouse: {},
+  pickupCityOverrideByWarehouse: {},
   pollingMinutes: INTIGO_DEFAULT_POLL_MINUTES,
+}
+
+function parseNumberMap(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!raw || typeof raw !== 'object') return out
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const n = Number(v)
+    if (Number.isFinite(n)) out[k] = Math.trunc(n)
+  }
+  return out
 }
 
 export function parseIntigoSettings(raw: unknown): IntigoSettings {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const pickup: Record<string, number> = {}
-  if (obj.pickupByWarehouse && typeof obj.pickupByWarehouse === 'object') {
-    for (const [k, v] of Object.entries(obj.pickupByWarehouse as Record<string, unknown>)) {
-      const n = Number(v)
-      if (Number.isFinite(n)) pickup[k] = n
-    }
-  }
   const polling = Number(obj.pollingMinutes)
   const size = Number(obj.packageSize)
   // Migrate old 15-min defaults up to the 6 h safety net.
@@ -81,7 +90,9 @@ export function parseIntigoSettings(raw: unknown): IntigoSettings {
     environment,
     packageSize: Number.isFinite(size) && size >= 1 && size <= 7 ? Math.trunc(size) : 1,
     allowHighCod: obj.allowHighCod === true,
-    pickupByWarehouse: pickup,
+    pickupByWarehouse: parseNumberMap(obj.pickupByWarehouse),
+    pickupIdByWarehouse: parseNumberMap(obj.pickupIdByWarehouse),
+    pickupCityOverrideByWarehouse: parseNumberMap(obj.pickupCityOverrideByWarehouse),
     pollingMinutes,
     lastPolledAt: typeof obj.lastPolledAt === 'string' ? obj.lastPolledAt : null,
     shopUrl: typeof obj.shopUrl === 'string' && obj.shopUrl.trim() ? obj.shopUrl.trim() : null,

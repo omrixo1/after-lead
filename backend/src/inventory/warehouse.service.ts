@@ -3,11 +3,13 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
+import { ModuleRef } from '@nestjs/core'
 import { StockSourceMode, type Prisma, type Warehouse } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
 import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
+import { IntigoService } from '../shipping/intigo/intigo.service'
 import { providerWarehouseRole, STOCK_SOURCE_WAREHOUSE_WHERE } from './provider-warehouse'
 import { ensureDefaultWarehouseRow } from '../tenant/tenant-seed'
 import { warehouseLocationMatches } from './shopify-id'
@@ -51,7 +53,17 @@ export class WarehouseService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly wmsLocations: WmsLocationService,
+    private readonly moduleRef: ModuleRef,
   ) {}
+
+  private scheduleIntigoPickupSync(tenantId: string) {
+    try {
+      const intigo = this.moduleRef.get(IntigoService, { strict: false })
+      intigo?.schedulePickupSync(tenantId)
+    } catch {
+      /* ShippingModule absent in some unit tests */
+    }
+  }
 
   private async isBoutiqueMode(tenantId: string): Promise<boolean> {
     const s = await this.prisma.tenantInventorySettings.findUnique({
@@ -243,6 +255,9 @@ export class WarehouseService {
         },
       })
       await this.wmsLocations.seedWarehouse(tenantId, row.id, tx)
+      return row
+    }).then((row) => {
+      this.scheduleIntigoPickupSync(tenantId)
       return row
     })
   }
@@ -526,7 +541,11 @@ export class WarehouseService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const addressChanged =
+      input.governorate !== undefined ||
+      input.city !== undefined ||
+      input.address !== undefined
+    const updated = await this.prisma.$transaction(async (tx) => {
       if (input.isDefault === true) {
         await tx.warehouse.updateMany({
           where: { tenantId, isDefault: true, NOT: { id } },
@@ -586,6 +605,8 @@ export class WarehouseService {
         },
       })
     })
+    if (addressChanged) this.scheduleIntigoPickupSync(tenantId)
+    return updated
   }
 
   async archive(tenantId: string, id: string) {

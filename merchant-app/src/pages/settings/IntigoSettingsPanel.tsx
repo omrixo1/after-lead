@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { ApiError } from '@/lib/api'
@@ -7,17 +8,16 @@ import { Button } from '@/components/ui/button'
 import {
   connectIntigo,
   createIntigoPaymentRequest,
-  createIntigoPickup,
   disconnectIntigo,
   fetchIntigoAccount,
   fetchIntigoPaymentRequests,
-  fetchIntigoPickups,
   fetchIntigoRegions,
   generateIntigoWebhookSecret,
   patchIntigoSettings,
+  syncIntigoPickups,
   syncIntigoRegions,
   type IntigoAccountState,
-  type IntigoPickupAddress,
+  type IntigoPickupSyncRow,
   type IntigoRegion,
   type IntigoSettings,
   type IntigoWebhookInfo,
@@ -145,35 +145,22 @@ export function IntigoSettingsPanel() {
   const [env, setEnv] = useState<Env>('production')
   const [keyError, setKeyError] = useState<string | null>(null)
   const [editingKey, setEditingKey] = useState(false)
-  const [pickups, setPickups] = useState<IntigoPickupAddress[]>([])
+  const [pickupSync, setPickupSync] = useState<IntigoPickupSyncRow[]>([])
   const [cities, setCities] = useState<IntigoRegion[]>([])
+  const [cityPick, setCityPick] = useState<Record<string, string>>({})
   const [settings, setSettings] = useState<IntigoSettings | null>(null)
   const [webhook, setWebhook] = useState<IntigoWebhookInfo | null>(null)
   const [webhookSecretOnce, setWebhookSecretOnce] = useState<string | null>(null)
-  const [newPickup, setNewPickup] = useState({ street: '', cityId: '' })
-  const [editingPickup, setEditingPickup] = useState(false)
   const [payments, setPayments] = useState<Array<Record<string, unknown>>>([])
   const [paymentType, setPaymentType] = useState(2)
   const [tab, setTab] = useState<TabId>('settings')
   const [editSection, setEditSection] = useState<EditSection>(null)
 
   const hasKey = Boolean(account?.hasCredentials)
-  const primaryPickup = pickups[0] ?? null
-  const pickupDone = Boolean(primaryPickup)
+  const primaryPickup =
+    pickupSync.find((r) => r.isDefault) ?? pickupSync[0] ?? null
+  const pickupDone = primaryPickup?.status === 'synced'
   const setupDoneCount = (hasKey ? 1 : 0) + (pickupDone ? 1 : 0) + (webhook?.hasSecret ? 1 : 0)
-
-  const loadPickups = useCallback(
-    (accountId: string, withKey: boolean) => {
-      if (!token || !withKey) {
-        setPickups([])
-        return
-      }
-      fetchIntigoPickups(token, accountId)
-        .then((res) => setPickups(res.items))
-        .catch(() => setPickups([]))
-    },
-    [token],
-  )
 
   const loadAll = useCallback(() => {
     if (!token) return
@@ -185,7 +172,7 @@ export function IntigoSettingsPanel() {
           setEnv(state.settings.environment === 'staging' ? 'staging' : 'production')
           setWebhook(state.webhook ?? null)
           setWebhookSecretOnce(null)
-          loadPickups(state.accountId, state.hasCredentials)
+          setPickupSync(state.pickupSync ?? [])
           if (state.hasCredentials) {
             fetchIntigoPaymentRequests(token, state.accountId)
               .then((res) => setPayments(res.items))
@@ -196,7 +183,7 @@ export function IntigoSettingsPanel() {
         } else {
           setAccount(null)
           setWebhook(null)
-          setPickups([])
+          setPickupSync([])
           setSettings(null)
         }
         setLoaded(true)
@@ -208,7 +195,7 @@ export function IntigoSettingsPanel() {
     fetchIntigoRegions(token, 'city')
       .then((res) => setCities(res.items))
       .catch(() => setCities([]))
-  }, [token, loadPickups, showError])
+  }, [token, showError])
 
   useEffect(() => {
     loadAll()
@@ -256,18 +243,16 @@ export function IntigoSettingsPanel() {
     })
   }
 
-  function onAddPickup() {
-    if (!token || !account || !newPickup.street.trim() || !newPickup.cityId) return
+  function onMapPickupCity(warehouseId: string) {
+    if (!token || !account) return
+    const cityId = Number(cityPick[warehouseId] || 0)
+    if (!cityId) return
     void run(async () => {
-      await createIntigoPickup(token, account.accountId, {
-        street_address: newPickup.street.trim(),
-        city_id: Number(newPickup.cityId),
-      })
-      setNewPickup({ street: '', cityId: '' })
-      setEditingPickup(false)
+      const res = await syncIntigoPickups(token, account.accountId, { warehouseId, cityId })
+      setPickupSync(res.items)
+      setSettings(res.settings)
       setEditSection(null)
-      showSuccess(t('settings.integrations.intigo.pickupCreated'))
-      loadPickups(account.accountId, true)
+      showSuccess(t('settings.integrations.intigo.pickupSynced'))
     })
   }
 
@@ -355,11 +340,13 @@ export function IntigoSettingsPanel() {
     }
   }
 
-  const pickupSummary = useMemo(() => {
+  const pickupLabel = useMemo(() => {
     if (!primaryPickup) return null
-    return [primaryPickup.street_address, primaryPickup.city_name, primaryPickup.district_name]
-      .filter(Boolean)
-      .join(', ')
+    if (primaryPickup.status === 'synced' && primaryPickup.summary) {
+      return `${primaryPickup.warehouseName} · ${primaryPickup.summary}`
+    }
+    if (primaryPickup.summary) return `${primaryPickup.warehouseName} · ${primaryPickup.summary}`
+    return primaryPickup.warehouseName
   }, [primaryPickup])
 
   const keySummary =
@@ -423,41 +410,75 @@ export function IntigoSettingsPanel() {
     </div>
   )
 
-  const pickupForm = (
-    <div className="mt-2.5 grid gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          value={newPickup.street}
-          onChange={(e) => setNewPickup((p) => ({ ...p, street: e.target.value }))}
-          className={cn(inputClass, 'flex-1')}
-          placeholder={t('settings.integrations.intigo.pickupStreet')}
-          aria-label={t('settings.integrations.intigo.pickupStreet')}
-        />
-        <select
-          className={cn(inputClass, 'w-[180px]')}
-          value={newPickup.cityId}
-          onChange={(e) => setNewPickup((p) => ({ ...p, cityId: e.target.value }))}
-          aria-label={t('settings.integrations.intigo.pickupCity')}
-        >
-          <option value="">{t('settings.integrations.intigo.pickupCity')}</option>
-          {cities.map((c) => (
-            <option key={c.id} value={c.externalId}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-        <Button
-          type="button"
-          size="sm"
-          disabled={busy || !newPickup.street.trim() || !newPickup.cityId || !canManage}
-          loading={busy}
-          onClick={onAddPickup}
-        >
-          {t('settings.integrations.intigo.pickupAdd')}
-        </Button>
-      </div>
-    </div>
-  )
+  function renderPickupStatus(row: IntigoPickupSyncRow | null, compact = false) {
+    if (!row) {
+      return (
+        <p className="mt-0.5 text-[12.5px] text-neutral-400">
+          {t('settings.integrations.intigo.pickupNoWarehouse')}
+        </p>
+      )
+    }
+    if (row.status === 'synced') {
+      return (
+        <p className="mt-0.5 text-[12.5px] text-neutral-500">
+          {row.warehouseName} · {row.summary}{' '}
+          <span className="font-semibold text-emerald-700 dark:text-emerald-400">✓</span>
+        </p>
+      )
+    }
+    if (row.status === 'needs_address') {
+      return (
+        <p className="mt-0.5 text-[12.5px] text-neutral-500">
+          {t('settings.integrations.intigo.pickupNeedCompany')}{' '}
+          <Link
+            to="/app/settings/entreprise"
+            className="font-medium text-neutral-800 underline-offset-2 hover:underline dark:text-neutral-200"
+          >
+            {t('settings.integrations.intigo.pickupCompanyLink')}
+          </Link>
+        </p>
+      )
+    }
+    if (row.status === 'needs_city') {
+      return (
+        <div className={cn('mt-2.5 grid gap-2', compact && 'mt-1')}>
+          <p className="text-[12.5px] text-neutral-500">
+            {row.warehouseName}
+            {row.summary ? ` · ${row.summary}` : ''} — {t('settings.integrations.intigo.pickupPickCity')}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              className={cn(inputClass, 'w-[220px]')}
+              value={cityPick[row.warehouseId] ?? ''}
+              onChange={(e) => setCityPick((p) => ({ ...p, [row.warehouseId]: e.target.value }))}
+              aria-label={t('settings.integrations.intigo.pickupCity')}
+            >
+              <option value="">{t('settings.integrations.intigo.pickupCity')}</option>
+              {cities.map((c) => (
+                <option key={c.id} value={c.externalId}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              size="sm"
+              disabled={busy || !cityPick[row.warehouseId] || !canManage}
+              loading={busy}
+              onClick={() => onMapPickupCity(row.warehouseId)}
+            >
+              {t('settings.integrations.intigo.pickupSync')}
+            </Button>
+          </div>
+        </div>
+      )
+    }
+    return (
+      <p className="mt-0.5 text-[12.5px] text-red-600 dark:text-red-400">
+        {row.error || t('common.error')}
+      </p>
+    )
+  }
 
   const realtimeBlock = (
     <div className="mt-2.5 grid gap-2">
@@ -581,10 +602,10 @@ export function IntigoSettingsPanel() {
             ) : null}
           </div>
 
-          {/* Step 2 — locked until API key */}
+          {/* Step 2 — locked until API key; address comes from warehouse / company */}
           <div
             className={cn(
-              'grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800',
+              'grid grid-cols-[28px_minmax(0,1fr)] items-start gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800',
               !hasKey && 'opacity-55',
             )}
           >
@@ -595,21 +616,10 @@ export function IntigoSettingsPanel() {
               </h3>
               {!hasKey ? (
                 <p className="mt-0.5 text-[12.5px] text-neutral-400">{t('settings.integrations.intigo.afterKey')}</p>
-              ) : pickupDone && !editingPickup ? (
-                <p className="mt-0.5 text-[12.5px] text-neutral-500">{pickupSummary}</p>
               ) : (
-                pickupForm
+                renderPickupStatus(primaryPickup)
               )}
             </div>
-            {hasKey && pickupDone && !editingPickup ? (
-              <button
-                type="button"
-                className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
-                onClick={() => setEditingPickup(true)}
-              >
-                {t('settings.integrations.intigo.edit')}
-              </button>
-            ) : null}
           </div>
 
           {/* Step 3 — URL/secret available even before key (shell account) */}
@@ -654,17 +664,31 @@ export function IntigoSettingsPanel() {
             <div className="border-b border-neutral-100 px-4 py-3 sm:border-b-0 sm:border-e dark:border-neutral-800">
               <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.pickupShort')}</small>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-                <b className="text-[13px] font-semibold">{pickupSummary ?? '—'}</b>
-                <button
-                  type="button"
-                  className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
-                  onClick={() => {
-                    setEditingPickup(true)
-                    setEditSection('pickup')
-                  }}
-                >
-                  {t('settings.integrations.intigo.edit')}
-                </button>
+                {primaryPickup?.status === 'synced' ? (
+                  <>
+                    <b className="text-[13px] font-semibold">
+                      {pickupLabel}{' '}
+                      <span className="text-emerald-700 dark:text-emerald-400">✓</span>
+                    </b>
+                  </>
+                ) : primaryPickup?.status === 'needs_city' ? (
+                  <button
+                    type="button"
+                    className="text-[12px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300"
+                    onClick={() => setEditSection(editSection === 'pickup' ? null : 'pickup')}
+                  >
+                    {t('settings.integrations.intigo.pickupPickCity')}
+                  </button>
+                ) : primaryPickup?.status === 'needs_address' ? (
+                  <Link
+                    to="/app/settings/entreprise"
+                    className="text-[12px] font-medium text-neutral-700 underline-offset-2 hover:underline dark:text-neutral-200"
+                  >
+                    {t('settings.integrations.intigo.pickupNeedCompany')}
+                  </Link>
+                ) : (
+                  <b className="text-[13px] font-semibold text-neutral-400">—</b>
+                )}
               </div>
             </div>
             <div className="px-4 py-3">
@@ -694,7 +718,7 @@ export function IntigoSettingsPanel() {
           {editSection === 'pickup' ? (
             <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
               <h3 className="text-[14px] font-semibold">{t('settings.integrations.intigo.pickupStep')}</h3>
-              {pickupForm}
+              {renderPickupStatus(primaryPickup)}
             </section>
           ) : null}
 
