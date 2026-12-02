@@ -106,6 +106,8 @@ export function TodayColumn({
   const [askHandOver, setAskHandOver] = useState<{
     lotIds: string[]
     count: number
+    totalCod: number
+    currency: string
     carrierName: string
   } | null>(null)
   const [busy, setBusy] = useState<{ key: string; action: 'print' | 'handOver' } | null>(null)
@@ -213,6 +215,8 @@ export function TodayColumn({
                         setAskHandOver({
                           lotIds: g.pickups.map((p) => p.lotId),
                           count: g.orderCount,
+                          totalCod: g.totalCod,
+                          currency: g.currency,
                           carrierName: g.carrier.name,
                         })
                       }
@@ -237,6 +241,8 @@ export function TodayColumn({
                             setAskHandOver({
                               lotIds: [card.lotId],
                               count: card.orderCount,
+                              totalCod: card.totalCod,
+                              currency: card.currency,
                               carrierName: g.carrier.name,
                             })
                           }
@@ -412,6 +418,8 @@ export function TodayColumn({
                                       setAskHandOver({
                                         lotIds: [card.lotId],
                                         count: card.orderCount,
+                                        totalCod: card.totalCod,
+                                        currency: card.currency,
                                         carrierName: g.carrier.name,
                                       })
                                     }
@@ -434,6 +442,8 @@ export function TodayColumn({
                                 setAskHandOver({
                                   lotIds: [card.lotId],
                                   count: card.orderCount,
+                                  totalCod: card.totalCod,
+                                  currency: card.currency,
                                   carrierName: g.carrier.name,
                                 })
                               }
@@ -480,7 +490,11 @@ export function TodayColumn({
         title={t('lot.handOverTitle')}
         description={
           askHandOver
-            ? `${t('exp.late.handOverConfirm', { count: askHandOver.count, carrier: askHandOver.carrierName })} ${t('lot.handOverHint')}`
+            ? t('exp.livreur.handOverConfirm', {
+                count: askHandOver.count,
+                amount: formatMoney(askHandOver.totalCod, askHandOver.currency),
+                carrier: askHandOver.carrierName,
+              })
             : undefined
         }
         confirmLabel={t('lot.handOverAction')}

@@ -24,6 +24,7 @@ export type ExpeditionParcel = {
   /** When the parcel was sent to the carrier (ISO). */
   syncedAt?: string | null
   bags?: ExpeditionBag[]
+  labelVersion?: number
 }
 
 /** One ramassage (= one lot / one manifest) of a livreur — summary only (no parcels[]). */

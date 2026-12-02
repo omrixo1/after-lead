@@ -1067,7 +1067,8 @@ export class ShippingController {
 
   /**
    * « Remis au livreur » as one server job (optional contrôle-à-la-remise via scannedOrderIds).
-   * Default waits until done (compat); `async=1` returns `{ jobId, status }` for polling.
+   * Lots under 200 parcels run synchronously (FE toast). Bigger lots return `{ jobId }` for polling
+   * unless `async=0` forces sync. `async=1` always returns a job id.
    */
   @RequirePermission('manifests.manage')
   @Post('lots/:id/hand-over')
@@ -1079,7 +1080,12 @@ export class ShippingController {
     body?: { scannedOrderIds?: string[]; detachMissing?: boolean },
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
-    const asyncMode = asyncFlag === '1' || asyncFlag === 'true'
+    const parcelCount = await this.prisma.order.count({
+      where: { tenantId, lotId: id, cancelled: false },
+    })
+    const forceAsync = asyncFlag === '1' || asyncFlag === 'true'
+    const forceSync = asyncFlag === '0' || asyncFlag === 'false'
+    const asyncMode = forceAsync || (!forceSync && parcelCount >= 200)
     const job = await this.expeditionJobs.startHandover(tenantId, req.user.sub, id, {
       scannedOrderIds: Array.isArray(body?.scannedOrderIds) ? body!.scannedOrderIds : undefined,
       detachMissing: body?.detachMissing === true,

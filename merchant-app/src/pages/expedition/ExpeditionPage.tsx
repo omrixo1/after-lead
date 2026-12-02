@@ -21,7 +21,7 @@ import { fetchOrderDetail } from '@/lib/orders-api'
 import { currentAppDateLocale, formatAppTime, TUNIS_TIME_ZONE } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useOrdersSse } from '@/lib/orders-queries'
-import { queryKeys } from '@/lib/query-keys'
+import { queryKeys, type QueryScope } from '@/lib/query-keys'
 import {
   deleteScanItem,
   fetchScanPrinted,
@@ -86,6 +86,31 @@ const SETTLE_MAX_MS = 15_000
 const STATION_PREVIEW = 10
 /** Scan feedback ring: keep last N lines on screen (full batch still in state). */
 const SCAN_RING = 20
+
+type RecentScanEntry = { tone: ScanTone; label: string; at: number }
+type SessionPersist = { scanned: number; dup: number; err: number; recent: RecentScanEntry[] }
+
+function expeditionSessionKey(scope: QueryScope | null): string | null {
+  if (!scope) return null
+  return `exp-scan-session:${scope.tenantId}:${scope.userId}`
+}
+
+function readExpeditionSession(key: string): SessionPersist {
+  const empty: SessionPersist = { scanned: 0, dup: 0, err: 0, recent: [] }
+  try {
+    const raw = sessionStorage.getItem(key)
+    if (!raw) return empty
+    const p = JSON.parse(raw) as Partial<SessionPersist>
+    return {
+      scanned: Math.max(0, Number(p.scanned) || 0),
+      dup: Math.max(0, Number(p.dup) || 0),
+      err: Math.max(0, Number(p.err) || 0),
+      recent: Array.isArray(p.recent) ? p.recent.slice(0, SCAN_RING) : [],
+    }
+  } catch {
+    return empty
+  }
+}
 
 type Busy = 'print' | 'send' | 'retry' | 'resume' | 'lateHand'
 type RightTab = 'livreurs' | 'toScan' | 'toSend' | 'errors'
@@ -217,7 +242,32 @@ export function ExpeditionPage() {
   const [todayFilter, setTodayFilter] = useState<TodayFilter>(null)
   const [counterFocus, setCounterFocus] = useState<CounterKey | TodayFilterKey | null>(null)
   const [rightTab, setRightTab] = useState<RightTab>('livreurs')
+  const sessionKey = useMemo(() => expeditionSessionKey(scope), [scope])
+  const sessionPersistReady = useRef(false)
   const [sessionStats, setSessionStats] = useState({ scanned: 0, dup: 0, err: 0 })
+  const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([])
+
+  useEffect(() => {
+    if (!sessionKey) {
+      sessionPersistReady.current = false
+      return
+    }
+    sessionPersistReady.current = false
+    const data = readExpeditionSession(sessionKey)
+    setSessionStats({ scanned: data.scanned, dup: data.dup, err: data.err })
+    setRecentScans(data.recent)
+    sessionPersistReady.current = true
+  }, [sessionKey])
+
+  useEffect(() => {
+    if (!sessionKey || !sessionPersistReady.current) return
+    const payload: SessionPersist = { ...sessionStats, recent: recentScans.slice(0, SCAN_RING) }
+    try {
+      sessionStorage.setItem(sessionKey, JSON.stringify(payload))
+    } catch {
+      /* quota / private mode */
+    }
+  }, [sessionKey, sessionStats, recentScans])
   const [lateAsk, setLateAsk] = useState(false)
   const [lateOpen, setLateOpen] = useState(false)
   const [historyRequest, setHistoryRequest] = useState(0)
@@ -389,6 +439,10 @@ export function ExpeditionPage() {
     recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
   }, [])
 
+  const pushRecentScan = useCallback((tone: ScanTone, label: string) => {
+    setRecentScans((prev) => [{ tone, label, at: Date.now() }, ...prev].slice(0, SCAN_RING))
+  }, [])
+
   /** Sound + flash + banner + line highlight for one scan outcome. */
   const present = useCallback(
     (res: ScanResult) => {
@@ -396,6 +450,8 @@ export function ExpeditionPage() {
       scanBeep(fb.tone === 'ok' ? 'ok' : fb.tone === 'warn' ? 'double' : 'err')
       fire(fb.tone)
       setBanner(fb.banner)
+      const recentLabel = [fb.banner.title, fb.banner.detail].filter(Boolean).join(' · ').slice(0, 120)
+      pushRecentScan(fb.tone, recentLabel)
       if (res.result === 'ok') {
         markRecent(res.item.orderId)
         setSessionStats((s) => ({ ...s, scanned: s.scanned + 1 }))
@@ -412,10 +468,9 @@ export function ExpeditionPage() {
       } else {
         setSessionStats((s) => ({ ...s, err: s.err + 1 }))
         setAddedCarrier(null)
-        setRightTab('errors')
       }
     },
-    [t, fire, markRecent, refreshAll],
+    [t, fire, markRecent, refreshAll, pushRecentScan],
   )
 
   const submitScan = useCallback(
@@ -436,11 +491,14 @@ export function ExpeditionPage() {
         } catch {
           scanBeep('err')
           fire('err')
-          setBanner({ tone: 'err', title: t('scanDispatch.error'), detail: '' })
+          const title = t('scanDispatch.error')
+          setBanner({ tone: 'err', title, detail: '' })
+          setSessionStats((s) => ({ ...s, err: s.err + 1 }))
+          pushRecentScan('err', title)
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, present, dropMissingOrder],
+    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, pushRecentScan],
   )
 
   function onSubmitScan(e: React.FormEvent) {
@@ -1025,17 +1083,37 @@ export function ExpeditionPage() {
         />
       ) : null}
 
-      {stationOn && toPrintCount > 0 && !sending ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-[13px] font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
-          <Printer className="size-4 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1">
-            {t(toPrintCount === 1 ? 'exp.banner.print.one' : 'exp.banner.print', { count: toPrintCount })}
-            {toPrint && toPrint.reprintCount > 0 ? ` · ${t('exp.banner.reprintNote', { count: toPrint.reprintCount })}` : ''}
-          </span>
-          <Button type="button" size="sm" loading={busy === 'print'} disabled={busy !== null} onClick={onPrintAll}>
-            {t('exp.banner.printAction')}
-          </Button>
-        </div>
+      {stationOn && recentScans.length > 0 ? (
+        <section
+          className="rounded-lg border border-neutral-200 bg-neutral-50/80 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/40"
+          aria-label={t('exp.station.recentScans')}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{t('exp.station.recentScans')}</p>
+          <ul className="mt-1 max-h-36 space-y-0.5 overflow-y-auto">
+            {recentScans.map((entry, i) => (
+              <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-[12px]">
+                <span
+                  className={cn(
+                    'w-4 shrink-0 text-center text-[13px] font-bold',
+                    entry.tone === 'ok' && 'text-emerald-600 dark:text-emerald-400',
+                    entry.tone === 'warn' && 'text-amber-600 dark:text-amber-400',
+                    entry.tone === 'err' && 'text-red-600 dark:text-red-400',
+                  )}
+                  aria-hidden
+                >
+                  {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
+                </span>
+                <span className="min-w-0 truncate text-neutral-700 dark:text-neutral-200">{entry.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {stationOn && !sending && toPrint && toPrint.reprintCount > 0 ? (
+        <p className="text-[13px] font-medium text-amber-800 dark:text-amber-200">
+          {t('exp.banner.reprintNote', { count: toPrint.reprintCount })}
+        </p>
       ) : null}
 
       <div

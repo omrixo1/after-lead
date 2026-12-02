@@ -72,23 +72,61 @@ export function lotManifest(token: string, lotId: string) {
   })
 }
 
-/** « Remis au livreur »: every parcel of the lot moves to En livraison (one server job). */
-export function handOverLot(
+/** « Remis au livreur »: every parcel of the lot moves to En livraison (sync under 200; job + poll for big lots). */
+export async function handOverLot(
   token: string,
   lotId: string,
   body?: { scannedOrderIds?: string[]; detachMissing?: boolean },
 ) {
-  return apiFetch<{
+  const started = await apiFetch<{
     jobId?: string
-    validated: boolean
-    handedOver: number
-    failed: Array<{ orderId: string; error?: string }>
+    status?: string
+    kind?: string
+    validated?: boolean
+    handedOver?: number
+    failed?: Array<{ orderId: string; error?: string }>
     missing?: Array<{ id: string; ref: string | null; customerName: string }>
   }>(`/shipping/lots/${encodeURIComponent(lotId)}/hand-over`, {
     token,
     method: 'POST',
     body: JSON.stringify(body ?? {}),
   })
+  if (typeof started.handedOver === 'number') {
+    return {
+      jobId: started.jobId,
+      validated: Boolean(started.validated),
+      handedOver: started.handedOver,
+      failed: started.failed ?? [],
+      missing: started.missing,
+    }
+  }
+  const jobId = started.jobId
+  if (!jobId) {
+    return {
+      jobId: undefined,
+      validated: false,
+      handedOver: 0,
+      failed: [],
+      missing: started.missing,
+    }
+  }
+  for (let i = 0; i < 600; i++) {
+    await new Promise((r) => setTimeout(r, 250))
+    const job = await fetchExpeditionJob(token, jobId)
+    if (job.status === 'done' || job.status === 'failed') {
+      if (job.status === 'failed') {
+        throw new Error(job.error || 'hand-over failed')
+      }
+      return {
+        jobId,
+        validated: (job.failed?.length ?? 0) === 0 && (job.handedOver ?? 0) > 0,
+        handedOver: job.handedOver ?? 0,
+        failed: job.failed ?? [],
+        missing: job.missing,
+      }
+    }
+  }
+  throw new Error('hand-over timeout')
 }
 
 /** Async manifest PDF job for a lot — poll then download. */

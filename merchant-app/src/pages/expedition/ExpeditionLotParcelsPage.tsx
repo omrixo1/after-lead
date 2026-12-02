@@ -5,7 +5,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import { Check, FileText, Printer, Search, X } from 'lucide-react'
 
 import { Button, Checkbox, ConfirmDialog, Input, toast } from '@afterlead/ui'
-import { formatMoney } from '@afterlead/shared'
+import { formatMoney, shortLabelCode } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
@@ -43,7 +43,7 @@ const FILTERS: Array<{ id: LotParcelsFilter | 'all'; key: MessageKey }> = [
 
 const ROW_H = 48
 const COLS =
-  'grid-cols-[2rem_4.5rem_minmax(0,1.1fr)_5.5rem_5rem_4rem_6.5rem_4.5rem_5rem_6.5rem]'
+  'grid-cols-[2rem_5rem_minmax(8rem,1.2fr)_7.5rem_6.5rem_5.5rem_minmax(6rem,0.9fr)_4.5rem_5.5rem_7rem]'
 
 type Row = {
   orderId: string
@@ -60,6 +60,21 @@ type Row = {
   lastError?: string | null
   syncedAt?: string | null
   bags?: ExpeditionBag[]
+  labelVersion?: number
+}
+
+function parcelTrackingDisplay(row: Row, carrierKey: string | null | undefined): string {
+  const key = carrierKey ?? 'none'
+  if (key === 'internal' || key === 'none') {
+    return shortLabelCode({
+      externalNumber: row.ref,
+      id: row.orderId,
+      version: row.labelVersion ?? 1,
+    })
+  }
+  let tracking = (row.carrierRef?.trim() || row.trackingNumber?.trim() || '').replace(/^#/, '')
+  if (/^AL-AL/.test(tracking)) tracking = tracking.replace(/^AL-/, '')
+  return tracking
 }
 
 /**
@@ -185,6 +200,7 @@ export function ExpeditionLotParcelsPage() {
         lastError: p.lastError ?? null,
         syncedAt: p.syncedAt ?? null,
         bags: p.bags,
+        labelVersion: p.labelVersion,
       }))
     }
     return (stationQ.data?.pages.flatMap((p) => p.items) ?? []) as Row[]
@@ -215,7 +231,7 @@ export function ExpeditionLotParcelsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [selectAllMatching, setSelectAllMatching] = useState(false)
   const [busy, setBusy] = useState<'cancel' | 'hand' | 'reprint' | 'manifest' | 'lotHand' | null>(null)
-  const [ask, setAsk] = useState<'cancel' | 'hand' | null>(null)
+  const [ask, setAsk] = useState<'cancel' | 'hand' | 'lotHand' | null>(null)
   const pageIds = useMemo(() => rows.map((r) => r.orderId), [rows])
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id) || selectAllMatching)
 
@@ -336,16 +352,22 @@ export function ExpeditionLotParcelsPage() {
   }
 
   async function onLotHandOver() {
-    if (!token || !lotId) return
+    if (!token || !lotId || !lotMeta) return
     setBusy('lotHand')
     try {
       const res = await handOverLot(token, lotId)
-      toast.success(t('exp.parcels.bulkHandOverDone', { count: res.handedOver }))
+      toast.success(
+        t('lot.handOverDone', {
+          count: res.handedOver,
+          carrier: lotMeta.carrier?.name ?? lotMeta.lotRef,
+        }),
+      )
       void lotQ.refetch()
     } catch (e) {
       toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
     } finally {
       setBusy(null)
+      setAsk(null)
     }
   }
 
@@ -367,6 +389,12 @@ export function ExpeditionLotParcelsPage() {
         <Link to="/app/orders/expedition" className="font-medium hover:underline">
           {t('exp.parcels.crumb')}
         </Link>
+        {isLot && lotMeta?.carrier?.name ? (
+          <>
+            <span aria-hidden>/</span>
+            <span className="font-semibold text-neutral-700 dark:text-neutral-200">{lotMeta.carrier.name}</span>
+          </>
+        ) : null}
         <span aria-hidden>/</span>
         <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-100" dir="ltr">
           {isLot ? (lotMeta?.lotRef ?? '…') : (stationQ.data?.pages[0]?.title ?? t('exp.parcels.title'))}
@@ -412,7 +440,7 @@ export function ExpeditionLotParcelsPage() {
               {t('exp.card.manifest')}
             </Button>
             {!lotMeta.handed && canHandOver ? (
-              <Button type="button" size="sm" loading={busy === 'lotHand'} onClick={() => void onLotHandOver()}>
+              <Button type="button" size="sm" loading={busy === 'lotHand'} onClick={() => setAsk('lotHand')}>
                 <Check />
                 {t('exp.card.handOver')}
               </Button>
@@ -549,7 +577,7 @@ export function ExpeditionLotParcelsPage() {
               {virtualizer.getVirtualItems().map((v) => {
                 const row = rows[v.index]!
                 const chip = parcelStatusChip(row, lotHanded)
-                const tracking = (row.carrierRef?.trim() || row.trackingNumber?.trim() || '').replace(/^#/, '')
+                const tracking = parcelTrackingDisplay(row, lotMeta?.carrier?.carrierKey)
                 return (
                   <div
                     key={row.orderId}
@@ -570,7 +598,7 @@ export function ExpeditionLotParcelsPage() {
                       #{cleanRef(row.ref)}
                     </Link>
                     <span className="min-w-0 truncate font-medium">{row.customerName}</span>
-                    <span className="truncate tabular-nums text-neutral-600 dark:text-neutral-300" dir="ltr">
+                    <span className="whitespace-nowrap tabular-nums text-neutral-600 dark:text-neutral-300" dir="ltr">
                       {row.customerPhone ?? '—'}
                     </span>
                     <span className="truncate text-neutral-500">{row.governorate ?? '—'}</span>
@@ -581,7 +609,9 @@ export function ExpeditionLotParcelsPage() {
                     <span className="truncate tabular-nums text-neutral-500">
                       {row.syncedAt ? formatAppTime(row.syncedAt) : '—'}
                     </span>
-                    <span className="text-end tabular-nums font-semibold">{formatMoney(row.cod, row.currency)}</span>
+                    <span className="whitespace-nowrap text-end tabular-nums font-semibold">
+                      {formatMoney(row.cod, row.currency)}
+                    </span>
                     <span className={cn('truncate rounded-full px-2 py-0.5 text-[11px] font-semibold', chip.className)}>{t(chip.key)}</span>
                   </div>
                 )
@@ -623,6 +653,26 @@ export function ExpeditionLotParcelsPage() {
         cancelLabel={t('common.cancel')}
         loading={busy === 'hand'}
         onConfirm={() => void onBulkHandOver()}
+      />
+      <ConfirmDialog
+        open={ask === 'lotHand'}
+        onOpenChange={(o) => {
+          if (!o && !busy) setAsk(null)
+        }}
+        title={t('lot.handOverTitle')}
+        description={
+          lotMeta
+            ? t('exp.livreur.handOverConfirm', {
+                count: lotMeta.orderCount ?? lotMeta.total,
+                amount: formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency),
+                carrier: lotMeta.carrier?.name ?? lotMeta.lotRef,
+              })
+            : undefined
+        }
+        confirmLabel={t('lot.handOverAction')}
+        cancelLabel={t('common.cancel')}
+        loading={busy === 'lotHand'}
+        onConfirm={() => void onLotHandOver()}
       />
     </div>
   )

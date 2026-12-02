@@ -516,10 +516,15 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   private async counts(tenantId: string, batchId: string | null, storeIds?: string[]) {
-    const [printed, scanned] = await Promise.all([
-      this.prisma.order.count({ where: this.printedWhere(tenantId, storeIds) }),
+    const [printedRows, scanned] = await Promise.all([
+      this.prisma.order.findMany({
+        where: this.printedWhere(tenantId, storeIds),
+        select: { labelPrintedAt: true, labelVersion: true, labelPrintedVersion: true },
+        take: INDEX_LIMIT,
+      }),
       batchId ? this.prisma.shipmentScanBatchItem.count({ where: { batchId } }) : 0,
     ])
+    const printed = printedRows.filter((o) => !isLabelStale(o)).length
     return { printedCount: printed, scannedCount: scanned }
   }
 
@@ -776,15 +781,23 @@ export class ScanDispatchService implements OnModuleInit {
         ).map((r) => r.orderId)
       : []
     const where = this.printedWhere(tenantId, storeIds)
-    const [orders, total] = await Promise.all([
-      this.prisma.order.findMany({
-        where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) },
-        orderBy: { labelPrintedAt: 'asc' },
-        take: MISSING_LIMIT,
-        select: ORDER_SELECT,
-      }),
-      this.prisma.order.count({ where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) } }),
-    ])
+    // Over-fetch then drop stale reprints — those belong only in « À imprimer », never « À scanner ».
+    const candidates = await this.prisma.order.findMany({
+      where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) },
+      orderBy: { labelPrintedAt: 'asc' },
+      take: MISSING_LIMIT * 3,
+      select: ORDER_SELECT,
+    })
+    const orders = candidates.filter((o) => !isLabelStale(o)).slice(0, MISSING_LIMIT)
+    const totalBase = await this.prisma.order.count({
+      where: { ...where, ...(inBatch.length ? { id: { notIn: inBatch } } : {}) },
+    })
+    // Approximate: subtract stale among the over-fetched window; exact when under the window.
+    const staleInWindow = candidates.length - candidates.filter((o) => !isLabelStale(o)).length
+    const total =
+      candidates.length < MISSING_LIMIT * 3
+        ? candidates.filter((o) => !isLabelStale(o)).length
+        : Math.max(0, totalBase - staleInWindow)
     const carriers = await this.orderCarriers.resolveMany(
       tenantId,
       orders.map((o) => ({
@@ -1088,12 +1101,14 @@ export class ScanDispatchService implements OnModuleInit {
           await this.prisma.shipmentScanBatchItem.findMany({ where: { batchId: batch.id }, select: { orderId: true } })
         ).map((r) => r.orderId)
       : []
-    const orders = await this.prisma.order.findMany({
+    const candidates = await this.prisma.order.findMany({
       where: { ...this.printedWhere(tenantId, storeIds), ...(inBatch.length ? { id: { notIn: inBatch } } : {}) },
       orderBy: { labelPrintedAt: 'asc' },
       take: INDEX_LIMIT,
       select: ORDER_SELECT,
     })
+    // Stale reprints stay in « À imprimer » only — exclude from the scan index.
+    const orders = candidates.filter((o) => !isLabelStale(o))
     const [bags, carriers] = await Promise.all([
       this.bagsByOrder(tenantId, orders.map((o) => o.id), WmsPrepackAllocationStatus.RESERVED),
       this.orderCarriers.resolveMany(
@@ -1115,7 +1130,7 @@ export class ScanDispatchService implements OnModuleInit {
     )
     const now = new Date()
     return {
-      truncated: orders.length >= INDEX_LIMIT,
+      truncated: candidates.length >= INDEX_LIMIT,
       entries: orders.map((o) => {
         const carrier = carriers.get(o.id) ?? null
         const lines = (Array.isArray(o.lines) ? o.lines : []) as unknown as StoredOrderLine[]

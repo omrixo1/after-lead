@@ -2529,7 +2529,8 @@ export class ShipmentService {
           carrier: CARRIER_NONE,
           carrierAccountId: ownLivreur?.id ?? null,
           trackingNumber,
-          carrierRef: `AL-${trackingNumber}`,
+          // tracking already starts with AL… — do not prefix again (was AL-AL…).
+          carrierRef: trackingNumber,
           shipmentSyncedAt: new Date(),
           shipmentLastError: null,
           pickupDate: ctx.pickupDate,
