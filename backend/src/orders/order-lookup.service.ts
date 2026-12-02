@@ -210,7 +210,7 @@ export class OrderLookupService {
     status?: string
   }): string {
     // COD uniquement.
-    if (detail.status === OrderStatus.PAID) return 'Encaissement reçu du transporteur'
+    if (detail.status === OrderStatus.PAID) return 'Encaissement reçu du livreur'
     if (detail.status === OrderStatus.DELIVERED) return 'COD encaissé à la livraison'
     return 'COD — à encaisser à la livraison'
   }

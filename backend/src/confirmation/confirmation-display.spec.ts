@@ -9,6 +9,13 @@ describe('confirmation display helpers', () => {
     expect(displayProductTitle('Hoodie', 'Défaut')).toBe('Hoodie')
   })
 
+  it('says the product once when the shop repeats it as the variant name', () => {
+    expect(displayProductTitle('Selling Plans Ski Wax', 'Selling Plans Ski Wax')).toBe('Selling Plans Ski Wax')
+    expect(displayProductTitle('Selling Plans Ski Wax — Selling Plans Ski Wax')).toBe('Selling Plans Ski Wax')
+    expect(displayProductTitle('Selling Plans Ski Wax', 'Special Selling Plans Ski Wax')).toBe('Special Selling Plans Ski Wax')
+    expect(displayProductTitle('Ski Wax', 'Blue')).toBe('Ski Wax — Blue')
+  })
+
   it('classifies outcomes for attempt counters', () => {
     expect(isNoContactOutcome('no_answer')).toBe(true)
     expect(isNoContactOutcome('busy')).toBe(true)

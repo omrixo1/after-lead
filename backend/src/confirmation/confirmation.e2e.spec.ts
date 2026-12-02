@@ -135,6 +135,13 @@ describe('Confirmation queue', () => {
       data: { name: `CQ ${stamp}`, slug: `cq-${stamp}` },
     })
     tenantId = tenant.id
+    // Offers exist only where configured: these suites exercise ×2 / ×3 offers, so the workspace sets them explicitly.
+    await prisma.tenantOfferDefault.createMany({
+      data: [
+        { tenantId, units: 2, discountPct: 20 },
+        { tenantId, units: 3, discountPct: 30 },
+      ],
+    })
     await prisma.membership.create({
       data: { userId: owner.id, tenantId, role: MembershipRole.OWNER },
     })
@@ -1897,6 +1904,12 @@ describe('Confirmation queue', () => {
       expect((over.body.items as Array<{ offers: Array<{ units: number; discountPct: number | null; source: string }> }>)[0]!.offers[1]).toMatchObject({ units: 2, discountPct: 10, source: 'override' })
       await call('PUT', `/offers/variants/${waxId}`, { offers: [{ units: 2, reset: true }] }, ownerToken)
       await prisma.tenantOfferDefault.deleteMany({ where: { tenantId } })
+      await prisma.tenantOfferDefault.createMany({
+        data: [
+          { tenantId, units: 2, discountPct: 20 },
+          { tenantId, units: 3, discountPct: 30 },
+        ],
+      })
     })
 
     it('lines added in « + Ajouter » are tagged (same product = upsell, other product = cross_sell); points and analytics follow the tags', async () => {

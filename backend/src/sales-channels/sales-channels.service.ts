@@ -323,7 +323,7 @@ export class SalesChannelsService {
           where: { id: accountId, tenantId },
           select: { id: true },
         })
-        if (!account) throw new BadRequestException('Transporteur introuvable')
+        if (!account) throw new BadRequestException('Livreur introuvable')
       }
       data.defaultCarrierAccountId = accountId
     }

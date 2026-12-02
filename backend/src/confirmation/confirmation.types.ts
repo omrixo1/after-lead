@@ -272,10 +272,24 @@ export function displayProductTitle(
     .replace(/^Default Title$/i, '')
     .trim()
   if (!base) return cleanVariant || 'Article'
-  if (cleanVariant && !base.toLowerCase().includes(cleanVariant.toLowerCase())) {
-    return `${base} — ${cleanVariant}`
+  // « Produit — Produit » (the shop repeats the product name as its variant name): say it once.
+  base = dedupeTitleParts(base)
+  if (cleanVariant) {
+    const b = base.toLowerCase()
+    const v = cleanVariant.toLowerCase()
+    // The variant name already carries the product name (« Special Ski Wax » for « Ski Wax »): the variant alone.
+    if (v !== b && v.includes(b)) return dedupeTitleParts(cleanVariant)
+    if (!b.includes(v)) return dedupeTitleParts(`${base} — ${cleanVariant}`)
   }
   return base
+}
+
+/** « A — A » → « A » (case-insensitive, consecutive parts split on a spaced dash). */
+function dedupeTitleParts(title: string): string {
+  const parts = title.split(/\s+[—–-]\s+/).map((p) => p.trim()).filter(Boolean)
+  if (parts.length < 2) return title
+  const kept = parts.filter((p, i) => i === 0 || p.toLowerCase() !== parts[i - 1]!.toLowerCase())
+  return kept.length === parts.length ? title : kept.join(' — ')
 }
 
 export const DEFAULT_PRIORITY_WEIGHTS: PriorityWeights = {

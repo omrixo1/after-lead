@@ -6,9 +6,13 @@ export type OrdersLivePayload = {
   tenantId: string
   orderId: string
   status?: string
+  /** Status before the change (orders.updated from a status change): lets the client move the tab counts at once. */
+  fromStatus?: string
   isCod?: boolean
   at: string
 }
+
+type LiveExtra = { status?: string; fromStatus?: string; isCod?: boolean }
 
 type Listener = (payload: OrdersLivePayload) => void
 
@@ -33,7 +37,7 @@ export class OrdersEventsService {
     return this.clientCount.get(tenantId) ?? 0
   }
 
-  notifyCreated(tenantId: string, orderId: string, extra?: { status?: string; isCod?: boolean }) {
+  notifyCreated(tenantId: string, orderId: string, extra?: LiveExtra) {
     this.emit(tenantId, {
       type: 'orders.created',
       tenantId,
@@ -44,12 +48,13 @@ export class OrdersEventsService {
     })
   }
 
-  notifyUpdated(tenantId: string, orderId: string, extra?: { status?: string; isCod?: boolean }) {
+  notifyUpdated(tenantId: string, orderId: string, extra?: LiveExtra) {
     this.emit(tenantId, {
       type: 'orders.updated',
       tenantId,
       orderId,
       status: extra?.status,
+      fromStatus: extra?.fromStatus,
       isCod: extra?.isCod,
       at: new Date().toISOString(),
     })

@@ -984,7 +984,7 @@ export class OrderTransitionService implements OnModuleInit {
     const reference = ctx.codCollection?.reference?.trim()
     if (!isManager || amount == null || !Number.isFinite(amount) || amount <= 0 || !reference) {
       throw new BadRequestException(
-        'Encaissement COD : réservé à la réconciliation transporteur/fulfillment, ou à un responsable (OWNER/ADMIN) avec montant et référence du versement.',
+        'Encaissement COD : réservé à la réconciliation livreur/fulfillment, ou à un responsable (OWNER/ADMIN) avec montant et référence du versement.',
       )
     }
   }

@@ -87,7 +87,7 @@ export const PERMISSIONS: PermissionDef[] = [
   },
   // Livraison
   { key: 'delivery.view', module: 'delivery', moduleLabel: 'Livraison', label: 'Voir', description: 'Voir les réglages et écrans de livraison.' },
-  { key: 'delivery.manage', module: 'delivery', moduleLabel: 'Livraison', label: 'Gérer', description: 'Gérer les transporteurs et expéditions.' },
+  { key: 'delivery.manage', module: 'delivery', moduleLabel: 'Livraison', label: 'Gérer', description: 'Gérer les livreurs et expéditions.' },
   // Utilisateurs
   { key: 'users.manage', module: 'users', moduleLabel: 'Utilisateurs', label: 'Gérer', description: 'Inviter, modifier et supprimer les utilisateurs et équipes.' },
   // Réglages

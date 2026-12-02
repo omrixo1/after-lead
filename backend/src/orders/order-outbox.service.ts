@@ -110,7 +110,8 @@ export async function runConsumers(
     const payload = payloadRecord(event.payload)
     if (payload.skipLive === true) return
     const toStatus = typeof payload.toStatus === 'string' ? payload.toStatus : undefined
-    ordersEvents.notifyUpdated(event.tenantId, event.orderId, { status: toStatus })
+    const fromStatus = typeof payload.fromStatus === 'string' ? payload.fromStatus : undefined
+    ordersEvents.notifyUpdated(event.tenantId, event.orderId, { status: toStatus, fromStatus })
   })
   await consumeOnce(db, event.id, 'analytics', async () => {
     const payload = payloadRecord(event.payload)

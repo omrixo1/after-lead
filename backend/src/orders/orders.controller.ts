@@ -245,6 +245,8 @@ export class OrdersController {
     @Query('product') product?: string,
     @Query('createdFrom') createdFrom?: string,
     @Query('createdTo') createdTo?: string,
+    /** Terminal statuses (comma list) counted over the whole history — the terminal tab being opened. */
+    @Query('exact') exact?: string,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     return this.orders.counts({
@@ -261,6 +263,7 @@ export class OrdersController {
       product,
       createdFrom,
       createdTo,
+      exactStatuses: exact ? exact.split(',').map((x) => x.trim()).filter(Boolean) : undefined,
     })
   }
 

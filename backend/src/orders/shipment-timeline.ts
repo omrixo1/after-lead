@@ -68,7 +68,7 @@ export function buildShipmentTimeline(
     events.push({
       at: detail.carrierUpdatedAt,
       kind: 'carrier_status',
-      label: 'Statut transporteur',
+      label: 'Statut livreur',
       detail: detail.carrierStatusRaw,
     })
   }

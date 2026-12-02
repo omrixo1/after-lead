@@ -8,6 +8,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common'
@@ -32,6 +33,7 @@ import {
   phoneSearchDigits,
 } from '../apps/core/normalized-order'
 import { allowedNextStatusesForOrder } from '../apps/core/lifecycle'
+import { effectiveStatusSlaHours, parseStatusSlaHours } from '../confirmation/status-sla'
 import { ORDER_STATUS_LABEL_FR } from '../apps/core/order-status'
 import { storedReason, reasonWithCode } from '../common/stored-reason'
 import { TenantMetaCacheService } from '../common/tenant/tenant-meta-cache.service'
@@ -50,6 +52,28 @@ import { TN_GOVERNORATES } from './tn-governorates'
 const PAGE_SIZES = new Set([25, 50, 100])
 
 const BULK_STATUS_MAX = 200
+
+/**
+ * End-of-life statuses. The tab counts only look at the last COUNTS_TERMINAL_WINDOW_DAYS of them (by creation date,
+ * index (tenantId, status, createdAt)); the exact figure of a terminal tab is requested lazily with `exact=`.
+ */
+export const COUNTS_TERMINAL_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.DELIVERED,
+  OrderStatus.PAID,
+  OrderStatus.CANCELLED,
+  OrderStatus.RETURNED,
+  OrderStatus.LOST,
+  OrderStatus.REFUNDED,
+  OrderStatus.PARTIALLY_DELIVERED,
+]
+export const COUNTS_TERMINAL_WINDOW_DAYS = 30
+/** Counts slower than this are logged (target: < 100 ms). */
+const COUNTS_SLOW_MS = 100
+
+/** `'A','B'` from enum values only (never user input) — enum columns reject text parameters. */
+function statusLiterals(list: readonly OrderStatus[]): Prisma.Sql {
+  return Prisma.raw(list.length ? list.map((st) => `'${st}'`).join(',') : 'NULL')
+}
 
 export type BulkStatusResult =
   | { id: string; ok: true; fromStatus: OrderStatus; appliedStatus: OrderStatus; shortages: number }
@@ -127,6 +151,13 @@ const LIST_SELECT = {
     take: 1,
     select: { rawStatus: true },
   },
+  /** When the order entered its current status (« il y a 22 h » in the Âge column). */
+  statusHistory: {
+    where: { exitedAt: null },
+    orderBy: { enteredAt: 'desc' },
+    take: 1,
+    select: { enteredAt: true },
+  },
   labelPrintedAt: true,
   labelVersion: true,
   labelPrintedVersion: true,
@@ -202,8 +233,15 @@ export type OrdersListQuery = {
   stageId?: string
 }
 
+/** Statuses where the livreur is still changeable: shown even when nothing is persisted yet (rules / default). */
+const LIVREUR_LIVE_STATUSES = new Set<string>(['CONFIRMED', 'AWAITING_STOCK', 'AWAITING_PARCEL', 'PACKING', 'READY_TO_SHIP'])
+/** Never shown a livreur: not confirmed yet, or dropped. */
+const LIVREUR_NEVER_STATUSES = new Set<string>(['PENDING', 'CANCELLED', 'UNREACHABLE'])
+
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name)
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly transitions: OrderTransitionService,
@@ -225,7 +263,7 @@ export class OrdersService {
     const sortDir = args.sortDir === 'asc' ? 'asc' : 'desc'
     const where = await this.buildWhere(args)
 
-    const [rows, total] = await Promise.all([
+    const [rows, total, statusSlaHours] = await Promise.all([
       this.prisma.order.findMany({
         where,
         orderBy: { [sortField]: sortDir },
@@ -234,6 +272,7 @@ export class OrdersService {
         select: LIST_SELECT,
       }),
       this.prisma.order.count({ where }),
+      this.statusSlaHours(args.tenantId),
     ])
 
     // Variantes non physiques de la page (badge « Non physique » même pour
@@ -295,10 +334,13 @@ export class OrdersService {
     }
 
     const scanLocks = new Map((await locksPromise).map((l) => [l.orderId, { by: l.fullName ?? '', status: l.status }]))
-    // « Transporteur » column of « À étiqueter »: the assigned carrier (or what the rules would pick), no write.
+    // « Livreur » column, from Confirmé onward: the assigned livreur (or what the rules / default would pick), no write.
     const carriers = await this.carriersFor(
       args.tenantId,
-      rows.filter((r) => r.status === 'CONFIRMED'),
+      rows.filter((r) =>
+        LIVREUR_LIVE_STATUSES.has(r.status) ||
+        (r.assignedCarrierAccountId != null && !LIVREUR_NEVER_STATUSES.has(r.status)),
+      ),
     )
     const items = rows.map((row) => {
       const peers = peersByPhone.get(row.customerPhone)
@@ -318,7 +360,19 @@ export class OrdersService {
       page,
       pageSize,
       pageCount: Math.max(1, Math.ceil(total / pageSize)),
+      /** Hours an order may stay in each status before its Âge turns orange (tenant overrides over lifecycle defaults). */
+      statusSlaHours,
     }
+  }
+
+  private async statusSlaHours(tenantId: string): Promise<Record<string, number>> {
+    return this.metaCache.getOrSet(`slaHours:${tenantId}`, async () => {
+      const row = await this.prisma.tenantConfirmationSettings.findUnique({
+        where: { tenantId },
+        select: { statusSlaHours: true },
+      })
+      return effectiveStatusSlaHours(parseStatusSlaHours(row?.statusSlaHours))
+    })
   }
 
   /** Carrier of each « À étiqueter » row, through the shipping module (loaded lazily: orders do not depend on it). */
@@ -371,8 +425,30 @@ export class OrdersService {
     return { ids: rows.map((r) => r.id), total, capped: total > rows.length }
   }
 
-  /** Exactly 1 SQL: status FILTER aggregates + stage map (team access from 60s cache). */
-  async counts(args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'>) {
+  /**
+   * Exactly 1 SQL: status FILTER aggregates + stage map (team access from 60s cache).
+   * Active statuses are counted live; terminal ones (Livrée, Annulée, Retournée…) only over the last 30 days, except
+   * the statuses listed in `exactStatuses` (a terminal tab being opened) which are counted over the whole history.
+   */
+  async counts(
+    args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'> & {
+      exactStatuses?: string[]
+    },
+  ) {
+    const startedAt = Date.now()
+    const result = await this.countsQuery(args)
+    const ms = Date.now() - startedAt
+    if (ms > COUNTS_SLOW_MS) {
+      this.logger.warn(`slow orders counts: ${ms} ms (tenant ${args.tenantId}, > ${COUNTS_SLOW_MS} ms target)`)
+    }
+    return result
+  }
+
+  private async countsQuery(
+    args: Omit<OrdersListQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir'> & {
+      exactStatuses?: string[]
+    },
+  ) {
     const andSql: Prisma.Sql[] = [Prisma.sql`o."tenantId" = ${args.tenantId}`]
     if (args.connectionId) andSql.push(Prisma.sql`o."connectionId" = ${args.connectionId}`)
     if (args.boutiqueIds) {
@@ -411,6 +487,8 @@ export class OrdersService {
           confirmedReleased: 0,
           byStatus,
           byStage: {},
+          terminalWindowDays: COUNTS_TERMINAL_WINDOW_DAYS,
+          exactStatuses: [] as OrderStatus[],
         }
       }
       andSql.push(Prisma.sql`o."stageId" IN (${Prisma.join(access.stageIds)})`)
@@ -420,6 +498,11 @@ export class OrdersService {
     }
 
     const whereSql = Prisma.join(andSql, ' AND ')
+    const cutoff = new Date(Date.now() - COUNTS_TERMINAL_WINDOW_DAYS * 86_400_000)
+    const exact = (args.exactStatuses ?? [])
+      .map((x) => x.trim().toUpperCase() as OrderStatus)
+      .filter((x) => COUNTS_TERMINAL_STATUSES.includes(x))
+    const active = (Object.values(OrderStatus) as OrderStatus[]).filter((x) => !COUNTS_TERMINAL_STATUSES.includes(x))
     const agg = (
       await this.prisma.$queryRaw<
         Array<{
@@ -435,7 +518,11 @@ export class OrdersService {
         WITH filtered AS (
           SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError"
           FROM "Order" o
-          WHERE ${whereSql}
+          WHERE ${whereSql} AND o.status IN (${statusLiterals(active)})
+          UNION ALL
+          SELECT o.status, o."stageId", o."releasedToWarehouseAt", o."shipmentLastError"
+          FROM "Order" o
+          WHERE ${whereSql} AND o.status IN (${statusLiterals(COUNTS_TERMINAL_STATUSES)}) AND o."createdAt" >= ${cutoff}
         )
         SELECT
           (SELECT COUNT(*)::int FROM filtered) AS "all",
@@ -470,18 +557,37 @@ export class OrdersService {
     for (const [k, v] of Object.entries((agg?.by_status ?? {}) as Record<string, number>)) {
       if (k in byStatus) byStatus[k as OrderStatus] = Number(v) || 0
     }
+    let returns = Number(agg?.returns ?? 0)
+    if (exact.length) {
+      // Whole-history figure of the terminal tab being opened: index-only count by status, nothing else.
+      const rows = await this.prisma.$queryRaw<Array<{ status: OrderStatus; c: number }>>`
+        SELECT o.status, COUNT(*)::int AS c
+        FROM "Order" o
+        WHERE ${whereSql} AND o.status IN (${statusLiterals(exact)})
+        GROUP BY o.status
+      `
+      const exactByStatus = new Map(rows.map((r) => [r.status, Number(r.c) || 0]))
+      for (const st of exact) {
+        const whole = exactByStatus.get(st) ?? 0
+        if (st === OrderStatus.RETURNED) returns += whole - byStatus[st]
+        byStatus[st] = whole
+      }
+    }
     const byStage: Record<string, number> = {}
     for (const [k, v] of Object.entries((agg?.by_stage ?? {}) as Record<string, number>)) {
       byStage[k] = Number(v) || 0
     }
     return {
       all: Number(agg?.all ?? 0),
-      returns: Number(agg?.returns ?? 0),
+      returns,
       releaseBlocked: Number(agg?.release_blocked ?? 0),
       confirmedUnreleased: Number(agg?.confirmed_unreleased ?? 0),
       confirmedReleased: Number(agg?.confirmed_released ?? 0),
       byStatus,
       byStage,
+      /** Terminal statuses are counted over this many days, except those in `exactStatuses` (whole history). */
+      terminalWindowDays: COUNTS_TERMINAL_WINDOW_DAYS,
+      exactStatuses: exact,
     }
   }
 
@@ -1420,6 +1526,8 @@ export class OrdersService {
           ? row.labelPrintedAt.toISOString()
           : (row.labelPrintedAt as string | null | undefined) ?? null,
       printCount: Number(row.printCount ?? 0),
+      statusEnteredAt:
+        (row as { statusHistory?: Array<{ enteredAt: Date }> }).statusHistory?.[0]?.enteredAt?.toISOString() ?? null,
       pickupDate:
         row.pickupDate instanceof Date
           ? row.pickupDate.toISOString()

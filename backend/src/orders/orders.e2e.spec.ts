@@ -193,6 +193,36 @@ describe('Orders API', () => {
     }
   })
 
+  it('counts: terminal statuses only over the last 30 days, whole history on demand (exact=)', async () => {
+    const day = 86_400_000
+    const base = { tenantId: tenantA, source: 'manual', total: 10, customerName: 'Old', customerPhone: '22000000', lines: [] }
+    const recent = await prisma.order.create({ data: { ...base, status: OrderStatus.DELIVERED, createdAt: new Date(Date.now() - 2 * day) } })
+    const old = await prisma.order.create({ data: { ...base, status: OrderStatus.DELIVERED, createdAt: new Date(Date.now() - 90 * day) } })
+    const oldCancelled = await prisma.order.create({ data: { ...base, status: OrderStatus.CANCELLED, createdAt: new Date(Date.now() - 90 * day) } })
+    try {
+      const windowed = await call('GET', '/orders/counts', undefined, tokenA)
+      expect(windowed.status).toBe(200)
+      expect(windowed.body.terminalWindowDays).toBe(30)
+      const w = windowed.body.byStatus as Record<string, number>
+      const before = w.DELIVERED
+      expect(w.CANCELLED).toBe(0)
+      // The active tabs are untouched by the window.
+      expect(w.PENDING).toBeGreaterThanOrEqual(1)
+
+      const exact = await call('GET', '/orders/counts?exact=DELIVERED,CANCELLED', undefined, tokenA)
+      const e = exact.body.byStatus as Record<string, number>
+      expect(e.DELIVERED).toBe(before + 1)
+      expect(e.CANCELLED).toBe(1)
+      expect(exact.body.exactStatuses).toEqual(['DELIVERED', 'CANCELLED'])
+      // `all` stays the windowed total; an active status in `exact=` is ignored.
+      expect(exact.body.all).toBe(windowed.body.all)
+      const ignored = await call('GET', '/orders/counts?exact=PENDING', undefined, tokenA)
+      expect(ignored.body.exactStatuses).toEqual([])
+    } finally {
+      await prisma.order.deleteMany({ where: { id: { in: [recent.id, old.id, oldCancelled.id] } } })
+    }
+  })
+
   it('valid transition + history; never returns raw', async () => {
     const patched = await call(
       'PATCH',
