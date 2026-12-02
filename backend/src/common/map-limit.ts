@@ -18,3 +18,19 @@ export async function mapLimit<T, R>(
   await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, worker))
   return results
 }
+
+/**
+ * Like `Promise.all(tasks.map(t => t()))` but at most `limit` tasks run at once.
+ * Preserves heterogeneous tuple result types (unlike mapLimit over `(() => Promise<…>)[]`).
+ */
+export async function allLimit<T extends readonly (() => Promise<unknown>)[]>(
+  tasks: T,
+  limit: number,
+): Promise<{ -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> }> {
+  const results = await mapLimit(
+    Array.from({ length: tasks.length }, (_, i) => i),
+    limit,
+    (i) => tasks[i]!(),
+  )
+  return results as { -readonly [K in keyof T]: Awaited<ReturnType<T[K]>> }
+}

@@ -20,6 +20,7 @@ import {
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
+import { allLimit, REQUEST_DB_CONCURRENCY } from '../common/map-limit'
 import { runScheduledJob } from '../common/run-job'
 import { assertDelegationInGovernorate } from '../orders/delegation-guard'
 import { CARRIER_NONE } from '../common/feature-flags'
@@ -567,35 +568,47 @@ export class ScanDispatchService implements OnModuleInit {
     const byId = new Map(orders.map((o) => [o.id, o]))
     const pendingIds = rows.filter((r) => r.status !== ShipmentScanItemStatus.SENT).map((r) => r.orderId)
     const sentIds = rows.filter((r) => r.status === ShipmentScanItemStatus.SENT).map((r) => r.orderId)
-    const [pendingBags, sentBags] = await Promise.all([
-      this.bagsByOrder(tenantId, pendingIds, WmsPrepackAllocationStatus.RESERVED),
-      this.bagsByOrder(tenantId, sentIds, WmsPrepackAllocationStatus.USED),
-    ])
-    let [job, manifests, settings, counts, choices] = await Promise.all([
-      batch?.prepareJobId
-        ? this.prisma.shipmentPrepareJob.findUnique({ where: { id: batch.prepareJobId } })
-        : null,
-      batch
-        ? this.prisma.shippingManifest.findMany({
-            where: {
-              tenantId,
-              // The lot's manifest of the parcels this batch sent (a lot is shared by the day's sends).
-              OR: [{ scanBatchId: batch.id }, ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : [])],
-            },
-            orderBy: { createdAt: 'asc' },
-            select: {
-              id: true,
-              code: true,
-              carrierAccountId: true,
-              carrierAccount: { select: { name: true } },
-              _count: { select: { items: true } },
-            },
-          })
-        : [],
-      this.shippingSettings.getSettings(tenantId),
-      this.counts(tenantId, batch?.id ?? null, storeIds),
-      this.orderCarriers.choices(tenantId),
-    ])
+    // Cap fan-out: nested Promise.all here used to open 7 pool slots at once on a 5–10 limit.
+    const [pendingBags, sentBags] = await allLimit(
+      [
+        () => this.bagsByOrder(tenantId, pendingIds, WmsPrepackAllocationStatus.RESERVED),
+        () => this.bagsByOrder(tenantId, sentIds, WmsPrepackAllocationStatus.USED),
+      ] as const,
+      Math.min(2, REQUEST_DB_CONCURRENCY),
+    )
+    let [job, manifests, settings, counts, choices] = await allLimit(
+      [
+        () =>
+          batch?.prepareJobId
+            ? this.prisma.shipmentPrepareJob.findUnique({ where: { id: batch.prepareJobId } })
+            : Promise.resolve(null),
+        () =>
+          batch
+            ? this.prisma.shippingManifest.findMany({
+                where: {
+                  tenantId,
+                  // The lot's manifest of the parcels this batch sent (a lot is shared by the day's sends).
+                  OR: [
+                    { scanBatchId: batch.id },
+                    ...(sentIds.length ? [{ items: { some: { orderId: { in: sentIds } } } }] : []),
+                  ],
+                },
+                orderBy: { createdAt: 'asc' },
+                select: {
+                  id: true,
+                  code: true,
+                  carrierAccountId: true,
+                  carrierAccount: { select: { name: true } },
+                  _count: { select: { items: true } },
+                },
+              })
+            : Promise.resolve([]),
+        () => this.shippingSettings.getSettings(tenantId),
+        () => this.counts(tenantId, batch?.id ?? null, storeIds),
+        () => this.orderCarriers.choices(tenantId),
+      ] as const,
+      Math.min(2, REQUEST_DB_CONCURRENCY),
+    )
     // Self-heal: the send finished long ago, parcels reached the carrier, but the manifest was never written (the
     // process stopped between the job's end and its creation). The creation is idempotent per carrier.
     if (
@@ -981,11 +994,15 @@ export class ScanDispatchService implements OnModuleInit {
         index: null,
       }
     }
-    const [state, toPrint, missing] = await Promise.all([
-      this.state(tenantId, userId, storeIds),
-      this.toPrint(tenantId, storeIds),
-      this.missing(tenantId, userId, storeIds),
-    ])
+    // Cap parallelism so one Expédition load cannot drain the Prisma pool (local limit is 5).
+    const [state, toPrint, missing] = await allLimit(
+      [
+        () => this.state(tenantId, userId, storeIds),
+        () => this.toPrint(tenantId, storeIds),
+        () => this.missing(tenantId, userId, storeIds),
+      ] as const,
+      Math.min(2, REQUEST_DB_CONCURRENCY),
+    )
     return { parcelOnly: true, today, state, toPrint, missing, index: null }
   }
 
@@ -994,27 +1011,33 @@ export class ScanDispatchService implements OnModuleInit {
    * sent waiting for the livreur). Returns the breakdown for the tooltip.
    */
   async navBadge(tenantId: string, userId: string, storeIds?: string[]) {
-    // Lightweight: counters only — never load parcel rows (today() is already aggregated, but avoid station work twice).
-    const [{ counters }, station] = await Promise.all([
-      this.today(tenantId, storeIds),
-      (async () => {
-        try {
-          await this.assertParcelOnly(tenantId)
-          const [print, missing, state] = await Promise.all([
-            this.toPrint(tenantId, storeIds),
-            this.missing(tenantId, userId, storeIds),
-            this.state(tenantId, userId, storeIds),
-          ])
-          return {
-            toPrint: print.orderIds.length,
-            toScan: missing.total,
-            ready: state.items.filter((i) => i.status === 'SCANNED' || i.status === 'FAILED').length,
+    // Lightweight: counters only — never load parcel rows. Cap fan-out like page().
+    const [{ counters }, station] = await allLimit(
+      [
+        () => this.today(tenantId, storeIds),
+        async () => {
+          try {
+            await this.assertParcelOnly(tenantId)
+            const [print, missing, state] = await allLimit(
+              [
+                () => this.toPrint(tenantId, storeIds),
+                () => this.missing(tenantId, userId, storeIds),
+                () => this.state(tenantId, userId, storeIds),
+              ] as const,
+              Math.min(2, REQUEST_DB_CONCURRENCY),
+            )
+            return {
+              toPrint: print.orderIds.length,
+              toScan: missing.total,
+              ready: state.items.filter((i) => i.status === 'SCANNED' || i.status === 'FAILED').length,
+            }
+          } catch {
+            return { toPrint: 0, toScan: 0, ready: 0 }
           }
-        } catch {
-          return { toPrint: 0, toScan: 0, ready: 0 }
-        }
-      })(),
-    ])
+        },
+      ] as const,
+      Math.min(2, REQUEST_DB_CONCURRENCY),
+    )
     const late = counters.late
     const waiting = counters.sent
     const { toPrint, toScan, ready } = station
