@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 
+import { getStoredToken } from '@/auth/token-storage'
+import { onAccessTokenChange } from '@/auth/token-events'
 import { isApiDown, subscribeApiReachability } from '@/lib/api-reachability'
+import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
 import { listFiltersFromKey, listRowScope, removeListItem, rowBelongsToList } from '@/lib/order-list-scope'
 import {
   fetchOrderCounts,
@@ -317,16 +320,19 @@ export function useOrdersSse(
   const countsOnly = opts?.countsOnly === true
   const scopeRef = useRef(scope)
   scopeRef.current = scope
+  const tokenRef = useRef(token)
+  tokenRef.current = token
 
   useEffect(() => {
     if (!token || !scope) return
-    const ac = new AbortController()
+    let streamAc: AbortController | null = null
     let pollId: number | null = null
     let reconnectTimer: number | null = null
     let stopped = false
     let failStreak = 0
     let everOpened = false
     let unsubReach: (() => void) | null = null
+    let unsubToken: (() => void) | null = null
 
     let softKeysTimer: ReturnType<typeof setTimeout> | null = null
     const softRefresh = () => {
@@ -387,25 +393,32 @@ export function useOrdersSse(
     }
 
     const connect = () => {
-      if (stopped || ac.signal.aborted) return
+      if (stopped) return
       if (isApiDown()) {
         stopPoll()
         scheduleReconnect(8_000)
         return
       }
+      const liveToken = getStoredToken() ?? tokenRef.current
+      if (!liveToken) return
+      streamAc?.abort()
+      streamAc = new AbortController()
+      const signal = streamAc.signal
       void openOrdersStream(
-        token,
+        liveToken,
         {
           onOpen: () => {
             // A stream that opens again after a drop may have missed events: recount and refresh now.
             if (everOpened) softRefresh()
             everOpened = true
+            failStreak = 0
           },
           onChange: ({ type, orderId, status, fromStatus }) => {
             failStreak = 0
             stopPoll()
             const s = scopeRef.current
-            if (!s || countsOnly) {
+            const t = getStoredToken() ?? tokenRef.current
+            if (!s || countsOnly || !t) {
               softRefresh()
               return
             }
@@ -421,24 +434,39 @@ export function useOrdersSse(
             }
             const eventType =
               type === 'orders.created' ? 'orders.created' : 'orders.updated'
-            void patchOrderInListCaches(queryClient, s, token, orderId, eventType, { status, fromStatus })
+            void patchOrderInListCaches(queryClient, s, t, orderId, eventType, { status, fromStatus })
           },
-          onError: () => {
+          onError: (err) => {
             failStreak += 1
+            // 401: refresh once, then reconnect with the new JWT (do not hammer with the dead token).
+            const msg = err instanceof Error ? err.message : String(err ?? '')
+            if (/\b401\b/.test(msg) || /SSE 401/.test(msg)) {
+              void refreshAccessToken().then((next) => {
+                if (next && next !== REFRESH_UNAVAILABLE) {
+                  failStreak = 0
+                  scheduleReconnect(250)
+                } else {
+                  startPoll()
+                  scheduleReconnect(4_000)
+                }
+              })
+              return
+            }
             startPoll()
             scheduleReconnect(4_000)
           },
         },
-        ac.signal,
+        signal,
       )
         .then(() => {
-          if (!stopped) {
+          if (!stopped && !signal.aborted) {
             failStreak += 1
             startPoll()
             scheduleReconnect(2_000)
           }
         })
         .catch(() => {
+          if (signal.aborted) return
           failStreak += 1
           startPoll()
           scheduleReconnect(4_000)
@@ -446,6 +474,13 @@ export function useOrdersSse(
     }
 
     connect()
+    unsubToken = onAccessTokenChange((next) => {
+      tokenRef.current = next
+      if (!next || stopped) return
+      // New access token: drop the old SSE (likely 401'ing) and open with the fresh JWT.
+      failStreak = 0
+      connect()
+    })
     unsubReach = subscribeApiReachability(() => {
       if (stopped) return
       if (isApiDown()) {
@@ -468,11 +503,12 @@ export function useOrdersSse(
     window.addEventListener('focus', onFocus)
     return () => {
       stopped = true
-      ac.abort()
+      streamAc?.abort()
       stopPoll()
       if (softKeysTimer) clearTimeout(softKeysTimer)
       if (reconnectTimer != null) window.clearTimeout(reconnectTimer)
       unsubReach?.()
+      unsubToken?.()
       document.removeEventListener('visibilitychange', onVis)
       window.removeEventListener('focus', onFocus)
     }

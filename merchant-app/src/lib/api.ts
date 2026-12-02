@@ -1,3 +1,4 @@
+import { getStoredToken } from '@/auth/token-storage'
 import { getApiFetchBase } from '@/lib/api-base'
 import { clearSessionAndRedirectToLogin } from '@/auth/access'
 import { REFRESH_UNAVAILABLE, refreshAccessToken } from '@/lib/auth-refresh'
@@ -138,7 +139,11 @@ export async function apiFetch<T>(
     headers.set('Content-Type', 'application/json')
   }
 
-  const token = options?.token
+  // Prefer the token last written by refresh/login so stale React closures never replay a dead JWT.
+  const token =
+    typeof options?.token === 'string' && options.token
+      ? (getStoredToken() ?? options.token)
+      : options?.token
   if (token) headers.set('Authorization', `Bearer ${token}`)
   if (!headers.has('Accept-Language')) headers.set('Accept-Language', activeUiLocale())
 

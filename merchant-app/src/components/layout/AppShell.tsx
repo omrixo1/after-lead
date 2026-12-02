@@ -362,10 +362,10 @@ export function AppShell() {
     staleTime: 15_000,
     refetchOnWindowFocus: true,
   })
-  // Badges follow order changes from ANY page (dotation promotions, confirmations, sends): recount in ~2 s.
+  // Badges follow order changes from ANY page: recount + expedition badge only (never station/index storms).
   useOrdersSse(token, canSee('orders.view') ? queryScope : null, {
     countsOnly: true,
-    softKeys: canExpeditionBadge ? ['shipBadge', 'shipToday', 'scanDispatch', 'scanToPrint'] : undefined,
+    softKeys: canExpeditionBadge ? ['shipBadge'] : undefined,
   })
   const flowBadges = useMemo(() => {
     const step = (s: OrderFlowStep, key: MessageKey) => {

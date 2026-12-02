@@ -5,6 +5,7 @@ import { AuthContext, type AuthStatus, type RegisterInput } from '@/auth/auth-co
 import { TotpRequiredError } from '@/auth/totp-error'
 import type { AuthUser, LoginResponse } from '@/auth/types'
 import { isNoWorkspaceUser, redirectToNoWorkspace } from '@/auth/access'
+import { onAccessTokenChange } from '@/auth/token-events'
 import { ApiError } from '@/lib/api'
 import {
   authMeQueryKey,
@@ -36,6 +37,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   )
 
   const meQ = useAuthMeQuery(token)
+
+  // Silent refresh writes storage only — sync React state so queries/SSE stop replaying a dead JWT.
+  useEffect(() => onAccessTokenChange((next) => {
+    setToken((cur) => (cur === next ? cur : next))
+    if (!next) {
+      setUser(null)
+      setStatus('unauthenticated')
+    } else {
+      setStatus('authenticated')
+    }
+  }), [])
 
   useEffect(() => {
     if (!token) {

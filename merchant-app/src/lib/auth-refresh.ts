@@ -1,4 +1,5 @@
 import { ApiError, apiFetch } from '@/lib/api'
+import { notifyAccessTokenChange } from '@/auth/token-events'
 import {
   getStoredRefreshToken,
   isRememberedSession,
@@ -34,6 +35,8 @@ export async function refreshAccessToken(): Promise<RefreshResult> {
         const remember = isRememberedSession()
         setStoredToken(res.access_token, remember)
         setStoredAuthUser(res.user, remember)
+        // Push into AuthProvider + SSE so query closures and streams stop using the stale JWT.
+        notifyAccessTokenChange(res.access_token)
         return res.access_token
       } catch (e) {
         // Only the server saying « this refresh token is no good » ends the session.

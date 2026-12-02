@@ -58,4 +58,27 @@ describe('apiFetch → 401 → refresh', () => {
     expect((err as ApiError).status).toBe(401)
     expect(logout).toHaveBeenCalledWith('session_expired')
   })
+
+  it('successful refresh stores the new access token and retries with it', async () => {
+    let calls = 0
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/auth/refresh')) {
+        return json(200, {
+          access_token: 'fresh',
+          expiresIn: 3600,
+          user: { id: 'u1', email: 'a@b.c', tenantId: 't1' },
+        })
+      }
+      calls += 1
+      if (calls === 1) return json(401, { code: 'UNAUTHORIZED', message: 'expired' })
+      return json(200, { ok: true })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    localStorage.setItem('erp_refresh_token', 'r1')
+    const res = await apiFetch<{ ok: boolean }>('/orders', { token: 'old' })
+    expect(res).toEqual({ ok: true })
+    expect(localStorage.getItem('erp_access_token') ?? sessionStorage.getItem('erp_access_token')).toBe(
+      'fresh',
+    )
+  })
 })
