@@ -316,18 +316,6 @@ export class ShipmentLotsService {
       governorate?: string | null
     },
   ) {
-    const lot = await this.prisma.shipmentLot.findFirst({
-      where: { id: lotId, tenantId },
-      select: {
-        id: true,
-        ref: true,
-        status: true,
-        handedOverAt: true,
-        createdAt: true,
-        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
-      },
-    })
-    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     const take = Math.min(Math.max(args.take ?? 50, 1), 100)
     const q = args.q?.trim()
     const filter = args.filter?.trim() || null
@@ -376,15 +364,42 @@ export class ShipmentLotsService {
           }
         : {}),
     }
-    const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE
-    const [total, filteredAgg, lotAgg, rows] = await Promise.all([
-      this.prisma.order.count({ where: filterWhere }),
+    const lotWhere = { id: lotId, tenantId }
+    const lotSelect = {
+      id: true,
+      ref: true,
+      status: true,
+      handedOverAt: true,
+      createdAt: true,
+      carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+    } as const
+    const orderSelect = {
+      id: true,
+      externalNumber: true,
+      customerName: true,
+      customerPhone: true,
+      shippingGov: true,
+      total: true,
+      shippingFee: true,
+      currency: true,
+      status: true,
+      cancelled: true,
+      trackingNumber: true,
+      carrierRef: true,
+      shipmentLastError: true,
+      shipmentSyncedAt: true,
+      createdAt: true,
+    } as const
+    // One round-trip: lot header + lot COD + filtered COD/count + page (bags after we know page ids).
+    const [lot, lotAgg, filteredAgg, rows] = await Promise.all([
+      this.prisma.shipmentLot.findFirst({ where: lotWhere, select: lotSelect }),
       this.prisma.order.aggregate({
-        where: filterWhere,
+        where: { tenantId, lotId, cancelled: false },
+        _count: { _all: true },
         _sum: { total: true },
       }),
       this.prisma.order.aggregate({
-        where: { tenantId, lotId, cancelled: false },
+        where: filterWhere,
         _count: { _all: true },
         _sum: { total: true },
       }),
@@ -392,25 +407,11 @@ export class ShipmentLotsService {
         where: pageWhere,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         take: take + 1,
-        select: {
-          id: true,
-          externalNumber: true,
-          customerName: true,
-          customerPhone: true,
-          shippingGov: true,
-          total: true,
-          shippingFee: true,
-          currency: true,
-          status: true,
-          cancelled: true,
-          trackingNumber: true,
-          carrierRef: true,
-          shipmentLastError: true,
-          shipmentSyncedAt: true,
-          createdAt: true,
-        },
+        select: orderSelect,
       }),
     ])
+    if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
+    const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE
     const page = rows.slice(0, take)
     const last = page[page.length - 1]
     const pageIds = page.map((o) => o.id)
@@ -439,6 +440,7 @@ export class ShipmentLotsService {
     }
     const orderCount = lotAgg._count._all
     const totalCod = Math.round(Number(lotAgg._sum.total ?? 0) * 1000) / 1000
+    const total = filteredAgg._count._all
     const filteredTotalCod = Math.round(Number(filteredAgg._sum.total ?? 0) * 1000) / 1000
     return {
       lotId: lot.id,

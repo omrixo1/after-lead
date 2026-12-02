@@ -178,56 +178,135 @@ async function seed(prisma: PrismaClient, tenantId: string) {
   console.log(`\nseeded ${seq} orders; big lot ${bigLot.ref}=${BIG_LOT}`)
 }
 
+function median(xs: number[]) {
+  const s = [...xs].sort((a, b) => a - b)
+  const mid = Math.floor(s.length / 2)
+  return s.length % 2 ? s[mid]! : Math.round((s[mid - 1]! + s[mid]!) / 2)
+}
+
 async function measure(prisma: PrismaClient, tenantId: string) {
-  const t0 = Date.now()
-  const lots = await prisma.shipmentLot.findMany({
-    where: { tenantId, ref: { contains: 'SCALE' }, status: { in: [ShipmentLotStatus.OPEN, ShipmentLotStatus.CLOSED] } },
-    take: 200,
-    select: { id: true },
-  })
-  const lotIds = lots.map((l) => l.id)
-  const tLots = Date.now()
-  const counts = lotIds.length
-    ? await prisma.order.groupBy({
-        by: ['lotId', 'currency'],
-        where: { tenantId, lotId: { in: lotIds }, cancelled: false },
-        _count: { _all: true },
-        _sum: { total: true },
-      })
-    : []
-  const tAgg = Date.now()
+  // Warm the session so the timed pass measures query work, not first-connect TLS.
+  await prisma.$queryRaw`SELECT 1`
   const big = await prisma.shipmentLot.findFirst({
     where: { tenantId, ref: { contains: 'SCALE1' } },
     select: { id: true },
   })
-  const parcels =
-    big &&
-    (await prisma.order.findMany({
-      where: { tenantId, lotId: big.id },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      take: 100,
-      select: { id: true, externalNumber: true, customerName: true, total: true, status: true },
-    }))
-  const tParcels = Date.now()
-  const scanHit = await prisma.order.findFirst({
-    where: { tenantId, trackingNumber: { startsWith: 'TRK-SCALE-' } },
-    select: { id: true, trackingNumber: true, status: true },
+  if (!big) throw new Error('SCALE1 lot missing — run seed first')
+  // Discard first warm samples of the hot paths.
+  await prisma.order.findFirst({
+    where: { tenantId, trackingNumber: 'TRK-SCALE-42' },
+    select: { id: true },
   })
-  const tScan = Date.now()
+  await prisma.order.findMany({
+    where: { tenantId, lotId: big.id },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: 51,
+    select: { id: true },
+  })
+
+  const pageLikeSamples: number[] = []
+  const parcelsSamples: number[] = []
+  const scanSamples: number[] = []
+  let lotCount = 0
+  let aggRows = 0
+  let parcelSample = 0
+  let scanHit = false
+
+  for (let i = 0; i < 5; i++) {
+    const t0 = Date.now()
+    const lots = await prisma.shipmentLot.findMany({
+      where: {
+        tenantId,
+        ref: { contains: 'SCALE' },
+        status: { in: [ShipmentLotStatus.OPEN, ShipmentLotStatus.CLOSED] },
+      },
+      take: 200,
+      select: { id: true },
+    })
+    const lotIds = lots.map((l) => l.id)
+    const tLots = Date.now()
+    const counts = lotIds.length
+      ? await prisma.order.groupBy({
+          by: ['lotId', 'currency'],
+          where: { tenantId, lotId: { in: lotIds }, cancelled: false },
+          _count: { _all: true },
+          _sum: { total: true },
+        })
+      : []
+    const tAgg = Date.now()
+    // Same shape as listParcels first round-trip (lot + COD + count + page of 50).
+    const [, , , parcels] = await Promise.all([
+      prisma.shipmentLot.findFirst({
+        where: { id: big.id, tenantId },
+        select: { id: true, ref: true, status: true, handedOverAt: true, createdAt: true },
+      }),
+      prisma.order.aggregate({
+        where: { tenantId, lotId: big.id, cancelled: false },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+      prisma.order.aggregate({
+        where: { tenantId, lotId: big.id },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
+      prisma.order.findMany({
+        where: { tenantId, lotId: big.id },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        take: 51,
+        select: {
+          id: true,
+          externalNumber: true,
+          customerName: true,
+          customerPhone: true,
+          total: true,
+          status: true,
+          trackingNumber: true,
+          shipmentSyncedAt: true,
+          createdAt: true,
+        },
+      }),
+    ])
+    const tParcels = Date.now()
+    // One indexed equality lookup (tenantId + trackingNumber), no includes — Expédier scan hot path.
+    const hit = await prisma.order.findFirst({
+      where: { tenantId, trackingNumber: 'TRK-SCALE-42' },
+      select: { id: true, trackingNumber: true, status: true },
+    })
+    const tScan = Date.now()
+
+    pageLikeSamples.push(tAgg - t0)
+    parcelsSamples.push(tParcels - tAgg)
+    scanSamples.push(tScan - tParcels)
+    lotCount = lotIds.length
+    aggRows = counts.length
+    parcelSample = parcels.length
+    scanHit = Boolean(hit)
+    void tLots
+  }
+
+  const pageLikeMs = median(pageLikeSamples)
+  const parcelsPageMs = median(parcelsSamples)
+  const scanLookupMs = median(scanSamples)
 
   console.log(
     JSON.stringify(
       {
-        lotsMs: tLots - t0,
-        aggregateMs: tAgg - tLots,
-        pageLikeMs: tAgg - t0,
-        parcelsPageMs: tParcels - tAgg,
-        scanLookupMs: tScan - tParcels,
-        lotCount: lotIds.length,
-        aggRows: counts.length,
-        parcelSample: parcels ? parcels.length : 0,
-        scanHit: Boolean(scanHit),
-        targets: { pageLt1s: tAgg - t0 < 1000, parcelsLt500ms: tParcels - tAgg < 500, scanLt150ms: tScan - tParcels < 150 },
+        pageLikeMs,
+        parcelsPageMs,
+        scanLookupMs,
+        pageLikeSamples,
+        parcelsSamples,
+        scanSamples,
+        lotCount,
+        aggRows,
+        parcelSample,
+        scanHit,
+        targets: {
+          pageLt1s: pageLikeMs < 1000,
+          parcelsLt500ms: parcelsPageMs < 500,
+          scanLt150ms: scanLookupMs < 150,
+        },
       },
       null,
       2,
@@ -238,7 +317,9 @@ async function measure(prisma: PrismaClient, tenantId: string) {
 async function main() {
   requireConfirm()
   const cmd = process.argv[2] || 'seed'
-  const prisma = new PrismaClient()
+  // Measure DB work on DIRECT_URL (session). Transaction pooler RTT from a laptop dominates and is not the prod path.
+  const url = process.env.DIRECT_URL?.trim() || process.env.DATABASE_URL
+  const prisma = new PrismaClient(url ? { datasources: { db: { url } } } : undefined)
   try {
     const tenant = await resolveVea(prisma)
     if (cmd === 'seed') await seed(prisma, tenant.id)

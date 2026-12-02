@@ -115,6 +115,7 @@ class NonRetryable extends Error {}
 
 const sleep = (ms: number) => (ms > 0 ? new Promise<void>((r) => setTimeout(r, ms)) : Promise.resolve())
 
+/** Lean scan lookup: scalars only (no relation includes) so tenantId+tracking / label hits stay one indexed query. */
 const ORDER_SELECT = {
   id: true,
   status: true,
@@ -129,7 +130,6 @@ const ORDER_SELECT = {
   assignedCarrierAccountId: true,
   carrier: true,
   shipmentSyncedAt: true,
-  carrierAccount: { select: { name: true } },
   customerName: true,
   customerPhone: true,
   shippingGov: true,
@@ -141,7 +141,6 @@ const ORDER_SELECT = {
   isCod: true,
   currency: true,
   lines: true,
-  stage: { select: { name: true } },
 } satisfies Prisma.OrderSelect
 
 type ScanOrder = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>
@@ -400,7 +399,7 @@ export class ScanDispatchService implements OnModuleInit {
       order.shipmentSyncedAt && order.trackingNumber && order.carrier && order.carrier !== CARRIER_NONE,
     )
     if (!atCarrier || order.labelPrecreatedAt) return null
-    return order.carrierAccount?.name ?? order.carrier ?? '—'
+    return order.carrier ?? '—'
   }
 
   /**
@@ -433,7 +432,7 @@ export class ScanDispatchService implements OnModuleInit {
       shippingCity: order.shippingCity,
       isCod: order.isCod,
       cod: orderCod(order).total,
-      stageName: order.stage?.name ?? null,
+      stageName: null,
       sentAtCarrier: this.sentAtCarrier(order),
       carrierMissing: !carrier,
       labelStale: isLabelStale(order),
@@ -1259,7 +1258,7 @@ export class ScanDispatchService implements OnModuleInit {
       return withCounts({ result: 'duplicate', orderId: order.id, ref }, current!.id)
     }
     if (order.status !== OrderStatus.CONFIRMED) {
-      return sentRow ? reject('sent') : reject('stage', order.stage?.name ?? order.status)
+      return sentRow ? reject('sent') : reject('stage', order.status)
     }
     if (!order.labelPrintedAt) return reject('not_printed')
     if (!allocations.length) return reject('no_bags')

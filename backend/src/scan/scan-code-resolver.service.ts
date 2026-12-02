@@ -80,15 +80,31 @@ export class ScanCodeResolver {
     }
 
     const parsed = parseLabelBarcode(code.raw)
-    const rows = (await this.prisma.order.findMany({
+    const extra = opts.extraOr?.(code.lookup) ?? []
+    // Hot path: one indexed equality on trackingNumber (and externalNumber) before the broader OR.
+    // Tracking scans are the common case on Expédier; keep select lean (caller chooses columns, no forced includes).
+    const exactHits = (await this.prisma.order.findMany({
       where: {
         tenantId,
-        OR: [...labelCodeConditions(code.raw), ...(opts.extraOr?.(code.lookup) ?? [])],
+        OR: [{ trackingNumber: parsed.code }, { externalNumber: code.lookup || parsed.code }],
       },
       select: sel,
-      take: 10,
+      take: 2,
     })) as Row[]
-    const order = pickLabelMatch(rows as Array<Row & { status?: unknown; labelPrintedAt?: Date | null; createdAt?: Date }>) as Row | null
+    let order = pickLabelMatch(
+      exactHits as Array<Row & { status?: unknown; labelPrintedAt?: Date | null; createdAt?: Date }>,
+    ) as Row | null
+    if (!order) {
+      const rows = (await this.prisma.order.findMany({
+        where: {
+          tenantId,
+          OR: [...labelCodeConditions(code.raw), ...extra],
+        },
+        select: sel,
+        take: 10,
+      })) as Row[]
+      order = pickLabelMatch(rows as Array<Row & { status?: unknown; labelPrintedAt?: Date | null; createdAt?: Date }>) as Row | null
+    }
     if (!order) return { state: 'unknown', isLink: false }
     // A barcode or the tracking number printed on the label reads the label itself; a reference typed by hand does not.
     const readsLabel = Boolean(parsed.short) || (order.trackingNumber != null && order.trackingNumber === parsed.code)
