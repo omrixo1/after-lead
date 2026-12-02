@@ -18,7 +18,6 @@ import {
 } from '@afterlead/ui'
 import {
   AlarmClock,
-  AlertTriangle,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -63,7 +62,10 @@ import {
   type DataColumn,
   type StatusTone,
 } from '@/components/data-table'
-import { ChangeCarrierDialog, usableCarriers } from '@/pages/orders/ChangeCarrierDialog'
+import { AssignLivreurDialog } from '@/components/livreur/AssignLivreurDialog'
+import { ChangeLivreurDialog } from '@/components/livreur/ChangeLivreurDialog'
+import { LivreurChip } from '@/components/livreur/LivreurChip'
+import { LivreurPopover } from '@/components/livreur/LivreurPopover'
 import { fetchScanToPrint } from '@/lib/scan-dispatch-api'
 import { scanLockCancelText, scanLockText } from '@/pages/orders/label-scan-view'
 import { LotGroupHeaderRow } from '@/pages/orders/LotGroupHeader'
@@ -74,7 +76,6 @@ import { OrderStatusPill } from '@/pages/orders/OrderStatusPill'
 import {
   bulkStatusForAction,
   getOrderActions,
-  openManifestIdOf,
   intersectOrderActions,
   type OrderAction,
   type OrderActionContext,
@@ -115,7 +116,10 @@ import {
 import {
   ORDER_ACTION_ICON,
   OrderClientCell,
+  OrderAgeCell,
+  type OrderAgeTone,
   OrderFlagsCell,
+  OrderTrackingCell,
   OrderProductsCell,
   OrderSkeletonCell,
   OrderTotalCell,
@@ -166,11 +170,15 @@ import {
 } from '@/lib/skipped-orders'
 import {
   prefetchOrdersList,
+  TERMINAL_API_STATUSES,
   useOrderCountsQuery,
+  useOrderExactCountQuery,
   useOrdersListQuery,
   useOrdersSse,
   usePrefetchOrdersNextPage,
 } from '@/lib/orders-queries'
+import { applyStatusMoves, dropPendingArrivals, rollbackSnapshot, usePendingArrivals } from '@/lib/orders-live'
+import { NewOrdersBanner } from '@/pages/orders/NewOrdersBanner'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
@@ -363,6 +371,8 @@ type OrderRow = {
   /** Attente stock : confirmée (appel) vs non appelée. */
   confirmedAt?: string | null
   trackingNumber?: string | null
+  /** When the order entered its current status (Âge column); falls back to its creation. */
+  statusEnteredAt?: string | null
   carrierStatusRaw?: string | null
   deliveryAttempts?: number
   districtFallback?: string | null
@@ -412,6 +422,8 @@ const PAGE_SIZES = [25, 50, 100] as const
 const HIGHLIGHT_MS = 4000
 /** Poll only when SSE is down — keep ≥ 60s to limit idle DB egress. */
 const REFRESH_MS = 90_000
+/** A row that left the tab fades out for this long (the shared `lot-row-exit` motion lasts 150 ms). */
+const ROW_LEAVE_MS = 200
 /** Hover a tab this long before its first page is prefetched. */
 const TAB_PREFETCH_DELAY_MS = 120
 /** Per-order 409s arriving within this window share one "skipped" toast. */
@@ -501,6 +513,8 @@ type ToggleColId =
   | 'email'
   | 'vat'
   | 'deliverAt'
+  | 'tracking'
+  | 'age'
 
 /** Columns that stretch with the screen (weight) and the least width they keep (px). The rest keep their own width. */
 const FLEX_COLUMNS: Record<string, { weight: number; min: number }> = {
@@ -537,14 +551,14 @@ const TOGGLE_COLS: Array<{
   { id: 'ref', key: 'orders.col.ref', width: '80px', defaultOn: false },
   { id: 'products', key: 'orders.col.products', width: '21%', defaultOn: true },
   { id: 'productNames', key: 'orders.col.productNames', width: '140px', defaultOn: false },
-  { id: 'stockHold', key: 'orders.col.stockHold', width: '148px', defaultOn: true },
-  { id: 'assignedCarrier', key: 'orderCarrier.col', width: '156px', defaultOn: false },
+  { id: 'stockHold', key: 'orders.col.stockHold', width: '136px', defaultOn: true },
+  { id: 'assignedCarrier', key: 'livreur.col', width: '188px', defaultOn: false },
   { id: 'gov', key: 'orders.col.governorate', width: '13%', defaultOn: true },
   { id: 'total', key: 'orders.col.total', width: '108px', align: 'end', defaultOn: true },
   { id: 'label', key: 'ship.col.label', width: '130px', defaultOn: false },
   { id: 'status', key: 'orders.col.status', width: '164px', defaultOn: true },
-  { id: 'flags', key: 'ordersUi.col.flags', width: '128px', defaultOn: true },
-  { id: 'carrier', key: 'orders.col.carrier', width: '110px', defaultOn: false },
+  { id: 'flags', key: 'ordersUi.col.flags', width: '232px', defaultOn: true },
+  { id: 'carrier', key: 'orders.col.carrier', width: '150px', defaultOn: false },
   { id: 'lot', key: 'orders.col.lot', width: '120px', defaultOn: false },
   { id: 'brand', key: 'orders.col.brand', width: '110px', defaultOn: false },
   { id: 'created', key: 'orders.col.createdAt', width: '80px', defaultOn: true },
@@ -561,7 +575,20 @@ const TOGGLE_COLS: Array<{
   { id: 'email', key: 'orders.col.email', width: '160px', defaultOn: false },
   { id: 'vat', key: 'orders.col.vat', width: '90px', defaultOn: false },
   { id: 'deliverAt', key: 'orders.col.deliverAt', width: '90px', defaultOn: false },
+  { id: 'tracking', key: 'orders.col.tracking', width: '144px', defaultOn: false },
+  { id: 'age', key: 'orders.col.age', width: '92px', defaultOn: false },
 ]
+
+/** Tabs from « Confirmé » onward (before the parcel leaves): the Livreur column is on by default. */
+const LIVREUR_COL_STAGES = new Set<Stage>(['confirmed', 'toLabel', 'ready', 'packing', 'toPack', 'stock', 'parcel', 'awaitingStock', 'awaitingParcel', 'toPrepare', 'notReleased', 'releaseBlocked'])
+
+/** Statuses where the livreur can still be changed (before the parcel leaves). */
+const LIVREUR_EDITABLE_STATUSES = new Set(['confirmed', 'stock', 'parcel', 'packing', 'ready', 'rescheduled', 'onHold'])
+
+/** Sent to the carrier (« Prêt à expédier » with a tracking number): the livreur is fixed until the send is cancelled. */
+function livreurSentLocked(order: { status: string; trackingNumber?: string | null }): boolean {
+  return order.status === 'ready' && Boolean(order.trackingNumber)
+}
 
 const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) => c.id))
 
@@ -570,46 +597,67 @@ const DEFAULT_VISIBLE = new Set(TOGGLE_COLS.filter((c) => c.defaultOn).map((c) =
  * (no horizontal scroll); tabs showing the Colis column drop Gouvernorat to make room.
  */
 const STAGE_DEFAULT_COLS: Partial<Record<Stage, ToggleColId[]>> = {
-  ready: ['client', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
-  packing: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
-  toPack: ['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'],
-  confirmed: ['client', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
-  stock: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  parcel: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  awaitingStock: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  awaitingParcel: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  toPrepare: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  notReleased: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  releaseBlocked: ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created'],
-  toLabel: ['client', 'assignedCarrier', 'total', 'stockHold', 'status', 'flags', 'created'],
-  toConfirm: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
-  inDelivery: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
-  pending: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
-  rescheduled: ['client', 'products', 'gov', 'total', 'status', 'flags', 'created'],
-  shipped: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
-  delivering: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
-  deliveryFailed: ['client', 'gov', 'total', 'carrier', 'status', 'flags', 'created'],
-  returns: ['client', 'gov', 'total', 'status', 'flags', 'created'],
+  // Prêt à expédier: what the packer and the dispatcher read, in this order.
+  ready: ['client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'tracking', 'age'],
+  packing: ['client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'age'],
+  toPack: ['client', 'stockHold', 'assignedCarrier', 'gov', 'total', 'age'],
+  confirmed: ['client', 'assignedCarrier', 'total', 'stockHold', 'flags', 'created'],
+  stock: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  parcel: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  awaitingStock: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  awaitingParcel: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  toPrepare: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  notReleased: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  releaseBlocked: ['client', 'products', 'total', 'stockHold', 'assignedCarrier', 'flags', 'created'],
+  toLabel: ['client', 'assignedCarrier', 'total', 'stockHold', 'flags', 'created'],
+  toConfirm: ['client', 'products', 'gov', 'total', 'flags', 'created'],
+  inDelivery: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
+  pending: ['client', 'products', 'gov', 'total', 'flags', 'created'],
+  rescheduled: ['client', 'products', 'gov', 'total', 'flags', 'created'],
+  shipped: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
+  delivering: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
+  deliveryFailed: ['client', 'gov', 'total', 'carrier', 'flags', 'age'],
+  returns: ['client', 'gov', 'total', 'flags', 'created'],
 }
 
 /** Former defaults that overflowed at 1366px: a tab still saved with exactly these moves to the new default. */
+const PREVIOUS_PRODUCTS_DEFAULT = ['client', 'products', 'total', 'stockHold', 'status', 'flags', 'created']
 const PREVIOUS_WIDE_DEFAULT = ['client', 'products', 'gov', 'total', 'stockHold', 'status', 'flags', 'created']
-const PREVIOUS_STAGE_DEFAULT_COLS: Partial<Record<Stage, string[]>> = {
-  ready: ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
-  confirmed: [...PREVIOUS_WIDE_DEFAULT, 'assignedCarrier'],
-  toLabel: [...PREVIOUS_WIDE_DEFAULT, 'assignedCarrier'],
-  stock: PREVIOUS_WIDE_DEFAULT,
-  parcel: PREVIOUS_WIDE_DEFAULT,
-  awaitingStock: PREVIOUS_WIDE_DEFAULT,
-  awaitingParcel: PREVIOUS_WIDE_DEFAULT,
-  toPrepare: PREVIOUS_WIDE_DEFAULT,
-  notReleased: PREVIOUS_WIDE_DEFAULT,
-  releaseBlocked: PREVIOUS_WIDE_DEFAULT,
+const PREVIOUS_STAGE_DEFAULT_COLS: Partial<Record<Stage, string[][]>> = {
+  ready: [
+    ['client', 'products', 'stockHold', 'gov', 'total', 'status', 'flags', 'created'],
+    ['client', 'total', 'lot', 'assignedCarrier', 'status', 'flags', 'created'],
+    ['client', 'gov', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
+    ['client', 'total', 'lot', 'stockHold', 'status', 'flags', 'created'],
+  ],
+  packing: [['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'], ['client', 'gov', 'total', 'lot', 'assignedCarrier', 'status', 'flags', 'created']],
+  toPack: [['client', 'gov', 'total', 'lot', 'status', 'flags', 'created'], ['client', 'gov', 'total', 'lot', 'assignedCarrier', 'status', 'flags', 'created']],
+  confirmed: [[...PREVIOUS_WIDE_DEFAULT, 'assignedCarrier']],
+  toLabel: [[...PREVIOUS_WIDE_DEFAULT, 'assignedCarrier']],
+  stock: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  parcel: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  awaitingStock: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  awaitingParcel: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  toPrepare: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  notReleased: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  releaseBlocked: [PREVIOUS_WIDE_DEFAULT, PREVIOUS_PRODUCTS_DEFAULT],
+  inDelivery: [['client', 'gov', 'total', 'carrier', 'flags', 'created']],
+  shipped: [['client', 'gov', 'total', 'carrier', 'flags', 'created']],
+  delivering: [['client', 'gov', 'total', 'carrier', 'flags', 'created']],
+  deliveryFailed: [['client', 'gov', 'total', 'carrier', 'flags', 'created']],
 }
 
 function isPreviousStageDefault(stage: Stage, cols: ReadonlySet<string>): boolean {
-  const previous = PREVIOUS_STAGE_DEFAULT_COLS[stage]
-  return Boolean(previous && previous.length === cols.size && previous.every((id) => cols.has(id)))
+  const same = (previous: readonly string[], saved: ReadonlySet<string>) =>
+    previous.length === saved.size && previous.every((id) => saved.has(id))
+  if ((PREVIOUS_STAGE_DEFAULT_COLS[stage] ?? []).some((previous) => same(previous, cols))) return true
+  // The Statut column used to be part of every default; it now shows in « Toutes » only.
+  const current = STAGE_DEFAULT_COLS[stage]
+  if (current && cols.has('status')) {
+    const withoutStatus = new Set([...cols].filter((id) => id !== 'status'))
+    if (same(current, withoutStatus)) return true
+  }
+  return false
 }
 
 function defaultColsForStage(stage: Stage): Set<ToggleColId> {
@@ -850,6 +898,7 @@ function mapListItem(item: OrderListItem): OrderRow {
     warehouseId: item.warehouse?.id ?? null,
     confirmedAt: item.confirmedAt ?? null,
     trackingNumber: item.trackingNumber ?? null,
+    statusEnteredAt: item.statusEnteredAt ?? null,
     carrierStatusRaw: item.carrierStatusRaw ?? null,
     deliveryAttempts: item.deliveryAttempts ?? 0,
     districtFallback: item.carrierDistrictFallback ?? null,
@@ -1061,7 +1110,7 @@ export function OrdersRichPage() {
   // Old « ?scan=1 » link (and toast shortcut): the scan modal is now the page « Expédition › Expédier ».
   const legacyScanLink = parcelOnly && searchParams.get('scan') === '1'
   useEffect(() => {
-    if (legacyScanLink) navigate('/app/orders/expedier', { replace: true })
+    if (legacyScanLink) navigate('/app/orders/expedition', { replace: true })
   }, [legacyScanLink, navigate])
   const reservationMode = parcelOnly ? 'PARCEL_ONLY' : 'SHELF'
   const warehouseReleaseMode =
@@ -1107,6 +1156,8 @@ export function OrdersRichPage() {
   const [detail, setDetail] = useState<OrderDetail | null>(null)
   const [whDialogOrderId, setWhDialogOrderId] = useState<string | null>(null)
   const [carrierDialog, setCarrierDialog] = useState<{ ids: string[]; currentId: string | null } | null>(null)
+  /** « N commandes sans livreur »: asked before printing, then the print goes on with those ids. */
+  const [assignDialog, setAssignDialog] = useState<{ orders: Array<{ orderId: string; ref: string }>; ids: string[] } | null>(null)
   const openCarrierDialog = (ids: string[], currentId: string | null) => setCarrierDialog({ ids, currentId })
   const [stockPreview, setStockPreview] = useState<StockPreviewResult | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -1268,10 +1319,6 @@ export function OrdersRichPage() {
   }
   const [scanModalOpen, setScanModalOpen] = useState(false)
   const [scanBatchRows, setScanBatchRows] = useState<ScanBatchRow[]>([])
-  const [pickupScanOpen, setPickupScanOpen] = useState(false)
-  const [pickupScanRows, setPickupScanRows] = useState<ScanBatchRow[]>([])
-  const [pickupManifestId, setPickupManifestId] = useState<string | null>(null)
-  const [pickupBusy, setPickupBusy] = useState(false)
   /** « Remis au livreur » waiting for the confirmation (the parcels are counted by the server). */
   const [handOverAsk, setHandOverAsk] = useState<{ lotId: string; carrier: string; count: number } | null>(null)
   /** Lot whose manifest is printing / whose hand over is running. */
@@ -1282,6 +1329,9 @@ export function OrdersRichPage() {
   })
   /** Clés en cours de repli (garde les lignes le temps de l’exit animé). */
   const [exitingLotKeys, setExitingLotKeys] = useState<Set<string>>(() => new Set())
+  /** Rows that just left the tab (status changed here or elsewhere): shown fading out for a moment, then gone. */
+  const [leavingRows, setLeavingRows] = useState<Array<{ row: OrderRow; index: number }>>([])
+  const leavingTimer = useRef<number | null>(null)
   const lotCollapseTimers = useRef<Map<string, number>>(new Map())
   /** Clés déjà initialisées pour le défaut « > 10 → replié » (persistant). */
   const lotCollapseDefaultsApplied = useRef<Set<string>>(
@@ -1516,6 +1566,12 @@ export function OrdersRichPage() {
     !inventorySettingsQ.isPending && (!searchParams.get('stageId') || !workflowQ.isPending)
   const listQ = useOrdersListQuery(token, queryScope, listFilters, listInputsReady)
   const countsQ = useOrderCountsQuery(token, queryScope, countFilters)
+  // A terminal tab (Livrée, Annulée, Retournée…) shows its whole-history figure; the shared counts only look at 30 days.
+  const exactStatuses = useMemo(
+    () => (stageToApiStatus(stage, flowDefs) ?? '').split(',').filter((st) => TERMINAL_API_STATUSES.has(st)),
+    [stage, flowDefs],
+  )
+  const exactQ = useOrderExactCountQuery(token, queryScope, countFilters, exactStatuses)
   useOrdersSse(token, queryScope, { pollMs: REFRESH_MS })
   usePrefetchOrdersNextPage(token, queryScope, listFilters, listQ.data?.pageCount ?? 1)
 
@@ -1556,9 +1612,9 @@ export function OrdersRichPage() {
       const valid = saved.filter((id) => TOGGLE_COLS.some((c) => c.id === id))
       const next = new Set(valid)
       next.add('client')
-      // One-time: the Transporteur column joins the « À étiqueter » views for lists saved before it existed.
-      if (stage === 'toLabel' || stage === 'confirmed') {
-        const seenKey = `orders.carrierColSeen.${stage}`
+      // One-time: the Livreur column joins every view from « Confirmé » onward for lists saved before it existed.
+      if (LIVREUR_COL_STAGES.has(stage)) {
+        const seenKey = `orders.livreurColSeen.${stage}`
         if (!localStorage.getItem(seenKey)) {
           next.add('assignedCarrier')
           localStorage.setItem(seenKey, '1')
@@ -1618,6 +1674,18 @@ export function OrdersRichPage() {
       const pageKey = JSON.stringify([rowScope, listFilters.page, listFilters.pageSize, listFilters.sortDir])
       if (freshPage.current.key === pageKey) {
         const previousIds = freshPage.current.ids
+        // Same tab, same page: whatever disappeared left the tab — fade it out instead of cutting it.
+        const leaving = orders.flatMap((row, index) => (nextIds.has(row.internalId) ? [] : [{ row, index }]))
+        if (leaving.length > 0 && leaving.length <= 30) {
+          setLeavingRows(leaving)
+          if (leavingTimer.current != null) window.clearTimeout(leavingTimer.current)
+          leavingTimer.current = window.setTimeout(() => {
+            leavingTimer.current = null
+            setLeavingRows([])
+          }, ROW_LEAVE_MS)
+        }
+        // They no longer need the « Afficher » banner either.
+        dropPendingArrivals(rowScope, nextIds)
         // Orders that left this tab (status changed elsewhere) are dropped from the selection.
         setSelected((current) => {
           const gone = idsGoneFromPage(previousIds, nextIds, current)
@@ -1672,10 +1740,26 @@ export function OrdersRichPage() {
   useEffect(() => {
     const countsRes = countsQ.data
     if (!countsRes) return
-    setStageCounts(mapCounts(countsRes))
+    const mapped = mapCounts(countsRes)
+    const exactRes = exactQ.data
+    if (exactRes) {
+      for (const st of exactStatuses) {
+        const ui = API_TO_UI_STATUS[st as OrderStatusApi] as Status | undefined
+        const whole = exactRes.byStatus[st as OrderStatusApi]
+        if (ui && whole != null) mapped[ui] = whole
+      }
+      if (exactStatuses.includes('RETURNED')) mapped.returns = exactRes.returns
+    }
+    setStageCounts(mapped)
     setByStage(countsRes.byStage ?? {})
     setCountsFor(countsScope)
-  }, [countsQ.data, countsScope])
+    // « Mis à jour il y a … » also counts a fresh recount, not only fresh rows.
+    if (countsQ.dataUpdatedAt > updatedAt.current) {
+      updatedAt.current = countsQ.dataUpdatedAt
+      setUpdatedAgo(Math.max(0, Math.floor((Date.now() - updatedAt.current) / 1000)))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [countsQ.data, exactQ.data, exactStatuses, countsScope])
 
   // Tab badges follow the rows: fresh rows newer than the counts refresh the counts too.
   useEffect(() => {
@@ -1725,44 +1809,11 @@ export function OrdersRichPage() {
     }, { replace: true })
   }, [searchParams, setSearchParams])
 
-  const openPickupScan = useCallback(
-    async () => {
-      if (!token) return
-      setPickupBusy(true)
-      try {
-        const list = await fetchManifests(token)
-        let mid =
-          list.items.find((m) => !m.locked)?.id ??
-          null
-        if (!mid) {
-          const created = await createManifest(token, {})
-          mid = typeof created.id === 'string' ? created.id : null
-        }
-        if (!mid) throw new Error(t('ordersUi.manifestCreateFailed'))
-        setPickupManifestId(mid)
-        setPickupScanOpen(true)
-      } catch (e) {
-        window.alert(e instanceof Error ? e.message : t('ordersUi.pickupScanFailed'))
-      } finally {
-        setPickupBusy(false)
-      }
-    },
-    [token],
-  )
-
-  /** Deep-link : ?scanAction=pickup (manifest pickup scan). */
+  /** Legacy deep-link ?scanAction=pickup: pickup validation now lives on the Manifestes screen. */
   useEffect(() => {
-    const scanAction = searchParams.get('scanAction')
-    if (scanAction !== 'pickup') return
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.delete('scanAction')
-      next.delete('lotId')
-      if (!next.get('status')) next.set('status', 'ready')
-      return next
-    }, { replace: true })
-    void openPickupScan()
-  }, [searchParams, setSearchParams, openPickupScan])
+    if (searchParams.get('scanAction') !== 'pickup') return
+    navigate('/app/orders/expedition', { replace: true })
+  }, [searchParams, navigate])
 
   /** Retour depuis Réglages → Entreprise (ou autre prérequis) : rouvre le dialogue. */
   useEffect(() => {
@@ -1875,6 +1926,16 @@ export function OrdersRichPage() {
   }, [token, openId])
 
   const pageRows = useMemo(() => (rowsReady ? orders : []), [orders, rowsReady])
+  /** The page rows plus the ones fading out, at the place they were. */
+  const leavingIds = useMemo(() => new Set(leavingRows.map((l) => l.row.internalId)), [leavingRows])
+  const renderedRows = useMemo(() => {
+    if (leavingRows.length === 0) return pageRows
+    const merged = pageRows.slice()
+    for (const { row, index } of [...leavingRows].sort((a, b) => a.index - b.index)) {
+      merged.splice(Math.min(index, merged.length), 0, row)
+    }
+    return merged
+  }, [pageRows, leavingRows])
 
   /**
    * « Prêt à expédier »: one group per lot (= one livreur + one day), newest day first. A parcel without a lot (sent
@@ -1894,7 +1955,7 @@ export function OrdersRichPage() {
         codSum: number
       }
     >()
-    for (const o of pageRows) {
+    for (const o of renderedRows) {
       const key = o.lotId || '__none__'
       let g = map.get(key)
       if (!g) {
@@ -1919,7 +1980,7 @@ export function OrdersRichPage() {
       return b.day.localeCompare(a.day) || (a.carrierName ?? a.key).localeCompare(b.carrierName ?? b.key)
     })
     return groups
-  }, [stage, pageRows])
+  }, [stage, renderedRows])
 
   useEffect(() => {
     localStorage.setItem(LS_COLLAPSED_LOTS, JSON.stringify([...collapsedLotKeys]))
@@ -2156,15 +2217,6 @@ export function OrdersRichPage() {
     () => pageRows.filter((o) => selected.has(o.internalId)),
     [pageRows, selected],
   )
-  /** Carrier cell / row menu on a selected row while several rows are selected: the change applies to the whole selection. */
-  const openCarrierDialogForRow = (orderId: string, currentId: string | null) => {
-    if (selected.size > 1 && selected.has(orderId)) {
-      const carrierIds = new Set(selectedOrders.map((o) => o.assignedCarrier?.id ?? ''))
-      openCarrierDialog([...selected], carrierIds.size === 1 ? ([...carrierIds][0] || null) : null)
-      return
-    }
-    openCarrierDialog([orderId], currentId)
-  }
   const bulkActions = useMemo(
     () =>
       intersectOrderActions(
@@ -2239,19 +2291,12 @@ export function OrdersRichPage() {
   }
 
   // « À étiqueter »: only what the packer needs, in this order, so the table fits a 1366 px screen with no sideways
-  // scroll. The carrier column only exists when the workspace has more than one carrier.
+  // scroll. The livreur column is always there: every confirmed order has one.
   const toLabelTab = parcelOnly && (stage === 'toLabel' || stage === 'confirmed')
-  const carrierAccountsQ = useQuery({
-    queryKey: queryScope ? queryKeys.config.settings(queryScope, 'carrierAccounts') : ['config', 'carrierAccounts', 'off'],
-    queryFn: () => fetchCarrierAccounts(token!),
-    enabled: Boolean(toLabelTab && token && queryScope),
-    staleTime: 60_000,
-  })
-  const multiCarrier = usableCarriers(carrierAccountsQ.data?.items ?? []).length > 1
   const activeCols = toLabelTab
-    ? (['client', 'stockHold', 'gov', 'total', 'label', ...(multiCarrier ? ['assignedCarrier'] : [])] as ToggleColId[])
+    ? (['client', 'stockHold', 'gov', 'total', 'label', 'assignedCarrier'] as ToggleColId[])
         .map((id) => TOGGLE_COLS.find((c) => c.id === id)!)
-    : TOGGLE_COLS.filter((c) => visibleCols.has(c.id))
+    : TOGGLE_COLS.filter((c) => visibleCols.has(c.id) && (c.id !== 'status' || stage === 'all'))
   // Width of the table area: the flexible columns share what the fixed ones leave, never below their minimum
   // (more columns than fit = horizontal scroll, never a crushed client or product column).
   const tableBoxRef = useRef<HTMLDivElement | null>(null)
@@ -2286,7 +2331,7 @@ export function OrdersRichPage() {
           stage === 'inDelivery')
           ? t('orders.col.cod')
           : c.id === 'stockHold'
-            ? t(toLabelTab ? 'ship.col.pack' : parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
+            ? t(toLabelTab || stage === 'ready' || stage === 'packing' || stage === 'toPack' ? 'ship.col.pack' : parcelOnly ? 'orders.col.colis' : 'orders.col.stockHold')
             : t(c.key),
     })),
     { id: 'actions', width: '48px', header: <span className="sr-only">{t('orders.actionsCol')}</span> },
@@ -2390,17 +2435,25 @@ export function OrdersRichPage() {
     setReturnDialog({ mode, orders: payload })
   }
 
-  function patchRowStatuses(statusById: Map<string, Status>) {
-    if (statusById.size === 0) return
-    setOrders((current) =>
-      current.map((item) => {
-        const next = statusById.get(item.internalId)
-        return next ? { ...item, status: next } : item
-      }),
+  /**
+   * Optimistic status change: the rows leave the tab they no longer belong to and the tab counts move at once
+   * (old −1, new +1). Returns what to put back if the server refuses.
+   */
+  function moveRowsOptimistic(moves: Array<{ id: string; from: Status | null; to: OrderStatusApi }>) {
+    if (!queryScope) return []
+    return applyStatusMoves(
+      queryClient,
+      queryScope,
+      moves.map((m) => ({
+        id: m.id,
+        from: m.from ? ((UI_TO_API_STATUS[m.from] as OrderStatusApi | undefined) ?? null) : null,
+        to: m.to,
+      })),
+      { countsMatch: (filters) => listRowScope(filters) === countsScope },
     )
   }
 
-  /** Bulk status: optimistic rows, one request, one list refresh. */
+  /** Bulk status: rows leave the tab at once, one request, one list refresh; rollback + toast on error. */
   async function runBulkStatus(ids: string[], apiStatus: OrderStatusApi) {
     if (!token || ids.length === 0) return
     const ui = API_TO_UI_STATUS[apiStatus] as Status | undefined
@@ -2408,22 +2461,30 @@ export function OrdersRichPage() {
     const previous = new Map(
       orders.filter((o) => ids.includes(o.internalId)).map((o) => [o.internalId, o.status] as const),
     )
-    patchRowStatuses(new Map(ids.map((id) => [id, ui])))
+    const snapshot = moveRowsOptimistic(ids.map((id) => ({ id, from: previous.get(id) ?? null, to: apiStatus })))
     const toastId = toast.loading(t('ordersUi.bulkStatusRunning', { count: ids.length }))
     try {
       const res = await bulkPatchOrderStatus(token, ids, apiStatus)
-      const rollback = new Map<string, Status>()
       const applied = new Map<string, Status>()
+      const refused: string[] = []
       for (const r of res.results) {
-        if (!r.ok) {
-          const prev = previous.get(r.id)
-          if (prev) rollback.set(r.id, prev)
-        } else if (r.appliedStatus !== apiStatus) {
+        if (!r.ok) refused.push(r.id)
+        else if (r.appliedStatus !== apiStatus) {
           const actual = API_TO_UI_STATUS[r.appliedStatus] as Status | undefined
           if (actual) applied.set(r.id, actual)
         }
       }
-      patchRowStatuses(new Map([...rollback, ...applied]))
+      // Refused rows come back to their tab with the counts; a row the server moved elsewhere (« En attente de
+      // stock ») goes to where it really is. The recount below settles anything else.
+      if (refused.length || applied.size) {
+        rollbackSnapshot(queryClient, snapshot)
+        const appliedTo = new Map(res.results.flatMap((r) => (r.ok ? [[r.id, r.appliedStatus] as const] : [])))
+        moveRowsOptimistic(
+          ids
+            .filter((id) => !refused.includes(id))
+            .map((id) => ({ id, from: previous.get(id) ?? null, to: appliedTo.get(id) ?? apiStatus })),
+        )
+      }
       const firstFailure = res.results.find((r) => !r.ok)
       const failureText =
         firstFailure && !firstFailure.ok
@@ -2451,7 +2512,7 @@ export function OrdersRichPage() {
         setSelectAllMatching(false)
       }
     } catch (err) {
-      patchRowStatuses(previous)
+      rollbackSnapshot(queryClient, snapshot)
       toast.update(toastId, {
         tone: 'error',
         message: isPermissionDenied(err)
@@ -2482,44 +2543,42 @@ export function OrdersRichPage() {
     }
     const shown = source === 'drawer' ? undefined : orders.find((o) => o.internalId === internalId)
     const expectedStatus = shown ? (UI_TO_API_STATUS[shown.status] as OrderStatusApi | undefined) : undefined
-    let prevStatus: Status | null = null
-    setOrders((currentOrders) =>
-      currentOrders.map((item) => {
-        if (item.internalId !== internalId) return item
-        prevStatus = item.status
-        return { ...item, status }
-      }),
-    )
+    const fromStatus = (orders.find((o) => o.internalId === internalId)?.status ?? null) as Status | null
+    let cod: { codAmount?: number; codReference?: string } = {}
+    if (apiStatus === 'PAID') {
+      // Encaissement COD manuel : montant reversé + référence (responsables uniquement côté API).
+      const amountRaw = window.prompt(t('ordersUi.codAmountPrompt'))
+      if (amountRaw == null) return
+      const reference = window.prompt(t('ordersUi.codReferencePrompt'))
+      if (reference == null || !reference.trim()) return
+      cod = { codAmount: Number(amountRaw.replace(',', '.')), codReference: reference.trim() }
+    }
+    // The row leaves its tab and the counts move at once; a refusal puts everything back.
+    const snapshot = moveRowsOptimistic([{ id: internalId, from: fromStatus, to: apiStatus }])
     try {
-      let cod: { codAmount?: number; codReference?: string } = {}
-      if (apiStatus === 'PAID') {
-        // Encaissement COD manuel : montant reversé + référence (responsables uniquement côté API).
-        const amountRaw = window.prompt(t('ordersUi.codAmountPrompt'))
-        if (amountRaw == null) throw new Error('cancelled')
-        const reference = window.prompt(t('ordersUi.codReferencePrompt'))
-        if (reference == null || !reference.trim()) throw new Error('cancelled')
-        cod = { codAmount: Number(amountRaw.replace(',', '.')), codReference: reference.trim() }
-      }
       const res = await patchOrderStatus(token, internalId, apiStatus, reason, {
         source,
         ...cod,
         expectedStatus,
       })
+      if (res.appliedStatus && res.appliedStatus !== apiStatus) {
+        // The server put the order elsewhere (« En attente de stock »): move it where it really is.
+        rollbackSnapshot(queryClient, snapshot)
+        moveRowsOptimistic([{ id: internalId, from: fromStatus, to: res.appliedStatus }])
+      }
       if (res.appliedStatus === 'AWAITING_STOCK' && status === 'confirmed') {
         setBulkNotice(t('ordersUi.movedToAwaitingStock'))
       }
       void loadOrders({ silent: true })
     } catch (err) {
+      rollbackSnapshot(queryClient, snapshot)
+      const skipped = skippedFromError(err)
       if (isPermissionDenied(err)) {
         setBulkNotice(t('ordersUi.noPermissionEdit'))
+      } else if (!skipped.length) {
+        toast.error(err instanceof Error && err.message ? err.message : t('ordersUi.bulkStatusFailed'))
       }
-      reportSkipped(skippedFromError(err))
-      if (prevStatus != null) {
-        const rollback = prevStatus
-        setOrders((current) =>
-          current.map((item) => (item.internalId === internalId ? { ...item, status: rollback } : item)),
-        )
-      }
+      reportSkipped(skipped)
     }
   }
 
@@ -2609,27 +2668,18 @@ export function OrdersRichPage() {
         return
       case 'start_pack':
         if (parcelOnly) {
-          navigate('/app/orders/expedier')
+          navigate('/app/orders/expedition')
           return
         }
         navigate(`/app/wms/pack?orderId=${encodeURIComponent(orderId)}`)
         return
       case 'open_ship':
-        navigate('/app/orders/expedier')
+        navigate('/app/orders/expedition')
         return
       case 'mark_packed':
         if (parcelOnly) return
         void shipMarkPacked([orderId])
         return
-      case 'validate_pickup': {
-        const manifestId = detail?.id === orderId ? openManifestIdOf(detail.manifest) : null
-        navigate(
-          manifestId
-            ? `/app/orders/manifests?manifest=${encodeURIComponent(manifestId)}`
-            : '/app/orders/manifests',
-        )
-        return
-      }
       case 'receive_return':
         openReturnDialog([{ order }], 'single')
         return
@@ -2710,11 +2760,11 @@ export function OrdersRichPage() {
       return
     }
     if (action.id === 'start_pack') {
-      navigate(parcelOnly ? '/app/orders/expedier' : '/app/wms/pack')
+      navigate(parcelOnly ? '/app/orders/expedition' : '/app/wms/pack')
       return
     }
     if (action.id === 'open_ship') {
-      navigate('/app/orders/expedier')
+      navigate('/app/orders/expedition')
       return
     }
     const bulkStatus = bulkStatusForAction(action, {
@@ -3162,8 +3212,12 @@ export function OrdersRichPage() {
 
       printableIds.push(...job.succeededOrderIds)
       allOk.push(...job.succeededOrderIds)
-      patchRowStatuses(
-        new Map(job.succeededOrderIds.map((id) => [id, API_TO_UI_STATUS.PACKING as Status])),
+      moveRowsOptimistic(
+        job.succeededOrderIds.map((id) => ({
+          id,
+          from: orders.find((o) => o.internalId === id)?.status ?? null,
+          to: 'PACKING' as OrderStatusApi,
+        })),
       )
       for (const f of job.failures) {
         if (!allFailed.some((x) => x.orderId === f.orderId)) {
@@ -3269,9 +3323,13 @@ export function OrdersRichPage() {
     if (selectAllMatching) return shipPrintSelected()
     if (selected.size > 0) return shipPrintSelected([...selected])
     try {
-      const { orderIds } = await fetchScanToPrint(token)
+      const { orderIds, missingCarrier } = await fetchScanToPrint(token)
       if (orderIds.length === 0) {
         setBulkNotice(t('ship.print.nothing'))
+        return
+      }
+      if (missingCarrier && missingCarrier.length > 0) {
+        setAssignDialog({ orders: missingCarrier, ids: orderIds })
         return
       }
       await shipPrintSelected(orderIds)
@@ -3280,23 +3338,17 @@ export function OrdersRichPage() {
     }
   }
 
-  async function shipPrintSelected(explicitIds?: string[]) {
+  async function shipPrintSelected(explicitIds?: string[], opts: { skipAssign?: boolean } = {}) {
     if (!token) return
     const ids = explicitIds ?? (await resolveSelectedIds())
     if (ids.length === 0) return
-    // The label shows the carrier: an order without one cannot be printed (red « Choisir un transporteur »).
-    if (parcelOnly) {
-      const noCarrier = orders.filter(
-        (o) => ids.includes(o.internalId) && o.status === 'confirmed' && o.assignedCarrier === null,
-      )
-      if (noCarrier.length > 0) {
-        toast.error(t('orderCarrier.print.blocked', { count: noCarrier.length }), {
-          durationMs: 12000,
-          action: {
-            label: t('orderCarrier.pick'),
-            onClick: () => openCarrierDialog(noCarrier.map((o) => o.internalId), null),
-          },
-        })
+    // The label shows the livreur: orders without one are given one first (dialog), never a dead end.
+    if (!opts.skipAssign) {
+      const missing = orders
+        .filter((o) => ids.includes(o.internalId) && LIVREUR_EDITABLE_STATUSES.has(o.status) && o.assignedCarrier == null)
+        .map((o) => ({ orderId: o.internalId, ref: o.id }))
+      if (missing.length > 0) {
+        setAssignDialog({ orders: missing, ids })
         return
       }
     }
@@ -3438,7 +3490,7 @@ export function OrdersRichPage() {
         return
       }
       setBulkNotice(t('ordersUi.manifestCreated', { count: ids.length }))
-      window.location.assign('/app/orders/manifests')
+      window.location.assign('/app/orders/expedition')
     } catch (e) {
       const skipped = skippedFromError(e)
       if (skipped.length) reportSkipped(skipped)
@@ -3473,7 +3525,7 @@ export function OrdersRichPage() {
         )
         return
       }
-      navigate(`/app/orders/manifests?manifest=${encodeURIComponent(res.firstManifestId)}`)
+      navigate(`/app/orders/expedition?manifest=${encodeURIComponent(res.firstManifestId)}`)
     } catch (e) {
       setBulkNotice(e instanceof Error ? e.message : t('ordersUi.manifestError'))
     } finally {
@@ -3611,6 +3663,24 @@ export function OrdersRichPage() {
     return order.status === 'pending' && ((order.agoUnit === 'hours' && order.agoCount >= 24) || order.agoUnit === 'days')
   }
 
+  /** Âge dans l’étape (« il y a 22 h »), orange au SLA de l’étape, rouge au double. */
+  function ageCell(order: OrderRow): { label: string; tone: OrderAgeTone; title: string } {
+    const since = order.statusEnteredAt ? new Date(order.statusEnteredAt).getTime() : order.sort
+    const hours = Math.max(0, (Date.now() - since) / 3_600_000)
+    const label =
+      hours < 1
+        ? t('orders.age.min', { count: Math.max(1, Math.round(hours * 60)) })
+        : hours < 48
+          ? t('orders.age.hour', { count: Math.floor(hours) })
+          : t('orders.age.day', { count: Math.floor(hours / 24) })
+    const sla = listQ.data?.statusSlaHours?.[UI_TO_API_STATUS[order.status] ?? ''] ?? null
+    const tone: OrderAgeTone = sla == null ? 'ok' : hours >= sla * 2 ? 'late' : hours >= sla ? 'warn' : 'ok'
+    const title = [new Date(since).toLocaleString(locale), sla != null ? t('orders.age.sla', { count: sla }) : null]
+      .filter(Boolean)
+      .join(' · ')
+    return { label, tone, title }
+  }
+
   /** Alertes de la ligne, triées par gravité (rouge → neutre). */
   function orderFlags(order: OrderRow): OrderFlag[] {
     const flags: OrderFlag[] = []
@@ -3625,13 +3695,14 @@ export function OrdersRichPage() {
         icon: CloudAlert,
         tone: 'red',
         label: t('ordersUi.flag.syncError', { error: localizeStoredReason({ reason: syncError }, t) }),
+        short: t('ordersUi.flagShort.syncError'),
       })
     }
     if (isUrgent(order)) {
-      flags.push({ id: 'sla', icon: AlarmClock, tone: 'red', label: t('ordersUi.flag.slaLate') })
+      flags.push({ id: 'sla', icon: AlarmClock, tone: 'red', label: t('ordersUi.flag.slaLate'), short: t('ordersUi.flagShort.slaLate') })
     }
     if (order.probableDuplicate) {
-      flags.push({ id: 'duplicate', icon: CopyX, tone: 'violet', label: t('ordersUi.flag.duplicate') })
+      flags.push({ id: 'duplicate', icon: CopyX, tone: 'violet', label: t('ordersUi.flag.duplicate'), short: t('ordersUi.flagShort.duplicate') })
     }
     if (
       (order.status === 'pending' || order.status === 'rescheduled' || order.status === 'stock') &&
@@ -3644,8 +3715,9 @@ export function OrdersRichPage() {
               icon: PhoneMissed,
               tone: 'amber',
               label: t('ordersUi.flag.unanswered', { count: order.attemptCount ?? 0 }),
+              short: t('ordersUi.flagShort.unanswered', { count: order.attemptCount ?? 0 }),
             }
-          : { id: 'notCalled', icon: PhoneOff, tone: 'blue', label: t('ordersUi.flag.notCalled') },
+          : { id: 'notCalled', icon: PhoneOff, tone: 'blue', label: t('ordersUi.flag.notCalled'), short: t('ordersUi.flagShort.notCalled') },
       )
     }
     if (order.districtFallback) {
@@ -3654,12 +3726,13 @@ export function OrdersRichPage() {
         icon: MapPinOff,
         tone: 'amber',
         label: t('ordersUi.flag.districtFallback', { district: order.districtFallback }),
+        short: t('ordersUi.flagShort.districtFallback'),
       })
     } else if (!order.governorate || !order.city || order.city === '—' || !order.address.trim()) {
-      flags.push({ id: 'address', icon: MapPinOff, tone: 'amber', label: t('ordersUi.flag.addressIncomplete') })
+      flags.push({ id: 'address', icon: MapPinOff, tone: 'amber', label: t('ordersUi.flag.addressIncomplete'), short: t('ordersUi.flagShort.address') })
     }
     if ((order.status === 'packing' || order.status === 'ready') && order.shipmentSyncedAt && !order.labelPrintedAt) {
-      flags.push({ id: 'notPrinted', icon: Printer, tone: 'amber', label: t('ordersUi.flag.notPrinted') })
+      flags.push({ id: 'notPrinted', icon: Printer, tone: 'amber', label: t('ordersUi.flag.notPrinted'), short: t('ordersUi.flagShort.notPrinted') })
     }
     if (order.status === 'confirmed' && (order.printCount ?? 0) > 0) {
       // « À étiqueter »: printing keeps the stage — the badge says the label was printed (×N = reprinted).
@@ -3679,6 +3752,7 @@ export function OrdersRichPage() {
         icon: PrinterCheck,
         tone: 'neutral',
         label: t('orders.badge.reprinted', { count: order.printCount ?? 0 }),
+        short: t('orders.badge.reprinted', { count: order.printCount ?? 0 }),
       })
     }
     if (order.notes?.trim()) {
@@ -3687,6 +3761,7 @@ export function OrdersRichPage() {
         icon: StickyNote,
         tone: 'neutral',
         label: t('ordersUi.courierNoteWith', { note: order.notes.trim() }),
+        short: t('ordersUi.flagShort.note'),
       })
     }
     return flags
@@ -3730,6 +3805,7 @@ export function OrdersRichPage() {
   /** Tooltip of a tab: filters say they are filters; the merged In delivery tab lists both counts. */
   function tabTip(step: TabStep): string | null {
     if (step.isFilter) return t('orders.flow.filterTip')
+    if (step.id === 'all') return t('orders.flow.allTip')
     if (!step.tipParts?.length) return null
     return flowStepParts(countsQ.data, step)
       .map((part) => `${part.label} : ${countsReady ? part.count : '…'}`)
@@ -3792,7 +3868,7 @@ export function OrdersRichPage() {
   }
 
   /** Actions rapides au survol : confirmer, appeler, imprimer (selon le statut et le rôle). */
-  const QUICK_ACTION_IDS = ['confirm', 'call', 'reprint'] as const
+  const QUICK_ACTION_IDS = ['reprint', 'view'] as const
   function quickActions(order: OrderRow) {
     const acts = getOrderActions(toActionContext(order), membershipRole)
     return QUICK_ACTION_IDS.flatMap((id) => acts.filter((a) => a.id === id))
@@ -3888,13 +3964,8 @@ export function OrdersRichPage() {
       setScanModalOpen(true)
       return
     }
-    if (stage === 'ready') {
-      // Parcels already sit on a manifest (created by the scan send): validate the pickup there.
-      navigate('/app/orders/manifests')
-      return
-    }
     if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
-      navigate('/app/orders/manifests')
+      navigate('/app/orders/expedition')
       return
     }
     if (stage === 'deliveryFailed') {
@@ -3906,6 +3977,20 @@ export function OrdersRichPage() {
       navigate('/app/orders/returns')
     }
   }
+
+  /** Empty tab: say what it holds and where the next step is (« Aucune commande à étiqueter · Voir Expédier »). */
+  const emptyCopy: { title: string; next: { label: string; run: () => void } | null } = (() => {
+    const toShip = { label: t('ordersUi.empty.seeShip'), run: () => navigate('/app/orders/expedition') }
+    if (stage === 'toLabel' || (parcelOnly && stage === 'confirmed')) {
+      return { title: t('ordersUi.empty.toLabel'), next: toShip }
+    }
+    if (stage === 'ready') return { title: t('ordersUi.empty.ready'), next: toShip }
+    if (stage === 'packing' || stage === 'toPack') return { title: t('ordersUi.empty.packing'), next: null }
+    if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
+      return { title: t('ordersUi.empty.inDelivery'), next: null }
+    }
+    return { title: t('orders.emptyTab'), next: null }
+  })()
 
   function stagePrimaryLabel(): string | null {
     if (stage === 'toConfirm' || stage === 'pending' || stage === 'rescheduled' || stage === 'unreachable') {
@@ -3930,7 +4015,6 @@ export function OrdersRichPage() {
       return t('settings.inv.wms.openPreparation')
     }
     if (stage === 'packing' || stage === 'toPack') return t('orders.primary.scanPack')
-    if (stage === 'ready') return t('orders.primary.addToHandoff')
     if (stage === 'shipped' || stage === 'delivering' || stage === 'inDelivery') {
       return t('orders.primary.carrierTracking')
     }
@@ -3968,6 +4052,30 @@ export function OrdersRichPage() {
         searchRef.current?.focus()
         return
       }
+      if (!openId && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        // Table keyboard: J/K move the row focus, X ticks the focused row (Enter opens it natively); off while a modal is open.
+        const key = event.key.toLowerCase()
+        if ((key === 'j' || key === 'k' || key === 'x') && !document.body.hasAttribute('data-scroll-locked')) {
+          const rows = Array.from(tableBoxRef.current?.getElementsByTagName('tr') ?? []).filter(
+            (row) => row.querySelector('input[data-order-status]'),
+          )
+          const focusedRow = document.activeElement instanceof Element ? document.activeElement.closest('tr') : null
+          const index = focusedRow ? rows.indexOf(focusedRow as HTMLTableRowElement) : -1
+          if (key === 'x') {
+            if (index >= 0) {
+              event.preventDefault()
+              rows[index]!.querySelector<HTMLInputElement>('input[data-order-status]')?.click()
+            }
+            return
+          }
+          if (rows.length === 0) return
+          event.preventDefault()
+          const next = key === 'j' ? Math.min(rows.length - 1, index + 1) : Math.max(0, index < 0 ? 0 : index - 1)
+          rows[next]!.focus()
+          rows[next]!.scrollIntoView({ block: 'nearest' })
+          return
+        }
+      }
       if (!openId || typing) return
       const current = orders.find((o) => o.internalId === openId)
       if (!current) return
@@ -3999,6 +4107,19 @@ export function OrdersRichPage() {
     return () => window.removeEventListener('keydown', onKey)
   })
 
+  const updatedAgoText =
+    updatedAgo < 60
+      ? t('orders.updatedAgo', { count: updatedAgo })
+      : t('orders.updatedAgoMin', { count: Math.floor(updatedAgo / 60) })
+  const arrivals = usePendingArrivals(rowScope)
+  /** « Afficher »: the orders that entered this tab join the rows, from the top. */
+  function showArrivals() {
+    dropPendingArrivals(rowScope)
+    if (pageIndex !== 0) patchParams({ page: '1' })
+    tableBoxRef.current?.scrollTo({ top: 0 })
+    void loadOrders({ silent: true })
+  }
+
   return (
     <PageShell className={dt.primary} style={dtFont}>
       {/* Top actions — on the tab bar row when inside Commandes tabs, own row otherwise */}
@@ -4008,7 +4129,7 @@ export function OrdersRichPage() {
             <TooltipTrigger asChild>
               <IconButton
                 icon={
-                  <RefreshIcon spinning={listBusy} />
+                  <RefreshIcon spinning={listBusy || listQ.isFetching || countsQ.isFetching || exactQ.isFetching} />
                 }
                 label={t('orders.reload')}
                 variant="ghost"
@@ -4017,8 +4138,14 @@ export function OrdersRichPage() {
                 className="text-neutral-500 dark:text-neutral-400"
               />
             </TooltipTrigger>
-            <TooltipContent>{t('orders.updatedAgo', { count: updatedAgo })}</TooltipContent>
+            <TooltipContent>{updatedAgoText}</TooltipContent>
           </Tooltip>
+          <span
+            className="hidden whitespace-nowrap text-[12px] tabular-nums text-neutral-500 dark:text-neutral-400 min-[1100px]:inline"
+            aria-live="off"
+          >
+            {updatedAgoText}
+          </span>
           <Button type="button" onClick={() => setCreateOpen(true)}>
             <Plus />
             {t('orders.create')}
@@ -4425,7 +4552,7 @@ export function OrdersRichPage() {
           ) : null}
           <div className="ms-auto flex shrink-0 items-center gap-1.5">
             {parcelOnly && (stage === 'toLabel' || stage === 'confirmed') ? (
-              <Button type="button" variant="secondary" onClick={() => navigate('/app/orders/expedier')}>
+              <Button type="button" variant="secondary" onClick={() => navigate('/app/orders/expedition')}>
                 <Truck />
                 {t('ship.button')}
               </Button>
@@ -4434,7 +4561,6 @@ export function OrdersRichPage() {
               <Button
                 type="button"
                 disabled={
-                  (stage === 'ready' && !parcelOnly && (pickupBusy || !token)) ||
                   ((stage === 'confirmed' ||
                     stage === 'stock' ||
                     stage === 'toPrepare' ||
@@ -4451,11 +4577,6 @@ export function OrdersRichPage() {
                 {(stage === 'packing' || stage === 'toPack') && scanBatchRows.length > 0 ? (
                   <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
                     {scanBatchRows.length}
-                  </span>
-                ) : null}
-                {stage === 'ready' && pickupScanRows.length > 0 ? (
-                  <span className="rounded-md bg-white/20 px-1.5 text-[11px] tabular-nums dark:bg-black/10">
-                    {pickupScanRows.length}
                   </span>
                 ) : null}
               </Button>
@@ -4518,7 +4639,7 @@ export function OrdersRichPage() {
                 </DropdownMenuItem>
                 )}
                 <div className="max-h-52 overflow-y-auto py-1">
-                  {(toLabelTab ? [] : TOGGLE_COLS).map((col) => (
+                  {(toLabelTab ? [] : TOGGLE_COLS.filter((col) => col.id !== 'status' || stage === 'all')).map((col) => (
                     <label
                       key={col.id}
                       className="flex cursor-pointer items-center gap-2.5 px-2 py-1.5 text-[13px] text-neutral-700 hover:bg-neutral-50 dark:text-neutral-200 dark:hover:bg-white/[0.04]"
@@ -4539,10 +4660,11 @@ export function OrdersRichPage() {
           </div>
         </div>
 
+        <NewOrdersBanner count={arrivals} onShow={showArrivals} />
         <div ref={tableBoxRef} className={cn('min-h-0 flex-1 overflow-auto', selected.size > 0 && 'pb-20')}>
         <DataTable
           bare
-          density={tableDensity}
+          density={tableDensity === 'comfortable' ? 'relaxed' : 'compact'}
           columns={columns}
           label={t('nav.orders.list')}
           loading={listBusy}
@@ -4566,8 +4688,12 @@ export function OrdersRichPage() {
                 <div className="flex size-12 items-center justify-center rounded-full bg-neutral-100 dark:bg-white/10">
                   <Search className="size-5 text-neutral-400" />
                 </div>
-                <p className="text-[14px] font-medium text-neutral-700 dark:text-neutral-200">{t('orders.emptyTab')}</p>
-                {stagePrimaryLabel() ? (
+                <p className="text-[14px] font-medium text-neutral-700 dark:text-neutral-200">{emptyCopy.title}</p>
+                {emptyCopy.next ? (
+                  <Button type="button" variant="secondary" onClick={emptyCopy.next.run}>
+                    {emptyCopy.next.label}
+                  </Button>
+                ) : stagePrimaryLabel() ? (
                   <Button type="button" onClick={() => void runStagePrimaryAction()}>
                     {stagePrimaryLabel()}
                   </Button>
@@ -4591,7 +4717,7 @@ export function OrdersRichPage() {
                 }
                 return items
               })
-            : pageRows.map((order) => ({
+            : renderedRows.map((order) => ({
                 kind: 'order' as const,
                 order,
                 groupKey: null as string | null,
@@ -4648,7 +4774,8 @@ export function OrdersRichPage() {
             const fresh = freshRowIds.has(order.internalId)
             const groupKey = item.groupKey
             const rowIndex = item.index
-            const rowExiting = item.exiting
+            const rowLeaving = leavingIds.has(order.internalId)
+            const rowExiting = item.exiting || rowLeaving
             return (
               <DataTableRow
                 key={order.internalId}
@@ -4672,6 +4799,7 @@ export function OrdersRichPage() {
                   fresh && ['motion-row-enter', 'motion-row-highlight'],
                   groupKey && !rowExiting && motionEnabled && 'lot-row-enter',
                   rowExiting && motionEnabled && 'lot-row-exit',
+                  rowLeaving && !motionEnabled && 'pointer-events-none opacity-40',
                 )}
                 style={
                   groupKey && !rowExiting && motionEnabled
@@ -4763,32 +4891,51 @@ export function OrdersRichPage() {
                             : t('ship.col.label.todo')}
                       </span>
                     ) : col.id === 'assignedCarrier' ? (
-                      order.status === 'confirmed' ? (
-                        <button
-                          type="button"
-                          className="flex min-w-0 flex-col items-start gap-1 rounded text-start hover:underline"
-                          aria-label={t('orderCarrier.edit.aria', { ref: order.id })}
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            openCarrierDialogForRow(order.internalId, order.assignedCarrier?.id ?? null)
-                          }}
-                        >
-                          {order.assignedCarrier ? (
-                            <span className={cn('flex min-w-0 items-center gap-1 text-[13px] font-semibold', dt.truncate)}>
-                              <Truck className="size-3.5 shrink-0" aria-hidden />
-                              {order.assignedCarrier.name}
+                      (() => {
+                        const sentLocked = livreurSentLocked(order)
+                        const editable = LIVREUR_EDITABLE_STATUSES.has(order.status) && !sentLocked
+                        if (!order.assignedCarrier) {
+                          return (
+                            <span className={cn('text-[13px]', dt.secondary)} title={t('livreur.col.pending')}>
+                              —
                             </span>
-                          ) : (
-                            <span className="inline-flex h-5 items-center gap-1 rounded-full bg-red-100 px-2 text-[11px] font-semibold text-red-800 dark:bg-red-500/15 dark:text-red-200">
-                              <AlertTriangle className="size-3" aria-hidden />
-                              {t('orderCarrier.pick')}
-                            </span>
-                          )}
-                          {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
-                        </button>
-                      ) : (
-                        <span className={cn('text-[13px]', dt.secondary)}>—</span>
-                      )
+                          )
+                        }
+                        const inSelection = selected.size > 1 && selected.has(order.internalId)
+                        const targets = inSelection ? selectedOrders : [order]
+                        return (
+                          <div className="flex min-w-0 flex-col items-start gap-1">
+                            {editable && token ? (
+                              <LivreurPopover
+                                token={token}
+                                orderIds={inSelection ? [...selected] : [order.internalId]}
+                                currentId={order.assignedCarrier.id}
+                                governorates={targets.map((o) => o.governorate)}
+                                labelPrinted={Boolean(order.labelPrintedAt)}
+                                ariaLabel={t('orderCarrier.edit.aria', { ref: order.id })}
+                                onChanged={() => void loadOrders({ silent: true })}
+                                triggerClassName="max-w-full rounded-full"
+                              >
+                                <LivreurChip carrier={order.assignedCarrier} editable />
+                              </LivreurPopover>
+                            ) : sentLocked ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="inline-flex max-w-full cursor-default">
+                                    <LivreurChip carrier={order.assignedCarrier} />
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  {t('lot.sentLocked', { carrier: order.assignedCarrier.name })}
+                                </TooltipContent>
+                              </Tooltip>
+                            ) : (
+                              <LivreurChip carrier={order.assignedCarrier} />
+                            )}
+                            {order.labelStale ? <StaleLabelBadge label={t('orderCarrier.stale')} /> : null}
+                          </div>
+                        )
+                      })()
                     ) : col.id === 'gov' ? (
                       <LocationCell governorate={govLabel(order.governorate)} city={order.city} />
                     ) : col.id === 'total' ? (
@@ -4879,6 +5026,10 @@ export function OrdersRichPage() {
                       <span className={cn('text-[13px]', order.discountAmount > 0 ? dt.secondary : dt.tertiary, dt.nums)}>{order.discountText}</span>
                     ) : col.id === 'transportCode' ? (
                       <span className={cn('font-mono text-[12px]', dt.tertiary)}>—</span>
+                    ) : col.id === 'tracking' ? (
+                      <OrderTrackingCell value={order.trackingNumber} />
+                    ) : col.id === 'age' ? (
+                      <OrderAgeCell {...ageCell(order)} />
                     ) : col.id === 'comment' ? (
                       <span className={cn('text-[13px]', dt.truncate, order.notes ? dt.secondary : dt.tertiary)} title={order.notes || undefined}>
                         {order.notes || '—'}
@@ -5082,7 +5233,7 @@ export function OrdersRichPage() {
                   run: () => void shipPrintPickingSelected(),
                 })
               }
-              for (const a of bulkActions.filter((x) => !x.destructive)) {
+              for (const a of bulkActions.filter((x) => !x.destructive && x.id !== 'change_carrier')) {
                 items.push({
                   id: a.id,
                   label: a.label,
@@ -5105,10 +5256,29 @@ export function OrdersRichPage() {
                 })
               }
               const destructive = bulkActions.filter((x) => x.destructive)
-              const primary = items.slice(0, 3)
-              const overflow = items.slice(3)
+              // « Changer de livreur » is its own button (never hidden in « Plus ») while every selected order can still change.
+              const canChangeLivreur =
+                selectedOrders.length > 0 &&
+                selectedOrders.every((o) => LIVREUR_EDITABLE_STATUSES.has(o.status) && !livreurSentLocked(o))
+              const primary = items.slice(0, canChangeLivreur ? 2 : 3)
+              const overflow = items.slice(canChangeLivreur ? 2 : 3)
               return (
                 <>
+                  {canChangeLivreur ? (
+                    <BulkBtn
+                      disabled={shipBusy}
+                      onClick={() => {
+                        void (async () => {
+                          const ids = await resolveSelectedIds()
+                          if (ids.length === 0) return
+                          const livreurIds = new Set(selectedOrders.map((o) => o.assignedCarrier?.id ?? ''))
+                          openCarrierDialog(ids, livreurIds.size === 1 ? ([...livreurIds][0] || null) : null)
+                        })()
+                      }}
+                    >
+                      {t('livreur.bulk.change')}
+                    </BulkBtn>
+                  ) : null}
                   {primary.map((item) => (
                     <BulkBtn
                       key={item.id}
@@ -5723,13 +5893,28 @@ export function OrdersRichPage() {
         />
       ) : null}
 
-      <ChangeCarrierDialog
+      <ChangeLivreurDialog
         open={Boolean(carrierDialog)}
         orderIds={carrierDialog?.ids ?? []}
         currentId={carrierDialog?.currentId ?? null}
+        governorates={orders.filter((o) => carrierDialog?.ids.includes(o.internalId)).map((o) => o.governorate)}
+        labelPrinted={orders.some((o) => carrierDialog?.ids.includes(o.internalId) && o.labelPrintedAt)}
         token={token ?? ''}
         onClose={() => setCarrierDialog(null)}
         onChanged={() => void loadOrders({ silent: true })}
+      />
+
+      <AssignLivreurDialog
+        open={Boolean(assignDialog)}
+        orders={assignDialog?.orders ?? []}
+        token={token ?? ''}
+        onClose={() => setAssignDialog(null)}
+        onAssigned={async () => {
+          const pending = assignDialog
+          setAssignDialog(null)
+          if (!pending) return
+          await shipPrintSelected(pending.ids, { skipAssign: true })
+        }}
       />
 
       <ChangeWarehouseDialog
@@ -6146,24 +6331,6 @@ export function OrdersRichPage() {
         onRowsChange={setScanBatchRows}
         onApplied={() => {
           void loadOrders({ silent: true })
-        }}
-      />
-
-      <ScanBatchModal
-        open={pickupScanOpen}
-        onOpenChange={(v) => {
-          setPickupScanOpen(v)
-        }}
-        mode="manifest"
-        manifestId={pickupManifestId}
-        rows={pickupScanRows}
-        onRowsChange={setPickupScanRows}
-        onApplied={() => {
-          void loadOrders({ silent: true })
-        }}
-        onValidatedPickup={() => {
-          void loadOrders({ silent: true })
-          setPickupScanOpen(false)
         }}
       />
     </PageShell>

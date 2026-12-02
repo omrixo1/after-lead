@@ -22,6 +22,8 @@ const counts = {
 describe('flowStepCount', () => {
   it('sums the statuses of each flow step', () => {
     expect(flowStepCount(counts, 'toConfirm')).toBe(8)
+    // The sidebar « à confirmer » badge counts what the call queue holds: an Unreachable order waits for a manager.
+    expect(flowStepCount(counts, 'toCall')).toBe(7)
     expect(flowStepCount(counts, 'toPrepare')).toBe(7)
     expect(flowStepCount(counts, 'toPack')).toBe(6)
     expect(flowStepCount(counts, 'readyForCourier')).toBe(7)

@@ -6,6 +6,8 @@ import type { OrderStatusApi, OrdersCountsResponse } from '@/lib/orders-api'
  */
 export const ORDER_FLOW_STEPS = {
   toConfirm: ['PENDING', 'POSTPONED', 'UNREACHABLE'],
+  /** What the call queue holds (PENDING + recalls): « Unreachable » orders wait for a manager, not for a call. */
+  toCall: ['PENDING', 'POSTPONED'],
   /** Classic: confirmed + waiting stock (sidebar “to prepare” aggregate). */
   toPrepare: ['CONFIRMED', 'AWAITING_STOCK'],
   /** Parcel mode: confirmed orders waiting for shipping labels. */

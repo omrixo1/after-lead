@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Ban,
   BellOff,
@@ -47,6 +47,10 @@ import { AnimatePresence, motion } from 'motion/react'
 import { TweenNumber, useMotionEnabled, Spinner, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { queryKeys } from '@/lib/query-keys'
+import { fetchOrderCarrierPreview } from '@/lib/shipping-api'
+import { LivreurPopover } from '@/components/livreur/LivreurPopover'
+import { livreurName, livreurUncoveredFor, useLivreursQuery } from '@/lib/livreur'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
@@ -983,6 +987,19 @@ export function ConfirmationQueuePage() {
   const motionEnabled = useMotionEnabled()
   const orderRef = useRef<ConfirmationOrderCard | null>(null)
   // The order's carrier (rules by gouvernorat, store, default) and whether it needs a délégation: « Confirmer » waits for it.
+  const carrierPreviewQ = useQuery({
+    queryKey: queryScope
+      ? queryKeys.config.settings(
+          queryScope,
+          `carrierPreview:${order?.id ?? ''}:${order?.shippingGov ?? ''}:${order?.shippingCity ?? ''}`,
+        )
+      : ['config', 'settings', 'carrierPreview', 'disabled'],
+    queryFn: () => fetchOrderCarrierPreview(token!, order!.id),
+    enabled: Boolean(token && queryScope && order?.id),
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  })
+  const livreursQ = useLivreursQuery(token)
   // Gouvernorat + délégation (of that gouvernorat, from the list) are mandatory to confirm: every workspace, every carrier.
   const zoneBlocks = (o: AddressValue) => {
     const issues = addressIssues(o, { requireDelegation: true })
@@ -2775,6 +2792,7 @@ export function ConfirmationQueuePage() {
                 const discount = resolveOrderDiscount({ linesSubtotal: order.subtotal, fee: cod.fee, codTotal: cod.total })
                 const parcelMode = stockPreview?.reservationMode === 'PARCEL_ONLY'
                 return (
+                  <>
                   <OrderLinesEditor
                     key={order.id}
                     token={token}
@@ -2845,6 +2863,38 @@ export function ConfirmationQueuePage() {
                       ) : null
                     }
                   />
+                  {carrierPreviewQ.data?.carrierId && carrierPreviewQ.data.carrierKey ? (
+                    <div
+                      data-testid="confirm-livreur-line"
+                      className="-mt-1 flex items-center justify-end gap-1 text-[12.5px] text-neutral-500 dark:text-neutral-400"
+                    >
+                      <span>{t('livreur.confirm.label')} :</span>
+                      <LivreurPopover
+                        token={token ?? ''}
+                        orderIds={[order.id]}
+                        currentId={carrierPreviewQ.data.carrierId}
+                        governorates={[order.shippingGov || order.shippingCity]}
+                        ariaLabel={t('livreur.confirm.aria')}
+                        onChanged={() => void carrierPreviewQ.refetch()}
+                        triggerClassName="rounded-full"
+                      >
+                        <span className="inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-medium text-neutral-800 transition-colors hover:bg-neutral-100 dark:text-neutral-100 dark:hover:bg-white/10">
+                          <span
+                            aria-hidden
+                            className={cn(
+                              'size-2 rounded-full',
+                              livreurUncoveredFor(livreursQ.data?.items, carrierPreviewQ.data.carrierId, order.shippingGov ?? order.shippingCity)
+                                ? 'bg-amber-500'
+                                : 'bg-emerald-500',
+                            )}
+                          />
+                          {livreurName({ carrierKey: carrierPreviewQ.data.carrierKey, name: carrierPreviewQ.data.carrierName }, t)}
+                          <ChevronDown className="size-3 text-neutral-400" aria-hidden />
+                        </span>
+                      </LivreurPopover>
+                    </div>
+                  ) : null}
+                  </>
                 )
               })()}
 

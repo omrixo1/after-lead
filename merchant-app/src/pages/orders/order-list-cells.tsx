@@ -261,7 +261,10 @@ export function OrderProductsCell({
   )
 }
 
-/** Total : montant fort + étiquette discrète COD / Payée. */
+/**
+ * Montant à encaisser : un seul nombre aligné à droite (« 39,920 TND »). Pas de pastille « COD » sur chaque ligne :
+ * seule l’exception (déjà payée) est signalée.
+ */
 export function OrderTotalCell({
   amount,
   currency,
@@ -276,22 +279,46 @@ export function OrderTotalCell({
   const { t } = useI18n()
   return (
     <div className={cn('flex flex-col items-end gap-0.5', dt.nums, dt.nowrap)}>
-      <span className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
+      <span className={cn('inline-flex items-baseline gap-1 leading-5', zero ? dt.tertiary : dt.primary)}>
         <span className={cn('text-[14px]', zero ? 'font-normal' : 'font-semibold')}>{amount}</span>
         {currency ? <span className={cn('text-[11px]', dt.secondary)}>{currency}</span> : null}
       </span>
-      <span
-        title={cod ? t('ordersUi.list.codTitle') : t('ordersUi.list.paidTitle')}
-        className={cn(
-          'rounded px-1 text-[10px] leading-4 font-medium tracking-[0.02em]',
-          cod
-            ? 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.06] dark:text-neutral-400'
-            : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-        )}
-      >
-        {cod ? t('ordersUi.list.cod') : t('ordersUi.list.paid')}
-      </span>
+      {cod ? null : (
+        <span
+          title={t('ordersUi.list.paidTitle')}
+          className="rounded bg-emerald-500/10 px-1 text-[10px] leading-4 font-medium tracking-[0.02em] text-emerald-700 dark:text-emerald-300"
+        >
+          {t('ordersUi.list.paid')}
+        </span>
+      )}
     </div>
+  )
+}
+
+/** Âge dans l’étape : « il y a 22 h », orange puis rouge quand le SLA de l’étape est dépassé. */
+export type OrderAgeTone = 'ok' | 'warn' | 'late'
+
+const AGE_TONE: Record<OrderAgeTone, string> = {
+  ok: '',
+  warn: 'font-medium text-amber-600 dark:text-amber-400',
+  late: 'font-semibold text-red-600 dark:text-red-400',
+}
+
+export function OrderAgeCell({ label, tone, title }: { label: string; tone: OrderAgeTone; title?: string }) {
+  return (
+    <span title={title} className={cn('text-[13px]', dt.nowrap, dt.nums, tone === 'ok' ? dt.secondary : AGE_TONE[tone])}>
+      {label}
+    </span>
+  )
+}
+
+/** Numéro de suivi du livreur, en police monospace, ou un tiret tant que le colis n’est pas envoyé. */
+export function OrderTrackingCell({ value }: { value?: string | null }) {
+  if (!value) return <span className={cn('text-[13px]', dt.tertiary)}>—</span>
+  return (
+    <span className={cn('font-mono text-[11px]', dt.secondary, dt.truncate)} title={value}>
+      {value}
+    </span>
   )
 }
 
@@ -304,6 +331,8 @@ export type OrderFlag = {
   label: string
   /** Text pill (icon + label) instead of an icon-only chip — for state badges like « Imprimée ». */
   showLabel?: boolean
+  /** Short wording of the text pill (the full `label` stays in the tooltip). */
+  short?: string
 }
 
 const FLAG_TONE: Record<OrderFlagTone, string> = {
@@ -315,9 +344,10 @@ const FLAG_TONE: Record<OrderFlagTone, string> = {
   neutral: 'bg-neutral-500/10 text-neutral-600 dark:bg-white/[0.08] dark:text-neutral-300',
 }
 
-/** Puce d’alerte unique (icône + infobulle) — même rendu partout. */
+/** Puce d’alerte unique : pastille de texte courte (icône + mot), le détail complet dans l’infobulle. */
 export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
   const Icon = flag.icon
+  const text = flag.short ?? flag.label
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -326,13 +356,14 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
           aria-label={flag.label}
           tabIndex={0}
           className={cn(
-            'inline-flex h-6 shrink-0 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
-            flag.showLabel ? 'gap-1 px-1.5 text-[11px] font-semibold whitespace-nowrap' : 'size-6',
+            'inline-flex h-6 min-w-0 max-w-[10.5rem] shrink-0 items-center justify-center gap-1 rounded-md px-1.5 text-[11px] font-semibold whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-primary/50',
             FLAG_TONE[flag.tone],
           )}
         >
-          <Icon className="size-3.5" strokeWidth={2.25} aria-hidden />
-          {flag.showLabel ? <span aria-hidden>{flag.label}</span> : null}
+          <Icon className="size-3.5 shrink-0" strokeWidth={2.25} aria-hidden />
+          <span aria-hidden className="min-w-0 truncate">
+            {text}
+          </span>
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">{flag.label}</TooltipContent>
@@ -340,14 +371,15 @@ export function OrderFlagChip({ flag }: { flag: OrderFlag }) {
   )
 }
 
-export function OrderFlagsCell({ flags, max = 4 }: { flags: OrderFlag[]; max?: number }) {
+/** Alertes de la ligne : au plus `max` pastilles de texte, puis « +N » (liste complète au survol). */
+export function OrderFlagsCell({ flags, max = 2 }: { flags: OrderFlag[]; max?: number }) {
   if (!flags.length) return <span className={cn('text-[12px]', dt.tertiary)}>—</span>
-  // State badges (text pills) come first so they are never pushed into the « +N » overflow.
+  // State badges (« Imprimée ») come first so they are never pushed into the « +N » overflow.
   const ordered = [...flags.filter((f) => f.showLabel), ...flags.filter((f) => !f.showLabel)]
   const visible = ordered.slice(0, max)
   const hidden = ordered.slice(max)
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className="flex min-w-0 flex-nowrap items-center gap-1 whitespace-nowrap">
       {visible.map((flag) => (
         <OrderFlagChip key={flag.id} flag={flag} />
       ))}
@@ -446,6 +478,10 @@ export function OrderSkeletonCell({ columnId, index }: { columnId: string; index
       )
     case 'status':
       return <Skeleton className="h-6 w-24 rounded-full" />
+    case 'assignedCarrier':
+      return <Skeleton className="h-7 w-36 rounded-full" />
+    case 'age':
+      return <Skeleton className="h-3 w-16" />
     case 'flags':
       return (
         <div className="flex gap-1">

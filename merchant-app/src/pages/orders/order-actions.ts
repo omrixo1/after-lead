@@ -53,7 +53,6 @@ export type OrderActionId =
   /** Parcel mode: open Expédition › Expédier (never order Colisage). */
   | 'open_ship'
   | 'mark_packed'
-  | 'validate_pickup'
   | 'identify'
   | 'open_delivery_retry'
   | 'receive_return'
@@ -181,7 +180,6 @@ const PILL_ACTION_IDS = new Set<OrderActionId>([
   'start_pack',
   'open_ship',
   'mark_packed',
-  'validate_pickup',
   'open_delivery_retry',
   'receive_return',
   'reactivate',
@@ -463,15 +461,7 @@ export function getOrderActions(
         label: tr('orderActions.reprint'),
         icon: 'printer',
       })
-      // Manifests are created by the scan modal send: no manual « add to manifest » any more.
-      if (order.openManifestId) {
-        actions.push({
-          id: 'validate_pickup',
-          label: tr('orderActions.validatePickup'),
-          icon: 'truck',
-          primary: true,
-        })
-      }
+      // Manifests are created by the Expédier scan and their pickup is validated on the Manifestes screen.
       actions.push({ id: 'view', label: tr('orderActions.view'), icon: 'eye' })
       pushDelete(actions, order, role)
       break
@@ -715,14 +705,6 @@ export function buildDrawerActions(args: {
   return getOrderActions({ status: args.status }, role).filter(
     (a) => a.id !== 'view' && a.id !== 'call' && a.id !== 'whatsapp' && a.id !== 'identify',
   )
-}
-
-export const MANIFEST_STATUS_KEYS: Partial<Record<string, MessageKey>> = {
-  OPEN: 'shippingUi.manifestStatus.OPEN',
-  CLOSED: 'shippingUi.manifestStatus.CLOSED',
-  VALIDATED: 'shippingUi.manifestStatus.VALIDATED',
-  IN_TRANSIT: 'shippingUi.manifestStatus.IN_TRANSIT',
-  DONE: 'shippingUi.manifestStatus.DONE',
 }
 
 export { ORDER_ACTIVITY_ENTITY } from '@/lib/activity-entities'

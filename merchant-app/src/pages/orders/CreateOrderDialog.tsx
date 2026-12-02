@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { useInventorySettingsQuery } from '@/lib/config-queries'
+import { useManualFeeDefaultQuery } from '@/lib/config-queries'
 import { useI18n } from '@/lib/i18n'
 import { lineDiscountAmount } from '@/lib/money'
 import { createManualOrder } from '@/lib/orders-api'
@@ -55,7 +55,6 @@ export function CreateOrderDialog({
 }) {
   const { t } = useI18n()
   const scope = useQueryScope()
-  const settingsQ = useInventorySettingsQuery(token, scope)
   const [storeId, setStoreId] = useState('')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -67,8 +66,13 @@ export function CreateOrderDialog({
   const [tried, setTried] = useState(false)
   const [creating, setCreating] = useState(false)
 
-  // Same default as the server: the workspace fee once a gouvernorat is set, none before (a typed fee wins).
-  const shownFee = fee ?? (address.shippingGov ? Number(settingsQ.data?.manualOrderShippingFee ?? 0) : 0)
+  // Prefilled from the store fee / the livreur tariff of the zone / the workspace default (a typed fee wins).
+  const feeQ = useManualFeeDefaultQuery(token, scope, {
+    boutiqueId: storeId || defaultStoreId,
+    governorate: address.shippingGov || null,
+    delegation: address.shippingCity || null,
+  })
+  const shownFee = fee ?? Number(feeQ.data?.fee ?? 0)
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0)
   const discount = lines.reduce((s, l) => s + (l.discountAmount ?? 0), 0)
   const total = Math.round((subtotal - discount + shownFee) * 1000) / 1000
@@ -148,7 +152,8 @@ export function CreateOrderDialog({
         shippingZip: address.shippingZip.trim() || undefined,
         ...(note.trim() ? { deliveryNote: note.trim() } : {}),
         computeTotal: true,
-        ...(fee !== null ? { shippingFee: fee } : {}),
+        // The fee on screen is the fee of the order (prefilled or typed).
+        ...(fee !== null || feeQ.data ? { shippingFee: shownFee } : {}),
         lines: lines.map((l) => ({
           title: l.title,
           quantity: l.quantity,

@@ -128,20 +128,14 @@ describe('getOrderActions', () => {
     expect(list.map((a) => a.id)).toEqual(['mark_store_pickup', 'reprint', 'view'])
   })
 
-  it('ready in an open manifest: validate_pickup is the primary step', () => {
-    expect(ids('ready', 'AGENT', { openManifestId: 'm1' })).toEqual([
-      'validate_pickup',
-      'mark_store_pickup',
-      'reprint',
-      'view',
-    ])
+  it('ready in an open manifest: pickup validation lives on the Manifestes screen, not here', () => {
+    expect(ids('ready', 'AGENT', { openManifestId: 'm1' })).toEqual(['mark_store_pickup', 'reprint', 'view'])
   })
 
   it('exactly one primary next step per flow status', () => {
     const cases: Array<[OrderUiStatus, Partial<OrderActionContext>, OrderActionId]> = [
       ['confirmed', {}, 'send_packing'],
       ['packing', { packStation: true }, 'start_pack'],
-      ['ready', { openManifestId: 'm1' }, 'validate_pickup'],
     ]
     for (const [status, extra, expected] of cases) {
       const primaries = getOrderActions({ status, ...extra }, 'OWNER').filter(

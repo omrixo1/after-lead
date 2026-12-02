@@ -5,6 +5,7 @@
 export const ORDER_FLOW_I18N = {
   fr: {
     'orders.flow.filterTip': 'Filtre : ce n’est pas une étape du flux.',
+    'orders.flow.allTip': 'Commandes en cours + celles des 30 derniers jours. Le total exact est affiché en bas de la liste.',
     'settings.workflow.group.confirmation': 'Confirmation',
     'settings.workflow.group.preparation': 'Préparation',
     'settings.workflow.group.shipping': 'Expédition',
@@ -27,6 +28,7 @@ export const ORDER_FLOW_I18N = {
   },
   en: {
     'orders.flow.filterTip': 'Filter: not a stage of the flow.',
+    'orders.flow.allTip': 'Open orders + those of the last 30 days. The exact total is shown below the list.',
     'settings.workflow.group.confirmation': 'Confirmation',
     'settings.workflow.group.preparation': 'Preparation',
     'settings.workflow.group.shipping': 'Shipping',
@@ -49,6 +51,7 @@ export const ORDER_FLOW_I18N = {
   },
   ar: {
     'orders.flow.filterTip': 'مرشّح: ليس مرحلة من مراحل المسار.',
+    'orders.flow.allTip': 'الطلبات الجارية + طلبات آخر 30 يومًا. المجموع الدقيق معروض أسفل القائمة.',
     'settings.workflow.group.confirmation': 'التأكيد',
     'settings.workflow.group.preparation': 'التحضير',
     'settings.workflow.group.shipping': 'الشحن',

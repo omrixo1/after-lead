@@ -112,6 +112,8 @@ export type OrderListItem = {
   labelPrintedAt?: string | null
   printCount?: number
   pickupDate?: string | null
+  /** When the order entered its current status. */
+  statusEnteredAt?: string | null
   createdAt: string
   updatedAt: string
   externalChangedAt: string | null
@@ -248,6 +250,8 @@ export type OrdersListResponse = {
   page: number
   pageSize: number
   pageCount: number
+  /** Hours an order may stay in each status (tenant overrides over defaults): the Âge column turns orange past it. */
+  statusSlaHours?: Record<string, number>
   /** Agrégat qty manquante par variante (onglet Attente stock). */
   purchaseNeeds?: Array<{
     variantId: string
@@ -269,6 +273,10 @@ export type OrdersCountsResponse = {
   confirmedReleased?: number
   byStatus: Record<OrderStatusApi, number>
   byStage?: Record<string, number>
+  /** Terminal statuses (Livrée, Annulée, Retournée…) are counted over this many days only… */
+  terminalWindowDays?: number
+  /** …except these, counted over the whole history (the terminal tab being opened). */
+  exactStatuses?: OrderStatusApi[]
 }
 
 export type OrdersSourcesResponse = {
@@ -333,7 +341,10 @@ export function fetchOrderIds(token: string, params?: Omit<OrdersQuery, 'page' |
   })
 }
 
-export function fetchOrderCounts(token: string, params?: Omit<OrdersQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir' | 'stockKind'>) {
+export function fetchOrderCounts(
+  token: string,
+  params?: Omit<OrdersQuery, 'status' | 'page' | 'pageSize' | 'sort' | 'sortDir' | 'stockKind'> & { exact?: string },
+) {
   return apiFetch<OrdersCountsResponse>(`/orders/counts${qs(params)}`, { token })
 }
 
@@ -577,7 +588,9 @@ export function deleteOrder(token: string, id: string, expectedStatus?: OrderSta
 export function openOrdersStream(
   token: string,
   handlers: {
-    onChange: (payload: { type: string; orderId?: string }) => void
+    onChange: (payload: { type: string; orderId?: string; status?: string; fromStatus?: string }) => void
+    /** The stream is open (first time or after a reconnect). */
+    onOpen?: () => void
     onError?: (err: unknown) => void
   },
   signal: AbortSignal,
@@ -594,6 +607,7 @@ export function openOrdersStream(
     if (!res.ok || !res.body) {
       throw new Error(`SSE ${res.status}`)
     }
+    handlers.onOpen?.()
     const reader = res.body.getReader()
     const decoder = new TextDecoder()
     let buf = ''
@@ -614,8 +628,18 @@ export function openOrdersStream(
           (eventName === 'orders.created' || eventName === 'orders.updated')
         ) {
           try {
-            const data = JSON.parse(line.slice(5).trim()) as { type?: string; orderId?: string }
-            handlers.onChange({ type: eventName, orderId: data.orderId })
+            const data = JSON.parse(line.slice(5).trim()) as {
+              type?: string
+              orderId?: string
+              status?: string
+              fromStatus?: string
+            }
+            handlers.onChange({
+              type: eventName,
+              orderId: data.orderId,
+              status: data.status,
+              fromStatus: data.fromStatus,
+            })
           } catch {
             /* ignore */
           }

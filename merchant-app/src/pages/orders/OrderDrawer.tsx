@@ -30,7 +30,6 @@ import { displayProductTitle, isDefaultVariantTitle } from '@/lib/variant-displa
 import { cn } from '@/lib/utils'
 import {
   getOrderActions,
-  MANIFEST_STATUS_KEYS,
   ORDER_ACTIVITY_ENTITY,
   notesEditable,
   openManifestIdOf,
@@ -303,9 +302,12 @@ export function OrderDrawer({
 
   const storeName =
     order?.boutiqueName || detail?.boutique?.name || order?.channelName || order?.source || ''
+  // Same field as the list: the detail first, then the row; « Sans livreur » only when neither has a livreur
+  // (the label used to win as soon as the detail had none, hiding the livreur the list showed).
   const carrierName =
-    (detail ? orderCarrierName(detail, t('lots.noCarrier')) : '') ||
-    (order ? carrierDisplay(order.carrier === '—' ? null : order.carrier, t('lots.noCarrier')) : '')
+    (detail ? orderCarrierName(detail, '') : '') ||
+    (order && order.carrier !== '—' ? carrierDisplay(order.carrier, '') : '') ||
+    t('lots.noCarrier')
   const trackingNumber = detail?.trackingNumber || order?.trackingNumber || null
 
   function copyText(text: string) {
@@ -539,7 +541,7 @@ export function OrderDrawer({
                         <dt className="text-neutral-500">{t('orderDrawer.manifest')}</dt>
                         <dd className="min-w-0 truncate">
                           {detail?.manifest
-                            ? `#${detail.manifest.code} · ${MANIFEST_STATUS_KEYS[detail.manifest.status] ? t(MANIFEST_STATUS_KEYS[detail.manifest.status]!) : detail.manifest.status}`
+                            ? `#${detail.manifest.code}`
                             : '—'}
                         </dd>
                       </dl>
@@ -787,7 +789,7 @@ export function OrderDrawer({
                       <dt className="text-[10px] uppercase text-neutral-400">{t('orderDrawer.manifest')}</dt>
                       <dd>
                         {detail?.manifest
-                          ? `#${detail.manifest.code} · ${MANIFEST_STATUS_KEYS[detail.manifest.status] ? t(MANIFEST_STATUS_KEYS[detail.manifest.status]!) : detail.manifest.status}`
+                          ? `#${detail.manifest.code}`
                           : '—'}
                       </dd>
                     </div>
