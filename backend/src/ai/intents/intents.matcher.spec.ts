@@ -126,7 +126,7 @@ describe('AI intents fast-path', () => {
     const text = fillTemplate(tpl, flat)
     expect(text).toContain('12')
     expect(text).toMatch(/82[,.]3 %/)
-    expect(text).toMatch(/1[\s\u202f]?250 TND/)
+    expect(text).toMatch(/1[\s\u202f]?250,000 TND/)
   })
 
   it('renders order_list / bar_list / table blocks', () => {

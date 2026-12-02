@@ -40,7 +40,7 @@ describe('printed documents follow the workspace document language', () => {
     expect(html).toContain('<html lang="fr" dir="ltr">')
     expect(html).toContain('Suivi : AL79TN1042')
     expect(html).toContain('Ouverture du colis : oui')
-    expect(html).toContain('Montant à payer : 79 TND')
+    expect(html).toContain('Montant à payer : 79,000 TND')
     // The T.HT | TVA | T.TTC row follows the « show HT / TVA » setting; no invisible bidi marker.
     expect(html).toMatch(/T\.HT : [^<]+<\/span>\s*<span>TVA 19 %<\/span>/)
     expect(buildLabelsPrintHtml({ ...sample(), showHtVat: false })).not.toMatch(/\bTVA\b|\bHT\b/)
@@ -52,7 +52,7 @@ describe('printed documents follow the workspace document language', () => {
     expect(html).toContain('<html lang="en" dir="ltr">')
     expect(html).toContain('Tracking: AL79TN1042')
     expect(html).toContain('Package may be opened: yes')
-    expect(html).toContain('Amount due: 79 TND')
+    expect(html).toContain('Amount due: 79.000 TND')
     expect(html).not.toContain('Montant à payer')
     expect(html).not.toMatch(/[\u2066-\u2069]/)
   })

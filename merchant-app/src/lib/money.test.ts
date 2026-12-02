@@ -8,11 +8,10 @@ import {
 } from './money'
 
 describe('formatMoney', () => {
-  it('formats with fr-TN thousands separator and trims trailing zeros', () => {
-    expect(formatMoney(629.95)).toBe('629,95 TND')
-    expect(formatMoney(7)).toBe('7 TND')
-    expect(formatMoney(0)).toBe('0 TND')
-    expect(formatMoney(7.5)).toBe('7,5 TND')
+  it('formats with fr-TN thousands separator and 3 decimals', () => {
+    expect(formatMoney(629.95)).toBe('629,950 TND')
+    expect(formatMoney(7)).toBe('7,000 TND')
+    expect(formatMoney(0)).toBe('0,000 TND')
   })
 })
 
