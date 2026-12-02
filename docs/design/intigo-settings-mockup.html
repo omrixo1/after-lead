@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>After Lead — Intigo (maquette cible)</title>
+<style>
+  :root{--bg:#f6f6f7;--card:#fff;--line:#e6e6ea;--line2:#f0f0f2;--ink:#17171b;--mut:#6e6e78;--mut2:#9a9aa3;
+    --brand:#ef5a2a;--green:#15803d;--green-50:#ecfdf3;--amber:#b45309;--amber-50:#fffbeb;--red:#c62828;--red-50:#fef2f2;--blue:#1d4ed8;--blue-50:#eff4ff;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+  *{box-sizing:border-box} body{margin:0;font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+  .wrap{max-width:760px;margin:0 auto;padding:22px 20px 60px}
+  .screen{margin:26px 0 12px;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut2);font-weight:700;display:flex;gap:10px;align-items:center}
+  .screen::after{content:"";flex:1;height:1px;background:var(--line)}
+  .crumb{color:var(--mut);font-size:12px;margin-bottom:10px}
+  .head{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .logo{width:40px;height:40px;border-radius:10px;background:#111;display:grid;place-items:center;color:#f08a24;font-weight:800;font-size:12px}
+  .head h1{margin:0;font-size:20px;font-weight:650}
+  .sp{flex:1}
+  .chip{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .c-g{background:var(--green-50);color:var(--green)} .c-r{background:var(--red-50);color:var(--red)} .c-a{background:var(--amber-50);color:var(--amber)} .c-n{background:#f1f1f3;color:var(--mut)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-weight:550;color:var(--ink);cursor:pointer;white-space:nowrap}
+  .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff} .btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
+  .btn[disabled]{opacity:.45}
+  /* steps */
+  .step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:12px;align-items:start;padding:14px 16px;border-bottom:1px solid var(--line2)}
+  .step:last-child{border-bottom:0}
+  .num{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;background:#f1f1f3;color:var(--mut)}
+  .num.done{background:var(--green);color:#fff} .num.now{background:var(--ink);color:#fff}
+  .step h3{margin:2px 0 0;font-size:14px;font-weight:650}
+  .sum{color:var(--mut);margin-top:2px}
+  .body{margin-top:10px;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .row{display:flex;gap:8px;align-items:center}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg span{padding:5px 12px;color:var(--mut);font-weight:550} .seg span.on{background:var(--ink);color:#fff}
+  .in{flex:1;border:1px solid var(--line);border-radius:8px;padding:7px 10px;color:var(--mut2);background:#fff;min-width:0}
+  .in.mono{font-family:var(--mono);color:var(--ink);font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .ok{color:var(--green);font-weight:600} .err{color:var(--red)}
+  .tip{display:inline-grid;place-items:center;width:15px;height:15px;border-radius:50%;border:1px solid #cfcfd5;color:var(--mut2);font-size:10px;font-weight:700;cursor:help;margin-left:4px;vertical-align:1px}
+  .muted{color:var(--mut2)}
+  /* connected summary */
+  .conn{display:grid;grid-template-columns:repeat(3,1fr)}
+  .conn div{padding:12px 16px;border-right:1px solid var(--line2)} .conn div:last-child{border-right:0}
+  .conn small{display:block;color:var(--mut);font-size:11.5px;margin-bottom:3px}
+  .conn b{font-weight:600}
+  .conn a{color:var(--mut);font-size:12px;text-decoration:underline;cursor:pointer}
+  /* tabs */
+  .tabs{display:flex;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--line2)}
+  .tab{padding:8px 10px;border-bottom:2px solid transparent;color:var(--mut);font-weight:550}
+  .tab.on{color:var(--ink);border-color:var(--ink)}
+  .form{padding:6px 16px 14px}
+  .f{display:grid;grid-template-columns:220px 1fr;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2)}
+  .f:last-of-type{border-bottom:0}
+  .f label{color:var(--ink);font-weight:550}
+  .sel{border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#fff;display:inline-flex;gap:30px;justify-content:space-between;width:220px}
+  .tog{width:34px;height:20px;border-radius:20px;background:#d4d4d8;position:relative;display:inline-block}
+  .tog::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:2px;left:2px}
+  .tog.on{background:var(--brand)} .tog.on::after{left:16px}
+  .foot{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line2)}
+  details{padding:0 16px 12px} summary{cursor:pointer;color:var(--mut);padding:10px 0}
+  .rules{margin-top:26px;background:#fff;border:1px dashed #d4d4da;border-radius:12px;padding:12px 18px}
+  .rules li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ================= STATE 1: SETUP ================= -->
+  <div class="screen">État 1 — Pas encore connecté (3 étapes)</div>
+  <div class="crumb">Réglages / Intégrations / Intigo</div>
+  <div class="head">
+    <div class="logo">intigo</div>
+    <h1>Intigo</h1>
+    <span class="chip c-a">À configurer · 0/3</span>
+  </div>
+
+  <section class="card">
+    <!-- step 1 current -->
+    <div class="step">
+      <span class="num now">1</span>
+      <div>
+        <h3>Clé API</h3>
+        <div class="body">
+          <div class="row"><span class="seg"><span>Production</span><span class="on">Staging</span></span><span class="tip" title="Staging = compte de test Intigo (partner-staging). Production = vrais colis.">i</span></div>
+          <div class="row"><div class="in">Collez la clé (Intigo → Configuration → API)</div><button class="btn pri">Tester et enregistrer</button></div>
+          <div class="err" style="font-size:12px">✕ Clé refusée par Intigo (401) — vérifiez l’environnement.</div>
+        </div>
+      </div>
+      <span></span>
+    </div>
+
+    <!-- step 2 locked -->
+    <div class="step" style="opacity:.55">
+      <span class="num">2</span>
+      <div><h3>Adresse de ramassage</h3><div class="sum">Après la clé API</div></div>
+      <span></span>
+    </div>
+
+    <!-- step 3 todo -->
+    <div class="step">
+      <span class="num">3</span>
+      <div>
+        <h3>Mises à jour en temps réel <span class="tip" title="Intigo nous prévient à chaque changement de statut (livré, retour…).">i</span></h3>
+        <div class="body">
+          <div class="row"><span class="muted" style="width:52px">URL</span><div class="in mono">https://judge-growing-his-production.trycloudflare.com/webhooks/shipping/intigo/cmx667…</div><button class="btn">Copier</button></div>
+          <div class="row"><span class="muted" style="width:52px">Secret</span><div class="in mono">••••••••••••••••••••••••</div><button class="btn">Copier</button></div>
+          <div class="muted">Collez les deux dans Intigo → Configuration → Webhook.</div>
+          <div class="row"><span class="chip c-n">○ En attente du premier événement</span><span class="sp"></span><span class="chip c-a" title="PUBLIC_API_URL injoignable : URL de tunnel local">Tunnel local</span></div>
+        </div>
+      </div>
+      <span></span>
+    </div>
+  </section>
+
+  <!-- ================= STATE 2: CONNECTED ================= -->
+  <div class="screen">État 2 — Connecté (vue normale)</div>
+  <div class="crumb">Réglages / Intégrations / Intigo</div>
+  <div class="head">
+    <div class="logo">intigo</div>
+    <h1>Intigo</h1>
+    <span class="chip c-g">● Connecté</span>
+    <span class="chip c-n">Staging</span>
+    <span class="sp"></span>
+    <button class="btn ghost">Déconnecter</button>
+  </div>
+
+  <section class="card conn">
+    <div><small>Clé API</small><b>••••••7f3a</b> <a>Modifier</a></div>
+    <div><small>Ramassage</small><b>La Soukra, Ariana</b> <a>Modifier</a></div>
+    <div><small>Temps réel</small><b class="ok">● Actif</b> <span class="muted">· il y a 3 min</span> <a>Voir</a></div>
+  </section>
+
+  <section class="card">
+    <div class="tabs">
+      <div class="tab on">Réglages</div>
+      <div class="tab">Tarifs</div>
+      <div class="tab">Paiements COD</div>
+    </div>
+    <div class="form">
+      <div class="f"><label>Taille de colis par défaut</label><span class="sel">Petit <span class="muted">▾</span></span></div>
+      <div class="f"><label>COD > 1 000 TND <span class="tip" title="Autoriser les colis dont le montant à encaisser dépasse 1 000 TND.">i</span></label><span class="tog"></span></div>
+      <div class="f"><label>Domaine de la boutique <span class="tip" title="Affiché comme source sur le bordereau Intigo.">i</span></label><div class="in">boutique.tn</div></div>
+    </div>
+    <details>
+      <summary>Avancé</summary>
+      <div class="f"><label>Vérification de secours</label><span class="sel">Toutes les 6 h <span class="muted">▾</span></span></div>
+      <div class="f"><label>Régions Intigo</label><span><span class="muted">Synchronisées le 2 déc.</span> <button class="btn" style="margin-left:8px">Resynchroniser</button></span></div>
+    </details>
+    <div class="foot"><button class="btn pri">Enregistrer</button></div>
+  </section>
+
+  <div class="rules">
+    <b>Règles</b>
+    <ul>
+      <li>Une seule question à la fois : 3 étapes numérotées jusqu’à la connexion, puis une ligne de résumé.</li>
+      <li>Environnement uniquement dans l’étape « Clé API » (supprimer le doublon dans Réglages livreur).</li>
+      <li>Pas de paragraphes d’aide : une ligne max, le reste en infobulle (i).</li>
+      <li>Jamais de nom technique à l’écran (X-Api-Key, PUBLIC_API_URL, WEBHOOK_PUBLIC_URL, dev-api…) : infobulle si besoin.</li>
+      <li>Phrase « étiquettes = bordereau Intigo » supprimée (c’est le comportement, pas un réglage).</li>
+      <li>Tarifs et Paiements COD dans des onglets, pas empilés.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

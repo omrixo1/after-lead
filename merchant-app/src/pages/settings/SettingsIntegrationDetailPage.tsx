@@ -327,30 +327,33 @@ export function SettingsIntegrationDetailPage() {
         </div>
       ) : (
         <>
-          <header className="mb-6 flex flex-wrap items-center gap-3.5">
-            <IntegrationLogo
-              provider={entry.key}
-              displayName={entry.displayName}
-              logo={entry.logo || undefined}
-              soon={Boolean(entry.comingSoon)}
-            />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
-                  {entry.displayName}
-                </h1>
-                {entry.comingSoon ? (
-                  <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-                    {t('settings.integrations.soon')}
-                  </span>
-                ) : entry.connectedCount > 0 ? (
-                  <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
-                    {t('settings.integrations.connectedBadge', { count: entry.connectedCount })}
-                  </span>
-                ) : null}
+          {/* Intigo owns its header (chips + disconnect) inside IntigoSettingsPanel. */}
+          {!isIntigo ? (
+            <header className="mb-6 flex flex-wrap items-center gap-3.5">
+              <IntegrationLogo
+                provider={entry.key}
+                displayName={entry.displayName}
+                logo={entry.logo || undefined}
+                soon={Boolean(entry.comingSoon)}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+                    {entry.displayName}
+                  </h1>
+                  {entry.comingSoon ? (
+                    <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+                      {t('settings.integrations.soon')}
+                    </span>
+                  ) : entry.connectedCount > 0 ? (
+                    <span className="rounded-full bg-green-50 px-2 py-0.5 text-[11px] font-medium text-green-700 dark:bg-green-500/10 dark:text-green-300">
+                      {t('settings.integrations.connectedBadge', { count: entry.connectedCount })}
+                    </span>
+                  ) : null}
+                </div>
               </div>
-            </div>
-          </header>
+            </header>
+          ) : null}
 
           {entry.comingSoon ? (
             <section className="rounded-2xl border border-dashed border-surface-border bg-surface-2 p-5">

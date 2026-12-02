@@ -45,10 +45,13 @@ export function ShippingTariffPanel({
   scope,
   title,
   canManage,
+  bare = false,
 }: {
   scope: Scope
   title?: string
   canManage: boolean
+  /** When true, render fields only (no outer SettingsSection) — for tab embeds. */
+  bare?: boolean
 }) {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -155,11 +158,8 @@ export function ShippingTariffPanel({
     )
   }
 
-  return (
-    <SettingsSection
-      title={title ?? t('settings.shipping.tariff.title')}
-      tip={t('settings.shipping.tariff.lead')}
-    >
+  const body = (
+    <>
       {error ? (
         <p className="mb-2 text-[12px] text-red-600 dark:text-red-400">{error}</p>
       ) : null}
@@ -323,6 +323,14 @@ export function ShippingTariffPanel({
           {t('settings.shipping.tariff.publish')}
         </Button>
       ) : null}
+    </>
+  )
+
+  if (bare) return <div className="px-1 py-1">{body}</div>
+
+  return (
+    <SettingsSection title={title ?? t('settings.shipping.tariff.title')} tip={t('settings.shipping.tariff.lead')}>
+      {body}
     </SettingsSection>
   )
 }

@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>After Lead — Expédition (maquette cible)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{
+    --bg:#f6f6f7; --card:#fff; --line:#e6e6ea; --line2:#f0f0f2; --ink:#17171b; --mut:#6e6e78; --mut2:#9a9aa3;
+    --brand:#ef5a2a; --brand-50:#fff1eb;
+    --green:#15803d; --green-50:#ecfdf3; --amber:#b45309; --amber-50:#fffbeb; --red:#c62828; --red-50:#fef2f2;
+    --blue:#1d4ed8; --blue-50:#eff4ff; --side:#121214;
+    --r:10px; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  *{box-sizing:border-box} body{margin:0;font:13px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;color:var(--ink);background:var(--bg)}
+  .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+  /* sidebar (as today) */
+  .side{background:var(--side);color:#d6d6db;padding:14px 10px;font-size:13px}
+  .logo{display:flex;gap:8px;align-items:center;font-weight:700;font-size:17px;color:#fff;margin:2px 6px 18px}
+  .logo i{width:20px;height:16px;background:var(--brand);clip-path:polygon(0 100%,45% 0,60% 0,100% 100%,72% 100%,52% 45%,30% 100%);display:inline-block}
+  .nav a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:7px;color:inherit;text-decoration:none}
+  .nav a.sub{padding-left:28px;color:#a9a9b2} .nav a.on{background:#26262b;color:#fff}
+  .nav .b{background:var(--brand);color:#fff;border-radius:9px;font-size:11px;padding:0 6px;font-weight:600}
+  .nav .g{margin-top:10px}
+  main{padding:18px 26px 40px;min-width:0}
+  /* header */
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+  .top h1{font-size:20px;margin:0;font-weight:650;letter-spacing:-.01em}
+  .date{border:1px solid var(--line);background:#fff;border-radius:8px;padding:5px 10px;color:var(--mut);display:flex;gap:6px;align-items:center}
+  .sp{flex:1}
+  .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;font:inherit;font-weight:550;color:var(--ink);cursor:pointer;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+  .btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+  .btn.brand{background:var(--brand);border-color:var(--brand);color:#fff}
+  .btn.sm{padding:4px 9px;font-size:12px}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
+  /* late strip */
+  .late{display:flex;align-items:center;gap:12px;background:var(--red-50);border:1px solid #f6caca;color:#7f1d1d;border-radius:var(--r);padding:9px 12px;margin-bottom:14px}
+  .late b{color:var(--red)} .late .who{color:#9b2c2c}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px #fbd5d5}
+  /* pipeline */
+  .pipe{display:grid;grid-template-columns:repeat(5,1fr);gap:0;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:16px}
+  .st{padding:12px 14px;border-right:1px solid var(--line2);position:relative;cursor:pointer}
+  .st:last-child{border-right:0}
+  .st:not(:last-child)::after{content:"";position:absolute;right:-6px;top:50%;width:10px;height:10px;background:#fff;border-top:1px solid var(--line2);border-right:1px solid var(--line2);transform:translateY(-50%) rotate(45deg);z-index:1}
+  .st:hover{background:#fafafa} .st.on{background:var(--brand-50)} .st.on::after{background:var(--brand-50)}
+  .st .l{color:var(--mut);font-size:12px;display:flex;justify-content:space-between;align-items:center}
+  .st .n{font-size:24px;font-weight:700;letter-spacing:-.02em;margin:2px 0 0;font-variant-numeric:tabular-nums}
+  .st .s{color:var(--mut2);font-size:12px;font-variant-numeric:tabular-nums}
+  .st .a{margin-top:8px}
+  /* layout */
+  .grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:16px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+  .card h3{margin:0;font-size:14px;font-weight:650}
+  .hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+  .station{position:sticky;top:14px}
+  .scan{padding:14px}
+  .inp{display:flex;gap:8px}
+  .inp .f{flex:1;display:flex;align-items:center;gap:8px;border:2px solid var(--ink);border-radius:9px;padding:9px 11px;font-family:var(--mono);color:var(--mut2)}
+  .caret{width:2px;height:16px;background:var(--ink);animation:b 1s steps(1) infinite}@keyframes b{50%{opacity:0}}
+  .hint{color:var(--mut2);font-size:12px;margin:6px 2px 12px}
+  .res{border-radius:10px;padding:14px;text-align:center;background:var(--green-50);border:1px solid #bbe5c8}
+  .res .big{font-size:34px;font-weight:800;letter-spacing:-.02em;color:#14532d;line-height:1.1}
+  .res .meta{color:#166534;margin-top:4px}
+  .res .to{display:inline-flex;gap:6px;align-items:center;margin-top:8px;background:#fff;border:1px solid #bbe5c8;border-radius:20px;padding:3px 10px;font-weight:600}
+  .sess{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+  .sess div{background:#fafafa;border:1px solid var(--line2);border-radius:8px;padding:7px 9px}
+  .sess b{display:block;font-size:16px;font-variant-numeric:tabular-nums} .sess span{color:var(--mut);font-size:11px}
+  .ring{border-top:1px solid var(--line2)}
+  .ring .r{display:grid;grid-template-columns:18px 64px 1fr auto;gap:8px;align-items:center;padding:7px 14px;border-bottom:1px solid var(--line2);font-size:12px}
+  .ring .r:last-child{border-bottom:0}
+  .ic{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;font-size:10px;color:#fff;font-weight:700}
+  .ok{background:var(--green)} .wa{background:#f59e0b} .ko{background:var(--red)}
+  .ref{font-family:var(--mono);font-weight:600}
+  .mut{color:var(--mut)} .mut2{color:var(--mut2)}
+  .send{padding:12px 14px;border-top:1px solid var(--line2);background:#fcfcfd;border-radius:0 0 12px 12px}
+  .send .row{display:flex;align-items:center;gap:8px;padding:5px 0}
+  .logo-s{width:22px;height:22px;border-radius:6px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px;flex:none}
+  .L-shipper{background:#7cc242} .L-own{background:#fde7dd;color:var(--brand)} .L-intigo{background:#2457d6} .L-test{background:#ef5a2a}
+  .bar{height:6px;background:#eee;border-radius:4px;overflow:hidden;display:flex}
+  .bar i{display:block;height:100%}
+  .job{margin-top:8px;border:1px solid #c7d6fb;background:var(--blue-50);border-radius:8px;padding:8px 10px}
+  /* tabs */
+  .tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line2)}
+  .tab{padding:8px 10px;border-bottom:2px solid transparent;color:var(--mut);font-weight:550;cursor:pointer;display:flex;gap:6px;align-items:center}
+  .tab.on{color:var(--ink);border-color:var(--ink)}
+  .cnt{background:#f1f1f3;border-radius:9px;padding:0 6px;font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums}
+  .tab.on .cnt{background:var(--ink);color:#fff}
+  /* livreurs table */
+  .lv{border-bottom:1px solid var(--line2)} .lv:last-child{border-bottom:0}
+  .lvr{display:grid;grid-template-columns:14px 190px minmax(0,1fr) 64px 80px 210px;gap:14px;align-items:center;padding:12px 14px;cursor:pointer}
+  .lvr:hover{background:#fafafa}
+  .chev{color:var(--mut2);transition:.15s} .open .chev{transform:rotate(90deg)}
+  .name{display:flex;gap:10px;align-items:center} .name b{display:block} .name small{color:var(--mut)}
+  .num{text-align:right;font-variant-numeric:tabular-nums} .num b{display:block;font-size:14px} .num small{color:var(--mut)}
+  .chip{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:2px 9px;font-size:11.5px;font-weight:600;white-space:nowrap}
+  .c-g{background:var(--green-50);color:var(--green)} .c-a{background:var(--amber-50);color:var(--amber)} .c-b{background:var(--blue-50);color:var(--blue)} .c-r{background:var(--red-50);color:var(--red)} .c-n{background:#f1f1f3;color:var(--mut)}
+  .legend{display:flex;gap:10px;white-space:nowrap;flex-wrap:wrap;color:var(--mut);font-size:11.5px;margin-top:5px}
+  .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+  .pk{display:none;background:#fbfbfc;border-top:1px solid var(--line2)}
+  .open .pk{display:block}
+  .pkr{display:grid;grid-template-columns:14px 190px minmax(0,1fr) 64px 80px 210px;gap:14px;align-items:center;padding:9px 14px;border-bottom:1px dashed var(--line2)}
+  .pkr:last-child{border-bottom:0}
+  .pkr .ref{display:block;font-size:11.5px;white-space:nowrap}
+  .acts{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
+  /* screen 2 */
+  .screen-t{margin:34px 0 12px;font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut2);font-weight:700;display:flex;gap:10px;align-items:center}
+  .screen-t::after{content:"";flex:1;height:1px;background:var(--line)}
+  .crumb{color:var(--mut);margin-bottom:6px}
+  .mhd{display:flex;gap:14px;align-items:center;padding:14px 16px}
+  .stats{display:grid;grid-template-columns:repeat(4,auto) 1fr;gap:26px;padding:0 16px 14px;border-bottom:1px solid var(--line2)}
+  .stats b{display:block;font-size:18px;font-variant-numeric:tabular-nums} .stats span{color:var(--mut);font-size:12px}
+  .flt{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line2);flex-wrap:wrap}
+  .search{flex:0 0 280px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--mut2)}
+  .fc{border:1px solid var(--line);border-radius:20px;padding:3px 10px;color:var(--mut);background:#fff;font-weight:550}
+  .fc.on{background:var(--ink);border-color:var(--ink);color:#fff}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th{text-align:left;font-weight:600;color:var(--mut);font-size:11.5px;padding:8px 10px;border-bottom:1px solid var(--line);background:#fafafa;position:sticky;top:0}
+  td{padding:8px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
+  td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+  tr.sel td{background:#fff8f5}
+  .cb{width:14px;height:14px;border:1.5px solid #c9c9cf;border-radius:4px;display:inline-block;vertical-align:middle}
+  .cb.on{background:var(--ink);border-color:var(--ink)}
+  .selbar{display:flex;gap:10px;align-items:center;padding:8px 16px;background:var(--ink);color:#fff;font-weight:550}
+  .selbar .btn{background:#2a2a30;border-color:#3a3a42;color:#fff}
+  .foot{display:flex;align-items:center;gap:12px;padding:10px 16px;color:var(--mut)}
+  .note{margin-top:28px;background:#fff;border:1px dashed #d4d4da;border-radius:12px;padding:14px 18px;color:#3f3f46}
+  .note h4{margin:0 0 6px} .note li{margin:3px 0}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="logo"><i></i>After Lead</div>
+    <nav class="nav">
+      <a>Accueil</a>
+      <a class="g">Commandes <span class="b">2</span></a>
+      <a class="sub">Appels à confirmer</a><a class="sub">Commandes</a>
+      <a class="g">Entrepôt</a><a class="sub">Préparation</a><a class="sub">Réception</a>
+      <a class="g">Expédition <span class="b">7</span></a>
+      <a class="sub on">Expédition</a><a class="sub">Retours</a>
+      <a class="g">Produits</a><a class="sub">Catalogue</a><a class="sub">Stock</a>
+      <a class="g">Finance</a><a>Analytique</a>
+    </nav>
+  </aside>
+
+  <main>
+    <div class="screen-t">Écran 1 — Expédition (poste du jour)</div>
+
+    <!-- header -->
+    <div class="top">
+      <h1>Expédition</h1>
+      <span class="date">📅 Aujourd’hui · mer. 2 déc.</span>
+      <span class="sp"></span>
+      <button class="btn">Historique des manifestes</button>
+      <button class="btn brand">🖨 Imprimer 42 étiquettes</button>
+    </div>
+
+    <!-- late: one compact strip, never a wall of cards -->
+    <div class="late">
+      <span class="dot"></span>
+      <div><b>3 colis non remis</b> des jours précédents · <span class="who">Transporteur test 2 (29 nov.) · Shipper 1 (1 déc.)</span></div>
+      <span class="sp"></span>
+      <button class="btn sm">Voir</button>
+      <button class="btn sm pri">Remettre…</button>
+    </div>
+
+    <!-- pipeline: clickable, today's numbers only -->
+    <div class="pipe">
+      <div class="st"><div class="l">À imprimer</div><div class="n">42</div><div class="s">3 380 TND</div><div class="a"><button class="btn sm">Imprimer</button></div></div>
+      <div class="st on"><div class="l">À scanner</div><div class="n">118</div><div class="s">9 470 TND</div><div class="a"><span class="mut2" style="font-size:12px">Imprimés, pas encore scannés</span></div></div>
+      <div class="st"><div class="l">À envoyer</div><div class="n">310</div><div class="s">24 860 TND</div><div class="a"><button class="btn sm pri">Envoyer 310</button></div></div>
+      <div class="st"><div class="l">À remettre</div><div class="n">400</div><div class="s">31 520 TND</div><div class="a"><span class="mut2" style="font-size:12px">Envoyés, livreur pas passé</span></div></div>
+      <div class="st"><div class="l">Remis <span class="chip c-g">✓</span></div><div class="n">786</div><div class="s">61 940 TND</div></div>
+    </div>
+
+    <div class="grid">
+      <!-- LEFT: scan station, always same place, sticky -->
+      <section class="card station">
+        <div class="hd"><h3>Poste de scan</h3><span class="sp"></span><span class="chip c-g">● Scanner prêt</span></div>
+        <div class="scan">
+          <div class="inp">
+            <div class="f">⌁ <span class="caret"></span> Scannez une étiquette…</div>
+            <button class="btn">📷</button>
+          </div>
+          <div class="hint">Le champ reste actif pendant les envois. Son ✓ / ✕ à chaque scan.</div>
+
+          <div class="res">
+            <div class="big">PACK ×3</div>
+            <div class="meta"><span class="ref">#M18</span> · Test I5 · Ariana, Soukra · 81,850 TND</div>
+            <div class="to"><span class="logo-s L-shipper" style="width:16px;height:16px;font-size:9px">S</span>Shipper · ajouté à « À envoyer »</div>
+          </div>
+
+          <div class="sess">
+            <div><b>214</b><span>scannés (session)</span></div>
+            <div><b>2</b><span>doublons</span></div>
+            <div><b style="color:var(--red)">1</b><span>erreur</span></div>
+          </div>
+        </div>
+        <div class="ring">
+          <div class="r"><span class="ic ok">✓</span><span class="ref">#M18</span><span>Test I5 · Pack ×3</span><span class="mut2">10:15:33</span></div>
+          <div class="r"><span class="ic wa">!</span><span class="ref">#M17</span><span>Déjà scanné à 10:14</span><span class="mut2">10:15:20</span></div>
+          <div class="r" style="background:var(--red-50)"><span class="ic ko">✕</span><span class="ref">#1061</span><span style="color:var(--red)">Commande annulée — retirer le colis</span><span class="mut2">10:15:02</span></div>
+          <div class="r"><span class="ic ok">✓</span><span class="ref">#M16</span><span>Test S2 · Unité</span><span class="mut2">10:14:51</span></div>
+          <div class="r"><span class="ic ok">✓</span><span class="ref">#M15</span><span>Test S1 · Pack ×2</span><span class="mut2">10:14:40</span></div>
+        </div>
+        <div class="send">
+          <div class="mut" style="font-size:12px;margin-bottom:4px">Scannés, prêts à envoyer</div>
+          <div class="row"><span class="logo-s L-shipper">S</span><b>Shipper</b><span class="mut">280 colis</span><span class="sp"></span><button class="btn sm pri">Envoyer 280</button></div>
+          <div class="row"><span class="logo-s L-own">👥</span><b>Mes livreurs</b><span class="mut">30 colis</span><span class="sp"></span><button class="btn sm pri">Envoyer 30</button></div>
+          <div class="job">
+            <div style="display:flex;gap:8px;align-items:center"><span class="logo-s L-intigo" style="width:16px;height:16px;font-size:9px">I</span><b>Envoi Intigo</b><span class="sp"></span><span class="mut">640 / 1 000</span></div>
+            <div class="bar" style="margin:6px 0"><i style="width:64%;background:var(--blue)"></i></div>
+            <div style="display:flex;font-size:12px"><span class="mut">≈ 2 min restantes</span><span class="sp"></span><span style="color:var(--red)">2 erreurs</span>&nbsp;·&nbsp;<a style="color:var(--blue)">Réessayer</a></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: tabs -->
+      <section class="card">
+        <div class="tabs">
+          <div class="tab on">Livreurs du jour <span class="cnt">3</span></div>
+          <div class="tab">À scanner <span class="cnt">118</span></div>
+          <div class="tab">À envoyer <span class="cnt">310</span></div>
+          <div class="tab">Erreurs <span class="cnt" style="background:var(--red-50);color:var(--red)">2</span></div>
+        </div>
+
+        <div class="lv open" onclick="this.classList.toggle('open')">
+          <div class="lvr">
+            <span class="chev">▶</span>
+            <div class="name"><span class="logo-s L-shipper">S</span><div><b>Shipper</b><small>3 ramassages · API</small></div></div>
+            <div>
+              <div class="bar"><i style="width:48%;background:var(--green)"></i><i style="width:32%;background:#f59e0b"></i><i style="width:20%;background:var(--blue)"></i></div>
+              <div class="legend"><span><i style="background:var(--green)"></i>Remis 600</span><span><i style="background:#f59e0b"></i>À remettre 400</span><span><i style="background:var(--blue)"></i>En envoi 240</span></div>
+            </div>
+            <div class="num"><b>1 240</b><small>colis</small></div>
+            <div class="num"><b>98 420</b><small>TND COD</small></div>
+            <div class="acts"><span class="chip c-a">400 à remettre</span></div>
+          </div>
+          <div class="pk" onclick="event.stopPropagation()">
+            <div class="pkr">
+              <span></span>
+              <div><b>Ramassage 1</b> <span class="ref mut2" style="font-weight:500">MAN-20261202-001</span><div class="mut" style="font-size:12px">Envoyé 09:12 · remis à Karim</div></div>
+              <div><div class="bar"><i style="width:100%;background:var(--green)"></i></div></div>
+              <div class="num"><b>600</b></div><div class="num"><b>47 100</b></div>
+              <div class="acts"><span class="chip c-g">✓ Remis 10:30</span><button class="btn sm ghost" title="Manifeste">📄</button><button class="btn sm ghost">Colis →</button></div>
+            </div>
+            <div class="pkr">
+              <span></span>
+              <div><b>Ramassage 2</b> <span class="ref mut2" style="font-weight:500">MAN-20261202-002</span><div class="mut" style="font-size:12px">Envoyé 13:40 · en attente du livreur</div></div>
+              <div><div class="bar"><i style="width:100%;background:#f59e0b"></i></div><div class="legend"><span>Scannés 400/400</span></div></div>
+              <div class="num"><b>400</b></div><div class="num"><b>31 520</b></div>
+              <div class="acts"><button class="btn sm" title="Manifeste">📄</button><button class="btn sm pri">Remettre</button><button class="btn sm ghost">Colis →</button></div>
+            </div>
+            <div class="pkr">
+              <span></span>
+              <div><b>Ramassage 3</b> <span class="ref mut2" style="font-weight:500">MAN-20261202-003</span><div class="mut" style="font-size:12px">Envoi en cours…</div></div>
+              <div><div class="bar"><i style="width:40%;background:var(--blue)"></i></div><div class="legend"><span>240 / 600 envoyés · 0 erreur</span></div></div>
+              <div class="num"><b>600</b></div><div class="num"><b>19 800</b></div>
+              <div class="acts"><span class="chip c-b">Envoi 40 %</span><button class="btn sm ghost">Colis →</button></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lv" onclick="this.classList.toggle('open')">
+          <div class="lvr">
+            <span class="chev">▶</span>
+            <div class="name"><span class="logo-s L-own">👥</span><div><b>Mes propres livreurs</b><small>1 ramassage</small></div></div>
+            <div><div class="bar"><i style="width:100%;background:var(--green)"></i></div><div class="legend"><span><i style="background:var(--green)"></i>Remis 186</span></div></div>
+            <div class="num"><b>186</b><small>colis</small></div>
+            <div class="num"><b>14 230</b><small>TND COD</small></div>
+            <div class="acts"><span class="chip c-g">✓ Tout remis 11:05</span></div>
+          </div>
+          <div class="pk"></div>
+        </div>
+
+        <div class="lv" onclick="this.classList.toggle('open')">
+          <div class="lvr">
+            <span class="chev">▶</span>
+            <div class="name"><span class="logo-s L-intigo">I</span><div><b>Intigo</b><small>1 ramassage · API</small></div></div>
+            <div><div class="bar"><i style="width:64%;background:var(--blue)"></i></div><div class="legend"><span><i style="background:var(--blue)"></i>En envoi 640 / 1 000</span><span style="color:var(--red)">2 erreurs</span></div></div>
+            <div class="num"><b>1 000</b><small>colis</small></div>
+            <div class="num"><b>79 300</b><small>TND COD</small></div>
+            <div class="acts"><span class="chip c-b">Envoi 64 %</span></div>
+          </div>
+          <div class="pk"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ===================== SCREEN 2 ===================== -->
+    <div class="screen-t">Écran 2 — Colis d’un ramassage (1 000+ lignes)</div>
+    <div class="crumb">Expédition / Shipper / <span class="ref">MAN-20261202-002</span></div>
+    <section class="card">
+      <div class="mhd">
+        <span class="logo-s L-shipper" style="width:34px;height:34px;font-size:16px">S</span>
+        <div><h3 style="font-size:17px">Shipper · Ramassage 2</h3><div class="mut">Envoyé mer. 2 déc. 13:40 · <span class="ref">MAN-20261202-002</span></div></div>
+        <span class="chip c-a" style="margin-left:6px">À remettre</span>
+        <span class="sp"></span>
+        <button class="btn">📄 Manifeste PDF</button>
+        <button class="btn pri">Remettre au livreur…</button>
+        <button class="btn ghost">⋯</button>
+      </div>
+      <div class="stats">
+        <div><b>400</b><span>colis</span></div>
+        <div><b>31 520 TND</b><span>COD total</span></div>
+        <div><b>400 / 400</b><span>scannés</span></div>
+        <div><b>0</b><span>remis</span></div>
+        <div></div>
+      </div>
+      <div class="flt">
+        <div class="search">🔍 Réf, téléphone, client, suivi…</div>
+        <span class="fc on">Tous 400</span><span class="fc">À remettre 397</span><span class="fc">Manquants 0</span><span class="fc">Erreur transporteur 3</span><span class="fc">Annulés 0</span>
+        <span class="sp"></span>
+        <span class="mut">Gouvernorat ▾</span><span class="mut">Pack ▾</span>
+      </div>
+      <div class="selbar"><span>3 sélectionnés</span><a style="color:#9ab4ff;text-decoration:underline">Sélectionner les 400 du filtre</a><span class="sp"></span><button class="btn sm">Réimprimer étiquettes</button><button class="btn sm">Remettre la sélection</button><button class="btn sm" style="color:#ffb4b4">Annuler l’envoi…</button></div>
+      <table>
+        <thead><tr><th style="width:28px"><span class="cb"></span></th><th>Réf.</th><th>Client</th><th>Téléphone</th><th>Gouvernorat · Délégation</th><th>Colis</th><th class="r">COD</th><th>Suivi Shipper</th><th>Statut</th><th>Scanné</th></tr></thead>
+        <tbody>
+          <tr class="sel"><td><span class="cb on"></span></td><td class="ref">#M17</td><td>Test S3</td><td class="mut">98 111 006</td><td>Ariana · Soukra</td><td>Pack ×3</td><td class="r">81,850</td><td class="ref mut">SHP-000005</td><td><span class="chip c-a">À remettre</span></td><td class="mut">13:31</td></tr>
+          <tr class="sel"><td><span class="cb on"></span></td><td class="ref">#1063</td><td>Amel B.</td><td class="mut">22 418 903</td><td>Sfax · Sakiet Ezzit</td><td>Unité</td><td class="r">39,920</td><td class="ref mut">SHP-000006</td><td><span class="chip c-a">À remettre</span></td><td class="mut">13:31</td></tr>
+          <tr class="sel"><td><span class="cb on"></span></td><td class="ref">#1064</td><td>Youssef K.</td><td class="mut">55 902 117</td><td>Nabeul · Hammamet</td><td>Pack ×2</td><td class="r">49,900</td><td class="ref mut">SHP-000007</td><td><span class="chip c-a">À remettre</span></td><td class="mut">13:32</td></tr>
+          <tr><td><span class="cb"></span></td><td class="ref">#1065</td><td>Sana M.</td><td class="mut">98 330 441</td><td>Tunis · La Marsa</td><td>Unité</td><td class="r">24,950</td><td class="mut2">—</td><td><span class="chip c-r">Erreur transporteur</span></td><td class="mut">13:32</td></tr>
+          <tr><td><span class="cb"></span></td><td class="ref">#1066</td><td>Hedi T.</td><td class="mut">50 771 208</td><td>Sousse · Msaken</td><td>Pack ×3</td><td class="r">74,850</td><td class="ref mut">SHP-000009</td><td><span class="chip c-a">À remettre</span></td><td class="mut">13:33</td></tr>
+          <tr><td><span class="cb"></span></td><td class="ref">#1067</td><td>Rim A.</td><td class="mut">29 004 562</td><td>Ben Arous · Ezzahra</td><td>Unité</td><td class="r">39,920</td><td class="ref mut">SHP-000010</td><td><span class="chip c-a">À remettre</span></td><td class="mut">13:33</td></tr>
+        </tbody>
+      </table>
+      <div class="foot"><span>1–100 sur 400</span><span>·</span><span>Total du filtre : <b style="color:var(--ink)">31 520 TND</b></span><span class="sp"></span><button class="btn sm">‹ Préc.</button><span>Page 1 / 4</span><button class="btn sm">Suiv. ›</button><span class="mut">100 / page ▾</span></div>
+    </section>
+
+    <div class="note">
+      <h4>Règles de la maquette (à respecter)</h4>
+      <ul>
+        <li><b>Mise en page fixe</b> : 2 colonnes toujours (poste de scan 340 px à gauche, sticky ; onglets à droite). Jamais de bascule 1 ↔ 2 colonnes selon l’état.</li>
+        <li><b>Retards</b> = une seule bande compacte en haut (résumé par livreur), jamais une pile de cartes.</li>
+        <li><b>Pipeline</b> = 5 étapes cliquables, chiffres du jour + COD, avec l’action principale de chaque étape.</li>
+        <li><b>Livreurs du jour</b> = une ligne par livreur (barre segmentée Remis / À remettre / En envoi), ramassages en sous-lignes ; les remis restent compacts.</li>
+        <li><b>Jamais de liste de colis dans la page principale</b> : « Colis → » ouvre l’écran 2 (pagination serveur, filtres avec compteurs, sélection « tous les N du filtre », total COD du filtre).</li>
+        <li><b>Envoi en tâche de fond</b> : barre de progression, erreurs + « Réessayer », le scan reste actif.</li>
+        <li>Statuts toujours traduits (À remettre, Remis, Erreur transporteur, Annulé…), jamais d’enum brut.</li>
+      </ul>
+    </div>
+  </main>
+</div>
+</body>
+</html>

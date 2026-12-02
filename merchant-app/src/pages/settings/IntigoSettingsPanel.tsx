@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
 import { ApiError } from '@/lib/api'
@@ -9,6 +8,7 @@ import {
   connectIntigo,
   createIntigoPaymentRequest,
   createIntigoPickup,
+  disconnectIntigo,
   fetchIntigoAccount,
   fetchIntigoPaymentRequests,
   fetchIntigoPickups,
@@ -16,62 +16,158 @@ import {
   generateIntigoWebhookSecret,
   patchIntigoSettings,
   syncIntigoRegions,
-  testIntigoKey,
   type IntigoAccountState,
   type IntigoPickupAddress,
   type IntigoRegion,
   type IntigoSettings,
   type IntigoWebhookInfo,
 } from '@/lib/intigo-api'
-import { fetchWarehouses, type WarehouseRow } from '@/lib/inventory-api'
-import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n } from '@/lib/i18n'
 import { useInvalidateConnectionStates } from '@/lib/integrations-queries'
 import { formatMoney } from '@/lib/money'
 import { useQueryScope } from '@/lib/use-query-scope'
-import { IntegrationStatusPill } from '@/pages/settings/integrations-ui'
+import { cn } from '@/lib/utils'
+import { IntegrationLogo } from '@/pages/settings/integrations-ui'
 import { ShippingTariffPanel } from '@/pages/settings/ShippingTariffPanel'
 import {
-  SettingsField,
-  SettingsSection,
   SettingsToast,
   SettingsToggleRow,
   useSettingsToast,
 } from '@/pages/settings/settings-ui'
-import { SkeletonForm } from '@afterlead/ui'
+import { AnimatedTabs, InfoTip, SkeletonForm } from '@afterlead/ui'
 
 const inputClass =
-  'h-9 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100'
+  'h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] font-normal text-neutral-900 outline-none placeholder:text-neutral-400 dark:border-white/10 dark:bg-white/[0.04] dark:text-neutral-100 dark:placeholder:text-neutral-500'
 
 type Connected = Extract<IntigoAccountState, { connected: true }>
+type Env = 'production' | 'staging'
+type TabId = 'settings' | 'tariffs' | 'payments'
+type EditSection = null | 'key' | 'pickup' | 'realtime'
 
-/** Panneau Intigo de Réglages → Intégrations : connexion, pickup, réglages, finance. */
+const POLL_OPTIONS = [
+  { minutes: 60, labelKey: 'settings.integrations.intigo.poll1h' as const },
+  { minutes: 180, labelKey: 'settings.integrations.intigo.poll3h' as const },
+  { minutes: 360, labelKey: 'settings.integrations.intigo.poll6h' as const },
+  { minutes: 720, labelKey: 'settings.integrations.intigo.poll12h' as const },
+  { minutes: 1440, labelKey: 'settings.integrations.intigo.poll24h' as const },
+]
+
+function Chip({
+  tone,
+  children,
+  title,
+}: {
+  tone: 'green' | 'amber' | 'red' | 'neutral'
+  children: ReactNode
+  title?: string
+}) {
+  return (
+    <span
+      title={title}
+      className={cn(
+        'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap',
+        tone === 'green' && 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300',
+        tone === 'amber' && 'bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300',
+        tone === 'red' && 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300',
+        tone === 'neutral' && 'bg-neutral-100 text-neutral-600 dark:bg-white/[0.06] dark:text-neutral-300',
+      )}
+    >
+      {children}
+    </span>
+  )
+}
+
+function StepNum({ n, state }: { n: number; state: 'todo' | 'now' | 'done' }) {
+  return (
+    <span
+      className={cn(
+        'grid size-6 shrink-0 place-items-center rounded-full text-[12px] font-bold',
+        state === 'done' && 'bg-emerald-600 text-white',
+        state === 'now' && 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900',
+        state === 'todo' && 'bg-neutral-100 text-neutral-500 dark:bg-white/[0.08] dark:text-neutral-400',
+      )}
+    >
+      {state === 'done' ? '✓' : n}
+    </span>
+  )
+}
+
+function EnvSeg({
+  value,
+  onChange,
+  tip,
+}: {
+  value: Env
+  onChange: (v: Env) => void
+  tip: string
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="flex items-center gap-2">
+      <div className="inline-flex overflow-hidden rounded-lg border border-neutral-200 dark:border-white/10">
+        {(['production', 'staging'] as const).map((env) => (
+          <button
+            key={env}
+            type="button"
+            className={cn(
+              'px-3 py-1.5 text-[12.5px] font-medium transition-colors',
+              value === env
+                ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
+                : 'bg-white text-neutral-500 hover:bg-neutral-50 dark:bg-transparent dark:text-neutral-400 dark:hover:bg-white/[0.04]',
+            )}
+            onClick={() => onChange(env)}
+          >
+            {env === 'production'
+              ? t('settings.integrations.intigo.environmentProduction')
+              : t('settings.integrations.intigo.environmentStaging')}
+          </button>
+        ))}
+      </div>
+      <InfoTip text={tip} />
+    </div>
+  )
+}
+
+/** Panneau Intigo — maquette docs/design/intigo-settings-mockup.html. */
 export function IntigoSettingsPanel() {
   const { t, locale } = useI18n()
   const { token, user } = useAuth()
   const scope = useQueryScope()
   const invalidateConnectionStates = useInvalidateConnectionStates()
   const { toast, showSuccess, showError, dismiss } = useSettingsToast()
+  const canManage = user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
   const isOwner = user?.membershipRole === 'OWNER'
 
   const [account, setAccount] = useState<Connected | null>(null)
   const [loaded, setLoaded] = useState(false)
-  const [apiKey, setApiKey] = useState('')
-  const [connectEnvironment, setConnectEnvironment] = useState<'production' | 'staging'>('production')
   const [busy, setBusy] = useState(false)
+  const [apiKey, setApiKey] = useState('')
+  const [env, setEnv] = useState<Env>('production')
+  const [keyError, setKeyError] = useState<string | null>(null)
+  const [editingKey, setEditingKey] = useState(false)
   const [pickups, setPickups] = useState<IntigoPickupAddress[]>([])
-  const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [cities, setCities] = useState<IntigoRegion[]>([])
   const [settings, setSettings] = useState<IntigoSettings | null>(null)
   const [webhook, setWebhook] = useState<IntigoWebhookInfo | null>(null)
   const [webhookSecretOnce, setWebhookSecretOnce] = useState<string | null>(null)
   const [newPickup, setNewPickup] = useState({ street: '', cityId: '' })
+  const [editingPickup, setEditingPickup] = useState(false)
   const [payments, setPayments] = useState<Array<Record<string, unknown>>>([])
   const [paymentType, setPaymentType] = useState(2)
+  const [tab, setTab] = useState<TabId>('settings')
+  const [editSection, setEditSection] = useState<EditSection>(null)
+
+  const hasKey = Boolean(account?.hasCredentials)
+  const primaryPickup = pickups[0] ?? null
+  const pickupDone = Boolean(primaryPickup)
+  const setupDoneCount = (hasKey ? 1 : 0) + (pickupDone ? 1 : 0) + (webhook?.hasSecret ? 1 : 0)
 
   const loadPickups = useCallback(
-    (accountId: string) => {
-      if (!token) return
+    (accountId: string, withKey: boolean) => {
+      if (!token || !withKey) {
+        setPickups([])
+        return
+      }
       fetchIntigoPickups(token, accountId)
         .then((res) => setPickups(res.items))
         .catch(() => setPickups([]))
@@ -86,15 +182,22 @@ export function IntigoSettingsPanel() {
         if (state.connected) {
           setAccount(state)
           setSettings(state.settings)
+          setEnv(state.settings.environment === 'staging' ? 'staging' : 'production')
           setWebhook(state.webhook ?? null)
           setWebhookSecretOnce(null)
-          loadPickups(state.accountId)
-          fetchIntigoPaymentRequests(token, state.accountId)
-            .then((res) => setPayments(res.items))
-            .catch(() => setPayments([]))
+          loadPickups(state.accountId, state.hasCredentials)
+          if (state.hasCredentials) {
+            fetchIntigoPaymentRequests(token, state.accountId)
+              .then((res) => setPayments(res.items))
+              .catch(() => setPayments([]))
+          } else {
+            setPayments([])
+          }
         } else {
           setAccount(null)
           setWebhook(null)
+          setPickups([])
+          setSettings(null)
         }
         setLoaded(true)
       })
@@ -102,9 +205,6 @@ export function IntigoSettingsPanel() {
         showError(err.message)
         setLoaded(true)
       })
-    fetchWarehouses(token)
-      .then(setWarehouses)
-      .catch(() => setWarehouses([]))
     fetchIntigoRegions(token, 'city')
       .then((res) => setCities(res.items))
       .catch(() => setCities([]))
@@ -123,56 +223,40 @@ export function IntigoSettingsPanel() {
       if (err instanceof ApiError) {
         const body =
           err.body && typeof err.body === 'object'
-            ? (err.body as { message?: string; messageCode?: string; messageParams?: Record<string, string | number> })
+            ? (err.body as {
+                message?: string
+                messageCode?: string
+                messageParams?: Record<string, string | number>
+              })
             : { message: err.message }
-        showError(apiMessageText(body, locale, t, err.message || t('common.error')))
+        const msg = apiMessageText(body, locale, t, err.message || t('common.error'))
+        setKeyError(msg)
+        showError(msg)
       } else {
-        showError(err instanceof Error ? err.message : t('common.error'))
+        const msg = err instanceof Error ? err.message : t('common.error')
+        setKeyError(msg)
+        showError(msg)
       }
     } finally {
       setBusy(false)
     }
   }
 
-  function onTest() {
+  function onTestAndSave() {
     if (!token || !apiKey.trim()) return
+    setKeyError(null)
     void run(async () => {
-      const res = await testIntigoKey(token, apiKey.trim(), connectEnvironment)
-      showSuccess(t('settings.integrations.intigo.testOk', { count: res.pickups.length }))
-    })
-  }
-
-  function onConnect() {
-    if (!token || !apiKey.trim()) return
-    void run(async () => {
-      await connectIntigo(token, apiKey.trim(), { environment: connectEnvironment })
+      await connectIntigo(token, apiKey.trim(), { environment: env })
       setApiKey('')
-      showSuccess(t('settings.integrations.status.connected'))
+      setEditingKey(false)
+      setEditSection(null)
+      showSuccess(t('settings.integrations.intigo.keySaved'))
       void invalidateConnectionStates(scope)
       loadAll()
     })
   }
 
-  function saveSettings(patch: Partial<IntigoSettings>) {
-    if (!token || !account) return
-    const next = { ...(settings as IntigoSettings), ...patch }
-    setSettings(next)
-    void run(async () => {
-      const res = await patchIntigoSettings(token, account.accountId, patch)
-      setSettings(res.settings)
-    })
-  }
-
-  function persistSettings() {
-    if (!token || !account || !settings) return
-    void run(async () => {
-      const res = await patchIntigoSettings(token, account.accountId, settings)
-      setSettings(res.settings)
-      showSuccess(t('settings.integrations.intigo.saved'))
-    })
-  }
-
-  function onCreatePickup() {
+  function onAddPickup() {
     if (!token || !account || !newPickup.street.trim() || !newPickup.cityId) return
     void run(async () => {
       await createIntigoPickup(token, account.accountId, {
@@ -180,39 +264,14 @@ export function IntigoSettingsPanel() {
         city_id: Number(newPickup.cityId),
       })
       setNewPickup({ street: '', cityId: '' })
+      setEditingPickup(false)
+      setEditSection(null)
       showSuccess(t('settings.integrations.intigo.pickupCreated'))
-      loadPickups(account.accountId)
+      loadPickups(account.accountId, true)
     })
   }
 
-  function onSyncRegions() {
-    if (!token || !account) return
-    void run(async () => {
-      const res = await syncIntigoRegions(token, account.accountId, true)
-      showSuccess(
-        t('settings.integrations.intigo.regionsSynced', {
-          cities: res.cities,
-          districts: res.districts,
-          unmatched: res.unmatched,
-        }),
-      )
-      fetchIntigoRegions(token, 'city')
-        .then((r) => setCities(r.items))
-        .catch(() => undefined)
-    })
-  }
-
-  function onCreatePayment() {
-    if (!token || !account) return
-    void run(async () => {
-      await createIntigoPaymentRequest(token, account.accountId, { payment_type: paymentType })
-      showSuccess(t('settings.integrations.intigo.financeCreated'))
-      const res = await fetchIntigoPaymentRequests(token, account.accountId)
-      setPayments(res.items)
-    })
-  }
-
-  function onGenerateWebhookSecret() {
+  function onGenerateSecret() {
     if (!token || !account) return
     void run(async () => {
       const res = await generateIntigoWebhookSecret(token, account.accountId)
@@ -227,6 +286,42 @@ export function IntigoSettingsPanel() {
     })
   }
 
+  function persistSettings() {
+    if (!token || !account || !settings) return
+    void run(async () => {
+      const res = await patchIntigoSettings(token, account.accountId, settings)
+      setSettings(res.settings)
+      showSuccess(t('settings.integrations.intigo.saved'))
+    })
+  }
+
+  function onSyncRegions() {
+    if (!token || !account) return
+    void run(async () => {
+      const res = await syncIntigoRegions(token, account.accountId, true)
+      showSuccess(
+        t('settings.integrations.intigo.regionsSynced', {
+          cities: res.cities,
+          districts: res.districts,
+          unmatched: res.unmatched,
+        }),
+      )
+      loadAll()
+    })
+  }
+
+  function onDisconnect() {
+    if (!token || !account) return
+    void run(async () => {
+      await disconnectIntigo(token, account.accountId)
+      setEditingKey(false)
+      setEditSection(null)
+      showSuccess(t('settings.integrations.intigo.disconnected'))
+      void invalidateConnectionStates(scope)
+      loadAll()
+    })
+  }
+
   function copyText(value: string) {
     void navigator.clipboard?.writeText(value).then(
       () => showSuccess(t('settings.integrations.intigo.copied')),
@@ -235,9 +330,9 @@ export function IntigoSettingsPanel() {
   }
 
   function lastWebhookLabel(iso: string | null | undefined): string {
-    if (!iso) return t('settings.integrations.intigo.webhookNever')
+    if (!iso) return t('settings.integrations.intigo.webhookWaiting')
     const ms = Date.now() - new Date(iso).getTime()
-    if (!Number.isFinite(ms) || ms < 0) return t('settings.integrations.intigo.webhookNever')
+    if (!Number.isFinite(ms) || ms < 0) return t('settings.integrations.intigo.webhookWaiting')
     const mins = Math.max(0, Math.round(ms / 60_000))
     if (mins < 1) return t('settings.integrations.intigo.webhookJustNow')
     if (mins < 60) return t('settings.integrations.intigo.webhookMinutesAgo', { n: mins })
@@ -245,6 +340,38 @@ export function IntigoSettingsPanel() {
     if (hours < 48) return t('settings.integrations.intigo.webhookHoursAgo', { n: hours })
     return t('settings.integrations.intigo.webhookDaysAgo', { n: Math.round(hours / 24) })
   }
+
+  function regionsSyncLabel(iso: string | null | undefined): string {
+    if (!iso) return t('settings.integrations.intigo.regionsNever')
+    try {
+      return t('settings.integrations.intigo.regionsSyncedOn', {
+        date: new Date(iso).toLocaleDateString(locale === 'ar' ? 'ar-TN' : locale === 'en' ? 'en-GB' : 'fr-TN', {
+          day: 'numeric',
+          month: 'short',
+        }),
+      })
+    } catch {
+      return t('settings.integrations.intigo.regionsNever')
+    }
+  }
+
+  const pickupSummary = useMemo(() => {
+    if (!primaryPickup) return null
+    return [primaryPickup.street_address, primaryPickup.city_name, primaryPickup.district_name]
+      .filter(Boolean)
+      .join(', ')
+  }, [primaryPickup])
+
+  const keySummary =
+    hasKey && settings
+      ? t('settings.integrations.intigo.keySummary', {
+          env:
+            settings.environment === 'staging'
+              ? t('settings.integrations.intigo.environmentStaging')
+              : t('settings.integrations.intigo.environmentProduction'),
+          last4: settings.apiKeyLast4 ?? '····',
+        })
+      : null
 
   if (!loaded) {
     return (
@@ -254,336 +381,486 @@ export function IntigoSettingsPanel() {
     )
   }
 
-  if (!account) {
-    return (
-      <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-        <div className="grid max-w-md gap-3">
-          <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-            {t('settings.integrations.intigo.environment')}
-            <select
-              className={inputClass}
-              value={connectEnvironment}
-              onChange={(e) => setConnectEnvironment(e.target.value === 'staging' ? 'staging' : 'production')}
-              aria-label={t('settings.integrations.intigo.environment')}
-            >
-              <option value="production">{t('settings.integrations.intigo.environmentProduction')}</option>
-              <option value="staging">{t('settings.integrations.intigo.environmentStaging')}</option>
-            </select>
-            <span className="text-[12px] font-normal text-neutral-500">
-              {t('settings.integrations.intigo.environmentHelp')}
-            </span>
-          </label>
-          <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-            {t('settings.integrations.intigo.keyLabel')}
-            <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              className={inputClass}
-              autoComplete="off"
-            />
-            <span className="text-[12px] font-normal text-neutral-500">
-              {t('settings.integrations.intigo.keyHelp')}
-            </span>
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="secondary" size="sm" disabled={busy || !apiKey.trim()} onClick={onTest} loading={busy}>
-              {t('settings.integrations.intigo.test')}
-            </Button>
-            <Button type="button" size="sm" disabled={busy || !apiKey.trim()} onClick={onConnect} loading={busy}>
-              {t('settings.integrations.intigo.connect')}
-            </Button>
-          </div>
-        </div>
-        {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
-      </section>
-    )
-  }
+  const showConnected = hasKey && !editingKey && editSection !== 'key'
+  const showWizard = !showConnected
+
+  const keyForm = (
+    <div className="mt-2.5 grid gap-2">
+      <EnvSeg
+        value={env}
+        onChange={(v) => {
+          setEnv(v)
+          setKeyError(null)
+        }}
+        tip={t('settings.integrations.intigo.environmentTip')}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          type="password"
+          value={apiKey}
+          onChange={(e) => {
+            setApiKey(e.target.value)
+            setKeyError(null)
+          }}
+          className={cn(inputClass, 'flex-1')}
+          autoComplete="off"
+          placeholder={t('settings.integrations.intigo.keyPlaceholder')}
+          aria-label={t('settings.integrations.intigo.keyLabel')}
+        />
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy || !apiKey.trim() || !canManage}
+          loading={busy}
+          onClick={onTestAndSave}
+        >
+          {t('settings.integrations.intigo.testAndSave')}
+        </Button>
+      </div>
+      {keyError ? (
+        <p className="text-[12px] font-medium text-red-600 dark:text-red-400">✕ {keyError}</p>
+      ) : null}
+    </div>
+  )
+
+  const pickupForm = (
+    <div className="mt-2.5 grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          value={newPickup.street}
+          onChange={(e) => setNewPickup((p) => ({ ...p, street: e.target.value }))}
+          className={cn(inputClass, 'flex-1')}
+          placeholder={t('settings.integrations.intigo.pickupStreet')}
+          aria-label={t('settings.integrations.intigo.pickupStreet')}
+        />
+        <select
+          className={cn(inputClass, 'w-[180px]')}
+          value={newPickup.cityId}
+          onChange={(e) => setNewPickup((p) => ({ ...p, cityId: e.target.value }))}
+          aria-label={t('settings.integrations.intigo.pickupCity')}
+        >
+          <option value="">{t('settings.integrations.intigo.pickupCity')}</option>
+          {cities.map((c) => (
+            <option key={c.id} value={c.externalId}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy || !newPickup.street.trim() || !newPickup.cityId || !canManage}
+          loading={busy}
+          onClick={onAddPickup}
+        >
+          {t('settings.integrations.intigo.pickupAdd')}
+        </Button>
+      </div>
+    </div>
+  )
+
+  const realtimeBlock = (
+    <div className="mt-2.5 grid gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-12 shrink-0 text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookUrlShort')}</span>
+        <input
+          readOnly
+          value={webhook?.url ?? ''}
+          className={cn(inputClass, 'flex-1 font-mono text-[12px]')}
+          aria-label={t('settings.integrations.intigo.webhookUrl')}
+        />
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!webhook?.url}
+          onClick={() => webhook?.url && copyText(webhook.url)}
+        >
+          {t('settings.integrations.intigo.copy')}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="w-12 shrink-0 text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookSecretShort')}</span>
+        <input
+          readOnly
+          value={webhookSecretOnce ?? (webhook?.hasSecret ? '••••••••••••••••••••••••' : '')}
+          className={cn(inputClass, 'flex-1 font-mono text-[12px]')}
+          aria-label={t('settings.integrations.intigo.webhookSecret')}
+        />
+        {webhookSecretOnce ? (
+          <Button type="button" variant="secondary" size="sm" onClick={() => copyText(webhookSecretOnce)}>
+            {t('settings.integrations.intigo.copy')}
+          </Button>
+        ) : (
+          <Button type="button" variant="secondary" size="sm" disabled={!account || busy || !canManage} loading={busy} onClick={onGenerateSecret}>
+            {webhook?.hasSecret
+              ? t('settings.integrations.intigo.webhookSecretRotate')
+              : t('settings.integrations.intigo.webhookSecretGenerate')}
+          </Button>
+        )}
+      </div>
+      <p className="text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookPasteLine')}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {webhook?.lastWebhookAt ? (
+          <Chip tone="green">
+            ● {t('settings.integrations.intigo.webhookActive')} · {lastWebhookLabel(webhook.lastWebhookAt)}
+          </Chip>
+        ) : (
+          <Chip tone="neutral">○ {t('settings.integrations.intigo.webhookWaiting')}</Chip>
+        )}
+        <span className="flex-1" />
+        {webhook?.warning === 'public_unreachable_using_tunnel' || webhook?.warning === 'public_unreachable' ? (
+          <Chip tone="amber" title={t('settings.integrations.intigo.tunnelTip')}>
+            {t('settings.integrations.intigo.tunnelChip')}
+          </Chip>
+        ) : null}
+      </div>
+    </div>
+  )
 
   return (
-    <div className="grid gap-4">
-      <section className="rounded-2xl border border-surface-border bg-surface-2 shadow-card p-5">
-        <div className="flex flex-wrap items-center gap-3">
-          <IntegrationStatusPill status={account.active ? 'connected' : 'disconnected'} />
-          <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{account.name}</span>
-          <span className="text-[12.5px] text-neutral-500">
-            {pickups.length} {t('settings.integrations.intigo.pickupTitle').toLowerCase()}
-          </span>
-        </div>
-      </section>
-
-      <SettingsSection title={t('settings.integrations.intigo.pickupTitle')}>
-        {pickups.length === 0 ? (
-          <p className="py-3 text-[13px] text-neutral-500">{t('settings.integrations.intigo.pickupNone')}</p>
+    <div className="grid max-w-[760px] gap-3">
+      {/* Header — owns chips (parent page skips Intigo header) */}
+      <header className="flex flex-wrap items-center gap-3">
+        <IntegrationLogo provider="intigo" displayName="Intigo" logo="/apps/intigo.png" />
+        <h1 className="text-[20px] font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">Intigo</h1>
+        {showConnected ? (
+          <>
+            <Chip tone="green">● {t('settings.integrations.status.connected')}</Chip>
+            <Chip tone="neutral">
+              {settings?.environment === 'staging'
+                ? t('settings.integrations.intigo.environmentStaging')
+                : t('settings.integrations.intigo.environmentProduction')}
+            </Chip>
+            <span className="flex-1" />
+            {canManage ? (
+              <Button type="button" variant="ghost" size="sm" className="text-neutral-500" disabled={busy} onClick={onDisconnect}>
+                {t('settings.integrations.intigo.disconnect')}
+              </Button>
+            ) : null}
+          </>
         ) : (
-          <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-            {pickups.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-2 py-2.5 text-[13px]">
-                <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/10">
-                  #{p.index ?? p.id}
-                </span>
-                <span className="font-medium text-neutral-800 dark:text-neutral-100">{p.street_address ?? '—'}</span>
-                <span className="text-neutral-500">
-                  {[p.city_name, p.district_name].filter(Boolean).join(' · ')}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Chip tone="amber">
+            {t('settings.integrations.intigo.setupProgress', { done: setupDoneCount, total: 3 })}
+          </Chip>
         )}
+      </header>
 
-        <SettingsField label={t('settings.integrations.intigo.pickupPerWarehouse')}>
-          <div className="grid gap-2">
-            {operationalWarehouses(warehouses)
-              .filter((w) => w.active && !w.archivedAt)
-              .map((w) => (
-                <div key={w.id} className="flex items-center gap-2">
-                  <span className="min-w-0 flex-1 truncate text-[13px] text-neutral-700 dark:text-neutral-200">
-                    {w.name}
+      {/* ——— Setup wizard (no key yet, or editing key) ——— */}
+      {showWizard ? (
+        <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+          {/* Step 1 */}
+          <div className="grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800">
+            <StepNum n={1} state={hasKey && !editingKey ? 'done' : 'now'} />
+            <div className="min-w-0">
+              <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                {t('settings.integrations.intigo.keySection')}
+              </h3>
+              {hasKey && !editingKey ? (
+                <p className="mt-0.5 text-[12.5px] text-neutral-500">
+                  {keySummary}{' '}
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    · {t('settings.integrations.intigo.keyTested')}
                   </span>
-                  <select
-                    className="h-9 w-[240px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
-                    value={settings?.pickupByWarehouse[w.id] ?? ''}
-                    onChange={(e) => {
-                      const value = e.target.value
-                      const map = { ...(settings?.pickupByWarehouse ?? {}) }
-                      if (value) map[w.id] = Number(value)
-                      else delete map[w.id]
-                      saveSettings({ pickupByWarehouse: map })
-                    }}
-                    aria-label={w.name}
-                  >
-                    <option value="">{t('settings.integrations.intigo.pickupAccountDefault')}</option>
-                    {pickups.map((p) => (
-                      <option key={p.id} value={p.index ?? p.id}>
-                        #{p.index ?? p.id} — {p.street_address ?? p.city_name ?? ''}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-          </div>
-        </SettingsField>
-
-        <SettingsField label={t('settings.integrations.intigo.pickupCreate')}>
-          <div className="flex flex-wrap items-end gap-2">
-            <input
-              value={newPickup.street}
-              onChange={(e) => setNewPickup({ ...newPickup, street: e.target.value })}
-              className={`${inputClass} max-w-[260px]`}
-              aria-label={t('settings.integrations.intigo.pickupStreet')}
-            />
-            <select
-              value={newPickup.cityId}
-              onChange={(e) => setNewPickup({ ...newPickup, cityId: e.target.value })}
-              className="h-9 w-[200px] rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
-              aria-label={t('settings.integrations.intigo.pickupCity')}
-            >
-              <option value="">{t('settings.integrations.intigo.pickupCity')}</option>
-              {cities.map((c) => (
-                <option key={c.id} value={c.externalId}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <Button
-              type="button"
-              size="sm"
-              disabled={busy || !newPickup.street.trim() || !newPickup.cityId}
-              onClick={onCreatePickup}
-            >
-              {t('settings.integrations.intigo.pickupCreate')}
-            </Button>
-          </div>
-        </SettingsField>
-      </SettingsSection>
-
-      <SettingsSection title={t('settings.integrations.intigo.webhookTitle')}>
-        <p className="text-[12.5px] text-neutral-500">{t('settings.integrations.intigo.webhookHelp')}</p>
-        {webhook?.warning === 'public_unreachable' ? (
-          <p className="text-[12.5px] font-medium text-amber-800 dark:text-amber-200">
-            {t('settings.integrations.intigo.webhookUrlUnreachable')}
-          </p>
-        ) : null}
-        {webhook?.warning === 'public_unreachable_using_tunnel' ? (
-          <p className="text-[12.5px] font-medium text-amber-800 dark:text-amber-200">
-            {t('settings.integrations.intigo.webhookUrlTunnelFallback')}
-          </p>
-        ) : null}
-        <SettingsField label={t('settings.integrations.intigo.webhookUrl')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              readOnly
-              value={webhook?.url ?? ''}
-              placeholder={
-                webhook?.warning === 'public_unreachable'
-                  ? t('settings.integrations.intigo.webhookUrlUnavailable')
-                  : undefined
-              }
-              className={`${inputClass} max-w-[420px] font-mono text-[12px]`}
-              aria-label={t('settings.integrations.intigo.webhookUrl')}
-            />
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={!webhook?.url}
-              onClick={() => webhook?.url && copyText(webhook.url)}
-            >
-              {t('settings.integrations.intigo.copy')}
-            </Button>
-          </div>
-        </SettingsField>
-        <SettingsField label={t('settings.integrations.intigo.webhookSecret')}>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" size="sm" loading={busy} onClick={onGenerateWebhookSecret}>
-              {webhook?.hasSecret
-                ? t('settings.integrations.intigo.webhookSecretRotate')
-                : t('settings.integrations.intigo.webhookSecretGenerate')}
-            </Button>
-            {webhookSecretOnce ? (
-              <>
-                <input
-                  readOnly
-                  value={webhookSecretOnce}
-                  className={`${inputClass} max-w-[320px] font-mono text-[12px]`}
-                  aria-label={t('settings.integrations.intigo.webhookSecret')}
-                />
-                <Button type="button" variant="secondary" size="sm" onClick={() => copyText(webhookSecretOnce)}>
-                  {t('settings.integrations.intigo.copy')}
-                </Button>
-                <span className="text-[12px] text-amber-700 dark:text-amber-300">
-                  {t('settings.integrations.intigo.webhookSecretOnce')}
-                </span>
-              </>
-            ) : webhook?.hasSecret ? (
-              <span className="text-[12.5px] text-neutral-500">
-                {t('settings.integrations.intigo.webhookSecretSet')}
-              </span>
+                </p>
+              ) : (
+                keyForm
+              )}
+            </div>
+            {hasKey && !editingKey ? (
+              <button
+                type="button"
+                className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                onClick={() => {
+                  setEditingKey(true)
+                  setEditSection('key')
+                }}
+              >
+                {t('settings.integrations.intigo.edit')}
+              </button>
             ) : null}
           </div>
-        </SettingsField>
-        <p className="text-[12.5px] text-neutral-500">
-          {t('settings.integrations.intigo.webhookLast', { when: lastWebhookLabel(webhook?.lastWebhookAt) })}
-        </p>
-      </SettingsSection>
 
-      {settings ? (
-        <SettingsSection title={t('settings.integrations.intigo.settingsTitle')}>
-          <p className="text-[12.5px] text-neutral-500">{t('settings.integrations.intigo.labelModeForced')}</p>
-          <SettingsField
-            label={t('settings.integrations.intigo.environment')}
-            tip={t('settings.integrations.intigo.environmentHelp')}
+          {/* Step 2 — locked until API key */}
+          <div
+            className={cn(
+              'grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-3 border-b border-neutral-100 px-4 py-3.5 dark:border-neutral-800',
+              !hasKey && 'opacity-55',
+            )}
           >
-            <select
-              className={`${inputClass} max-w-[280px]`}
-              value={settings.environment ?? 'production'}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  environment: e.target.value === 'staging' ? 'staging' : 'production',
-                })
-              }
-              aria-label={t('settings.integrations.intigo.environment')}
-            >
-              <option value="production">{t('settings.integrations.intigo.environmentProduction')}</option>
-              <option value="staging">{t('settings.integrations.intigo.environmentStaging')}</option>
-            </select>
-          </SettingsField>
-          <SettingsField label={t('settings.integrations.intigo.packageSize')}>
-            <select
-              className={`${inputClass} max-w-[280px]`}
-              value={settings.packageSize}
-              onChange={(e) => setSettings({ ...settings, packageSize: Number(e.target.value) })}
-              aria-label={t('settings.integrations.intigo.packageSize')}
-            >
-              <option value={1}>{t('settings.integrations.intigo.packageSmall')}</option>
-              <option value={4}>{t('settings.integrations.intigo.packageLarge')}</option>
-              <option value={5}>{t('settings.integrations.intigo.packageXl')}</option>
-            </select>
-          </SettingsField>
-          <SettingsToggleRow
-            label={t('settings.integrations.intigo.allowHighCod')}
-            tip={t('settings.integrations.intigo.allowHighCodHelp')}
-            checked={settings.allowHighCod}
-            onCheckedChange={(v) => setSettings({ ...settings, allowHighCod: v })}
-          />
-          <SettingsField
-            label={t('settings.integrations.intigo.polling')}
-            tip={t('settings.integrations.intigo.pollingHelp')}
-          >
-            <input
-              type="number"
-              min={60}
-              max={1440}
-              value={settings.pollingMinutes}
-              onChange={(e) => setSettings({ ...settings, pollingMinutes: Number(e.target.value) })}
-              className={`${inputClass} max-w-[140px]`}
-              aria-label={t('settings.integrations.intigo.polling')}
-            />
-          </SettingsField>
-          <SettingsField label={t('settings.integrations.intigo.shopUrl')}>
-            <input
-              value={settings.shopUrl ?? ''}
-              onChange={(e) => setSettings({ ...settings, shopUrl: e.target.value })}
-              className={`${inputClass} max-w-[280px]`}
-              aria-label={t('settings.integrations.intigo.shopUrl')}
-            />
-          </SettingsField>
-          <div className="flex flex-wrap gap-2 pt-3">
-            <Button type="button" size="sm" loading={busy} onClick={persistSettings}>
-              {t('settings.integrations.intigo.save')}
-            </Button>
-            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onSyncRegions}>
-              <RefreshCw className="size-3.5" />
-              {t('settings.integrations.intigo.regionsSync')}
-            </Button>
+            <StepNum n={2} state={pickupDone ? 'done' : hasKey ? 'now' : 'todo'} />
+            <div className="min-w-0">
+              <h3 className="text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                {t('settings.integrations.intigo.pickupStep')}
+              </h3>
+              {!hasKey ? (
+                <p className="mt-0.5 text-[12.5px] text-neutral-400">{t('settings.integrations.intigo.afterKey')}</p>
+              ) : pickupDone && !editingPickup ? (
+                <p className="mt-0.5 text-[12.5px] text-neutral-500">{pickupSummary}</p>
+              ) : (
+                pickupForm
+              )}
+            </div>
+            {hasKey && pickupDone && !editingPickup ? (
+              <button
+                type="button"
+                className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                onClick={() => setEditingPickup(true)}
+              >
+                {t('settings.integrations.intigo.edit')}
+              </button>
+            ) : null}
           </div>
-        </SettingsSection>
+
+          {/* Step 3 — URL/secret available even before key (shell account) */}
+          <div className="grid grid-cols-[28px_minmax(0,1fr)] items-start gap-3 px-4 py-3.5">
+            <StepNum
+              n={3}
+              state={webhook?.lastWebhookAt ? 'done' : webhook?.url ? 'now' : 'todo'}
+            />
+            <div className="min-w-0">
+              <h3 className="flex items-center gap-1 text-[14px] font-semibold text-neutral-900 dark:text-neutral-100">
+                {t('settings.integrations.intigo.realtimeStep')}
+                <InfoTip text={t('settings.integrations.intigo.realtimeTip')} />
+              </h3>
+              {webhook?.url || account ? realtimeBlock : (
+                <p className="mt-0.5 text-[12.5px] text-neutral-400">{t('settings.integrations.intigo.afterKey')}</p>
+              )}
+            </div>
+          </div>
+        </section>
       ) : null}
 
-      <SettingsSection title={t('settings.integrations.intigo.financeTitle')}>
-        {payments.length === 0 ? (
-          <p className="py-3 text-[13px] text-neutral-500">{t('settings.integrations.intigo.financeNone')}</p>
-        ) : (
-          <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
-            {payments.slice(0, 10).map((row, i) => (
-              <li key={String(row.invoice_nid ?? row.nid ?? i)} className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]">
-                <span className="font-medium text-neutral-800 dark:text-neutral-100">
-                  {String(row.invoice_nid ?? row.nid ?? '—')}
-                </span>
-                <span className="text-neutral-500">{String(row.status ?? '')}</span>
-                <span className="text-neutral-500">
-                  {row.amount != null ? formatMoney(Number(row.amount)) : ''}
-                </span>
-                <span className="text-neutral-400">
-                  {row.created_at ? new Date(String(row.created_at)).toLocaleDateString() : ''}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {isOwner ? (
-          <div className="flex flex-wrap items-center gap-2 pt-3">
-            <select
-              className="h-9 rounded-lg border border-neutral-200 bg-white px-2 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
-              value={paymentType}
-              onChange={(e) => setPaymentType(Number(e.target.value))}
-              aria-label={t('settings.integrations.intigo.financeTitle')}
-            >
-              <option value={2}>{t('settings.integrations.intigo.financeTransfer')}</option>
-              <option value={1}>{t('settings.integrations.intigo.financeCash')}</option>
-            </select>
-            <Button type="button" size="sm" loading={busy} onClick={onCreatePayment}>
-              {t('settings.integrations.intigo.financeAsk')}
-            </Button>
-          </div>
-        ) : null}
-      </SettingsSection>
+      {/* ——— Connected summary + tabs ——— */}
+      {showConnected ? (
+        <>
+          <section className="grid overflow-hidden rounded-xl border border-neutral-200 bg-white sm:grid-cols-3 dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="border-b border-neutral-100 px-4 py-3 sm:border-b-0 sm:border-e dark:border-neutral-800">
+              <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.keySection')}</small>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                <b className="text-[13px] font-semibold">••••••{settings?.apiKeyLast4 ?? '····'}</b>
+                <button
+                  type="button"
+                  className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                  onClick={() => {
+                    setEditingKey(true)
+                    setEditSection('key')
+                  }}
+                >
+                  {t('settings.integrations.intigo.edit')}
+                </button>
+              </div>
+            </div>
+            <div className="border-b border-neutral-100 px-4 py-3 sm:border-b-0 sm:border-e dark:border-neutral-800">
+              <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.pickupShort')}</small>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                <b className="text-[13px] font-semibold">{pickupSummary ?? '—'}</b>
+                <button
+                  type="button"
+                  className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                  onClick={() => {
+                    setEditingPickup(true)
+                    setEditSection('pickup')
+                  }}
+                >
+                  {t('settings.integrations.intigo.edit')}
+                </button>
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.realtimeShort')}</small>
+              <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
+                {webhook?.lastWebhookAt ? (
+                  <b className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    ● {t('settings.integrations.intigo.webhookActive')}{' '}
+                    <span className="font-normal text-neutral-400">· {lastWebhookLabel(webhook.lastWebhookAt)}</span>
+                  </b>
+                ) : (
+                  <b className="text-[13px] font-semibold text-neutral-500">
+                    ○ {t('settings.integrations.intigo.webhookWaiting')}
+                  </b>
+                )}
+                <button
+                  type="button"
+                  className="text-[12px] text-neutral-500 underline-offset-2 hover:underline"
+                  onClick={() => setEditSection(editSection === 'realtime' ? null : 'realtime')}
+                >
+                  {t('settings.integrations.intigo.view')}
+                </button>
+              </div>
+            </div>
+          </section>
 
-      <ShippingTariffPanel
-        scope={{ carrierAccountId: account.accountId }}
-        canManage={isOwner || user?.membershipRole === 'TENANT_ADMIN'}
-      />
+          {editSection === 'pickup' ? (
+            <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+              <h3 className="text-[14px] font-semibold">{t('settings.integrations.intigo.pickupStep')}</h3>
+              {pickupForm}
+            </section>
+          ) : null}
+
+          {editSection === 'realtime' ? (
+            <section className="rounded-xl border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
+              <h3 className="flex items-center gap-1 text-[14px] font-semibold">
+                {t('settings.integrations.intigo.realtimeStep')}
+                <InfoTip text={t('settings.integrations.intigo.realtimeTip')} />
+              </h3>
+              {realtimeBlock}
+            </section>
+          ) : null}
+
+          <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900">
+            <div className="border-b border-neutral-100 px-2.5 pt-1.5 dark:border-neutral-800">
+              <AnimatedTabs
+                variant="underline"
+                ariaLabel={t('settings.integrations.intigo.tabsLabel')}
+                value={tab}
+                onChange={(id) => setTab(id as TabId)}
+                items={[
+                  { id: 'settings', label: t('settings.integrations.intigo.tabSettings') },
+                  { id: 'tariffs', label: t('settings.integrations.intigo.tabTariffs') },
+                  { id: 'payments', label: t('settings.integrations.intigo.tabPayments') },
+                ]}
+              />
+            </div>
+
+            {tab === 'settings' && settings ? (
+              <>
+                <div className="divide-y divide-neutral-100 px-4 dark:divide-neutral-800">
+                  <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
+                    <label className="text-[13px] font-medium">{t('settings.integrations.intigo.packageSize')}</label>
+                    <select
+                      className={cn(inputClass, 'max-w-[220px]')}
+                      value={settings.packageSize}
+                      onChange={(e) => setSettings({ ...settings, packageSize: Number(e.target.value) })}
+                    >
+                      <option value={1}>{t('settings.integrations.intigo.packageSmall')}</option>
+                      <option value={4}>{t('settings.integrations.intigo.packageLarge')}</option>
+                      <option value={5}>{t('settings.integrations.intigo.packageXl')}</option>
+                    </select>
+                  </div>
+                  <div className="py-1">
+                    <SettingsToggleRow
+                      label={t('settings.integrations.intigo.allowHighCodShort')}
+                      tip={t('settings.integrations.intigo.allowHighCodHelp')}
+                      checked={settings.allowHighCod}
+                      onCheckedChange={(v) => setSettings({ ...settings, allowHighCod: v })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
+                    <label className="flex items-center gap-1 text-[13px] font-medium">
+                      {t('settings.integrations.intigo.shopUrl')}
+                      <InfoTip text={t('settings.integrations.intigo.shopUrlTip')} />
+                    </label>
+                    <input
+                      value={settings.shopUrl ?? ''}
+                      onChange={(e) => setSettings({ ...settings, shopUrl: e.target.value })}
+                      className={cn(inputClass, 'max-w-[280px]')}
+                    />
+                  </div>
+                </div>
+                <details className="border-t border-neutral-100 px-4 dark:border-neutral-800">
+                  <summary className="cursor-pointer py-2.5 text-[13px] text-neutral-500">
+                    {t('settings.integrations.intigo.advanced')}
+                  </summary>
+                  <div className="divide-y divide-neutral-100 pb-3 dark:divide-neutral-800">
+                    <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
+                      <label className="text-[13px] font-medium">{t('settings.integrations.intigo.backupCheck')}</label>
+                      <select
+                        className={cn(inputClass, 'max-w-[220px]')}
+                        value={settings.pollingMinutes}
+                        onChange={(e) => setSettings({ ...settings, pollingMinutes: Number(e.target.value) })}
+                      >
+                        {POLL_OPTIONS.map((o) => (
+                          <option key={o.minutes} value={o.minutes}>
+                            {t(o.labelKey)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[220px_1fr]">
+                      <label className="text-[13px] font-medium">{t('settings.integrations.intigo.regionsLabel')}</label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[12.5px] text-neutral-500">{regionsSyncLabel(settings.regionsSyncedAt)}</span>
+                        <Button type="button" variant="secondary" size="sm" disabled={busy || !canManage} onClick={onSyncRegions}>
+                          {t('settings.integrations.intigo.regionsResync')}
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                </details>
+                <div className="flex justify-end border-t border-neutral-100 px-4 py-2.5 dark:border-neutral-800">
+                  <Button type="button" size="sm" loading={busy} disabled={!canManage} onClick={persistSettings}>
+                    {t('settings.integrations.intigo.save')}
+                  </Button>
+                </div>
+              </>
+            ) : null}
+
+            {tab === 'tariffs' && account ? (
+              <div className="p-4">
+                <ShippingTariffPanel
+                  scope={{ carrierAccountId: account.accountId }}
+                  canManage={canManage}
+                  bare
+                />
+              </div>
+            ) : null}
+
+            {tab === 'payments' ? (
+              <div className="p-4">
+                {payments.length === 0 ? (
+                  <p className="py-2 text-[13px] text-neutral-500">{t('settings.integrations.intigo.financeNone')}</p>
+                ) : (
+                  <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]">
+                    {payments.slice(0, 10).map((row, i) => (
+                      <li
+                        key={String(row.invoice_nid ?? row.nid ?? i)}
+                        className="flex flex-wrap items-center gap-3 py-2.5 text-[13px]"
+                      >
+                        <span className="font-medium">{String(row.invoice_nid ?? row.nid ?? '—')}</span>
+                        <span className="text-neutral-500">{String(row.status ?? '')}</span>
+                        <span className="text-neutral-500">
+                          {row.amount != null ? formatMoney(Number(row.amount)) : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {isOwner ? (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <select
+                      className={cn(inputClass, 'w-auto')}
+                      value={paymentType}
+                      onChange={(e) => setPaymentType(Number(e.target.value))}
+                    >
+                      <option value={2}>{t('settings.integrations.intigo.financeTransfer')}</option>
+                      <option value={1}>{t('settings.integrations.intigo.financeCash')}</option>
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={busy}
+                      onClick={() => {
+                        if (!token || !account) return
+                        void run(async () => {
+                          await createIntigoPaymentRequest(token, account.accountId, {
+                            payment_type: paymentType,
+                          })
+                          showSuccess(t('settings.integrations.intigo.financeCreated'))
+                          const res = await fetchIntigoPaymentRequests(token, account.accountId)
+                          setPayments(res.items)
+                        })
+                      }}
+                    >
+                      {t('settings.integrations.intigo.financeAsk')}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </section>
+        </>
+      ) : null}
 
       {toast ? <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} /> : null}
     </div>
