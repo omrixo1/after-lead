@@ -24,6 +24,8 @@ export type CarrierAccountStateRow = {
   name: string
   active: boolean
   updatedAt: Date
+  /** When false/omitted for Intigo, the account row exists but is not a real connection. */
+  hasCredentials?: boolean
 }
 
 export type FulfillmentAccountStateRow = {
@@ -138,6 +140,11 @@ export function buildConnectionStates(input: {
   for (const row of input.carriers) {
     const acc = byProvider.get(row.carrierKey)
     if (!acc) continue
+    // Intigo without an API key is a shell account — never count as connected.
+    if (row.carrierKey === 'intigo' && row.hasCredentials === false) {
+      acc.hasDisconnected = true
+      continue
+    }
     if (row.active) {
       addAccount(acc, row.name, row.updatedAt)
       acc.hasConnected = true

@@ -172,11 +172,15 @@ export class IntigoService {
     fetchImpl?: IntigoFetch
   }) {
     const environment = args.environment === 'staging' ? 'staging' : 'production'
+    // Never create / update an Intigo account without a key that just tested OK.
     const { pickups } = await this.testKey(args.apiKey, {
       environment,
       fetchImpl: args.fetchImpl,
     })
-    const credentialsEnc = this.crypto.encryptJson({ apiKey: args.apiKey.trim() })
+    const key = args.apiKey.trim()
+    if (key.length < 8) throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
+    const credentialsEnc = this.crypto.encryptJson({ apiKey: key })
+    const apiKeyLast4 = key.slice(-4)
     const existing = await this.findAccount(args.tenantId)
     let account: CarrierAccount
     if (existing) {
@@ -186,7 +190,7 @@ export class IntigoService {
         data: {
           credentialsEnc,
           active: true,
-          settingsJson: { ...prev, environment } as unknown as object,
+          settingsJson: { ...prev, environment, apiKeyLast4 } as unknown as object,
         },
       })
       await this.tariffs.ensureTariff(args.tenantId, { carrierAccountId: account.id })
@@ -200,7 +204,7 @@ export class IntigoService {
           credentialsEnc,
           isDefault: count === 0,
           defaultDeliveryFee: DEFAULT_BASE_DELIVERY_FEE,
-          settingsJson: { ...parseIntigoSettings({ environment }) } as object,
+          settingsJson: { ...parseIntigoSettings({ environment, apiKeyLast4 }) } as object,
         },
       })
       // Grille initiale : base 7.000 TND, 2 relances gratuites (défaut Intigo).
@@ -292,7 +296,27 @@ export class IntigoService {
     const unmatched = await this.prisma.carrierRegion.count({
       where: { carrierKey: INTIGO_KEY, matchKind: { in: ['unmatched', 'fuzzy'] } },
     })
+    const prev = this.settingsOf(account)
+    await this.prisma.carrierAccount.update({
+      where: { id: account.id },
+      data: {
+        settingsJson: { ...prev, regionsSyncedAt: new Date().toISOString() } as unknown as object,
+      },
+    })
     return { cities: cities.length, districts: districtCount, neighborhoods: neighborhoodCount, unmatched }
+  }
+
+  /** Clear the API key (keep the CarrierAccount row) so the settings wizard restarts. */
+  async disconnect(tenantId: string, accountId: string): Promise<void> {
+    const account = await this.requireAccount(tenantId, accountId)
+    const prev = this.settingsOf(account)
+    await this.prisma.carrierAccount.update({
+      where: { id: account.id },
+      data: {
+        credentialsEnc: '',
+        settingsJson: { ...prev, apiKeyLast4: null } as unknown as object,
+      },
+    })
   }
 
   private async upsertRegion(row: {

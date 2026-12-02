@@ -37,7 +37,13 @@ describe('buildConnectionStates', () => {
       apps: [],
       requests: [],
       carriers: [
-        { carrierKey: 'intigo', name: 'Intigo principal', active: true, updatedAt: updated },
+        {
+          carrierKey: 'intigo',
+          name: 'Intigo principal',
+          active: true,
+          updatedAt: updated,
+          hasCredentials: true,
+        },
       ],
       fulfillments: [
         {
@@ -62,6 +68,26 @@ describe('buildConnectionStates', () => {
       label: 'Shipper',
       lastSyncAt: stockSync.toISOString(),
     })
+  })
+
+  it('does not count an Intigo shell account without API credentials as connected', () => {
+    const updated = new Date('2026-02-01T08:00:00.000Z')
+    const result = buildConnectionStates({
+      providers,
+      apps: [],
+      requests: [],
+      carriers: [
+        {
+          carrierKey: 'intigo',
+          name: 'Intigo',
+          active: true,
+          updatedAt: updated,
+          hasCredentials: false,
+        },
+      ],
+      fulfillments: [],
+    })
+    expect(result.intigo).toMatchObject({ state: 'DISCONNECTED', count: 0, label: null })
   })
 
   it('counts Shipper once when it is a carrier (DELIVERY_ONLY): the CarrierAccount is the account', () => {

@@ -12,7 +12,7 @@ export type IntigoPickupAddress = {
 export type IntigoSettings = {
   /** Always `intigo` — After Lead labels are not offered. */
   labelMode: 'intigo'
-  /** Production (`api.intigo.net`) or staging (`dev-api.intigo.net`). */
+  /** Production or staging Intigo environment. */
   environment: 'production' | 'staging'
   packageSize: number
   allowHighCod: boolean
@@ -20,6 +20,8 @@ export type IntigoSettings = {
   pollingMinutes: number
   lastPolledAt?: string | null
   shopUrl?: string | null
+  apiKeyLast4?: string | null
+  regionsSyncedAt?: string | null
 }
 
 export type IntigoWebhookInfo = {
@@ -98,6 +100,14 @@ export function connectIntigo(
       name: opts?.name,
       environment: opts?.environment ?? 'production',
     }),
+  })
+}
+
+export function disconnectIntigo(token: string, accountId: string) {
+  return apiFetch<{ ok: true }>(`/shipping/intigo/accounts/${accountId}/disconnect`, {
+    token,
+    method: 'POST',
+    body: '{}',
   })
 }
 

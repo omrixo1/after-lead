@@ -57,7 +57,6 @@ function fakePrisma() {
       ],
     },
     carrierAccount: {
-      groupBy: async () => [{ carrierKey: 'first_delivery', _count: { _all: 1 } }],
       findMany: async () => [
         {
           id: 'car-1',
@@ -66,6 +65,17 @@ function fakePrisma() {
           active: true,
           warehouseId: 'w-1',
           warehouse: { name: 'Dépôt Tunis' },
+          credentialsEnc: 'enc:ok',
+          createdAt: NOW,
+        },
+        {
+          id: 'intigo-shell',
+          carrierKey: 'intigo',
+          name: 'Intigo',
+          active: true,
+          warehouseId: null,
+          warehouse: null,
+          credentialsEnc: '',
           createdAt: NOW,
         },
       ],
@@ -110,6 +120,7 @@ describe('IntegrationsService.catalog', () => {
     expect(byKey.get('shopify')?.connectedCount).toBe(2)
     expect(byKey.get('first_delivery')?.connectedCount).toBe(1)
     expect(byKey.get('shipper')?.connectedCount).toBe(1)
+    expect(byKey.get('intigo')?.connectedCount ?? 0).toBe(0)
     expect(byKey.get('first_delivery')?.uiCategory).toBe('livraison')
   })
 })
@@ -117,23 +128,26 @@ describe('IntegrationsService.catalog', () => {
 describe('IntegrationsService.connections', () => {
   it('fusionne boutiques, shipper et transporteurs avec statuts et usages', async () => {
     const rows = await makeService().connections('t1')
-    const byKind = new Map(rows.map((r) => [r.kind, r]))
-    expect(rows).toHaveLength(3)
+    expect(rows).toHaveLength(4)
 
-    const app = byKind.get('app')!
+    const app = rows.find((r) => r.kind === 'app')!
     expect(app.providerName).toBe('shopify')
     expect(app.account).toBe('ma-boutique.myshopify.com')
     expect(app.status).toBe('connected')
     expect(app.usedBy).toEqual([{ kind: 'sales_channel', label: 'Boutique principale' }])
 
-    const shipper = byKind.get('shipper')!
+    const shipper = rows.find((r) => r.kind === 'shipper')!
     expect(shipper.uiCategory).toBe('fulfillment')
     expect(shipper.account).toBe('AfterLead FC')
     expect(shipper.usedBy[0]).toMatchObject({ kind: 'warehouse', label: 'Dépôt Tunis' })
 
-    const carrier = byKind.get('carrier')!
+    const carrier = rows.find((r) => r.kind === 'carrier' && r.provider === 'first_delivery')!
     expect(carrier.uiCategory).toBe('livraison')
     expect(carrier.usedBy.map((u) => u.kind)).toEqual(['warehouse', 'default_carrier'])
+
+    const intigo = rows.find((r) => r.provider === 'intigo')!
+    expect(intigo.status).toBe('action_required')
+    expect(intigo.rawStatus).toBe('MISSING_CREDENTIALS')
   })
 })
 

@@ -80,6 +80,14 @@ export class IntigoController {
     }
   }
 
+  @RequirePermission('delivery.manage')
+  @Post('accounts/:id/disconnect')
+  async disconnect(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.intigo.disconnect(tenantId, id)
+    return { ok: true as const }
+  }
+
   @RequirePermission('delivery.view')
   @Get('account')
   async account(@Req() req: AuthedRequest) {

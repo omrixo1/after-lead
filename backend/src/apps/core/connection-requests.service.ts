@@ -773,7 +773,7 @@ export class ConnectionRequestsService {
       this.prisma.carrierAccount.findMany({
         where: { tenantId, carrierKey: { in: providers } },
         orderBy: { updatedAt: 'desc' },
-        select: { carrierKey: true, name: true, active: true, updatedAt: true },
+        select: { carrierKey: true, name: true, active: true, updatedAt: true, credentialsEnc: true },
       }),
       this.prisma.fulfillmentAccount.findMany({
         where: { tenantId, provider: { in: providers } },
@@ -789,7 +789,19 @@ export class ConnectionRequestsService {
       }),
     ])
 
-    return buildConnectionStates({ providers, apps, requests, carriers, fulfillments })
+    return buildConnectionStates({
+      providers,
+      apps,
+      requests,
+      carriers: carriers.map((c) => ({
+        carrierKey: c.carrierKey,
+        name: c.name,
+        active: c.active,
+        updatedAt: c.updatedAt,
+        hasCredentials: Boolean(c.credentialsEnc),
+      })),
+      fulfillments,
+    })
   }
 
   shopifySetupMeta() {

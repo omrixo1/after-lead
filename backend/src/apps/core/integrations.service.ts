@@ -48,10 +48,9 @@ export class IntegrationsService {
         where: { tenantId, status: { not: 'DISCONNECTED' } },
         _count: { _all: true },
       }),
-      this.prisma.carrierAccount.groupBy({
-        by: ['carrierKey'],
+      this.prisma.carrierAccount.findMany({
         where: { tenantId, active: true },
-        _count: { _all: true },
+        select: { carrierKey: true, credentialsEnc: true },
       }),
       this.prisma.fulfillmentAccount.findFirst({
         where: { tenantId, provider: 'shipper' },
@@ -61,7 +60,9 @@ export class IntegrationsService {
     const counts = new Map<string, number>()
     for (const row of apps) counts.set(row.provider, row._count._all)
     for (const row of carriers) {
-      counts.set(row.carrierKey, (counts.get(row.carrierKey) ?? 0) + row._count._all)
+      // Intigo shell rows (no API key) must not show as « 1 connecté(s) ».
+      if (row.carrierKey === 'intigo' && !row.credentialsEnc) continue
+      counts.set(row.carrierKey, (counts.get(row.carrierKey) ?? 0) + 1)
     }
     // Shipper as a carrier (DELIVERY_ONLY) is already counted through its CarrierAccount.
     if (shipper && shipper.status !== 'DISCONNECTED' && !counts.get('shipper')) {
@@ -175,6 +176,7 @@ export class IntegrationsService {
       if (shippingSettings?.defaultCarrierAccountId === carrier.id) {
         usedBy.push({ kind: 'default_carrier', label: 'Livreur par défaut' })
       }
+      const intigoMissingKey = carrier.carrierKey === 'intigo' && !carrier.credentialsEnc
       rows.push({
         id: carrier.id,
         kind: 'carrier',
@@ -184,8 +186,8 @@ export class IntegrationsService {
         logo: meta?.logo ?? '',
         uiCategory: 'livraison',
         account: carrier.name,
-        status: carrier.active ? 'connected' : 'disconnected',
-        rawStatus: carrier.active ? 'ACTIVE' : 'INACTIVE',
+        status: intigoMissingKey ? 'action_required' : carrier.active ? 'connected' : 'disconnected',
+        rawStatus: intigoMissingKey ? 'MISSING_CREDENTIALS' : carrier.active ? 'ACTIVE' : 'INACTIVE',
         lastError: null,
         usedBy,
         createdAt: carrier.createdAt.toISOString(),

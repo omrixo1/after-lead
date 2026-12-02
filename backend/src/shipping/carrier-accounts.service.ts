@@ -140,6 +140,13 @@ export class CarrierAccountsService {
     if (body.carrierKey === MOCK_CARRIER_KEY && !(await isMockCarrierTenant(this.prisma, tenantId))) {
       throw new BadRequestException(apiMessage('shipping.unknownCarrier', { carrierKey: body.carrierKey }))
     }
+    if (body.carrierKey === 'intigo') {
+      const apiKey =
+        body.credentials && typeof body.credentials.apiKey === 'string' ? body.credentials.apiKey.trim() : ''
+      if (apiKey.length < 8) {
+        throw new BadRequestException(apiMessage('shipping.intigoApiKeyRequired'))
+      }
+    }
     if (body.warehouseId) {
       const wh = await this.prisma.warehouse.findFirst({
         where: { id: body.warehouseId, tenantId },

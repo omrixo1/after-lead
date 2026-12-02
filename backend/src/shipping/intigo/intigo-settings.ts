@@ -28,6 +28,10 @@ export type IntigoSettings = {
   lastPolledAt?: string | null
   /** Domaine boutique envoyé dans `source.shop_url` si la commande n’a pas de connexion. */
   shopUrl?: string | null
+  /** Last 4 chars of the API key (non-secret hint for the settings UI). */
+  apiKeyLast4?: string | null
+  /** Last successful regions sync (ISO). */
+  regionsSyncedAt?: string | null
 }
 
 /** Default: poll at most every 6 hours (webhook is primary). */
@@ -81,5 +85,10 @@ export function parseIntigoSettings(raw: unknown): IntigoSettings {
     pollingMinutes,
     lastPolledAt: typeof obj.lastPolledAt === 'string' ? obj.lastPolledAt : null,
     shopUrl: typeof obj.shopUrl === 'string' && obj.shopUrl.trim() ? obj.shopUrl.trim() : null,
+    apiKeyLast4:
+      typeof obj.apiKeyLast4 === 'string' && /^[a-zA-Z0-9]{2,8}$/.test(obj.apiKeyLast4.trim())
+        ? obj.apiKeyLast4.trim()
+        : null,
+    regionsSyncedAt: typeof obj.regionsSyncedAt === 'string' ? obj.regionsSyncedAt : null,
   }
 }
