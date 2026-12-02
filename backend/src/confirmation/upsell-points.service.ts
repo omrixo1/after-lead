@@ -10,6 +10,7 @@ import {
   Prisma,
   UpsellPointKind,
   UpsellPointStatus,
+  UpsellPointsMethod,
   UpsellValidateOn,
 } from '@prisma/client'
 
@@ -17,9 +18,13 @@ import type { SellLine } from '../analytics/sell-delta'
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
 import {
+  parseQuantityLevels,
+  parseQuantityOverrides,
   scalePoints,
   scoreUpsellPoints,
   type ProductBonusRule,
+  type QuantityLevelPoint,
+  type QuantityProductOverride,
   type UpsellRuleSnapshot,
 } from './upsell-points.scoring'
 import { NOT_HELD_LEVEL } from '../inventory/stock-position'
@@ -47,7 +52,10 @@ export class UpsellPointsService {
     return {
       id: row.id,
       enabled: row.enabled,
+      method: row.method ?? UpsellPointsMethod.AMOUNT,
       pointsPerTndAdded: row.pointsPerTndAdded,
+      quantityLevelPoints: parseQuantityLevels(row.quantityLevelPoints),
+      quantityProductOverrides: parseQuantityOverrides(row.quantityProductOverrides),
       fixedPointsQuantityUpsell: row.fixedPointsQuantityUpsell,
       fixedPointsCrossSell: row.fixedPointsCrossSell,
       fixedPointsUpgrade: row.fixedPointsUpgrade,
@@ -97,7 +105,10 @@ export class UpsellPointsService {
     actorUserId: string,
     body: {
       enabled?: boolean
+      method?: UpsellPointsMethod
       pointsPerTndAdded?: number
+      quantityLevelPoints?: QuantityLevelPoint[]
+      quantityProductOverrides?: QuantityProductOverride[]
       fixedPointsQuantityUpsell?: number
       fixedPointsCrossSell?: number
       fixedPointsUpgrade?: number
@@ -121,17 +132,34 @@ export class UpsellPointsService {
         apiMessage('confirmation.upsellValidateDeliveredOnly'),
       )
     }
+    if (
+      body.method != null &&
+      body.method !== UpsellPointsMethod.AMOUNT &&
+      body.method !== UpsellPointsMethod.QUANTITY
+    ) {
+      throw new BadRequestException(apiMessage('confirmation.upsellValidateDeliveredOnly'))
+    }
     const earningRoles =
       body.earningRoles !== undefined
         ? this.earningRolesOf({ earningRoles: body.earningRoles })
         : this.earningRolesOf(current)
+
+    const quantityLevelPoints = parseQuantityLevels(
+      body.quantityLevelPoints ?? current.quantityLevelPoints,
+    )
+    const quantityProductOverrides = parseQuantityOverrides(
+      body.quantityProductOverrides ?? current.quantityProductOverrides,
+    ).filter((o) => o.productId.trim().length > 0)
 
     const row = await this.prisma.upsellPointsRuleSet.create({
       data: {
         tenantId,
         validFrom: body.validFrom ? new Date(body.validFrom) : new Date(),
         enabled: body.enabled ?? current.enabled,
+        method: body.method ?? current.method ?? UpsellPointsMethod.AMOUNT,
         pointsPerTndAdded: body.pointsPerTndAdded ?? current.pointsPerTndAdded,
+        quantityLevelPoints: quantityLevelPoints as Prisma.InputJsonValue,
+        quantityProductOverrides: quantityProductOverrides as Prisma.InputJsonValue,
         fixedPointsQuantityUpsell:
           body.fixedPointsQuantityUpsell ?? current.fixedPointsQuantityUpsell,
         fixedPointsCrossSell:
@@ -163,10 +191,13 @@ export class UpsellPointsService {
         metadata: {
           previousId: current.id,
           enabled: row.enabled,
+          method: row.method,
           validateOn: row.validateOn,
           earningRoles,
           allowManagerAdjust: row.allowManagerAdjust,
           pointsPerTndAdded: row.pointsPerTndAdded,
+          quantityLevelPoints,
+          quantityProductOverrides,
           tndPerPoint: Number(row.tndPerPoint),
           dailyCap: row.dailyCap,
           monthlyCap: row.monthlyCap,
@@ -179,7 +210,10 @@ export class UpsellPointsService {
 
   private toSnapshot(row: Awaited<ReturnType<typeof this.getActiveRules>>): UpsellRuleSnapshot {
     return {
+      method: (row.method ?? UpsellPointsMethod.AMOUNT) as 'AMOUNT' | 'QUANTITY',
       pointsPerTndAdded: row.pointsPerTndAdded,
+      quantityLevelPoints: parseQuantityLevels(row.quantityLevelPoints),
+      quantityProductOverrides: parseQuantityOverrides(row.quantityProductOverrides),
       fixedPointsQuantityUpsell: row.fixedPointsQuantityUpsell,
       fixedPointsCrossSell: row.fixedPointsCrossSell,
       fixedPointsUpgrade: row.fixedPointsUpgrade,
@@ -213,6 +247,7 @@ export class UpsellPointsService {
         lines: [],
         totalPoints: 0,
         capped: false,
+        method: rules.method ?? UpsellPointsMethod.AMOUNT,
         ruleSetId: rules.id,
         tndPerPoint: Number(rules.tndPerPoint),
         pendingValueTnd: 0,
@@ -233,6 +268,7 @@ export class UpsellPointsService {
         lines: [],
         totalPoints: 0,
         capped: false,
+        method: rules.method ?? UpsellPointsMethod.AMOUNT,
         ruleSetId: rules.id,
         tndPerPoint: Number(rules.tndPerPoint),
         pendingValueTnd: 0,
@@ -254,6 +290,7 @@ export class UpsellPointsService {
     })
     return {
       ...scored,
+      method: scored.breakdown.method,
       ruleSetId: rules.id,
       tndPerPoint: Number(rules.tndPerPoint),
       pendingValueTnd: scored.totalPoints * Number(rules.tndPerPoint),
@@ -402,10 +439,20 @@ export class UpsellPointsService {
       usedMonthly: usage.monthlyPoints,
     })
 
-    if (!scored.lines.length) return { created: 0 }
+    const breakdown = {
+      ...scored.breakdown,
+      ruleSetId: rules.id,
+    }
+    await this.prisma.order.update({
+      where: { id: args.orderId },
+      data: { upsellPointsBreakdown: breakdown as Prisma.InputJsonValue },
+    })
+
+    const earnLines = scored.lines.filter((l) => l.points > 0 || l.kind === 'DOWN_SELL')
+    if (!earnLines.length) return { created: 0, totalPoints: scored.totalPoints }
 
     await this.prisma.upsellPointLedger.createMany({
-      data: scored.lines.map((l) => ({
+      data: earnLines.map((l) => ({
         tenantId: args.tenantId,
         orderId: args.orderId,
         agentUserId: agentId,
@@ -417,7 +464,7 @@ export class UpsellPointsService {
         meta: (l.meta ?? { capped: scored.capped }) as Prisma.InputJsonValue,
       })),
     })
-    return { created: scored.lines.length, totalPoints: scored.totalPoints }
+    return { created: earnLines.length, totalPoints: scored.totalPoints }
   }
 
   async onOrderStatusChange(args: {

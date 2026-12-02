@@ -2,10 +2,25 @@ import { apiFetch } from '@/lib/api'
 
 export type UpsellEarningRole = 'AGENT' | 'OWNER' | 'TENANT_ADMIN'
 
+export type UpsellPointsMethod = 'AMOUNT' | 'QUANTITY'
+
+export type QuantityLevelPoint = { units: number; points: number }
+
+export type QuantityProductOverride = {
+  productId: string
+  levels: QuantityLevelPoint[]
+  /** UI-only display title */
+  title?: string
+  imageUrl?: string | null
+}
+
 export type UpsellRules = {
   id: string
   enabled: boolean
+  method: UpsellPointsMethod
   pointsPerTndAdded: number
+  quantityLevelPoints: QuantityLevelPoint[]
+  quantityProductOverrides: QuantityProductOverride[]
   fixedPointsQuantityUpsell: number
   fixedPointsCrossSell: number
   fixedPointsUpgrade: number
@@ -30,6 +45,7 @@ export type UpsellPreview = {
   pendingValueTnd: number
   capped: boolean
   enabled?: boolean
+  method?: UpsellPointsMethod
   lines: Array<{
     kind: string
     addedValueTnd: number

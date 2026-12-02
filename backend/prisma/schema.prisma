@@ -1057,6 +1057,8 @@ model Order {
   utmCampaign       String?
   /// Lignes au moment de la création (référence upsell/cross/down).
   originalLines     Json?
+  /// Audit snapshot of agent reward points: { method, before, after, points, lines, ruleSetId }.
+  upsellPointsBreakdown Json?
   /// Deltas de vente à la confirmation (montants TND).
   upsellAmount      Decimal        @default(0) @db.Decimal(12, 3)
   crossSellAmount   Decimal        @default(0) @db.Decimal(12, 3)
@@ -4438,6 +4440,14 @@ enum UpsellValidateOn {
   COD_COLLECTED
 }
 
+/// How agent reward points are calculated (one method per rule set).
+enum UpsellPointsMethod {
+  /// 1 point per X TND of net value the agent added vs originalLines.
+  AMOUNT
+  /// Points from quantity-offer levels (×1 / ×2 / ×3…) vs original level.
+  QUANTITY
+}
+
 /// Règles de points upsell versionnées (validFrom = début d’application).
 /// La confirmation ne fait que créer des points PENDING ; la validation
 /// n’intervient qu’à Livrée ou Encaissement reçu (jamais à la confirmation).
@@ -4448,8 +4458,14 @@ model UpsellPointsRuleSet {
   validFrom                 DateTime         @default(now())
   /// Système actif pour ce tenant (sinon aucun ledger à la confirmation).
   enabled                   Boolean          @default(true)
-  /// Ex. 0.1 = 1 point pour 10 TND de valeur ajoutée.
+  /// ONE calculation method for this rule set.
+  method                    UpsellPointsMethod @default(AMOUNT)
+  /// Ex. 0.1 = 1 point for 10 TND of net value added (AMOUNT method).
   pointsPerTndAdded         Float            @default(0.1)
+  /// Default level table for QUANTITY method: [{ units, points }] e.g. ×1=0, ×2=5, ×3=10.
+  quantityLevelPoints       Json             @default("[{\"units\":1,\"points\":0},{\"units\":2,\"points\":5},{\"units\":3,\"points\":10}]")
+  /// Per-product level overrides: [{ productId, levels: [{ units, points }] }].
+  quantityProductOverrides  Json             @default("[]")
   fixedPointsQuantityUpsell Int              @default(0)
   fixedPointsCrossSell      Int              @default(0)
   fixedPointsUpgrade        Int              @default(0)

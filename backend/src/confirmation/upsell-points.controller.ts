@@ -9,7 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common'
-import { MembershipRole, UpsellValidateOn } from '@prisma/client'
+import { MembershipRole, UpsellPointsMethod, UpsellValidateOn } from '@prisma/client'
 import type { Request } from 'express'
 import {
   IsArray,
@@ -22,7 +22,9 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator'
+import { Type } from 'class-transformer'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
 import { TOKEN_AUDIENCE_APP } from '../auth/token-audience'
@@ -43,9 +45,33 @@ const ALL = [
 
 const MANAGERS = [MembershipRole.OWNER, MembershipRole.TENANT_ADMIN] as const
 
+class QuantityLevelDto {
+  @IsInt() @Min(1) units!: number
+  @IsNumber() @Min(0) points!: number
+}
+
+class QuantityOverrideDto {
+  @IsString() productId!: string
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => QuantityLevelDto)
+  levels!: QuantityLevelDto[]
+}
+
 class PublishRulesDto {
   @IsOptional() @IsBoolean() enabled?: boolean
+  @IsOptional() @IsEnum(UpsellPointsMethod) method?: UpsellPointsMethod
   @IsOptional() @IsNumber() @Min(0) pointsPerTndAdded?: number
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => QuantityLevelDto)
+  quantityLevelPoints?: QuantityLevelDto[]
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => QuantityOverrideDto)
+  quantityProductOverrides?: QuantityOverrideDto[]
   @IsOptional() @IsInt() @Min(0) fixedPointsQuantityUpsell?: number
   @IsOptional() @IsInt() @Min(0) fixedPointsCrossSell?: number
   @IsOptional() @IsInt() @Min(0) fixedPointsUpgrade?: number

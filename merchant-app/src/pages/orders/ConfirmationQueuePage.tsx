@@ -2386,11 +2386,10 @@ export function ConfirmationQueuePage() {
             >
               <Sparkles className="size-3.5 shrink-0" />
               <span>
-                {t('upsell.points.myPoints')} :{' '}
-                <span className="tabular-nums">
-                  {Math.round(upsellSummary.validatedPoints)}
-                </span>{' '}
-                {t('upsell.points.validatedShort')} ·{' '}
+                {t('upsell.points.monthTotal', {
+                  n: Math.round(upsellSummary.monthValidated),
+                })}
+                {' · '}
                 <span className="tabular-nums">
                   {Math.round(upsellSummary.pendingPoints)}
                 </span>{' '}
@@ -2401,8 +2400,7 @@ export function ConfirmationQueuePage() {
                     · #{upsellSummary.rank}
                     {upsellSummary.totalAgents
                       ? `/${upsellSummary.totalAgents}`
-                      : ''}{' '}
-                    {t('upsell.points.thisMonth')}
+                      : ''}
                   </>
                 ) : null}
               </span>

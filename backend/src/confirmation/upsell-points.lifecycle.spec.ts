@@ -8,7 +8,14 @@ import { scalePoints, scoreUpsellPoints } from './upsell-points.scoring'
 
 describe('upsell points lifecycle', () => {
   const rules = {
+    method: 'AMOUNT' as const,
     pointsPerTndAdded: 0.1,
+    quantityLevelPoints: [
+      { units: 1, points: 0 },
+      { units: 2, points: 5 },
+      { units: 3, points: 10 },
+    ],
+    quantityProductOverrides: [],
     fixedPointsQuantityUpsell: 0,
     fixedPointsCrossSell: 0,
     fixedPointsUpgrade: 0,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ChevronDown, HelpCircle, Plus, X } from 'lucide-react'
 
-import { Button, SkeletonForm } from '@afterlead/ui'
+import { Button, SegmentedControl, SkeletonForm } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -15,16 +15,17 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import { useI18n, type MessageKey } from '@/lib/i18n'
+import { useI18n } from '@/lib/i18n'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
+import { fetchOfferDefaults } from '@/lib/offers-api'
 import {
-  fetchAllUpsellOffers,
   fetchUpsellRules,
   publishUpsellRules,
-  upsertUpsellOffer,
+  type QuantityLevelPoint,
+  type QuantityProductOverride,
   type UpsellEarningRole,
-  type UpsellOffer,
+  type UpsellPointsMethod,
   type UpsellRules,
 } from '@/lib/upsell-points-api'
 import { cn } from '@/lib/utils'
@@ -38,30 +39,9 @@ import { formatAppDateTime } from '@/lib/date-format'
 
 const ROLE_OPTIONS: UpsellEarningRole[] = ['AGENT', 'TENANT_ADMIN', 'OWNER']
 
+const DEFAULT_LEVEL_POINTS: Record<number, number> = { 1: 0, 2: 5, 3: 10 }
+
 type BonusMeta = { title: string; imageUrl: string | null }
-
-type OfferRowDraft = {
-  key: string
-  sourceProductId: string
-  sourceTitle: string
-  sourceImage: string | null
-  addons: Array<{
-    variantId: string
-    title: string
-    imageUrl: string | null
-    label: string | null
-    existingId?: string
-    kind: 'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'
-    replaceLine: boolean
-  }>
-}
-
-const OFFER_KINDS: Array<'COMPLEMENT' | 'BUNDLE_UPGRADE' | 'BIGGER_PACK' | 'FBT'> = [
-  'COMPLEMENT',
-  'BUNDLE_UPGRADE',
-  'BIGGER_PACK',
-  'FBT',
-]
 
 function tndForOnePoint(pointsPerTndAdded: number): number {
   if (!pointsPerTndAdded || pointsPerTndAdded <= 0) return 10
@@ -77,14 +57,39 @@ function fmtNum(n: number, locale: string) {
   return n.toLocaleString(locale, { maximumFractionDigits: 3 })
 }
 
-function rulesEqual(a: UpsellRules, b: UpsellRules): boolean {
-  return JSON.stringify(serializeRules(a)) === JSON.stringify(serializeRules(b))
+function mergeLevels(
+  offerUnits: number[],
+  saved: QuantityLevelPoint[],
+): QuantityLevelPoint[] {
+  const byUnits = new Map(saved.map((r) => [r.units, r.points]))
+  const units = new Set<number>([1, ...offerUnits, ...saved.map((r) => r.units)])
+  return [...units]
+    .filter((u) => u >= 1)
+    .sort((a, b) => a - b)
+    .map((units) => {
+      const savedPts = byUnits.get(units)
+      if (savedPts != null) return { units, points: savedPts }
+      const fallback = DEFAULT_LEVEL_POINTS[units]
+      return { units, points: fallback != null ? fallback : 0 }
+    })
 }
 
 function serializeRules(r: UpsellRules) {
   return {
     enabled: r.enabled,
+    method: r.method ?? 'AMOUNT',
     pointsPerTndAdded: r.pointsPerTndAdded,
+    quantityLevelPoints: [...(r.quantityLevelPoints ?? [])]
+      .map((l) => ({ units: l.units, points: l.points }))
+      .sort((a, b) => a.units - b.units),
+    quantityProductOverrides: [...(r.quantityProductOverrides ?? [])]
+      .map((o) => ({
+        productId: o.productId,
+        levels: [...(o.levels ?? [])]
+          .map((l) => ({ units: l.units, points: l.points }))
+          .sort((a, b) => a.units - b.units),
+      }))
+      .sort((a, b) => a.productId.localeCompare(b.productId)),
     fixedPointsQuantityUpsell: r.fixedPointsQuantityUpsell,
     fixedPointsCrossSell: r.fixedPointsCrossSell,
     fixedPointsUpgrade: r.fixedPointsUpgrade,
@@ -103,34 +108,26 @@ function serializeRules(r: UpsellRules) {
   }
 }
 
-function offersToDraft(offers: UpsellOffer[]): OfferRowDraft[] {
-  const map = new Map<string, OfferRowDraft>()
-  for (const o of offers.filter((x) => x.active !== false)) {
-    let row = map.get(o.sourceProductId)
-    if (!row) {
-      row = {
-        key: o.sourceProductId,
-        sourceProductId: o.sourceProductId,
-        sourceTitle: o.sourceProductTitle || o.sourceProductId.slice(0, 8),
-        sourceImage: null,
-        addons: [],
-      }
-      map.set(o.sourceProductId, row)
-    }
-    const kind = (OFFER_KINDS.includes(o.kind as (typeof OFFER_KINDS)[number])
-      ? o.kind
-      : 'COMPLEMENT') as (typeof OFFER_KINDS)[number]
-    row.addons.push({
-      variantId: o.offerVariantId,
-      title: o.label || o.variant?.title || o.offerVariantId.slice(0, 8),
-      imageUrl: o.variant?.imageUrl ?? null,
-      label: o.label,
-      existingId: o.id,
-      kind,
-      replaceLine: o.replaceLine ?? kind === 'BUNDLE_UPGRADE',
-    })
+function rulesEqual(a: UpsellRules, b: UpsellRules): boolean {
+  return JSON.stringify(serializeRules(a)) === JSON.stringify(serializeRules(b))
+}
+
+function normalizeRules(
+  active: UpsellRules,
+  offerUnits: number[],
+): UpsellRules {
+  return {
+    ...active,
+    method: active.method === 'QUANTITY' ? 'QUANTITY' : 'AMOUNT',
+    quantityLevelPoints: mergeLevels(
+      offerUnits,
+      active.quantityLevelPoints ?? [],
+    ),
+    quantityProductOverrides: (active.quantityProductOverrides ?? []).map((o) => ({
+      ...o,
+      levels: mergeLevels(offerUnits, o.levels ?? []),
+    })),
   }
-  return [...map.values()]
 }
 
 function FieldTip({ text }: { text: string }) {
@@ -291,6 +288,50 @@ function ProductThumb({ imageUrl }: { imageUrl?: string | null }) {
   )
 }
 
+function LevelPointsTable({
+  levels,
+  onChange,
+  disabled,
+}: {
+  levels: QuantityLevelPoint[]
+  onChange: (next: QuantityLevelPoint[]) => void
+  disabled?: boolean
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[280px] text-start text-[13px]">
+        <thead>
+          <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
+            <th className="pb-2 pe-2 font-medium">{t('settings.upsell.col.level')}</th>
+            <th className="pb-2 pe-2 font-medium">{t('settings.upsell.col.levelPoints')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {levels.map((row, i) => (
+            <tr key={row.units} className="border-b border-neutral-100 dark:border-neutral-800">
+              <td className="py-2 pe-2 tabular-nums">×{row.units}</td>
+              <td className="py-2 pe-2">
+                <InlineNum
+                  value={row.points}
+                  width="w-20"
+                  min={0}
+                  disabled={disabled}
+                  onChange={(n) => {
+                    const next = [...levels]
+                    next[i] = { ...row, points: typeof n === 'number' ? n : 0 }
+                    onChange(next)
+                  }}
+                />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean }) {
   const { token } = useAuth()
   const { t, locale } = useI18n()
@@ -298,50 +339,39 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
   const [baseline, setBaseline] = useState<UpsellRules | null>(null)
   const [rules, setRules] = useState<UpsellRules | null>(null)
-  const [offersBaseline, setOffersBaseline] = useState<UpsellOffer[]>([])
-  const [offerRows, setOfferRows] = useState<OfferRowDraft[]>([])
+  const [offerUnits, setOfferUnits] = useState<number[]>([1, 2, 3])
   const [bonusOpen, setBonusOpen] = useState(false)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [tndStepDraft, setTndStepDraft] = useState<number | ''>(10)
   const [bonusMeta, setBonusMeta] = useState<Record<string, BonusMeta>>({})
+  const [overrideMeta, setOverrideMeta] = useState<Record<string, BonusMeta>>({})
 
   useEffect(() => {
     if (!token || !canManage) return
-    Promise.all([fetchUpsellRules(token), fetchAllUpsellOffers(token)])
-      .then(([r, o]) => {
-        setRules(r.active)
-        setBaseline(r.active)
-        setTndStepDraft(tndForOnePoint(r.active.pointsPerTndAdded))
-        setOffersBaseline(o)
-        setOfferRows(offersToDraft(o))
+    Promise.all([fetchUpsellRules(token), fetchOfferDefaults(token)])
+      .then(([r, defaults]) => {
+        const units = [
+          1,
+          ...defaults.items.map((d) => d.units).filter((u) => u >= 1),
+        ]
+        setOfferUnits(units)
+        const normalized = normalizeRules(r.active, units)
+        setRules(normalized)
+        setBaseline(normalized)
+        setTndStepDraft(tndForOnePoint(normalized.pointsPerTndAdded))
         const hasFixed =
-          r.active.fixedPointsCrossSell > 0 ||
-          r.active.fixedPointsUpgrade > 0 ||
-          r.active.fixedPointsQuantityUpsell > 0
+          normalized.fixedPointsCrossSell > 0 ||
+          normalized.fixedPointsUpgrade > 0 ||
+          normalized.fixedPointsQuantityUpsell > 0 ||
+          (normalized.productBonuses?.length ?? 0) > 0
         setBonusOpen(hasFixed)
       })
       .catch((e: Error) => setErr(e.message))
   }, [token, canManage])
 
-  const dirtyRules = Boolean(rules && baseline && !rulesEqual(rules, baseline))
-  const dirtyOffers = useMemo(() => {
-    const a = JSON.stringify(
-      offersToDraft(offersBaseline).map((r) => ({
-        id: r.sourceProductId,
-        addons: r.addons.map((x) => x.variantId).sort(),
-      })),
-    )
-    const b = JSON.stringify(
-      offerRows.map((r) => ({
-        id: r.sourceProductId,
-        addons: r.addons.map((x) => x.variantId).sort(),
-      })),
-    )
-    return a !== b
-  }, [offerRows, offersBaseline])
-  const dirty = dirtyRules || dirtyOffers
+  const dirty = Boolean(rules && baseline && !rulesEqual(rules, baseline))
   useUnsavedGuard(dirty)
 
   const changeSummary = useMemo(() => {
@@ -354,7 +384,16 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
           : t('settings.upsell.summary.enabledOff'),
       )
     }
-    if (rules.pointsPerTndAdded !== baseline.pointsPerTndAdded) {
+    if (rules.method !== baseline.method) {
+      parts.push(t('settings.upsell.summary.method'))
+    }
+    if (
+      rules.pointsPerTndAdded !== baseline.pointsPerTndAdded ||
+      JSON.stringify(rules.quantityLevelPoints) !==
+        JSON.stringify(baseline.quantityLevelPoints) ||
+      JSON.stringify(rules.quantityProductOverrides) !==
+        JSON.stringify(baseline.quantityProductOverrides)
+    ) {
       parts.push(t('settings.upsell.summary.baseRule'))
     }
     if (rules.tndPerPoint !== baseline.tndPerPoint) {
@@ -366,16 +405,11 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
     if (
       rules.fixedPointsCrossSell !== baseline.fixedPointsCrossSell ||
       rules.fixedPointsUpgrade !== baseline.fixedPointsUpgrade ||
-      rules.fixedPointsQuantityUpsell !== baseline.fixedPointsQuantityUpsell
+      rules.fixedPointsQuantityUpsell !== baseline.fixedPointsQuantityUpsell ||
+      JSON.stringify(rules.productBonuses) !== JSON.stringify(baseline.productBonuses)
     ) {
       parts.push(t('settings.upsell.summary.bonus'))
     }
-    if (
-      JSON.stringify(rules.productBonuses) !== JSON.stringify(baseline.productBonuses)
-    ) {
-      parts.push(t('settings.upsell.summary.productBonus'))
-    }
-    if (dirtyOffers) parts.push(t('settings.upsell.summary.offers'))
     if (
       rules.dailyCap !== baseline.dailyCap ||
       rules.monthlyCap !== baseline.monthlyCap ||
@@ -386,10 +420,24 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
       parts.push(t('settings.upsell.summary.advanced'))
     }
     return parts.length ? parts.join(' · ') : t('settings.common.unsavedChanges')
-  }, [dirty, dirtyOffers, rules, baseline, t])
+  }, [dirty, rules, baseline, t])
 
   const example = useMemo(() => {
     if (!rules) return null
+    const event =
+      rules.validateOn === 'COD_COLLECTED'
+        ? t('settings.upsell.validate.cod').toLowerCase()
+        : t('settings.upsell.validate.delivered').toLowerCase()
+    if (rules.method === 'QUANTITY') {
+      const levels = rules.quantityLevelPoints ?? []
+      const from = levels.find((l) => l.units === 1)?.points ?? 0
+      const toRow = levels.find((l) => l.units === 3) ?? levels[levels.length - 1]
+      const toUnits = toRow?.units ?? 3
+      const toPts = toRow?.points ?? 10
+      const pts = Math.max(0, toPts - from)
+      const pay = Math.round(pts * rules.tndPerPoint * 1000) / 1000
+      return { kind: 'QUANTITY' as const, fromUnits: 1, toUnits, pts, pay, event }
+    }
     const step =
       typeof tndStepDraft === 'number' && tndStepDraft > 0
         ? tndStepDraft
@@ -397,14 +445,18 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
     const added = 49
     const pts = Math.max(0, Math.floor(added / step))
     const pay = Math.round(pts * rules.tndPerPoint * 1000) / 1000
-    return { added, pts, pay, step }
-  }, [rules, tndStepDraft])
+    return { kind: 'AMOUNT' as const, added, pts, pay, step, event }
+  }, [rules, tndStepDraft, t])
 
   if (!canManage) return null
 
   function patch(p: Partial<UpsellRules>) {
     if (!rules) return
     setRules({ ...rules, ...p })
+  }
+
+  function setMethod(method: UpsellPointsMethod) {
+    patch({ method })
   }
 
   function toggleRole(role: UpsellEarningRole) {
@@ -423,7 +475,6 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
     if (!baseline) return
     setRules(baseline)
     setTndStepDraft(tndForOnePoint(baseline.pointsPerTndAdded))
-    setOfferRows(offersToDraft(offersBaseline))
     setErr(null)
   }
 
@@ -432,68 +483,46 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
     setBusy(true)
     setErr(null)
     try {
-      let nextRules = rules
-      if (dirtyRules) {
-        nextRules = await publishUpsellRules(token, {
-          enabled: rules.enabled,
-          pointsPerTndAdded: rules.pointsPerTndAdded,
-          fixedPointsQuantityUpsell: rules.fixedPointsQuantityUpsell,
-          fixedPointsCrossSell: rules.fixedPointsCrossSell,
-          fixedPointsUpgrade: rules.fixedPointsUpgrade,
-          dailyCap: rules.dailyCap,
-          monthlyCap: rules.monthlyCap,
-          tndPerPoint: rules.tndPerPoint,
-          validateOn: rules.validateOn,
-          earningRoles: rules.earningRoles,
-          allowManagerAdjust: rules.allowManagerAdjust,
-          productBonuses: rules.productBonuses.map((b) => ({
-            productId: b.productId,
-            variantId: b.variantId,
-            sku: b.sku,
-            points: b.points,
-          })),
-        })
-        setRules(nextRules)
-        setBaseline(nextRules)
-        setTndStepDraft(tndForOnePoint(nextRules.pointsPerTndAdded))
-      }
-
-      if (dirtyOffers) {
-        const desired = new Set<string>()
-        for (const row of offerRows) {
-          for (const a of row.addons) {
-            desired.add(`${row.sourceProductId}::${a.variantId}`)
-            await upsertUpsellOffer(token, {
-              sourceProductId: row.sourceProductId,
-              offerVariantId: a.variantId,
-              label: a.label,
-              active: true,
-              kind: a.kind,
-              replaceLine: a.replaceLine || a.kind === 'BUNDLE_UPGRADE',
-            })
-          }
-        }
-        for (const o of offersBaseline) {
-          const key = `${o.sourceProductId}::${o.offerVariantId}`
-          if (!desired.has(key) && o.active !== false) {
-            await upsertUpsellOffer(token, {
-              sourceProductId: o.sourceProductId,
-              offerVariantId: o.offerVariantId,
-              label: o.label,
-              active: false,
-            })
-          }
-        }
-        const refreshed = await fetchAllUpsellOffers(token)
-        setOffersBaseline(refreshed)
-        setOfferRows(offersToDraft(refreshed))
-      }
+      const nextRules = await publishUpsellRules(token, {
+        enabled: rules.enabled,
+        method: rules.method,
+        pointsPerTndAdded: rules.pointsPerTndAdded,
+        quantityLevelPoints: rules.quantityLevelPoints,
+        quantityProductOverrides: rules.quantityProductOverrides.map((o) => ({
+          productId: o.productId,
+          levels: o.levels,
+        })),
+        fixedPointsQuantityUpsell: rules.fixedPointsQuantityUpsell,
+        fixedPointsCrossSell: rules.fixedPointsCrossSell,
+        fixedPointsUpgrade: rules.fixedPointsUpgrade,
+        dailyCap: rules.dailyCap,
+        monthlyCap: rules.monthlyCap,
+        tndPerPoint: rules.tndPerPoint,
+        validateOn: rules.validateOn,
+        earningRoles: rules.earningRoles,
+        allowManagerAdjust: rules.allowManagerAdjust,
+        productBonuses: rules.productBonuses.map((b) => ({
+          productId: b.productId,
+          variantId: b.variantId,
+          sku: b.sku,
+          points: b.points,
+        })),
+      })
+      const normalized = normalizeRules(nextRules, offerUnits)
+      setRules(normalized)
+      setBaseline(normalized)
+      setTndStepDraft(tndForOnePoint(normalized.pointsPerTndAdded))
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }
+
+  const methodItems = [
+    { id: 'AMOUNT', label: t('settings.upsell.method.amount') },
+    { id: 'QUANTITY', label: t('settings.upsell.method.quantity') },
+  ]
 
   return (
     <TooltipProvider delayDuration={200}>
@@ -511,7 +540,6 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
           <SkeletonForm fields={4} />
         ) : (
           <>
-            {/* 1. Top enable card */}
             <section className={sx.card}>
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 space-y-1.5">
@@ -533,29 +561,161 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
               </div>
             </section>
 
-            {/* 2. Base rule */}
             <SettingsSection
               title={t('settings.upsell.baseTitle')}
               description={t('settings.upsell.baseDesc')}
             >
               <div className="space-y-4 text-[14px] leading-7 text-neutral-800 dark:text-neutral-100">
-                <p className="flex flex-wrap items-center gap-x-1">
-                  <span>{t('settings.upsell.base.pointForEach')}</span>
-                  <InlineNum
-                    value={tndStepDraft}
-                    width="w-14"
-                    step={1}
-                    min={1}
-                    onChange={(n) => {
-                      setTndStepDraft(n)
-                      if (typeof n === 'number' && n > 0) {
-                        patch({ pointsPerTndAdded: toPointsPerTnd(n) })
-                      }
-                    }}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium">
+                    {t('settings.upsell.methodLabel')}
+                    <FieldTip text={t('settings.upsell.methodTip')} />
+                  </div>
+                  <SegmentedControl
+                    items={methodItems}
+                    value={rules.method}
+                    onChange={(id) => setMethod(id as UpsellPointsMethod)}
+                    ariaLabel={t('settings.upsell.methodLabel')}
                   />
-                  <span>{t('settings.upsell.base.tndAdded')}</span>
-                  <FieldTip text={t('settings.upsell.base.pointForEachTip')} />
-                </p>
+                </div>
+
+                {rules.method === 'AMOUNT' ? (
+                  <p className="flex flex-wrap items-center gap-x-1">
+                    <span>{t('settings.upsell.base.pointForEach')}</span>
+                    <InlineNum
+                      value={tndStepDraft}
+                      width="w-14"
+                      step={1}
+                      min={1}
+                      onChange={(n) => {
+                        setTndStepDraft(n)
+                        if (typeof n === 'number' && n > 0) {
+                          patch({ pointsPerTndAdded: toPointsPerTnd(n) })
+                        }
+                      }}
+                    />
+                    <span>{t('settings.upsell.base.tndAdded')}</span>
+                    <FieldTip text={t('settings.upsell.base.pointForEachTip')} />
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    <p className="text-[13px] text-neutral-600 dark:text-neutral-300">
+                      {t('settings.upsell.quantity.defaultDesc')}
+                    </p>
+                    <LevelPointsTable
+                      levels={rules.quantityLevelPoints}
+                      onChange={(quantityLevelPoints) => patch({ quantityLevelPoints })}
+                    />
+                    <div className="space-y-2 border-t border-neutral-200 pt-3 dark:border-neutral-700">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-[13px] font-medium">
+                          {t('settings.upsell.quantity.customizeTitle')}
+                        </h3>
+                      </div>
+                      <p className="text-[12px] text-neutral-500">
+                        {t('settings.upsell.quantity.customizeDesc')}
+                      </p>
+                      <div className="space-y-3">
+                        {(rules.quantityProductOverrides ?? []).map((ov, i) => {
+                          const meta = overrideMeta[ov.productId]
+                          const title =
+                            meta?.title ||
+                            ov.title ||
+                            (ov.productId ? ov.productId.slice(0, 8) : '')
+                          return (
+                            <div
+                              key={ov.productId || i}
+                              className="rounded-lg border border-neutral-200 p-3 dark:border-neutral-700"
+                            >
+                              <div className="mb-2 flex items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                  {token ? (
+                                    <ProductSearchPicker
+                                      token={token}
+                                      placeholder={t('settings.upsell.searchProduct')}
+                                      picked={
+                                        ov.productId
+                                          ? {
+                                              title,
+                                              imageUrl: meta?.imageUrl ?? ov.imageUrl ?? null,
+                                            }
+                                          : null
+                                      }
+                                      onClear={() => {
+                                        const next = [...rules.quantityProductOverrides]
+                                        next.splice(i, 1)
+                                        patch({ quantityProductOverrides: next })
+                                      }}
+                                      onPick={(h) => {
+                                        const next = [...rules.quantityProductOverrides]
+                                        next[i] = {
+                                          productId: h.product.id,
+                                          levels: mergeLevels(
+                                            offerUnits,
+                                            next[i]?.levels ?? rules.quantityLevelPoints,
+                                          ),
+                                        }
+                                        patch({ quantityProductOverrides: next })
+                                        setOverrideMeta((m) => ({
+                                          ...m,
+                                          [h.product.id]: {
+                                            title: h.product.title,
+                                            imageUrl: h.imageUrl ?? h.product.imageUrl,
+                                          },
+                                        }))
+                                      }}
+                                    />
+                                  ) : null}
+                                </div>
+                                <button
+                                  type="button"
+                                  className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
+                                  onClick={() =>
+                                    patch({
+                                      quantityProductOverrides:
+                                        rules.quantityProductOverrides.filter((_, j) => j !== i),
+                                    })
+                                  }
+                                  aria-label={t('common.remove')}
+                                >
+                                  <X className="size-4" />
+                                </button>
+                              </div>
+                              <LevelPointsTable
+                                levels={ov.levels}
+                                onChange={(levels) => {
+                                  const next = [...rules.quantityProductOverrides]
+                                  next[i] = { ...ov, levels }
+                                  patch({ quantityProductOverrides: next })
+                                }}
+                              />
+                            </div>
+                          )
+                        })}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          const empty: QuantityProductOverride = {
+                            productId: '',
+                            levels: mergeLevels(offerUnits, rules.quantityLevelPoints),
+                          }
+                          patch({
+                            quantityProductOverrides: [
+                              ...(rules.quantityProductOverrides ?? []),
+                              empty,
+                            ],
+                          })
+                        }}
+                      >
+                        <Plus className="size-3.5" />
+                        {t('settings.upsell.quantity.addOverride')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
                 <p className="flex flex-wrap items-center gap-x-1">
                   <span>{t('settings.upsell.base.pointWorth')}</span>
@@ -593,21 +753,25 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
 
                 {example ? (
                   <div className="rounded-lg border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-[13px] leading-5 text-amber-950 dark:border-amber-500/25 dark:bg-amber-500/10 dark:text-amber-100">
-                    {t('settings.upsell.example', {
-                      added: fmtNum(example.added, dateLocale),
-                      points: fmtNum(example.pts, dateLocale),
-                      pay: fmtNum(example.pay, dateLocale),
-                      event:
-                        rules.validateOn === 'COD_COLLECTED'
-                          ? t('settings.upsell.validate.cod').toLowerCase()
-                          : t('settings.upsell.validate.delivered').toLowerCase(),
-                    })}
+                    {example.kind === 'QUANTITY'
+                      ? t('settings.upsell.example.quantity', {
+                          from: `×${example.fromUnits}`,
+                          to: `×${example.toUnits}`,
+                          points: fmtNum(example.pts, dateLocale),
+                          pay: fmtNum(example.pay, dateLocale),
+                          event: example.event,
+                        })
+                      : t('settings.upsell.example.amount', {
+                          added: fmtNum(example.added, dateLocale),
+                          points: fmtNum(example.pts, dateLocale),
+                          pay: fmtNum(example.pay, dateLocale),
+                          event: example.event,
+                        })}
                   </div>
                 ) : null}
               </div>
             </SettingsSection>
 
-            {/* 3. Bonus (optional) */}
             <Collapsible open={bonusOpen} onOpenChange={setBonusOpen}>
               <section className={sx.card}>
                 <CollapsibleTrigger asChild>
@@ -616,8 +780,8 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                     className="flex w-full items-center justify-between gap-3 text-start"
                   >
                     <div>
-                      <h2 className={sx.sectionTitle}>{t('settings.upsell.bonusTitle')}</h2>
-                      <p className={sx.sectionDesc}>{t('settings.upsell.bonusDesc')}</p>
+                      <h2 className={sx.sectionTitle}>{t('settings.upsell.fixedBonusTitle')}</h2>
+                      <p className={sx.sectionDesc}>{t('settings.upsell.fixedBonusDesc')}</p>
                     </div>
                     <ChevronDown
                       className={cn(
@@ -628,7 +792,7 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                   </button>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                  <div className="mt-4 space-y-3 border-t border-neutral-200 pt-4 dark:border-neutral-700">
+                  <div className="mt-4 space-y-4 border-t border-neutral-200 pt-4 dark:border-neutral-700">
                     <p className="flex flex-wrap items-center gap-2 text-[13px] text-neutral-700 dark:text-neutral-200">
                       <span>{t('settings.upsell.bonus.prefix')}</span>
                       <label className="inline-flex flex-col items-center gap-0.5">
@@ -679,343 +843,133 @@ export function UpsellPointsSettingsSection({ canManage }: { canManage: boolean 
                       <span>{t('settings.upsell.bonus.suffix')}</span>
                       <FieldTip text={t('settings.upsell.bonus.tip')} />
                     </p>
+
+                    <div>
+                      <h3 className="mb-2 text-[13px] font-medium">
+                        {t('settings.upsell.productBonusTitle')}
+                      </h3>
+                      <p className="mb-3 text-[12px] text-neutral-500">
+                        {t('settings.upsell.productBonusDesc')}
+                      </p>
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[420px] text-start text-[13px]">
+                          <thead>
+                            <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
+                              <th className="pb-2 pe-2 font-medium">
+                                {t('settings.upsell.col.product')}
+                              </th>
+                              <th className="pb-2 pe-2 font-medium">
+                                {t('settings.upsell.col.bonusPoints')}
+                              </th>
+                              <th className="w-10 pb-2" />
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(rules.productBonuses ?? []).map((b, i) => {
+                              const metaKey = b.productId || b.sku || `row-${i}`
+                              const meta = bonusMeta[metaKey]
+                              const pickedTitle =
+                                meta?.title ||
+                                b.sku ||
+                                (b.productId ? b.productId.slice(0, 8) : null)
+                              return (
+                                <tr
+                                  key={i}
+                                  className="border-b border-neutral-100 dark:border-neutral-800"
+                                >
+                                  <td className="py-2 pe-2 align-middle">
+                                    {token ? (
+                                      <ProductSearchPicker
+                                        token={token}
+                                        placeholder={t('settings.upsell.searchProduct')}
+                                        picked={
+                                          pickedTitle
+                                            ? {
+                                                title: pickedTitle,
+                                                imageUrl: meta?.imageUrl ?? null,
+                                              }
+                                            : null
+                                        }
+                                        onClear={() => {
+                                          const next = [...rules.productBonuses]
+                                          next[i] = { points: next[i].points }
+                                          patch({ productBonuses: next })
+                                        }}
+                                        onPick={(h) => {
+                                          const next = [...rules.productBonuses]
+                                          next[i] = {
+                                            productId: h.product.id,
+                                            points: next[i]?.points ?? 0,
+                                          }
+                                          patch({ productBonuses: next })
+                                          setBonusMeta((m) => ({
+                                            ...m,
+                                            [h.product.id]: {
+                                              title: h.product.title,
+                                              imageUrl: h.imageUrl ?? h.product.imageUrl,
+                                            },
+                                          }))
+                                        }}
+                                      />
+                                    ) : null}
+                                  </td>
+                                  <td className="py-2 pe-2 align-middle">
+                                    <InlineNum
+                                      value={b.points}
+                                      width="w-20"
+                                      min={0}
+                                      onChange={(n) => {
+                                        const next = [...rules.productBonuses]
+                                        next[i] = {
+                                          ...next[i],
+                                          points: typeof n === 'number' ? n : 0,
+                                        }
+                                        patch({ productBonuses: next })
+                                      }}
+                                    />
+                                  </td>
+                                  <td className="py-2 align-middle">
+                                    <button
+                                      type="button"
+                                      className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
+                                      onClick={() =>
+                                        patch({
+                                          productBonuses: rules.productBonuses.filter(
+                                            (_, j) => j !== i,
+                                          ),
+                                        })
+                                      }
+                                      aria-label={t('common.remove')}
+                                    >
+                                      <X className="size-4" />
+                                    </button>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() =>
+                          patch({
+                            productBonuses: [...rules.productBonuses, { points: 0 }],
+                          })
+                        }
+                      >
+                        <Plus className="size-3.5" />
+                        {t('settings.upsell.addProduct')}
+                      </Button>
+                    </div>
                   </div>
                 </CollapsibleContent>
               </section>
             </Collapsible>
 
-            {/* 4. Product bonuses */}
-            <SettingsSection
-              title={t('settings.upsell.productBonusTitle')}
-              description={t('settings.upsell.productBonusDesc')}
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[420px] text-start text-[13px]">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
-                      <th className="pb-2 pe-2 font-medium">
-                        {t('settings.upsell.col.product')}
-                      </th>
-                      <th className="pb-2 pe-2 font-medium">
-                        {t('settings.upsell.col.bonusPoints')}
-                      </th>
-                      <th className="w-10 pb-2" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(rules.productBonuses ?? []).map((b, i) => {
-                      const metaKey = b.productId || b.sku || `row-${i}`
-                      const meta = bonusMeta[metaKey]
-                      const pickedTitle =
-                        meta?.title ||
-                        b.sku ||
-                        (b.productId ? b.productId.slice(0, 8) : null)
-                      return (
-                        <tr
-                          key={i}
-                          className="border-b border-neutral-100 dark:border-neutral-800"
-                        >
-                          <td className="py-2 pe-2 align-middle">
-                            {token ? (
-                              <ProductSearchPicker
-                                token={token}
-                                placeholder={t('settings.upsell.searchProduct')}
-                                picked={
-                                  pickedTitle
-                                    ? {
-                                        title: pickedTitle,
-                                        imageUrl: meta?.imageUrl ?? null,
-                                      }
-                                    : null
-                                }
-                                onClear={() => {
-                                  const next = [...rules.productBonuses]
-                                  next[i] = { points: next[i].points }
-                                  patch({ productBonuses: next })
-                                }}
-                                onPick={(h) => {
-                                  const next = [...rules.productBonuses]
-                                  next[i] = {
-                                    productId: h.product.id,
-                                    points: next[i]?.points ?? 0,
-                                  }
-                                  patch({ productBonuses: next })
-                                  setBonusMeta((m) => ({
-                                    ...m,
-                                    [h.product.id]: {
-                                      title: h.product.title,
-                                      imageUrl: h.imageUrl ?? h.product.imageUrl,
-                                    },
-                                  }))
-                                }}
-                              />
-                            ) : null}
-                          </td>
-                          <td className="py-2 pe-2 align-middle">
-                            <InlineNum
-                              value={b.points}
-                              width="w-20"
-                              min={0}
-                              onChange={(n) => {
-                                const next = [...rules.productBonuses]
-                                next[i] = {
-                                  ...next[i],
-                                  points: typeof n === 'number' ? n : 0,
-                                }
-                                patch({ productBonuses: next })
-                              }}
-                            />
-                          </td>
-                          <td className="py-2 align-middle">
-                            <button
-                              type="button"
-                              className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
-                              onClick={() =>
-                                patch({
-                                  productBonuses: rules.productBonuses.filter(
-                                    (_, j) => j !== i,
-                                  ),
-                                })
-                              }
-                              aria-label={t('common.remove')}
-                            >
-                              <X className="size-4" />
-                            </button>
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="mt-3"
-                onClick={() =>
-                  patch({
-                    productBonuses: [...rules.productBonuses, { points: 0 }],
-                  })
-                }
-              >
-                <Plus className="size-3.5" />
-                {t('settings.upsell.addProduct')}
-              </Button>
-            </SettingsSection>
-
-            {/* 6. Offers */}
-            <SettingsSection
-              title={t('settings.upsell.offersTitle')}
-              description={t('settings.upsell.offersDesc')}
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[480px] text-start text-[13px]">
-                  <thead>
-                    <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
-                      <th className="pb-2 pe-2 font-medium">
-                        {t('settings.upsell.col.product')}
-                      </th>
-                      <th className="pb-2 pe-2 font-medium">
-                        {t('settings.upsell.col.complements')}
-                      </th>
-                      <th className="w-10 pb-2" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {offerRows.map((row, i) => (
-                      <tr
-                        key={row.key}
-                        className="border-b border-neutral-100 dark:border-neutral-800"
-                      >
-                        <td className="py-2 pe-2 align-top">
-                          {token ? (
-                            <ProductSearchPicker
-                              token={token}
-                              placeholder={t('settings.upsell.searchProduct')}
-                              picked={
-                                row.sourceProductId
-                                  ? {
-                                      title: row.sourceTitle,
-                                      imageUrl: row.sourceImage,
-                                    }
-                                  : null
-                              }
-                              onClear={() => {
-                                setOfferRows((rows) =>
-                                  rows.map((r, j) =>
-                                    j === i
-                                      ? {
-                                          ...r,
-                                          sourceProductId: '',
-                                          sourceTitle: '',
-                                          sourceImage: null,
-                                        }
-                                      : r,
-                                  ),
-                                )
-                              }}
-                              onPick={(h) => {
-                                setOfferRows((rows) =>
-                                  rows.map((r, j) =>
-                                    j === i
-                                      ? {
-                                          ...r,
-                                          sourceProductId: h.product.id,
-                                          sourceTitle: h.product.title,
-                                          sourceImage:
-                                            h.imageUrl ?? h.product.imageUrl,
-                                        }
-                                      : r,
-                                  ),
-                                )
-                              }}
-                            />
-                          ) : null}
-                        </td>
-                        <td className="py-2 pe-2 align-top">
-                          <div className="flex flex-wrap gap-1.5">
-                            {row.addons.map((a) => (
-                              <span
-                                key={a.variantId}
-                                className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-neutral-200 bg-white py-0.5 pe-1.5 ps-0.5 dark:border-neutral-700 dark:bg-neutral-950"
-                              >
-                                <ProductThumb imageUrl={a.imageUrl} />
-                                <span className="max-w-[9rem] truncate text-[12px]">
-                                  {a.title}
-                                </span>
-                                <select
-                                  className="max-w-[8.5rem] rounded-md border border-neutral-200 bg-transparent px-1 py-0.5 text-[11px] dark:border-neutral-700"
-                                  value={a.kind}
-                                  onChange={(e) => {
-                                    const kind = e.target.value as (typeof OFFER_KINDS)[number]
-                                    setOfferRows((rows) =>
-                                      rows.map((r, j) =>
-                                        j === i
-                                          ? {
-                                              ...r,
-                                              addons: r.addons.map((x) =>
-                                                x.variantId === a.variantId
-                                                  ? {
-                                                      ...x,
-                                                      kind,
-                                                      replaceLine: kind === 'BUNDLE_UPGRADE',
-                                                    }
-                                                  : x,
-                                              ),
-                                            }
-                                          : r,
-                                      ),
-                                    )
-                                  }}
-                                  aria-label={t('settings.upsell.offerKind')}
-                                >
-                                  {OFFER_KINDS.map((k) => (
-                                    <option key={k} value={k}>
-                                      {t(`settings.upsell.kind.${k}` as MessageKey)}
-                                    </option>
-                                  ))}
-                                </select>
-                                <button
-                                  type="button"
-                                  className="rounded-full p-0.5 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
-                                  onClick={() =>
-                                    setOfferRows((rows) =>
-                                      rows.map((r, j) =>
-                                        j === i
-                                          ? {
-                                              ...r,
-                                              addons: r.addons.filter(
-                                                (x) => x.variantId !== a.variantId,
-                                              ),
-                                            }
-                                          : r,
-                                      ),
-                                    )
-                                  }
-                                >
-                                  <X className="size-3" />
-                                </button>
-                              </span>
-                            ))}
-                          </div>
-                          {token && row.sourceProductId ? (
-                            <div className="mt-2 max-w-xs">
-                              <ProductSearchPicker
-                                token={token}
-                                placeholder={t('settings.upsell.searchComplement')}
-                                onPick={(h) => {
-                                  setOfferRows((rows) =>
-                                    rows.map((r, j) => {
-                                      if (j !== i) return r
-                                      if (r.addons.some((x) => x.variantId === h.id))
-                                        return r
-                                      return {
-                                        ...r,
-                                        addons: [
-                                          ...r.addons,
-                                          {
-                                            variantId: h.id,
-                                            title:
-                                              h.product.title +
-                                              (!isDefaultVariantTitle(h.title)
-                                                ? ` — ${h.title}`
-                                                : ''),
-                                            imageUrl: h.imageUrl ?? h.product.imageUrl,
-                                            label: null,
-                                            kind: h.isBundle ? 'BUNDLE_UPGRADE' : 'COMPLEMENT',
-                                            replaceLine: Boolean(h.isBundle),
-                                          },
-                                        ],
-                                      }
-                                    }),
-                                  )
-                                }}
-                              />
-                            </div>
-                          ) : null}
-                        </td>
-                        <td className="py-2 align-top">
-                          <button
-                            type="button"
-                            className="rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
-                            onClick={() =>
-                              setOfferRows((rows) => rows.filter((_, j) => j !== i))
-                            }
-                            aria-label={t('common.remove')}
-                          >
-                            <X className="size-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="mt-3"
-                onClick={() =>
-                  setOfferRows((rows) => [
-                    ...rows,
-                    {
-                      key: `new-${Date.now()}`,
-                      sourceProductId: '',
-                      sourceTitle: '',
-                      sourceImage: null,
-                      addons: [],
-                    },
-                  ])
-                }
-              >
-                <Plus className="size-3.5" />
-                {t('settings.upsell.addProduct')}
-              </Button>
-            </SettingsSection>
-
-            {/* 5. Advanced */}
             <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
               <section className={sx.card}>
                 <CollapsibleTrigger asChild>
