@@ -191,6 +191,15 @@ const STATUS_LABEL_FR: Partial<Record<OrderStatus, string>> = {
   [OrderStatus.RETURN_IN_TRANSIT]: 'Retour en cours',
 }
 
+/** Units of the quantity offer behind the order discount (« Remise (offre 2 unités) »); null when it is not per-line. */
+function discountOfferUnits(lines: unknown): number | null {
+  if (!Array.isArray(lines)) return null
+  const units = (lines as Array<{ quantity?: number; channelDiscountPct?: number }>)
+    .filter((l) => Number(l.channelDiscountPct) > 0)
+    .reduce((sum, l) => sum + (Number(l.quantity) || 0), 0)
+  return units > 1 ? units : null
+}
+
 @Injectable()
 export class ShipmentService {
   private readonly logger = new Logger(ShipmentService.name)
@@ -777,7 +786,7 @@ export class ShipmentService {
       }),
       this.settings.getSettings(tenantId),
     ])
-    if (!account) throw new Error('Transporteur introuvable ou désactivé')
+    if (!account) throw new Error('Livreur introuvable ou désactivé')
     if (!order) throw new Error('Commande introuvable')
     if (order.cancelled || order.status === OrderStatus.CANCELLED) throw new Error('Commande annulée')
 
@@ -796,7 +805,7 @@ export class ShipmentService {
       throw new Error(`Statut ${order.status} — attendu CONFIRMED (À étiqueter)`)
     }
     if (order.shipmentSyncedAt && order.trackingNumber && order.carrier !== CARRIER_NONE && !sameCarrier) {
-      throw new Error(`Colis déjà créé chez un autre transporteur (${order.carrier ?? '?'})`)
+      throw new Error(`Colis déjà créé chez un autre livreur (${order.carrier ?? '?'})`)
     }
 
     const pickupDate = this.settings.computePickupDate(settings.dailyCutoffTime)
@@ -827,6 +836,7 @@ export class ShipmentService {
         tenantId,
         { id: order.id, status: order.status, stageId: order.stageId },
         opts.actorUserId,
+        { awaitFinalize: true },
       ),
     ])
     if (!committed) throw new Error('Aucun sac réservé pour cette commande')
@@ -1911,20 +1921,22 @@ export class ShipmentService {
     // The carrier assigned to each parcel is printed big at the top of its label.
     const assignedCarriers = this.orderCarriers
       ? await this.orderCarriers.resolveMany(tenantId, orders)
-      : new Map<string, { name: string } | null>()
+      : new Map<string, { name: string; carrierKey?: string } | null>()
     const bagFormats = await this.bagFormatsByOrder(
       tenantId,
       orders.map((o) => o.id),
       documentLocale,
     )
     const firstCarrier = orders[0]?.carrier?.trim() || ''
-    const carrierName =
-      assignedCarriers.get(orders[0]?.id ?? '')?.name?.trim() ||
-      orders[0]?.carrierAccount?.name?.trim() ||
-      (firstCarrier && firstCarrier !== CARRIER_NONE && firstCarrier !== 'internal'
-        ? firstCarrier
-        : '—')
     const storeName = firstSender.name || tenant?.name?.trim() || 'Boutique'
+    const firstIsOwn =
+      assignedCarriers.get(orders[0]?.id ?? '')?.carrierKey === 'internal' ||
+      orders[0]?.carrierAccount?.carrierKey === 'internal'
+    const carrierName = firstIsOwn
+      ? storeName
+      : assignedCarriers.get(orders[0]?.id ?? '')?.name?.trim() ||
+        orders[0]?.carrierAccount?.name?.trim() ||
+        (firstCarrier && firstCarrier !== CARRIER_NONE && firstCarrier !== 'internal' ? firstCarrier : '—')
     const decimals = settings.labelDecimals === 2 ? 2 : 3
     const showTaxId = settings.showTaxIdOnLabel === true
     const maxLines = 8
@@ -1997,8 +2009,11 @@ export class ShipmentService {
         // Printed as text only: the barcode carries the short code.
         trackingNumber: tracking,
         barcodeCode: barcodeValue,
+        // « Mes propres livreurs »: the store prints its own name, there is no carrier company to show.
         carrierName:
-          assignedCarriers.get(o.id)?.name?.trim() || o.carrierAccount?.name?.trim() || undefined,
+          assignedCarriers.get(o.id)?.carrierKey === 'internal' || o.carrierAccount?.carrierKey === 'internal'
+            ? sender.name || tenant?.name?.trim() || 'Boutique'
+            : assignedCarriers.get(o.id)?.name?.trim() || o.carrierAccount?.name?.trim() || undefined,
         bagFormat: bagFormats.get(o.id) ?? null,
         customerName: o.customerName,
         customerPhone: o.customerPhone,
@@ -2025,6 +2040,7 @@ export class ShipmentService {
         shippingFee,
         discount,
         discountLabel: discount > 0 ? orderDiscountLabel(Array.isArray(o.lines) ? (o.lines as Array<{ channelDiscountLabel?: string }>) : []) : null,
+        discountUnits: discount > 0 ? discountOfferUnits(o.lines) : null,
         totalTtc,
         totalHt,
         vatAmount,
@@ -2469,13 +2485,16 @@ export class ShipmentService {
 
 
     /** Mode Sans transporteur — numéro After Lead + label HTML (pas de compte). */
-    if (!account) {
+    // « Mes propres livreurs » is a real livreur but has no carrier API: same After Lead number + label, and the order
+    // keeps the in-house livreur assigned.
+    const ownLivreur = account?.carrierKey === 'internal' ? account : null
+    if (!account || ownLivreur) {
       const trackingNumber = this.generateAfterLeadTracking(order)
       await perfStep('sync.orderUpdate', () => this.prisma.order.update({
         where: { id: order.id },
         data: {
           carrier: CARRIER_NONE,
-          carrierAccountId: null,
+          carrierAccountId: ownLivreur?.id ?? null,
           trackingNumber,
           carrierRef: `AL-${trackingNumber}`,
           shipmentSyncedAt: new Date(),
@@ -2500,7 +2519,7 @@ export class ShipmentService {
 
     // « Colis prêts »: the scan modal is the only way to create a parcel at a carrier.
     if (!ctx.viaScanSend && (await this.isParcelOnly(tenantId))) {
-      throw new Error('Envoi au transporteur uniquement depuis « Scanner les colis »')
+      throw new Error('Envoi au livreur uniquement depuis « Scanner les colis »')
     }
     const adapter = this.registry.require(account.carrierKey)
     await assertCarrierCallAllowed(this.prisma, tenantId, account.carrierKey)

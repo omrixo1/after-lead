@@ -81,6 +81,20 @@ export function fetchCarrierEstimates(
   return apiFetch<{ items: CarrierEstimate[] }>(`/shipping/tariffs/estimates?${q}`, { token })
 }
 
+export type ManualFeeDefault = { fee: number; source: 'store' | 'livreur' | 'workspace'; livreur: string | null }
+
+/** Delivery fee to prefill on a manual order (store fee → livreur tariff for the zone → workspace default). */
+export function fetchManualFeeDefault(
+  token: string,
+  opts: { boutiqueId?: string | null; governorate?: string | null; delegation?: string | null },
+) {
+  const q = new URLSearchParams()
+  if (opts.boutiqueId) q.set('boutiqueId', opts.boutiqueId)
+  if (opts.governorate) q.set('governorate', opts.governorate)
+  if (opts.delegation) q.set('delegation', opts.delegation)
+  return apiFetch<ManualFeeDefault>(`/shipping/tariffs/default-fee?${q}`, { token })
+}
+
 export function fetchCostDiscrepancies(token: string) {
   return apiFetch<{
     items: Array<{

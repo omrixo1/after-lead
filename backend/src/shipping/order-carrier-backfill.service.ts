@@ -5,11 +5,19 @@ import { PrismaService } from '../prisma/prisma.service'
 import { OrderCarrierService } from './order-carrier.service'
 
 const BATCH = 200
+/** Statuses where the livreur is already needed (label, preparation) but may be missing on older orders. */
+const BACKFILL_STATUSES = [
+  OrderStatus.CONFIRMED,
+  OrderStatus.AWAITING_PARCEL,
+  OrderStatus.AWAITING_STOCK,
+  OrderStatus.PACKING,
+  OrderStatus.READY_TO_SHIP,
+] as const
 
 /**
- * Orders confirmed before the carrier feature have no carrier and could not be printed. Every order still waiting for a
- * label (« À étiqueter » / « Attente colis ») without a carrier gets the carrier its workspace rules / default resolve
- * to. Tenants with no active carrier are left alone. NEVER runs by itself: it is driven by the one-time script
+ * Orders confirmed before the livreur feature have none. Every confirmed order that has not left yet (« À étiqueter »,
+ * « Attente colis »…) without a livreur gets the one its workspace rules / default resolve to; a workspace with no
+ * livreur at all gets « Mes propres livreurs » (created as its default). NEVER runs by itself: it is driven by the one-time script
  * `scripts/backfill-order-carriers.ts` (dry run by default), and is idempotent (an assigned order is never touched).
  */
 @Injectable()
@@ -24,21 +32,30 @@ export class OrderCarrierBackfillService {
       tenantId,
       cancelled: false,
       assignedCarrierAccountId: null,
-      status: { in: [OrderStatus.CONFIRMED, OrderStatus.AWAITING_PARCEL] },
+      status: { in: [...BACKFILL_STATUSES] },
     }
   }
 
-  /** Workspaces that have at least one active carrier (the only ones the backfill can act on). */
-  async tenantsWithCarrier(): Promise<string[]> {
-    const rows = await this.prisma.carrierAccount.findMany({
-      where: { active: true },
+  /** Workspaces that have at least one order waiting without a livreur (read-only). */
+  async tenantsToFix(): Promise<string[]> {
+    const rows = await this.prisma.order.findMany({
+      where: {
+        cancelled: false,
+        assignedCarrierAccountId: null,
+        status: { in: [...BACKFILL_STATUSES] },
+      },
       distinct: ['tenantId'],
       select: { tenantId: true },
     })
     return rows.map((r) => r.tenantId)
   }
 
-  /** What the backfill WOULD do for a workspace: order count per carrier name. Writes nothing. */
+  /** Kept for the older call sites: same as {@link tenantsToFix}. */
+  async tenantsWithCarrier(): Promise<string[]> {
+    return this.tenantsToFix()
+  }
+
+  /** What the backfill WOULD do for a workspace: order count per livreur name (unresolved = « Mes propres livreurs » would be created). Writes nothing. */
   async plan(tenantId: string): Promise<{ eligible: number; byCarrier: Record<string, number>; unresolved: number }> {
     const out = { eligible: 0, byCarrier: {} as Record<string, number>, unresolved: 0 }
     if (!this.orderCarriers) return out

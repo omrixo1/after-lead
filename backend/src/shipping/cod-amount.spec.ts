@@ -90,7 +90,7 @@ describe('labels and manifest print the COD total', () => {
     const data = await svc.printData('t1', 'm1')
     expect(data.rows[0].cod).toBe('749,950 TND')
     expect(data.totalCod).toBe('749,950 TND')
-    expect(data).toMatchObject({ hasCarrier: false, carrierName: 'Sans transporteur', warehouseName: 'Entrepôt' })
+    expect(data).toMatchObject({ hasCarrier: false, carrierName: 'Sans livreur', warehouseName: 'Entrepôt' })
   })
 
   it('manifest without its own warehouse prints the orders’ warehouse', async () => {

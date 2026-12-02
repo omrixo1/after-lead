@@ -154,11 +154,11 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
     case 'stage':
       return `Commande déplacée (${issue.stage ?? '—'}) : retirez-la du lot.`
     case 'sent':
-      return 'Déjà envoyée au transporteur.'
+      return 'Déjà envoyée au livreur.'
     case 'sent_carrier':
       return `Déjà envoyé à ${issue.carrier ?? carrierName} : ne sera pas renvoyé.`
     case 'no_carrier':
-      return 'Aucun transporteur : choisissez-en un dans la liste.'
+      return 'Aucun livreur : choisissez-en un dans la liste.'
     case 'label_stale':
       return 'Étiquette périmée : réimprimez-la.'
     case 'shipper_product':
@@ -172,7 +172,7 @@ export function issueSentence(issue: ScanIssue, carrierName: string): string {
     case 'address':
       return 'Adresse manquante : ajoutez-la.'
     case 'zone':
-      return `Zone non couverte par ${carrierName} : corrigez le gouvernorat ou changez de transporteur.`
+      return `Zone non couverte par ${carrierName} : corrigez le gouvernorat ou changez de livreur.`
     case 'delegation':
       return 'Délégation manquante : renseignez la ville / délégation.'
     case 'delegation_mismatch':

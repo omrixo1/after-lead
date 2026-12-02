@@ -30,13 +30,13 @@ async function main() {
   const prisma = app.get(PrismaService)
   const backfill = app.get(OrderCarrierBackfillService)
 
-  const tenantIds = await backfill.tenantsWithCarrier()
+  const tenantIds = await backfill.tenantsToFix()
   const tenants = await prisma.tenant.findMany({
     where: { id: { in: tenantIds }, ...(only?.length ? { slug: { in: only } } : {}) },
     select: { id: true, slug: true },
     orderBy: { slug: 'asc' },
   })
-  console.log(`Workspaces with an active carrier: ${tenants.length}`)
+  console.log(`Workspaces with orders missing a livreur: ${tenants.length}`)
   const report: Array<{ tenant: string; eligible: number; byCarrier: Record<string, number>; unresolved: number; assigned?: number }> = []
   for (const t of tenants) {
     const plan = await backfill.plan(t.id)
@@ -44,7 +44,7 @@ async function main() {
     const row: (typeof report)[number] = { tenant: t.slug, ...plan }
     if (apply) row.assigned = await backfill.backfillTenant(t.id)
     report.push(row)
-    console.log(`${apply ? 'APPLIED' : 'WOULD CHANGE'} ${t.slug}: ${plan.eligible} order(s) without carrier`, plan.byCarrier, plan.unresolved ? `unresolved=${plan.unresolved}` : '')
+    console.log(`${apply ? 'APPLIED' : 'WOULD CHANGE'} ${t.slug}: ${plan.eligible} order(s) without carrier`, plan.byCarrier, plan.unresolved ? `no livreur configured yet (would get « Mes propres livreurs »)=${plan.unresolved}` : '')
   }
   if (!report.length) console.log('Nothing to do: no order waiting for a label is missing its carrier.')
   const summary = { mode: apply ? 'apply' : 'dry-run', at: new Date().toISOString(), workspaces: report.length, orders: report.reduce((n, r) => n + r.eligible, 0), report }

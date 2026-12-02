@@ -770,13 +770,13 @@ function historyMessage(entry: { type?: string; data?: Record<string, unknown> }
     case 'delivery_attempt':
       return 'Tentative de livraison'
     case 'scan':
-      return 'Scan transporteur'
+      return 'Scan livreur'
     case 'address_change':
       return 'Adresse modifiée'
     case 'phone_change':
       return 'Téléphone modifié'
     case 'partner_action':
-      return 'Action du transporteur'
+      return 'Action du livreur'
     default:
       return type
   }

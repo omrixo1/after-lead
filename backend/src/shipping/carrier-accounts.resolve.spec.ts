@@ -54,13 +54,17 @@ describe('CarrierAccountsService.resolveForOrder + rules', () => {
     expect(assignment.resolve).not.toHaveBeenCalled()
   })
 
-  it('rules none → null (Sans transporteur)', async () => {
-    const { svc, assignment } = build(async () => ({ kind: 'none' }))
+  it('old « Aucun » rule → the in-house livreur (never null when it exists)', async () => {
+    const own = { ...intigo, id: 'acc_own', carrierKey: 'internal', name: 'Mes propres livreurs', isDefault: false }
+    const { svc, assignment, prisma } = build(async () => ({ kind: 'none' }))
+    ;(prisma.carrierAccount.findFirst as jest.Mock).mockImplementation(async (args: { where: Record<string, unknown> }) =>
+      args.where.carrierKey === 'internal' ? own : intigo,
+    )
     const acc = await svc.resolveForOrder(tenantId, 'wh1', undefined, {
       shippingGov: 'Sfax',
       warehouseId: 'wh1',
     })
-    expect(acc).toBeNull()
+    expect(acc?.id).toBe('acc_own')
     expect(assignment.resolve).toHaveBeenCalled()
   })
 
@@ -81,20 +85,29 @@ describe('CarrierAccountsService.resolveForOrder + rules', () => {
     expect(prisma.tenantShippingSettings.findUnique).toHaveBeenCalled()
   })
 
-  it('explicit Aucun default → null (After Lead), even if accounts exist', async () => {
+  it('no default set → any usable account, then the in-house livreur is created (never null with create)', async () => {
     const { svc, prisma } = build(async () => null)
-    ;(prisma.tenantShippingSettings.findUnique as jest.Mock).mockResolvedValue({
-      defaultCarrierAccountId: null as string | null,
-    })
-    const acc = await svc.resolveForOrder(tenantId, null, undefined, {
-      shippingGov: 'Tunis',
-    })
-    expect(acc).toBeNull()
-    expect(prisma.carrierAccount.findFirst).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ tenantId, active: true }),
-      }),
-    )
+    ;(prisma.tenantShippingSettings.findUnique as jest.Mock).mockResolvedValue({ defaultCarrierAccountId: null })
+    ;(prisma.carrierAccount as unknown as { findMany: jest.Mock }).findMany = jest.fn(async () => [])
+    // Reads never write: nothing to resolve → null.
+    expect(await svc.resolveForOrder(tenantId, null, undefined, { shippingGov: 'Tunis' })).toBeNull()
+    const own = { ...intigo, id: 'acc_own', carrierKey: 'internal', name: 'Mes propres livreurs', isDefault: true }
+    const created = jest.fn(async () => own)
+    ;(prisma as unknown as Record<string, unknown>).carrierAccount = {
+      ...(prisma.carrierAccount as object),
+      findFirst: jest.fn(async () => null),
+      findMany: jest.fn(async () => []),
+      updateMany: jest.fn(async () => ({ count: 0 })),
+      create: created,
+      update: jest.fn(async () => own),
+    }
+    ;(prisma as unknown as Record<string, unknown>).tenantShippingSettings = {
+      findUnique: jest.fn(async () => ({ defaultCarrierAccountId: null })),
+      upsert: jest.fn(async () => ({})),
+    }
+    const acc = await svc.resolveForOrder(tenantId, null, undefined, { shippingGov: 'Tunis' }, { create: true })
+    expect(acc?.carrierKey).toBe('internal')
+    expect(created).toHaveBeenCalledTimes(1)
   })
 
   // silence unused import

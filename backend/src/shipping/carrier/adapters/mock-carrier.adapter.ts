@@ -25,7 +25,7 @@ const CAPABILITIES: CarrierCapabilities = {
 @Injectable()
 export class MockCarrierAdapter implements CarrierAdapter {
   readonly key = 'test'
-  readonly displayName = 'Transporteur test'
+  readonly displayName = 'Livreur test'
   readonly capabilities = CAPABILITIES
 
   /** Parcels « created at the carrier », by order: what a real carrier looks up by reference before creating. */
@@ -42,9 +42,9 @@ export class MockCarrierAdapter implements CarrierAdapter {
     const address = order.shippingAddress?.trim() ?? ''
     const phone = (order.customerPhone ?? '').replace(/\D/g, '')
     if (!known) {
-      if (address.length < 5) throw new Error('Adresse incomplète (transporteur test)')
-      if (phone.length < 8) throw new Error('Téléphone invalide (transporteur test)')
-      if (order.shippingNotes?.includes('[test-carrier-fail]')) throw new Error('Refus simulé (transporteur test)')
+      if (address.length < 5) throw new Error('Adresse incomplète (livreur test)')
+      if (phone.length < 8) throw new Error('Téléphone invalide (livreur test)')
+      if (order.shippingNotes?.includes('[test-carrier-fail]')) throw new Error('Refus simulé (livreur test)')
     }
     const created = known ?? this.newTracking()
     // Idempotent like the real carriers: the order id is the reference, a parcel is never created twice.
@@ -55,7 +55,7 @@ export class MockCarrierAdapter implements CarrierAdapter {
       const done = this.timeouts.get(order.id) ?? 0
       if (done < Number(m[1] ?? 1)) {
         this.timeouts.set(order.id, done + 1)
-        throw new Error('timeout : pas de réponse du transporteur test')
+        throw new Error('timeout : pas de réponse du livreur test')
       }
     }
     return { trackingNumber: created, carrierRef: created }

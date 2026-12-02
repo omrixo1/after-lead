@@ -3,10 +3,11 @@ import { AuditSource, OrderStatus, Prisma, ShipmentScanItemStatus } from '@prism
 
 import { ActivityLogService } from '../activity/activity-log.service'
 import { apiMessage } from '../common/api-text'
-import { CARRIER_NONE, isInternalDeliveryEnabled } from '../common/feature-flags'
+import { CARRIER_NONE } from '../common/feature-flags'
 import { OrderChangeHooks } from '../orders/order-change-hooks.service'
+import { mapTnGovernorate } from '../orders/tn-governorates'
 import { PrismaService } from '../prisma/prisma.service'
-import { CarrierAccountsService, carrierRequiresDelegation } from './carrier-accounts.service'
+import { CarrierAccountsService, carrierRequiresDelegation, isUsableCarrierAccount } from './carrier-accounts.service'
 import { assertCarrierCallAllowed, MOCK_CARRIER_KEY } from './carrier-guard'
 import { CarrierRegistry } from './carrier/carrier-registry'
 import { IntigoService } from './intigo/intigo.service'
@@ -22,9 +23,28 @@ export type OrderCarrierRef = {
   requireDelegation: boolean
 }
 
-export type CarrierChoice = OrderCarrierRef & { isDefault: boolean; labelRequired: boolean; testMode: boolean }
+export type CarrierChoice = OrderCarrierRef & {
+  isDefault: boolean
+  labelRequired: boolean
+  testMode: boolean
+  /** Gouvernorats the livreur delivers; null = no list known (assumed everywhere). */
+  coveredGovernorates: string[] | null
+}
 
-export type CarrierChangeSkip = 'not_found' | 'stage' | 'sent' | 'in_send' | 'cancel_failed'
+export type CarrierChangeSkip = 'not_found' | 'stage' | 'sent' | 'in_send' | 'cancel_failed' | 'not_covered'
+
+/** Statuses a livreur can still be changed in: before the parcel leaves (« Attente colis », « À étiqueter »…). */
+const CHANGEABLE_STATUSES: ReadonlySet<OrderStatus> = new Set([
+  OrderStatus.PENDING,
+  OrderStatus.CONFIRMED,
+  OrderStatus.AWAITING_STOCK,
+  OrderStatus.AWAITING_PARCEL,
+  OrderStatus.PACKING,
+  OrderStatus.READY_TO_SHIP,
+  OrderStatus.POSTPONED,
+  OrderStatus.ON_HOLD,
+  OrderStatus.UNREACHABLE,
+])
 
 type OrderForCarrier = {
   id: string
@@ -102,12 +122,7 @@ export class OrderCarrierService implements OnModuleInit {
     })
     const byId = new Map(rows.map((r) => [r.id, r]))
     return all
-      .filter(
-        (a) =>
-          a.active &&
-          (isInternalDeliveryEnabled() || a.carrierKey !== 'internal') &&
-          (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'),
-      )
+      .filter((a) => a.active && (a.hasCredentials || a.carrierKey === 'test' || a.carrierKey === 'internal'))
       .map((a) => {
         const row = byId.get(a.id)
         return {
@@ -119,6 +134,7 @@ export class OrderCarrierService implements OnModuleInit {
           isDefault: a.isDefault,
           labelRequired: a.labelRequired,
           testMode: a.testMode,
+          coveredGovernorates: a.coveredGovernorates,
         }
       })
   }
@@ -127,7 +143,11 @@ export class OrderCarrierService implements OnModuleInit {
    * The carrier of each order: the one assigned, else what the rules / defaults would pick right now (not persisted
    * here: reading never writes). Null = no carrier at all (« Choisir un transporteur »).
    */
-  async resolveMany(tenantId: string, orders: OrderForCarrier[]): Promise<Map<string, OrderCarrierRef | null>> {
+  async resolveMany(
+    tenantId: string,
+    orders: OrderForCarrier[],
+    opts: { create?: boolean } = {},
+  ): Promise<Map<string, OrderCarrierRef | null>> {
     const out = new Map<string, OrderCarrierRef | null>()
     if (!orders.length) return out
     const rows = await this.prisma.carrierAccount.findMany({
@@ -146,14 +166,21 @@ export class OrderCarrierService implements OnModuleInit {
       let p = cache.get(key)
       if (!p) {
         p = this.accounts
-          .resolveForOrder(tenantId, o.warehouseId, null, {
-            warehouseId: o.warehouseId,
-            shippingGov: o.shippingGov,
-            shippingCity: o.shippingCity,
-            boutiqueId: o.boutiqueId,
-          })
+          .resolveForOrder(
+            tenantId,
+            o.warehouseId,
+            null,
+            {
+              warehouseId: o.warehouseId,
+              shippingGov: o.shippingGov,
+              shippingCity: o.shippingCity,
+              boutiqueId: o.boutiqueId,
+            },
+            { create: opts.create },
+          )
           .then((a) => {
-            const row = a ? byId.get(a.id) : undefined
+            if (!a) return null
+            const row = byId.get(a.id) ?? (a.active ? a : undefined)
             return row ? this.ref(row) : null
           })
           .catch(() => null)
@@ -177,7 +204,8 @@ export class OrderCarrierService implements OnModuleInit {
         boutiqueId: true,
       },
     })
-    const resolved = await this.resolveMany(tenantId, orders)
+    // Persisting: the answer is never null (« Mes propres livreurs » is created when nothing else exists).
+    const resolved = await this.resolveMany(tenantId, orders, { create: true })
     for (const o of orders) {
       const ref = resolved.get(o.id)
       if (ref && o.assignedCarrierAccountId !== ref.id) {
@@ -191,7 +219,7 @@ export class OrderCarrierService implements OnModuleInit {
   }
 
   /**
-   * Changes the carrier of orders still in « À étiqueter ». A printed label becomes stale (version + 1); a parcel
+   * Changes the livreur of orders that have not left yet (« Attente colis », « À étiqueter »…). A printed label becomes stale (version + 1); a parcel
    * already created at the old carrier for its label is cancelled there first. Never touches an order that is
    * being sent or was sent.
    */
@@ -246,12 +274,22 @@ export class OrderCarrierService implements OnModuleInit {
     for (const id of ids) if (!found.has(id)) skipped.push({ orderId: id, reason: 'not_found' })
 
     for (const o of orders) {
-      if (o.cancelled || o.status !== OrderStatus.CONFIRMED) {
+      if (o.cancelled || !CHANGEABLE_STATUSES.has(o.status)) {
         skipped.push({ orderId: o.id, reason: 'stage' })
+        continue
+      }
+      const zone = mapTnGovernorate(o.shippingGov) ?? mapTnGovernorate(o.shippingCity)
+      if (target.coveredGovernorates && zone && !target.coveredGovernorates.includes(zone)) {
+        skipped.push({ orderId: o.id, reason: 'not_covered' })
         continue
       }
       if (inSend.has(o.id)) {
         skipped.push({ orderId: o.id, reason: 'in_send' })
+        continue
+      }
+      // Sent to the carrier (« Prêt à expédier » with a tracking number): the livreur is fixed until the send is cancelled.
+      if (o.status === OrderStatus.READY_TO_SHIP && o.trackingNumber) {
+        skipped.push({ orderId: o.id, reason: 'sent' })
         continue
       }
       const atCarrier = Boolean(o.shipmentSyncedAt && o.trackingNumber && o.carrier && o.carrier !== CARRIER_NONE)
