@@ -17,12 +17,12 @@ import { formatAppTime } from '@/lib/date-format'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { postManifestPrinted } from '@/lib/scan-dispatch-api'
-import { fetchExpeditionJob, handOverLot, startLotManifestPdfJob } from '@/lib/shipping-lots-api'
-import { getApiFetchBase } from '@/lib/api-base'
-import { downloadPdfBlob, openManifestsPdf, openPendingPdfTab } from '@/lib/shipping-api'
+import { handOverLot } from '@/lib/shipping-lots-api'
+import { openManifestsPdf, openPendingPdfTab } from '@/lib/shipping-api'
 import { isTunisToday, shortDate } from '@/lib/tunis-day'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
+import { printManifestPdf } from '@/pages/expedition/print-manifest'
 
 export type TodayFilter = 'sent' | 'handed' | null
 
@@ -67,30 +67,6 @@ function groupByLivreur(cards: ExpeditionCard[]): LivreurGroup[] {
     }
   }
   return [...map.values()]
-}
-
-async function printManifestPdf(token: string, lotId: string, downloadedMessage: string) {
-  const started = await startLotManifestPdfJob(token, lotId)
-  let status = started.status
-  let downloadPath = started.downloadPath
-  let error = started.error
-  const deadline = Date.now() + 180_000
-  while (status !== 'done' && status !== 'failed' && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 400))
-    const polled = await fetchExpeditionJob(token, started.jobId)
-    status = polled.status
-    downloadPath = polled.downloadPath ?? null
-    error = polled.error ?? null
-  }
-  if (status !== 'done' || !downloadPath) {
-    throw new Error(error || 'PDF')
-  }
-  const res = await fetch(`${getApiFetchBase()}${downloadPath}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  })
-  if (!res.ok) throw new Error(downloadedMessage)
-  downloadPdfBlob(await res.blob(), `manifeste-${lotId}.pdf`)
-  toast.success(downloadedMessage)
 }
 
 /**
@@ -179,21 +155,7 @@ export function TodayColumn({
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-bold tracking-tight">{t('exp.today.title')}</h2>
-        {filter ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-medium hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
-            onClick={onClearFilter}
-          >
-            {t('exp.today.filter', { label: t(filter === 'sent' ? 'exp.counter.sent' : 'exp.counter.handed') })}
-            <X className="size-3" aria-hidden />
-            <span className="sr-only">{t('exp.today.clearFilter')}</span>
-          </button>
-        ) : null}
-      </div>
-
+      {/* Late is not « today » — sit above the Aujourd'hui heading (under the funnel). */}
       {lateGroups.length > 0 && !filter ? (
         <div id="exp-late-section" className="space-y-2 scroll-mt-4">
           {lateGroups.map((g) => {
@@ -271,6 +233,21 @@ export function TodayColumn({
         </div>
       ) : null}
 
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-bold tracking-tight">{t('exp.today.title')}</h2>
+        {filter ? (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-medium hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+            onClick={onClearFilter}
+          >
+            {t('exp.today.filter', { label: t(filter === 'sent' ? 'exp.counter.sent' : 'exp.counter.handed') })}
+            <X className="size-3" aria-hidden />
+            <span className="sr-only">{t('exp.today.clearFilter')}</span>
+          </button>
+        ) : null}
+      </div>
+
       {loading ? (
         <div className="space-y-3" aria-busy>
           {[0, 1].map((i) => (
@@ -324,8 +301,15 @@ export function TodayColumn({
 
                 <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {(() => {
-                    const openCards = g.pickups.filter((c) => !c.handed)
-                    const handedCards = g.pickups.filter((c) => c.handed)
+                    // Ramassage N = creation order for this livreur today (open + remis), not only open ones.
+                    const ranked = [...g.pickups].sort((a, b) => {
+                      const ta = a.sentAt ?? a.day
+                      const tb = b.sentAt ?? b.day
+                      return ta.localeCompare(tb) || a.lotId.localeCompare(b.lotId)
+                    })
+                    const pickupNOf = new Map(ranked.map((c, i) => [c.lotId, i + 1]))
+                    const openCards = ranked.filter((c) => !c.handed)
+                    const handedCards = ranked.filter((c) => c.handed)
                     const handedExpanded = handedOpen.has(g.key)
                     return (
                       <>
@@ -359,7 +343,7 @@ export function TodayColumn({
                                   <PickupRow
                                     key={card.lotId}
                                     card={card}
-                                    pickupN={null}
+                                    pickupN={pickupNOf.get(card.lotId) ?? null}
                                     busy={busy}
                                     canHandOver={canHandOver}
                                     highlightManifestId={highlightManifestId}
@@ -377,11 +361,11 @@ export function TodayColumn({
                               : null}
                           </li>
                         ) : null}
-                        {openCards.map((card, idx) => (
+                        {openCards.map((card) => (
                           <li key={card.lotId} className="px-3 py-2.5">
                             <PickupRow
                               card={card}
-                              pickupN={idx + 1}
+                              pickupN={pickupNOf.get(card.lotId) ?? null}
                               busy={busy}
                               canHandOver={canHandOver}
                               highlightManifestId={highlightManifestId}

@@ -31,7 +31,7 @@ const COUNTER_TONE: Record<CounterKey, string> = {
 }
 
 /**
- * Compact funnel for today: « À imprimer 0 › À scanner 0 › À envoyer 0 › Envoyés 2 › Remis 2 ».
+ * Compact funnel for today: « À imprimer › À scanner › À envoyer › À remettre › Remis ».
  * Each step is a clickable filter; optional late count sits before the funnel in red.
  */
 export function ExpeditionCounters({

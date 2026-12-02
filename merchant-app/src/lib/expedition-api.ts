@@ -21,6 +21,8 @@ export type ExpeditionParcel = {
   /** Carrier's own reference (Shipper order id, Intigo nid…). */
   carrierRef: string | null
   lastError?: string | null
+  /** When the parcel was sent to the carrier (ISO). */
+  syncedAt?: string | null
   bags?: ExpeditionBag[]
 }
 
@@ -92,9 +94,17 @@ export type LotParcelsFilter = 'toHand' | 'handed' | 'missing' | 'cancelled' | '
 export type LotParcelsPage = {
   lotId: string
   lotRef: string
+  day?: string
   handed: boolean
   handedOverAt: string | null
+  carrier?: { id: string; name: string; carrierKey: string } | null
+  orderCount?: number
+  totalCod?: number
+  currency?: string
+  scannedCount?: number
+  remisCount?: number
   total: number
+  filteredTotalCod?: number
   items: ExpeditionParcel[]
   next: string | null
 }

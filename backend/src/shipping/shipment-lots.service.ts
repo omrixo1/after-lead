@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common'
-import { OrderStatus, Prisma, ShipmentLotStatus } from '@prisma/client'
+import { OrderStatus, Prisma, ShipmentLotStatus, WmsPrepackAllocationStatus } from '@prisma/client'
 
 import { apiMessage } from '../common/api-text'
 import { PrismaService } from '../prisma/prisma.service'
@@ -318,7 +318,14 @@ export class ShipmentLotsService {
   ) {
     const lot = await this.prisma.shipmentLot.findFirst({
       where: { id: lotId, tenantId },
-      select: { id: true, ref: true, status: true, handedOverAt: true },
+      select: {
+        id: true,
+        ref: true,
+        status: true,
+        handedOverAt: true,
+        createdAt: true,
+        carrierAccount: { select: { id: true, name: true, carrierKey: true } },
+      },
     })
     if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     const take = Math.min(Math.max(args.take ?? 50, 1), 100)
@@ -369,8 +376,18 @@ export class ShipmentLotsService {
           }
         : {}),
     }
-    const [total, rows] = await Promise.all([
+    const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE
+    const [total, filteredAgg, lotAgg, rows] = await Promise.all([
       this.prisma.order.count({ where: filterWhere }),
+      this.prisma.order.aggregate({
+        where: filterWhere,
+        _sum: { total: true },
+      }),
+      this.prisma.order.aggregate({
+        where: { tenantId, lotId, cancelled: false },
+        _count: { _all: true },
+        _sum: { total: true },
+      }),
       this.prisma.order.findMany({
         where: pageWhere,
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -389,18 +406,56 @@ export class ShipmentLotsService {
           trackingNumber: true,
           carrierRef: true,
           shipmentLastError: true,
+          shipmentSyncedAt: true,
           createdAt: true,
         },
       }),
     ])
     const page = rows.slice(0, take)
     const last = page[page.length - 1]
+    const pageIds = page.map((o) => o.id)
+    const allocations = pageIds.length
+      ? await this.prisma.wmsPrepackAllocation.findMany({
+          where: {
+            tenantId,
+            orderId: { in: pageIds },
+            status: { in: [WmsPrepackAllocationStatus.RESERVED, WmsPrepackAllocationStatus.USED] },
+          },
+          select: {
+            orderId: true,
+            templateId: true,
+            template: { select: { name: true, lines: { select: { qty: true } } } },
+          },
+        })
+      : []
+    const bagsByOrder = new Map<string, Array<{ packQty: number | null; qty: number; name: string }>>()
+    for (const a of allocations) {
+      const list = bagsByOrder.get(a.orderId) ?? []
+      const packQty = a.template.lines.length === 1 ? a.template.lines[0]!.qty : null
+      const existing = list.find((b) => b.name === a.template.name && b.packQty === packQty)
+      if (existing) existing.qty += 1
+      else list.push({ packQty, qty: 1, name: a.template.name })
+      bagsByOrder.set(a.orderId, list)
+    }
+    const orderCount = lotAgg._count._all
+    const totalCod = Math.round(Number(lotAgg._sum.total ?? 0) * 1000) / 1000
+    const filteredTotalCod = Math.round(Number(filteredAgg._sum.total ?? 0) * 1000) / 1000
     return {
       lotId: lot.id,
       lotRef: lot.ref.startsWith('BRD-') ? `MAN-${lot.ref.slice(4)}` : lot.ref,
-      handed: lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE,
+      day: tunisDay(lot.createdAt),
+      handed,
       handedOverAt: lot.handedOverAt?.toISOString() ?? null,
+      carrier: lot.carrierAccount
+        ? { id: lot.carrierAccount.id, name: lot.carrierAccount.name, carrierKey: lot.carrierAccount.carrierKey }
+        : null,
+      orderCount,
+      totalCod,
+      currency: page[0]?.currency ?? 'TND',
+      scannedCount: orderCount,
+      remisCount: handed ? orderCount : 0,
       total,
+      filteredTotalCod,
       items: page.map((o) => ({
         orderId: o.id,
         ref: o.externalNumber?.trim() || o.id.slice(0, 8),
@@ -414,6 +469,8 @@ export class ShipmentLotsService {
         trackingNumber: o.trackingNumber,
         carrierRef: o.carrierRef,
         lastError: o.shipmentLastError,
+        syncedAt: o.shipmentSyncedAt?.toISOString() ?? null,
+        bags: bagsByOrder.get(o.id) ?? [],
       })),
       next: rows.length > take && last ? `${last.createdAt.toISOString()}|${last.id}` : null,
     }

@@ -1,27 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ArrowLeft, Search, X } from 'lucide-react'
+import { Check, FileText, Printer, Search, X } from 'lucide-react'
 
-import { Button, Checkbox, Input, PageHeader, toast } from '@afterlead/ui'
+import { Button, Checkbox, ConfirmDialog, Input, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { useAuth } from '@/auth/auth-context'
+import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { ExpeditionLotParcelsSkeleton } from '@/components/skeletons/page-skeletons'
 import {
   fetchLotParcels,
+  type ExpeditionBag,
   type ExpeditionParcel,
   type LotParcelsFilter,
+  type LotParcelsPage,
 } from '@/lib/expedition-api'
+import { formatAppTime } from '@/lib/date-format'
 import { fetchScanMissing, fetchScanState } from '@/lib/scan-dispatch-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
-import { cancelShipment } from '@/lib/shipping-api'
+import { cancelShipment, printLabelsFromClick } from '@/lib/shipping-api'
+import { handOverLot } from '@/lib/shipping-lots-api'
 import type { OrderStatusApi } from '@/lib/orders-api'
+import { shortDate } from '@/lib/tunis-day'
+import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { cleanRef } from '@/pages/orders/label-scan-view'
+import { parcelStatusChip } from '@/lib/expedition-parcel-status'
+import { bagsFormat, cleanRef } from '@/pages/orders/label-scan-view'
+import { printManifestPdf } from '@/pages/expedition/print-manifest'
 
 const FILTERS: Array<{ id: LotParcelsFilter | 'all'; key: MessageKey }> = [
   { id: 'all', key: 'exp.parcels.filter.all' },
@@ -32,30 +41,36 @@ const FILTERS: Array<{ id: LotParcelsFilter | 'all'; key: MessageKey }> = [
   { id: 'carrierError', key: 'exp.parcels.filter.carrierError' },
 ]
 
-const ROW_H = 44
+const ROW_H = 48
+const COLS =
+  'grid-cols-[2rem_4.5rem_minmax(0,1.1fr)_5.5rem_5rem_4rem_6.5rem_4.5rem_5rem_6.5rem]'
 
 type Row = {
   orderId: string
   ref: string
   customerName: string
+  customerPhone?: string | null
   governorate: string | null
   cod: number
   currency: string
   status: string
+  cancelled?: boolean
   trackingNumber?: string | null
   carrierRef?: string | null
   lastError?: string | null
+  syncedAt?: string | null
+  bags?: ExpeditionBag[]
 }
 
 /**
- * Dedicated Expédition parcel list: lot parcels (paginated + virtualized) or station « Voir tout »
- * (`scope=missing|batch`).
+ * Dedicated Expédition parcel list: lot parcels (paginated + virtualized) or station « Voir tout ».
  */
 export function ExpeditionLotParcelsPage() {
   const { t } = useI18n()
   const { token } = useAuth()
   const scope = useQueryScope()
-  const navigate = useNavigate()
+  const { can } = useMyAccess(token)
+  const canHandOver = can('manifests.manage')
   const { lotId } = useParams<{ lotId: string }>()
   const [params, setParams] = useSearchParams()
   const viewScope = (params.get('scope') as 'missing' | 'batch' | null) || null
@@ -108,7 +123,13 @@ export function ExpeditionLotParcelsPage() {
             (i.governorate ?? '').toLowerCase().includes(needle)
           )
         })
-        return { total: q.trim() ? items.length : res.total, items, next: null as string | null, title: t('exp.toScan.title') }
+        return {
+          total: q.trim() ? items.length : res.total,
+          filteredTotalCod: items.reduce((s, i) => s + i.cod, 0),
+          items: items as Row[],
+          next: null as string | null,
+          title: t('exp.toScan.title'),
+        }
       }
       const state = await fetchScanState(token!)
       const items = state.items
@@ -122,46 +143,59 @@ export function ExpeditionLotParcelsPage() {
           orderId: i.orderId,
           ref: i.ref,
           customerName: i.customerName,
+          customerPhone: i.customerPhone,
           governorate: i.governorate,
           cod: i.cod,
           currency: i.currency,
           status: i.status,
-          trackingNumber: null,
+          trackingNumber: i.trackingNumber,
           carrierRef: null,
           lastError: i.lastError ?? i.issue?.code ?? null,
+          syncedAt: null,
+          bags: i.bags,
         }))
-      return { total: items.length, items, next: null as string | null, title: t('exp.toSend.title') }
+      return {
+        total: items.length,
+        filteredTotalCod: items.reduce((s, i) => s + i.cod, 0),
+        items,
+        next: null as string | null,
+        title: t('exp.toSend.title'),
+      }
     },
     initialPageParam: null as string | null,
     getNextPageParam: () => null,
     enabled: Boolean(token && scope && viewScope),
   })
 
-  const lotMeta = lotQ.data?.pages[0]
+  const lotMeta: LotParcelsPage | undefined = lotQ.data?.pages[0]
   const rows: Row[] = useMemo(() => {
     if (isLot) {
       return (lotQ.data?.pages.flatMap((p) => p.items) ?? []).map((p: ExpeditionParcel) => ({
         orderId: p.orderId,
         ref: p.ref,
         customerName: p.customerName,
+        customerPhone: p.customerPhone,
         governorate: p.governorate,
         cod: p.cod,
         currency: p.currency,
         status: p.status,
+        cancelled: p.cancelled,
         trackingNumber: p.trackingNumber,
         carrierRef: p.carrierRef,
         lastError: p.lastError ?? null,
+        syncedAt: p.syncedAt ?? null,
+        bags: p.bags,
       }))
     }
     return (stationQ.data?.pages.flatMap((p) => p.items) ?? []) as Row[]
   }, [isLot, lotQ.data, stationQ.data])
 
   const total = isLot ? (lotMeta?.total ?? 0) : (stationQ.data?.pages[0]?.total ?? 0)
-  const title = isLot
-    ? lotMeta
-      ? t('exp.parcels.titleLot', { ref: lotMeta.lotRef })
-      : t('exp.parcels.title')
-    : stationQ.data?.pages[0]?.title ?? t('exp.parcels.title')
+  const filteredCod = isLot
+    ? (lotMeta?.filteredTotalCod ?? rows.reduce((s, r) => s + r.cod, 0))
+    : (stationQ.data?.pages[0]?.filteredTotalCod ?? rows.reduce((s, r) => s + r.cod, 0))
+  const currency = lotMeta?.currency ?? rows[0]?.currency ?? 'TND'
+  const lotHanded = Boolean(lotMeta?.handed)
 
   const parentRef = useRef<HTMLDivElement>(null)
   const virtualizer = useVirtualizer({
@@ -171,7 +205,6 @@ export function ExpeditionLotParcelsPage() {
     overscan: 12,
   })
 
-  // Infinite scroll for lot pages
   useEffect(() => {
     if (!isLot || !lotQ.hasNextPage || lotQ.isFetchingNextPage) return
     const items = virtualizer.getVirtualItems()
@@ -181,11 +214,17 @@ export function ExpeditionLotParcelsPage() {
 
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [selectAllMatching, setSelectAllMatching] = useState(false)
+  const [busy, setBusy] = useState<'cancel' | 'hand' | 'reprint' | 'manifest' | 'lotHand' | null>(null)
+  const [ask, setAsk] = useState<'cancel' | 'hand' | null>(null)
   const pageIds = useMemo(() => rows.map((r) => r.orderId), [rows])
-  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id))
+  const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id) || selectAllMatching)
 
   function togglePage() {
-    setSelectAllMatching(false)
+    if (selectAllMatching) {
+      setSelectAllMatching(false)
+      setSelected(new Set())
+      return
+    }
     setSelected((prev) => {
       const next = new Set(prev)
       if (allPageSelected) for (const id of pageIds) next.delete(id)
@@ -204,32 +243,115 @@ export function ExpeditionLotParcelsPage() {
     })
   }
 
+  async function resolveTargetIds(): Promise<string[]> {
+    if (!selectAllMatching) return [...selected]
+    if (!isLot || !token || !lotId) return rows.map((r) => r.orderId)
+    const ids: string[] = []
+    let cursor: string | null = null
+    for (;;) {
+      const page = await fetchLotParcels(token, lotId, {
+        take: 100,
+        cursor,
+        q: q || undefined,
+        filter: filter || undefined,
+      })
+      for (const it of page.items) ids.push(it.orderId)
+      if (!page.next) break
+      cursor = page.next
+    }
+    return ids
+  }
+
   async function onBulkCancel() {
     if (!token) return
-    const ids = selectAllMatching ? rows.map((r) => r.orderId) : [...selected]
-    if (ids.length === 0) return
-    let ok = 0
-    let fail = 0
-    for (const id of ids) {
-      const row = rows.find((r) => r.orderId === id)
-      if (!row) continue
-      try {
-        await cancelShipment(token, id, row.status as OrderStatusApi)
-        ok += 1
-      } catch {
-        fail += 1
+    setBusy('cancel')
+    try {
+      const ids = await resolveTargetIds()
+      let ok = 0
+      let fail = 0
+      for (const id of ids) {
+        const row = rows.find((r) => r.orderId === id)
+        try {
+          await cancelShipment(token, id, (row?.status ?? 'READY_TO_SHIP') as OrderStatusApi)
+          ok += 1
+        } catch {
+          fail += 1
+        }
       }
+      if (ok) toast.success(t('exp.parcels.bulkCancelDone', { count: ok }))
+      if (fail) toast.warning(t('exp.parcels.bulkCancelFail', { count: fail }))
+      setSelected(new Set())
+      setSelectAllMatching(false)
+      if (isLot) void lotQ.refetch()
+      else void stationQ.refetch()
+    } finally {
+      setBusy(null)
+      setAsk(null)
     }
-    if (ok) toast.success(t('exp.parcels.bulkCancelDone', { count: ok }))
-    if (fail) toast.warning(t('exp.parcels.bulkCancelFail', { count: fail }))
-    setSelected(new Set())
-    setSelectAllMatching(false)
-    if (isLot) void lotQ.refetch()
-    else void stationQ.refetch()
+  }
+
+  async function onBulkHandOver() {
+    if (!token || !lotId || !isLot) return
+    setBusy('hand')
+    try {
+      const ids = await resolveTargetIds()
+      const res = await handOverLot(token, lotId, { scannedOrderIds: ids, detachMissing: true })
+      toast.success(t('exp.parcels.bulkHandOverDone', { count: res.handedOver }))
+      if (res.missing?.length) toast.warning(t('exp.parcels.status.missing') + ` · ${res.missing.length}`)
+      setSelected(new Set())
+      setSelectAllMatching(false)
+      void lotQ.refetch()
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
+    } finally {
+      setBusy(null)
+      setAsk(null)
+    }
+  }
+
+  async function onBulkReprint() {
+    if (!token) return
+    setBusy('reprint')
+    try {
+      const ids = await resolveTargetIds()
+      await printLabelsFromClick(token, ids)
+      toast.success(t('exp.parcels.bulkReprint'))
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('exp.error.load'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onLotManifest() {
+    if (!token || !lotId) return
+    setBusy('manifest')
+    try {
+      await printManifestPdf(token, lotId, t('exp.manifest.downloaded'))
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('lot.printError'))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function onLotHandOver() {
+    if (!token || !lotId) return
+    setBusy('lotHand')
+    try {
+      const res = await handOverLot(token, lotId)
+      toast.success(t('exp.parcels.bulkHandOverDone', { count: res.handedOver }))
+      void lotQ.refetch()
+    } catch (e) {
+      toast.error(e instanceof Error && e.message ? e.message : t('lot.handOverError'))
+    } finally {
+      setBusy(null)
+    }
   }
 
   const loading = isLot ? lotQ.isPending : stationQ.isPending
   const error = isLot ? lotQ.isError : stationQ.isError
+  const selectedCount = selectAllMatching ? total : selected.size
 
   if (loading && rows.length === 0) {
     return (
@@ -240,22 +362,53 @@ export function ExpeditionLotParcelsPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-full w-full max-w-[1400px] flex-col gap-3 p-3 sm:p-4">
-      <PageHeader
-        className="mb-0"
-        title={title}
-        meta={
-          <span className="text-[13px] tabular-nums text-neutral-500">
-            {t(total === 1 ? 'exp.parcels.count.one' : 'exp.parcels.count', { count: total })}
-          </span>
-        }
-        actions={
-          <Button type="button" variant="secondary" size="sm" onClick={() => navigate('/app/orders/expedition')}>
-            <ArrowLeft className="rtl:rotate-180" />
-            {t('exp.parcels.back')}
-          </Button>
-        }
-      />
+    <div className="mx-auto flex min-h-full w-full max-w-[1600px] flex-col gap-3 p-3 sm:p-4">
+      <nav className="flex flex-wrap items-center gap-1.5 text-[13px] text-neutral-500">
+        <Link to="/app/orders/expedition" className="font-medium hover:underline">
+          {t('exp.parcels.crumb')}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="font-mono font-semibold text-neutral-800 dark:text-neutral-100" dir="ltr">
+          {isLot ? (lotMeta?.lotRef ?? '…') : (stationQ.data?.pages[0]?.title ?? t('exp.parcels.title'))}
+        </span>
+      </nav>
+
+      {isLot && lotMeta ? (
+        <header className="flex flex-wrap items-start gap-3 rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
+          <LivreurLogo carrierKey={lotMeta.carrier?.carrierKey ?? 'none'} size="md" />
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-[17px] font-extrabold tracking-tight">{lotMeta.carrier?.name ?? lotMeta.lotRef}</h1>
+            <p className="text-[13px] text-neutral-500">
+              {lotMeta.day ? shortDate(lotMeta.day) : null}
+              {lotMeta.day ? ' · ' : null}
+              <span className="font-mono" dir="ltr">
+                {lotMeta.lotRef}
+              </span>
+            </p>
+            <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-neutral-800 dark:text-neutral-100">
+              {t('exp.parcels.headerMeta', {
+                count: lotMeta.orderCount ?? lotMeta.total,
+                amount: formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency),
+                scanned: lotMeta.scannedCount ?? lotMeta.orderCount ?? 0,
+                total: lotMeta.orderCount ?? lotMeta.total,
+                remis: lotMeta.remisCount ?? 0,
+              })}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" size="sm" loading={busy === 'manifest'} onClick={() => void onLotManifest()}>
+              <FileText />
+              {t('exp.card.manifest')}
+            </Button>
+            {!lotMeta.handed && canHandOver ? (
+              <Button type="button" size="sm" loading={busy === 'lotHand'} onClick={() => void onLotHandOver()}>
+                <Check />
+                {t('exp.card.handOver')}
+              </Button>
+            ) : null}
+          </div>
+        </header>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-[12rem] flex-1">
@@ -295,12 +448,12 @@ export function ExpeditionLotParcelsPage() {
           : null}
       </div>
 
-      {selected.size > 0 || selectAllMatching ? (
+      {selectedCount > 0 ? (
         <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] dark:border-sky-900 dark:bg-sky-950/40">
           <span className="font-semibold">
             {selectAllMatching
               ? t('exp.parcels.selectAllMatching', { count: total })
-              : t('exp.parcels.selected', { count: selected.size })}
+              : t(selectedCount === 1 ? 'exp.parcels.selected.one' : 'exp.parcels.selected', { count: selectedCount })}
           </span>
           {!selectAllMatching && selected.size >= pageIds.length && total > pageIds.length ? (
             <button
@@ -311,8 +464,18 @@ export function ExpeditionLotParcelsPage() {
               {t('exp.parcels.selectAllN', { count: total })}
             </button>
           ) : null}
-          <Button type="button" size="sm" variant="secondary" onClick={() => void onBulkCancel()}>
+          <Button type="button" size="sm" variant="secondary" loading={busy === 'cancel'} onClick={() => setAsk('cancel')}>
             {t('exp.parcels.bulkCancel')}
+          </Button>
+          {isLot && canHandOver ? (
+            <Button type="button" size="sm" loading={busy === 'hand'} onClick={() => setAsk('hand')}>
+              <Check />
+              {t('exp.parcels.bulkHandOver')}
+            </Button>
+          ) : null}
+          <Button type="button" size="sm" variant="secondary" loading={busy === 'reprint'} onClick={() => void onBulkReprint()}>
+            <Printer />
+            {t('exp.parcels.bulkReprint')}
           </Button>
           <button
             type="button"
@@ -336,25 +499,37 @@ export function ExpeditionLotParcelsPage() {
         </p>
       ) : (
         <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-neutral-200 dark:border-neutral-800">
-          <div className="sticky top-0 z-10 grid grid-cols-[2rem_5rem_minmax(0,1fr)_6rem_5.5rem_5rem] gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
+          <div
+            className={cn(
+              'sticky top-0 z-10 grid gap-2 border-b border-neutral-200 bg-neutral-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900',
+              COLS,
+            )}
+          >
             <Checkbox checked={allPageSelected} onCheckedChange={() => togglePage()} aria-label={t('exp.parcels.selectPage')} />
             <span>{t('exp.parcels.col.ref')}</span>
             <span>{t('exp.parcels.col.customer')}</span>
+            <span>{t('exp.parcels.col.phone')}</span>
             <span>{t('exp.parcels.col.gov')}</span>
+            <span>{t('exp.parcels.col.pack')}</span>
+            <span>{t('exp.parcels.col.tracking')}</span>
+            <span>{t('exp.parcels.col.time')}</span>
             <span className="text-end">{t('exp.parcels.col.cod')}</span>
             <span>{t('exp.parcels.col.status')}</span>
           </div>
-          <div ref={parentRef} className="max-h-[calc(100vh-14rem)] overflow-auto">
+          <div ref={parentRef} className="max-h-[calc(100vh-18rem)] overflow-auto">
             <div style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}>
               {virtualizer.getVirtualItems().map((v) => {
                 const row = rows[v.index]!
+                const chip = parcelStatusChip(row, lotHanded)
+                const tracking = (row.carrierRef?.trim() || row.trackingNumber?.trim() || '').replace(/^#/, '')
                 return (
                   <div
                     key={row.orderId}
                     className={cn(
-                      'absolute left-0 top-0 grid w-full grid-cols-[2rem_5rem_minmax(0,1fr)_6rem_5.5rem_5rem] items-center gap-2 border-b border-neutral-100 px-3 text-[13px] dark:border-neutral-800',
+                      'absolute left-0 top-0 grid w-full items-center gap-2 border-b border-neutral-100 px-3 text-[13px] dark:border-neutral-800',
+                      COLS,
                       selected.has(row.orderId) || selectAllMatching ? 'bg-sky-50/80 dark:bg-sky-950/30' : 'bg-white dark:bg-neutral-950',
-                      row.lastError && 'bg-red-50/80 dark:bg-red-950/30',
+                      row.lastError && 'bg-red-50/60 dark:bg-red-950/20',
                     )}
                     style={{ height: v.size, transform: `translateY(${v.start}px)` }}
                   >
@@ -363,23 +538,62 @@ export function ExpeditionLotParcelsPage() {
                       onCheckedChange={() => toggleOne(row.orderId)}
                       aria-label={t('exp.parcels.selectOne')}
                     />
-                    <Link
-                      to={`/app/orders?order=${encodeURIComponent(row.orderId)}`}
-                      className="font-mono font-bold hover:underline"
-                    >
+                    <Link to={`/app/orders?order=${encodeURIComponent(row.orderId)}`} className="font-mono font-bold hover:underline">
                       #{cleanRef(row.ref)}
                     </Link>
                     <span className="min-w-0 truncate font-medium">{row.customerName}</span>
+                    <span className="truncate tabular-nums text-neutral-600 dark:text-neutral-300" dir="ltr">
+                      {row.customerPhone ?? '—'}
+                    </span>
                     <span className="truncate text-neutral-500">{row.governorate ?? '—'}</span>
+                    <span className="truncate text-neutral-500">{bagsFormat(t, row.bags ?? [])}</span>
+                    <span className="truncate font-mono text-[12px] text-neutral-600 dark:text-neutral-300" dir="ltr">
+                      {tracking || '—'}
+                    </span>
+                    <span className="truncate tabular-nums text-neutral-500">
+                      {row.syncedAt ? formatAppTime(row.syncedAt) : '—'}
+                    </span>
                     <span className="text-end tabular-nums font-semibold">{formatMoney(row.cod, row.currency)}</span>
-                    <span className="truncate text-[11px] font-semibold text-neutral-600 dark:text-neutral-300">{row.status}</span>
+                    <span className={cn('truncate rounded px-1.5 py-0.5 text-[10px] font-semibold', chip.className)}>{t(chip.key)}</span>
                   </div>
                 )
               })}
             </div>
           </div>
+          <footer className="border-t border-neutral-200 bg-neutral-50 px-3 py-2 text-[13px] font-semibold tabular-nums dark:border-neutral-800 dark:bg-neutral-900">
+            {t(total === 1 ? 'exp.parcels.footer.one' : 'exp.parcels.footer', {
+              count: total,
+              amount: formatMoney(filteredCod, currency),
+            })}
+          </footer>
         </div>
       )}
+
+      <ConfirmDialog
+        open={ask === 'cancel'}
+        onOpenChange={(o) => {
+          if (!o && !busy) setAsk(null)
+        }}
+        title={t('exp.parcels.bulkCancel')}
+        description={t('exp.parcels.bulkCancelConfirm', { count: selectedCount })}
+        confirmLabel={t('exp.parcels.bulkCancel')}
+        cancelLabel={t('common.cancel')}
+        destructive
+        loading={busy === 'cancel'}
+        onConfirm={() => void onBulkCancel()}
+      />
+      <ConfirmDialog
+        open={ask === 'hand'}
+        onOpenChange={(o) => {
+          if (!o && !busy) setAsk(null)
+        }}
+        title={t('exp.parcels.bulkHandOver')}
+        description={t('exp.parcels.bulkHandOverConfirm', { count: selectedCount })}
+        confirmLabel={t('exp.parcels.bulkHandOver')}
+        cancelLabel={t('common.cancel')}
+        loading={busy === 'hand'}
+        onConfirm={() => void onBulkHandOver()}
+      />
     </div>
   )
 }
