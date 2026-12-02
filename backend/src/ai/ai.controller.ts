@@ -160,7 +160,17 @@ export class AiController {
         select: {
           userId: true,
           role: true,
-          user: { select: { fullName: true, email: true } },
+          user: {
+            select: {
+              fullName: true,
+              email: true,
+              phone: true,
+              workTeamMembers: {
+                where: { team: { tenantId } },
+                select: { team: { select: { id: true, name: true } } },
+              },
+            },
+          },
         },
         orderBy: { createdAt: 'asc' },
       }),
@@ -168,11 +178,25 @@ export class AiController {
     return {
       config,
       teams,
-      members: members.map((m) => ({
-        userId: m.userId,
-        role: m.role,
-        label: m.user.fullName || m.user.email,
-      })),
+      members: members.map((m) => {
+        const memberTeams = m.user.workTeamMembers.map((w) => w.team)
+        const effective = this.aiAccess.effectiveAccessFlag({
+          config,
+          role: m.role,
+          teamIds: memberTeams.map((t) => t.id),
+          userId: m.userId,
+        })
+        return {
+          userId: m.userId,
+          role: m.role,
+          label: m.user.fullName || m.user.email || m.user.phone || m.userId,
+          email: m.user.email,
+          phone: m.user.phone,
+          teams: memberTeams,
+          override: config.users[m.userId]?.access ?? null,
+          effective,
+        }
+      }),
     }
   }
 
@@ -198,6 +222,7 @@ export class AiController {
   @TenantRoles(...ALL)
   async getQuota(@Req() req: AuthedRequest) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertUserAiAccess(req, tenantId)
     return this.quota.snapshot(tenantId, req.user.sub)
   }
 
@@ -260,6 +285,7 @@ export class AiController {
     @Body() body: RenameDto,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertUserAiAccess(req, tenantId)
     return this.conversations.rename(tenantId, req.user.sub, id, body.title)
   }
 
@@ -267,6 +293,7 @@ export class AiController {
   @TenantRoles(...ALL)
   async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertUserAiAccess(req, tenantId)
     return this.conversations.remove(tenantId, req.user.sub, id)
   }
 
@@ -278,6 +305,7 @@ export class AiController {
     @Body() body: FeedbackDto,
   ) {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
+    await this.assertUserAiAccess(req, tenantId)
     const result = await this.conversations.setFeedback(
       tenantId,
       req.user.sub,

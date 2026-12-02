@@ -132,10 +132,23 @@ export type AiAccessConfig = {
   users: Record<string, Partial<AiAccessSubject> & { access?: 'allowed' | 'denied' }>
 }
 
+export type AiAccessMemberRow = {
+  userId: string
+  role: string
+  label: string
+  email?: string | null
+  phone?: string | null
+  teams: Array<{ id: string; name: string }>
+  /** Explicit user override, or null = selon le rôle. */
+  override: 'allowed' | 'denied' | null
+  /** Resolved: role → team → user. */
+  effective: 'allowed' | 'denied'
+}
+
 export type AiAccessConfigResponse = {
   config: AiAccessConfig
   teams: Array<{ id: string; name: string }>
-  members: Array<{ userId: string; role: string; label: string }>
+  members: AiAccessMemberRow[]
 }
 
 export async function getAiStatus(token: string) {

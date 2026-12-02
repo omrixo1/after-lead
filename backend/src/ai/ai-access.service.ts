@@ -149,6 +149,33 @@ export class AiAccessService {
     }
   }
 
+  /**
+   * Effective access flag only (role → team → user), without app-permission intersection.
+   * Used by the Personnes list / Users column.
+   */
+  effectiveAccessFlag(args: {
+    config: AiTenantAccessConfigJson
+    role: MembershipRole | string | null
+    teamIds: string[]
+    userId: string
+  }): AiAccessFlag {
+    const roleKey = this.roleKey(args.role)
+    let access: AiAccessFlag =
+      args.config.roles[roleKey]?.access ?? defaultSubjectForRole(roleKey).access
+    const teamOverrides = args.teamIds
+      .map((id) => args.config.teams[id])
+      .filter(Boolean) as Array<{ access?: AiAccessFlag }>
+    if (teamOverrides.length) {
+      if (teamOverrides.some((o) => o.access === 'denied')) access = 'denied'
+      else if (teamOverrides.some((o) => o.access === 'allowed')) access = 'allowed'
+    }
+    const userOverride = args.config.users[args.userId]
+    if (userOverride?.access === 'allowed' || userOverride?.access === 'denied') {
+      access = userOverride.access
+    }
+    return access
+  }
+
   deniedResult() {
     return {
       ok: false as const,

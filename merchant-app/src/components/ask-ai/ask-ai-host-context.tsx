@@ -52,10 +52,9 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
       return false
     }
   })
-  // The assistant's availability is only requested once the user reaches for it (panel, ⌘J, /app/ai).
-  const [requested, setRequested] = useState(false)
+  // Always load status so « Désactivé — masqué » can hide the topbar button without opening first.
   const onFullscreenRoute = location.pathname.startsWith('/app/ai')
-  const aiStatusQ = useAiStatusQuery(token, queryScope, open || requested || onFullscreenRoute)
+  const aiStatusQ = useAiStatusQuery(token, queryScope, true)
   const status: AiPublicStatus | null = token
     ? (aiStatusQ.data ??
       (aiStatusQ.isError
@@ -113,7 +112,6 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
       if ((e.target as HTMLElement | null)?.isContentEditable) return
       e.preventDefault()
-      setRequested(true)
       setOpen((v) => !v)
     }
     window.addEventListener('keydown', onKey)
@@ -122,7 +120,6 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
 
   const openPanel = useCallback(() => {
     if (!canOpen || onFullscreenRoute) return
-    setRequested(true)
     setOpen(true)
   }, [canOpen, onFullscreenRoute])
 
@@ -133,7 +130,6 @@ export function AskAiHostProvider({ children }: { children: ReactNode }) {
 
   const togglePanel = useCallback(() => {
     if (!canOpen || onFullscreenRoute) return
-    setRequested(true)
     setOpen((v) => !v)
   }, [canOpen, onFullscreenRoute])
 

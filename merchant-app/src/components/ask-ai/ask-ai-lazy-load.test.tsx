@@ -81,14 +81,14 @@ async function mount(path = '/app/orders') {
 }
 
 describe('assistant data is loaded only when the panel is used', () => {
-  it('a normal page with the panel closed makes no AI request at all', async () => {
+  it('status loads on mount so « masqué » can hide the button; history/quota wait for the panel', async () => {
     await mount()
-    expect(api.getAiStatus).not.toHaveBeenCalled()
+    expect(api.getAiStatus).toHaveBeenCalledTimes(1)
     expect(api.listAiConversations).not.toHaveBeenCalled()
     expect(api.getAiQuota).not.toHaveBeenCalled()
   })
 
-  it('opening the panel requests the status once (the button works before the status is known)', async () => {
+  it('opening the panel reuses the already-fetched status', async () => {
     await mount()
     await act(async () => {
       hostApi.togglePanel()

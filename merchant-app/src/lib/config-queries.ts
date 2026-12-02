@@ -163,18 +163,19 @@ export function useWarehousesQuery(
 }
 
 /**
- * Assistant availability. `wanted` = the user opened the panel / the /app/ai page: until then no
- * request is made (a copy restored from the persisted cache is still returned).
+ * Assistant availability (always fetched while signed in so « Désactivé — masqué »
+ * can hide the topbar / ⌘J without opening the panel first).
  */
 export function useAiStatusQuery(token: string | null, scope: QueryScope | null, wanted = true) {
   return useQuery({
     queryKey: scope ? queryKeys.config.aiStatus(scope) : ['config', 'aiStatus', 'disabled'],
     queryFn: () => getAiStatus(token!),
     enabled: configEnabled(token, scope) && wanted,
-    staleTime: 10 * 60_000,
+    // Short cache so access changes (Activé / masqué) show on the next focus/refresh without logout.
+    staleTime: 30_000,
     gcTime: CONFIG_GC_MS,
     refetchOnMount: true,
-    refetchOnWindowFocus: false,
+    refetchOnWindowFocus: true,
   })
 }
 

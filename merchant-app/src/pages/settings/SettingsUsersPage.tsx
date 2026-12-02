@@ -5,7 +5,21 @@ import { Crown, MoreHorizontal, Plus, Search } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
-import { getAiTeamUsage, type AiTeamUsage } from '@/lib/ask-ai-api'
+import {
+  getAiAccessConfig,
+  getAiTeamUsage,
+  updateAiAccessConfig,
+  type AiAccessConfig,
+  type AiTeamUsage,
+} from '@/lib/ask-ai-api'
+import {
+  resolveEffectiveAccess,
+  resolveRoleTeamAccess,
+  setUserAccessChoice,
+  userAccessChoice,
+  type AiAccessChoice,
+  type AiAccessFlag,
+} from '@/lib/ai-access-resolve'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -35,7 +49,11 @@ import {
   type WorkTeamDetailed,
 } from '@/lib/team-api'
 import { fetchAgentScores, pinAgentTier, type AgentScoreRow } from '@/lib/confirmation-api'
-import { useChannelOptionsQuery, useInventorySettingsQuery } from '@/lib/config-queries'
+import {
+  useChannelOptionsQuery,
+  useInvalidateConfig,
+  useInventorySettingsQuery,
+} from '@/lib/config-queries'
 import { StoreBadge } from '@/components/layout/StoreSwitcher'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -143,9 +161,15 @@ type DrawerState =
   | { mode: 'edit'; member: SettingsUserRow }
   | null
 
+function aiFlagLabel(t: (k: MessageKey, v?: Record<string, string | number>) => string, flag: AiAccessFlag) {
+  return t(flag === 'allowed' ? 'assistant.access.enabled' : 'assistant.access.hidden')
+}
+
 export function SettingsUsersPage() {
   const { token, user } = useAuth()
   const { t } = useI18n()
+  const scope = useQueryScope()
+  const invalidateConfig = useInvalidateConfig()
   const { can: canPerm } = useMyAccess(token)
   const manage = canManageTeam(user) || canPerm('users.manage')
   const [members, setMembers] = useState<SettingsUserRow[]>([])
@@ -169,6 +193,8 @@ export function SettingsUsersPage() {
   const [revokeBusy, setRevokeBusy] = useState(false)
   const confirmDeactivateShown = useRetainedValue(confirmDeactivate)
   const [teamAiUsage, setTeamAiUsage] = useState<AiTeamUsage | null>(null)
+  const [aiConfig, setAiConfig] = useState<AiAccessConfig | null>(null)
+  const [aiBusyId, setAiBusyId] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const isOwner =
     user?.membershipRole === 'OWNER' || user?.membershipRole === 'TENANT_ADMIN'
@@ -209,7 +235,25 @@ export function SettingsUsersPage() {
     getAiTeamUsage(token)
       .then(setTeamAiUsage)
       .catch(() => setTeamAiUsage(null))
+    getAiAccessConfig(token)
+      .then((res) => setAiConfig(res.config))
+      .catch(() => setAiConfig(null))
   }, [token, isOwner])
+
+  async function saveMemberAiAccess(member: SettingsUserRow, choice: AiAccessChoice) {
+    if (!token || !aiConfig) return
+    setAiBusyId(member.user.id)
+    try {
+      const next = setUserAccessChoice(aiConfig, member.user.id, choice)
+      const res = await updateAiAccessConfig(token, next)
+      setAiConfig(res.config)
+      if (scope) await invalidateConfig(scope)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setAiBusyId(null)
+    }
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -355,6 +399,9 @@ export function SettingsUsersPage() {
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.teams')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.presence')}</th>
               <th className="px-3 py-2.5 font-medium">{t('settings.users.col.backups')}</th>
+              {isOwner ? (
+                <th className="px-3 py-2.5 font-medium">{t('settings.users.col.aiAccess')}</th>
+              ) : null}
               <th className="w-12 px-2 py-2.5 text-right align-middle font-medium">{t('settings.users.col.actions')}</th>
             </tr>
           </thead>
@@ -395,6 +442,7 @@ export function SettingsUsersPage() {
                   </td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
                   <td className="px-3 py-2.5 text-neutral-400">—</td>
+                  {isOwner ? <td className="px-3 py-2.5 text-neutral-400">—</td> : null}
                   <td className="w-12 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === `inv-${row.invitation.id}`}
@@ -521,6 +569,51 @@ export function SettingsUsersPage() {
                       </Popover>
                     </span>
                   </td>
+                  {isOwner ? (
+                    <td className="px-3 py-2.5">
+                      {aiConfig && row.member.user.hasAppAccess ? (
+                        <select
+                          className={cn(sx.control, 'min-w-[11rem] text-[12px]')}
+                          disabled={aiBusyId === row.member.user.id || Boolean(row.member.disabledAt)}
+                          value={userAccessChoice(aiConfig, row.member.user.id)}
+                          aria-label={t('settings.users.col.aiAccess')}
+                          onChange={(e) =>
+                            void saveMemberAiAccess(row.member, e.target.value as AiAccessChoice)
+                          }
+                        >
+                          <option value="inherit">
+                            {t('assistant.access.inheritTo', {
+                              result: aiFlagLabel(
+                                t,
+                                resolveRoleTeamAccess(
+                                  aiConfig,
+                                  row.member.role,
+                                  row.member.teams.map((x) => x.id),
+                                ),
+                              ),
+                            })}
+                          </option>
+                          <option value="allowed">{t('assistant.access.enabled')}</option>
+                          <option value="denied">{t('assistant.access.hidden')}</option>
+                        </select>
+                      ) : (
+                        <span className="text-neutral-400">—</span>
+                      )}
+                      {aiConfig && row.member.user.hasAppAccess ? (
+                        <span className="mt-1 block text-[11px] text-neutral-500">
+                          {aiFlagLabel(
+                            t,
+                            resolveEffectiveAccess(
+                              aiConfig,
+                              row.member.role,
+                              row.member.teams.map((x) => x.id),
+                              row.member.user.id,
+                            ),
+                          )}
+                        </span>
+                      ) : null}
+                    </td>
+                  ) : null}
                   <td className="w-12 px-2 py-2.5 text-right align-middle">
                     <RowMenu
                       open={menuFor === row.member.id}
@@ -585,7 +678,7 @@ export function SettingsUsersPage() {
             )}
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-3 py-8 text-center text-neutral-500">
+                <td colSpan={isOwner ? 9 : 8} className="px-3 py-8 text-center text-neutral-500">
                   {t('settings.users.empty')}
                 </td>
               </tr>
@@ -609,6 +702,8 @@ export function SettingsUsersPage() {
       <UserDrawer
         state={drawer}
         teams={teamsDetailed}
+        aiConfig={aiConfig}
+        onAiConfigChange={setAiConfig}
         onTeamsChanged={async () => {
           await reload()
         }}
@@ -616,6 +711,12 @@ export function SettingsUsersPage() {
         onSaved={async () => {
           setDrawer(null)
           await reload()
+          if (token && isOwner) {
+            getAiAccessConfig(token)
+              .then((res) => setAiConfig(res.config))
+              .catch(() => undefined)
+          }
+          if (scope) await invalidateConfig(scope)
         }}
         onResetPassword={(member) => {
           setDrawer(null)
@@ -792,6 +893,8 @@ function BackupsPopover({
 function UserDrawer({
   state,
   teams,
+  aiConfig,
+  onAiConfigChange,
   onTeamsChanged,
   onClose,
   onSaved,
@@ -800,6 +903,8 @@ function UserDrawer({
 }: {
   state: DrawerState
   teams: WorkTeamDetailed[]
+  aiConfig: AiAccessConfig | null
+  onAiConfigChange: (c: AiAccessConfig) => void
   onTeamsChanged: () => Promise<void>
   onClose: () => void
   onSaved: () => Promise<void>
@@ -829,6 +934,7 @@ function UserDrawer({
   const storeOptions = useChannelOptionsQuery(token, scope).data?.boutiques ?? []
   const [restrictStores, setRestrictStores] = useState(false)
   const [allowedStoreIds, setAllowedStoreIds] = useState<string[]>([])
+  const [aiChoice, setAiChoice] = useState<AiAccessChoice>('inherit')
 
   const member = state?.mode === 'edit' ? state.member : null
 
@@ -847,6 +953,7 @@ function UserDrawer({
       setIsAdmin(false)
       setTeamIds([])
       setStaffWhIds([])
+      setAiChoice('inherit')
     } else {
       setFullName(state.member.user.fullName ?? '')
       setPhone(state.member.user.phone ?? '')
@@ -857,6 +964,7 @@ function UserDrawer({
       setAllowedStoreIds(state.member.storeBoutiqueIds ?? [])
       setStaffWhIds([])
       setStaffLoadedFor(null)
+      setAiChoice(aiConfig ? userAccessChoice(aiConfig, state.member.user.id) : 'inherit')
       if (token) {
         void import('@/lib/inventory-api').then(({ fetchWarehouses, fetchWmsStaff }) =>
           Promise.all([
@@ -875,6 +983,11 @@ function UserDrawer({
       }
     }
   }, [state, token])
+
+  useEffect(() => {
+    if (!state || state.mode !== 'edit' || !aiConfig) return
+    setAiChoice(userAccessChoice(aiConfig, state.member.user.id))
+  }, [aiConfig, state])
 
   const stageHelp = useMemo(() => {
     if (!member) return null
@@ -900,7 +1013,7 @@ function UserDrawer({
           setBusy(false)
           return
         }
-        await createEmployee(token, {
+        const created = await createEmployee(token, {
           fullName: fullName.trim(),
           phone: phone.trim(),
           ...(email.trim() ? { email: email.trim() } : {}),
@@ -909,6 +1022,11 @@ function UserDrawer({
           role: newRole,
           mustChangePassword: mustChange,
         })
+        if (aiChoice !== 'inherit' && aiConfig) {
+          const next = setUserAccessChoice(aiConfig, created.userId, aiChoice)
+          const res = await updateAiAccessConfig(token, next)
+          onAiConfigChange(res.config)
+        }
       } else {
         const target = state.member
         if (!fullName.trim()) {
@@ -952,6 +1070,14 @@ function UserDrawer({
           const { setWmsStaff } = await import('@/lib/inventory-api')
           await setWmsStaff(token, target.user.id, staffWhIds)
           if (scope) void queryClient.invalidateQueries({ queryKey: queryKeys.wms.all(scope) })
+        }
+        if (aiConfig && target.user.hasAppAccess) {
+          const current = userAccessChoice(aiConfig, target.user.id)
+          if (current !== aiChoice) {
+            const next = setUserAccessChoice(aiConfig, target.user.id, aiChoice)
+            const res = await updateAiAccessConfig(token, next)
+            onAiConfigChange(res.config)
+          }
         }
       }
       await onSaved()
@@ -1058,6 +1184,27 @@ function UserDrawer({
                       ))}
                     </select>
                   </label>
+                  {aiConfig ? (
+                    <label className="block">
+                      <span className={sx.label}>{t('settings.employee.aiAccess')}</span>
+                      <select
+                        className={cn(sx.control, 'mt-1.5')}
+                        value={aiChoice}
+                        onChange={(event) => setAiChoice(event.target.value as AiAccessChoice)}
+                      >
+                        <option value="inherit">
+                          {t('assistant.access.inheritTo', {
+                            result: aiFlagLabel(
+                              t,
+                              resolveRoleTeamAccess(aiConfig, newRole, teamIds),
+                            ),
+                          })}
+                        </option>
+                        <option value="allowed">{t('assistant.access.enabled')}</option>
+                        <option value="denied">{t('assistant.access.hidden')}</option>
+                      </select>
+                    </label>
+                  ) : null}
                   </>
                   )}
                 </div>
@@ -1071,6 +1218,32 @@ function UserDrawer({
                   </div>
                   <Switch checked={isAdmin} onCheckedChange={setIsAdmin} aria-label={t('settings.users.admin')} />
                 </div>
+              ) : null}
+
+              {member && member.user.hasAppAccess && aiConfig ? (
+                <label className="block">
+                  <span className={sx.label}>{t('settings.employee.aiAccess')}</span>
+                  <select
+                    className={cn(sx.control, 'mt-1.5')}
+                    value={aiChoice}
+                    onChange={(event) => setAiChoice(event.target.value as AiAccessChoice)}
+                  >
+                    <option value="inherit">
+                      {t('assistant.access.inheritTo', {
+                        result: aiFlagLabel(
+                          t,
+                          resolveRoleTeamAccess(
+                            aiConfig,
+                            isAdmin ? 'TENANT_ADMIN' : member.role,
+                            teamIds,
+                          ),
+                        ),
+                      })}
+                    </option>
+                    <option value="allowed">{t('assistant.access.enabled')}</option>
+                    <option value="denied">{t('assistant.access.hidden')}</option>
+                  </select>
+                </label>
               ) : null}
 
               {member ? (
