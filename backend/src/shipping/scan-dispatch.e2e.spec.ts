@@ -421,7 +421,7 @@ describe('Scan → send → manifest (PARCEL_ONLY)', () => {
       code: `MAN-${day}-001`,
       carrierName: 'Transporteur test',
       totalParcels: 2,
-      totalCod: '54,000 TND',
+      totalCod: '54 TND',
       sheet: { totalPieces: 2 },
     })
     expect((sheet.body.rows as Body[]).map((r) => r.parcels)).toEqual([1, 1])

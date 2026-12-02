@@ -2,6 +2,8 @@
  * Monnaie Finance : millimes entiers (1 TND = 1000 millimes).
  * Évite les erreurs de float. Toujours currency = « TND ».
  */
+import { formatMoney } from '@afterlead/shared'
+
 
 export const TND = 'TND' as const
 export type CurrencyTnd = typeof TND
@@ -31,11 +33,7 @@ export function sumMillimes(values: number[]): number {
   return values.reduce((acc, v) => acc + (Number.isFinite(v) ? Math.trunc(v) : 0), 0)
 }
 
-/** « 28 090,750 TND » — jamais le symbole Intl (« DT »). */
+/** Canonical TND display (« 0 TND », « 28 090,75 TND ») — never Intl « DT ». */
 export function formatMillimesFr(millimes: number): string {
-  const n = new Intl.NumberFormat('fr-TN', {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(millimesToDinars(millimes))
-  return `${n} ${TND}`
+  return formatMoney(millimesToDinars(millimes), TND)
 }

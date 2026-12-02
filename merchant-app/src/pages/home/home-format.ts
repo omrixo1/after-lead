@@ -1,36 +1,15 @@
-/** Formatage Accueil : fr-TN, deltas, compact argent. */
+/** Formatage Accueil : fr-TN, deltas, compact argent — same rules as `@afterlead/shared` money. */
 
-/** Montant TND avec séparateur milliers et 3 décimales : « 15 981,300 TND ». */
-export function formatMoneyTn(amount: number, locale = 'fr-TN'): string {
-  const n = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  }).format(amount)
-  return `${n} TND`
+import { formatMoney, formatMoneyCompact } from '@afterlead/shared'
+
+/** Montant TND canonique (« 0 TND », « 15 981,3 TND »). */
+export function formatMoneyTn(amount: number, _locale = 'fr-TN'): string {
+  return formatMoney(amount, 'TND')
 }
 
-/**
- * Valeur compacte pour les cartes KPI (≥ 1000) : « 15,98 k TND ».
- * Sous 1000 : format complet 3 décimales.
- */
-export function formatMoneyTnCompact(amount: number, locale = 'fr-TN'): string {
-  if (Math.abs(amount) < 1000) return formatMoneyTn(amount, locale)
-  const abs = Math.abs(amount)
-  const sign = amount < 0 ? '-' : ''
-  if (abs >= 1_000_000) {
-    const m = abs / 1_000_000
-    const body = new Intl.NumberFormat(locale, {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(m)
-    return `${sign}${body} M TND`
-  }
-  const k = abs / 1000
-  const body = new Intl.NumberFormat(locale, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(k)
-  return `${sign}${body} k TND`
+/** Valeur compacte pour les cartes KPI (≥ 10 000) : « 15,9 k TND ». */
+export function formatMoneyTnCompact(amount: number, _locale = 'fr-TN'): string {
+  return formatMoneyCompact(amount, 'TND')
 }
 
 export type DeltaDisplay =

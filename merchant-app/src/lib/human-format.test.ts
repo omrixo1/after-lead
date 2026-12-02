@@ -43,8 +43,9 @@ describe('formatAppDateTime / formatAppTime — no seconds', () => {
   })
 })
 
-describe('formatMoney — TND, 3 decimals, grouped thousands', () => {
-  it('formats « 28 090,750 TND »', () => {
-    expect(formatMoney(28090.75).replace(/\s/g, ' ')).toBe('28 090,750 TND')
+describe('formatMoney — TND, trimmed decimals, grouped thousands', () => {
+  it('formats « 28 090,75 TND » (trailing zeros dropped)', () => {
+    expect(formatMoney(28090.75).replace(/\s/g, ' ')).toBe('28 090,75 TND')
+    expect(formatMoney(0).replace(/\s/g, ' ')).toBe('0 TND')
   })
 })

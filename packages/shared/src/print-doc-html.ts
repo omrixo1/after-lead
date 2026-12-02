@@ -45,11 +45,12 @@ export function formatLabelPhone(raw: string | null | undefined): string {
 function formatMoney(n: number, decimals: number, locale: DocLocale): string {
   try {
     return new Intl.NumberFormat(docNumberLocale(locale), {
-      minimumFractionDigits: decimals,
+      minimumFractionDigits: 0,
       maximumFractionDigits: decimals,
     }).format(n)
   } catch {
-    return n.toFixed(decimals)
+    const fixed = n.toFixed(decimals)
+    return fixed.replace(/\.?0+$/, '') || '0'
   }
 }
 

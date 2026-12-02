@@ -1,15 +1,11 @@
+import { formatMoney } from '@afterlead/shared'
+
 const MONEY_KEY =
   /(revenue|cost|amount|cod|profit|ca|total|expense|salary|payroll|shipping)/i
 const RATE_KEY = /(rate|share|pct|percent|taux)/i
 
 export function formatMoneyTN(value: number): string {
-  const n = Number.isFinite(value) ? value : 0
-  return (
-    new Intl.NumberFormat('fr-TN', {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-    }).format(n) + ' TND'
-  )
+  return formatMoney(Number.isFinite(value) ? value : 0, 'TND')
 }
 
 export function formatRatePct(value: number): string {

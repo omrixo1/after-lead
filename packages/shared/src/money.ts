@@ -1,6 +1,9 @@
-/** Format monétaire canonique After Lead : fr-TN, 3 décimales (« 629,950 TND »). */
+/**
+ * Format monétaire canonique After Lead : fr-TN, up to 3 decimals, trailing zeros trimmed
+ * (« 0 TND », « 7 TND », « 7,5 TND », « 629,95 TND »).
+ */
 const fmt = new Intl.NumberFormat('fr-TN', {
-  minimumFractionDigits: 3,
+  minimumFractionDigits: 0,
   maximumFractionDigits: 3,
 })
 

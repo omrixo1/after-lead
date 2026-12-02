@@ -88,8 +88,8 @@ describe('labels and manifest print the COD total', () => {
     }
     const svc = new ManifestShippingService(prisma as never, tokens as never, {} as never, {} as never)
     const data = await svc.printData('t1', 'm1')
-    expect(data.rows[0].cod).toBe('749,950 TND')
-    expect(data.totalCod).toBe('749,950 TND')
+    expect(data.rows[0].cod).toBe('749,95 TND')
+    expect(data.totalCod).toBe('749,95 TND')
     expect(data).toMatchObject({ hasCarrier: false, carrierName: 'Sans livreur', warehouseName: 'Entrepôt' })
   })
 

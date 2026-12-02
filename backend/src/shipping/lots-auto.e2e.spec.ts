@@ -387,7 +387,7 @@ describe('Lots: automatic per livreur and day', () => {
     // The manifest of a lot lists exactly its parcels (carrier name, totals), the other lot's stay apart.
     const a = await sheetRefs(lotA.id)
     expect(a.refs).toEqual(['#LAA1', '#LAA2'])
-    expect(a.sheet).toMatchObject({ carrierName: 'Transporteur test', totalParcels: 2, totalCod: '54,000 TND' })
+    expect(a.sheet).toMatchObject({ carrierName: 'Transporteur test', totalParcels: 2, totalCod: '54 TND' })
     const b = await sheetRefs(lotB.id)
     expect(b.refs).toEqual(['#LAB1'])
     expect(b.sheet).toMatchObject({ carrierName: 'Livreur B', totalParcels: 1 })
