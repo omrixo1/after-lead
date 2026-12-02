@@ -221,6 +221,7 @@ export function IntigoSettingsPanel() {
         url: res.url,
         hasSecret: true,
         lastWebhookAt: webhook?.lastWebhookAt ?? null,
+        warning: (res.warning as IntigoWebhookInfo['warning']) ?? null,
       })
       showSuccess(t('settings.integrations.intigo.webhookSecretGenerated'))
     })
@@ -398,11 +399,26 @@ export function IntigoSettingsPanel() {
 
       <SettingsSection title={t('settings.integrations.intigo.webhookTitle')}>
         <p className="text-[12.5px] text-neutral-500">{t('settings.integrations.intigo.webhookHelp')}</p>
+        {webhook?.warning === 'public_unreachable' ? (
+          <p className="text-[12.5px] font-medium text-amber-800 dark:text-amber-200">
+            {t('settings.integrations.intigo.webhookUrlUnreachable')}
+          </p>
+        ) : null}
+        {webhook?.warning === 'public_unreachable_using_tunnel' ? (
+          <p className="text-[12.5px] font-medium text-amber-800 dark:text-amber-200">
+            {t('settings.integrations.intigo.webhookUrlTunnelFallback')}
+          </p>
+        ) : null}
         <SettingsField label={t('settings.integrations.intigo.webhookUrl')}>
           <div className="flex flex-wrap items-center gap-2">
             <input
               readOnly
               value={webhook?.url ?? ''}
+              placeholder={
+                webhook?.warning === 'public_unreachable'
+                  ? t('settings.integrations.intigo.webhookUrlUnavailable')
+                  : undefined
+              }
               className={`${inputClass} max-w-[420px] font-mono text-[12px]`}
               aria-label={t('settings.integrations.intigo.webhookUrl')}
             />

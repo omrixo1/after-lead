@@ -39,8 +39,58 @@ export class IntigoWebhookService {
     return `${base}/webhooks/shipping/intigo/${accountId}`
   }
 
+  private probeCache: { at: number; configured: string | null; reachable: boolean } | null = null
+
+  /**
+   * Resolve the public base Intigo should call.
+   * Prefer a reachable PUBLIC_API_URL; if it is down (local without named tunnel), fall back to
+   * WEBHOOK_PUBLIC_URL (quick tunnel) and surface a warning — never show a dead URL as the only option.
+   */
+  async resolveWebhookPublicBase(): Promise<{
+    base: string | null
+    warning: 'public_unreachable' | 'public_unreachable_using_tunnel' | null
+  }> {
+    const tunnel = process.env.WEBHOOK_PUBLIC_URL?.replace(/\/$/, '') || null
+    const configured =
+      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
+      process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
+      null
+    if (!configured && tunnel) return { base: tunnel, warning: null }
+    if (!configured) return { base: 'https://api.afterlead.io', warning: null }
+
+    const now = Date.now()
+    let reachable = false
+    if (this.probeCache && this.probeCache.configured === configured && now - this.probeCache.at < 30_000) {
+      reachable = this.probeCache.reachable
+    } else {
+      reachable = await this.probePublicHealth(configured)
+      this.probeCache = { at: now, configured, reachable }
+    }
+    if (reachable) return { base: configured, warning: null }
+    if (tunnel) return { base: tunnel, warning: 'public_unreachable_using_tunnel' }
+    return { base: null, warning: 'public_unreachable' }
+  }
+
+  private async probePublicHealth(base: string): Promise<boolean> {
+    try {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), 2_500)
+      try {
+        const res = await fetch(`${base}/health`, { method: 'GET', signal: ctrl.signal })
+        return res.ok
+      } finally {
+        clearTimeout(timer)
+      }
+    } catch {
+      return false
+    }
+  }
+
   /** Generate a new HMAC secret; plaintext returned once. */
-  async generateWebhookSecret(tenantId: string, accountId: string): Promise<{ secret: string; url: string }> {
+  async generateWebhookSecret(
+    tenantId: string,
+    accountId: string,
+  ): Promise<{ secret: string; url: string | null; warning: string | null }> {
     const account = await this.requireIntigoAccount(tenantId, accountId)
     const secret = randomBytes(32).toString('hex')
     const enc = this.crypto.encryptUtf8(secret)
@@ -48,12 +98,12 @@ export class IntigoWebhookService {
       where: { id: account.id },
       data: { webhookSecretEnc: enc },
     })
-    const publicBase =
-      process.env.WEBHOOK_PUBLIC_URL?.replace(/\/$/, '') ||
-      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
-      process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
-      'https://api.afterlead.io'
-    return { secret, url: this.webhookUrl(account.id, publicBase) }
+    const resolved = await this.resolveWebhookPublicBase()
+    return {
+      secret,
+      url: resolved.base ? this.webhookUrl(account.id, resolved.base) : null,
+      warning: resolved.warning,
+    }
   }
 
   secretOf(account: Pick<CarrierAccount, 'webhookSecretEnc'>): string | null {

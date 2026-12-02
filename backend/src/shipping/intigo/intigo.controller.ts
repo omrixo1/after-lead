@@ -86,11 +86,7 @@ export class IntigoController {
     const tenantId = await this.tenantContext.resolveTenantId(req.user)
     const account = await this.intigo.findAccount(tenantId)
     if (!account) return { connected: false as const }
-    const publicBase =
-      process.env.WEBHOOK_PUBLIC_URL?.replace(/\/$/, '') ||
-      process.env.PUBLIC_API_URL?.replace(/\/$/, '') ||
-      process.env.API_PUBLIC_URL?.replace(/\/$/, '') ||
-      'https://api.afterlead.io'
+    const resolved = await this.webhooks.resolveWebhookPublicBase()
     return {
       connected: true as const,
       accountId: account.id,
@@ -100,9 +96,10 @@ export class IntigoController {
       hasCredentials: Boolean(account.credentialsEnc),
       settings: this.intigo.settingsOf(account),
       webhook: {
-        url: this.webhooks.webhookUrl(account.id, publicBase),
+        url: resolved.base ? this.webhooks.webhookUrl(account.id, resolved.base) : null,
         hasSecret: Boolean(account.webhookSecretEnc),
         lastWebhookAt: account.lastWebhookAt?.toISOString() ?? null,
+        warning: resolved.warning,
       },
     }
   }

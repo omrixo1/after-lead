@@ -1951,6 +1951,11 @@ const messages = {
     'settings.integrations.intigo.webhookHelp':
       'Dans Intigo → Configuration → Webhook, collez l’URL et le secret. Les changements de statut (dont « Retour reçu ») arrivent en temps réel.',
     'settings.integrations.intigo.webhookUrl': 'URL webhook',
+    'settings.integrations.intigo.webhookUrlUnreachable':
+      'L’URL publique (PUBLIC_API_URL) n’atteint pas cette API. Démarrez le tunnel nommé (api-dev) ou un tunnel local, puis régénérez.',
+    'settings.integrations.intigo.webhookUrlTunnelFallback':
+      'PUBLIC_API_URL injoignable — URL ci-dessous = tunnel local (WEBHOOK_PUBLIC_URL). Collez celle-ci chez Intigo staging.',
+    'settings.integrations.intigo.webhookUrlUnavailable': 'Aucune URL joignable',
     'settings.integrations.intigo.webhookSecret': 'Secret webhook',
     'settings.integrations.intigo.webhookSecretGenerate': 'Générer le secret',
     'settings.integrations.intigo.webhookSecretRotate': 'Régénérer le secret',
@@ -5164,6 +5169,11 @@ const messages = {
     'settings.integrations.intigo.webhookHelp':
       'In Intigo → Configuration → Webhook, paste the URL and secret. Status changes (including “Returned”) arrive in real time.',
     'settings.integrations.intigo.webhookUrl': 'Webhook URL',
+    'settings.integrations.intigo.webhookUrlUnreachable':
+      'The public URL (PUBLIC_API_URL) does not reach this API. Start the named tunnel (api-dev) or a local tunnel, then regenerate.',
+    'settings.integrations.intigo.webhookUrlTunnelFallback':
+      'PUBLIC_API_URL unreachable — URL below is the local tunnel (WEBHOOK_PUBLIC_URL). Paste this one in Intigo staging.',
+    'settings.integrations.intigo.webhookUrlUnavailable': 'No reachable URL',
     'settings.integrations.intigo.webhookSecret': 'Webhook secret',
     'settings.integrations.intigo.webhookSecretGenerate': 'Generate secret',
     'settings.integrations.intigo.webhookSecretRotate': 'Regenerate secret',
@@ -8373,6 +8383,11 @@ const messages = {
     'settings.integrations.intigo.webhookHelp':
       'في Intigo → Configuration → Webhook، الصق الرابط والسر. تصل تغييرات الحالة (بما فيها «Retour reçu») فورًا.',
     'settings.integrations.intigo.webhookUrl': 'رابط الـ webhook',
+    'settings.integrations.intigo.webhookUrlUnreachable':
+      'عنوان PUBLIC_API_URL لا يصل إلى هذه الواجهة. شغّل النفق المسمّى (api-dev) أو نفقاً محلياً ثم أعد التوليد.',
+    'settings.integrations.intigo.webhookUrlTunnelFallback':
+      'PUBLIC_API_URL غير متاح — الرابط أدناه هو النفق المحلي (WEBHOOK_PUBLIC_URL). الصقه في Intigo للتطوير.',
+    'settings.integrations.intigo.webhookUrlUnavailable': 'لا يوجد رابط متاح',
     'settings.integrations.intigo.webhookSecret': 'سر الـ webhook',
     'settings.integrations.intigo.webhookSecretGenerate': 'توليد السر',
     'settings.integrations.intigo.webhookSecretRotate': 'إعادة توليد السر',

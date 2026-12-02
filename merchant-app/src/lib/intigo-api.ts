@@ -23,9 +23,12 @@ export type IntigoSettings = {
 }
 
 export type IntigoWebhookInfo = {
-  url: string
+  /** Null when PUBLIC_API_URL is unreachable and no tunnel is configured. */
+  url: string | null
   hasSecret: boolean
   lastWebhookAt: string | null
+  /** Set when the primary public URL does not reach this API. */
+  warning?: 'public_unreachable' | 'public_unreachable_using_tunnel' | null
 }
 
 export type IntigoAccountState =
@@ -107,7 +110,7 @@ export function patchIntigoSettings(token: string, accountId: string, patch: Par
 }
 
 export function generateIntigoWebhookSecret(token: string, accountId: string) {
-  return apiFetch<{ secret: string; url: string }>(
+  return apiFetch<{ secret: string; url: string | null; warning: string | null }>(
     `/shipping/intigo/accounts/${accountId}/webhook-secret`,
     { token, method: 'POST', body: '{}' },
   )
