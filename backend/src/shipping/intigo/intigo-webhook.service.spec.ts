@@ -67,7 +67,30 @@ describe('IntigoWebhookService.ingest (happy path, mocked)', () => {
     expect(prisma.carrierAccount.update).not.toHaveBeenCalled()
   })
 
-  it('stores inbox row and returns accepted on valid HMAC', async () => {
+  it('does not mark Actif when nid is unknown (no order)', async () => {
+    const prisma = {
+      carrierAccount: {
+        findFirst: jest.fn(async () => account),
+        update: jest.fn(async () => account),
+      },
+      intigoWebhookEvent: { create: jest.fn() },
+      order: { findFirst: jest.fn(async () => null) },
+    }
+    const svc = buildService(prisma)
+    const payload = {
+      event_type: 'parcel.status_changed',
+      timestamp: '2026-04-02T12:00:00.000Z',
+      data: { nid: 'NID99', old_status: 1000, new_status: 2000, status_label: 'En attente' },
+    }
+    const body = Buffer.from(JSON.stringify(payload))
+    const sig = intigoWebhookSignature(secret, body)
+    const ok = await svc.ingest(account.id, body, sig)
+    expect(ok.accepted).toBe(true)
+    expect(prisma.intigoWebhookEvent.create).not.toHaveBeenCalled()
+    expect(prisma.carrierAccount.update).not.toHaveBeenCalled()
+  })
+
+  it('stores inbox row and marks Actif when nid matches an order', async () => {
     const prisma = {
       carrierAccount: {
         findFirst: jest.fn(async () => account),
@@ -82,7 +105,7 @@ describe('IntigoWebhookService.ingest (happy path, mocked)', () => {
         findFirst: jest.fn(async () => null),
         update: jest.fn(),
       },
-      order: { findFirst: jest.fn(async () => null) },
+      order: { findFirst: jest.fn(async () => ({ id: 'ord1' })) },
     }
     const svc = buildService(prisma)
     const payload = {

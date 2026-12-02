@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { Bell, ChevronRight, RefreshCw, Trash2, Truck } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
@@ -299,6 +299,11 @@ export function SettingsIntegrationDetailPage() {
 
   const blockReason = deleteState?.usage?.blockReason ?? null
   const firstChannel = deleteState?.usage?.salesChannels[0] ?? null
+
+  // Intigo lives under Livraison (breadcrumb + left nav).
+  if (provider === 'intigo') {
+    return <Navigate to="/app/settings/livraison/intigo" replace />
+  }
 
   return (
     <div>

@@ -17,7 +17,7 @@ import { MembershipRole } from '@prisma/client'
 import type { Request, Response } from 'express'
 
 import type { JwtPayloadUser } from '../auth/strategies/jwt.strategy'
-import { apiMessage } from '../common/api-text'
+import { apiMessage, apiReasonFromError } from '../common/api-text'
 import { Public } from '../common/decorators/public.decorator'
 import { RequireAudience } from '../common/decorators/require-audience.decorator'
 import { SkipTenantCheck } from '../common/decorators/skip-tenant.decorator'
@@ -141,20 +141,23 @@ export class AppsController {
       const result = await this.reconcileService.reconcileConnection(connection)
       const refreshed = await this.connections.getOwned(tenantId, id)
       return {
-        ok: refreshed.status === 'CONNECTED',
+        ok: refreshed.status === 'CONNECTED' && !refreshed.lastError?.trim(),
         status: refreshed.status,
         synced: result.synced,
         message:
-          refreshed.status === 'CONNECTED'
+          refreshed.status === 'CONNECTED' && !refreshed.lastError?.trim()
             ? 'Connexion OK, synchronisation réussie.'
             : (refreshed.lastError ?? 'La connexion demande une action.'),
       }
     } catch (err) {
+      const { reason, reasonCode } = apiReasonFromError(err)
+      await this.connections.noteLastError(id, reason).catch(() => undefined)
       const refreshed = await this.connections.getOwned(tenantId, id).catch(() => connection)
       return {
         ok: false,
         status: refreshed.status,
-        message: err instanceof Error ? err.message : 'Test impossible',
+        message: reason || (err instanceof Error ? err.message : 'Test impossible'),
+        messageCode: reasonCode ?? null,
       }
     }
   }

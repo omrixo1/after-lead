@@ -153,6 +153,20 @@ export class IntigoWebhookService {
       return { accepted: true }
     }
 
+    // Actif only for signature-verified events whose nid exists on one of our orders.
+    const order = await this.prisma.order.findFirst({
+      where: {
+        tenantId: account.tenantId,
+        carrierAccountId: account.id,
+        OR: [{ trackingNumber: nid }, { carrierRef: nid }],
+      },
+      select: { id: true },
+    })
+    if (!order) {
+      this.logger.warn(`Intigo webhook unknown nid=${nid} account=${accountId} — not marking Actif`)
+      return { accepted: true }
+    }
+
     try {
       await this.prisma.intigoWebhookEvent.create({
         data: {

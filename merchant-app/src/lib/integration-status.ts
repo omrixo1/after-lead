@@ -33,6 +33,12 @@ export function actionRequiredReasonLabelKey(reason: ActionRequiredReason): Mess
   return REASON_LABEL[reason]
 }
 
+/** True when the shop credentials cannot be decrypted — must reconnect (not « réseau »). */
+export function isCredentialsReconnectError(lastError?: string | null): boolean {
+  const err = (lastError ?? '').toLowerCase()
+  return /identifiants illisibles|credentials unreadable|credentialsReconnect|à reconnecter/i.test(err)
+}
+
 /** Infer the one-line reason under Action requise. */
 export function inferActionRequiredReason(opts: {
   lastError?: string | null
@@ -40,8 +46,11 @@ export function inferActionRequiredReason(opts: {
   missingCredentials?: boolean
   rawStatus?: string | null
 }): ActionRequiredReason | null {
+  // Missing API key is « Non connecté » on Livreurs/Intigo — callers pass disconnected.
+  // Keep this for legacy surfaces that still pass action_required + missingCredentials.
   if (opts.missingCredentials || opts.rawStatus === 'MISSING_CREDENTIALS') return 'missing_api_key'
   const err = opts.lastError ?? ''
+  if (isCredentialsReconnectError(err)) return 'token_expired'
   if ((opts.authFailureCount ?? 0) >= 3 || /token|auth|401|unauthorized|jeté|jeton|expired/i.test(err)) {
     return 'token_expired'
   }

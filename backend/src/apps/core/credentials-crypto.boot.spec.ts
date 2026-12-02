@@ -24,6 +24,15 @@ describe('CredentialsCryptoService boot', () => {
     const crypto = new CredentialsCryptoService(config)
     const enc = crypto.encryptJson({ a: 1 })
     expect(crypto.decryptJson(enc)).toEqual({ a: 1 })
+    expect(crypto.keyFingerprint()).toMatch(/^[a-f0-9]{16}$/)
+  })
+
+  it('fingerprint change quand la clé change', () => {
+    const withKey = (k: string) =>
+      new CredentialsCryptoService({
+        get: (key: string) => (key === APP_CREDENTIALS_ENCRYPTION_KEY ? k : undefined),
+      } as unknown as ConfigService)
+    expect(withKey('key-a').keyFingerprint()).not.toBe(withKey('key-b').keyFingerprint())
   })
 
   it('autre clé → CredentialsUndecryptableError avec code « reconnecter » (pas l’erreur Node brute)', () => {

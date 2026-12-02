@@ -512,17 +512,30 @@ export function IntigoSettingsPanel() {
           <Button type="button" variant="secondary" size="sm" onClick={() => copyText(webhookSecretOnce)}>
             {t('settings.integrations.intigo.copy')}
           </Button>
-        ) : (
-          <Button type="button" variant="secondary" size="sm" disabled={!account || busy || !canManage} loading={busy} onClick={onGenerateSecret}>
-            {webhook?.hasSecret
-              ? t('settings.integrations.intigo.webhookSecretRotate')
-              : t('settings.integrations.intigo.webhookSecretGenerate')}
-          </Button>
-        )}
+        ) : null}
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!account || busy || !canManage}
+          loading={busy && !webhookSecretOnce}
+          onClick={onGenerateSecret}
+        >
+          {webhook?.hasSecret || webhookSecretOnce
+            ? t('settings.integrations.intigo.webhookSecretRotate')
+            : t('settings.integrations.intigo.webhookSecretGenerate')}
+        </Button>
       </div>
-      <p className="text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookPasteLine')}</p>
+      {webhookSecretOnce ? (
+        <p className="text-[12px] text-amber-800 dark:text-amber-300">
+          {t('settings.integrations.intigo.webhookSecretOnce')}
+        </p>
+      ) : (
+        <p className="text-[12px] text-neutral-400">{t('settings.integrations.intigo.webhookPasteLine')}</p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
-        {webhook?.lastWebhookAt ? (
+        {/* Step 3 cannot be Actif before step 1 (API key). */}
+        {hasKey && webhook?.lastWebhookAt ? (
           <Chip tone="green">
             ● {t('settings.integrations.intigo.webhookActive')} · {lastWebhookLabel(webhook.lastWebhookAt)}
           </Chip>
@@ -561,17 +574,14 @@ export function IntigoSettingsPanel() {
             ) : null}
           </>
         ) : (
-          <>
-            <IntegrationStatusPill
-              status="action_required"
-              reason={hasKey ? null : 'missing_api_key'}
-              label={
-                hasKey
-                  ? t('settings.integrations.intigo.setupProgress', { done: setupDoneCount, total: 3 })
-                  : undefined
-              }
-            />
-          </>
+          <IntegrationStatusPill
+            status={hasKey ? 'action_required' : 'disconnected'}
+            label={
+              hasKey
+                ? t('settings.integrations.intigo.setupProgress', { done: setupDoneCount, total: 3 })
+                : undefined
+            }
+          />
         )}
       </header>
 
@@ -702,7 +712,7 @@ export function IntigoSettingsPanel() {
             <div className="px-4 py-3">
               <small className="block text-[11.5px] text-neutral-500">{t('settings.integrations.intigo.realtimeShort')}</small>
               <div className="mt-0.5 flex flex-wrap items-baseline gap-2">
-                {webhook?.lastWebhookAt ? (
+                {hasKey && webhook?.lastWebhookAt ? (
                   <b className="text-[13px] font-semibold text-emerald-700 dark:text-emerald-400">
                     ● {t('settings.integrations.intigo.webhookActive')}{' '}
                     <span className="font-normal text-neutral-400">· {lastWebhookLabel(webhook.lastWebhookAt)}</span>

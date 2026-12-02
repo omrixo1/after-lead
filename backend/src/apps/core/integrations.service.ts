@@ -177,6 +177,7 @@ export class IntegrationsService {
       if (shippingSettings?.defaultCarrierAccountId === carrier.id) {
         usedBy.push({ kind: 'default_carrier', label: '' })
       }
+      // No API key → Non connecté (same vocabulary as the Livreurs card / Intigo page).
       const intigoMissingKey = carrier.carrierKey === 'intigo' && !carrier.credentialsEnc
       rows.push({
         id: carrier.id,
@@ -187,7 +188,7 @@ export class IntegrationsService {
         logo: meta?.logo ?? '',
         uiCategory: 'livraison',
         account: carrier.name,
-        status: intigoMissingKey ? 'action_required' : carrier.active ? 'connected' : 'disconnected',
+        status: intigoMissingKey ? 'disconnected' : carrier.active ? 'connected' : 'disconnected',
         rawStatus: intigoMissingKey ? 'MISSING_CREDENTIALS' : carrier.active ? 'ACTIVE' : 'INACTIVE',
         lastError: null,
         usedBy,

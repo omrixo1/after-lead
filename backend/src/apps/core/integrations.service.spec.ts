@@ -146,7 +146,7 @@ describe('IntegrationsService.connections', () => {
     expect(carrier.usedBy.map((u) => u.kind)).toEqual(['warehouse', 'default_carrier'])
 
     const intigo = rows.find((r) => r.provider === 'intigo')!
-    expect(intigo.status).toBe('action_required')
+    expect(intigo.status).toBe('disconnected')
     expect(intigo.rawStatus).toBe('MISSING_CREDENTIALS')
   })
 })

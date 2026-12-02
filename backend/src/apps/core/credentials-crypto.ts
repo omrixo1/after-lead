@@ -67,6 +67,11 @@ export class CredentialsCryptoService {
   isEncrypted(stored: string | null | undefined): boolean {
     return typeof stored === 'string' && stored.startsWith(PREFIX)
   }
+
+  /** Stable short fingerprint of the derived AES key (safe to log / compare across hosts). */
+  keyFingerprint(): string {
+    return createHash('sha256').update(this.key).digest('hex').slice(0, 16)
+  }
 }
 
 export function safeEqualBase64(a: string, b: string): boolean {

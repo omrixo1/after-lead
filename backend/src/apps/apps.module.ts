@@ -16,6 +16,7 @@ import { AppsObservabilityService } from './core/apps-observability.service'
 import { ConnectionRequestsService } from './core/connection-requests.service'
 import { ConnectionsService } from './core/connections.service'
 import { CredentialsCryptoService } from './core/credentials-crypto'
+import { CredentialsKeyIntegrityService } from './core/credentials-key-integrity.service'
 import { GdprWebhooksController } from './core/gdpr-webhooks.controller'
 import { GdprWebhooksService } from './core/gdpr-webhooks.service'
 import { IntegrationsService } from './core/integrations.service'
@@ -57,6 +58,7 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
   providers: [
     PublicApiUrlService,
     CredentialsCryptoService,
+    CredentialsKeyIntegrityService,
     ConnectionsService,
     IntegrationsService,
     ConnectionRequestsService,

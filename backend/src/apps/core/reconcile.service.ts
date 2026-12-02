@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import type { AppConnection } from '@prisma/client'
 
+import { apiReasonFromError } from '../../common/api-text'
 import { AppRegistry } from './app-registry'
 import { ConnectionsService } from './connections.service'
 import { OrderIngestService } from './order-ingest.service'
@@ -61,8 +62,11 @@ export class ReconcileService {
       await this.connections.markReconciled(connection.id, startedAt)
       return { synced: orders.length }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const { reason } = apiReasonFromError(err)
+      const message = reason || (err instanceof Error ? err.message : String(err))
       this.logger.warn(`Reconcile ${connection.provider}/${connection.id}: ${message}`)
+      // Always surface on lastError so Canaux can show Action requise + the real text.
+      await this.connections.noteLastError(connection.id, message).catch(() => undefined)
       if (isProviderAuthError(err)) {
         await this.connections.recordAuthFailure(connection.id, message)
       } else {

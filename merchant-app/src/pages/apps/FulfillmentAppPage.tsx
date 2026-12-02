@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Eye, EyeOff, MoreHorizontal, RefreshCw, Truck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -35,6 +35,7 @@ import {
 } from '@/lib/shipping-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
+import { IntigoSettingsPanel } from '@/pages/settings/IntigoSettingsPanel'
 import {
   SettingsAdvanced,
   SettingsField,
@@ -317,8 +318,26 @@ function ShipperConnectPanel() {
   )
 }
 
+function IntigoAppPage() {
+  const { t } = useI18n()
+  return (
+    <section className="mx-auto w-full max-w-[1600px] px-4 py-5 lg:px-6" style={{ fontFamily: 'var(--font-sans)' }}>
+      <ShippingBreadcrumb name="Intigo" />
+      <Link
+        to="/app/settings/livraison?tab=transporteurs"
+        className="mb-5 inline-flex items-center gap-1.5 text-[13px] text-neutral-500 transition-colors hover:text-neutral-900 dark:hover:text-neutral-100"
+      >
+        <ArrowLeft className="size-3.5" />
+        {t('settings.shipping.tab.carriers')}
+      </Link>
+      <IntigoSettingsPanel />
+    </section>
+  )
+}
+
 export function FulfillmentAppPage({ meta }: { meta: AppCatalogItem }) {
   if (meta.key === 'shipper') return <ShipperConnectPanel />
+  if (meta.key === 'intigo') return <IntigoAppPage />
   const { token, user } = useAuth()
   const { t } = useI18n()
   const canManage = MANAGERS.has(user?.membershipRole ?? '')

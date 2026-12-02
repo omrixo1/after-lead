@@ -32,6 +32,7 @@ import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
 import {
   formatActionRequiredLine,
   inferActionRequiredReason,
+  isCredentialsReconnectError,
 } from '@/lib/integration-status'
 import { testAppConnection } from '@/lib/integrations-api'
 import {
@@ -511,39 +512,56 @@ export function SettingsSalesChannelsPage() {
                       />
                     </span>
                     {c.connectionState === 'action_required' && c.connection?.lastError?.trim() ? (
-                      <span className="flex flex-wrap items-center gap-2 text-[11.5px] text-neutral-500">
-                        {c.connection.updatedAt ? (
-                          <span>
-                            {t('channelsUi.sales.lastErrorAt', {
-                              when: formatAppDateTime(c.connection.updatedAt),
-                            })}
-                          </span>
-                        ) : null}
-                        {canManage && c.connection.id ? (
-                          <button
-                            type="button"
-                            disabled={retryingId === c.connection.id}
-                            className="font-medium text-amber-800 underline-offset-2 hover:underline disabled:opacity-60 dark:text-amber-300"
-                            onClick={() => {
-                              void (async () => {
-                                if (!token || !c.connection?.id) return
-                                setRetryingId(c.connection.id)
-                                try {
-                                  const res = await testAppConnection(token, c.connection.id)
-                                  if (res.ok) showSuccess(res.message)
-                                  else showError(res.message)
-                                  await load()
-                                } catch (e) {
-                                  showError(e instanceof Error ? e.message : t('common.error'))
-                                } finally {
-                                  setRetryingId(null)
+                      <span className="flex flex-col items-start gap-0.5 text-[11.5px] text-neutral-500">
+                        <span className="text-amber-800/90 dark:text-amber-300/90" title={c.connection.lastError}>
+                          {c.connection.lastError}
+                        </span>
+                        <span className="flex flex-wrap items-center gap-2">
+                          {c.connection.updatedAt ? (
+                            <span>
+                              {t('channelsUi.sales.lastErrorAt', {
+                                when: formatAppDateTime(c.connection.updatedAt),
+                              })}
+                            </span>
+                          ) : null}
+                          {canManage && c.connection.id ? (
+                            isCredentialsReconnectError(c.connection.lastError) ? (
+                              <button
+                                type="button"
+                                className="font-medium text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+                                onClick={() =>
+                                  navigate(`/app/settings/integrations/p/${c.integration}`)
                                 }
-                              })()
-                            }}
-                          >
-                            {t('channelsUi.sales.retry')}
-                          </button>
-                        ) : null}
+                              >
+                                {t('settings.integrations.action.reconnect')}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={retryingId === c.connection.id}
+                                className="font-medium text-amber-800 underline-offset-2 hover:underline disabled:opacity-60 dark:text-amber-300"
+                                onClick={() => {
+                                  void (async () => {
+                                    if (!token || !c.connection?.id) return
+                                    setRetryingId(c.connection.id)
+                                    try {
+                                      const res = await testAppConnection(token, c.connection.id)
+                                      if (res.ok) showSuccess(res.message)
+                                      else showError(res.message)
+                                      await load()
+                                    } catch (e) {
+                                      showError(e instanceof Error ? e.message : t('common.error'))
+                                    } finally {
+                                      setRetryingId(null)
+                                    }
+                                  })()
+                                }}
+                              >
+                                {t('channelsUi.sales.retry')}
+                              </button>
+                            )
+                          ) : null}
+                        </span>
                       </span>
                     ) : null}
                   </span>

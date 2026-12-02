@@ -639,8 +639,16 @@ export function ShippingCarriersTab() {
               {app.displayName}
             </h3>
             <Button asChild size="sm" variant="outline" className="mt-auto self-start">
-              {/* Intigo → 3-step setup panel; other carriers → same integrations detail route. */}
-              <Link to={`/app/settings/integrations/p/${app.key}`}>{t('livreur.connect')}</Link>
+              {/* Intigo → Livraison detail (breadcrumb + menu). Other carriers keep integrations route. */}
+              <Link
+                to={
+                  app.key === 'intigo'
+                    ? `${DETAIL_BASE}/intigo`
+                    : `/app/settings/integrations/p/${app.key}`
+                }
+              >
+                {t('livreur.connect')}
+              </Link>
             </Button>
           </div>
         ))}
