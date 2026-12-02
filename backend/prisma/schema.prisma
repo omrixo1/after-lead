@@ -17,6 +17,10 @@ model Tenant {
   /// Valeurs d’apparence par défaut de l’espace de travail (JSON partiel).
   /// May include `workspaceLogo` (data-URL / URL) for the workspace switcher.
   appearanceDefaults Json?
+  /// Cached auto logo (Shopify Brand → theme → favicon). Manual Entreprise logo wins at read time.
+  logoUrl       String?
+  /// Last successful auto-logo refresh (daily cron + Shopify connect).
+  logoFetchedAt DateTime?
   /// Modules de la sidebar principale visibles (JSON partiel : analytics, finance, orders, products, pos).
   /// Absent / null = tous activés. Accueil et Réglages restent toujours visibles.
   sidebarModules Json?

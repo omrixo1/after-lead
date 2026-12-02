@@ -100,9 +100,23 @@ export class UsersService {
     }
     if (!tenantId) throw new BadRequestException(apiMessage('users.workspaceNotFound'))
     const clean = sanitizeAppearance(appearance)
+    const existing = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { appearanceDefaults: true },
+    })
+    // Preserve workspaceLogo (create-time / switcher) — sanitizeAppearance drops unknown keys.
+    const prev = existing?.appearanceDefaults
+    const prevLogo =
+      prev && typeof prev === 'object' && !Array.isArray(prev)
+        ? (prev as { workspaceLogo?: unknown }).workspaceLogo
+        : null
+    const merged =
+      typeof prevLogo === 'string' && prevLogo.trim()
+        ? { ...clean, workspaceLogo: prevLogo.trim() }
+        : clean
     await this.prisma.tenant.update({
       where: { id: tenantId },
-      data: { appearanceDefaults: clean as Prisma.InputJsonValue },
+      data: { appearanceDefaults: merged as Prisma.InputJsonValue },
     })
     return { appearance: clean }
   }

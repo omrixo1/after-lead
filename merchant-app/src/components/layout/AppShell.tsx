@@ -205,6 +205,22 @@ export function AppShell() {
     }
   }, [user?.tenantName])
 
+  // Workspace logo → browser tab favicon (falls back to /favicon.svg).
+  useEffect(() => {
+    const href = user?.tenantLogo?.trim() || '/favicon.svg'
+    let link = document.querySelector<HTMLLinkElement>("link[rel='icon'][data-workspace-favicon]")
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'icon'
+      link.dataset.workspaceFavicon = '1'
+      document.head.appendChild(link)
+    }
+    link.href = href
+    return () => {
+      if (link) link.href = '/favicon.svg'
+    }
+  }, [user?.tenantLogo])
+
   useEffect(() => {
     if (belowLg) return
     const onKey = (event: KeyboardEvent) => {
@@ -469,7 +485,7 @@ export function AppShell() {
         sidebar={
           <>
             <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
-            <div className={cn('mb-1 shrink-0', collapsed ? 'flex justify-center' : 'px-1')}>
+            <div className={cn('mb-2 shrink-0', collapsed ? 'flex justify-center' : 'px-1')}>
               <WorkspaceSwitcher compact={collapsed} />
             </div>
             <div className="sticky top-0 z-20 shrink-0 bg-surface-0 pb-1">

@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service'
 import { IntigoService } from '../shipping/intigo/intigo.service'
 import { normalizeDocumentLocale, readDocumentLocale, type DocumentLocale } from './document-locale'
 import type { UpdateTenantCompanyDto } from './dto/update-tenant-company.dto'
+import { pickWorkspaceLogo, workspaceLogoFromAppearance } from './workspace-logo'
 
 const MANAGERS = new Set<MembershipRole>([MembershipRole.OWNER, MembershipRole.TENANT_ADMIN])
 
@@ -177,7 +178,16 @@ export class TenantCompanyService {
     const postal = company.postalCode?.trim() || ''
 
     // Marque de la commande : nom / tél / adresse / logo / MF surchargent l’Entreprise.
-    let logo = company.logo
+    // Logo: boutique → Entreprise manual → Tenant.logoUrl (Shopify) → create-time appearance.
+    const tenantRow = await this.prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { logoUrl: true, appearanceDefaults: true },
+    })
+    let logo = pickWorkspaceLogo({
+      companyLogo: company.logo,
+      tenantLogoUrl: tenantRow?.logoUrl,
+      appearanceLogo: workspaceLogoFromAppearance(tenantRow?.appearanceDefaults),
+    })
     if (boutiqueId) {
       const boutique = await this.prisma.boutique.findFirst({
         where: { id: boutiqueId, tenantId },

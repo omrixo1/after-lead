@@ -627,6 +627,7 @@ export class ManifestShippingService {
               name: sender.name?.trim() || '',
               address: sender.address?.trim() || '',
               phone: sender.phone?.trim() || '',
+              logo: sender.logo ?? null,
             },
           }
         : {}),

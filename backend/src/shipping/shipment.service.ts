@@ -2065,6 +2065,7 @@ export class ShipmentService {
           address: sender.address,
           // The matricule fiscal never leaves the server unless the label setting is on.
           mf: showTaxId ? sender.mf : '',
+          logo: sender.logo ?? null,
         },
         storeName: sender.name || tenant?.name?.trim() || 'Boutique',
         packageOpen,
@@ -2100,6 +2101,7 @@ export class ShipmentService {
         phone: firstSender.phone,
         address: firstSender.address,
         mf: showTaxId ? firstSender.mf : '',
+        logo: firstSender.logo ?? null,
       },
       labels,
       createdAt: new Date().toISOString(),

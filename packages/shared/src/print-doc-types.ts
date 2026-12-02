@@ -40,6 +40,8 @@ export type PrintLabelRow = {
     phone: string
     address: string
     mf: string
+    /** Workspace / brand logo (https or data-URL) for the sender block. */
+    logo?: string | null
   }
   /** Per-order store name on the label; falls back to payload.storeName. */
   storeName?: string
@@ -84,6 +86,8 @@ export type PrintLabelsPayload = {
     phone: string
     address: string
     mf: string
+    /** Workspace / brand logo (https or data-URL) for the sender block. */
+    logo?: string | null
   }
   labels: PrintLabelRow[]
   createdAt: string
@@ -160,7 +164,7 @@ export type PrintManifestPayload = {
   generatedAt: string
   documentLocale?: DocLocale
   /** Sender block: store name, pickup address and phone (where the courier collects, who to call). */
-  sender?: { name: string; address: string; phone: string }
+  sender?: { name: string; address: string; phone: string; logo?: string | null }
   /** Present = manifest page (MAN-…): workspace, prepared by, parcel counts and signature boxes. */
   sheet?: {
     storeName: string

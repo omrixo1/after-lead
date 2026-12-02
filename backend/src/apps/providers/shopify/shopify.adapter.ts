@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common'
+import { BadRequestException, Inject, Injectable, Logger, Optional, forwardRef } from '@nestjs/common'
 import type { AppConnection } from '@prisma/client'
 import { createHmac, randomBytes } from 'crypto'
 
@@ -58,6 +58,7 @@ import {
   parseShopifyScopes,
   resolveShopifyScopesCsv,
 } from './shopify-scopes'
+import { ShopifyLogoSyncService } from './shopify-logo-sync.service'
 import { getExternalWebhookMutationBlockReason } from '../../../common/external-webhook-guard'
 import {
   isBenignWebhookAlreadyTaken,
@@ -120,6 +121,9 @@ export class ShopifyAdapter implements AppAdapter {
     private readonly crypto: CredentialsCryptoService,
     private readonly config: ConfigService,
     @Optional() private readonly publicApi?: PublicApiUrlService,
+    @Optional()
+    @Inject(forwardRef(() => ShopifyLogoSyncService))
+    private readonly logoSync?: ShopifyLogoSyncService,
   ) {
     const oauthSecret = this.config.get<string>(OAUTH_STATE_SECRET)?.trim()
     if (!oauthSecret) {
@@ -633,6 +637,12 @@ export class ShopifyAdapter implements AppAdapter {
     })
 
     await this.registerWebhooks(updated)
+    // Fire-and-forget: Brand / theme / favicon → Tenant.logoUrl (manual Entreprise still wins).
+    void this.logoSync?.refreshForConnection(updated).catch((err) => {
+      this.logger.warn(
+        `logo sync after OAuth: ${err instanceof Error ? err.message : String(err)}`,
+      )
+    })
     try {
       grantedScopes = await this.fetchGrantedScopes(updated)
       const withScopes = await this.connections.markConnected(updated.id, {

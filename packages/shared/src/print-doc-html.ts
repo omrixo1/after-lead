@@ -321,7 +321,11 @@ function renderLabelCard(label: PrintLabelRow, data: PrintLabelsPayload, logoDat
 
   const pack = label.bagFormat?.trim() ? `<div class="pack">${escapeHtml(label.bagFormat.trim())}</div>` : '<div></div>'
   const remark = label.remark?.trim()
-  const logo = logoDataUrl && logoDataUrl.startsWith('data:') ? `<img class="logo" alt="" src="${logoDataUrl}" />` : ''
+  const senderLogo = logoDataUrl || sender?.logo || data.sender?.logo || null
+  const logo =
+    senderLogo && /^(data:image\/|https?:\/\/)/i.test(senderLogo)
+      ? `<img class="logo" alt="" src="${escapeHtml(senderLogo)}" />`
+      : ''
   const courierName = carrierShown && carrierShown !== '—' ? carrierShown : (data.carrierName ?? '')
 
   return `
@@ -542,7 +546,12 @@ const MANIFEST_PRINT_CSS = `
 function senderLines(data: PrintManifestPayload, tx: (key: Parameters<typeof docText>[1], vars?: Record<string, string | number>) => string): string {
   const s = data.sender
   if (!s) return ''
+  const logo =
+    s.logo && /^(data:image\/|https?:\/\/)/i.test(s.logo)
+      ? `<img class="sender-logo" alt="" src="${escapeHtml(s.logo)}" style="max-height:28px;max-width:72px;object-fit:contain;margin:0 0 2mm" />`
+      : ''
   return [
+    logo,
     s.address.trim()
       ? `<div dir="auto" style="unicode-bidi:plaintext">${tx('printDoc.manifestPage.pickupAddress', { address: s.address.trim() })}</div>`
       : '',

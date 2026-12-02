@@ -45,7 +45,7 @@ SMTP_FROM=After Lead <no-reply@afterlead.io>
 
 # Shopify (app du Partner Dashboard — à fournir)
 SHOPIFY_API_VERSION=2026-10
-SHOPIFY_SCOPES=read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders
+SHOPIFY_SCOPES=read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders,unauthenticated_read_product_listings,read_themes
 
 # S3 (catalogue vitrine + images — à fournir)
 AWS_ACCESS_KEY_ID=

@@ -25,6 +25,13 @@ export type PrintLabelRow = {
   remark: string | null
   /** Entrepôt de la commande (affiché sur l'étiquette). */
   warehouseName: string | null
+  sender?: {
+    name: string
+    phone: string
+    address: string
+    mf: string
+    logo?: string | null
+  }
   packageOpen: boolean
   isCod: boolean
   currency: string
@@ -58,6 +65,7 @@ export type PrintLabelsPayload = {
     phone: string
     address: string
     mf: string
+    logo?: string | null
   }
   labels: PrintLabelRow[]
   createdAt: string

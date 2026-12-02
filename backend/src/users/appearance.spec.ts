@@ -77,9 +77,12 @@ describe('UsersService.updatePreferences (appearance merge)', () => {
 })
 
 describe('UsersService.updateWorkspaceAppearance (garde de rôle)', () => {
-  function makeService() {
+  function makeService(appearanceDefaults: unknown = {}) {
     const prisma = {
-      tenant: { update: jest.fn(async () => ({})) },
+      tenant: {
+        findUnique: jest.fn(async () => ({ appearanceDefaults })),
+        update: jest.fn(async () => ({})),
+      },
     }
     return { svc: new UsersService(prisma as never, {} as never, {} as never), prisma }
   }
@@ -92,14 +95,24 @@ describe('UsersService.updateWorkspaceAppearance (garde de rôle)', () => {
   })
 
   it('OWNER accepté et assaini', async () => {
-    const { svc, prisma } = makeService()
+    const { svc, prisma } = makeService({ workspaceLogo: 'https://cdn.example/logo.png' })
     const res = await svc.updateWorkspaceAppearance('t1', MembershipRole.OWNER, {
       theme: 'dark',
       accentColor: '#ABC123',
       inconnu: 1,
     })
     expect(res.appearance).toEqual({ theme: 'dark', accentColor: '#abc123' })
-    expect(prisma.tenant.update).toHaveBeenCalled()
+    expect(prisma.tenant.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          appearanceDefaults: {
+            theme: 'dark',
+            accentColor: '#abc123',
+            workspaceLogo: 'https://cdn.example/logo.png',
+          },
+        },
+      }),
+    )
   })
 
   it('TENANT_ADMIN accepté', async () => {

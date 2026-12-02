@@ -24,6 +24,7 @@ import { ALL_PLATFORM_PERMISSIONS } from '../platform-admin/platform-permissions
 import { PlatformAuditService } from '../platform-admin/platform-audit.service'
 import { PrismaService } from '../prisma/prisma.service'
 import { TenantProvisioningService, slugifyTenantName } from '../tenant/tenant-provisioning.service'
+import { pickWorkspaceLogo, workspaceLogoFromAppearance } from '../tenant/workspace-logo'
 
 import type { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
 import type { RegisterDto } from './dto/register.dto'
@@ -468,14 +469,14 @@ export class AuthService {
         select: {
           name: true,
           slug: true,
-          appearanceDefaults: true,
           requireTwoFactorForAdmins: true,
         },
       })
       if (tenant) {
+        const logoMeta = await this.resolveTenantLogoMeta(membership.tenantId)
         tenantMeta = {
           tenantName: tenant.name,
-          tenantLogo: this.workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          tenantLogo: logoMeta.logo,
           tenantSlug: tenant.slug,
         }
         if (
@@ -1138,10 +1139,33 @@ export class AuthService {
     return membership
   }
 
-  private workspaceLogoFromAppearance(raw: unknown): string | null {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-    const logo = (raw as { workspaceLogo?: unknown }).workspaceLogo
-    return typeof logo === 'string' && logo.trim() ? logo.trim() : null
+  private async resolveTenantLogoMeta(tenantId: string): Promise<{
+    logo: string | null
+    shopDomain: string | null
+  }> {
+    const [tenant, company, shop] = await Promise.all([
+      this.prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { logoUrl: true, appearanceDefaults: true },
+      }),
+      this.prisma.tenantCompany.findUnique({
+        where: { tenantId },
+        select: { logo: true },
+      }),
+      this.prisma.appConnection.findFirst({
+        where: { tenantId, provider: 'shopify', status: 'CONNECTED' },
+        orderBy: { updatedAt: 'desc' },
+        select: { externalAccountId: true },
+      }),
+    ])
+    return {
+      logo: pickWorkspaceLogo({
+        companyLogo: company?.logo,
+        tenantLogoUrl: tenant?.logoUrl,
+        appearanceLogo: workspaceLogoFromAppearance(tenant?.appearanceDefaults),
+      }),
+      shopDomain: shop?.externalAccountId?.trim() || null,
+    }
   }
 
   /**
@@ -1155,9 +1179,34 @@ export class AuthService {
       select: {
         role: true,
         tenantId: true,
-        tenant: { select: { id: true, name: true, slug: true, appearanceDefaults: true } },
+        tenant: {
+          select: { id: true, name: true, slug: true, appearanceDefaults: true, logoUrl: true },
+        },
       },
     })
+    const tenantIds = rows.map((r) => r.tenant.id)
+    const [companies, shops] = await Promise.all([
+      tenantIds.length
+        ? this.prisma.tenantCompany.findMany({
+            where: { tenantId: { in: tenantIds } },
+            select: { tenantId: true, logo: true },
+          })
+        : Promise.resolve([] as Array<{ tenantId: string; logo: string | null }>),
+      tenantIds.length
+        ? this.prisma.appConnection.findMany({
+            where: { tenantId: { in: tenantIds }, provider: 'shopify', status: 'CONNECTED' },
+            orderBy: { updatedAt: 'desc' },
+            select: { tenantId: true, externalAccountId: true },
+          })
+        : Promise.resolve([] as Array<{ tenantId: string; externalAccountId: string }>),
+    ])
+    const companyLogo = new Map(companies.map((c) => [c.tenantId, c.logo]))
+    const shopDomain = new Map<string, string>()
+    for (const s of shops) {
+      if (!shopDomain.has(s.tenantId) && s.externalAccountId?.trim()) {
+        shopDomain.set(s.tenantId, s.externalAccountId.trim())
+      }
+    }
     const activeTenantId = tokenTenantId?.trim() || rows[0]?.tenantId || null
     return {
       activeTenantId,
@@ -1165,7 +1214,12 @@ export class AuthService {
         tenantId: r.tenant.id,
         name: r.tenant.name,
         slug: r.tenant.slug,
-        logo: this.workspaceLogoFromAppearance(r.tenant.appearanceDefaults),
+        logo: pickWorkspaceLogo({
+          companyLogo: companyLogo.get(r.tenant.id),
+          tenantLogoUrl: r.tenant.logoUrl,
+          appearanceLogo: workspaceLogoFromAppearance(r.tenant.appearanceDefaults),
+        }),
+        shopDomain: shopDomain.get(r.tenant.id) ?? null,
         role: r.role,
         active: r.tenant.id === activeTenantId,
       })),
@@ -1446,12 +1500,13 @@ export class AuthService {
     if (membership) {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: membership.tenantId },
-        select: { name: true, slug: true, appearanceDefaults: true },
+        select: { name: true, slug: true },
       })
       if (tenant) {
+        const logoMeta = await this.resolveTenantLogoMeta(membership.tenantId)
         tenantMeta = {
           tenantName: tenant.name,
-          tenantLogo: this.workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          tenantLogo: logoMeta.logo,
           tenantSlug: tenant.slug,
         }
       }
@@ -1524,12 +1579,13 @@ export class AuthService {
     if (membership) {
       const tenant = await this.prisma.tenant.findUnique({
         where: { id: membership.tenantId },
-        select: { name: true, slug: true, appearanceDefaults: true },
+        select: { name: true, slug: true },
       })
       if (tenant) {
+        const logoMeta = await this.resolveTenantLogoMeta(membership.tenantId)
         tenantMeta = {
           tenantName: tenant.name,
-          tenantLogo: this.workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          tenantLogo: logoMeta.logo,
           tenantSlug: tenant.slug,
         }
       }

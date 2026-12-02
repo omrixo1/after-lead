@@ -1,6 +1,10 @@
-/** Scopes OAuth par défaut (alignés setup-meta / authorize URL). */
+/**
+ * Scopes OAuth par défaut (alignés setup-meta / authorize URL).
+ * - unauthenticated_read_product_listings: Storefront API Shop.brand (squareLogo / logo)
+ * - read_themes: fallback theme settings_data.json logo
+ */
 export const DEFAULT_SHOPIFY_SCOPES =
-  'read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders'
+  'read_orders,write_orders,read_products,read_inventory,write_inventory,write_merchant_managed_fulfillment_orders,unauthenticated_read_product_listings,read_themes'
 
 export function resolveShopifyScopesCsv(envValue?: string | null): string {
   return envValue?.trim() || DEFAULT_SHOPIFY_SCOPES

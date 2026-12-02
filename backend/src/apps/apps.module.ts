@@ -22,6 +22,7 @@ import { GdprWebhooksService } from './core/gdpr-webhooks.service'
 import { IntegrationsService } from './core/integrations.service'
 import { AwaitingStockPromoteCron } from './core/awaiting-stock-promote.cron'
 import { InventoryConsistencyCron } from './core/inventory-consistency.cron'
+import { TenantLogoCron } from './core/tenant-logo.cron'
 import { NotificationsModule } from './core/notifications.module'
 import { OrderIngestService } from './core/order-ingest.service'
 import { PiiPurgeService } from './core/pii-purge.service'
@@ -33,6 +34,7 @@ import { WebhookWorker } from './core/webhook-worker'
 import { SuperAdminOrTenantsManageGuard } from './guards/super-admin-or-tenants-manage.guard'
 import { CustomApiStubAdapter } from './providers/stubs/custom-api.stub'
 import { ShopifyAdapter } from './providers/shopify/shopify.adapter'
+import { ShopifyLogoSyncService } from './providers/shopify/shopify-logo-sync.service'
 import { ShopifyWebhookBootstrapService } from './providers/shopify/shopify-webhook-bootstrap.service'
 import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
 
@@ -69,10 +71,12 @@ import { WooCommerceAdapter } from './providers/woocommerce/woocommerce.adapter'
     AppsObservabilityService,
     WebhookDiagnoseService,
     InventoryConsistencyCron,
+    TenantLogoCron,
     AwaitingStockPromoteCron,
     WebhookWorker,
     AppRegistry,
     ShopifyAdapter,
+    ShopifyLogoSyncService,
     ShopifyWebhookBootstrapService,
     WooCommerceAdapter,
     CustomApiStubAdapter,

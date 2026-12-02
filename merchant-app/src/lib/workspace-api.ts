@@ -6,6 +6,8 @@ export type WorkspaceRow = {
   name: string
   slug: string
   logo: string | null
+  /** Connected Shopify shop domain (e.g. vea.myshopify.com), if any. */
+  shopDomain?: string | null
   role: MembershipRole
   active: boolean
 }
