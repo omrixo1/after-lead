@@ -30,9 +30,13 @@ export type AuthUser = {
   platformRole?: PlatformRole
   status?: 'ACTIVE' | 'DISABLED' | 'INVITED'
   permissions?: PlatformPermission[]
-  /** Tenant actif issu de Membership (pas User.tenantId). */
+  /** Tenant actif (Membership + User.tenantId last workspace). */
   tenantId?: string
   membershipRole?: MembershipRole
+  /** Nom / logo / slug de l’espace actif (onglet navigateur + switcher). */
+  tenantName?: string
+  tenantLogo?: string | null
+  tenantSlug?: string
   roles: RoleRef[]
   fullName?: string
   phone?: string

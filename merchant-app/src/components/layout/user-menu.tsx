@@ -1,22 +1,19 @@
-import { LogOut, Store } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { shopifyFont } from '@/components/layout/shell-frame'
 import { RailTooltip } from '@/components/layout/sidebar-rail'
-import { StoreMarkIcon } from '@/components/layout/StoreSwitcher'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
-import { useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 
 type UserMenuProps = {
@@ -38,14 +35,6 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
   const { locale, t } = useI18n()
   const navigate = useNavigate()
   const isTopbar = variant === 'topbar'
-  const {
-    boutiqueId,
-    boutique,
-    boutiques,
-    showSwitcher,
-    allowAllOption,
-    select,
-  } = useStoreScope()
 
   // Phone-only employees have no e-mail: fall back to the phone number.
   const label = user?.email || user?.phone || '—'
@@ -136,49 +125,6 @@ export function UserMenu({ variant, collapsed }: UserMenuProps) {
             ) : null}
           </div>
         </div>
-        {boutiques.length > 0 ? (
-          <>
-            <DropdownMenuSeparator className="bg-[#ebebeb] dark:bg-white/10" />
-            <DropdownMenuLabel className="px-2 py-1 text-[11px] font-[550] uppercase tracking-wide text-[#8a8a8a]">
-              {t('brandFilter.active')}
-            </DropdownMenuLabel>
-            {showSwitcher ? (
-              <>
-                {allowAllOption ? (
-                  <DropdownMenuItem
-                    onSelect={() => select(null)}
-                    className="h-8 gap-2 rounded-md px-2 text-[13px] leading-[20px] font-[550]"
-                  >
-                    <Store className="size-4 text-[#616161] dark:text-[#a3a3a3]" />
-                    <span className="min-w-0 flex-1 truncate">{t('brandFilter.all')}</span>
-                    {!boutiqueId ? <span className="text-[11px] text-[#8a8a8a]">✓</span> : null}
-                  </DropdownMenuItem>
-                ) : null}
-                {boutiques.map((b) => (
-                  <DropdownMenuItem
-                    key={b.id}
-                    onSelect={() => select(b.id)}
-                    className="h-8 gap-2 rounded-md px-2 text-[13px] leading-[20px] font-[550]"
-                  >
-                    <StoreMarkIcon name={b.name} logo={b.logo} color={b.color} size="size-4" />
-                    <span className="min-w-0 flex-1 truncate">{b.name}</span>
-                    {b.id === boutiqueId ? <span className="text-[11px] text-[#8a8a8a]">✓</span> : null}
-                  </DropdownMenuItem>
-                ))}
-              </>
-            ) : (
-              <div className="flex items-center gap-2 px-2 py-1.5 text-[13px]">
-                <StoreMarkIcon
-                  name={boutique?.name}
-                  logo={boutique?.logo}
-                  color={boutique?.color}
-                  size="size-4"
-                />
-                <span className="min-w-0 flex-1 truncate font-[550]">{boutique?.name ?? t('brandFilter.all')}</span>
-              </div>
-            )}
-          </>
-        ) : null}
         <DropdownMenuSeparator className="bg-[#ebebeb] dark:bg-white/10" />
         <DropdownMenuItem
           onSelect={handleLogout}

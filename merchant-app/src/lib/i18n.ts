@@ -43,6 +43,7 @@ import { CHANNELS_UI_I18N } from '@/lib/channels-messages'
 import { PRODUCTS_UI_I18N } from '@/lib/products-messages'
 import { FINANCE_UI_I18N } from '@/lib/finance-messages'
 import { CHART_I18N } from '@/lib/chart-messages'
+import { WORKSPACE_I18N } from '@/lib/workspace-messages'
 import { APPS_FLOW_I18N } from '@/lib/apps-flow-messages'
 
 const messages = {
@@ -703,6 +704,7 @@ const messages = {
     ...PRODUCTS_UI_I18N.fr,
     ...FINANCE_UI_I18N.fr,
     ...CHART_I18N.fr,
+    ...WORKSPACE_I18N.fr,
     ...APPS_FLOW_I18N.fr,
 
     'finance.payables.title': 'Fournisseurs à payer',
@@ -3980,6 +3982,7 @@ const messages = {
     ...PRODUCTS_UI_I18N.en,
     ...FINANCE_UI_I18N.en,
     ...CHART_I18N.en,
+    ...WORKSPACE_I18N.en,
     ...APPS_FLOW_I18N.en,
 
     'finance.payables.title': 'Payables',
@@ -7254,6 +7257,7 @@ const messages = {
     ...PRODUCTS_UI_I18N.ar,
     ...FINANCE_UI_I18N.ar,
     ...CHART_I18N.ar,
+    ...WORKSPACE_I18N.ar,
     ...APPS_FLOW_I18N.ar,
 
     'finance.payables.title': 'الموردون المستحقون',

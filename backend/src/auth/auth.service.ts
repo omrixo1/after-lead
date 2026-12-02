@@ -1064,21 +1064,189 @@ export class AuthService {
     }
   }
 
+  /**
+   * Active membership for JWT / login: prefer `User.tenantId` (last workspace),
+   * else the oldest active membership.
+   */
   private async requireActiveMembership(userId: string): Promise<{
     tenantId: string
     role: MembershipRole
   }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { tenantId: true },
+    })
+    if (user?.tenantId) {
+      const preferred = await this.prisma.membership.findFirst({
+        where: { userId, tenantId: user.tenantId, disabledAt: null },
+        select: { tenantId: true, role: true },
+      })
+      if (preferred) return preferred
+    }
     const membership = await this.prisma.membership.findFirst({
       where: { userId, disabledAt: null },
       orderBy: { createdAt: 'asc' },
       select: { tenantId: true, role: true },
     })
     if (!membership) {
-      throw new ForbiddenException(
-        apiMessage('auth.noActiveOrgContactOwner'),
-      )
+      throw new ForbiddenException(apiMessage('auth.noActiveOrgContactOwner'))
+    }
+    // Align User.tenantId with the membership we actually signed.
+    if (user?.tenantId !== membership.tenantId) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { tenantId: membership.tenantId },
+      })
     }
     return membership
+  }
+
+  private workspaceLogoFromAppearance(raw: unknown): string | null {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    const logo = (raw as { workspaceLogo?: unknown }).workspaceLogo
+    return typeof logo === 'string' && logo.trim() ? logo.trim() : null
+  }
+
+  /** Workspaces the user can enter (active memberships). */
+  async listWorkspaces(userId: string) {
+    const rows = await this.prisma.membership.findMany({
+      where: { userId, disabledAt: null },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        role: true,
+        tenantId: true,
+        tenant: { select: { id: true, name: true, slug: true, appearanceDefaults: true } },
+      },
+    })
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { tenantId: true },
+    })
+    return {
+      activeTenantId: user?.tenantId ?? rows[0]?.tenantId ?? null,
+      workspaces: rows.map((r) => ({
+        tenantId: r.tenant.id,
+        name: r.tenant.name,
+        slug: r.tenant.slug,
+        logo: this.workspaceLogoFromAppearance(r.tenant.appearanceDefaults),
+        role: r.role,
+        active: r.tenant.id === (user?.tenantId ?? rows[0]?.tenantId),
+      })),
+    }
+  }
+
+  /**
+   * Switch active workspace: verify membership, remember on User.tenantId,
+   * revoke current session, issue new access + refresh scoped to the target tenant.
+   */
+  async switchWorkspace(
+    userId: string,
+    tenantId: string,
+    currentSessionId: string | undefined,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    const membership = await this.prisma.membership.findFirst({
+      where: { userId, tenantId, disabledAt: null },
+      select: { tenantId: true, role: true, tenant: { select: { id: true, name: true } } },
+    })
+    if (!membership) {
+      throw new ForbiddenException(apiMessage('auth.noActiveOrgContactOwner'))
+    }
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: this.authUserSelect(),
+    })
+    this.assertCanSignIn(user)
+    if (user.platformRole || user.isSuperAdmin) {
+      throw new ForbiddenException(apiMessage('auth.useAdminHost'))
+    }
+
+    const fromTenantId = user.tenantId
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { tenantId: membership.tenantId },
+    })
+
+    if (currentSessionId) {
+      await this.revokeSession(currentSessionId, userId)
+    }
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId: membership.tenantId,
+        userId,
+        actorUserId: userId,
+        action: 'auth.workspace.switch',
+        category: 'auth',
+        description: `switch workspace → ${membership.tenant.name}`,
+        method: 'POST',
+        path: '/auth/switch-workspace',
+        entityType: 'Tenant',
+        entityId: membership.tenantId,
+        metadata: { fromTenantId, toTenantId: membership.tenantId },
+        summaryKey: 'activity.action.auth.workspace.switch',
+        summaryParams: {
+          fromTenantId: fromTenantId ?? '',
+          toTenantId: membership.tenantId,
+          name: membership.tenant.name,
+        },
+        ip: meta?.ip?.slice(0, 128) ?? undefined,
+        userAgent: meta?.userAgent?.slice(0, 512) ?? undefined,
+      },
+    })
+
+    return this.issueSession(
+      { ...user, tenantId: membership.tenantId },
+      TOKEN_AUDIENCE_APP,
+      meta,
+    )
+  }
+
+  /** Create a new workspace (Tenant + Owner membership + defaults) and switch into it. */
+  async createWorkspace(
+    userId: string,
+    input: { name: string; logo?: string | null },
+    currentSessionId: string | undefined,
+    meta?: { userAgent?: string; ip?: string },
+  ) {
+    const user = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: this.authUserSelect(),
+    })
+    this.assertCanSignIn(user)
+    if (user.platformRole || user.isSuperAdmin) {
+      throw new ForbiddenException(apiMessage('auth.useAdminHost'))
+    }
+
+    const tenant = await this.prisma.$transaction(async (tx) => {
+      return this.tenantProvisioning.provisionTenant(tx, {
+        tenantName: input.name,
+        adminUserId: userId,
+        logo: input.logo,
+      })
+    })
+
+    await this.prisma.auditLog.create({
+      data: {
+        tenantId: tenant.id,
+        userId,
+        actorUserId: userId,
+        action: 'auth.workspace.create',
+        category: 'auth',
+        description: `create workspace ${tenant.name}`,
+        method: 'POST',
+        path: '/auth/workspaces',
+        entityType: 'Tenant',
+        entityId: tenant.id,
+        metadata: { tenantId: tenant.id, name: tenant.name },
+        summaryKey: 'activity.action.auth.workspace.create',
+        summaryParams: { name: tenant.name },
+        ip: meta?.ip?.slice(0, 128) ?? undefined,
+        userAgent: meta?.userAgent?.slice(0, 512) ?? undefined,
+      },
+    })
+
+    return this.switchWorkspace(userId, tenant.id, currentSessionId, meta)
   }
 
   private async accessPayload(
@@ -1269,13 +1437,23 @@ export class AuthService {
     })
     const membership =
       audience !== TOKEN_AUDIENCE_ADMIN && !user.platformRole && !user.isSuperAdmin
-        ? await this.prisma.membership.findFirst({
-            where: { userId, disabledAt: null },
-            orderBy: { createdAt: 'asc' },
-            select: { tenantId: true, role: true },
-          })
+        ? await this.requireActiveMembership(userId)
         : null
-    const base = this.sanitizeUser(user, membership)
+    let tenantMeta: { tenantName?: string; tenantLogo?: string | null; tenantSlug?: string } = {}
+    if (membership) {
+      const tenant = await this.prisma.tenant.findUnique({
+        where: { id: membership.tenantId },
+        select: { name: true, slug: true, appearanceDefaults: true },
+      })
+      if (tenant) {
+        tenantMeta = {
+          tenantName: tenant.name,
+          tenantLogo: this.workspaceLogoFromAppearance(tenant.appearanceDefaults),
+          tenantSlug: tenant.slug,
+        }
+      }
+    }
+    const base = { ...this.sanitizeUser(user, membership), ...tenantMeta }
     return sessionId ? { ...base, sessionId } : base
   }
 

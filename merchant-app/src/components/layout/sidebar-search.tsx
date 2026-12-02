@@ -1,4 +1,4 @@
-import { Search, Store } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
@@ -12,22 +12,16 @@ import {
   ALL_MERCHANT_NAV_GROUPS,
   MERCHANT_TOP_NAV,
 } from '@/lib/merchant-nav'
-import { requestOpenStoreSwitcher, useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 
 const EXTRA_LINKS: { to: string; key: MessageKey; managersOnly?: boolean }[] = [
   { to: '/app/orders/supervision', key: 'nav.orders.supervision', managersOnly: true },
 ]
 
-type SearchHit =
-  | { kind: 'nav'; to: string; key: MessageKey }
-  | { kind: 'action'; id: 'change-store'; key: MessageKey }
-
 export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   const { t } = useI18n()
   const { user } = useAuth()
   const navigate = useNavigate()
-  const { showSwitcher } = useStoreScope()
   const inputRef = useRef<HTMLInputElement>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
@@ -61,17 +55,14 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
   }, [canSupervise])
 
   const needle = query.trim().toLowerCase()
-  const hits = useMemo(() => {
-    const navHits: SearchHit[] = (needle ? links.filter((link) => t(link.key).toLowerCase().includes(needle)) : links).map(
-      (link) => ({ kind: 'nav', to: link.to, key: link.key }),
-    )
-    const changeLabel = t('brandFilter.changeStore')
-    const storeAction: SearchHit | null =
-      showSwitcher && (!needle || changeLabel.toLowerCase().includes(needle) || 'boutique'.includes(needle) || 'store'.includes(needle))
-        ? { kind: 'action', id: 'change-store', key: 'brandFilter.changeStore' }
-        : null
-    return storeAction ? [storeAction, ...navHits] : navHits
-  }, [needle, t, links, showSwitcher])
+  const hits = useMemo(
+    () =>
+      (needle ? links.filter((link) => t(link.key).toLowerCase().includes(needle)) : links).map((link) => ({
+        to: link.to,
+        key: link.key,
+      })),
+    [needle, t, links],
+  )
 
   useEffect(() => {
     function onKey(event: globalThis.KeyboardEvent) {
@@ -105,10 +96,6 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
     setQuery('')
     setOpen(false)
     inputRef.current?.blur()
-    if (hit.kind === 'action') {
-      window.setTimeout(() => requestOpenStoreSwitcher(), 0)
-      return
-    }
     navigate(hit.to)
   }
 
@@ -166,7 +153,7 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
         ) : (
           hits.map((hit, index) => (
             <button
-              key={hit.kind === 'nav' ? hit.to : hit.id}
+              key={hit.to}
               type="button"
               role="option"
               aria-selected={index === active}
@@ -177,7 +164,6 @@ export function SidebarSearch({ collapsed }: { collapsed: boolean }) {
               onMouseEnter={() => setActive(index)}
               onClick={() => go(index)}
             >
-              {hit.kind === 'action' ? <Store className="size-3.5 shrink-0 opacity-70" aria-hidden /> : null}
               {t(hit.key)}
             </button>
           ))

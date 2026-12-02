@@ -31,6 +31,7 @@ export class TenantProvisioningService {
       tenantName: string
       tenantSlug?: string | null
       adminUserId: string
+      logo?: string | null
     },
   ): Promise<Tenant> {
     const name = input.tenantName.trim()
@@ -49,8 +50,13 @@ export class TenantProvisioningService {
       suffix += 1
     }
 
+    const logo = input.logo?.trim() || null
     const tenant = await tx.tenant.create({
-      data: { name, slug },
+      data: {
+        name,
+        slug,
+        ...(logo ? { appearanceDefaults: { workspaceLogo: logo } } : {}),
+      },
     })
 
     await tx.user.update({

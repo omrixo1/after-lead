@@ -74,7 +74,6 @@ import {
   type ProductStats,
 } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
-import { SharedScopeHint } from '@/components/layout/StoreSwitcher'
 import { isDefaultVariantTitle } from '@/lib/variant-display'
 import { cn } from '@/lib/utils'
 import { bagUnitsOf, expeditionUnitsOf } from '@/lib/stock-figures'
@@ -444,7 +443,6 @@ export function ProductsPage() {
           <h1 className={cn('shrink-0 text-[14px] font-semibold leading-none', dt.primary)}>
             {t('productsUi.title')}
           </h1>
-          <SharedScopeHint className="shrink-0" />
           <span className={cn('shrink-0 text-[12px] leading-none', dt.secondary, dt.nums)}>
             {t('productsUi.count', { count: total })}
           </span>

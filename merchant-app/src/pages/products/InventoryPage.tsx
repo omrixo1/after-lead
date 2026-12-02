@@ -39,7 +39,6 @@ import {
 } from '@/pages/products/stock-adjust-reasons'
 import { moveBucketStock, type StockBucket } from '@/lib/stock-rules-api'
 import { useWmsWarehouse } from '@/lib/use-wms-warehouse'
-import { SharedScopeHint } from '@/components/layout/StoreSwitcher'
 import {
   fetchInventorySettings,
   fetchQcItems,
@@ -486,7 +485,6 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
               : mode === 'damaged'
                 ? t('nav.tab.endommage')
                 : t('nav.products.inventory')}{' '}
-            <SharedScopeHint className="ms-1 align-middle" />
           </h1>
           <p className={cn('mt-0.5 text-[12px]', dt.secondary)}>
             {t('productsUi.inv.stockSource')}{' '}

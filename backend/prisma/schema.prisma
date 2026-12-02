@@ -15,6 +15,7 @@ model Tenant {
   name       String
   slug       String       @unique
   /// Valeurs d’apparence par défaut de l’espace de travail (JSON partiel).
+  /// May include `workspaceLogo` (data-URL / URL) for the workspace switcher.
   appearanceDefaults Json?
   /// Modules de la sidebar principale visibles (JSON partiel : analytics, finance, orders, products, pos).
   /// Absent / null = tous activés. Accueil et Réglages restent toujours visibles.
@@ -152,6 +153,7 @@ model User {
   createdUsers User[]     @relation("CreatedUsers")
   preference   UserPreference?
   sessions     AuthSession[]
+  /// Dernier espace actif (login / switch-workspace). Membership reste la source d’authz.
   tenantId     String?
   tenant       Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
   platformPermissions PlatformAdminPermission[]

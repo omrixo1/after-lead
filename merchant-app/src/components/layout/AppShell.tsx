@@ -47,7 +47,7 @@ import {
 } from '@/components/layout/nav-tree'
 import { ApiDownBanner } from '@/components/ApiDownBanner'
 import { ShellTopbar } from '@/components/layout/shell-topbar'
-import { StoreSwitcher } from '@/components/layout/StoreSwitcher'
+import { WorkspaceSwitcher } from '@/components/layout/WorkspaceSwitcher'
 import { UserMenu } from '@/components/layout/user-menu'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
 import { WmsInactiveWarehouseBanner } from '@/components/wms/WarehouseSwitcher'
@@ -195,6 +195,15 @@ export function AppShell() {
   const belowLg = useBelowLg()
   const collapsed = collapsedPref || belowLg
   const sidebarState = useMemo(() => ({ collapsed, toggle }), [collapsed, toggle])
+
+  useEffect(() => {
+    const base = 'After Lead'
+    const name = user?.tenantName?.trim()
+    document.title = name ? `${name} · ${base}` : base
+    return () => {
+      document.title = base
+    }
+  }, [user?.tenantName])
 
   useEffect(() => {
     if (belowLg) return
@@ -461,7 +470,7 @@ export function AppShell() {
           <>
             <SidebarBrand collapsed={collapsed} onToggle={toggle} canExpand={!belowLg} />
             <div className={cn('mb-1 shrink-0', collapsed ? 'flex justify-center' : 'px-1')}>
-              <StoreSwitcher variant="sidebar" compact={collapsed} />
+              <WorkspaceSwitcher compact={collapsed} />
             </div>
             <div className="sticky top-0 z-20 shrink-0 bg-surface-0 pb-1">
               <SidebarSearch collapsed={collapsed} />

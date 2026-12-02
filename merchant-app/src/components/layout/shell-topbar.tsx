@@ -20,7 +20,6 @@ import { shopifyFont } from '@/components/layout/shell-frame'
 import { LanguageMenu } from '@/components/layout/language-menu'
 import { ThemeToggle } from '@/components/layout/theme-toggle'
 import { GlobalScanner } from '@/components/scan/GlobalScanner'
-import { StoreActiveCue } from '@/components/layout/StoreSwitcher'
 import { WarehouseSwitcher } from '@/components/wms/WarehouseSwitcher'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useStoreScope } from '@/lib/use-store-scope'
@@ -142,7 +141,6 @@ export function ShellTopbar() {
             <WarehouseSwitcher />
           </>
         ) : null}
-        <StoreActiveCue className="ms-1 hidden sm:inline-flex" />
       </div>
       <div className="ms-auto flex items-center gap-1">
         <AskAiTopbarButton />

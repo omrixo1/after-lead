@@ -30,13 +30,14 @@ import {
   mapPassportGoogleError,
   type GoogleClientErrorCode,
 } from './google-oauth-errors'
-import { TOKEN_AUDIENCE_ADMIN } from './token-audience'
+import { TOKEN_AUDIENCE_ADMIN, TOKEN_AUDIENCE_APP } from './token-audience'
 
 import { AuthService } from './auth.service'
 import { CompleteGoogleSignupDto } from './dto/complete-google-signup.dto'
 import { LoginDto, PlatformLoginDto } from './dto/login.dto'
 import { RefreshTokenDto } from './dto/refresh-token.dto'
 import { RegisterDto } from './dto/register.dto'
+import { CreateWorkspaceDto, SwitchWorkspaceDto } from './dto/switch-workspace.dto'
 import { TotpEnableDto, TotpVerifyDto } from './dto/totp.dto'
 import { TurnstileService } from './turnstile.service'
 import { TotpService } from './totp.service'
@@ -339,6 +340,43 @@ export class AuthController {
   @Get('me')
   me(@Req() req: { user: JwtPayloadUser }) {
     return this.auth.me(req.user.sub, req.user.sid, req.user.aud)
+  }
+
+  /** Memberships of the logged-in merchant (workspace switcher). */
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @Get('workspaces')
+  listWorkspaces(@Req() req: { user: JwtPayloadUser }) {
+    return this.auth.listWorkspaces(req.user.sub)
+  }
+
+  /** Switch active workspace — new access + refresh tokens for that tenant. */
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @Post('switch-workspace')
+  switchWorkspace(@Body() dto: SwitchWorkspaceDto, @Req() req: Request & { user: JwtPayloadUser }) {
+    return this.auth.switchWorkspace(req.user.sub, dto.tenantId, req.user.sid, {
+      userAgent: req.headers['user-agent'],
+      ip: getClientIp(req),
+    })
+  }
+
+  /** Create a workspace (+ Owner membership + defaults) and switch into it. */
+  @UseGuards(JwtAuthGuard)
+  @RequireAudience(TOKEN_AUDIENCE_APP)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('workspaces')
+  createWorkspace(@Body() dto: CreateWorkspaceDto, @Req() req: Request & { user: JwtPayloadUser }) {
+    return this.auth.createWorkspace(
+      req.user.sub,
+      { name: dto.name, logo: dto.logo },
+      req.user.sid,
+      {
+        userAgent: req.headers['user-agent'],
+        ip: getClientIp(req),
+      },
+    )
   }
 
   /** Statut TOTP (préparé — pas encore obligatoire au login). */
