@@ -4,13 +4,15 @@ export const dtFont = {
   fontSynthesis: 'none',
 } as const
 
-export type TableDensity = 'compact' | 'comfortable'
+export type TableDensity = 'compact' | 'comfortable' | 'relaxed'
 
 export const dtDensity = {
   /** 40px compact */
   compact: { row: 'h-10', cell: 'h-10', header: 'h-9' },
   /** 52px comfortable */
   comfortable: { row: 'h-[52px]', cell: 'h-[52px]', header: 'h-10' },
+  /** 56px: two-line cells (name + phone) without crowding. */
+  relaxed: { row: 'h-14', cell: 'h-14', header: 'h-10' },
 } as const
 
 export const dt = {

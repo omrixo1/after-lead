@@ -6,9 +6,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'مخصص للمسؤولين',
   },
   'shipping.carrierAccountNotFound': {
-    fr: 'Compte transporteur introuvable',
-    en: 'Carrier account not found',
-    ar: 'حساب شركة النقل غير موجود',
+    fr: 'Compte livreur introuvable',
+    en: 'Courier account not found',
+    ar: 'حساب الموصّل غير موجود',
   },
   'shipping.invalidCutoff': {
     fr: 'Format cutoff invalide (HH:mm)',
@@ -56,19 +56,24 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'لا يوجد طلب',
   },
   'shipping.printNeedsCarrier': {
-    fr: 'Choisissez un transporteur avant d’imprimer : {refs}',
-    en: 'Choose a carrier before printing: {refs}',
+    fr: 'Choisissez un livreur avant d’imprimer : {refs}',
+    en: 'Choose a courier before printing: {refs}',
     ar: 'اختر شركة شحن قبل الطباعة: {refs}',
   },
   'shipping.printPrecreateFailed': {
-    fr: '{carrier} a refusé le colis {ref} : {reason}. Corrigez la commande ou changez de transporteur.',
-    en: '{carrier} refused parcel {ref}: {reason}. Fix the order or change the carrier.',
-    ar: 'رفضت {carrier} الطرد {ref}: {reason}. صحّح الطلب أو غيّر شركة الشحن.',
+    fr: '{carrier} a refusé le colis {ref} : {reason}. Corrigez la commande ou changez de livreur.',
+    en: '{carrier} refused parcel {ref}: {reason}. Fix the order or change the courier.',
+    ar: 'رفضت {carrier} الطرد {ref}: {reason}. صحّح الطلب أو غيّر الموصّل.',
+  },
+  'shipping.defaultCarrierRequired': {
+    fr: 'Le livreur par défaut est obligatoire : choisissez-en un autre au lieu de le retirer.',
+    en: 'A default courier is required: pick another one instead of removing it.',
+    ar: 'الموصّل الافتراضي إجباري: اختر موصّلًا آخر بدل إزالته.',
   },
   'shipping.carrierInvalid': {
-    fr: 'Ce transporteur n’est pas disponible',
-    en: 'This carrier is not available',
-    ar: 'شركة الشحن هذه غير متاحة',
+    fr: 'Ce livreur n’est pas disponible',
+    en: 'This courier is not available',
+    ar: 'هذا الموصّل غير متاح',
   },
   'shipping.printIntigoSeparately': {
     fr: 'Imprimez les étiquettes Intigo séparément des autres livreurs',
@@ -101,9 +106,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'تُنشأ المانيفستات فقط عند الإرسال من «مسح الطرود».',
   },
   'shipping.unknownCarrier': {
-    fr: 'Carrier inconnu: {carrierKey}',
-    en: 'Unknown carrier: {carrierKey}',
-    ar: 'شركة نقل غير معروفة: {carrierKey}',
+    fr: 'Livreur inconnu: {carrierKey}',
+    en: 'Unknown courier: {carrierKey}',
+    ar: 'موصّل غير معروف: {carrierKey}',
   },
   'shipping.accountNotFound': {
     fr: 'Compte introuvable',
@@ -162,8 +167,8 @@ export const SHIPPING_API_MESSAGES = {
   },
   'shipping.orderNotSynced': {
     fr: 'Commande non synchronisée avec le livreur',
-    en: 'Order not synced with the carrier',
-    ar: 'الطلب غير متزامن مع شركة النقل',
+    en: 'Order not synced with the courier',
+    ar: 'الطلب غير متزامن مع الموصّل',
   },
   'shipping.warehouseMismatchManifest': {
     fr: 'Entrepôt différent du manifeste',
@@ -471,14 +476,14 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'المستودع غير موجود أو غير نشط. اختر مستودعًا آخر.',
   },
   'shipping.blockerCarrierMissing': {
-    fr: 'Transporteur introuvable. Choisissez un autre livreur ou « Sans transporteur ».',
-    en: 'Carrier not found. Choose another courier or “No carrier”.',
-    ar: 'شركة النقل غير موجودة. اختر موزعًا آخر أو «بدون ناقل».',
+    fr: 'Livreur introuvable. Choisissez un autre livreur ou « Mes propres livreurs ».',
+    en: 'Courier not found. Choose another courier or “My own couriers”.',
+    ar: 'الموصّل غير موجود. اختر موصّلًا آخر أو «موصّلوني الخاصون».',
   },
   'shipping.blockerCarrierDisabled': {
-    fr: 'Le transporteur « {name} » est désactivé. Choisissez un autre livreur.',
-    en: 'Carrier “{name}” is disabled. Choose another courier.',
-    ar: 'شركة النقل «{name}» معطلة. اختر موزعًا آخر.',
+    fr: 'Le livreur « {name} » est désactivé. Choisissez un autre livreur.',
+    en: 'Courier “{name}” is disabled. Choose another courier.',
+    ar: 'الموصّل «{name}» معطّل. اختر موصّلًا آخر.',
   },
   'shipping.intigoMissingGovernorate': {
     fr: 'Gouvernorat / ville manquant — complètez l’adresse avant d’envoyer chez Intigo',
@@ -526,9 +531,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'حدد معيارًا واحدًا على الأقل (الولاية أو المعتمدية أو المستودع أو العلامة)',
   },
   'shipping.assignmentRuleTargetRequired': {
-    fr: 'Choisissez un transporteur ou « Sans transporteur »',
-    en: 'Choose a carrier or “No carrier”',
-    ar: 'اختر ناقلاً أو «بدون ناقل»',
+    fr: 'Choisissez un livreur ou « Mes propres livreurs »',
+    en: 'Choose a courier or “My own couriers”',
+    ar: 'اختر موصّلًا أو «موصّلوني الخاصون»',
   },
   'shipping.assignmentRuleBoutiqueNotFound': {
     fr: 'Marque introuvable',
@@ -556,8 +561,8 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'هذا الطلب ليس في الدفعة',
   },
   'orders.addressLocked': {
-    fr: 'Adresse non modifiable : le colis est déjà chez le transporteur',
-    en: 'Address can no longer be edited: the parcel is already with the carrier',
+    fr: 'Adresse non modifiable : le colis est déjà chez le livreur',
+    en: 'Address can no longer be edited: the parcel is already with the courier',
     ar: 'لا يمكن تعديل العنوان: الطرد لدى شركة التوصيل',
   },
   'orders.delegationOtherGovernorate': {
@@ -570,11 +575,6 @@ export const SHIPPING_API_MESSAGES = {
     en: '“{delegation}” is not a delegation of {governorate}: pick it from the list',
     ar: '«{delegation}» ليست معتمدية من {governorate}: اخترها من القائمة',
   },
-  'orders.zipInvalid': {
-    fr: 'Code postal « {value} » invalide : 4 chiffres',
-    en: 'Invalid postal code “{value}”: 4 digits',
-    ar: 'الرمز البريدي «{value}» غير صالح: 4 أرقام',
-  },
   'orders.confirmZoneRequired': {
     fr: 'Gouvernorat et délégation obligatoires pour confirmer la commande',
     en: 'Governorate and delegation are required to confirm the order',
@@ -584,6 +584,11 @@ export const SHIPPING_API_MESSAGES = {
     fr: 'Gouvernorat et délégation obligatoires',
     en: 'Governorate and delegation are required',
     ar: 'الولاية والمعتمدية إلزاميتان',
+  },
+  'orders.zipInvalid': {
+    fr: 'Code postal « {value} » invalide : 4 chiffres',
+    en: 'Invalid postal code “{value}”: 4 digits',
+    ar: 'الرمز البريدي «{value}» غير صالح: 4 أرقام',
   },
   'scanDispatch.itemLocked': {
     fr: 'Cette commande est en cours d’envoi ou déjà envoyée',
@@ -596,9 +601,9 @@ export const SHIPPING_API_MESSAGES = {
     ar: 'المسح إلزامي قبل الإرسال (الإعدادات › التوصيل)',
   },
   'scanDispatch.carrierInvalid': {
-    fr: 'Transporteur introuvable, désactivé ou non connecté',
-    en: 'Carrier not found, disabled or not connected',
-    ar: 'شركة النقل غير موجودة أو معطّلة أو غير متصلة',
+    fr: 'Livreur introuvable, désactivé ou non connecté',
+    en: 'Courier not found, disabled or not connected',
+    ar: 'الموصّل غير موجود أو معطّل أو غير متصل',
   },
   'scanDispatch.nothingToSend': {
     fr: 'Aucun colis valide à envoyer : corrigez les lignes en rouge',

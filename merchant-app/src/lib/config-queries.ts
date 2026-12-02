@@ -19,6 +19,7 @@ import {
   type ChannelOptions,
 } from '@/lib/sales-channels-api'
 import { fetchShippingSettings, type ShippingSettings } from '@/lib/shipping-api'
+import { fetchManualFeeDefault } from '@/lib/shipping-tariff-api'
 import { fetchWorkflow, type WorkflowCatalog } from '@/lib/workflow-api'
 
 /** Config/static: long SWR window; disk-persisted via persistQueryClient. */
@@ -90,6 +91,27 @@ export function useInventorySettingsQuery(token: string | null, scope: QueryScop
     staleTime: CONFIG_STALE_MS,
     gcTime: CONFIG_GC_MS,
     refetchOnMount: true,
+    refetchOnWindowFocus: false,
+  })
+}
+
+/** Delivery fee prefilled on a manual order for a store + zone (tariffs change rarely: a minute of cache). */
+export function useManualFeeDefaultQuery(
+  token: string | null,
+  scope: QueryScope | null,
+  zone: { boutiqueId?: string | null; governorate?: string | null; delegation?: string | null },
+) {
+  const boutiqueId = zone.boutiqueId ?? null
+  const governorate = zone.governorate ?? null
+  const delegation = zone.delegation ?? null
+  return useQuery({
+    queryKey: scope
+      ? [...queryKeys.config.settings(scope, 'manualFee'), boutiqueId, governorate, delegation]
+      : ['config', 'settings', 'manualFee', 'disabled'],
+    queryFn: () => fetchManualFeeDefault(token!, { boutiqueId, governorate, delegation }),
+    enabled: configEnabled(token, scope),
+    staleTime: 60_000,
+    gcTime: CONFIG_GC_MS,
     refetchOnWindowFocus: false,
   })
 }

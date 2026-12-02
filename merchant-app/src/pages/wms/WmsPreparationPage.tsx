@@ -36,7 +36,7 @@ export function WmsPreparationPage() {
   const tabs = tabIds.map((id) => ({ id, label: t(TAB_LABEL[id]) }))
 
   const tab = params.get('tab')
-  if (tab === 'etiquetage') return <Navigate to="/app/orders/expedier" replace />
+  if (tab === 'etiquetage') return <Navigate to="/app/orders/expedition" replace />
   if (parcelOnly && (tab === 'vagues' || tab === 'commande-seule')) {
     return <Navigate to="/app/wms/preparation?tab=emballage" replace />
   }

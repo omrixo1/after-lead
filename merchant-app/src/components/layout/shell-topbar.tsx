@@ -1,7 +1,6 @@
 import {
   BarChart3,
   CircleCheck,
-  ClipboardList,
   House,
   MapPin,
   Package,
@@ -48,9 +47,9 @@ function buildCrumbs(): Crumb[] {
       icon: CircleCheck,
     },
     {
-      prefix: '/app/orders/expedier',
+      prefix: '/app/orders/expedition',
       moduleKey: 'nav.shipping',
-      pageKey: 'nav.orders.ship',
+      pageKey: 'nav.orders.expedition',
       icon: Truck,
     },
     {
@@ -58,12 +57,6 @@ function buildCrumbs(): Crumb[] {
       moduleKey: 'nav.shipping',
       pageKey: 'nav.orders.returns',
       icon: Undo2,
-    },
-    {
-      prefix: '/app/orders/manifests',
-      moduleKey: 'nav.shipping',
-      pageKey: 'nav.orders.manifests',
-      icon: ClipboardList,
     },
     { prefix: '/app/orders', moduleKey: 'nav.orders', pageKey: 'nav.orders.list', icon: ShoppingCart },
     {

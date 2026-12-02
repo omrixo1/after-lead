@@ -740,7 +740,7 @@ export function ActivityHistoryPanel({
           <div className="text-[13px]">{summarize(row, t as never)}</div>
           {typeof row.summaryParams?.manifestId === 'string' ? (
             <Link
-              to={`/app/orders/manifests?manifest=${encodeURIComponent(row.summaryParams.manifestId)}`}
+              to={`/app/orders/expedition?manifest=${encodeURIComponent(row.summaryParams.manifestId)}`}
               className="mt-1 inline-block text-[12px] font-medium text-sky-700 underline-offset-2 hover:underline dark:text-sky-300"
             >
               {t('scanDispatch.history.openManifest', { code: String(row.summaryParams.code ?? '') })}

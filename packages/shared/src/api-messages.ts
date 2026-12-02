@@ -147,9 +147,9 @@ export const API_MESSAGES = {
     ar: 'أضف سعر التكلفة لعرض الهامش.',
   },
   'analytics.carrierFeesMissing': {
-    fr: 'Configurez les frais transporteur pour le coût de livraison.',
-    en: 'Configure carrier fees for delivery cost.',
-    ar: 'اضبط رسوم الناقل لتكلفة التوصيل.',
+    fr: 'Configurez les frais livreur pour le coût de livraison.',
+    en: 'Configure courier fees for delivery cost.',
+    ar: 'اضبط رسوم الموصّل لتكلفة التوصيل.',
   },
   'print.unavailable': {
     fr: 'L’impression est temporairement indisponible, veuillez réessayer.',

@@ -40,7 +40,7 @@ export function ScanRedirectPage() {
           return
         }
         if (res.kind === 'manifest' && res.manifestId) {
-          navigate(`/app/orders/manifests?manifest=${res.manifestId}`, { replace: true })
+          navigate(`/app/orders/expedition?manifest=${res.manifestId}`, { replace: true })
           return
         }
         if (res.kind === 'lot' && res.lotId) {
