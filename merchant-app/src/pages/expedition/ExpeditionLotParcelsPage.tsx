@@ -385,15 +385,26 @@ export function ExpeditionLotParcelsPage() {
                 {lotMeta.lotRef}
               </span>
             </p>
-            <p className="mt-0.5 text-[13px] font-semibold tabular-nums text-neutral-800 dark:text-neutral-100">
-              {t('exp.parcels.headerMeta', {
-                count: lotMeta.orderCount ?? lotMeta.total,
-                amount: formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency),
-                scanned: lotMeta.scannedCount ?? lotMeta.orderCount ?? 0,
-                total: lotMeta.orderCount ?? lotMeta.total,
-                remis: lotMeta.remisCount ?? 0,
-              })}
-            </p>
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div>
+                <b className="block text-[16px] tabular-nums">{lotMeta.orderCount ?? lotMeta.total}</b>
+                <span className="text-[12px] text-neutral-500">{t('exp.livreur.colisLabel')}</span>
+              </div>
+              <div>
+                <b className="block text-[16px] tabular-nums">{formatMoney(lotMeta.totalCod ?? 0, lotMeta.currency ?? currency)}</b>
+                <span className="text-[12px] text-neutral-500">{t('exp.parcels.col.cod')}</span>
+              </div>
+              <div>
+                <b className="block text-[16px] tabular-nums">
+                  {lotMeta.scannedCount ?? lotMeta.orderCount ?? 0}/{lotMeta.orderCount ?? lotMeta.total}
+                </b>
+                <span className="text-[12px] text-neutral-500">{t('exp.station.sessionScanned')}</span>
+              </div>
+              <div>
+                <b className="block text-[16px] tabular-nums">{lotMeta.remisCount ?? 0}</b>
+                <span className="text-[12px] text-neutral-500">{t('exp.counter.handed')}</span>
+              </div>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="secondary" size="sm" loading={busy === 'manifest'} onClick={() => void onLotManifest()}>
@@ -424,6 +435,21 @@ export function ExpeditionLotParcelsPage() {
         {isLot
           ? FILTERS.map((f) => {
               const active = (f.id === 'all' && !filter) || filter === f.id
+              const counts = lotMeta?.filterCounts
+              const n =
+                f.id === 'all'
+                  ? counts?.all
+                  : f.id === 'toHand'
+                    ? counts?.toHand
+                    : f.id === 'handed'
+                      ? counts?.handed
+                      : f.id === 'missing'
+                        ? counts?.missing
+                        : f.id === 'cancelled'
+                          ? counts?.cancelled
+                          : f.id === 'carrierError'
+                            ? counts?.carrierError
+                            : undefined
               return (
                 <button
                   key={String(f.id)}
@@ -442,6 +468,7 @@ export function ExpeditionLotParcelsPage() {
                   }}
                 >
                   {t(f.key)}
+                  {n != null ? ` ${n}` : ''}
                 </button>
               )
             })
@@ -449,23 +476,25 @@ export function ExpeditionLotParcelsPage() {
       </div>
 
       {selectedCount > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-[13px] dark:border-sky-900 dark:bg-sky-950/40">
-          <span className="font-semibold">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-neutral-900 px-3 py-2 text-[13px] font-semibold text-white dark:bg-neutral-100 dark:text-neutral-900">
+          <span>
             {selectAllMatching
               ? t('exp.parcels.selectAllMatching', { count: total })
               : t(selectedCount === 1 ? 'exp.parcels.selected.one' : 'exp.parcels.selected', { count: selectedCount })}
           </span>
-          {!selectAllMatching && selected.size >= pageIds.length && total > pageIds.length ? (
+          {!selectAllMatching && total > selectedCount ? (
             <button
               type="button"
-              className="font-semibold text-sky-800 underline-offset-2 hover:underline dark:text-sky-200"
+              className="font-semibold text-sky-300 underline-offset-2 hover:underline dark:text-sky-700"
               onClick={() => setSelectAllMatching(true)}
             >
               {t('exp.parcels.selectAllN', { count: total })}
             </button>
           ) : null}
-          <Button type="button" size="sm" variant="secondary" loading={busy === 'cancel'} onClick={() => setAsk('cancel')}>
-            {t('exp.parcels.bulkCancel')}
+          <span className="flex-1" />
+          <Button type="button" size="sm" variant="secondary" loading={busy === 'reprint'} onClick={() => void onBulkReprint()}>
+            <Printer />
+            {t('exp.parcels.bulkReprint')}
           </Button>
           {isLot && canHandOver ? (
             <Button type="button" size="sm" loading={busy === 'hand'} onClick={() => setAsk('hand')}>
@@ -473,13 +502,12 @@ export function ExpeditionLotParcelsPage() {
               {t('exp.parcels.bulkHandOver')}
             </Button>
           ) : null}
-          <Button type="button" size="sm" variant="secondary" loading={busy === 'reprint'} onClick={() => void onBulkReprint()}>
-            <Printer />
-            {t('exp.parcels.bulkReprint')}
+          <Button type="button" size="sm" variant="secondary" loading={busy === 'cancel'} onClick={() => setAsk('cancel')}>
+            {t('exp.parcels.bulkCancel')}
           </Button>
           <button
             type="button"
-            className="ms-auto inline-flex items-center gap-1 text-neutral-600 hover:text-neutral-900 dark:text-neutral-300"
+            className="inline-flex items-center gap-1 opacity-80 hover:opacity-100"
             onClick={() => {
               setSelected(new Set())
               setSelectAllMatching(false)
@@ -554,15 +582,17 @@ export function ExpeditionLotParcelsPage() {
                       {row.syncedAt ? formatAppTime(row.syncedAt) : '—'}
                     </span>
                     <span className="text-end tabular-nums font-semibold">{formatMoney(row.cod, row.currency)}</span>
-                    <span className={cn('truncate rounded px-1.5 py-0.5 text-[10px] font-semibold', chip.className)}>{t(chip.key)}</span>
+                    <span className={cn('truncate rounded-full px-2 py-0.5 text-[11px] font-semibold', chip.className)}>{t(chip.key)}</span>
                   </div>
                 )
               })}
             </div>
           </div>
           <footer className="border-t border-neutral-200 bg-neutral-50 px-3 py-2 text-[13px] font-semibold tabular-nums dark:border-neutral-800 dark:bg-neutral-900">
-            {t(total === 1 ? 'exp.parcels.footer.one' : 'exp.parcels.footer', {
-              count: total,
+            {t('exp.parcels.footerRange', {
+              from: rows.length ? 1 : 0,
+              to: rows.length,
+              total,
               amount: formatMoney(filteredCod, currency),
             })}
           </footer>

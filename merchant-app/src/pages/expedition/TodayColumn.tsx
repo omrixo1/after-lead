@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
-import { Check, ChevronDown, ChevronRight, FileText, Package, Search, Truck, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, FileText, Search, Truck, X } from 'lucide-react'
 
 import { Button, ConfirmDialog, Input, Skeleton, Spinner, toast } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
@@ -82,6 +82,8 @@ export function TodayColumn({
   loading,
   highlightManifestId,
   onChanged,
+  hideTitle = false,
+  historyRequest = 0,
 }: {
   cards: ExpeditionCard[]
   late: ExpeditionCard[]
@@ -93,6 +95,10 @@ export function TodayColumn({
   highlightManifestId: string | null
   onChanged: () => void
   onOpenOrder?: (orderId: string) => void
+  /** When embedded in the right-panel tabs, skip the « Aujourd'hui » heading. */
+  hideTitle?: boolean
+  /** Bump to expand « Jours précédents » from the page header. */
+  historyRequest?: number
 }) {
   const { t } = useI18n()
   const { token } = useAuth()
@@ -112,6 +118,18 @@ export function TodayColumn({
     [cards, filter],
   )
   const groups = useMemo(() => groupByLivreur(shown), [shown])
+  const seededOpen = useRef(false)
+  useEffect(() => {
+    if (seededOpen.current || groups.length === 0) return
+    seededOpen.current = true
+    setLivreurOpen(
+      new Set(
+        groups
+          .filter((g) => g.anyOpen || pending.some((p) => p.carrierId === g.carrier.id))
+          .map((g) => g.key),
+      ),
+    )
+  }, [groups, pending])
   const lateGroups = useMemo(() => groupByLivreur(late), [late])
   const ghosts = filter === 'handed' ? [] : pending.filter((p) => !cards.some((c) => !c.handed && c.carrier?.id === p.carrierId))
 
@@ -234,20 +252,22 @@ export function TodayColumn({
         </div>
       ) : null}
 
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-lg font-bold tracking-tight">{t('exp.today.title')}</h2>
-        {filter ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-medium hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
-            onClick={onClearFilter}
-          >
-            {t('exp.today.filter', { label: t(filter === 'sent' ? 'exp.counter.sent' : 'exp.counter.handed') })}
-            <X className="size-3" aria-hidden />
-            <span className="sr-only">{t('exp.today.clearFilter')}</span>
-          </button>
-        ) : null}
-      </div>
+      {!hideTitle || filter ? (
+        <div className="flex items-center justify-between gap-2">
+          {!hideTitle ? <h2 className="text-lg font-bold tracking-tight">{t('exp.today.title')}</h2> : <span />}
+          {filter ? (
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded-full bg-neutral-100 px-2.5 py-1 text-[12px] font-medium hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700"
+              onClick={onClearFilter}
+            >
+              {t('exp.today.filter', { label: t(filter === 'sent' ? 'exp.counter.sent' : 'exp.counter.handed') })}
+              <X className="size-3" aria-hidden />
+              <span className="sr-only">{t('exp.today.clearFilter')}</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="space-y-3" aria-busy>
@@ -260,14 +280,14 @@ export function TodayColumn({
           {filter ? t('exp.today.noMatch') : t('exp.today.empty')}
         </p>
       ) : (
-        <div className={cn(CARD, 'overflow-hidden')}>
+        <div className={cn(!hideTitle && CARD, 'overflow-x-auto')}>
           {groups.map((g) => {
             const pendingHere = pending.find((p) => p.carrierId === g.carrier.id)
             const remisN = g.pickups.filter((p) => p.handed).reduce((s, p) => s + p.orderCount, 0)
             const toHandN = g.pickups.filter((p) => !p.handed).reduce((s, p) => s + p.orderCount, 0)
             const sendingN = pendingHere?.count ?? 0
             const barTotal = Math.max(1, remisN + toHandN + sendingN)
-            const open = livreurOpen.has(g.key) || g.anyOpen || Boolean(pendingHere)
+            const open = livreurOpen.has(g.key)
             return (
               <article key={g.key} className={cn('overflow-hidden border-b border-neutral-100 last:border-b-0 dark:border-neutral-800')}>
                 <button
@@ -293,6 +313,7 @@ export function TodayColumn({
                       <div className="truncate text-[13px] font-bold">{g.carrier.name}</div>
                       <div className="text-[12px] text-neutral-500">
                         {t(g.pickups.length === 1 ? 'exp.livreur.pickup.one' : 'exp.livreur.pickups', { n: g.pickups.length })}
+                        {g.carrier.carrierKey !== 'internal' ? ` · ${t('exp.livreur.api')}` : ''}
                       </div>
                     </div>
                   </div>
@@ -314,7 +335,7 @@ export function TodayColumn({
                   </div>
                   <div className="text-end tabular-nums">
                     <div className="text-[14px] font-bold">{formatMoney(g.totalCod, g.currency).replace(/\s*TND$/, '')}</div>
-                    <div className="text-[11px] text-neutral-500">TND COD</div>
+                    <div className="text-[11px] text-neutral-500">{t('exp.livreur.codLabel')}</div>
                   </div>
                   <div className="flex justify-end">
                     <span
@@ -448,6 +469,7 @@ export function TodayColumn({
       <HistorySection
         highlightManifestId={highlightManifestId}
         autoOpen={!loading && Boolean(highlightManifestId) && !cards.some((c) => c.manifestId === highlightManifestId)}
+        openRequest={historyRequest}
       />
 
       <ConfirmDialog
@@ -528,18 +550,25 @@ function PickupRow({
             </p>
           ) : null}
         </div>
-        <Button type="button" variant="secondary" size="sm" loading={isBusy && busy?.action === 'print'} disabled={busy != null} onClick={onManifest}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="px-2"
+          title={t('exp.card.manifest')}
+          aria-label={t('exp.card.manifest')}
+          loading={isBusy && busy?.action === 'print'}
+          disabled={busy != null}
+          onClick={onManifest}
+        >
           <FileText />
-          {t('exp.card.manifest')}
         </Button>
         {!card.handed && canHandOver ? (
           <Button type="button" size="sm" loading={isBusy && busy?.action === 'handOver'} disabled={busy != null} onClick={onHandOver}>
-            <Check />
-            {t('exp.card.handOver')}
+            {t('exp.livreur.remettre')}
           </Button>
         ) : null}
-        <Button type="button" variant="secondary" size="sm" onClick={onParcels}>
-          <Package className="size-3.5" aria-hidden />
+        <Button type="button" variant="ghost" size="sm" onClick={onParcels}>
           {t('exp.livreur.parcels')}
         </Button>
       </div>
@@ -548,7 +577,15 @@ function PickupRow({
 }
 
 /** « Jours précédents »: collapsed; searchable + optional Tunis date range. */
-function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId: string | null; autoOpen: boolean }) {
+function HistorySection({
+  highlightManifestId,
+  autoOpen,
+  openRequest = 0,
+}: {
+  highlightManifestId: string | null
+  autoOpen: boolean
+  openRequest?: number
+}) {
   const { t } = useI18n()
   const { token } = useAuth()
   const scope = useQueryScope()
@@ -556,6 +593,9 @@ function HistorySection({ highlightManifestId, autoOpen }: { highlightManifestId
   useEffect(() => {
     if (autoOpen) setExpanded(true)
   }, [autoOpen])
+  useEffect(() => {
+    if (openRequest > 0) setExpanded(true)
+  }, [openRequest])
   const [search, setSearch] = useState('')
   const [debounced, setDebounced] = useState('')
   const [from, setFrom] = useState('')

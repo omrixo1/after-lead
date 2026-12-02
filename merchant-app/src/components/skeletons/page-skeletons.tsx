@@ -413,8 +413,7 @@ export function WmsStationSkeleton({ withHeader = true }: { withHeader?: boolean
 }
 
 /**
- * Page « Expédition » : titre, cinq compteurs, puis la station de scan (60 %) à gauche et « Aujourd'hui »
- * (cartes par livreur, 40 %) à droite.
+ * Page « Expédition » : bandeau, pipeline, puis poste de scan 340px (sticky) et onglets à droite.
  */
 export function ExpeditionPageSkeleton() {
   return (
@@ -422,7 +421,7 @@ export function ExpeditionPageSkeleton() {
       <Skeleton className="h-7 w-40 rounded-md" />
       <Skeleton className="h-10 w-full rounded-[10px]" />
       <Skeleton className="h-[108px] w-full rounded-xl" />
-      <div className="grid items-start gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 grid-cols-[340px_minmax(0,1fr)]">
         <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
           <Skeleton className="h-5 w-32 rounded-md" />
           <Skeleton className="h-14 w-full rounded-lg" />

@@ -130,7 +130,7 @@ export function ExpeditionPipeline({
               ) : null}
               {key === 'ready' && onSend && (value ?? 0) > 0 ? (
                 <Button type="button" size="sm" className="h-7 px-2 text-[12px]" onClick={(e) => { e.stopPropagation(); onSend() }}>
-                  {t('exp.group.send', { count: value })}
+                  {t('exp.group.send', { count: value ?? 0 })}
                 </Button>
               ) : null}
               {key === 'sent' ? (
@@ -141,30 +141,6 @@ export function ExpeditionPipeline({
         )
       })}
     </div>
-  )
-}
-
-/** @deprecated Prefer ExpeditionPipeline — kept for any leftover imports. */
-export function ExpeditionCounters({
-  values,
-  late,
-  active,
-  onPick,
-  onPickLate,
-}: {
-  values: Record<CounterKey, number | null>
-  late?: number | null
-  active: CounterKey | TodayFilterKey | null
-  onPick: (key: CounterKey) => void
-  onPickLate?: () => void
-}) {
-  return (
-    <ExpeditionPipeline
-      values={values}
-      cods={{ toPrint: null, toScan: null, ready: null, sent: null, handed: null }}
-      active={active}
-      onPick={onPick}
-    />
   )
 }
 
@@ -278,6 +254,7 @@ export function ToScanSection({
   error,
   className,
   onSeeAll,
+  hideHeading = false,
 }: {
   total: number
   items: ScanMissingItem[]
@@ -285,13 +262,17 @@ export function ToScanSection({
   error: boolean
   className?: string
   onSeeAll?: () => void
+  hideHeading?: boolean
 }) {
   const { t } = useI18n()
-  if (!loading && !error && total === 0) return null
+  if (!loading && !error && total === 0) {
+    return <p className="px-1 py-6 text-center text-[13px] text-neutral-500">{t('scanDispatch.missing.empty')}</p>
+  }
   const preview = items.slice(0, STATION_PREVIEW)
   const overflow = Math.max(total, items.length) > STATION_PREVIEW
   return (
-    <section className={cn('scroll-mt-4 space-y-2', className)} aria-labelledby="exp-to-scan-heading">
+    <section className={cn('scroll-mt-4 space-y-2', className)} aria-labelledby={hideHeading ? undefined : 'exp-to-scan-heading'}>
+      {hideHeading ? null : (
       <h2 id="exp-to-scan-heading" className="flex items-center gap-2 text-lg font-bold tracking-tight">
         <ScanLine className="size-5" aria-hidden />
         {t('exp.toScan.title')}
@@ -301,6 +282,7 @@ export function ToScanSection({
           </span>
         ) : null}
       </h2>
+      )}
       {loading ? (
         <div className="space-y-1.5" aria-busy>
           {[0, 1, 2].map((i) => (

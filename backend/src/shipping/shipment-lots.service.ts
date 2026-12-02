@@ -390,8 +390,28 @@ export class ShipmentLotsService {
       shipmentSyncedAt: true,
       createdAt: true,
     } as const
-    // One round-trip: lot header + lot COD + filtered COD/count + page (bags after we know page ids).
-    const [lot, lotAgg, filteredAgg, rows] = await Promise.all([
+    const baseLot = { tenantId, lotId }
+    const qWhere: Prisma.OrderWhereInput = q
+      ? {
+          OR: [
+            { externalNumber: { contains: q, mode: 'insensitive' } },
+            { trackingNumber: { contains: q, mode: 'insensitive' } },
+            { carrierRef: { contains: q, mode: 'insensitive' } },
+            { customerName: { contains: q, mode: 'insensitive' } },
+            { customerPhone: { contains: q, mode: 'insensitive' } },
+          ],
+        }
+      : {}
+    const govWhere: Prisma.OrderWhereInput = gov
+      ? { shippingGov: { equals: gov, mode: 'insensitive' } }
+      : {}
+    const countWhere = (extra: Prisma.OrderWhereInput): Prisma.OrderWhereInput => ({
+      ...baseLot,
+      AND: [qWhere, govWhere, extra].filter((x) => Object.keys(x).length > 0),
+    })
+    // One round-trip: lot header + lot COD + filtered COD/count + filter chip counts + page.
+    const [lot, lotAgg, filteredAgg, rows, countAll, countToHand, countHanded, countMissing, countCancelled, countCarrierError] =
+      await Promise.all([
       this.prisma.shipmentLot.findFirst({ where: lotWhere, select: lotSelect }),
       this.prisma.order.aggregate({
         where: { tenantId, lotId, cancelled: false },
@@ -409,6 +429,16 @@ export class ShipmentLotsService {
         take: take + 1,
         select: orderSelect,
       }),
+      this.prisma.order.count({ where: countWhere({}) }),
+      this.prisma.order.count({ where: countWhere({ status: OrderStatus.READY_TO_SHIP }) }),
+      this.prisma.order.count({
+        where: countWhere({ status: { in: [OrderStatus.SHIPPED, OrderStatus.OUT_FOR_DELIVERY] } }),
+      }),
+      this.prisma.order.count({ where: countWhere({ shipmentLastError: { contains: 'Manquant' } }) }),
+      this.prisma.order.count({
+        where: countWhere({ OR: [{ cancelled: true }, { status: OrderStatus.CANCELLED }] }),
+      }),
+      this.prisma.order.count({ where: countWhere({ shipmentLastError: { not: null } }) }),
     ])
     if (!lot) throw new NotFoundException(apiMessage('shipping.lotNotFound'))
     const handed = lot.status === ShipmentLotStatus.HANDED_OVER || lot.status === ShipmentLotStatus.DONE
@@ -458,6 +488,14 @@ export class ShipmentLotsService {
       remisCount: handed ? orderCount : 0,
       total,
       filteredTotalCod,
+      filterCounts: {
+        all: countAll,
+        toHand: countToHand,
+        handed: countHanded,
+        missing: countMissing,
+        cancelled: countCancelled,
+        carrierError: countCarrierError,
+      },
       items: page.map((o) => ({
         orderId: o.id,
         ref: o.externalNumber?.trim() || o.id.slice(0, 8),

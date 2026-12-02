@@ -105,6 +105,14 @@ export type LotParcelsPage = {
   remisCount?: number
   total: number
   filteredTotalCod?: number
+  filterCounts?: {
+    all: number
+    toHand: number
+    handed: number
+    missing: number
+    cancelled: number
+    carrierError: number
+  }
   items: ExpeditionParcel[]
   next: string | null
 }
