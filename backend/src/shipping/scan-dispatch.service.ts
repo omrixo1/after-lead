@@ -926,8 +926,8 @@ export class ScanDispatchService implements OnModuleInit {
   }
 
   /**
-   * One payload for the Expédition page: station + to-print + missing + index + today/late.
-   * Avoids one query per card and the ~8s staggered skeleton on first load.
+   * One payload for the Expédition page: station + to-print + missing + today/late.
+   * Scan lookup is server-side — do not ship the full printed-label index here.
    */
   async page(tenantId: string, userId: string, storeIds?: string[]) {
     const today = await this.today(tenantId, storeIds)
@@ -948,13 +948,12 @@ export class ScanDispatchService implements OnModuleInit {
         index: null,
       }
     }
-    const [state, toPrint, missing, index] = await Promise.all([
+    const [state, toPrint, missing] = await Promise.all([
       this.state(tenantId, userId, storeIds),
       this.toPrint(tenantId, storeIds),
       this.missing(tenantId, userId, storeIds),
-      this.index(tenantId, userId, storeIds),
     ])
-    return { parcelOnly: true, today, state, toPrint, missing, index }
+    return { parcelOnly: true, today, state, toPrint, missing, index: null }
   }
 
   /**
@@ -1160,15 +1159,13 @@ export class ScanDispatchService implements OnModuleInit {
     // The code is one of the three things a label carries — the short barcode (AL1058B, « TRACKING~2 » on legacy
     // labels: the version tells which label is in hand), the carrier tracking number, or the QR link — all read by the
     // shared resolver (AZERTY clean-up included).
-    const [, resolved, current, sending] = await Promise.all([
+    // Scan stays available during a background send: new parcels join the open batch as SCANNED while
+    // SENDING lines keep progressing. Only a second send / close is blocked elsewhere.
+    const [, resolved, current] = await Promise.all([
       this.assertParcelOnly(tenantId),
       this.codes.findOrder(tenantId, typed, ORDER_SELECT),
       this.openBatch(tenantId, userId),
-      this.prisma.shipmentScanBatchItem.count({
-        where: { status: ShipmentScanItemStatus.SENDING, batch: { tenantId, userId, closedAt: null } },
-      }),
     ])
-    if (sending) throw new BadRequestException(apiMessage('scanDispatch.sendInProgress'))
     if (resolved.state !== 'found') {
       // What is shown back is the scan as received (a link stays a link): the screen cuts it short, never as the title.
       const shown = resolved.state === 'unknown' && !resolved.isLink ? normalizeScanInput(typed) : typed

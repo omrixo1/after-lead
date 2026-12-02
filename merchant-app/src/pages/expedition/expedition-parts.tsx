@@ -30,10 +30,121 @@ const COUNTER_TONE: Record<CounterKey, string> = {
   handed: 'text-neutral-900 dark:text-neutral-50',
 }
 
+/** One compact late strip (never a wall of cards). */
+export function LateStrip({
+  total,
+  who,
+  onView,
+  onHandOver,
+}: {
+  total: number
+  who: string
+  onView: () => void
+  onHandOver: () => void
+}) {
+  const { t } = useI18n()
+  if (total <= 0) return null
+  return (
+    <div
+      id="exp-late-section"
+      className="mb-3 flex flex-wrap items-center gap-3 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100"
+    >
+      <span className="size-2 shrink-0 rounded-full bg-red-600 shadow-[0_0_0_4px_rgba(251,213,213,0.9)] dark:shadow-[0_0_0_4px_rgba(127,29,29,0.5)]" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <b className="text-red-700 dark:text-red-300">
+          {t(total === 1 ? 'exp.late.strip.one' : 'exp.late.strip', { count: total })}
+        </b>
+        <span className="text-red-800/80 dark:text-red-200/80"> · {who}</span>
+      </div>
+      <Button type="button" size="sm" variant="secondary" onClick={onView}>
+        {t('exp.late.view')}
+      </Button>
+      <Button type="button" size="sm" onClick={onHandOver}>
+        {t('exp.late.handOverEllipsis')}
+      </Button>
+    </div>
+  )
+}
+
 /**
- * Compact funnel for today: « À imprimer › À scanner › À envoyer › À remettre › Remis ».
- * Each step is a clickable filter; optional late count sits before the funnel in red.
+ * Pipeline: 5 clickable tiles (today only) — count + COD + stage action.
  */
+export function ExpeditionPipeline({
+  values,
+  cods,
+  active,
+  onPick,
+  onPrint,
+  onSend,
+}: {
+  values: Record<CounterKey, number | null>
+  cods: Record<CounterKey, string | null>
+  active: CounterKey | TodayFilterKey | null
+  onPick: (key: CounterKey) => void
+  onPrint?: () => void
+  onSend?: () => void
+}) {
+  const { t } = useI18n()
+  const order: CounterKey[] = ['toPrint', 'toScan', 'ready', 'sent', 'handed']
+  return (
+    <div
+      role="group"
+      aria-label={t('exp.counters.label')}
+      className="mb-4 grid grid-cols-2 overflow-hidden rounded-xl border border-neutral-200 bg-white sm:grid-cols-5 dark:border-neutral-800 dark:bg-neutral-900"
+    >
+      {order.map((key, i) => {
+        const value = values[key]
+        const on = active === key
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={on}
+            onClick={() => onPick(key)}
+            className={cn(
+              'relative flex flex-col items-stretch gap-0.5 border-neutral-100 px-3.5 py-3 text-start transition-colors hover:bg-neutral-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:border-neutral-800 dark:hover:bg-neutral-800/60',
+              i < order.length - 1 && 'border-e',
+              on && 'bg-primary/10 dark:bg-primary/15',
+            )}
+          >
+            <div className="flex items-center justify-between gap-2 text-[12px] text-neutral-500 dark:text-neutral-400">
+              <span>{t(COUNTER_LABEL[key])}</span>
+              {key === 'handed' ? <span className="text-emerald-600 dark:text-emerald-400">✓</span> : null}
+            </div>
+            {value == null ? (
+              <Skeleton className="mt-1 h-7 w-10 rounded" />
+            ) : (
+              <div className={cn('text-2xl font-bold tabular-nums tracking-tight', value > 0 ? COUNTER_TONE[key] : 'text-neutral-400')}>
+                {value}
+              </div>
+            )}
+            <div className="text-[12px] tabular-nums text-neutral-400">{cods[key] ?? '—'}</div>
+            <div className="mt-2 min-h-[28px]">
+              {key === 'toPrint' && onPrint && (value ?? 0) > 0 ? (
+                <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-[12px]" onClick={(e) => { e.stopPropagation(); onPrint() }}>
+                  {t('exp.banner.printAction')}
+                </Button>
+              ) : null}
+              {key === 'toScan' ? (
+                <span className="text-[12px] text-neutral-400">{t('exp.pipe.toScanHint')}</span>
+              ) : null}
+              {key === 'ready' && onSend && (value ?? 0) > 0 ? (
+                <Button type="button" size="sm" className="h-7 px-2 text-[12px]" onClick={(e) => { e.stopPropagation(); onSend() }}>
+                  {t('exp.group.send', { count: value })}
+                </Button>
+              ) : null}
+              {key === 'sent' ? (
+                <span className="text-[12px] text-neutral-400">{t('exp.pipe.sentHint')}</span>
+              ) : null}
+            </div>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** @deprecated Prefer ExpeditionPipeline — kept for any leftover imports. */
 export function ExpeditionCounters({
   values,
   late,
@@ -47,55 +158,13 @@ export function ExpeditionCounters({
   onPick: (key: CounterKey) => void
   onPickLate?: () => void
 }) {
-  const { t } = useI18n()
-  const order: CounterKey[] = ['toPrint', 'toScan', 'ready', 'sent', 'handed']
   return (
-    <div
-      role="group"
-      aria-label={t('exp.counters.label')}
-      className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-lg border border-neutral-200 bg-white px-2.5 py-1.5 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
-    >
-      {late != null && onPickLate ? (
-        <button
-          type="button"
-          onClick={onPickLate}
-          className={cn(
-            'me-1 inline-flex items-baseline gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-neutral-800',
-            active === 'late' && 'bg-neutral-100 ring-1 ring-primary dark:bg-neutral-800',
-          )}
-        >
-          <span className="font-medium text-neutral-500 dark:text-neutral-400">{t('exp.counter.late')}</span>
-          <span className={cn('font-extrabold tabular-nums', late > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-400')}>
-            {late}
-          </span>
-        </button>
-      ) : null}
-      {late != null && onPickLate ? <span className="pe-1 text-neutral-300 dark:text-neutral-600">{t('exp.counter.sep')}</span> : null}
-      {order.map((key, i) => {
-        const value = values[key]
-        return (
-          <span key={key} className="inline-flex items-center gap-1">
-            {i > 0 ? <span className="px-0.5 text-neutral-300 dark:text-neutral-600">{t('exp.counter.sep')}</span> : null}
-            <button
-              type="button"
-              aria-pressed={active === key}
-              onClick={() => onPick(key)}
-              className={cn(
-                'inline-flex items-baseline gap-1.5 rounded-md px-1.5 py-0.5 transition-colors hover:bg-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary dark:hover:bg-neutral-800',
-                active === key && 'bg-neutral-100 ring-1 ring-primary dark:bg-neutral-800',
-              )}
-            >
-              <span className="font-medium text-neutral-500 dark:text-neutral-400">{t(COUNTER_LABEL[key])}</span>
-              {value == null ? (
-                <Skeleton className="h-4 w-5 rounded" />
-              ) : (
-                <span className={cn('font-extrabold tabular-nums', value > 0 ? COUNTER_TONE[key] : 'text-neutral-400')}>{value}</span>
-              )}
-            </button>
-          </span>
-        )
-      })}
-    </div>
+    <ExpeditionPipeline
+      values={values}
+      cods={{ toPrint: null, toScan: null, ready: null, sent: null, handed: null }}
+      active={active}
+      onPick={onPick}
+    />
   )
 }
 

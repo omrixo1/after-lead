@@ -659,6 +659,18 @@ export function openPendingPdfTab(): Window | null {
   }
 }
 
+/** Never navigate a print tab to an external carrier portal (Intigo partner, etc.). */
+function isExternalCarrierPortalUrl(href: string): boolean {
+  try {
+    const u = new URL(href)
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false
+    const host = u.hostname.toLowerCase()
+    return host.includes('intigo.net') || host.includes('intigo.tn') || host.includes('shipper.')
+  } catch {
+    return false
+  }
+}
+
 /**
  * Shows the PDF in the pending tab, or downloads it when the browser blocked the tab. Returns whether the tab was
  * used; it never toasts, the caller shows ONE message from the result.
@@ -667,6 +679,17 @@ export function showPdfInTab(tab: Window | null, blob: Blob, filename: string): 
   if (!tab || tab.closed) {
     downloadPdfBlob(blob, filename)
     return false
+  }
+  // Guard: if a previous navigation already pointed the tab at a carrier portal, close and download instead.
+  try {
+    const loc = tab.location?.href
+    if (loc && isExternalCarrierPortalUrl(loc)) {
+      tab.close()
+      downloadPdfBlob(blob, filename)
+      return false
+    }
+  } catch {
+    /* cross-origin — ignore */
   }
   const url = URL.createObjectURL(blob)
   tab.location.replace(url)

@@ -21,28 +21,28 @@ import { useOrdersSse } from '@/lib/orders-queries'
 import { queryKeys } from '@/lib/query-keys'
 import {
   deleteScanItem,
-  fetchScanIndex,
-  fetchScanMissing,
   fetchScanPrinted,
-  fetchScanState,
-  fetchScanToPrint,
   postScan,
   postScanClose,
   postScanRetry,
   postScanSend,
   type ScanItem,
+  type ScanMissingItem,
   type ScanResult,
   type ScanState,
+  type ScanToPrint,
 } from '@/lib/scan-dispatch-api'
+import type { ExpeditionToday } from '@/lib/expedition-api'
 import { scanBeep } from '@/lib/scan-sounds'
 import { printLabelsFromClick } from '@/lib/shipping-api'
-import { EXPEDITION_WIDE_QUERY } from '@/lib/tunis-day'
+import { EXPEDITION_WIDE_QUERY, shortDate } from '@/lib/tunis-day'
 import { useMyAccess } from '@/lib/use-my-access'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { useStoreScope } from '@/lib/use-store-scope'
 import { cn } from '@/lib/utils'
 import {
-  ExpeditionCounters,
+  ExpeditionPipeline,
+  LateStrip,
   ReprintDialog,
   SendGroup,
   ToPrintSheet,
@@ -60,8 +60,6 @@ import {
   isActivatable,
   removeScanItem,
   replaceScanItem,
-  resolveLocalScan,
-  sameScanOutcome,
   ScannerGuard,
   scanFeedback,
   sendProgress,
@@ -69,6 +67,7 @@ import {
   type ScanBanner,
   type ScanTone,
 } from '@/pages/orders/label-scan-view'
+import { OWN_LIVREURS_KEY } from '@/lib/livreur'
 
 const TONE_FLASH: Record<ScanTone, string> = {
   ok: 'bg-emerald-500',
@@ -120,28 +119,28 @@ export function ExpeditionPage() {
   const canHandOver = can('manifests.manage')
   const highlightManifestId = searchParams.get('manifest')
 
-  const stateKey = useMemo(() => (scope ? queryKeys.orders.scanDispatch(scope) : null), [scope])
-  const indexKey = useMemo(() => (scope ? queryKeys.orders.scanIndex(scope) : null), [scope])
-  const missingKey = useMemo(() => (scope ? queryKeys.orders.scanMissing(scope) : null), [scope])
-  const toPrintKey = useMemo(() => (scope ? queryKeys.orders.scanToPrint(scope) : null), [scope])
   const printedKey = useMemo(() => (scope ? queryKeys.orders.scanPrinted(scope) : null), [scope])
-  const todayKey = useMemo(() => (scope ? queryKeys.orders.shipToday(scope) : null), [scope])
   const pageKey = useMemo(() => (scope ? queryKeys.orders.expeditionPage(scope) : null), [scope])
 
   /** Parcels added on screen whose server confirmation is still on its way (a refetch must not make them vanish). */
   const optimistic = useRef(new Map<string, ScanItem>())
-
   const waitingTodayRef = useRef(false)
+
+  const [localState, setLocalState] = useState<ScanState | null>(null)
+  const [localToday, setLocalToday] = useState<ExpeditionToday | null>(null)
+  const [localToPrint, setLocalToPrint] = useState<ScanToPrint | null>(null)
+  const [localMissing, setLocalMissing] = useState<{ items: ScanMissingItem[]; total: number } | null>(null)
+
   const pageQ = useQuery({
     queryKey: pageKey ?? ['orders', 'expeditionPage', 'idle'],
     queryFn: () => fetchExpeditionPage(token!),
     enabled: Boolean(token && scope && inventoryQ.isSuccess),
     staleTime: 0,
     refetchOnWindowFocus: true,
+    refetchInterval: () => (waitingTodayRef.current || localState?.sending ? 700 : false),
   })
   const parcelOnly = pageQ.data?.parcelOnly ?? inventoryQ.data?.reservationMode === 'PARCEL_ONLY'
   const stationOn = Boolean(parcelOnly && canStation)
-  const active = Boolean(token && scope && stationOn)
 
   const seededPage = useRef<string | null>(null)
   useEffect(() => {
@@ -150,76 +149,44 @@ export function ExpeditionPage() {
     const sig = `${pageQ.dataUpdatedAt}`
     if (seededPage.current === sig) return
     seededPage.current = sig
-    if (todayKey) qc.setQueryData(todayKey, d.today)
-    if (d.parcelOnly && d.state && stateKey) qc.setQueryData(stateKey, d.state)
-    if (d.toPrint && toPrintKey) qc.setQueryData(toPrintKey, d.toPrint)
-    if (d.missing && missingKey) qc.setQueryData(missingKey, d.missing)
-    if (d.index && indexKey) qc.setQueryData(indexKey, d.index)
-  }, [pageQ.data, pageQ.dataUpdatedAt, qc, pageKey, todayKey, stateKey, toPrintKey, missingKey, indexKey])
+    setLocalToday(d.today)
+    if (d.parcelOnly) {
+      const extra = [...optimistic.current.values()].filter(
+        (i) => !(d.state?.items ?? []).some((x) => x.orderId === i.orderId),
+      )
+      const base = d.state
+      setLocalState(
+        base && extra.length
+          ? { ...base, items: [...extra, ...base.items], scannedCount: base.scannedCount + extra.length }
+          : base,
+      )
+      setLocalToPrint(d.toPrint)
+      setLocalMissing(d.missing)
+    } else {
+      setLocalState(null)
+      setLocalToPrint(null)
+      setLocalMissing(null)
+    }
+  }, [pageQ.data, pageQ.dataUpdatedAt, pageKey])
 
-  const stateQ = useQuery({
-    queryKey: stateKey ?? ['orders', 'scanDispatch', 'idle'],
-    queryFn: async () => {
-      const s = await fetchScanState(token!)
-      const extra = [...optimistic.current.values()].filter((i) => !s.items.some((x) => x.orderId === i.orderId))
-      return extra.length ? { ...s, items: [...extra, ...s.items], scannedCount: s.scannedCount + extra.length } : s
-    },
-    enabled: active && Boolean(stateKey) && pageQ.isSuccess,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
-    // Bounded polling, only while a send runs: the progress « 8/12 envoyés ».
-    refetchInterval: (q) => ((q.state.data as ScanState | undefined)?.sending ? 700 : false),
-  })
-  const state = stateQ.data
+  const state = localState ?? undefined
+  const today = canToday ? localToday : null
+  const toPrint = localToPrint ?? undefined
+  const missing = localMissing ?? undefined
 
-  // The printed labels, loaded once: a scan is answered from them at once (sound, flash, line); the server confirms.
-  const indexQ = useQuery({
-    queryKey: indexKey ?? ['orders', 'scanIndex', 'idle'],
-    queryFn: () => fetchScanIndex(token!),
-    enabled: active && Boolean(indexKey) && pageQ.isSuccess,
-    staleTime: 0,
-  })
-  const toPrintQ = useQuery({
-    queryKey: toPrintKey ?? ['orders', 'scanToPrint', 'idle'],
-    queryFn: () => fetchScanToPrint(token!),
-    enabled: active && Boolean(toPrintKey) && pageQ.isSuccess,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  })
-  const todayQ = useQuery({
-    queryKey: todayKey ?? ['orders', 'shipToday', 'idle'],
-    queryFn: async () => (await fetchExpeditionPage(token!)).today,
-    enabled: Boolean(token && scope && canToday && pageQ.isSuccess),
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-    // Bounded: only while the parcels just sent have not reached their livreur's card yet.
-    refetchInterval: () => (waitingTodayRef.current ? 700 : false),
-  })
-  const missingQ = useQuery({
-    queryKey: missingKey ?? ['orders', 'scanMissing', 'idle'],
-    queryFn: () => fetchScanMissing(token!),
-    enabled: active && Boolean(missingKey) && pageQ.isSuccess,
-    staleTime: 0,
-    refetchOnWindowFocus: true,
-  })
   const [reprintOpen, setReprintOpen] = useState(false)
   const printedQ = useQuery({
     queryKey: printedKey ?? ['orders', 'scanPrinted', 'idle'],
     queryFn: () => fetchScanPrinted(token!),
-    enabled: active && reprintOpen && Boolean(printedKey),
+    enabled: Boolean(token && scope && stationOn && reprintOpen && printedKey),
     staleTime: 0,
   })
 
-  // Live: an order change (SSE) refreshes the counters, the batch and today's manifests — no polling of our own.
-  useOrdersSse(token, scope, { softKeys: ['scanDispatch', 'scanToPrint', 'scanIndex', 'shipToday'] })
+  // Live: one soft key — the page payload (not index/to-print/missing storms).
+  useOrdersSse(token, scope, { softKeys: ['expeditionPage'] })
 
   const stateRef = useRef<ScanState | undefined>(undefined)
   stateRef.current = state
-  const indexRef = useRef(indexQ.data?.entries)
-  indexRef.current = indexQ.data?.entries
-  /** Orders added on screen whose server confirmation is still on its way. */
-  const consumed = useRef(new Set<string>())
 
   const [code, setCode] = useState('')
   const [cameraOn, setCameraOn] = useState(false)
@@ -270,11 +237,9 @@ export function ExpeditionPage() {
   const sending = Boolean(state?.sending)
   const progress = state ? sendProgress(state) : null
   const testMode = items.some((i) => carriers.find((c) => c.id === i.carrier?.id)?.testMode)
-  const toPrint = toPrintQ.data
   const toPrintCount = toPrint?.orderIds.length ?? 0
   const openCount = items.filter((i) => i.status !== 'SENT').length
-  const toScanCount = state ? Math.max(0, state.printedCount - openCount) : null
-  const today = todayQ.data
+  const toScanCount = missing?.total ?? (state ? Math.max(0, state.printedCount - openCount) : null)
   /** « Aujourd'hui (3 livreurs) »: distinct livreurs, not manifests. */
   const livreurCount = new Set((today?.cards ?? []).map((c) => c.carrier?.id ?? c.lotId)).size
 
@@ -297,10 +262,10 @@ export function ExpeditionPage() {
     window.setTimeout(() => inputRef.current?.focus(), 0)
   }, [])
 
-  // The scan field is the only thing the packer needs: focused on arrival, when the page is shown again and after a send.
+  // Keep the scan field focused even while a background send runs.
   useEffect(() => {
-    if (state && !sending) focusScan()
-  }, [Boolean(state), sending, focusScan]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (state) focusScan()
+  }, [Boolean(state), focusScan]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     window.addEventListener('focus', focusScan)
     return () => window.removeEventListener('focus', focusScan)
@@ -323,20 +288,24 @@ export function ExpeditionPage() {
     [],
   )
 
-  const setState = useCallback(
-    (fn: (prev: ScanState) => ScanState) => {
-      if (!stateKey) return
-      qc.setQueryData<ScanState>(stateKey, (prev) => (prev ? fn(prev) : prev))
-    },
-    [qc, stateKey],
-  )
+  const setState = useCallback((fn: (prev: ScanState) => ScanState) => {
+    setLocalState((prev) => (prev ? fn(prev) : prev))
+  }, [])
+
+  const dropMissingOrder = useCallback((orderId: string) => {
+    setLocalMissing((prev) => {
+      if (!prev) return prev
+      const itemsNext = prev.items.filter((i) => i.orderId !== orderId)
+      if (itemsNext.length === prev.items.length) return prev
+      return { items: itemsNext, total: Math.max(0, prev.total - 1) }
+    })
+  }, [])
 
   const refreshAll = useCallback(async () => {
-    const keys = [pageKey, missingKey, indexKey, toPrintKey, printedKey, todayKey]
-    for (const key of keys) if (key) void qc.invalidateQueries({ queryKey: key })
-    if (stateKey) await qc.invalidateQueries({ queryKey: stateKey })
     seededPage.current = null
-  }, [qc, stateKey, pageKey, missingKey, indexKey, toPrintKey, printedKey, todayKey])
+    if (pageKey) await qc.invalidateQueries({ queryKey: pageKey })
+    if (printedKey) void qc.invalidateQueries({ queryKey: printedKey })
+  }, [qc, pageKey, printedKey])
 
   // A send finished: today's manifests and the orders list are out of date; surface error summary for retry.
   const wasSending = useRef(false)
@@ -347,10 +316,11 @@ export function ExpeditionPage() {
       const ok = state.job?.okCount ?? state.items.filter((i) => i.status === 'SENT').length
       setSendSummary({ sent: ok, errors: failed })
       void qc.invalidateQueries({ queryKey: ['orders'] })
-      if (todayKey) void qc.invalidateQueries({ queryKey: todayKey })
+      seededPage.current = null
+      if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
     }
     wasSending.current = state.sending
-  }, [state, qc, todayKey])
+  }, [state, qc, pageKey])
 
   // Once the send is over, clear « leaving » placeholders when today cards catch up (summary counts) or settle times out.
   const waitingForToday = useMemo(() => {
@@ -373,8 +343,11 @@ export function ExpeditionPage() {
     if (waitingForToday && !settleExpired) return
     if (hidden.size) setHidden(new Set())
     if (pendingSend.length) setPendingSend([])
-    if (hidden.size || pendingSend.length) if (todayKey) void qc.invalidateQueries({ queryKey: todayKey })
-  }, [busy, sending, hidden, pendingSend, qc, todayKey, waitingForToday, settleExpired])
+    if (hidden.size || pendingSend.length) {
+      seededPage.current = null
+      if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
+    }
+  }, [busy, sending, hidden, pendingSend, qc, pageKey, waitingForToday, settleExpired])
 
   const fire = useCallback((tone: ScanTone) => {
     for (const id of flashTimers.current) window.clearTimeout(id)
@@ -409,50 +382,30 @@ export function ExpeditionPage() {
     (raw: string) => {
       const barcode = raw.trim()
       if (!token || !barcode) return
-      const current = stateRef.current
-      const local =
-        current && indexRef.current ? resolveLocalScan(current, indexRef.current, barcode, consumed.current) : null
-      if (local) {
-        present(local)
-        if (local.result === 'ok') {
-          consumed.current.add(local.item.orderId)
-          optimistic.current.set(local.item.orderId, local.item)
-          setState((prev) => applyScanResult(prev, local))
-        }
-      }
       // One scan at a time: a USB scanner can fire several in a row, the order must be kept.
+      // Scan stays available during background send (server rejects only if that barcode is mid-send).
       chain.current = chain.current.then(async () => {
         try {
           const res = await postScan(token, { barcode, boutiqueId })
-          if (local?.result === 'ok') {
-            consumed.current.delete(local.item.orderId)
-            optimistic.current.delete(local.item.orderId)
-          }
-          if (local && sameScanOutcome(local, res)) {
-            setState((prev) => applyScanResult(prev, res))
-            return
-          }
-          if (local?.result === 'ok') setState((prev) => removeScanItem(prev, local.item.orderId))
           present(res)
-          setState((prev) => applyScanResult(prev, res))
-        } catch {
-          if (local?.result === 'ok') {
-            consumed.current.delete(local.item.orderId)
-            optimistic.current.delete(local.item.orderId)
-            setState((prev) => removeScanItem(prev, local.item.orderId))
+          if (res.result === 'ok') {
+            optimistic.current.set(res.item.orderId, res.item)
+            dropMissingOrder(res.item.orderId)
           }
+          setState((prev) => applyScanResult(prev, res))
+          if (res.result === 'ok') optimistic.current.delete(res.item.orderId)
+        } catch {
           scanBeep('err')
           fire('err')
           setBanner({ tone: 'err', title: t('scanDispatch.error'), detail: '' })
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, present],
+    [token, boutiqueId, t, setState, fire, present, dropMissingOrder],
   )
 
   function onSubmitScan(e: React.FormEvent) {
     e.preventDefault()
-    if (sending) return
     const value = code
     setCode('')
     submitScan(value)
@@ -513,7 +466,8 @@ export function ExpeditionPage() {
     try {
       await deleteScanItem(token, orderId)
       setState((prev) => removeScanItem(prev, orderId))
-      if (missingKey) void qc.invalidateQueries({ queryKey: missingKey })
+      seededPage.current = null
+      if (pageKey) void qc.invalidateQueries({ queryKey: pageKey })
     } catch {
       toast.error(t('scanDispatch.removeError'))
     }
@@ -564,6 +518,11 @@ export function ExpeditionPage() {
     if (guard.current.isBlocked(Date.now())) return
     const targets = group ? [group] : readyGroups
     if (targets.length === 0) return
+    // In-house livreurs never touch a carrier portal / print tab on send.
+    for (const g of targets) {
+      const key = g.items[0]?.carrier?.carrierKey
+      if (key === OWN_LIVREURS_KEY || key === 'test') continue
+    }
     confirming.current = true
     // The parcels leave the list at once and appear on the livreur's card as « en cours ».
     const leaving = targets.flatMap((g) => g.items.filter((i) => i.status === 'SCANNED' && i.issue?.severity !== 'error').map((i) => i.orderId))
@@ -577,6 +536,7 @@ export function ExpeditionPage() {
       })),
     )
     setBusy('send')
+    // Scan stays unlocked — only the send buttons show progress.
     postScanSend(token, {
       sendKey: newSendKey(),
       ...(group?.carrierId ? { carrierAccountId: group.carrierId } : {}),
@@ -591,6 +551,7 @@ export function ExpeditionPage() {
       .finally(() => {
         confirming.current = false
         setBusy(null)
+        focusScan()
       })
   }
 
@@ -634,15 +595,44 @@ export function ExpeditionPage() {
     }
   }
 
+  const lateCards = today?.late ?? []
+  const lateWho = useMemo(() => {
+    const byKey = new Map<string, { name: string; count: number; day: string }>()
+    for (const c of lateCards) {
+      const name = c.carrier?.name ?? '—'
+      const k = `${c.carrier?.id ?? name}|${c.day}`
+      const cur = byKey.get(k)
+      if (cur) cur.count += c.orderCount
+      else byKey.set(k, { name, count: c.orderCount, day: c.day })
+    }
+    return [...byKey.values()]
+      .map((x) =>
+        t('exp.late.whoPart', {
+          carrier: x.name,
+          count: x.count,
+          date: shortDate(x.day),
+        }),
+      )
+      .join(' · ')
+  }, [lateCards, t])
+  const readyTotal = readyGroups.reduce((n, g) => n + g.summary.ready, 0)
+  const pipelineCods: Record<CounterKey, string | null> = {
+    toPrint: toPrint?.items ? formatMoney(toPrint.items.reduce((s, i) => s + i.cod, 0)) : null,
+    toScan: missing ? formatMoney(missing.items.reduce((s, i) => s + i.cod, 0)) : null,
+    ready: formatMoney(summary.cod),
+    sent: today ? formatMoney(today.cards.filter((c) => !c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
+    handed: today ? formatMoney(today.cards.filter((c) => c.handed).reduce((s, c) => s + c.totalCod, 0)) : null,
+  }
+
   const ready =
     inventoryQ.isSuccess &&
     accessLoaded &&
     pageQ.isSuccess &&
-    (!stationOn || (Boolean(state) && !stateQ.isPending))
+    (!stationOn || state != null || pageQ.data?.parcelOnly === false)
   if (!ready) {
     return (
       <div className="p-4">
-        {stateQ.isError || pageQ.isError ? (
+        {pageQ.isError ? (
           <p className="text-sm text-red-600">{t('scanDispatch.offline')}</p>
         ) : (
           <ExpeditionPageSkeleton />
@@ -651,9 +641,9 @@ export function ExpeditionPage() {
     )
   }
 
-  const offline = stateQ.isError
+  const offline = pageQ.isError
   const counterValues: Record<CounterKey, number | null> = {
-    toPrint: toPrintQ.isSuccess ? toPrintCount : null,
+    toPrint: pageQ.isSuccess ? toPrintCount : null,
     toScan: toScanCount,
     ready: state ? summary.ready : null,
     sent: today ? today.counters.sent : null,
@@ -661,25 +651,23 @@ export function ExpeditionPage() {
   }
   const lateCount = today ? today.counters.late : null
   const cards = today?.cards ?? []
-  const lateCards = today?.late ?? []
-  /** Nothing left in the send list: shrink the station and give room to « Aujourd'hui ». */
+  /** Station chrome: never collapse the 2-column layout when idle. */
   const stationIdle = leftItems.length === 0 && !sending && toPrintCount === 0
   const allClear = stationIdle && (toScanCount ?? 0) === 0
   const todayColumn = (
     <TodayColumn
       cards={cards}
-      late={lateCards}
+      late={[]}
       pending={pending}
       filter={todayFilter}
       onClearFilter={() => setTodayFilter(null)}
       canHandOver={canHandOver}
-      loading={todayQ.isPending && canToday}
+      loading={pageQ.isPending && canToday && !today}
       highlightManifestId={highlightManifestId}
       onChanged={() => void refreshAll().then(() => qc.invalidateQueries({ queryKey: ['orders'] }))}
       onOpenOrder={(orderId) => setOpenOrderId(orderId)}
     />
   )
-  const readyTotal = readyGroups.reduce((n, g) => n + g.summary.ready, 0)
   const recentLine = (item: ScanItem) => (
     <ScanLineRow
       key={item.orderId}
@@ -753,13 +741,27 @@ export function ExpeditionPage() {
         </div>
       ) : null}
 
+      {stationOn && lateCount != null && lateCount > 0 ? (
+        <LateStrip
+          total={lateCount}
+          who={lateWho}
+          onView={onPickLate}
+          onHandOver={() => {
+            document.getElementById('exp-late-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            setTodayFilter(null)
+            if (!wide) setSheetOpen(true)
+          }}
+        />
+      ) : null}
+
       {stationOn ? (
-        <ExpeditionCounters
+        <ExpeditionPipeline
           values={counterValues}
-          late={lateCount}
+          cods={pipelineCods}
           active={counterFocus ?? todayFilter}
           onPick={onPickCounter}
-          onPickLate={lateCount != null && lateCount > 0 ? onPickLate : undefined}
+          onPrint={toPrintCount > 0 ? onPrintAll : undefined}
+          onSend={readyTotal > 0 ? () => startSend() : undefined}
         />
       ) : null}
 
@@ -779,7 +781,7 @@ export function ExpeditionPage() {
       <div
         className={cn(
           'grid min-h-0 flex-1 items-start gap-4',
-          stationOn && wide && (stationIdle ? 'grid-cols-1' : 'grid-cols-[minmax(0,3fr)_minmax(0,2fr)]'),
+          stationOn && wide && 'grid-cols-[340px_minmax(0,1fr)]',
         )}
       >
         {stationOn ? (
@@ -795,7 +797,6 @@ export function ExpeditionPage() {
                 <Input
                   ref={inputRef}
                   value={code}
-                  disabled={sending}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder={t('scanDispatch.scan.placeholder')}
                   aria-label={t('scanDispatch.scan.label')}
@@ -815,7 +816,6 @@ export function ExpeditionPage() {
                   variant="secondary"
                   size="lg"
                   className={stationIdle ? 'h-12' : 'h-16'}
-                  disabled={sending}
                   aria-pressed={cameraOn}
                   onClick={() => {
                     setCameraOn((v) => !v)
@@ -835,11 +835,11 @@ export function ExpeditionPage() {
                         ? t('exp.group.sending', { done: progress.done, total: progress.total })
                         : t('ship.send.sending')}
                     </span>
-                    <span className="text-[12px] font-normal text-neutral-500">{t('exp.scan.sendingLocked')}</span>
+                    <span className="text-[12px] font-normal text-neutral-500">{t('exp.scan.hint')}</span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
                     <div
-                      className="h-full rounded-full bg-emerald-500 transition-[width]"
+                      className="h-full rounded-full bg-sky-500 transition-[width]"
                       style={{ width: `${progress && progress.total ? (progress.done / progress.total) * 100 : 0}%` }}
                     />
                   </div>
@@ -1010,10 +1010,10 @@ export function ExpeditionPage() {
 
             <div ref={toScanRef}>
               <ToScanSection
-                total={missingQ.data?.total ?? pageQ.data?.missing?.total ?? 0}
-                items={missingQ.data?.items ?? pageQ.data?.missing?.items ?? []}
-                loading={missingQ.isPending && !missingQ.data}
-                error={missingQ.isError}
+                total={missing?.total ?? 0}
+                items={missing?.items ?? []}
+                loading={false}
+                error={false}
                 onSeeAll={() => navigate('/app/orders/expedition/parcels?scope=missing')}
               />
             </div>
