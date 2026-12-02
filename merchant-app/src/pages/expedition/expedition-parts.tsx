@@ -76,6 +76,7 @@ export function ExpeditionPipeline({
   onPick,
   onPrint,
   onSend,
+  reprintNote,
 }: {
   values: Record<CounterKey, number | null>
   cods: Record<CounterKey, string | null>
@@ -83,6 +84,8 @@ export function ExpeditionPipeline({
   onPick: (key: CounterKey) => void
   onPrint?: () => void
   onSend?: () => void
+  /** Shown under the À imprimer COD (e.g. « 1 à refaire (livreur changé) »). */
+  reprintNote?: string | null
 }) {
   const { t } = useI18n()
   const order: CounterKey[] = ['toPrint', 'toScan', 'ready', 'sent', 'handed']
@@ -119,6 +122,9 @@ export function ExpeditionPipeline({
               </div>
             )}
             <div className="text-[12px] tabular-nums text-neutral-400">{cods[key] ?? '—'}</div>
+            {key === 'toPrint' && reprintNote ? (
+              <p className="mt-0.5 text-[11px] font-medium leading-snug text-amber-800 dark:text-amber-200">{reprintNote}</p>
+            ) : null}
             <div className="mt-2 min-h-[28px]">
               {key === 'toPrint' && onPrint && (value ?? 0) > 0 ? (
                 <Button type="button" size="sm" variant="secondary" className="h-7 px-2 text-[12px]" onClick={(e) => { e.stopPropagation(); onPrint() }}>

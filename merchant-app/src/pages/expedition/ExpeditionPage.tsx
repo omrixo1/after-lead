@@ -112,6 +112,22 @@ function readExpeditionSession(key: string): SessionPersist {
   }
 }
 
+function writeExpeditionSession(key: string, data: SessionPersist) {
+  try {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({
+        scanned: data.scanned,
+        dup: data.dup,
+        err: data.err,
+        recent: data.recent.slice(0, SCAN_RING),
+      }),
+    )
+  } catch {
+    /* quota / private mode */
+  }
+}
+
 type Busy = 'print' | 'send' | 'retry' | 'resume' | 'lateHand'
 type RightTab = 'livreurs' | 'toScan' | 'toSend' | 'errors'
 
@@ -243,40 +259,37 @@ export function ExpeditionPage() {
   const [counterFocus, setCounterFocus] = useState<CounterKey | TodayFilterKey | null>(null)
   const [rightTab, setRightTab] = useState<RightTab>('livreurs')
   const sessionKey = useMemo(() => expeditionSessionKey(scope), [scope])
-  /** Last payload written (or hydrated) — avoids wiping sessionStorage with the initial zeros. */
-  const sessionWritten = useRef('')
+  /**
+   * Live session mirror — we only READ from sessionStorage on key change, and WRITE from
+   * mutation helpers (never a sync effect). An effect that wrote on every state tick was
+   * wiping storage with the pre-hydrate zeros (Strict Mode + same-commit race).
+   */
+  const sessionRef = useRef<SessionPersist>({ scanned: 0, dup: 0, err: 0, recent: [] })
   const [sessionStats, setSessionStats] = useState({ scanned: 0, dup: 0, err: 0 })
   const [recentScans, setRecentScans] = useState<RecentScanEntry[]>([])
 
   useEffect(() => {
     if (!sessionKey) {
-      sessionWritten.current = ''
+      sessionRef.current = { scanned: 0, dup: 0, err: 0, recent: [] }
+      setSessionStats({ scanned: 0, dup: 0, err: 0 })
+      setRecentScans([])
       return
     }
     const data = readExpeditionSession(sessionKey)
-    const payload: SessionPersist = {
-      scanned: data.scanned,
-      dup: data.dup,
-      err: data.err,
-      recent: data.recent.slice(0, SCAN_RING),
-    }
-    sessionWritten.current = JSON.stringify(payload)
-    setSessionStats({ scanned: payload.scanned, dup: payload.dup, err: payload.err })
-    setRecentScans(payload.recent)
+    sessionRef.current = data
+    setSessionStats({ scanned: data.scanned, dup: data.dup, err: data.err })
+    setRecentScans(data.recent)
   }, [sessionKey])
 
-  useEffect(() => {
-    if (!sessionKey) return
-    const payload: SessionPersist = { ...sessionStats, recent: recentScans.slice(0, SCAN_RING) }
-    const raw = JSON.stringify(payload)
-    if (raw === sessionWritten.current) return
-    sessionWritten.current = raw
-    try {
-      sessionStorage.setItem(sessionKey, raw)
-    } catch {
-      /* quota / private mode */
-    }
-  }, [sessionKey, sessionStats, recentScans])
+  const persistSession = useCallback(
+    (next: SessionPersist) => {
+      sessionRef.current = next
+      setSessionStats({ scanned: next.scanned, dup: next.dup, err: next.err })
+      setRecentScans(next.recent)
+      if (sessionKey) writeExpeditionSession(sessionKey, next)
+    },
+    [sessionKey],
+  )
   const [lateAsk, setLateAsk] = useState(false)
   const [lateOpen, setLateOpen] = useState(false)
   const [historyRequest, setHistoryRequest] = useState(0)
@@ -448,10 +461,6 @@ export function ExpeditionPage() {
     recentTimer.current = window.setTimeout(() => setRecentId(null), BIG_FORMAT_MS)
   }, [])
 
-  const pushRecentScan = useCallback((tone: ScanTone, label: string) => {
-    setRecentScans((prev) => [{ tone, label, at: Date.now() }, ...prev].slice(0, SCAN_RING))
-  }, [])
-
   /** Sound + flash + banner + line highlight for one scan outcome. */
   const present = useCallback(
     (res: ScanResult) => {
@@ -460,10 +469,11 @@ export function ExpeditionPage() {
       fire(fb.tone)
       setBanner(fb.banner)
       const recentLabel = [fb.banner.title, fb.banner.detail].filter(Boolean).join(' · ').slice(0, 120)
-      pushRecentScan(fb.tone, recentLabel)
+      const prev = sessionRef.current
+      const recent = [{ tone: fb.tone, label: recentLabel, at: Date.now() }, ...prev.recent].slice(0, SCAN_RING)
       if (res.result === 'ok') {
         markRecent(res.item.orderId)
-        setSessionStats((s) => ({ ...s, scanned: s.scanned + 1 }))
+        persistSession({ scanned: prev.scanned + 1, dup: prev.dup, err: prev.err, recent })
         setAddedCarrier(res.item.issue?.severity === 'error' ? null : (res.item.carrier?.name ?? ''))
         // Intigo auto-finalizes on scan (SENT → today's lot): skip « À envoyer », show Livreurs.
         if (res.item.status === 'SENT') {
@@ -473,15 +483,15 @@ export function ExpeditionPage() {
           setRightTab((tab) => (tab === 'toScan' ? 'toSend' : tab))
         }
       } else if (res.result === 'duplicate') {
-        setSessionStats((s) => ({ ...s, dup: s.dup + 1 }))
+        persistSession({ scanned: prev.scanned, dup: prev.dup + 1, err: prev.err, recent })
       } else {
-        setSessionStats((s) => ({ ...s, err: s.err + 1 }))
+        persistSession({ scanned: prev.scanned, dup: prev.dup, err: prev.err + 1, recent })
         setAddedCarrier(null)
         // Stale sticker is forced back into « À imprimer » on the server — refresh the tile.
         if (res.result === 'rejected' && res.reason === 'label_stale') void refreshAll()
       }
     },
-    [t, fire, markRecent, refreshAll, pushRecentScan],
+    [t, fire, markRecent, refreshAll, persistSession],
   )
 
   const submitScan = useCallback(
@@ -504,18 +514,26 @@ export function ExpeditionPage() {
           fire('err')
           const title = t('scanDispatch.error')
           setBanner({ tone: 'err', title, detail: '' })
-          setSessionStats((s) => ({ ...s, err: s.err + 1 }))
-          pushRecentScan('err', title)
+          const prev = sessionRef.current
+          const entry: RecentScanEntry = { tone: 'err', label: title, at: Date.now() }
+          persistSession({
+            scanned: prev.scanned,
+            dup: prev.dup,
+            err: prev.err + 1,
+            recent: [entry, ...prev.recent].slice(0, SCAN_RING),
+          })
         }
       })
     },
-    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, pushRecentScan],
+    [token, boutiqueId, t, setState, fire, present, dropMissingOrder, persistSession],
   )
 
   function onSubmitScan(e: React.FormEvent) {
     e.preventDefault()
-    const value = code
+    // Prefer the live input value — controlled `code` can lag a paste/Enter in the same tick.
+    const value = (inputRef.current?.value ?? code).trim()
     setCode('')
+    if (!value) return
     submitScan(value)
     focusScan()
   }
@@ -1091,40 +1109,12 @@ export function ExpeditionPage() {
           onPick={onPickCounter}
           onPrint={toPrintCount > 0 ? onPrintAll : undefined}
           onSend={readyTotal > 0 ? () => startSend() : undefined}
+          reprintNote={
+            !sending && toPrint && toPrint.reprintCount > 0
+              ? t('exp.banner.reprintNote', { count: toPrint.reprintCount })
+              : null
+          }
         />
-      ) : null}
-
-      {stationOn && recentScans.length > 0 ? (
-        <section
-          className="rounded-lg border border-neutral-200 bg-neutral-50/80 px-3 py-2 dark:border-neutral-800 dark:bg-neutral-950/40"
-          aria-label={t('exp.station.recentScans')}
-        >
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">{t('exp.station.recentScans')}</p>
-          <ul className="mt-1 max-h-36 space-y-0.5 overflow-y-auto">
-            {recentScans.map((entry, i) => (
-              <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-[12px]">
-                <span
-                  className={cn(
-                    'w-4 shrink-0 text-center text-[13px] font-bold',
-                    entry.tone === 'ok' && 'text-emerald-600 dark:text-emerald-400',
-                    entry.tone === 'warn' && 'text-amber-600 dark:text-amber-400',
-                    entry.tone === 'err' && 'text-red-600 dark:text-red-400',
-                  )}
-                  aria-hidden
-                >
-                  {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
-                </span>
-                <span className="min-w-0 truncate text-neutral-700 dark:text-neutral-200">{entry.label}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {stationOn && !sending && toPrint && toPrint.reprintCount > 0 ? (
-        <p className="text-[13px] font-medium text-amber-800 dark:text-amber-200">
-          {t('exp.banner.reprintNote', { count: toPrint.reprintCount })}
-        </p>
       ) : null}
 
       <div
@@ -1223,6 +1213,29 @@ export function ExpeditionPage() {
                   <b className={cn('block text-[16px] tabular-nums', sessionStats.err > 0 && 'text-red-600')}>{sessionStats.err}</b>
                   <span className="text-[11px] text-neutral-500">{t('exp.station.sessionErr')}</span>
                 </div>
+              </div>
+              <div aria-label={t('exp.station.recentScans')}>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                  {t('exp.station.recentScans')}
+                </p>
+                <ul className="mt-1 h-[7.5rem] space-y-0.5 overflow-y-auto">
+                  {recentScans.map((entry, i) => (
+                    <li key={`${entry.at}-${i}`} className="flex min-w-0 items-center gap-2 text-[12px]">
+                      <span
+                        className={cn(
+                          'w-4 shrink-0 text-center text-[13px] font-bold',
+                          entry.tone === 'ok' && 'text-emerald-600 dark:text-emerald-400',
+                          entry.tone === 'warn' && 'text-amber-600 dark:text-amber-400',
+                          entry.tone === 'err' && 'text-red-600 dark:text-red-400',
+                        )}
+                        aria-hidden
+                      >
+                        {entry.tone === 'ok' ? '✓' : entry.tone === 'warn' ? '!' : '✕'}
+                      </span>
+                      <span className="min-w-0 truncate text-neutral-700 dark:text-neutral-200">{entry.label}</span>
+                    </li>
+                  ))}
+                </ul>
               </div>
               {resumedCount > 0 ? (
                 <div className="flex flex-wrap items-center gap-2 text-[12px] text-neutral-500">
