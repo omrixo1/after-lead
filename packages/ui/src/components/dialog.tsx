@@ -77,10 +77,15 @@ export function submitDialogOnEnter(event: React.KeyboardEvent<HTMLElement>) {
   primary.click()
 }
 
+/**
+ * Legacy shell — prefer ModalContent from `./modal` for new work.
+ * Kept for gradual migration; gains size + mobile bottom-sheet behavior.
+ */
 function DialogContent({
   className,
   overlayClassName,
   animated = true,
+  size = "md",
   children,
   onKeyDown,
   ...props
@@ -88,7 +93,10 @@ function DialogContent({
   overlayClassName?: string
   /** When false, skip the shared enter/exit (the caller animates it itself). */
   animated?: boolean
+  size?: "sm" | "md" | "lg"
 }) {
+  const sizeMax =
+    size === "sm" ? "sm:max-w-[400px]" : size === "lg" ? "sm:max-w-[760px]" : "sm:max-w-[600px]"
   return (
     <DialogPortal>
       <DialogOverlay data-al-backdrop={animated ? "" : undefined} className={overlayClassName} />
@@ -96,7 +104,9 @@ function DialogContent({
         data-slot="dialog-content"
         data-al-dialog={animated ? "" : undefined}
         className={cn(
-          "fixed left-1/2 top-1/2 z-50 flex max-h-[min(90vh,calc(100dvh-2rem))] w-[calc(100vw-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-card p-0 shadow-xl outline-none",
+          "fixed inset-x-0 bottom-0 z-50 flex max-h-[min(96dvh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border border-neutral-200 bg-white p-0 shadow-[0_24px_60px_rgba(0,0,0,0.18)] outline-none dark:border-[#2a2a30] dark:bg-[#18181b] dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)]",
+          "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:max-h-[min(90vh,calc(100dvh-2rem))] sm:w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[14px]",
+          sizeMax,
           className,
         )}
         onKeyDown={(event) => {
@@ -126,16 +136,13 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex h-16 shrink-0 flex-nowrap items-center justify-end gap-2 overflow-hidden border-t border-neutral-200 px-4 py-3 dark:border-neutral-800",
+        "flex h-auto min-h-12 shrink-0 flex-wrap items-center justify-end gap-2 border-t border-neutral-200 bg-neutral-50/80 px-5 py-3 dark:border-[#222227] dark:bg-[#151518]",
         className,
       )}
       {...props}
     />
   )
 }
-
-/** Alias demandé — même primitive que DialogFooter. */
-const ModalFooter = DialogFooter
 
 function DialogTitle({
   className,
@@ -144,7 +151,7 @@ function DialogTitle({
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
-      className={cn("text-lg font-semibold tracking-tight text-foreground", className)}
+      className={cn("text-[16px] font-semibold tracking-[-0.01em] text-neutral-950 dark:text-[#f4f4f5]", className)}
       {...props}
     />
   )
@@ -157,7 +164,7 @@ function DialogDescription({
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("text-[13px] text-neutral-500 dark:text-[#a1a1aa]", className)}
       {...props}
     />
   )
@@ -172,7 +179,6 @@ export {
   DialogContent,
   DialogHeader,
   DialogFooter,
-  ModalFooter,
   DialogTitle,
   DialogDescription,
 }

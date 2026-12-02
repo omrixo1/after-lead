@@ -37,13 +37,8 @@ import { useAuth } from '@/auth/auth-context'
 import { InfoTip } from '@afterlead/ui'
 import { Switch } from '@/components/ui/switch'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import {
   createStage,
@@ -55,8 +50,15 @@ import {
   type WorkflowStage,
 } from '@/lib/workflow-api'
 import { cn } from '@/lib/utils'
-import { SettingsPageSkeleton, sx } from '@/pages/settings/settings-ui'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import {
+  SettingsModalBody,
+  SettingsModalContent,
+  SettingsModalFooter,
+  SettingsModalHeader,
+  SettingsPageSkeleton,
+  sx,
+} from '@/pages/settings/settings-ui'
+import { Dialog } from '@/components/ui/dialog'
 import { useRetainedValue } from '@afterlead/ui'
 
 function statusLabelKey(status: OrderStatusApi): MessageKey {
@@ -494,7 +496,7 @@ export function WorkflowPage() {
       </p>
 
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
-        <SheetContent className="w-full gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[520px]">
+        <SheetContent side="right" showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[520px]">
           {draft ? (
             <form
               className="flex h-full min-h-0 flex-col"
@@ -503,16 +505,13 @@ export function WorkflowPage() {
                 if (dirty && (draft.id || draft.name.trim()) && !saving) void saveDraft()
               }}
             >
-              <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
-                <SheetTitle className="text-[16px] font-semibold">
-                  {draft.id ? t('settings.workflow.editStage') : t('settings.workflow.newStage')}
-                </SheetTitle>
-                <SheetDescription className="text-[13px] text-neutral-500">
-                  {t('settings.workflow.sheetSubtitle')}
-                </SheetDescription>
-              </SheetHeader>
+              <ModalHeader
+                title={draft.id ? t('settings.workflow.editStage') : t('settings.workflow.newStage')}
+                description={t('settings.workflow.sheetSubtitle')}
+                onClose={() => setDraft(null)}
+              />
 
-              <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-5 py-5">
+              <ModalBody className="min-h-0 flex-1 space-y-6">
                 <label className="block">
                   <span className={sx.label}>
                     {t('settings.workflow.field.name')} {draft.id ? null : <span className="text-red-600">*</span>}
@@ -633,7 +632,7 @@ export function WorkflowPage() {
                     </a>
                   </div>
                 </div>
-              </div>
+              </ModalBody>
 
               <div className="shrink-0 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
                 {saveError ? (
@@ -674,25 +673,21 @@ export function WorkflowPage() {
       </Sheet>
 
       <Dialog open={Boolean(moveOrders && draft?.id)} onOpenChange={(open) => !open && setMoveOrders(null)}>
-        <DialogContent className="max-w-md bg-surface-2">
+        <SettingsModalContent size="sm">
           {moveOrdersShown && draft?.id ? (
-            <div className="min-h-0 overflow-y-auto p-5">
-              <div className="flex items-start gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                  <AlertTriangle className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.moveFirst.title')}</DialogTitle>
-                  <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
-                    {t('settings.workflow.moveFirst.body', {
-                      name: draftOriginal ? stageLabel(draftOriginal) : '',
-                      count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
-                      status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
-                    })}
-                  </DialogDescription>
-                </div>
-              </div>
-              <div className="mt-4 space-y-2">
+            <>
+              <SettingsModalHeader
+                icon={<AlertTriangle className="size-4" />}
+                tone="warning"
+                title={t('settings.workflow.moveFirst.title')}
+                description={t('settings.workflow.moveFirst.body', {
+                  name: draftOriginal ? stageLabel(draftOriginal) : '',
+                  count: stages.find((stage) => stage.id === draft.id)?.orderCount ?? 0,
+                  status: t(statusLabelKey(stages.find((stage) => stage.id === draft.id)?.globalStatus ?? draft.globalStatus)),
+                })}
+                onClose={() => setMoveOrders(null)}
+              />
+              <SettingsModalBody className="space-y-2">
                 {stages
                   .filter((stage) => {
                     const source = stages.find((row) => row.id === draft.id)
@@ -719,21 +714,24 @@ export function WorkflowPage() {
                       </Button>
                     )
                   })}
-              </div>
-              <div className="mt-5 flex justify-end gap-2">
+              </SettingsModalBody>
+              <SettingsModalFooter>
                 <Button variant="secondary" type="button" onClick={() => setMoveOrders(null)}>
                   {t('settings.workflow.back')}
                 </Button>
-                <Button variant="primary" type="button"
+                <Button
+                  variant="primary"
+                  type="button"
+                  className="ms-auto"
                   disabled={!moveOrdersShown.targetId || saving}
                   onClick={() => void persistDraft(moveOrdersShown.targetId)}
                 >
                   {t('settings.workflow.moveAndSave')}
                 </Button>
-              </div>
-            </div>
+              </SettingsModalFooter>
+            </>
           ) : null}
-        </DialogContent>
+        </SettingsModalContent>
       </Dialog>
 
       <Dialog
@@ -745,26 +743,30 @@ export function WorkflowPage() {
           void reload()
         }}
       >
-        <DialogContent className="max-w-md bg-surface-2">
+        <SettingsModalContent size="sm">
           {reassignShown ? (
-            <div className="min-h-0 overflow-y-auto p-5">
-              <div className="flex items-start gap-3">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
-                  <AlertTriangle className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <DialogTitle className="text-[15px] font-semibold">{t('settings.workflow.deleteStage.title')}</DialogTitle>
-                  <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
+            <>
+              <SettingsModalHeader
+                icon={<AlertTriangle className="size-4" />}
+                tone="warning"
+                title={t('settings.workflow.deleteStage.title')}
+                description={
+                  <>
                     {t('settings.workflow.deleteStage.body', {
                       name: reassignFirst ? stageLabel(reassignFirst) : '',
                       count: reassignShown.count,
                       status: t(statusLabelKey(stages.find((stage) => stage.id === reassignShown.ids[0])?.globalStatus ?? 'PENDING')),
                     })}
                     {reassignShown.ids.length > 1 ? t('settings.workflow.deleteStage.more', { count: reassignShown.ids.length - 1 }) : ''}
-                  </DialogDescription>
-                </div>
-              </div>
-              <div className="mt-4 space-y-2">
+                  </>
+                }
+                onClose={() => {
+                  setReassign(null)
+                  setReassignTo('')
+                  void reload()
+                }}
+              />
+              <SettingsModalBody className="space-y-2">
                 {stages
                   .filter((stage) => {
                     const source = stages.find((row) => row.id === reassignShown.ids[0])
@@ -809,18 +811,18 @@ export function WorkflowPage() {
                   </span>
                   {reassignTo === '__system__' ? <Check className="size-4 shrink-0 text-primary" /> : null}
                 </Button>
-              </div>
-              <div className="mt-5 flex justify-end gap-2">
+              </SettingsModalBody>
+              <SettingsModalFooter>
                 <Button variant="secondary" type="button" onClick={() => { setReassign(null); setReassignTo(''); void reload() }}>
                   {t('common.cancel')}
                 </Button>
-                <Button variant="primary" type="button" disabled={!reassignTo} onClick={() => void confirmReassign()}>
+                <Button variant="primary" type="button" className="ms-auto" disabled={!reassignTo} onClick={() => void confirmReassign()}>
                   {t('settings.workflow.moveAndDelete')}
                 </Button>
-              </div>
-            </div>
+              </SettingsModalFooter>
+            </>
           ) : null}
-        </DialogContent>
+        </SettingsModalContent>
       </Dialog>
     </div>
   )

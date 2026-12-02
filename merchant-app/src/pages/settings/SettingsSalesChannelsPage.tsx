@@ -4,14 +4,14 @@ import { Plus, Trash2 } from 'lucide-react'
 
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
+import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -19,13 +19,7 @@ import {
   ROW_ACTIONS_COLUMN_CLASS,
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { fetchAppConnections, type AppConnectionRow } from '@/lib/apps-api'
 import { appLogoBg, appLogoSrc } from '@/lib/apps-logos'
 import { currentAppDateLocale, formatAppDateTime } from '@/lib/date-format'
@@ -653,15 +647,14 @@ export function SettingsSalesChannelsPage() {
       </div>
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>{draft?.id ? t('channelsUi.sales.editTitle') : t('channelsUi.sales.newTitle')}</SheetTitle>
-            <SheetDescription>
-              {t('channelsUi.sales.sheetDesc')}
-            </SheetDescription>
-          </SheetHeader>
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <ModalHeader
+            title={draft?.id ? t('channelsUi.sales.editTitle') : t('channelsUi.sales.newTitle')}
+            description={t('channelsUi.sales.sheetDesc')}
+            onClose={() => setDraft(null)}
+          />
           {draft ? (
-            <div className="grid gap-3 px-4 pb-4">
+            <ModalBody className="grid gap-3">
               <label className="grid gap-1 text-[12.5px] font-medium">
                 {t('channelsUi.shops.nameLabel')}
                 <input
@@ -785,7 +778,7 @@ export function SettingsSalesChannelsPage() {
                   {t('common.save')}
                 </Button>
               </div>
-            </div>
+            </ModalBody>
           ) : null}
         </SheetContent>
       </Sheet>
@@ -797,52 +790,46 @@ export function SettingsSalesChannelsPage() {
         }}
       >
         {deleteState ? (
-          <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
-            <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
-                  <Trash2 className="size-4" />
-                </span>
-                <div className="min-w-0 space-y-1">
-                  <DialogTitle className="text-[16px]">
-                    {t('channelsUi.sales.deleteTitle', { name: deleteState.channel.name })}
-                  </DialogTitle>
-                  <DialogDescription className="text-[12.5px] leading-relaxed">
-                    {deleteState.channel.isDefault
-                      ? t('channelsUi.sales.deleteIsDefault')
-                      : deleteState.channel.ordersCount > 0
-                        ? t('channelsUi.sales.deleteHasOrders', { count: deleteState.channel.ordersCount })
-                        : t('channelsUi.sales.deleteNoOrders')}
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
-
-            <div className="space-y-3 px-5 py-4">
+          <ModalContent size="md">
+            <ModalHeader
+              tone="danger"
+              icon={<Trash2 className="size-4" />}
+              title={t('channelsUi.sales.deleteTitle', { name: deleteState.channel.name })}
+              description={
+                deleteState.channel.isDefault
+                  ? t('channelsUi.sales.deleteIsDefault')
+                  : deleteState.channel.ordersCount > 0
+                    ? t('channelsUi.sales.deleteHasOrders', { count: deleteState.channel.ordersCount })
+                    : t('channelsUi.sales.deleteNoOrders')
+              }
+              onClose={() => !deleteState.busy && setDeleteState(null)}
+            />
+            <ModalBody className="space-y-3">
               {deleteState.channel.isDefault ? (
                 <>
                   <p className="text-[13px] leading-relaxed text-neutral-600 dark:text-neutral-300">
                     {t('channelsUi.sales.setOtherDefaultFirst')}
                   </p>
-                  <label className="grid gap-1.5 text-[12.5px] font-medium">
-                    {t('channelsUi.sales.newDefault')}
-                    <select
-                      aria-label={t('channelsUi.sales.newDefault')}
-                      className={selectClass}
+                  <div>
+                    <ModalFieldLabel>{t('channelsUi.sales.newDefault')}</ModalFieldLabel>
+                    <Select
                       value={deleteState.newDefaultId}
-                      onChange={(e) =>
-                        setDeleteState({ ...deleteState, newDefaultId: e.target.value })
-                      }
+                      onValueChange={(value) => setDeleteState({ ...deleteState, newDefaultId: value })}
                     >
-                      {items
-                        .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
-                        .map((x) => (
-                          <option key={x.id} value={x.id}>
-                            {x.name} — {x.boutique.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
+                      <SelectTrigger aria-label={t('channelsUi.sales.newDefault')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {items
+                          .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
+                          .map((x) => (
+                            <SelectItem key={x.id} value={x.id}>
+                              {x.name} — {x.boutique.name}
+                            </SelectItem>
+                          ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
                 </>
               ) : (
                 <>
@@ -908,30 +895,31 @@ export function SettingsSalesChannelsPage() {
                             {t('channelsUi.sales.transferHelp')}
                           </span>
                           {deleteState.mode === 'transfer' ? (
-                            <select
-                              aria-label={t('channelsUi.sales.transferTarget')}
-                              className={cn(selectClass, 'mt-2.5')}
+                            <Select
                               value={deleteState.targetId}
-                              onChange={(e) =>
-                                setDeleteState({ ...deleteState, targetId: e.target.value })
-                              }
+                              onValueChange={(value) => setDeleteState({ ...deleteState, targetId: value })}
                             >
-                              {items
-                                .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
-                                .sort(
-                                  (a, b) =>
-                                    Number(b.boutique.id === deleteState.channel.boutique.id) -
-                                    Number(a.boutique.id === deleteState.channel.boutique.id),
-                                )
-                                .map((x) => (
-                                  <option key={x.id} value={x.id}>
-                                    {x.name} — {x.boutique.name}
-                                    {x.boutique.id === deleteState.channel.boutique.id
-                                      ? t('channelsUi.sales.sameShop')
-                                      : ''}
-                                  </option>
-                                ))}
-                            </select>
+                              <SelectTrigger className="mt-2.5" aria-label={t('channelsUi.sales.transferTarget')}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {items
+                                  .filter((x) => x.id !== deleteState.channel.id && !x.archivedAt)
+                                  .sort(
+                                    (a, b) =>
+                                      Number(b.boutique.id === deleteState.channel.boutique.id) -
+                                      Number(a.boutique.id === deleteState.channel.boutique.id),
+                                  )
+                                  .map((x) => (
+                                    <SelectItem key={x.id} value={x.id}>
+                                      {x.name} — {x.boutique.name}
+                                      {x.boutique.id === deleteState.channel.boutique.id
+                                        ? t('channelsUi.sales.sameShop')
+                                        : ''}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
                           ) : null}
                         </span>
                       </label>
@@ -962,17 +950,12 @@ export function SettingsSalesChannelsPage() {
                   ) : null}
                 </>
               )}
-            </div>
+            </ModalBody>
 
-            <DialogFooter className="border-t border-neutral-100 px-5 py-3.5 dark:border-white/[0.06]">
-              <button
-                type="button"
-                disabled={deleteState.busy}
-                onClick={() => setDeleteState(null)}
-                className="h-9 rounded-lg border border-neutral-200 px-3.5 text-[13px] font-medium transition-colors hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]"
-              >
+            <ModalFooter>
+              <Button type="button" variant="secondary" disabled={deleteState.busy} onClick={() => setDeleteState(null)}>
                 {t('common.cancel')}
-              </button>
+              </Button>
               {deleteState.channel.isDefault ? (
                 <Button
                   type="button"
@@ -1002,8 +985,8 @@ export function SettingsSalesChannelsPage() {
                       : t('channelsUi.sales.transferThenDelete')}
                 </Button>
               )}
-            </DialogFooter>
-          </DialogContent>
+            </ModalFooter>
+          </ModalContent>
         ) : null}
       </Dialog>
 

@@ -5,13 +5,8 @@ import { Bell, BookOpen, Check, Search, Settings2, X } from 'lucide-react'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button, IconButton } from '@/components/ui/button'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   INTEGRATION_CATEGORIES,
@@ -334,13 +329,14 @@ export function SettingsIntegrationsCatalogPage() {
       )}
 
       <Sheet open={guide !== null} onOpenChange={(open) => !open && setGuide(null)}>
-        <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>{t('settings.integrations.guideTitle')}</SheetTitle>
-            <SheetDescription>{guide?.displayName ?? ''}</SheetDescription>
-          </SheetHeader>
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <ModalHeader
+            title={t('settings.integrations.guideTitle')}
+            description={guide?.displayName ?? ''}
+            onClose={() => setGuide(null)}
+          />
           {guide ? (
-            <div className="grid gap-5 px-4 pb-6">
+            <ModalBody className="grid gap-5">
               <div className="flex items-center gap-3">
                 <IntegrationLogo
                   provider={guide.key}
@@ -404,7 +400,7 @@ export function SettingsIntegrationsCatalogPage() {
                     : t('settings.integrations.connect')}
                 </Button>
               ) : null}
-            </div>
+            </ModalBody>
           ) : null}
         </SheetContent>
       </Sheet>

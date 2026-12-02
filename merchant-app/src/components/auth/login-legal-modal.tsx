@@ -1,5 +1,5 @@
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@afterlead/ui'
-import { ExternalLink, X } from 'lucide-react'
+import { Dialog, DialogClose, ModalBody, ModalContent, ModalHeader } from '@afterlead/ui'
+import { ExternalLink } from 'lucide-react'
 
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { LANDING_ROUTES } from '@/lib/legal-constants'
@@ -36,31 +36,22 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+      <ModalContent
         overlayClassName="z-[100] bg-black/70 backdrop-blur-[2px]"
         className={cn('z-[101] w-[min(calc(100vw-2rem),480px)] max-w-none border-white/10 bg-[#0c0c0c] shadow-2xl')}
+        size="sm"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {meta ? (
           <>
-            <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
-              <div>
-                <DialogTitle className="text-base font-semibold tracking-normal text-white">
-                  {t(meta.titleKey)}
-                </DialogTitle>
-                <DialogDescription className="mt-1 text-xs text-white/45">{t('auth.legal.info')}</DialogDescription>
-              </div>
-              <DialogClose
-                type="button"
-                className="rounded-lg p-1.5 text-white/55 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/25"
-                aria-label={t('common.close')}
-              >
-                <X className="size-4" />
-              </DialogClose>
-            </div>
-
-            <div className="space-y-4 px-5 py-5">
-              <p className="text-sm leading-relaxed text-white/70">{t('auth.legal.onSite')}</p>
+            <ModalHeader
+              className="border-white/10 [&_[data-slot=dialog-title]]:text-white [&_[data-slot=dialog-description]]:text-white/45"
+              title={t(meta.titleKey)}
+              description={t('auth.legal.info')}
+              onClose={() => onOpenChange(false)}
+            />
+            <ModalBody className="space-y-4 text-white/70">
+              <p className="text-sm leading-relaxed">{t('auth.legal.onSite')}</p>
               <a
                 href={externalUrl}
                 target="_blank"
@@ -70,10 +61,11 @@ export function LoginLegalModal({ doc, onOpenChange }: LoginLegalModalProps) {
                 {t(meta.externalLabelKey)}
                 <ExternalLink className="size-3.5 shrink-0" aria-hidden />
               </a>
-            </div>
+            </ModalBody>
+            <DialogClose className="sr-only" />
           </>
         ) : null}
-      </DialogContent>
+      </ModalContent>
     </Dialog>
   )
 }

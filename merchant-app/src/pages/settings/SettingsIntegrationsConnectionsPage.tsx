@@ -5,14 +5,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -332,25 +325,15 @@ export function SettingsIntegrationsConnectionsPage() {
         }}
       >
         {deleteState ? (
-          <DialogContent className="gap-0 p-0 sm:max-w-[520px]">
-            <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/10 dark:text-red-400">
-                  <Trash2 className="size-4" />
-                </span>
-                <div className="min-w-0 space-y-1">
-                  <DialogTitle className="text-[16px]">
-                    {t('settings.integrations.deleteTitle', { name: deleteState.row.name })}
-                  </DialogTitle>
-                  <DialogDescription className="text-[12.5px] leading-relaxed">
-                    {deleteState.checking
-                      ? '…'
-                      : (blockReason ?? t('settings.integrations.deleteBody'))}
-                  </DialogDescription>
-                </div>
-              </div>
-            </DialogHeader>
-            <DialogFooter className="px-5 py-4">
+          <ModalContent size="md">
+            <ModalHeader
+              tone="danger"
+              icon={<Trash2 className="size-4" />}
+              title={t('settings.integrations.deleteTitle', { name: deleteState.row.name })}
+              description={deleteState.checking ? '…' : (blockReason ?? t('settings.integrations.deleteBody'))}
+              onClose={() => !deleteState.busy && setDeleteState(null)}
+            />
+            <ModalFooter>
               {blockReason && firstChannel ? (
                 <Button
                   type="button"
@@ -367,6 +350,7 @@ export function SettingsIntegrationsConnectionsPage() {
                 type="button"
                 variant="destructive"
                 size="sm"
+                className="ms-auto"
                 disabled={deleteState.checking || deleteState.busy}
                 onClick={() => void confirmDelete()}
                 loading={deleteState.busy}
@@ -375,8 +359,8 @@ export function SettingsIntegrationsConnectionsPage() {
                   ? t('settings.integrations.deleteForce')
                   : t('settings.integrations.action.delete')}
               </Button>
-            </DialogFooter>
-          </DialogContent>
+            </ModalFooter>
+          </ModalContent>
         ) : null}
       </Dialog>
 

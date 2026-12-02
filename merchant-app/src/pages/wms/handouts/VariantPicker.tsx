@@ -3,6 +3,7 @@ import { ScanBarcode } from 'lucide-react'
 import { Button, ImageThumb, Input } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { ModalFieldLabel } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import { searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
@@ -17,7 +18,7 @@ export function VariantPicker({
   warehouseId,
   onPick,
   autoFocus,
-  /** Inline list (dialogs): avoids clipping by DialogContent overflow-hidden. */
+  /** Inline list (dialogs): avoids clipping by ModalContent overflow-hidden. */
   inlineResults,
   /** Handouts: products with no shelf stock are greyed and cannot be picked. */
   blockOutOfStock,
@@ -86,9 +87,12 @@ export function VariantPicker({
   }
 
   return (
-    <div className="relative">
+    <div>
+      <ModalFieldLabel htmlFor="handout-variant-search">{t('wmsHandout.open.search')}</ModalFieldLabel>
+      <div className="relative">
       <ScanBarcode className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input
+        id="handout-variant-search"
         ref={inputRef}
         className="ps-9"
         value={q}
@@ -156,6 +160,7 @@ export function VariantPicker({
           )}
         </ul>
       ) : null}
+      </div>
     </div>
   )
 }

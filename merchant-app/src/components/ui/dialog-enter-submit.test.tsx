@@ -4,11 +4,11 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
 } from '@afterlead/ui'
 
 function mount(node: React.ReactNode) {
@@ -33,19 +33,18 @@ function TestDialog({
   field?: React.ReactNode
 }) {
   return (
-    <Dialog open>
-      <DialogContent>
-        <DialogTitle>Title</DialogTitle>
-        <DialogDescription>Description</DialogDescription>
-        {field ?? <input data-testid="field" type="text" />}
-        <DialogFooter>
+    <Modal open>
+      <ModalContent size="md">
+        <ModalHeader title="Title" description="Description" />
+        <ModalBody>{field ?? <input data-testid="field" type="text" />}</ModalBody>
+        <ModalFooter>
           <Button variant="secondary">Cancel</Button>
           <Button disabled={disabled} onClick={onSubmit}>
             Save
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
   )
 }
 

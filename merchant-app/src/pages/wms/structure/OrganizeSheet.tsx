@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
@@ -79,7 +80,7 @@ type Props = {
 export function OrganizeSheet(props: Props) {
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 p-0 data-[side=right]:sm:max-w-[880px]">
+      <SheetContent side="right" showCloseButton={false} className="w-full gap-0 p-0 data-[side=right]:sm:max-w-[880px]">
         {props.open ? <OrganizeBody {...props} /> : null}
       </SheetContent>
     </Sheet>
@@ -149,12 +150,13 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <SheetHeader className="border-b border-neutral-200 px-6 py-4 dark:border-white/[0.08]">
-        <SheetTitle className="text-[17px] font-semibold">{t('wms.shelves.org.title')}</SheetTitle>
-        <SheetDescription className="text-[13px]">{t('wms.shelves.org.help')}</SheetDescription>
-      </SheetHeader>
+      <ModalHeader
+        title={t('wms.shelves.org.title')}
+        description={t('wms.shelves.org.help')}
+        onClose={() => onOpenChange(false)}
+      />
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
+      <ModalBody className="min-h-0 flex-1 space-y-5 px-6 py-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="org-zone" className="text-[13px]">
@@ -276,7 +278,7 @@ function OrganizeBody({ onOpenChange, warehouseId, structure, onDone }: Props) {
             </tbody>
           </table>
         </div>
-      </div>
+      </ModalBody>
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-6 py-3 dark:border-white/[0.08]">
         <p className="flex items-center gap-1.5 text-[13px] text-neutral-600 dark:text-neutral-300">

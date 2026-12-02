@@ -1,15 +1,24 @@
 import { useMemo, useState } from 'react'
 import { Upload } from 'lucide-react'
 
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
+  Dropzone,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+  type DropzoneValue,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { apiMessageText } from '@/lib/api-text'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
@@ -17,13 +26,14 @@ import {
   type ImportProductRow,
   type ImportProductsReport,
 } from '@/lib/inventory-api'
-import { cn } from '@/lib/utils'
 import { px } from '@/pages/products/products-shared'
 import { IMPORT_COLUMN_ALIASES as ALIASES } from '@/pages/products/import-column-aliases'
 
 import type { ImportFieldKey as FieldKey } from '@/pages/products/import-column-aliases'
 
 const FIELDS: FieldKey[] = ['title', 'variant', 'sku', 'barcode', 'price', 'cost', 'category', 'stock']
+const NONE = '-1'
+const MAX_BYTES = 8 * 1024 * 1024
 
 const FIELD_LABEL: Record<FieldKey, MessageKey> = {
   title: 'products.import.field.title',
@@ -35,7 +45,6 @@ const FIELD_LABEL: Record<FieldKey, MessageKey> = {
   category: 'products.import.field.category',
   stock: 'products.import.field.stock',
 }
-
 
 function guessMapping(headers: string[]): Record<FieldKey, number> {
   const normalized = headers.map((h) => h.trim().toLowerCase())
@@ -61,6 +70,7 @@ export function ImportProductsDialog({
   onError: (message: string) => void
 }) {
   const { t, locale } = useI18n()
+  const [file, setFile] = useState<DropzoneValue | null>(null)
   const [fileName, setFileName] = useState('')
   const [headers, setHeaders] = useState<string[]>([])
   const [rawRows, setRawRows] = useState<string[][]>([])
@@ -69,12 +79,22 @@ export function ImportProductsDialog({
   const [report, setReport] = useState<ImportProductsReport | null>(null)
   const [parseError, setParseError] = useState<string | null>(null)
 
-  async function handleFile(file: File) {
+  function clearFile() {
+    setFile(null)
+    setFileName('')
+    setHeaders([])
+    setRawRows([])
+    setMapping(null)
+    setReport(null)
+    setParseError(null)
+  }
+
+  async function handleFile(next: File) {
     setParseError(null)
     setReport(null)
     try {
       const XLSX = await import('xlsx')
-      const buf = await file.arrayBuffer()
+      const buf = await next.arrayBuffer()
       const wb = XLSX.read(buf, { type: 'array' })
       const ws = wb.Sheets[wb.SheetNames[0]!]
       if (!ws) throw new Error(t('products.import.parseError'))
@@ -84,7 +104,7 @@ export function ImportProductsDialog({
       const rows = rest
         .filter((r) => r.some((c) => String(c ?? '').trim().length > 0))
         .map((r) => hdrs.map((_, i) => String(r[i] ?? '')))
-      setFileName(file.name)
+      setFileName(next.name)
       setHeaders(hdrs)
       setRawRows(rows)
       setMapping(guessMapping(hdrs))
@@ -94,6 +114,22 @@ export function ImportProductsDialog({
       setRawRows([])
       setMapping(null)
     }
+  }
+
+  function onDrop(next: DropzoneValue | null) {
+    if (!next) {
+      clearFile()
+      return
+    }
+    setFile(next)
+    if (next.kind === 'url') {
+      setParseError(t('products.import.fileOnly'))
+      setHeaders([])
+      setRawRows([])
+      setMapping(null)
+      return
+    }
+    void handleFile(next.file)
   }
 
   const mappedRows = useMemo<ImportProductRow[]>(() => {
@@ -128,37 +164,31 @@ export function ImportProductsDialog({
     }
   }
 
+  const hint = fileName
+    ? `${fileName}${rawRows.length ? ` · ${t('products.import.rowsCount', { count: rawRows.length })}` : ''}`
+    : t('products.import.noFile')
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 max-w-3xl">
-        <DialogHeader className="px-5 pt-5">
-          <DialogTitle>{t('products.import.title')}</DialogTitle>
-        </DialogHeader>
-        <div className="max-h-[64vh] space-y-4 overflow-y-auto px-5 py-2">
-          <DialogDescription className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('products.import.lead')}</DialogDescription>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 bg-surface-2 px-3.5 text-[13px] font-medium text-neutral-800 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-100 dark:hover:bg-neutral-800">
-              <Upload className="size-3.5" />
-              {t('products.import.chooseFile')}
-              <input
-                type="file"
-                accept=".csv,.xlsx,.xls"
-                className="hidden"
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) void handleFile(f)
-                  e.target.value = ''
-                }}
-              />
-            </label>
-            <span className="text-[12px] text-neutral-500 dark:text-neutral-400">
-              {fileName || t('products.import.noFile')}
-              {rawRows.length ? ` · ${t('products.import.rowsCount', { count: rawRows.length })}` : ''}
-            </span>
-          </div>
-
-          {parseError ? <p className="text-[12px] text-red-600 dark:text-red-300">{parseError}</p> : null}
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent size="lg">
+        <ModalHeader
+          icon={<Upload className="size-4" strokeWidth={2} />}
+          title={t('products.import.title')}
+          onClose={() => onOpenChange(false)}
+        />
+        <ModalBody>
+          <p className="text-[13px] leading-relaxed text-neutral-500">{t('products.import.lead')}</p>
+          <Dropzone
+            value={file}
+            onChange={onDrop}
+            accept=".csv,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            maxBytes={MAX_BYTES}
+            title={t('products.import.dropTitle')}
+            hint={t('products.import.dropHint')}
+            pasteUrlLabel={t('products.import.dropUrl')}
+            disabled={busy}
+            error={parseError}
+          />
 
           {mapping ? (
             <>
@@ -169,31 +199,30 @@ export function ImportProductsDialog({
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   {FIELDS.map((field) => (
                     <div key={field}>
-                      <label className={px.label} htmlFor={`imp-${field}`}>
-                        {t(FIELD_LABEL[field])}
-                      </label>
-                      <select
-                        id={`imp-${field}`}
-                        value={mapping[field]}
-                        onChange={(e) =>
-                          setMapping((m) => (m ? { ...m, [field]: Number(e.target.value) } : m))
+                      <ModalFieldLabel>{t(FIELD_LABEL[field])}</ModalFieldLabel>
+                      <Select
+                        value={String(mapping[field])}
+                        onValueChange={(v) =>
+                          setMapping((m) => (m ? { ...m, [field]: Number(v) } : m))
                         }
-                        className={cn(px.select, 'w-full')}
                       >
-                        <option value={-1}>{t('products.import.field.none')}</option>
-                        {headers.map((h, i) => (
-                          <option key={i} value={i}>
-                            {h || `#${i + 1}`}
-                          </option>
-                        ))}
-                      </select>
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>{t('products.import.field.none')}</SelectItem>
+                          {headers.map((h, i) => (
+                            <SelectItem key={i} value={String(i)}>
+                              {h || `#${i + 1}`}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   ))}
                 </div>
                 {mapping.sku < 0 ? (
-                  <p className="mt-2 text-[12px] text-red-600 dark:text-red-300">
-                    {t('products.import.skuRequired')}
-                  </p>
+                  <ModalFieldHelp error>{t('products.import.skuRequired')}</ModalFieldHelp>
                 ) : null}
               </div>
 
@@ -254,21 +283,17 @@ export function ImportProductsDialog({
               ) : null}
             </div>
           ) : null}
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
-            {t('common.close')}
-          </Button>
-          <Button
-            type="button"
-            disabled={busy || !mapping || mapping.sku < 0 || rawRows.length === 0}
-            onClick={() => void runImport()}
-            loading={busy}
-          >
-            {t('products.import.start')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ModalBody>
+        <ModalFooter
+          hint={hint}
+          cancelLabel={t('common.close')}
+          onCancel={() => onOpenChange(false)}
+          confirmLabel={t('products.import.start')}
+          confirmDisabled={busy || !mapping || mapping.sku < 0 || rawRows.length === 0}
+          confirmLoading={busy}
+          onConfirm={() => void runImport()}
+        />
+      </ModalContent>
+    </Modal>
   )
 }

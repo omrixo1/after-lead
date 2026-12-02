@@ -1,18 +1,25 @@
 import { formatMoney } from '@afterlead/shared'
 import { useCallback, useEffect, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Package, Plus } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { WmsStationSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
 import { searchVariants } from '@/lib/inventory-api'
 import {
@@ -234,74 +241,82 @@ export function PacksPage() {
         </div>
       )}
 
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="gap-4 max-h-[90vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{editing ? t('packs.edit') : t('packs.create')}</DialogTitle>
-            <DialogDescription>{t('packs.formDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 grid gap-3 py-2">
-            <label className="grid gap-1 text-[12.5px]">
-              <span className="text-neutral-500">{t('packs.field.title')}</span>
+      <Modal open={open} onOpenChange={setOpen}>
+        <ModalContent size="md">
+          <ModalHeader
+            icon={<Package className="size-4" strokeWidth={2} />}
+            title={editing ? t('packs.edit') : t('packs.create')}
+            description={t('packs.formDesc')}
+            onClose={() => setOpen(false)}
+          />
+          <ModalBody>
+            <div>
+              <ModalFieldLabel htmlFor="pack-title">{t('packs.field.title')}</ModalFieldLabel>
               <input
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                id="pack-title"
+                className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
-            </label>
-            <label className="grid gap-1 text-[12.5px]">
-              <span className="text-neutral-500">{t('packs.field.brand')}</span>
-              <select
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                value={boutiqueId}
-                onChange={(e) => setBoutiqueId(e.target.value)}
-              >
-                {boutiques.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            </div>
+            <div>
+              <ModalFieldLabel>{t('packs.field.brand')}</ModalFieldLabel>
+              <Select value={boutiqueId || undefined} onValueChange={setBoutiqueId}>
+                <SelectTrigger className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {boutiques.map((b) => (
+                    <SelectItem key={b.id} value={b.id}>
+                      {b.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-[12.5px]">
-                <span className="text-neutral-500">{t('packs.field.sku')}</span>
+              <div>
+                <ModalFieldLabel htmlFor="pack-sku">{t('packs.field.sku')}</ModalFieldLabel>
                 <input
-                  className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                  id="pack-sku"
+                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
                 />
-              </label>
-              <label className="grid gap-1 text-[12.5px]">
-                <span className="text-neutral-500">{t('packs.field.barcode')}</span>
+              </div>
+              <div>
+                <ModalFieldLabel htmlFor="pack-barcode">{t('packs.field.barcode')}</ModalFieldLabel>
                 <input
-                  className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                  id="pack-barcode"
+                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
                 />
-              </label>
+              </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1 text-[12.5px]">
-                <span className="text-neutral-500">{t('packs.field.price')}</span>
+              <div>
+                <ModalFieldLabel htmlFor="pack-price">{t('packs.field.price')}</ModalFieldLabel>
                 <input
+                  id="pack-price"
                   type="number"
                   step="0.001"
-                  className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                   value={price}
                   onChange={(e) => setPrice(e.target.value)}
                 />
-              </label>
-              <label className="grid gap-1 text-[12.5px]">
-                <span className="text-neutral-500">{t('packs.field.compareAt')}</span>
+              </div>
+              <div>
+                <ModalFieldLabel htmlFor="pack-compare">{t('packs.field.compareAt')}</ModalFieldLabel>
                 <input
+                  id="pack-compare"
                   type="number"
                   step="0.001"
-                  className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+                  className="h-9 w-full rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                   value={compareAt}
                   onChange={(e) => setCompareAt(e.target.value)}
                 />
-              </label>
+              </div>
             </div>
             <label className="flex items-center gap-2 text-[13px]">
               <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
@@ -309,7 +324,7 @@ export function PacksPage() {
             </label>
 
             <div className="grid gap-2">
-              <span className="text-[12.5px] text-neutral-500">{t('packs.field.components')}</span>
+              <ModalFieldLabel>{t('packs.field.components')}</ModalFieldLabel>
               <ul className="grid gap-1.5">
                 {components.map((c) => (
                   <li
@@ -389,17 +404,17 @@ export function PacksPage() {
                 ) : null}
               </div>
             </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
-              {t('packs.cancel')}
-            </Button>
-            <Button type="button" disabled={busy || !title.trim()} onClick={() => void onSave()}>
-              {t('packs.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('packs.cancel')}
+            onCancel={() => setOpen(false)}
+            confirmLabel={editing ? t('packs.save') : t('packs.create')}
+            confirmDisabled={busy || !title.trim()}
+            confirmLoading={busy}
+            onConfirm={() => void onSave()}
+          />
+        </ModalContent>
+      </Modal>
     </div>
   )
 }

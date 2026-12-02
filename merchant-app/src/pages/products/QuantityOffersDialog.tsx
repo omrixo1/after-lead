@@ -1,15 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle } from 'lucide-react'
-import { FilterSelect, FilterSelectItem, SkeletonTable, toast } from '@afterlead/ui'
+import { AlertTriangle, Layers } from 'lucide-react'
+import { SkeletonTable, toast } from '@afterlead/ui'
 
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -168,15 +176,16 @@ export function QuantityOffersDialog({
   const openOrders = overview?.openOrders ?? []
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && requestClose()}>
-      <DialogContent className="max-w-3xl bg-surface-2">
-        <div className="min-h-0 overflow-y-auto p-4">
-          <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
-            {t('qoffers.title')}
-          </DialogTitle>
-          <DialogDescription className="mt-1 text-[12px] leading-relaxed text-neutral-500">
-            {t('qoffers.subtitle')}
-          </DialogDescription>
+    <>
+    <Modal open={open} onOpenChange={(next) => !next && requestClose()}>
+      <ModalContent size="lg">
+        <ModalHeader
+          icon={<Layers className="size-4" strokeWidth={2} />}
+          title={t('qoffers.title')}
+          onClose={requestClose}
+        />
+        <ModalBody>
+          <p className="text-[13px] leading-relaxed text-neutral-500">{t('qoffers.subtitle')}</p>
 
           {loading || !overview ? (
             <div className="mt-4">
@@ -233,25 +242,28 @@ export function QuantityOffersDialog({
                           {r.offer ? (
                             <>
                               <td className="px-3 py-2.5">
-                                <FilterSelect
-                                  className="h-9 max-w-[220px] rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
-                                  value={r.baseId}
-                                  placeholder={t('qoffers.pickBase')}
+                                <Select
+                                  value={r.baseId || undefined}
                                   onValueChange={(next) => patchRow(v.id, { baseId: next })}
                                 >
-                                  {variants
-                                    .filter((b) => b.id !== v.id && !rows[b.id]?.offer)
-                                    .map((b) => (
-                                      <FilterSelectItem key={b.id} value={b.id}>
-                                        {b.title}
-                                      </FilterSelectItem>
+                                  <SelectTrigger className="h-9 w-full max-w-[220px]">
+                                    <SelectValue placeholder={t('qoffers.pickBase')} />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {variants
+                                      .filter((b) => b.id !== v.id && !rows[b.id]?.offer)
+                                      .map((b) => (
+                                        <SelectItem key={b.id} value={b.id}>
+                                          {b.title}
+                                        </SelectItem>
+                                      ))}
+                                    {externalBases.map((b) => (
+                                      <SelectItem key={b.id} value={b.id}>
+                                        {b.title} · {b.productTitle}
+                                      </SelectItem>
                                     ))}
-                                  {externalBases.map((b) => (
-                                    <FilterSelectItem key={b.id} value={b.id}>
-                                      {b.title} · {b.productTitle}
-                                    </FilterSelectItem>
-                                  ))}
-                                </FilterSelect>
+                                  </SelectContent>
+                                </Select>
                               </td>
                               <td className="px-3 py-2.5">
                                 <Input
@@ -350,53 +362,59 @@ export function QuantityOffersDialog({
                   })}
                 </p>
               ) : null}
-              {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
+              {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
             </>
           )}
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" onClick={requestClose} disabled={busy}>
-            {t('qoffers.cancel')}
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('qoffers.cancel')}
+          onCancel={requestClose}
+          confirmLabel={t('qoffers.apply')}
+          confirmDisabled={loading || !overview}
+          confirmLoading={busy}
+          onConfirm={() => void submit()}
+        />
+      </ModalContent>
+    </Modal>
+    <Modal open={open && confirmClose} onOpenChange={(next) => !next && setConfirmClose(false)}>
+      <ModalContent size="sm">
+        <ModalHeader
+          icon={<AlertTriangle className="size-4" strokeWidth={2.25} />}
+          tone="danger"
+          title={t('qoffers.unsaved.title')}
+          onClose={() => setConfirmClose(false)}
+        />
+        <ModalBody>
+          <p className="text-[13px] leading-relaxed text-neutral-500">{t('qoffers.unsaved.body')}</p>
+        </ModalBody>
+        <ModalFooter>
+          <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={busy}>
+            {t('qoffers.unsaved.keep')}
           </Button>
-          <Button type="button" onClick={() => void submit()} loading={busy} disabled={loading || !overview}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              setConfirmClose(false)
+              onClose()
+            }}
+            disabled={busy}
+          >
+            {t('qoffers.unsaved.discard')}
+          </Button>
+          <Button
+            type="button"
+            loading={busy}
+            onClick={() => {
+              setConfirmClose(false)
+              void submit()
+            }}
+          >
             {t('qoffers.apply')}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-      <Dialog open={open && confirmClose} onOpenChange={(next) => !next && setConfirmClose(false)}>
-        <DialogContent className="max-w-md">
-          <div className="p-6 pb-4">
-            <DialogTitle>{t('qoffers.unsaved.title')}</DialogTitle>
-            <DialogDescription className="mt-1">{t('qoffers.unsaved.body')}</DialogDescription>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setConfirmClose(false)} disabled={busy}>
-              {t('qoffers.unsaved.keep')}
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setConfirmClose(false)
-                onClose()
-              }}
-              disabled={busy}
-            >
-              {t('qoffers.unsaved.discard')}
-            </Button>
-            <Button
-              type="button"
-              loading={busy}
-              onClick={() => {
-                setConfirmClose(false)
-                void submit()
-              }}
-            >
-              {t('qoffers.apply')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </Dialog>
+        </ModalFooter>
+      </ModalContent>
+    </Modal>
+    </>
   )
 }

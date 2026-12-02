@@ -7,7 +7,7 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { DataTable, DataTableCell, DataTableRow, dt as tone, type DataColumn } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmModal } from '@/components/ui/dialog'
 import {
   disconnectAppConnection,
   fetchAppConnections,
@@ -307,41 +307,35 @@ export function AppsDetailPage() {
         ) : null}
       </div>
 
-      <Dialog open={pendingDelete != null} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('apps.disconnectTitle')}</DialogTitle>
-            <DialogDescription>
-              {pendingDelete
-                ? isShopify
-                  ? t('apps.flow.disconnectShopifyBody', {
-                      name: pendingDelete.name || pendingDelete.externalAccountId,
-                    })
-                  : t('apps.disconnectBody', { name: pendingDelete.name })
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>{t('common.cancel')}</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                if (!pendingDelete || !token) return
-                // Confirmation déjà donnée dans ce dialogue : on force la garde.
-                disconnectAppConnection(token, pendingDelete.id, undefined, { force: true })
-                  .then(() => {
-                    setPendingDelete(null)
-                    return reload()
-                  })
-                  .catch((err: Error) => setError(err.message))
-              }}
-            >
-              {t('apps.disconnect')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={pendingDelete != null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null)
+        }}
+        title={t('apps.disconnectTitle')}
+        description={
+          pendingDelete
+            ? isShopify
+              ? t('apps.flow.disconnectShopifyBody', {
+                  name: pendingDelete.name || pendingDelete.externalAccountId,
+                })
+              : t('apps.disconnectBody', { name: pendingDelete.name })
+            : undefined
+        }
+        confirmLabel={t('apps.disconnect')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onConfirm={() => {
+          if (!pendingDelete || !token) return
+          // Confirmation déjà donnée dans ce dialogue : on force la garde.
+          disconnectAppConnection(token, pendingDelete.id, undefined, { force: true })
+            .then(() => {
+              setPendingDelete(null)
+              return reload()
+            })
+            .catch((err: Error) => setError(err.message))
+        }}
+      />
     </section>
   )
 }

@@ -83,7 +83,14 @@ import {
 import { addOrdersToManifests } from '@/pages/orders/manifest-logic'
 import { addManifestItem } from '@/lib/scan-api'
 import { carrierDisplay, orderCarrierName } from '@/lib/carrier-label'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  ConfirmModal,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -5346,7 +5353,7 @@ export function OrdersRichPage() {
         </FloatingBar>
       </SurfaceCard>
 
-      <Dialog
+      <Modal
         open={prepareOpen}
         onOpenChange={(open) => {
           if (!open && (!shipBusy || prepareInitLoading)) {
@@ -5355,14 +5362,18 @@ export function OrdersRichPage() {
           }
         }}
       >
-        <DialogContent className="max-w-lg p-5">
-          <DialogHeader>
-            <DialogTitle>{t('orders.prepare.title')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.prepare.subtitle', { count: matchingTotal || selected.size })}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-2">
+        <ModalContent size="lg">
+          <ModalHeader
+            title={t('orders.prepare.title')}
+            description={t('orders.prepare.subtitle', { count: matchingTotal || selected.size })}
+            onClose={() => {
+              if (!shipBusy || prepareInitLoading) {
+                setPrepareOpen(false)
+                setPrepareProgress(null)
+              }
+            }}
+          />
+          <ModalBody className="space-y-3">
             {preparePrereqLoading && !prepareBlockers.length ? (
               <p className="text-[12px] text-neutral-500">{t('orders.prepare.checkingPrereq')}</p>
             ) : null}
@@ -5427,19 +5438,21 @@ export function OrdersRichPage() {
                 <span className={cn('mb-1 block font-medium', dt.primary)}>
                   {t('orders.prepare.warehouse')}
                 </span>
-                <select
-                  className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+                <FilterSelect
+                  className="w-full text-[13px] font-medium"
                   value={prepareWarehouseChoice}
                   disabled={shipBusy || preparePreviewLoading}
-                  onChange={(e) => void changePrepareWarehouse(e.target.value)}
+                  onValueChange={(v) => void changePrepareWarehouse(v)}
                 >
-                  <option value={PREPARE_ASSIGNED}>{t('orders.prepare.assignedEach')}</option>
+                  <FilterSelectItem value={PREPARE_ASSIGNED}>
+                    {t('orders.prepare.assignedEach')}
+                  </FilterSelectItem>
                   {prepareWarehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
+                    <FilterSelectItem key={w.id} value={w.id}>
                       {w.name}
-                    </option>
+                    </FilterSelectItem>
                   ))}
-                </select>
+                </FilterSelect>
                 {prepareWarehouseChoice === PREPARE_ASSIGNED &&
                 assignedWarehouseChips(preparePreview).length > 1 ? (
                   <span className="mt-1.5 flex flex-wrap gap-1">
@@ -5460,24 +5473,25 @@ export function OrdersRichPage() {
               <span className={cn('mb-1 block font-medium', dt.primary)}>
                 {t('orders.prepare.carrier')}
               </span>
-              <select
-                className="h-9 w-full rounded-lg border border-neutral-300 bg-surface-2 px-2.5 text-[13px] dark:border-white/15"
+              <FilterSelect
+                className="w-full text-[13px] font-medium"
                 value={prepareCarrierId}
                 disabled={shipBusy}
-                onChange={(e) => {
+                onValueChange={(next) => {
                   prepareCarrierTouched.current = true
-                  const next = e.target.value
                   setPrepareCarrierId(next)
                   void refreshPreparePrerequisites({ carrierId: next })
                 }}
               >
-                <option value={PREPARE_AUTO}>{t('orders.prepare.carrierAuto')}</option>
+                <FilterSelectItem value={PREPARE_AUTO}>
+                  {t('orders.prepare.carrierAuto')}
+                </FilterSelectItem>
                 {carrierAccounts
                   .filter((a) => a.active !== false)
                   .map((a) => {
                     const est = prepareEstimates.find((e) => e.carrierAccountId === a.id)
                     return (
-                      <option key={a.id} value={a.id}>
+                      <FilterSelectItem key={a.id} value={a.id}>
                         {a.name}
                         {a.isDefault ? ` ${t('orders.prepare.carrierDefault')}` : ''}
                         {a.warehouseName ? ` · ${a.warehouseName}` : ''}
@@ -5485,17 +5499,17 @@ export function OrdersRichPage() {
                         {est
                           ? ` · ${formatMoney(est.deliveryFee)}`
                           : ''}
-                      </option>
+                      </FilterSelectItem>
                     )
                   })}
-                <option value="none">
+                <FilterSelectItem value="none">
                   {t('orders.prepare.noCarrier')}
                   {(() => {
                     const est = prepareEstimates.find((e) => e.carrierAccountId === 'none')
                     return est ? ` · ${formatMoney(est.deliveryFee)}` : ''
                   })()}
-                </option>
-              </select>
+                </FilterSelectItem>
+              </FilterSelect>
             </label>
             )}
             {prepareInitLoading ? null : preparePreviewLoading ? (
@@ -5746,8 +5760,8 @@ export function OrdersRichPage() {
                 ) : null}
               </div>
             ) : null}
-          </div>
-          <DialogFooter className="gap-2 sm:justify-between">
+          </ModalBody>
+          <ModalFooter className="gap-2 sm:justify-between">
             <button
               type="button"
               disabled={shipBusy && !prepareInitLoading}
@@ -5868,9 +5882,9 @@ export function OrdersRichPage() {
                 </Button>
               )}
             </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
 
       {token ? (
         <StockActionsDialogs
@@ -5949,56 +5963,40 @@ export function OrdersRichPage() {
         }}
       />
 
-      <Dialog open={confirmMarkPacked} onOpenChange={setConfirmMarkPacked}>
-        <DialogContent className="max-w-sm p-5">
-          <DialogHeader>
-            <DialogTitle>{t('ordersUi.markPacked.title')}</DialogTitle>
-            <DialogDescription>{t('ordersUi.markPacked.desc')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:justify-end">
-            <Button type="button" variant="secondary" onClick={() => setConfirmMarkPacked(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={shipBusy}
-              onClick={() => {
-                setConfirmMarkPacked(false)
-                void shipMarkPacked()
-              }}
-            >
-              {t('ordersUi.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={confirmMarkPacked}
+        onOpenChange={setConfirmMarkPacked}
+        tone="default"
+        title={t('ordersUi.markPacked.title')}
+        description={t('ordersUi.markPacked.desc')}
+        cancelLabel={t('common.cancel')}
+        confirmLabel={t('ordersUi.confirm')}
+        loading={shipBusy}
+        onConfirm={() => {
+          setConfirmMarkPacked(false)
+          void shipMarkPacked()
+        }}
+      />
 
-      <Dialog open={pendingDelete != null} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
-        <DialogContent className="max-w-sm p-5">
-          <DialogHeader>
-            <DialogTitle>
-              {pendingDelete && pendingDelete.length > 1
-                ? t('orders.deleteManyTitle', { count: pendingDelete.length })
-                : t('orders.deleteTitle')}
-            </DialogTitle>
-            <DialogDescription>
-              {pendingDelete && pendingDelete.length > 1
-                ? t('orders.deleteManyBody')
-                : t('orders.deleteBody', {
-                    id: orders.find((o) => o.internalId === pendingDelete?.[0])?.id ?? pendingDelete?.[0] ?? '',
-                  })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="mt-4">
-            <button type="button" onClick={() => setPendingDelete(null)} className="inline-flex h-8 items-center rounded-lg border border-neutral-200 px-3 text-[13px] font-medium dark:border-neutral-700">
-              {t('common.cancel')}
-            </button>
-            <button type="button" onClick={() => pendingDelete && void removeIds(pendingDelete)} className="inline-flex h-8 items-center rounded-lg bg-red-600 px-3 text-[13px] font-medium text-white hover:bg-red-700">
-              {t('orders.deleteConfirm')}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={pendingDelete != null}
+        onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
+        title={
+          pendingDelete && pendingDelete.length > 1
+            ? t('orders.deleteManyTitle', { count: pendingDelete.length })
+            : t('orders.deleteTitle')
+        }
+        description={
+          pendingDelete && pendingDelete.length > 1
+            ? t('orders.deleteManyBody')
+            : t('orders.deleteBody', {
+                id: orders.find((o) => o.internalId === pendingDelete?.[0])?.id ?? pendingDelete?.[0] ?? '',
+              })
+        }
+        cancelLabel={t('common.cancel')}
+        confirmLabel={t('orders.deleteConfirm')}
+        onConfirm={() => pendingDelete && void removeIds(pendingDelete)}
+      />
 
       <CreateOrderDialog
         open={createOpen}
@@ -6009,18 +6007,19 @@ export function OrdersRichPage() {
         onCreated={() => void loadOrders()}
       />
 
-      <Dialog
+      <Modal
         open={returnDialog != null}
         onOpenChange={(open) => {
           if (!open) setReturnDialog(null)
         }}
       >
-        <DialogContent className="gap-4 max-h-[85vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('ordersUi.return.title')}</DialogTitle>
-            <DialogDescription>{t('ordersUi.return.desc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 space-y-4 py-2">
+        <ModalContent size="lg" className="max-h-[85vh]">
+          <ModalHeader
+            title={t('ordersUi.return.title')}
+            description={t('ordersUi.return.desc')}
+            onClose={() => setReturnDialog(null)}
+          />
+          <ModalBody className="space-y-4">
             {returnDialog?.orders.map((order) => (
               <div key={order.internalId} className="space-y-2">
                 {returnDialog.orders.length > 1 ? (
@@ -6154,17 +6153,17 @@ export function OrdersRichPage() {
                 )}
               </div>
             ))}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setReturnDialog(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" disabled={returnSaving} onClick={() => void confirmReturns()}>
-              {returnSaving ? t('common.saving') : t('ordersUi.return.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setReturnDialog(null)}
+            confirmLabel={returnSaving ? t('common.saving') : t('ordersUi.return.confirm')}
+            confirmDisabled={returnSaving}
+            confirmLoading={returnSaving}
+            onConfirm={() => void confirmReturns()}
+          />
+        </ModalContent>
+      </Modal>
 
       <OrderDrawer
         open={openOrder != null || (openId != null && detailLoading)}
@@ -6302,26 +6301,21 @@ export function OrdersRichPage() {
         }}
       />
 
-      <Dialog open={handOverAsk != null} onOpenChange={(open) => (!open && lotBusy == null ? setHandOverAsk(null) : undefined)}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('lot.handOverTitle')}</DialogTitle>
-            <DialogDescription>
-              {handOverAsk ? t('lot.handOverConfirm', { count: handOverAsk.count, carrier: handOverAsk.carrier }) : ''}
-              {' '}
-              {t('lot.handOverHint')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="secondary" disabled={lotBusy != null} onClick={() => setHandOverAsk(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" loading={lotBusy?.action === 'handOver'} onClick={() => void confirmLotHandOver()}>
-              {t('lot.handOverAction')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={handOverAsk != null}
+        onOpenChange={(open) => (!open && lotBusy == null ? setHandOverAsk(null) : undefined)}
+        tone="default"
+        title={t('lot.handOverTitle')}
+        description={
+          handOverAsk
+            ? `${t('lot.handOverConfirm', { count: handOverAsk.count, carrier: handOverAsk.carrier })} ${t('lot.handOverHint')}`
+            : t('lot.handOverHint')
+        }
+        cancelLabel={t('common.cancel')}
+        confirmLabel={t('lot.handOverAction')}
+        loading={lotBusy?.action === 'handOver'}
+        onConfirm={() => void confirmLotHandOver()}
+      />
 
       <ScanBatchModal
         open={scanModalOpen}

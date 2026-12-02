@@ -20,12 +20,7 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmModal,
 } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -705,26 +700,21 @@ export function SettingsChannelConnectionPage() {
         </aside>
       </div>
 
-      <Dialog open={confirmDisconnect} onOpenChange={setConfirmDisconnect}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('channelsUi.conn.disconnectTitle')}</DialogTitle>
-            <DialogDescription>
-              {connection
-                ? t('channelsUi.conn.disconnectDesc', { name: connection.name || connection.externalAccountId })
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setConfirmDisconnect(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" variant="destructive" loading={busy} onClick={() => void disconnect()}>
-              {t('channelsUi.conn.disconnect')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={confirmDisconnect}
+        onOpenChange={setConfirmDisconnect}
+        title={t('channelsUi.conn.disconnectTitle')}
+        description={
+          connection
+            ? t('channelsUi.conn.disconnectDesc', { name: connection.name || connection.externalAccountId })
+            : undefined
+        }
+        confirmLabel={t('channelsUi.conn.disconnect')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        loading={busy}
+        onConfirm={() => void disconnect()}
+      />
 
       {toast ? (
         <SettingsToast message={toast.message} tone={toast.tone} onDismiss={dismiss} />

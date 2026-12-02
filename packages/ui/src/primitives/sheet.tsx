@@ -83,9 +83,10 @@ function SheetOverlay({
  * Plain (non data-variant) classes so a consumer's `w-full` / `sm:max-w-[480px]` replaces the default
  * through tailwind-merge instead of losing to a higher-specificity `data-[side=…]:` rule.
  */
+/** Side panel default width 480px (shared modal header/footer). */
 const SIDE_CLASSES: Record<SheetSide, string> = {
-  right: "inset-y-0 right-0 h-full w-3/4 border-l sm:max-w-sm",
-  left: "inset-y-0 left-0 h-full w-3/4 border-r sm:max-w-sm",
+  right: "inset-y-0 right-0 h-full w-full border-l border-neutral-200 bg-white dark:border-[#2a2a30] dark:bg-[#18181b] sm:max-w-[480px]",
+  left: "inset-y-0 left-0 h-full w-full border-r border-neutral-200 bg-white dark:border-[#2a2a30] dark:bg-[#18181b] sm:max-w-[480px]",
   top: "inset-x-0 top-0 h-auto border-b",
   bottom: "inset-x-0 bottom-0 h-auto border-t",
 }
@@ -131,7 +132,7 @@ function SheetContent({
         data-side={placed}
         data-al-sheet=""
         className={cn(
-          "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-sm text-popover-foreground shadow-lg",
+          "fixed z-50 flex flex-col gap-0 bg-clip-padding text-sm text-neutral-900 shadow-lg outline-none dark:text-neutral-100",
           SIDE_CLASSES[placed],
           className
         )}
@@ -142,11 +143,10 @@ function SheetContent({
           <SheetPrimitive.Close data-slot="sheet-close" asChild>
             <Button
               variant="ghost"
-              className="absolute top-3 end-3"
+              className="absolute top-3 end-3 z-10"
               size="icon-sm"
             >
-              <XIcon
-              />
+              <XIcon />
               <span className="sr-only">Close</span>
             </Button>
           </SheetPrimitive.Close>
@@ -171,7 +171,7 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sheet-footer"
       className={cn(
-        "mt-auto flex h-16 shrink-0 flex-nowrap items-center justify-end gap-2 overflow-hidden border-t border-neutral-200 px-4 py-3 dark:border-neutral-800",
+        "mt-auto flex h-auto min-h-12 shrink-0 flex-wrap items-center justify-end gap-2 border-t border-neutral-200 bg-neutral-50/80 px-5 py-3 dark:border-[#222227] dark:bg-[#151518]",
         className,
       )}
       {...props}

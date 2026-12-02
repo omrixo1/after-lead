@@ -7,11 +7,11 @@ import { EmptyState, FilterSelect, FilterSelectItem, SkeletonTable, toast } from
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -607,34 +607,35 @@ export function QuantityOffersReviewPage({
         )}
       </div>
 
-      <Dialog open={confirming != null} onOpenChange={(next) => !next && !busy && setConfirming(null)}>
-        <DialogContent className="max-w-lg bg-surface-2">
-          <div className="min-h-0 overflow-y-auto p-4">
-            <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
-              {t('qcand.confirm.title', { count: confirming ? countOf(confirming) : 0 })}
-            </DialogTitle>
-            <DialogDescription className="mt-1 text-[12px] leading-relaxed text-neutral-500">{t('qcand.confirm.body')}</DialogDescription>
+      <Modal open={confirming != null} onOpenChange={(next) => !next && !busy && setConfirming(null)}>
+        <ModalContent size="md">
+          <ModalHeader
+            icon={<PackageCheck className="size-4" strokeWidth={2} />}
+            title={t('qcand.confirm.title', { count: confirming ? countOf(confirming) : 0 })}
+            onClose={() => !busy && setConfirming(null)}
+          />
+          <ModalBody>
+            <p className="text-[13px] leading-relaxed text-neutral-500">{t('qcand.confirm.body')}</p>
             {confirming?.erp.length ? (
-              <p className="mt-3 text-[12px] font-medium text-neutral-800 dark:text-neutral-200">
+              <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-200">
                 {mergedUnits(confirming.erp) > 0
                   ? t('qcand.confirm.merge', { units: mergedUnits(confirming.erp) })
                   : t('qcand.confirm.noMerge')}
               </p>
             ) : null}
             {confirming?.channel.length ? (
-              <p className="mt-3 text-[12px] font-medium text-neutral-800 dark:text-neutral-200">{t('qcand.confirm.channelNote')}</p>
+              <p className="text-[13px] font-medium text-neutral-800 dark:text-neutral-200">{t('qcand.confirm.channelNote')}</p>
             ) : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setConfirming(null)} disabled={busy}>
-              {t('qcand.confirm.cancel')}
-            </Button>
-            <Button type="button" onClick={() => void confirm()} loading={busy}>
-              {t('qcand.confirm.ok')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('qcand.confirm.cancel')}
+            onCancel={() => setConfirming(null)}
+            confirmLabel={t('qcand.confirm.ok')}
+            confirmLoading={busy}
+            onConfirm={() => void confirm()}
+          />
+        </ModalContent>
+      </Modal>
     </section>
   )
 }

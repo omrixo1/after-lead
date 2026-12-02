@@ -5,13 +5,8 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Dialog } from '@/components/ui/dialog'
 import { DropdownMenuItem, RowActions, ROW_ACTIONS_COLUMN_CLASS } from '@/components/ui/dropdown-menu'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   createBoutique,
   deleteBoutique,
@@ -294,15 +289,14 @@ export function SettingsBoutiquesPage() {
       </div>
 
       <Sheet open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>{draft?.id ? t('channelsUi.shops.editTitle') : t('channelsUi.shops.new')}</SheetTitle>
-            <SheetDescription>
-              {t('channelsUi.shops.sheetDesc')}
-            </SheetDescription>
-          </SheetHeader>
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <ModalHeader
+            title={draft?.id ? t('channelsUi.shops.editTitle') : t('channelsUi.shops.new')}
+            description={t('channelsUi.shops.sheetDesc')}
+            onClose={() => setDraft(null)}
+          />
           {draft ? (
-            <div className="grid gap-3 px-4 pb-4">
+            <ModalBody className="grid gap-3">
               <label className="grid gap-1 text-[12.5px] font-medium">
                 {t('channelsUi.shops.nameLabel')}
                 <input
@@ -480,7 +474,7 @@ export function SettingsBoutiquesPage() {
                   {t('common.save')}
                 </Button>
               </div>
-            </div>
+            </ModalBody>
           ) : null}
         </SheetContent>
       </Sheet>

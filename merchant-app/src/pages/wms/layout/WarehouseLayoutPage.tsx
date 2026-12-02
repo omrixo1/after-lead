@@ -11,7 +11,17 @@ import {
   type LayoutPoint,
   type LayoutSnapshotMeta,
 } from '@afterlead/shared'
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
+import {
+  Button,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  useRetainedValue,
+  FilterSelect,
+  FilterSelectItem,
+} from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { WarehouseLayoutSkeleton } from '@/components/skeletons/page-skeletons'
@@ -1083,15 +1093,20 @@ export function WarehouseLayoutPage() {
           if (key) zoomToElement(key)
         }}
       />
-      <Dialog open={removalBlock != null} onOpenChange={(next) => !next && setRemovalBlock(null)}>
-        <DialogContent
-          className="max-w-md rounded-xl border-[var(--settings-border)] bg-[var(--card-bg)] p-4 text-[var(--settings-label)]"
+      <Modal open={removalBlock != null} onOpenChange={(next) => !next && setRemovalBlock(null)}>
+        <ModalContent
+          size="md"
+          className="border-[var(--settings-border)] bg-[var(--card-bg)] text-[var(--settings-label)]"
         >
           {removalShown ? (
             <>
-            <DialogTitle className="text-[14px] font-semibold tracking-normal">{t('wms.layout.removalTitle')}</DialogTitle>
-            <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.removalBody')}</DialogDescription>
-            <ul className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+            <ModalHeader
+              title={t('wms.layout.removalTitle')}
+              description={t('wms.layout.removalBody')}
+              onClose={() => setRemovalBlock(null)}
+            />
+            <ModalBody className="py-3">
+            <ul className="max-h-56 space-y-2 overflow-y-auto">
               {removalShown.lines.map((line) => (
                 <li
                   key={line.locationId}
@@ -1123,7 +1138,8 @@ export function WarehouseLayoutPage() {
                 </li>
               ))}
             </ul>
-            <div className="mt-3 flex justify-end gap-2">
+            </ModalBody>
+            <ModalFooter>
               <Button
                 type="button"
                 size="sm"
@@ -1139,11 +1155,11 @@ export function WarehouseLayoutPage() {
               <Button type="button" size="sm" onClick={() => setRemovalBlock(null)}>
                 {t('wms.layout.dismiss')}
               </Button>
-            </div>
+            </ModalFooter>
             </>
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
       {diffSummary ? (
         <p className="border-b border-[var(--settings-border)] bg-[var(--settings-primary-soft)] px-3 py-1.5 text-[12px]">
           {diffSummary}

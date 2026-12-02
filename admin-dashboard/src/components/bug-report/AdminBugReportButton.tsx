@@ -3,8 +3,14 @@ import { useEffect, useState } from 'react'
 import html2canvas from 'html2canvas'
 import { toast } from '@afterlead/ui'
 
-import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
 import { useAuth } from '@/auth/auth-context'
 import { sidebarFadeClass } from '@/components/layout/shell-frame'
 import { submitPlatformBugReport } from '@/lib/bug-reports-api'
@@ -67,9 +73,9 @@ export function AdminBugReportButton({ collapsed = false }: { collapsed?: boolea
       })
       setOpen(false)
       setDescription('')
-      toast.success(`Merci ! Notre équipe a reçu votre signalement (Réf. ${result.ref})`)
+      toast.success(t('bugReport.thanks', { ref: result.ref }))
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur')
+      setError(e instanceof Error ? e.message : t('common.error'))
     } finally {
       setSending(false)
     }
@@ -94,39 +100,33 @@ export function AdminBugReportButton({ collapsed = false }: { collapsed?: boolea
         )}
       </button>
 
-      <Dialog open={open} onOpenChange={(next) => !sending && setOpen(next)}>
-        <DialogContent
-          data-bug-report-dialog
-          aria-describedby={undefined}
-          overlayClassName="bg-black/40"
-          className="max-w-md rounded-xl bg-white p-4 dark:bg-neutral-900"
-        >
-          <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('nav.reportBug')}</DialogTitle>
-          <p className="mt-1 text-[12px] text-neutral-500">
-            Décrivez le problème — une capture est jointe automatiquement.
-          </p>
-          <textarea
-            className="mt-3 min-h-[100px] w-full rounded-md border px-3 py-2 text-[13px]"
-            placeholder="Décrivez le problème ou ce que vous essayiez de faire…"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
+      <Modal open={open} onOpenChange={(next) => !sending && setOpen(next)}>
+        <ModalContent data-bug-report-dialog size="md" overlayClassName="bg-black/40">
+          <ModalHeader title={t('nav.reportBug')} onClose={() => !sending && setOpen(false)} />
+          <ModalBody>
+            <p className="text-[12px] text-neutral-500">{t('bugReport.hint')}</p>
+            <div className="mt-3">
+              <ModalFieldLabel htmlFor="admin-bug-desc">{t('bugReport.description')}</ModalFieldLabel>
+              <textarea
+                id="admin-bug-desc"
+                className="min-h-[100px] w-full rounded-md border px-3 py-2 text-[13px]"
+                placeholder={t('bugReport.placeholder')}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+            {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('bugReport.cancel')}
+            onCancel={() => setOpen(false)}
+            confirmLabel={t('bugReport.send')}
+            confirmDisabled={!description.trim()}
+            confirmLoading={sending}
+            onConfirm={() => void send()}
           />
-          {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
-          <div className="mt-3 flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={sending}>
-              Annuler
-            </Button>
-            <Button
-              type="button"
-              onClick={() => void send()}
-              disabled={!description.trim()}
-              loading={sending}
-            >
-              Envoyer
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
     </>
   )
 }

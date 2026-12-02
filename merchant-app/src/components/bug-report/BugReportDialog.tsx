@@ -5,12 +5,13 @@ import html2canvas from 'html2canvas'
 import { BugAnnotator } from '@/components/bug-report/BugAnnotator'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
   DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/auth/auth-context'
@@ -231,20 +232,16 @@ export function BugReportDialog({
 
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent
-          data-bug-report-dialog
-          className="max-h-[90vh] gap-0 overflow-hidden p-0 sm:max-w-lg"
-        >
-          <DialogHeader className="border-b border-neutral-200 px-5 py-4 dark:border-neutral-800">
-            <DialogTitle className="flex items-center gap-2 text-[15px]">
-              <Bug className="size-4" />
-              {t('bugReport.title')}
-            </DialogTitle>
-            <DialogDescription className="text-[12px]">{t('bugReport.subtitle')}</DialogDescription>
-          </DialogHeader>
+      <Modal open={open} onOpenChange={onOpenChange}>
+        <ModalContent data-bug-report-dialog size="lg" className="max-h-[90vh] gap-0 overflow-hidden p-0">
+          <ModalHeader
+            icon={<Bug className="size-4" strokeWidth={2} />}
+            title={t('bugReport.title')}
+            description={t('bugReport.subtitle')}
+            onClose={() => onOpenChange(false)}
+          />
 
-          <div className="max-h-[min(70vh,560px)] space-y-4 overflow-y-auto px-5 py-4">
+          <ModalBody className="max-h-[min(70vh,560px)] space-y-4">
             {annotating && screenshotUrl ? (
               <BugAnnotator
                 imageUrl={screenshotUrl}
@@ -434,30 +431,30 @@ export function BugReportDialog({
                 {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
               </>
             )}
-          </div>
+          </ModalBody>
 
           {!annotating ? (
-            <DialogFooter className="border-t border-neutral-200 px-5 py-3 dark:border-neutral-800">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={sending}>
-                {t('bugReport.cancel')}
-              </Button>
-              <Button type="button" onClick={() => void onSend()} disabled={sending || !description.trim()}>
-                {sending ? t('bugReport.sending') : t('bugReport.send')}
-              </Button>
-            </DialogFooter>
+            <ModalFooter
+              cancelLabel={t('bugReport.cancel')}
+              onCancel={() => onOpenChange(false)}
+              confirmLabel={sending ? t('bugReport.sending') : t('bugReport.send')}
+              confirmDisabled={sending || !description.trim()}
+              confirmLoading={sending}
+              onConfirm={() => void onSend()}
+            />
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
 
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-3xl p-2" data-bug-report-dialog>
+      <Modal open={previewOpen} onOpenChange={setPreviewOpen}>
+        <ModalContent size="lg" className="max-w-3xl p-2" data-bug-report-dialog>
           <DialogTitle className="sr-only">{t('bugReport.preview')}</DialogTitle>
           <DialogDescription className="sr-only">{t('bugReport.screenshot')}</DialogDescription>
           {screenshotUrl ? (
             <img src={screenshotUrl} alt="" className="max-h-[80vh] w-full object-contain" />
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
     </>
   )
 }

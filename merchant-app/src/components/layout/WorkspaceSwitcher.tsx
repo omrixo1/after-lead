@@ -3,17 +3,18 @@ import { Check, ChevronsUpDown } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 
 import { toast } from '@afterlead/ui'
+import { Building2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import type { MembershipRole } from '@/auth/types'
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Dropzone,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -177,12 +178,8 @@ export function WorkspaceSwitcher({
   // Closed subline: Shopify domain if connected, else the role.
   const closedSub = active?.shopDomain?.trim() || roleForClosed || ''
 
-  function onPickLogo(file: File | null) {
-    if (!file) {
-      setLogo(null)
-      return
-    }
-    if (file.size > 1_000_000) {
+  function applyLogoFile(file: File) {
+    if (file.size > 2_000_000) {
       toast.error(t('workspace.logoHint'))
       return
     }
@@ -365,49 +362,71 @@ export function WorkspaceSwitcher({
         </PopoverContent>
       </Popover>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{t('workspace.createTitle')}</DialogTitle>
-            <DialogDescription>{t('workspace.createDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3 py-1">
-            <label className="flex flex-col gap-1.5 text-[13px]">
-              <span className="font-medium text-neutral-700 dark:text-neutral-200">{t('workspace.name')}</span>
+      <Modal
+        open={createOpen}
+        onOpenChange={(next) => {
+          setCreateOpen(next)
+          if (!next) {
+            setName('')
+            setLogo(null)
+          }
+        }}
+      >
+        <ModalContent size="sm">
+          <ModalHeader
+            icon={<Building2 className="size-4" strokeWidth={2} />}
+            title={t('workspace.createTitle')}
+            description={t('workspace.createDesc')}
+            onClose={() => setCreateOpen(false)}
+          />
+          <ModalBody>
+            <div>
+              <ModalFieldLabel htmlFor="ws-name">{t('workspace.name')}</ModalFieldLabel>
               <Input
+                id="ws-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={t('workspace.namePlaceholder')}
                 autoFocus
               />
-            </label>
-            <label className="flex flex-col gap-1.5 text-[13px]">
-              <span className="font-medium text-neutral-700 dark:text-neutral-200">{t('workspace.logo')}</span>
-              <Input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => onPickLogo(e.target.files?.[0] ?? null)}
+            </div>
+            <div>
+              <ModalFieldLabel optional optionalLabel={t('workspace.logoOptional')}>
+                {t('workspace.logo')}
+              </ModalFieldLabel>
+              <Dropzone
+                title={t('workspace.logoPick')}
+                hint={t('workspace.logoHint')}
+                maxBytes={2_000_000}
+                value={
+                  logo
+                    ? { kind: 'url', url: logo }
+                    : null
+                }
+                onChange={(next) => {
+                  if (!next) {
+                    setLogo(null)
+                    return
+                  }
+                  if (next.kind === 'url') {
+                    setLogo(next.url)
+                    return
+                  }
+                  applyLogoFile(next.file)
+                }}
               />
-              <span className="text-[11px] text-neutral-500">{t('workspace.logoHint')}</span>
-              {logo ? (
-                <img src={logo} alt="" className="mt-1 size-10 rounded-md object-cover" />
-              ) : null}
-            </label>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)} disabled={busy}>
-              {t('workspace.createCancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || name.trim().length < 2}
-              onClick={() => createMut.mutate()}
-            >
-              {busy ? t('workspace.switching') : t('workspace.createSubmit')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            </div>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('workspace.createCancel')}
+            onCancel={() => setCreateOpen(false)}
+            confirmLabel={busy ? t('workspace.switching') : t('workspace.createSubmit')}
+            confirmDisabled={busy || name.trim().length < 2}
+            confirmLoading={busy}
+            onConfirm={() => createMut.mutate()}
+          />
+        </ModalContent>
+      </Modal>
     </>
   )
 }

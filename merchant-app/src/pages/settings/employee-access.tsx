@@ -3,11 +3,18 @@ import { Eye, EyeOff, Wand2 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, ModalFieldLabel } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import {
+  SettingsModalBody,
+  SettingsModalContent,
+  SettingsModalFooter,
+  SettingsModalHeader,
+  sx,
+} from '@/pages/settings/settings-ui'
 import { grantMemberAccess, resetMemberPassword, type SettingsUserRow } from '@/lib/team-api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-import { sx } from '@/pages/settings/settings-ui'
 
 const PASSWORD_ALPHABET = {
   lower: 'abcdefghijkmnpqrstuvwxyz',
@@ -185,54 +192,54 @@ export function ResetPasswordDialog({
 
   return (
     <Dialog open={Boolean(member)} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-md bg-surface-2">
+      <SettingsModalContent size="sm">
         {member ? (
-          <div className="min-h-0 overflow-y-auto p-5">
-            {result ? (
-              <>
-                <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.resetDoneTitle')}</DialogTitle>
-                <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  {result.temporaryPassword
-                    ? t('settings.employee.resetDoneGenerated')
-                    : t('settings.employee.resetDoneChosen')}
-                </DialogDescription>
+          result ? (
+            <>
+              <SettingsModalHeader title={t('settings.employee.resetDoneTitle')} description={
+                result.temporaryPassword
+                  ? t('settings.employee.resetDoneGenerated')
+                  : t('settings.employee.resetDoneChosen')
+              } onClose={close} />
+              <SettingsModalBody>
                 {result.temporaryPassword ? (
-                  <p className="mt-3 select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
+                  <p className="select-all rounded-lg bg-neutral-100 px-3 py-2 font-mono text-[14px] dark:bg-neutral-800">
                     {result.temporaryPassword}
                   </p>
                 ) : null}
-                <div className="mt-5 flex justify-end">
-                  <Button variant="primary" type="button" onClick={close}>
-                    {t('settings.users.done')}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.resetTitle')}</DialogTitle>
-                <p className="mt-1 text-[13px] leading-5 text-neutral-500">
-                  {t('settings.employee.resetBody', { name: displayName(member) })}
-                </p>
-                <div className="mt-4 space-y-4">
-                  <PasswordField value={password} onChange={setPassword} autoFocus />
-                  <MustChangeToggle checked={mustChange} onChange={setMustChange} />
-                  {error ? (
-                    <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{error}</p>
-                  ) : null}
-                </div>
-                <div className="mt-5 flex justify-end gap-2">
-                  <Button variant="secondary" type="button" onClick={close}>
-                    {t('common.cancel')}
-                  </Button>
-                  <Button variant="primary" type="button" disabled={busy || tooShort} loading={busy} onClick={() => void submit()}>
-                    {t('settings.employee.resetAction')}
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
+              </SettingsModalBody>
+              <SettingsModalFooter>
+                <Button variant="primary" type="button" className="ms-auto" onClick={close}>
+                  {t('settings.users.done')}
+                </Button>
+              </SettingsModalFooter>
+            </>
+          ) : (
+            <>
+              <SettingsModalHeader
+                title={t('settings.employee.resetTitle')}
+                description={t('settings.employee.resetBody', { name: displayName(member) })}
+                onClose={close}
+              />
+              <SettingsModalBody className="space-y-4">
+                <PasswordField value={password} onChange={setPassword} autoFocus />
+                <MustChangeToggle checked={mustChange} onChange={setMustChange} />
+                {error ? (
+                  <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{error}</p>
+                ) : null}
+              </SettingsModalBody>
+              <SettingsModalFooter>
+                <Button variant="secondary" type="button" onClick={close}>
+                  {t('common.cancel')}
+                </Button>
+                <Button variant="primary" type="button" className="ms-auto" disabled={busy || tooShort} loading={busy} onClick={() => void submit()}>
+                  {t('settings.employee.resetAction')}
+                </Button>
+              </SettingsModalFooter>
+            </>
+          )
         ) : null}
-      </DialogContent>
+      </SettingsModalContent>
     </Dialog>
   )
 }
@@ -289,20 +296,21 @@ export function GrantAccessDialog({
 
   return (
     <Dialog open={Boolean(member)} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-md bg-surface-2">
+      <SettingsModalContent size="sm">
         {member ? (
-          <div className="min-h-0 overflow-y-auto p-5">
-            <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.grantTitle')}</DialogTitle>
-            <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
-              {t('settings.employee.grantBody', { name: displayName(member) })}
-            </DialogDescription>
-            <div className="mt-4 space-y-4">
-              <label className="block">
-                <span className={sx.label}>
+          <>
+            <SettingsModalHeader
+              title={t('settings.employee.grantTitle')}
+              description={t('settings.employee.grantBody', { name: displayName(member) })}
+              onClose={close}
+            />
+            <SettingsModalBody className="space-y-4">
+              <div>
+                <ModalFieldLabel htmlFor="grant-phone">
                   {t('settings.employee.phone')} <span className="text-red-600">*</span>
-                </span>
-                <input
-                  className={cn(sx.control, 'mt-1.5')}
+                </ModalFieldLabel>
+                <Input
+                  id="grant-phone"
                   type="tel"
                   inputMode="tel"
                   autoComplete="off"
@@ -311,46 +319,47 @@ export function GrantAccessDialog({
                   onChange={(event) => setPhone(event.target.value)}
                 />
                 <span className="mt-1 block text-[12px] text-neutral-500">{t('settings.employee.phoneHelp')}</span>
-              </label>
-              <label className="block">
-                <span className={sx.label}>{t('settings.employee.email')}</span>
-                <input
-                  className={cn(sx.control, 'mt-1.5')}
+              </div>
+              <div>
+                <ModalFieldLabel htmlFor="grant-email">{t('settings.employee.email')}</ModalFieldLabel>
+                <Input
+                  id="grant-email"
                   type="email"
                   autoComplete="off"
                   value={email}
                   placeholder={t('settings.users.emailPlaceholder')}
                   onChange={(event) => setEmail(event.target.value)}
                 />
-              </label>
+              </div>
               <div>
-                <span className={sx.label}>
+                <ModalFieldLabel>
                   {t('settings.employee.password')} <span className="text-red-600">*</span>
-                </span>
+                </ModalFieldLabel>
                 <PasswordField value={password} onChange={setPassword} />
               </div>
               <MustChangeToggle checked={mustChange} onChange={setMustChange} />
               {error ? (
                 <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{error}</p>
               ) : null}
-            </div>
-            <div className="mt-5 flex justify-end gap-2">
+            </SettingsModalBody>
+            <SettingsModalFooter>
               <Button variant="secondary" type="button" onClick={close}>
                 {t('common.cancel')}
               </Button>
               <Button
                 variant="primary"
                 type="button"
+                className="ms-auto"
                 disabled={busy || !phoneValue.trim() || password.length < 8}
                 loading={busy}
                 onClick={() => void submit()}
               >
                 {t('settings.employee.grantAction')}
               </Button>
-            </div>
-          </div>
+            </SettingsModalFooter>
+          </>
         ) : null}
-      </DialogContent>
+      </SettingsModalContent>
     </Dialog>
   )
 }

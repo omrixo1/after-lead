@@ -3,13 +3,15 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmModal,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import { FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import {
   fetchIntigoRegions,
   intigoCancel,
@@ -288,55 +290,59 @@ export function IntigoOrderActions({
         </p>
       ) : null}
 
-      <Dialog open={feePrompt !== null} onOpenChange={(open) => !open && setFeePrompt(null)}>
-        <DialogContent className="gap-4 sm:max-w-[420px]">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('orders.intigo.relanceFeeTitle')}</DialogTitle>
-            <DialogDescription>
-              {t('orders.intigo.relanceFeeBody', {
-                fee: feePrompt?.fee != null ? formatMoney(Number(feePrompt.fee)) : t('orders.intigo.relanceFeeUnknown'),
-              })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              type="button"
-              size="sm"
-              loading={busy}
-              onClick={() => {
-                setFeePrompt(null)
-                onRelance(true, feePrompt?.fee)
-              }}
-            >
-              {t('orders.intigo.relanceSend')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Modal open={feePrompt !== null} onOpenChange={(open) => !open && setFeePrompt(null)}>
+        <ModalContent size="sm">
+          <ModalHeader
+            title={t('orders.intigo.relanceFeeTitle')}
+            description={t('orders.intigo.relanceFeeBody', {
+              fee: feePrompt?.fee != null ? formatMoney(Number(feePrompt.fee)) : t('orders.intigo.relanceFeeUnknown'),
+            })}
+            onClose={() => setFeePrompt(null)}
+          />
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setFeePrompt(null)}
+            confirmLabel={t('orders.intigo.relanceSend')}
+            confirmLoading={busy}
+            onConfirm={() => {
+              setFeePrompt(null)
+              onRelance(true, feePrompt?.fee)
+            }}
+          />
+        </ModalContent>
+      </Modal>
 
-      <Dialog open={action !== null} onOpenChange={(open) => !open && setAction(null)}>
-        {action ? (
-          <DialogContent className="gap-4 sm:max-w-[440px]">
-            <DialogHeader className="px-5 pt-5">
-              <DialogTitle>{t(ACTION_LABEL[action])}</DialogTitle>
-              {action === 'cancel' ? (
-                <DialogDescription>{t('orders.intigo.cancelConfirm')}</DialogDescription>
-              ) : null}
-            </DialogHeader>
-            <div className="px-5 grid gap-3 py-1">
+      <ConfirmModal
+        open={action === 'cancel'}
+        onOpenChange={(open) => !open && setAction(null)}
+        title={t(ACTION_LABEL.cancel)}
+        description={t('orders.intigo.cancelConfirm')}
+        cancelLabel={t('common.cancel')}
+        confirmLabel={t('orders.intigo.apply')}
+        loading={busy}
+        onConfirm={() => submit()}
+      />
+
+      <Modal open={action !== null && action !== 'cancel'} onOpenChange={(open) => !open && setAction(null)}>
+        {action && action !== 'cancel' ? (
+          <ModalContent size="sm">
+            <ModalHeader title={t(ACTION_LABEL[action])} onClose={() => setAction(null)} />
+            <ModalBody>
               {action === 'changeAddress' || action === 'patch' || action === 'reroute' ? (
-                <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  {t('orders.intigo.newAddress')}
+                <div>
+                  <ModalFieldLabel>{t('orders.intigo.newAddress')}</ModalFieldLabel>
                   <input
                     value={form.address}
                     onChange={(e) => setForm({ ...form, address: e.target.value })}
                     className={inputClass}
                   />
-                </label>
+                </div>
               ) : null}
               {action === 'patch' || action === 'reroute' || action === 'exchange' ? (
-                <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  {action === 'exchange' ? t('orders.intigo.description') : t('orders.intigo.recipient')}
+                <div>
+                  <ModalFieldLabel>
+                    {action === 'exchange' ? t('orders.intigo.description') : t('orders.intigo.recipient')}
+                  </ModalFieldLabel>
                   {action === 'exchange' ? (
                     <input
                       value={form.description}
@@ -350,58 +356,58 @@ export function IntigoOrderActions({
                       className={inputClass}
                     />
                   )}
-                </label>
+                </div>
               ) : null}
               {action === 'changePhone' || action === 'patch' || action === 'reroute' ? (
-                <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  {t('orders.intigo.newPhone')}
+                <div>
+                  <ModalFieldLabel>{t('orders.intigo.newPhone')}</ModalFieldLabel>
                   <input
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
                     className={inputClass}
                     inputMode="tel"
                   />
-                </label>
+                </div>
               ) : null}
               {action === 'changePrice' || action === 'patch' || action === 'reroute' ? (
-                <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  {t('orders.intigo.newPrice')}
+                <div>
+                  <ModalFieldLabel>{t('orders.intigo.newPrice')}</ModalFieldLabel>
                   <input
                     value={form.price}
                     onChange={(e) => setForm({ ...form, price: e.target.value })}
                     className={inputClass}
                     inputMode="decimal"
                   />
-                </label>
+                </div>
               ) : null}
               {action === 'reroute' ? (
-                <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  {t('orders.intigo.city')}
-                  <select
-                    value={form.cityId}
-                    onChange={(e) => setForm({ ...form, cityId: e.target.value })}
-                    className={inputClass}
+                <div>
+                  <ModalFieldLabel>{t('orders.intigo.city')}</ModalFieldLabel>
+                  <FilterSelect
+                    className="w-full"
+                    value={form.cityId || '__none__'}
+                    onValueChange={(v) => setForm({ ...form, cityId: v === '__none__' ? '' : v })}
                     aria-label={t('orders.intigo.city')}
                   >
-                    <option value="">{t('orders.intigo.city')}</option>
+                    <FilterSelectItem value="__none__">{t('orders.intigo.city')}</FilterSelectItem>
                     {cities.map((c) => (
-                      <option key={c.id} value={c.externalId}>
+                      <FilterSelectItem key={c.id} value={c.externalId}>
                         {c.name}
-                      </option>
+                      </FilterSelectItem>
                     ))}
-                  </select>
-                </label>
+                  </FilterSelect>
+                </div>
               ) : null}
               {action === 'patch' ? (
                 <>
-                  <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                    {t('orders.intigo.description')}
+                  <div>
+                    <ModalFieldLabel>{t('orders.intigo.description')}</ModalFieldLabel>
                     <input
                       value={form.description}
                       onChange={(e) => setForm({ ...form, description: e.target.value })}
                       className={inputClass}
                     />
-                  </label>
+                  </div>
                   <label className="flex items-center gap-2 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
                     <input
                       type="checkbox"
@@ -414,36 +420,32 @@ export function IntigoOrderActions({
                 </>
               ) : null}
               {action === 'exchange' ? (
-                <label className="grid gap-1 text-[12.5px] font-medium text-neutral-700 dark:text-neutral-200">
-                  {t('orders.intigo.newPrice')}
+                <div>
+                  <ModalFieldLabel>{t('orders.intigo.newPrice')}</ModalFieldLabel>
                   <input
                     value={form.exchangePrice}
                     onChange={(e) => setForm({ ...form, exchangePrice: e.target.value })}
                     className={inputClass}
                     inputMode="decimal"
                   />
-                </label>
+                </div>
               ) : null}
               {notice?.tone === 'err' ? (
                 <p className="rounded-lg bg-red-100 px-2.5 py-1.5 text-[12px] text-red-800 dark:bg-red-500/15 dark:text-red-200" role="alert">
                   {notice.text}
                 </p>
               ) : null}
-            </div>
-            <DialogFooter>
-              <Button
-                type="button"
-                size="sm"
-                variant={action === 'cancel' ? 'destructive' : 'primary'}
-                loading={busy}
-                onClick={submit}
-              >
-                {action === 'exchange' ? t('orders.intigo.create') : t('orders.intigo.apply')}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
+            </ModalBody>
+            <ModalFooter
+              cancelLabel={t('common.cancel')}
+              onCancel={() => setAction(null)}
+              confirmLabel={action === 'exchange' ? t('orders.intigo.create') : t('orders.intigo.apply')}
+              confirmLoading={busy}
+              onConfirm={() => submit()}
+            />
+          </ModalContent>
         ) : null}
-      </Dialog>
+      </Modal>
     </div>
   )
 }

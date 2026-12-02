@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { formatMoney, shortScanRaw } from '@afterlead/shared'
-import { Camera, Copy, ExternalLink, Package, ScanLine, X } from 'lucide-react'
+import { Camera, Copy, ExternalLink, Package, ScanLine } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
@@ -8,7 +8,7 @@ import { ScanModalErrorBoundary } from '@/components/scan/ScanModalErrorBoundary
 import { useScanWedge } from '@/components/scan/useScanWedge'
 import { useAuth } from '@/auth/auth-context'
 import { Button, ButtonKbd } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Modal, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import {
   lookupOrder,
@@ -91,7 +91,7 @@ function statusText(status: string, t: (key: MessageKey) => string): string {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className="text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+      <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-100">
         {title}
       </h3>
       {children}
@@ -102,7 +102,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 function Kv({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-neutral-400">{label}</dt>
+      <dt className="text-[12px] text-neutral-500">{label}</dt>
       <dd className="truncate text-[13px] text-neutral-900 dark:text-neutral-100">{value || '—'}</dd>
     </div>
   )
@@ -583,15 +583,16 @@ export function GlobalScanner() {
         <ButtonKbd>⌘B</ButtonKbd>
       </Button>
 
-      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
-          <DialogContent
+      <Modal open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
+          <ModalContent
+            size="md"
             overlayClassName="z-[80] bg-black/40"
             onOpenAutoFocus={(e) => {
               e.preventDefault()
               inputRef.current?.focus()
             }}
             className={cn(
-              'z-[80] max-h-[92vh] max-w-xl border-surface-border bg-surface-2 shadow-2xl',
+              'z-[80]',
               flash === 'ok' && 'ring-4 ring-emerald-400',
               flash === 'err' && 'ring-4 ring-red-500',
             )}
@@ -600,61 +601,48 @@ export function GlobalScanner() {
               rows={session.map((l) => ({ id: l.id, raw: l.code, message: l.title }))}
               onRetry={() => setCamera(false)}
             >
-              <div className="flex shrink-0 items-center justify-between border-b border-neutral-100 px-4 py-3 dark:border-white/10">
-                <div>
-                  <DialogTitle className="text-[14px] font-semibold tracking-normal">{t('orders.lookupTitle')}</DialogTitle>
-                  <DialogDescription className="text-[11px] text-neutral-500">{t('orders.lookupHint')}</DialogDescription>
-                </div>
-                <button
-                  type="button"
-                  onClick={close}
-                  aria-label={t('common.close')}
-                  className="rounded-md p-1 hover:bg-neutral-100 dark:hover:bg-white/10"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
+              <ModalHeader
+                icon={<ScanLine className="size-4" strokeWidth={2} />}
+                title={t('orders.lookupTitle')}
+                description={t('orders.lookupHint')}
+                onClose={close}
+              />
 
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <ModalBody>
                 <div
                   key={flashSeq}
                   className={cn(
-                    'space-y-3 rounded-xl',
+                    'grid gap-3',
                     flash === 'ok' && 'motion-flash-ok',
                     flash === 'warn' && 'motion-flash-warn',
                     flash === 'err' && 'motion-flash-err',
                   )}
                 >
-                <input
-                  ref={inputRef}
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void submit()
-                    }
-                  }}
-                  placeholder={t('scanUi.lookup.placeholder')}
-                  aria-label={t('orders.lookupTitle')}
-                  className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
-                  autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                />
+                <div>
+                  <ModalFieldLabel htmlFor="global-scan-input">{t('orders.lookupTitle')}</ModalFieldLabel>
+                  <input
+                    id="global-scan-input"
+                    ref={inputRef}
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault()
+                        void submit()
+                      }
+                    }}
+                    placeholder={t('scanUi.lookup.placeholder')}
+                    className="h-11 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-3 text-[15px] outline-none focus:border-neutral-400 dark:border-white/10 dark:bg-white/[0.04]"
+                    autoComplete="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <Button type="button" variant="secondary" size="sm" onClick={() => setCamera((v) => !v)}>
                     <Camera />
                     {camera ? t('scanUi.lookup.closeCamera') : t('scanUi.camera')}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={busy || !value.trim()}
-                    onClick={() => void submit()}
-                    className="ms-auto"
-                  >
-                    {t('scanUi.identify')}
                   </Button>
                   {copied ? (
                     <span className="text-[11px] text-emerald-600">{t('scanUi.lookup.refCopied')}</span>
@@ -755,10 +743,18 @@ export function GlobalScanner() {
                     {t('scanUi.lookup.idle')}
                   </p>
                 ) : null}
-              </div>
+              </ModalBody>
+              <ModalFooter
+                cancelLabel={t('common.close')}
+                onCancel={close}
+                confirmLabel={t('scanUi.lookup.confirm')}
+                confirmDisabled={busy || !value.trim()}
+                confirmLoading={busy}
+                onConfirm={() => void submit()}
+              />
             </ScanModalErrorBoundary>
-          </DialogContent>
-      </Dialog>
+          </ModalContent>
+      </Modal>
     </>
   )
 }

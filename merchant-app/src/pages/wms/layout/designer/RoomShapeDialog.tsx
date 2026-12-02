@@ -1,6 +1,13 @@
 import { useState } from 'react'
 
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@afterlead/ui'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 import {
@@ -32,14 +39,15 @@ type RoomShapeDialogProps = {
 
 export function RoomShapeDialog({ open, ...props }: RoomShapeDialogProps & { open: boolean }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && props.onClose()}>
-      <DialogContent
+    <Modal open={open} onOpenChange={(next) => !next && props.onClose()}>
+      <ModalContent
+        size="md"
         overlayClassName="z-[60]"
-        className="z-[60] max-w-md border-[var(--settings-border)] bg-[var(--card-bg)] p-5"
+        className="z-[60] border-[var(--settings-border)] bg-[var(--card-bg)]"
       >
         <RoomShapeForm {...props} />
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -56,72 +64,68 @@ function RoomShapeForm({ unit, onApply, onClose }: RoomShapeDialogProps) {
   }
 
   const field = (key: keyof ShapeDims, label: string) => (
-    <label key={key} className="block text-[12px] text-[var(--settings-body)]">
-      {label}
+    <div key={key}>
+      <ModalFieldLabel>{label}</ModalFieldLabel>
       <input
         value={draft[key] ?? formatLength(dims[key] ?? 0, unit).replace(` ${unit}`, '')}
         onChange={(e) => setField(key, e.target.value)}
-        className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
+        className="h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
         dir="ltr"
         placeholder={`e.g. 20 or 2000cm`}
       />
-    </label>
+    </div>
   )
 
   return (
     <>
-      <DialogTitle className="text-[15px] font-semibold tracking-normal text-[var(--settings-title)]">
-        {t('wms.layout.shapeTitle')}
-      </DialogTitle>
-      <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.shapeDesc')}</DialogDescription>
-      <p className="mt-1 text-[12px] text-[var(--settings-body)]">
-        {t('wms.layout.shapeBody', { unit })}
-      </p>
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {SHAPE_KEYS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            onClick={() => {
-              setId(s.id)
-              setDims(DEFAULT_SHAPE_DIMS[s.id])
-              setDraft({})
-            }}
-            className={`rounded-full px-3 py-1 text-[12px] ${
-              id === s.id
-                ? 'bg-[var(--settings-primary-soft)] font-semibold text-[var(--settings-title)]'
-                : 'bg-[var(--settings-hover)] text-[var(--settings-body)]'
-            }`}
-          >
-            {t(s.key)}
-          </button>
-        ))}
-      </div>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        {field('w', t('wms.layout.width'))}
-        {field('d', t('wms.layout.depth'))}
-        {id === 'l_shape' || id === 'u_shape' || id === 't_shape' ? (
-          <>
-            {field('cutW', t('wms.layout.cutW'))}
-            {field('cutD', t('wms.layout.cutD'))}
-          </>
-        ) : null}
-        {id === 'trapezoid' ? field('topW', t('wms.layout.topW')) : null}
-      </div>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose}>
-          {t('wms.layout.cancel')}
-        </Button>
-        <Button
-          type="button"
-          onClick={() => {
-            onApply(buildReadyShape(id, dims))
-            onClose()
-          }}
-        >
-          {t('wms.layout.applyShape')}
-        </Button>
-      </div>
+      <ModalHeader
+        title={t('wms.layout.shapeTitle')}
+        description={t('wms.layout.shapeDesc')}
+        onClose={onClose}
+      />
+      <ModalBody className="text-[var(--settings-body)]">
+        <p className="text-[12px]">{t('wms.layout.shapeBody', { unit })}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {SHAPE_KEYS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => {
+                setId(s.id)
+                setDims(DEFAULT_SHAPE_DIMS[s.id])
+                setDraft({})
+              }}
+              className={`rounded-full px-3 py-1 text-[12px] ${
+                id === s.id
+                  ? 'bg-[var(--settings-primary-soft)] font-semibold text-[var(--settings-title)]'
+                  : 'bg-[var(--settings-hover)] text-[var(--settings-body)]'
+              }`}
+            >
+              {t(s.key)}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          {field('w', t('wms.layout.width'))}
+          {field('d', t('wms.layout.depth'))}
+          {id === 'l_shape' || id === 'u_shape' || id === 't_shape' ? (
+            <>
+              {field('cutW', t('wms.layout.cutW'))}
+              {field('cutD', t('wms.layout.cutD'))}
+            </>
+          ) : null}
+          {id === 'trapezoid' ? field('topW', t('wms.layout.topW')) : null}
+        </div>
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('wms.layout.cancel')}
+        onCancel={onClose}
+        confirmLabel={t('wms.layout.applyShape')}
+        onConfirm={() => {
+          onApply(buildReadyShape(id, dims))
+          onClose()
+        }}
+      />
     </>
   )
 }

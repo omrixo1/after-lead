@@ -30,7 +30,7 @@ import {
   type HistoryPeriod,
 } from '@/components/ask-ai/ask-ai-suggestions'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { DialogDescription, DialogTitle, Modal, ModalContent } from '@/components/ui/dialog'
 import type { AiEntity, AiMentionItem } from '@/lib/ask-ai-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -172,8 +172,9 @@ export function AiFullscreenPage() {
 
   if (status && !assistantAvailable) {
     return (
-      <Dialog open onOpenChange={(next) => !next && exitFullscreen()}>
-        <DialogContent
+      <Modal open onOpenChange={(next) => !next && exitFullscreen()}>
+        <ModalContent
+          size="md"
           overlayClassName="ask-ai-fullscreen-backdrop"
           className="ask-ai-panel ask-ai-fullscreen max-w-lg items-center justify-center border-[var(--ask-ai-border)] p-8 text-center shadow-2xl"
         >
@@ -181,14 +182,15 @@ export function AiFullscreenPage() {
           <DialogDescription className="max-w-md text-[15px] text-[var(--ask-ai-muted)]">
             {status.comingSoonMessage || t('assistant.comingSoonHint')}
           </DialogDescription>
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
     )
   }
 
   return (
-    <Dialog open onOpenChange={(next) => !next && exitFullscreen()}>
-      <DialogContent
+    <Modal open onOpenChange={(next) => !next && exitFullscreen()}>
+      <ModalContent
+        size="lg"
         overlayClassName="ask-ai-fullscreen-backdrop"
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -464,8 +466,8 @@ export function AiFullscreenPage() {
           ) : null}
         </div>
       </div>
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 

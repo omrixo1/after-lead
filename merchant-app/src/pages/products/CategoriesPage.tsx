@@ -1,16 +1,23 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react'
+import { FolderTree, Pencil, Plus, RotateCcw, Trash2, Upload } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -296,17 +303,17 @@ export function CategoriesPage() {
         </div>
       )}
 
-      <Dialog open={form !== null} onOpenChange={(open) => { if (!open) setForm(null) }}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>
-              {form?.id ? t('products.categories.action.edit') : t('products.categories.new')}
-            </DialogTitle>
-            <DialogDescription>{t('products.categories.formDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 space-y-4 py-2">
+      <Modal open={form !== null} onOpenChange={(open) => { if (!open) setForm(null) }}>
+        <ModalContent size="md">
+          <ModalHeader
+            icon={<FolderTree className="size-4" strokeWidth={2} />}
+            title={form?.id ? t('products.categories.action.edit') : t('products.categories.new')}
+            description={t('products.categories.formDesc')}
+            onClose={() => setForm(null)}
+          />
+          <ModalBody>
             <div>
-              <label className={px.label} htmlFor="cat-name">{t('products.categories.form.name')}</label>
+              <ModalFieldLabel htmlFor="cat-name">{t('products.categories.form.name')}</ModalFieldLabel>
               <input
                 id="cat-name"
                 value={form?.name ?? ''}
@@ -315,23 +322,26 @@ export function CategoriesPage() {
               />
             </div>
             <div>
-              <label className={px.label} htmlFor="cat-parent">{t('products.categories.form.parent')}</label>
-              <select
-                id="cat-parent"
-                value={form?.parentId ?? ''}
-                onChange={(e) => setForm((f) => (f ? { ...f, parentId: e.target.value } : f))}
-                className={cn(px.select, 'w-full')}
+              <ModalFieldLabel>{t('products.categories.form.parent')}</ModalFieldLabel>
+              <Select
+                value={form?.parentId || '__none__'}
+                onValueChange={(v) => setForm((f) => (f ? { ...f, parentId: v === '__none__' ? '' : v } : f))}
               >
-                <option value="">{t('products.categories.form.noParent')}</option>
-                {parentOptions.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">{t('products.categories.form.noParent')}</SelectItem>
+                  {parentOptions.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div>
-              <label className={px.label} htmlFor="cat-image">{t('products.categories.form.image')}</label>
+              <ModalFieldLabel htmlFor="cat-image">{t('products.categories.form.image')}</ModalFieldLabel>
               <input
                 id="cat-image"
                 value={form?.imageUrl ?? ''}
@@ -340,17 +350,17 @@ export function CategoriesPage() {
                 dir="ltr"
               />
             </div>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setForm(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" onClick={() => void submitForm()} disabled={saving || !form?.name.trim()} loading={saving}>
-              {t('common.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setForm(null)}
+            confirmLabel={form?.id ? t('products.categories.save') : t('products.categories.createAction')}
+            confirmDisabled={saving || !form?.name.trim()}
+            confirmLoading={saving}
+            onConfirm={() => void submitForm()}
+          />
+        </ModalContent>
+      </Modal>
 
       <ProductsToast toast={toast} onDismiss={dismiss} />
     </div>

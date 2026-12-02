@@ -1,9 +1,8 @@
 {
   "components/auth/legal-doc-ui.tsx": 1,
-  "components/auth/login-legal-modal.tsx": 9,
+  "components/auth/login-legal-modal.tsx": 1,
   "components/auth/login-privacy-content.tsx": 179,
   "components/auth/login-terms-content.tsx": 125,
-  "components/bug-report/AdminBugReportButton.tsx": 6,
   "components/data-table/data-table.tsx": 1,
   "components/data-table/tokens.ts": 2,
   "components/ErrorBoundary.tsx": 1,

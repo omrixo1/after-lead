@@ -1,17 +1,15 @@
 import { useState, type FormEvent } from 'react'
 import type { StructureBinFill, StructureRowFill } from '@afterlead/shared'
 
-import { Button } from '@/components/ui/button'
 import {
   Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -67,10 +65,10 @@ type PromptProps = {
 export function PromptDialog({ open, onOpenChange, ...rest }: PromptProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-sm">
+      <ModalContent size="sm">
         {/* Remounts on every open, so the field starts from `initialValue`. */}
         {open ? <PromptForm onOpenChange={onOpenChange} {...rest} /> : null}
-      </DialogContent>
+      </ModalContent>
     </Dialog>
   )
 }
@@ -110,13 +108,10 @@ function PromptForm({
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="space-y-4">
-      <DialogHeader className="px-5 pt-5">
-        <DialogTitle>{title}</DialogTitle>
-        {description ? <DialogDescription>{description}</DialogDescription> : null}
-      </DialogHeader>
-      <div className="space-y-1.5 px-5">
-        <Label htmlFor="structure-prompt">{label}</Label>
+    <form onSubmit={(e) => void submit(e)} className="flex min-h-0 flex-1 flex-col">
+      <ModalHeader title={title} description={description} onClose={() => onOpenChange(false)} />
+      <ModalBody className="space-y-1.5">
+        <ModalFieldLabel htmlFor="structure-prompt">{label}</ModalFieldLabel>
         <Input
           id="structure-prompt"
           autoFocus
@@ -128,15 +123,15 @@ function PromptForm({
           onChange={(e) => setValue(transform ? transform(e.target.value) : e.target.value)}
         />
         {error ? <p className="text-[12px] text-destructive">{error}</p> : null}
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-          {t('common.cancel')}
-        </Button>
-        <Button type="submit" loading={busy} disabled={!value.trim()}>
-          {submitLabel}
-        </Button>
-      </DialogFooter>
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('common.cancel')}
+        onCancel={() => onOpenChange(false)}
+        confirmLabel={submitLabel}
+        confirmLoading={busy}
+        confirmDisabled={!value.trim()}
+        confirmType="submit"
+      />
     </form>
   )
 }

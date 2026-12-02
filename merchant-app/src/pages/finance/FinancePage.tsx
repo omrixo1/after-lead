@@ -11,14 +11,8 @@ import {
 } from 'lucide-react'
 import { Switch, RefreshIcon } from '@afterlead/ui'
 
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useAuth } from '@/auth/auth-context'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
@@ -672,11 +666,12 @@ function ExpensesPanel({
           if (!next) resetForm()
         }}
       >
-        <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-          <SheetHeader className="border-b border-neutral-200 dark:border-neutral-800">
-            <SheetTitle>{t('finance.expenses.add')}</SheetTitle>
-            <SheetDescription>{t('finance.expenses.metaHook')}</SheetDescription>
-          </SheetHeader>
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <ModalHeader
+            title={t('finance.expenses.add')}
+            description={t('finance.expenses.metaHook')}
+            onClose={() => setOpen(false)}
+          />
           <form
             className="flex min-h-0 flex-1 flex-col"
             onSubmit={async (e) => {
@@ -699,7 +694,7 @@ function ExpensesPanel({
               }
             }}
           >
-            <div className="flex flex-1 flex-col gap-4 overflow-y-auto p-4">
+            <ModalBody className="flex flex-1 flex-col gap-4">
               <FinanceField label={t('finance.col.date')} className="min-w-0 flex-none">
                 <input
                   type="date"
@@ -742,22 +737,15 @@ function ExpensesPanel({
                   rows={3}
                 />
               </FinanceField>
-            </div>
-            <SheetFooter className="border-t border-neutral-200 dark:border-neutral-800 sm:flex-row">
-              <Button
-                type="button"
-                variant="secondary"
-                className="flex-1"
-                disabled={busy}
-                onClick={() => setOpen(false)}
-              >
-                {t('common.cancel')}
-              </Button>
-              <Button type="submit" className="flex-1" disabled={busy || !amount || !categoryId}>
-                <Plus className="size-3.5" />
-                {busy ? t('common.saving') : t('finance.form.add')}
-              </Button>
-            </SheetFooter>
+            </ModalBody>
+            <ModalFooter
+              cancelLabel={t('common.cancel')}
+              onCancel={() => setOpen(false)}
+              confirmLabel={busy ? t('common.saving') : t('finance.form.add')}
+              confirmType="submit"
+              confirmDisabled={busy || !amount || !categoryId}
+              confirmLoading={busy}
+            />
           </form>
         </SheetContent>
       </Sheet>

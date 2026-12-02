@@ -1,20 +1,12 @@
-import { useId, useMemo } from 'react'
-import { canonicalGovernorate, governorateLabel, matchDelegation } from '@afterlead/shared'
+import { useId } from 'react'
+import { governorateLabel, matchDelegation } from '@afterlead/shared'
 
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
-import { TN_GOVERNORATES } from '@/lib/tn-governorates'
-import { cn } from '@/lib/utils'
 
 import { DelegationCombobox } from './DelegationCombobox'
+import { GovernorateCombobox } from './GovernorateCombobox'
 import { addressIssues, zipInvalid, type AddressField, type AddressValue } from './address-model'
-
-const selectCls = cn(
-  'h-9 w-full min-w-0 rounded-lg border border-neutral-200 bg-white px-3 text-sm text-neutral-900 outline-none transition-colors',
-  'focus-visible:border-neutral-400 focus-visible:ring-2 focus-visible:ring-neutral-900/10',
-  'aria-invalid:border-red-500 aria-invalid:ring-2 aria-invalid:ring-red-500/20',
-  'dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100 dark:focus-visible:border-neutral-500 dark:focus-visible:ring-white/15',
-)
 
 export const addressLabelCls = 'text-xs font-medium text-neutral-700 dark:text-neutral-300'
 
@@ -42,39 +34,27 @@ export function AddressFields({
   const { t, locale } = useI18n()
   const uid = useId()
   const issues = addressIssues(value, { requireDelegation })
-  const gov = canonicalGovernorate(value.shippingGov) ?? ''
-  const govOptions = useMemo(
-    () => [...TN_GOVERNORATES].sort((a, b) => governorateLabel(a, locale).localeCompare(governorateLabel(b, locale), locale)),
-    [locale],
-  )
   const typedNotInList = value.shippingCity.trim() !== '' && !matchDelegation(value.shippingGov, value.shippingCity)
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="address-fields">
-      <label className="grid gap-1" htmlFor={`${uid}-gov`}>
-        <span className={addressLabelCls}>{t('address.governorate')}</span>
-        <select
-          id={`${uid}-gov`}
-          data-testid="address-gov"
-          className={selectCls}
-          value={gov}
-          aria-invalid={(showErrors && issues.governorate) || undefined}
-          autoFocus={focusField === 'shippingGov'}
-          onChange={(e) => {
-            const nextGov = e.target.value
-            // A délégation of another gouvernorat no longer applies.
-            const keep = matchDelegation(nextGov, value.shippingCity)
-            onChange({ ...value, shippingGov: nextGov, shippingCity: keep ? keep.name : '' })
-          }}
-        >
-          <option value="">{t('address.choose')}</option>
-          {govOptions.map((g) => (
-            <option key={g} value={g}>
-              {governorateLabel(g, locale)}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="grid gap-1">
+        <label htmlFor={`${uid}-gov`} className={addressLabelCls}>
+          {t('address.governorate')}
+        </label>
+        <div data-testid="address-gov">
+          <GovernorateCombobox
+            id={`${uid}-gov`}
+            value={value.shippingGov}
+            invalid={showErrors && issues.governorate}
+            autoFocus={focusField === 'shippingGov'}
+            onChange={(nextGov) => {
+              const keep = matchDelegation(nextGov, value.shippingCity)
+              onChange({ ...value, shippingGov: nextGov, shippingCity: keep ? keep.name : '' })
+            }}
+          />
+        </div>
+      </div>
       <div className="grid gap-1">
         <label htmlFor={`${uid}-deleg`} className={addressLabelCls}>
           {t('address.delegation')}
@@ -82,14 +62,16 @@ export function AddressFields({
             <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
           )}
         </label>
-        <DelegationCombobox
-          id={`${uid}-deleg`}
-          governorate={value.shippingGov}
-          value={value.shippingCity}
-          invalid={showErrors && issues.delegation}
-          autoFocus={focusField === 'shippingCity'}
-          onChange={(name) => onChange({ ...value, shippingCity: name })}
-        />
+        <div data-testid="address-deleg">
+          <DelegationCombobox
+            id={`${uid}-deleg`}
+            governorate={value.shippingGov}
+            value={value.shippingCity}
+            invalid={showErrors && issues.delegation}
+            autoFocus={focusField === 'shippingCity'}
+            onChange={(name) => onChange({ ...value, shippingCity: name })}
+          />
+        </div>
         {showErrors && issues.wrongGovernorate ? (
           <span className="text-xs text-red-600 dark:text-red-400" data-testid="address-wrong-governorate">
             {t('address.wrongGovernorate', {

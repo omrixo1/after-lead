@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>After Lead — Modales (standard)</title>
+<style>
+:root{--bg:#0f0f11;--card:#18181b;--line:#2a2a30;--line2:#222227;--ink:#f4f4f5;--mut:#a1a1aa;--mut2:#71717a;--brand:#ef5a2a;--red:#ef4444;--field:#111113}
+*{box-sizing:border-box}body{margin:0;background:#09090b;color:var(--ink);font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;padding:28px}
+.grid{display:grid;grid-template-columns:repeat(3,auto);gap:28px;align-items:start;justify-content:center}
+.lbl{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut2);font-weight:700;margin:0 0 8px}
+.m{background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.55);overflow:hidden;display:flex;flex-direction:column}
+.sm{width:400px}.md{width:520px}.lg{width:680px}
+.h{display:flex;gap:12px;align-items:flex-start;padding:18px 20px 14px;border-bottom:1px solid var(--line2)}
+.h .ic{width:36px;height:36px;border-radius:10px;background:#26262b;display:grid;place-items:center;flex:none;font-size:16px}
+.h .ic.red{background:rgba(239,68,68,.12);color:var(--red)}
+.h h2{margin:0;font-size:16px;font-weight:650;letter-spacing:-.01em}
+.h p{margin:3px 0 0;color:var(--mut);font-size:13px}
+.x{margin-left:auto;color:var(--mut2);width:28px;height:28px;display:grid;place-items:center;border-radius:8px}
+.b{padding:16px 20px;display:grid;gap:14px}
+.f label{display:block;font-weight:550;margin-bottom:6px;font-size:13px}
+.f label span{color:var(--mut2);font-weight:400}
+.in{height:38px;border:1px solid var(--line);background:var(--field);border-radius:9px;padding:0 12px;display:flex;align-items:center;color:var(--mut2);justify-content:space-between}
+.in.focus{border-color:#52525b;box-shadow:0 0 0 3px rgba(255,255,255,.06);color:var(--ink)}
+.help{color:var(--mut2);font-size:12px;margin-top:5px}
+.err{color:var(--red);font-size:12px;margin-top:5px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.drop{border:1px dashed #3f3f46;border-radius:10px;padding:14px;display:flex;gap:12px;align-items:center;color:var(--mut)}
+.drop .th{width:44px;height:44px;border-radius:10px;background:#26262b;display:grid;place-items:center;font-size:18px}
+.drop b{color:var(--ink);font-weight:600}
+.sec{border-top:1px solid var(--line2);padding-top:14px}
+.sec h3{margin:0 0 10px;font-size:13px;font-weight:650}
+.var{border:1px solid var(--line2);border-radius:10px;padding:12px;display:grid;gap:10px}
+.r4{display:grid;grid-template-columns:1.2fr 1.2fr 1fr 1fr;gap:10px}
+.mini label{font-size:12px;color:var(--mut);font-weight:500;margin-bottom:4px;display:block}
+.ft{display:flex;gap:8px;align-items:center;padding:12px 20px;border-top:1px solid var(--line2);background:#151518}
+.sp{flex:1}
+.btn{height:36px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-weight:600;display:inline-flex;align-items:center;gap:6px}
+.btn.pri{background:#fafafa;color:#09090b;border-color:#fafafa}
+.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{border-color:transparent;color:var(--mut)}
+.kbd{font-size:11px;color:var(--mut2);border:1px solid var(--line);border-radius:5px;padding:0 5px}
+.callout{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:10px;padding:10px 12px;color:#fca5a5}
+ul.rules{max-width:1180px;margin:30px auto 0;color:#d4d4d8;line-height:1.7}
+</style></head><body>
+<div class="grid">
+
+<div><div class="lbl">Petite — formulaire court</div>
+<div class="m sm">
+  <div class="h"><div class="ic">⌂</div><div><h2>Nouvel espace</h2><p>Données et équipe séparées.</p></div><div class="x">✕</div></div>
+  <div class="b">
+    <div class="f"><label>Nom</label><div class="in focus">Vea Tunis</div></div>
+    <div class="f"><label>Logo <span>(optionnel)</span></label>
+      <div class="drop"><div class="th">🖼</div><div><b>Choisir une image</b> ou glisser-déposer<div class="help" style="margin:2px 0 0">PNG ou JPG · 2 Mo max</div></div></div></div>
+  </div>
+  <div class="ft"><span class="sp"></span><button class="btn ghost">Annuler</button><button class="btn pri">Créer et ouvrir <span class="kbd">⏎</span></button></div>
+</div></div>
+
+<div><div class="lbl">Moyenne — formulaire avec sections</div>
+<div class="m lg" style="width:600px">
+  <div class="h"><div class="ic">▦</div><div><h2>Créer un produit</h2><p>Le stock initial est facultatif.</p></div><div class="x">✕</div></div>
+  <div class="b">
+    <div class="row">
+      <div class="f"><label>Nom du produit</label><div class="in focus">Sérum anti-taches</div></div>
+      <div class="f"><label>Catégorie</label><div class="in">Sans catégorie <span>▾</span></div></div>
+    </div>
+    <div class="f"><label>Image <span>(optionnel)</span></label><div class="drop"><div class="th">🖼</div><div><b>Ajouter une image</b> · glisser-déposer ou coller une URL</div></div></div>
+    <div class="sec"><div style="display:flex;align-items:center"><h3 style="margin:0">Variantes</h3><span class="sp"></span><button class="btn ghost">+ Ajouter</button></div>
+      <div class="var" style="margin-top:10px">
+        <div class="f"><label style="font-size:12px;color:var(--mut)">Nom</label><div class="in">Par défaut</div></div>
+        <div class="r4 mini">
+          <div><label>SKU</label><div class="in">SER-30</div></div>
+          <div><label>Code-barres</label><div class="in">—</div></div>
+          <div><label>Prix (TND)</label><div class="in">49,900</div></div>
+          <div><label>Stock initial</label><div class="in">0</div></div>
+        </div>
+        <div class="err">Le SKU « SER-30 » existe déjà.</div>
+      </div>
+    </div>
+  </div>
+  <div class="ft"><span class="help" style="margin:0">Les champs sans « optionnel » sont requis.</span><span class="sp"></span><button class="btn ghost">Annuler</button><button class="btn pri">Créer le produit</button></div>
+</div></div>
+
+<div><div class="lbl">Confirmation — action irréversible</div>
+<div class="m sm">
+  <div class="h"><div class="ic red">!</div><div><h2>Remettre 400 colis ?</h2><p>Shipper · Ramassage 2 · 31 520,000 TND</p></div><div class="x">✕</div></div>
+  <div class="b"><div class="callout">Les colis passent « Expédiés ». Cette action ne peut pas être annulée.</div></div>
+  <div class="ft"><span class="sp"></span><button class="btn ghost">Annuler</button><button class="btn danger">Remettre 400 colis</button></div>
+</div></div>
+
+</div>
+<ul class="rules">
+<li><b>3 tailles seulement</b> : sm 400 px (confirmations, 1–2 champs) · md 600 px (formulaires) · lg 760 px (tableaux, scan). Au-delà → page ou panneau latéral (Sheet 480 px).</li>
+<li><b>En-tête fixe</b> : icône 36 px + titre 16 px + 1 ligne de sous-titre max + ✕. Séparateur dessous.</li>
+<li><b>Corps</b> : padding 20 px, espacement 14 px, labels au-dessus (13 px), jamais de placeholder à la place du label, aide/erreur sous le champ.</li>
+<li><b>Pied fixe</b> : Annuler (ghost) + action principale à droite, libellé = verbe + objet (« Créer le produit », « Remettre 400 colis »), Entrée = valider, Échap = fermer, bouton désactivé + spinner pendant l’envoi.</li>
+<li><b>Pas de carte dans la modale</b>, pas de titres en MAJUSCULES, pas de select natif ni d’input fichier natif (composants Select / Dropzone).</li>
+<li><b>Destructif / irréversible</b> : icône rouge, résumé chiffré dans le sous-titre, bouton rouge avec le nombre.</li>
+<li>Corps scrollable si trop long, en-tête et pied restent visibles. Mobile &lt; 640 px : plein écran (bottom sheet).</li>
+</ul>
+</body></html>

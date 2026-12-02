@@ -20,13 +20,21 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { DropdownMenuItem, RowActions } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/lib/i18n'
@@ -662,13 +670,15 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
       </p>
 
       {/* Choix de l’emplacement par défaut */}
-      <Dialog open={defaultOpen} onOpenChange={setDefaultOpen}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('products.locations.chooseDefault')}</DialogTitle>
-            <DialogDescription>{t('products.locations.chooseDefaultDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 space-y-2 py-2">
+      <Modal open={defaultOpen} onOpenChange={setDefaultOpen}>
+        <ModalContent size="sm">
+          <ModalHeader
+            icon={<Star className="size-4" strokeWidth={2} />}
+            title={t('products.locations.chooseDefault')}
+            description={t('products.locations.chooseDefaultDesc')}
+            onClose={() => setDefaultOpen(false)}
+          />
+          <ModalBody>
             {active.map((w) => (
               <label
                 key={w.id}
@@ -691,28 +701,27 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                 </span>
               </label>
             ))}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setDefaultOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button type="button" disabled={!defaultChoice} onClick={() => void submitDefault()}>
-              {t('common.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setDefaultOpen(false)}
+            confirmLabel={t('products.locations.saveDefault')}
+            confirmDisabled={!defaultChoice}
+            onConfirm={() => void submitDefault()}
+          />
+        </ModalContent>
+      </Modal>
 
       {/* Éditeur d’emplacement (même logique que l’ancien Réglages → Inventaire) */}
-      <Dialog open={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null) }}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>
-              {editor?.id ? t('products.locations.edit') : t('products.locations.new')}
-            </DialogTitle>
-            <DialogDescription>{t('products.locations.editorDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 max-h-[60vh] space-y-4 overflow-y-auto py-2">
+      <Modal open={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null) }}>
+        <ModalContent size="md">
+          <ModalHeader
+            icon={<Warehouse className="size-4" strokeWidth={2} />}
+            title={editor?.id ? t('products.locations.edit') : t('products.locations.new')}
+            description={t('products.locations.editorDesc')}
+            onClose={() => setEditor(null)}
+          />
+          <ModalBody>
             {channelLockedEditor ? (
               <div className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-2.5 dark:border-neutral-700 dark:bg-neutral-900/50">
                 <div className="text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{editor?.name}</div>
@@ -723,7 +732,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
             ) : (
               <>
                 <div>
-                  <label className={px.label} htmlFor="loc-name">{t('products.locations.form.name')}</label>
+                  <ModalFieldLabel htmlFor="loc-name">{t('products.locations.form.name')}</ModalFieldLabel>
                   <input
                     id="loc-name"
                     value={editor?.name ?? ''}
@@ -733,25 +742,32 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className={px.label} htmlFor="loc-gov">{t('products.locations.form.governorate')}</label>
-                    <select
-                      id="loc-gov"
-                      value={editor?.governorate ?? ''}
-                      onChange={(e) => setEditor((p) => (p ? { ...p, governorate: e.target.value } : p))}
-                      className={cn(px.select, 'w-full')}
+                    <ModalFieldLabel>{t('products.locations.form.governorate')}</ModalFieldLabel>
+                    <Select
+                      value={editor?.governorate || '__none__'}
+                      onValueChange={(v) =>
+                        setEditor((p) => (p ? { ...p, governorate: v === '__none__' ? '' : v } : p))
+                      }
                     >
-                      <option value="">{t('products.locations.form.choose')}</option>
-                      {editor?.governorate &&
-                      !(TN_GOVERNORATES as readonly string[]).includes(editor.governorate) ? (
-                        <option value={editor.governorate}>{govLabel(editor.governorate)}</option>
-                      ) : null}
-                      {TN_GOVERNORATES.map((g) => (
-                        <option key={g} value={g}>{govLabel(g)}</option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="h-9 w-full">
+                        <SelectValue placeholder={t('products.locations.form.choose')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">{t('products.locations.form.choose')}</SelectItem>
+                        {editor?.governorate &&
+                        !(TN_GOVERNORATES as readonly string[]).includes(editor.governorate) ? (
+                          <SelectItem value={editor.governorate}>{govLabel(editor.governorate)}</SelectItem>
+                        ) : null}
+                        {TN_GOVERNORATES.map((g) => (
+                          <SelectItem key={g} value={g}>
+                            {govLabel(g)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </div>
                   <div>
-                    <label className={px.label} htmlFor="loc-city">{t('products.locations.form.city')}</label>
+                    <ModalFieldLabel htmlFor="loc-city">{t('products.locations.form.city')}</ModalFieldLabel>
                     <input
                       id="loc-city"
                       value={editor?.city ?? ''}
@@ -760,7 +776,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className={px.label} htmlFor="loc-address">{t('products.locations.form.address')}</label>
+                    <ModalFieldLabel htmlFor="loc-address">{t('products.locations.form.address')}</ModalFieldLabel>
                     <input
                       id="loc-address"
                       value={editor?.address ?? ''}
@@ -769,7 +785,7 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <label className={px.label} htmlFor="loc-phone">{t('products.locations.form.phone')}</label>
+                    <ModalFieldLabel htmlFor="loc-phone">{t('products.locations.form.phone')}</ModalFieldLabel>
                     <input
                       id="loc-phone"
                       value={editor?.phone ?? ''}
@@ -824,28 +840,21 @@ export function LocationsPage({ embedded = false }: { embedded?: boolean } = {})
               </div>
             </div>
 
-            {edError ? <p className="text-[12px] text-red-600 dark:text-red-300">{edError}</p> : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setEditor(null)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={
-                edBusy ||
-                (channelLockedEditor
-                  ? false
-                  : !editor?.name?.trim() || !editor?.governorate?.trim())
-              }
-              onClick={() => void submitEditor()}
-              loading={edBusy}
-            >
-              {t('common.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+            {edError ? <ModalFieldHelp error>{edError}</ModalFieldHelp> : null}
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setEditor(null)}
+            confirmLabel={editor?.id ? t('products.locations.saveLocation') : t('products.locations.createLocation')}
+            confirmDisabled={
+              edBusy ||
+              (channelLockedEditor ? false : !editor?.name?.trim() || !editor?.governorate?.trim())
+            }
+            confirmLoading={edBusy}
+            onConfirm={() => void submitEditor()}
+          />
+        </ModalContent>
+      </Modal>
 
       <ProductsToast toast={toast} onDismiss={dismiss} />
     </div>

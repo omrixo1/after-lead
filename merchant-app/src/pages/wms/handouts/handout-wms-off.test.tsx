@@ -91,6 +91,37 @@ function typeInto(el: HTMLInputElement, value: string) {
     el.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
+
+function installPointerCapture() {
+  const proto = HTMLElement.prototype as HTMLElement & {
+    hasPointerCapture?: (id: number) => boolean
+    setPointerCapture?: (id: number) => void
+    releasePointerCapture?: (id: number) => void
+  }
+  if (!proto.hasPointerCapture) proto.hasPointerCapture = () => false
+  if (!proto.setPointerCapture) proto.setPointerCapture = () => undefined
+  if (!proto.releasePointerCapture) proto.releasePointerCapture = () => undefined
+}
+
+/** Radix Select: open the labelled trigger and choose an option by its text. */
+async function pickOption(label: string, optionText: string) {
+  installPointerCapture()
+  const trigger = document.body.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)
+  if (!trigger) throw new Error(`missing select ${label}`)
+  await act(async () => {
+    trigger.focus()
+    trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))
+    trigger.click()
+  })
+  const option = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+    el.textContent?.includes(optionText),
+  )
+  if (!option) throw new Error(`missing option ${optionText}`)
+  await act(async () => {
+    option.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, button: 0 }))
+    option.click()
+  })
+}
 const input = (label: string) => document.body.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!
 const submitBtn = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent === 'wmsHandout.finish.submit')!
 
@@ -113,11 +144,7 @@ describe('Fin de journée', () => {
     expect(document.body.textContent).toContain('wmsHandout.finish.reconciled')
     // Damage needs a reason.
     expect(submitBtn().disabled).toBe(true)
-    const reason = document.body.querySelector<HTMLSelectElement>('select[aria-label="wmsHandout.return.reason"]')!
-    act(() => {
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(reason, 'BROKEN')
-      reason.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    await pickOption('wmsHandout.return.reason', 'wmsHandout.reason.BROKEN')
     expect(submitBtn().disabled).toBe(false)
     await act(async () => submitBtn().click())
     expect(state.sent).toMatchObject({
@@ -144,13 +171,7 @@ describe('Fin de journée', () => {
     typeInto(input('wmsHandout.finish.loose'), '1') // 4 + 3 + 1 = 8 of 10 → 2 missing
     expect(document.body.textContent).toContain('wmsHandout.finish.gapMissing|n=2')
     expect(submitBtn().disabled).toBe(true)
-    const select = () => document.body.querySelector<HTMLSelectElement>('select[aria-label="wmsHandout.finish.gap.reason"]')!
-    const choose = (v: string) =>
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(select(), v)
-        select().dispatchEvent(new Event('change', { bubbles: true }))
-      })
-    choose('OTHER')
+    await pickOption('wmsHandout.finish.gap.reason', 'wmsHandout.finish.gap.OTHER')
     expect(submitBtn().disabled).toBe(true) // « Autre » needs a note
     const note = document.body.querySelector<HTMLTextAreaElement>('textarea')!
     act(() => {

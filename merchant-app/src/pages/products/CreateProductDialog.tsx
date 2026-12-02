@@ -1,15 +1,25 @@
 import { useEffect, useState } from 'react'
-import { Plus, X } from 'lucide-react'
+import { Package, Plus, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
+  Dropzone,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+  type DropzoneValue,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
 import { MANUAL_DEFAULT_VARIANT_TITLE } from '@/lib/variant-display'
 import {
@@ -28,11 +38,10 @@ type VariantDraft = {
   sku: string
   barcode: string
   price: string
-  cost: string
-  stock: Record<string, string>
+  stock: string
 }
 
-const NEW_VARIANT: VariantDraft = { title: '', sku: '', barcode: '', price: '', cost: '', stock: {} }
+const NEW_VARIANT: VariantDraft = { title: '', sku: '', barcode: '', price: '', stock: '0' }
 
 export function CreateProductDialog({
   open,
@@ -51,12 +60,14 @@ export function CreateProductDialog({
 }) {
   const { t } = useI18n()
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 max-w-2xl">
-        <DialogHeader className="px-5 pt-5">
-          <DialogTitle>{t('products.create.title')}</DialogTitle>
-          <DialogDescription>{t('products.create.desc')}</DialogDescription>
-        </DialogHeader>
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent size="md">
+        <ModalHeader
+          icon={<Package className="size-4" strokeWidth={2} />}
+          title={t('products.create.title')}
+          description={t('products.create.desc')}
+          onClose={() => onOpenChange(false)}
+        />
         {open ? (
           <CreateProductForm
             token={token}
@@ -66,8 +77,8 @@ export function CreateProductDialog({
             onClose={() => onOpenChange(false)}
           />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -87,7 +98,9 @@ function CreateProductForm({
   const { t } = useI18n()
   const [title, setTitle] = useState(initial?.title ?? '')
   const [description, setDescription] = useState('')
-  const [imageUrl, setImageUrl] = useState('')
+  const [image, setImage] = useState<DropzoneValue | null>(
+    null,
+  )
   const [categoryId, setCategoryId] = useState('')
   const [variants, setVariants] = useState<VariantDraft[]>([
     { ...NEW_VARIANT, sku: initial?.sku ?? '' },
@@ -115,28 +128,45 @@ function CreateProductForm({
     }
   }, [token])
 
+  async function resolveImageUrl(): Promise<string | undefined> {
+    if (!image) return undefined
+    if (image.kind === 'url') return image.url.trim() || undefined
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = () =>
+        resolve(typeof reader.result === 'string' ? reader.result : undefined)
+      reader.onerror = () => reject(reader.error)
+      reader.readAsDataURL(image.file)
+    })
+  }
+
   async function submit() {
     if (!token) return
+    const defaultWh = warehouses[0]?.id
     const payloadVariants = variants
       .filter((v) => v.sku.trim())
-      .map((v) => ({
-        title: v.title.trim() || MANUAL_DEFAULT_VARIANT_TITLE,
-        sku: v.sku.trim(),
-        barcode: v.barcode.trim() || undefined,
-        price: v.price.trim() ? Number(v.price.replace(',', '.')) : undefined,
-        cost: v.cost.trim() ? Number(v.cost.replace(',', '.')) : undefined,
-        stock: Object.entries(v.stock)
-          .map(([warehouseId, qty]) => ({ warehouseId, qty: Math.max(0, Math.floor(Number(qty) || 0)) }))
-          .filter((s) => s.qty > 0),
-      }))
+      .map((v) => {
+        const qty = Math.max(0, Math.floor(Number(v.stock) || 0))
+        return {
+          title: v.title.trim() || MANUAL_DEFAULT_VARIANT_TITLE,
+          sku: v.sku.trim(),
+          barcode: v.barcode.trim() || undefined,
+          price: v.price.trim() ? Number(v.price.replace(',', '.')) : undefined,
+          stock:
+            defaultWh && qty > 0
+              ? [{ warehouseId: defaultWh, qty }]
+              : [],
+        }
+      })
     if (!title.trim() || payloadVariants.length === 0) return
     setBusy(true)
     setError(null)
     try {
+      const imageUrl = await resolveImageUrl()
       const res = await createProduct(token, {
         title: title.trim(),
         description: description.trim() || undefined,
-        imageUrl: imageUrl.trim() || undefined,
+        imageUrl,
         categoryId: categoryId || null,
         variants: payloadVariants,
       })
@@ -153,46 +183,55 @@ function CreateProductForm({
 
   return (
     <>
-      <div className="max-h-[62vh] space-y-4 overflow-y-auto px-5 py-2">
-        <div>
-          <label className={px.label} htmlFor="cp-name">{t('products.create.name')}</label>
-          <input
-            id="cp-name"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className={px.input}
-          />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+      <ModalBody>
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
-            <label className={px.label} htmlFor="cp-image">{t('products.create.image')}</label>
+            <ModalFieldLabel htmlFor="cp-name">{t('products.create.name')}</ModalFieldLabel>
             <input
-              id="cp-image"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
+              id="cp-name"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
               className={px.input}
-              dir="ltr"
             />
           </div>
           <div>
-            <label className={px.label} htmlFor="cp-category">{t('products.create.category')}</label>
-            <select
-              id="cp-category"
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className={cn(px.select, 'w-full')}
+            <ModalFieldLabel>{t('products.create.category')}</ModalFieldLabel>
+            <Select
+              value={categoryId || '__none__'}
+              onValueChange={(v) => setCategoryId(v === '__none__' ? '' : v)}
             >
-              <option value="">{t('products.create.noCategory')}</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue placeholder={t('products.create.noCategory')} />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t('products.create.noCategory')}</SelectItem>
+                {categories.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
+
         <div>
-          <label className={px.label} htmlFor="cp-desc">{t('products.create.description')}</label>
+          <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
+            {t('products.create.image')}
+          </ModalFieldLabel>
+          <Dropzone
+            value={image}
+            onChange={setImage}
+            title={t('products.create.addImage')}
+            hint={t('products.create.imageHint')}
+            pasteUrlLabel={t('products.create.pasteUrl')}
+          />
+        </div>
+
+        <div>
+          <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`} htmlFor="cp-desc">
+            {t('products.create.description')}
+          </ModalFieldLabel>
           <textarea
             id="cp-desc"
             value={description}
@@ -202,14 +241,14 @@ function CreateProductForm({
           />
         </div>
 
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
+        <div className="space-y-2.5 border-t border-neutral-200 pt-3.5 dark:border-[#222227]">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
               {t('products.create.variants')}
-            </span>
+            </h3>
             <Button
               type="button"
-              variant="secondary"
+              variant="ghost"
               size="sm"
               onClick={() => setVariants((prev) => [...prev, { ...NEW_VARIANT }])}
             >
@@ -220,119 +259,105 @@ function CreateProductForm({
           {variants.map((v, idx) => (
             <div
               key={idx}
-              className="space-y-3 rounded-lg border border-neutral-200 p-3 dark:border-neutral-700"
+              className="space-y-2.5 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]"
             >
-              <div className="flex items-center gap-2">
-                <input
-                  value={v.title}
-                  onChange={(e) =>
-                    setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)))
-                  }
-                  placeholder={t('products.create.variantTitle')}
-                  className={cn(px.input, 'flex-1')}
-                  aria-label={t('products.create.variantTitle')}
-                />
+              <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                  <ModalFieldLabel>{t('products.create.variantTitle')}</ModalFieldLabel>
+                  <input
+                    value={v.title}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, title: e.target.value } : x)),
+                      )
+                    }
+                    placeholder={t('products.create.defaultVariant')}
+                    className={px.input}
+                  />
+                </div>
                 {variants.length > 1 ? (
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="sm"
+                    className="mt-6 rounded p-1 text-neutral-400 hover:bg-neutral-100 hover:text-red-600 dark:hover:bg-white/10"
                     aria-label={t('common.delete')}
                     onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
                   >
                     <X className="size-4" />
-                  </Button>
+                  </button>
                 ) : null}
               </div>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <input
-                  value={v.sku}
-                  onChange={(e) =>
-                    setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)))
-                  }
-                  placeholder={t('products.create.sku')}
-                  className={px.input}
-                  aria-label={t('products.create.sku')}
-                  dir="ltr"
-                />
-                <input
-                  value={v.barcode}
-                  onChange={(e) =>
-                    setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, barcode: e.target.value } : x)))
-                  }
-                  placeholder={t('products.create.barcode')}
-                  className={px.input}
-                  aria-label={t('products.create.barcode')}
-                  dir="ltr"
-                />
-                <input
-                  value={v.price}
-                  onChange={(e) =>
-                    setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, price: e.target.value } : x)))
-                  }
-                  placeholder={t('products.create.price')}
-                  className={px.input}
-                  inputMode="decimal"
-                  aria-label={t('products.create.price')}
-                />
-                <input
-                  value={v.cost}
-                  onChange={(e) =>
-                    setVariants((prev) => prev.map((x, i) => (i === idx ? { ...x, cost: e.target.value } : x)))
-                  }
-                  placeholder={t('products.create.cost')}
-                  className={px.input}
-                  inputMode="decimal"
-                  aria-label={t('products.create.cost')}
-                />
-              </div>
-              {warehouses.length ? (
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {warehouses.map((w) => (
-                    <label
-                      key={w.id}
-                      className="flex items-center justify-between gap-2 text-[12px] text-neutral-600 dark:text-neutral-300"
-                    >
-                      <span className="truncate">
-                        {t('products.create.stock')} · {w.name}
-                      </span>
-                      <input
-                        type="number"
-                        min={0}
-                        value={v.stock[w.id] ?? ''}
-                        onChange={(e) =>
-                          setVariants((prev) =>
-                            prev.map((x, i) =>
-                              i === idx ? { ...x, stock: { ...x.stock, [w.id]: e.target.value } } : x,
-                            ),
-                          )
-                        }
-                        className={cn(px.input, 'w-20')}
-                        aria-label={`${t('products.create.stock')} ${w.name}`}
-                      />
-                    </label>
-                  ))}
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                <div>
+                  <ModalFieldLabel>{t('products.create.sku')}</ModalFieldLabel>
+                  <input
+                    value={v.sku}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)),
+                      )
+                    }
+                    className={px.input}
+                    dir="ltr"
+                  />
                 </div>
-              ) : null}
+                <div>
+                  <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
+                    {t('products.create.barcode')}
+                  </ModalFieldLabel>
+                  <input
+                    value={v.barcode}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, barcode: e.target.value } : x)),
+                      )
+                    }
+                    className={px.input}
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('products.create.price')}</ModalFieldLabel>
+                  <input
+                    value={v.price}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, price: e.target.value } : x)),
+                      )
+                    }
+                    className={px.input}
+                    inputMode="decimal"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('products.create.stock')}</ModalFieldLabel>
+                  <input
+                    type="number"
+                    min={0}
+                    value={v.stock}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, stock: e.target.value } : x)),
+                      )
+                    }
+                    className={px.input}
+                  />
+                </div>
+              </div>
             </div>
           ))}
         </div>
 
-        {error ? <p className="text-[12px] text-red-600 dark:text-red-300">{error}</p> : null}
-      </div>
-      <DialogFooter>
-        <Button type="button" variant="secondary" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          type="button"
-          disabled={busy || !title.trim() || variants.every((v) => !v.sku.trim())}
-          onClick={() => void submit()}
-          loading={busy}
-        >
-          {t('products.create.submit')}
-        </Button>
-      </DialogFooter>
+        {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+      </ModalBody>
+      <ModalFooter
+        hint={t('products.create.requiredHint')}
+        cancelLabel={t('common.cancel')}
+        onCancel={onClose}
+        confirmLabel={t('products.create.submit')}
+        confirmDisabled={busy || !title.trim() || variants.every((v) => !v.sku.trim())}
+        confirmLoading={busy}
+        onConfirm={() => void submit()}
+      />
     </>
   )
 }

@@ -4,14 +4,15 @@ import { Plus, RefreshCw } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
+import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import {
   createPlannedWave,
@@ -259,68 +260,69 @@ export function WmsWaveBoard({ parcelOnly = false }: { parcelOnly?: boolean }) {
       ) : null}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('wmsWave.createTitle')}</DialogTitle>
-            <DialogDescription>{t('wmsWave.createDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="grid gap-3 px-5 py-2">
-            <label className="grid gap-1 text-[12.5px]">
-              <span className="text-neutral-500">{t('wmsWave.field.kind')}</span>
-              <select
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
+        <ModalContent size="md">
+          <ModalHeader
+            title={t('wmsWave.createTitle')}
+            description={t('wmsWave.createDesc')}
+            onClose={() => setCreateOpen(false)}
+          />
+          <ModalBody className="grid gap-3">
+            <div>
+              <ModalFieldLabel>{t('wmsWave.field.kind')}</ModalFieldLabel>
+              <Select
                 value={kind}
-                onChange={(e) => setKind(e.target.value as PickWaveKind)}
+                onValueChange={(v) => setKind(v as PickWaveKind)}
                 disabled={parcelOnly}
               >
-                <option value="LABEL_ONLY">{t('wmsWave.kind.LABEL_ONLY')}</option>
-                {!parcelOnly ? <option value="MONO">{t('wmsWave.kind.MONO')}</option> : null}
-                {!parcelOnly ? <option value="MULTI">{t('wmsWave.kind.MULTI')}</option> : null}
-              </select>
-            </label>
-            <label className="grid gap-1 text-[12.5px]">
-              <span className="text-neutral-500">{t('wmsWave.field.priority')}</span>
-              <select
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
-                value={priorityMode}
-                onChange={(e) => setPriorityMode(e.target.value as PickWavePriorityMode)}
-              >
-                <option value="OLDEST">{t('wmsWave.priority.OLDEST')}</option>
-                <option value="SLA">{t('wmsWave.priority.SLA')}</option>
-              </select>
-            </label>
-            <label className="grid gap-1 text-[12.5px]">
-              <span className="text-neutral-500">{t('wmsWave.field.maxOrders')}</span>
-              <input
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="LABEL_ONLY">{t('wmsWave.kind.LABEL_ONLY')}</SelectItem>
+                  {!parcelOnly ? <SelectItem value="MONO">{t('wmsWave.kind.MONO')}</SelectItem> : null}
+                  {!parcelOnly ? <SelectItem value="MULTI">{t('wmsWave.kind.MULTI')}</SelectItem> : null}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <ModalFieldLabel>{t('wmsWave.field.priority')}</ModalFieldLabel>
+              <Select value={priorityMode} onValueChange={(v) => setPriorityMode(v as PickWavePriorityMode)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="OLDEST">{t('wmsWave.priority.OLDEST')}</SelectItem>
+                  <SelectItem value="SLA">{t('wmsWave.priority.SLA')}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <ModalFieldLabel htmlFor="wave-max-orders">{t('wmsWave.field.maxOrders')}</ModalFieldLabel>
+              <Input
+                id="wave-max-orders"
                 type="number"
                 min={1}
                 max={2000}
-                className="h-9 rounded-lg border border-neutral-200 bg-white px-2 dark:border-neutral-700 dark:bg-neutral-900"
                 value={maxOrders}
                 onChange={(e) => setMaxOrders(Number(e.target.value) || 1)}
               />
-            </label>
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || !warehouseId}
-              onClick={() =>
-                void onCreate({
-                  warehouseId: warehouseId!,
-                  kind,
-                  priorityMode,
-                  maxOrders,
-                })
-              }
-            >
-              {t('wmsWave.createSubmit')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+            </div>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setCreateOpen(false)}
+            confirmLabel={t('wmsWave.createSubmit')}
+            confirmDisabled={busy || !warehouseId}
+            onConfirm={() =>
+              void onCreate({
+                warehouseId: warehouseId!,
+                kind,
+                priorityMode,
+                maxOrders,
+              })
+            }
+          />
+        </ModalContent>
       </Dialog>
     </div>
   )

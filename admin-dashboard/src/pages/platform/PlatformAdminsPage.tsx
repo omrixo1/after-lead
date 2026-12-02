@@ -7,12 +7,12 @@ import { useAuth } from '@/auth/auth-context'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -266,33 +266,31 @@ export function PlatformAdminsPage() {
         </div>
       ) : null}
 
-      <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('team.add')}</DialogTitle>
-            <DialogDescription>{t('admins.intro')}</DialogDescription>
-          </DialogHeader>
+      <Modal open={inviteOpen} onOpenChange={setInviteOpen}>
+        <ModalContent size="md">
+          <ModalHeader title={t('team.add')} description={t('admins.intro')} onClose={() => setInviteOpen(false)} />
+          <ModalBody>
           {inviteLink ? (
             <code className="block break-all rounded-md bg-muted p-2 text-xs">{inviteLink}</code>
           ) : (
             <div className="space-y-3">
-              <label className="block space-y-1 text-sm">
-                <span>{t('settings.name')}</span>
+              <div>
+                <ModalFieldLabel>{t('settings.name')}</ModalFieldLabel>
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="h-9 w-full rounded-md border px-3"
                 />
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span>{t('settings.email')}</span>
+              </div>
+              <div>
+                <ModalFieldLabel>{t('settings.email')}</ModalFieldLabel>
                 <input
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="h-9 w-full rounded-md border px-3"
                 />
-              </label>
+              </div>
               <fieldset className="space-y-1">
                 <legend className="text-sm font-medium">{t('team.permissions')}</legend>
                 {PLATFORM_PERMISSIONS.map((p) => (
@@ -314,44 +312,44 @@ export function PlatformAdminsPage() {
               </fieldset>
             </div>
           )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setInviteOpen(false)}>
-              Fermer
-            </Button>
-            {!inviteLink ? (
-              <Button
-                type="button"
-                disabled={busy || !email.trim() || !name.trim()}
-                onClick={() => {
-                  if (!token) return
-                  setBusy(true)
-                  createPlatformInvitation(token, {
-                    email: email.trim(),
-                    name: name.trim(),
-                    permissions: perms,
-                  })
-                    .then((res) => {
-                      setInviteLink(res.inviteLink)
-                      return reload()
+          </ModalBody>
+          <ModalFooter
+            cancelLabel="Fermer"
+            onCancel={() => setInviteOpen(false)}
+            confirmLabel={!inviteLink ? t('team.send') : undefined}
+            confirmDisabled={busy || !email.trim() || !name.trim()}
+            confirmLoading={busy}
+            onConfirm={
+              !inviteLink
+                ? () => {
+                    if (!token) return
+                    setBusy(true)
+                    createPlatformInvitation(token, {
+                      email: email.trim(),
+                      name: name.trim(),
+                      permissions: perms,
                     })
-                    .catch((err: unknown) => setError(errorMessage(err, t('admins.actionFail'))))
-                    .finally(() => setBusy(false))
-                }}
-              >
-                {t('team.send')}
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                      .then((res) => {
+                        setInviteLink(res.inviteLink)
+                        return reload()
+                      })
+                      .catch((err: unknown) => setError(errorMessage(err, t('admins.actionFail'))))
+                      .finally(() => setBusy(false))
+                  }
+                : undefined
+            }
+          />
+        </ModalContent>
+      </Modal>
 
-      <Dialog open={Boolean(permissionsFor)} onOpenChange={(o) => !o && setPermissionsFor(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('team.permissionsTitle')}</DialogTitle>
-            <DialogDescription>{permissionsFor?.email}</DialogDescription>
-          </DialogHeader>
-          <div className="space-y-1">
+      <Modal open={Boolean(permissionsFor)} onOpenChange={(o) => !o && setPermissionsFor(null)}>
+        <ModalContent size="md">
+          <ModalHeader
+            title={t('team.permissionsTitle')}
+            description={permissionsFor?.email}
+            onClose={() => setPermissionsFor(null)}
+          />
+          <ModalBody className="space-y-1">
             {PLATFORM_PERMISSIONS.map((p) => (
               <label key={p.id} className="flex items-center gap-2 text-sm">
                 <input
@@ -368,31 +366,27 @@ export function PlatformAdminsPage() {
                 </span>
               </label>
             ))}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPermissionsFor(null)}>
-              Fermer
-            </Button>
-            <Button
-              type="button"
-              disabled={busy || !permissionsFor || !token}
-              onClick={() => {
-                if (!token || !permissionsFor) return
-                setBusy(true)
-                replacePlatformPermissions(token, permissionsFor.id, editPerms)
-                  .then(() => {
-                    setPermissionsFor(null)
-                    return reload()
-                  })
-                  .catch((err: unknown) => setError(errorMessage(err, t('admins.actionFail'))))
-                  .finally(() => setBusy(false))
-              }}
-            >
-              {t('team.savePermissions')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel="Fermer"
+            onCancel={() => setPermissionsFor(null)}
+            confirmLabel={t('team.savePermissions')}
+            confirmDisabled={busy || !permissionsFor || !token}
+            confirmLoading={busy}
+            onConfirm={() => {
+              if (!token || !permissionsFor) return
+              setBusy(true)
+              replacePlatformPermissions(token, permissionsFor.id, editPerms)
+                .then(() => {
+                  setPermissionsFor(null)
+                  return reload()
+                })
+                .catch((err: unknown) => setError(errorMessage(err, t('admins.actionFail'))))
+                .finally(() => setBusy(false))
+            }}
+          />
+        </ModalContent>
+      </Modal>
     </section>
   )
 }

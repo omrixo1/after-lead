@@ -4,14 +4,8 @@ import { SkeletonTable } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogDescription,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 import { localizeLayoutName } from '@/pages/wms/layout/layout-names'
 import {
@@ -315,92 +309,95 @@ export function WmsLocationsPanel({ warehouse }: Props) {
       )}
 
       <Dialog open={Boolean(stockLocId)} onOpenChange={(o) => !o && setStockLocId(null)}>
-        <DialogContent className="gap-4 max-w-md">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('wms.st.locations.stockOf', { code: stock?.location.code ?? '…' })}</DialogTitle>
-            <DialogDescription>{t('wms.st.locations.stockOfDesc')}</DialogDescription>
-          </DialogHeader>
-          <ul className="max-h-80 space-y-2 px-5 pb-5 overflow-auto text-sm">
-            {(stock?.levels ?? []).map((lv) => (
-              <li
-                key={lv.id}
-                className="flex justify-between gap-2 rounded-md bg-muted/40 px-3 py-2"
-              >
-                <span className="truncate">{lv.variant.title}</span>
-                <span className="shrink-0 font-mono">
-                  {lv.onHand}
-                  {lv.reserved ? ` (−${lv.reserved})` : ''}
-                </span>
-              </li>
-            ))}
-            {stock && stock.levels.length === 0 ? (
-              <li className="text-muted-foreground">{t('wms.st.locations.empty')}</li>
-            ) : null}
-          </ul>
-        </DialogContent>
+        <ModalContent size="md">
+          <ModalHeader
+            title={t('wms.st.locations.stockOf', { code: stock?.location.code ?? '…' })}
+            description={t('wms.st.locations.stockOfDesc')}
+            onClose={() => setStockLocId(null)}
+          />
+          <ModalBody className="overflow-visible pb-5">
+            <ul className="max-h-80 space-y-2 overflow-auto text-sm">
+              {(stock?.levels ?? []).map((lv) => (
+                <li
+                  key={lv.id}
+                  className="flex justify-between gap-2 rounded-md bg-muted/40 px-3 py-2"
+                >
+                  <span className="truncate">{lv.variant.title}</span>
+                  <span className="shrink-0 font-mono">
+                    {lv.onHand}
+                    {lv.reserved ? ` (−${lv.reserved})` : ''}
+                  </span>
+                </li>
+              ))}
+              {stock && stock.levels.length === 0 ? (
+                <li className="text-muted-foreground">{t('wms.st.locations.empty')}</li>
+              ) : null}
+            </ul>
+          </ModalBody>
+        </ModalContent>
       </Dialog>
 
       <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
-        <DialogContent className="gap-4">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('wms.locations.bulkTitle')}</DialogTitle>
-            <DialogDescription>{t('wms.locations.bulkDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 grid grid-cols-2 gap-3 text-sm">
-            <label className="col-span-2">
-              {t('wms.st.locations.aisle')}
-              <input
-                className="mt-1 h-9 w-full rounded-md border px-2"
+        <ModalContent size="md">
+          <ModalHeader
+            title={t('wms.locations.bulkTitle')}
+            description={t('wms.locations.bulkDesc')}
+            onClose={() => setBulkOpen(false)}
+          />
+          <ModalBody className="grid grid-cols-2 gap-3 text-sm">
+            <div className="col-span-2">
+              <ModalFieldLabel htmlFor="bulk-aisle">{t('wms.st.locations.aisle')}</ModalFieldLabel>
+              <Input
+                id="bulk-aisle"
                 value={bulk.aisle}
                 onChange={(e) => setBulk((b) => ({ ...b, aisle: e.target.value }))}
               />
-            </label>
-            <label>
-              {t('wms.st.locations.rackFrom')}
-              <input
+            </div>
+            <div>
+              <ModalFieldLabel htmlFor="bulk-rack-from">{t('wms.st.locations.rackFrom')}</ModalFieldLabel>
+              <Input
+                id="bulk-rack-from"
                 type="number"
-                className="mt-1 h-9 w-full rounded-md border px-2"
                 value={bulk.rackFrom}
                 onChange={(e) => setBulk((b) => ({ ...b, rackFrom: Number(e.target.value) }))}
               />
-            </label>
-            <label>
-              {t('wms.st.locations.rackTo')}
-              <input
+            </div>
+            <div>
+              <ModalFieldLabel htmlFor="bulk-rack-to">{t('wms.st.locations.rackTo')}</ModalFieldLabel>
+              <Input
+                id="bulk-rack-to"
                 type="number"
-                className="mt-1 h-9 w-full rounded-md border px-2"
                 value={bulk.rackTo}
                 onChange={(e) => setBulk((b) => ({ ...b, rackTo: Number(e.target.value) }))}
               />
-            </label>
-            <label>
-              {t('wms.st.locations.levelFrom')}
-              <input
+            </div>
+            <div>
+              <ModalFieldLabel htmlFor="bulk-level-from">{t('wms.st.locations.levelFrom')}</ModalFieldLabel>
+              <Input
+                id="bulk-level-from"
                 type="number"
-                className="mt-1 h-9 w-full rounded-md border px-2"
                 value={bulk.levelFrom}
                 onChange={(e) => setBulk((b) => ({ ...b, levelFrom: Number(e.target.value) }))}
               />
-            </label>
-            <label>
-              {t('wms.st.locations.levelTo')}
-              <input
+            </div>
+            <div>
+              <ModalFieldLabel htmlFor="bulk-level-to">{t('wms.st.locations.levelTo')}</ModalFieldLabel>
+              <Input
+                id="bulk-level-to"
                 type="number"
-                className="mt-1 h-9 w-full rounded-md border px-2"
                 value={bulk.levelTo}
                 onChange={(e) => setBulk((b) => ({ ...b, levelTo: Number(e.target.value) }))}
               />
-            </label>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setBulkOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button disabled={busy} onClick={() => void runBulk()}>
-              {t('common.save')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+            </div>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setBulkOpen(false)}
+            confirmLabel={t('common.save')}
+            confirmDisabled={busy}
+            onConfirm={() => void runBulk()}
+          />
+        </ModalContent>
       </Dialog>
     </div>
   )

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, Printer, ScanLine } from 'lucide-react'
 
-import { Button, Checkbox, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Skeleton } from '@afterlead/ui'
+import { Button, Checkbox, Skeleton } from '@afterlead/ui'
 import { formatMoney } from '@afterlead/shared'
 
 import { LivreurLogo } from '@/components/livreur/LivreurLogo'
-import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useI18n } from '@/lib/i18n'
 import type { ScanMissingItem, ScanToPrint } from '@/lib/scan-dispatch-api'
 import { cn } from '@/lib/utils'
@@ -211,21 +212,24 @@ export function ToPrintSheet({
 }) {
   const { t } = useI18n()
   const items = toPrint?.items ?? []
+  const count = toPrint?.orderIds.length ?? 0
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>{t('exp.drawer.print.title', { count: toPrint?.orderIds.length ?? 0 })}</SheetTitle>
-          <SheetDescription className="sr-only">{t('exp.counter.toPrint')}</SheetDescription>
-        </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4">
+      <SheetContent showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 sm:max-w-md">
+        <ModalHeader
+          icon={<Printer className="size-4" strokeWidth={2} />}
+          title={t('exp.drawer.print.title', { count })}
+          description={t('exp.counter.toPrint')}
+          onClose={() => onOpenChange(false)}
+        />
+        <ModalBody>
           {items.length === 0 ? (
             <p className="text-sm text-neutral-500">{t('exp.drawer.print.empty')}</p>
           ) : (
             items.map((i) => (
               <div
                 key={i.orderId}
-                className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+                className="flex items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-[13px] dark:border-[#222227]"
               >
                 <span className="font-mono font-semibold">#{cleanRef(i.ref)}</span>
                 <span className="min-w-0 flex-1 truncate">{i.customerName}</span>
@@ -238,13 +242,15 @@ export function ToPrintSheet({
               </div>
             ))
           )}
-        </div>
-        <SheetFooter>
-          <Button type="button" disabled={items.length === 0 || busy} loading={busy} onClick={onPrint}>
-            <Printer />
-            {t(items.length === 1 ? 'ship.print.button.one' : 'ship.print.button', { count: items.length })}
-          </Button>
-        </SheetFooter>
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={() => onOpenChange(false)}
+          confirmLabel={t(count === 1 ? 'ship.print.button.one' : 'ship.print.button', { count })}
+          confirmDisabled={items.length === 0 || busy}
+          confirmLoading={busy}
+          onConfirm={onPrint}
+        />
       </SheetContent>
     </Sheet>
   )
@@ -339,12 +345,14 @@ export function MissingSheet({
   const items = query.data?.items ?? []
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>{t('exp.drawer.missing.title', { count: query.data?.total ?? 0 })}</SheetTitle>
-          <SheetDescription className="sr-only">{t('exp.counter.toScan')}</SheetDescription>
-        </SheetHeader>
-        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 pb-4">
+      <SheetContent showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 sm:max-w-md">
+        <ModalHeader
+          icon={<ScanLine className="size-4" strokeWidth={2} />}
+          title={t('exp.drawer.missing.title', { count: query.data?.total ?? 0 })}
+          description={t('exp.counter.toScan')}
+          onClose={() => onOpenChange(false)}
+        />
+        <ModalBody>
           {query.isPending ? (
             [0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full rounded-lg" />)
           ) : query.isError ? (
@@ -355,7 +363,7 @@ export function MissingSheet({
             items.map((m) => (
               <div
                 key={m.orderId}
-                className="flex items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+                className="flex items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-[13px] dark:border-[#222227]"
               >
                 <span className="font-mono font-semibold">#{cleanRef(m.ref)}</span>
                 <span className="min-w-0 flex-1 truncate">{m.customerName}</span>
@@ -364,7 +372,7 @@ export function MissingSheet({
               </div>
             ))
           )}
-        </div>
+        </ModalBody>
       </SheetContent>
     </Sheet>
   )
@@ -396,15 +404,17 @@ export function ReprintDialog({
       return next
     })
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] max-w-2xl gap-4 sm:max-w-2xl">
-        <DialogHeader className="px-5 pt-5">
-          <DialogTitle>{t('ship.reprint.title')}</DialogTitle>
-          <DialogDescription>{t('ship.reprint.hint')}</DialogDescription>
-        </DialogHeader>
-        <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto px-5">
+    <Modal open={open} onOpenChange={onOpenChange}>
+      <ModalContent size="lg">
+        <ModalHeader
+          icon={<Printer className="size-4" strokeWidth={2} />}
+          title={t('ship.reprint.title')}
+          description={t('ship.reprint.hint')}
+          onClose={() => onOpenChange(false)}
+        />
+        <ModalBody>
           {query.isPending ? (
-            <div className="space-y-1.5" aria-busy>
+            <div className="grid gap-1.5" aria-busy>
               {[0, 1, 2].map((i) => (
                 <Skeleton key={i} className="h-10 w-full rounded-lg" />
               ))}
@@ -415,7 +425,7 @@ export function ReprintDialog({
             <p className="text-sm text-neutral-500">{t('ship.reprint.empty')}</p>
           ) : (
             <>
-              <label className="flex items-center gap-2 px-1 text-[13px] font-medium">
+              <label className="flex items-center gap-2 text-[13px] font-medium">
                 <Checkbox
                   checked={picked.size === rows.length}
                   onCheckedChange={(on) => setPicked(on === true ? new Set(rows.map((r) => r.orderId)) : new Set())}
@@ -425,7 +435,7 @@ export function ReprintDialog({
               {rows.map((r) => (
                 <label
                   key={r.orderId}
-                  className="flex cursor-pointer items-center gap-3 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-[13px] dark:border-neutral-800 dark:bg-neutral-900"
+                  className="flex cursor-pointer items-center gap-3 rounded-[10px] border border-neutral-200 px-3 py-2 text-[13px] dark:border-[#222227]"
                 >
                   <Checkbox checked={picked.has(r.orderId)} onCheckedChange={(on) => toggle(r.orderId, on === true)} />
                   <span className="font-mono font-semibold">#{cleanRef(r.ref)}</span>
@@ -436,17 +446,15 @@ export function ReprintDialog({
               ))}
             </>
           )}
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            {t('ship.reprint.cancel')}
-          </Button>
-          <Button type="button" disabled={picked.size === 0} onClick={() => onPrint([...picked])}>
-            <Printer />
-            {t('ship.reprint.button', { count: picked.size })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('ship.reprint.cancel')}
+          onCancel={() => onOpenChange(false)}
+          confirmLabel={t('ship.reprint.button', { count: picked.size })}
+          confirmDisabled={picked.size === 0}
+          onConfirm={() => onPrint([...picked])}
+        />
+      </ModalContent>
+    </Modal>
   )
 }

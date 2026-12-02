@@ -1,19 +1,21 @@
 import { useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Camera, Check, CircleAlert, Printer } from 'lucide-react'
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  ImageThumb,
-  toast,
-} from '@afterlead/ui'
+import { Check, CircleAlert, ClipboardCheck, Printer } from 'lucide-react'
+import { ImageThumb, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import {
+  Dropzone,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+  type DropzoneValue,
+} from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
@@ -42,7 +44,7 @@ import {
   type FinishRow,
 } from './handout-finish'
 import { printHandoutSlip } from './handout-print'
-import { ErrorNote, Field, QtyInput } from './handout-ui'
+import { QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText } from './handout-utils'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
@@ -63,13 +65,13 @@ type Props = {
 export function HandoutFinishDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
-    <Dialog open={props.open && props.handout != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-3xl bg-surface-2">
+    <Modal open={props.open && props.handout != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
+      <ModalContent size="lg">
         {props.open && props.handout != null ? (
           <FinishBody key={props.handout.id} {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -87,6 +89,7 @@ function FinishBody({
   const locationsOff = useLocationsOff()
   const { locations } = useReturnLocations(handout.warehouse.id, open && !locationsOff)
   const [rows, setRows] = useState<Record<string, FinishRow>>({})
+  const [photoDrafts, setPhotoDrafts] = useState<Record<string, DropzoneValue | null>>({})
   const [toLocationId, setToLocationId] = useState('')
   const [gapReason, setGapReason] = useState<HandoutGapReason | ''>('')
   const [gapNote, setGapNote] = useState('')
@@ -94,6 +97,7 @@ function FinishBody({
   const [closed, setClosed] = useState<HandoutDetail | null>(null)
   // One id per dialog: a retry after a timeout replays the same booking instead of doing it twice.
   const mutationId = useRef(newHandoutMutationId())
+  const optional = `(${t('address.optional')})`
 
   const templatesQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'templates', 'active') : ['orders', 'handouts', 'templates', 'off'],
@@ -124,9 +128,10 @@ function FinishBody({
     patch(id, { bags: { ...cur, [size]: n }, bagsTouched: true })
   }
 
-  async function onPhoto(variantId: string, file: File | undefined) {
-    if (!token || !file) return
+  async function onPhoto(variantId: string, file: File) {
+    if (!token) return
     if (!PHOTO_TYPES.includes(file.type) || file.size > PHOTO_MAX) {
+      setPhotoDrafts((prev) => ({ ...prev, [variantId]: null }))
       toast.error(t('wmsHandout.return.photoTooBig'))
       return
     }
@@ -135,9 +140,24 @@ function FinishBody({
       const res = await uploadHandoutPhoto(token, { mimeType: file.type, contentBase64: await fileToBase64(file) })
       patch(variantId, { photo: { key: res.key, mimeType: res.mimeType }, uploading: false })
     } catch (e) {
+      setPhotoDrafts((prev) => ({ ...prev, [variantId]: null }))
       patch(variantId, { uploading: false })
       toast.error(errText(e, t('common.error')))
     }
+  }
+
+  function onDropPhoto(variantId: string, next: DropzoneValue | null) {
+    setPhotoDrafts((prev) => ({ ...prev, [variantId]: next }))
+    if (!next) {
+      patch(variantId, { photo: null })
+      return
+    }
+    if (next.kind !== 'file') {
+      setPhotoDrafts((prev) => ({ ...prev, [variantId]: null }))
+      toast.error(t('wmsHandout.return.photoFile'))
+      return
+    }
+    void onPhoto(variantId, next.file)
   }
 
   function succeed(h: HandoutDetail) {
@@ -191,130 +211,157 @@ function FinishBody({
     }
   }
 
+  const close = () => {
+    if (!busy) onClose()
+  }
+
   if (closed) {
     return (
       <>
-        <DialogHeader className="px-4 pt-4">
-          <DialogTitle>{t('wmsHandout.finish.doneTitle', { name: handout.worker.name })}</DialogTitle>
-          <DialogDescription>
+        <ModalHeader
+          icon={<Printer className="size-4" strokeWidth={2} />}
+          title={t('wmsHandout.finish.doneTitle', { name: handout.worker.name })}
+          description={handout.warehouse.name}
+          onClose={onClose}
+        />
+        <ModalBody>
+          <p>
             {t('wmsHandout.finish.doneBody', {
               bags: closed.totals.prepacked,
               good: closed.totals.returnedGood,
               damaged: closed.totals.returnedDamaged,
               missing: closed.totals.lost,
             })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.close')}
-          </Button>
-          <Button onClick={() => void printHandoutSlip(t, closed, locale, !locationsOff)}>
-            <Printer className="size-4" />
-            {t('wmsHandout.finish.print')}
-          </Button>
-        </DialogFooter>
+          </p>
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.close')}
+          onCancel={onClose}
+          confirmLabel={t('wmsHandout.finish.print')}
+          onConfirm={() => void printHandoutSlip(t, closed, locale, !locationsOff)}
+        />
       </>
     )
   }
 
   return (
     <>
-      <DialogHeader className="px-4 pt-4">
-        <DialogTitle>{t('wmsHandout.finish.title', { name: handout.worker.name })}</DialogTitle>
-        <DialogDescription>{t('wmsHandout.finish.intro')}</DialogDescription>
-      </DialogHeader>
-      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
+      <ModalHeader
+        tone={missing > 0 ? 'danger' : 'default'}
+        icon={<ClipboardCheck className="size-4" strokeWidth={2} />}
+        title={t('wmsHandout.finish.title', { name: handout.worker.name })}
+        description={handout.warehouse.name}
+        onClose={close}
+      />
+      <ModalBody>
+        <p className="text-[13px] text-neutral-500">{t('wmsHandout.finish.intro')}</p>
         {lines.length === 0 ? (
-          <p className="rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200">
-            {t('wmsHandout.finish.nothingLeft')}
-          </p>
+          <p className="text-sm text-emerald-800 dark:text-emerald-200">{t('wmsHandout.finish.nothingLeft')}</p>
         ) : null}
-        <ul className="divide-y divide-surface-border rounded-lg border border-surface-border empty:hidden">
+        <ul className="grid gap-2">
           {view.map(({ l, r, sizes, rec }) => (
-            <li key={l.variantId} className="flex flex-col gap-2 px-3 py-2.5">
+            <li key={l.variantId} className="grid gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]">
               <div className="flex items-center gap-2">
                 <ImageThumb src={l.variant?.imageUrl ?? undefined} name={l.variant?.title ?? ''} size={32} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{l.variant?.title ?? l.variantId}</p>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-[12px] text-neutral-500">
                     {t('wmsHandout.finish.sorti', { taken: l.taken, done: rec.alreadyDone })}
                   </p>
                 </div>
                 <Recon gap={rec.gap} />
               </div>
               <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                <fieldset className="flex flex-col gap-1">
-                  <legend className="mb-1 text-xs font-medium text-muted-foreground">{t('wmsHandout.finish.bags')}</legend>
+                <div>
+                  <ModalFieldLabel>{t('wmsHandout.finish.bags')}</ModalFieldLabel>
                   <div className="flex flex-wrap gap-3">
                     {sizes.map((size) => (
-                      <label key={size} className="flex flex-col gap-1 text-xs">
-                        <span>{bagKindLabel(t, size)}</span>
+                      <div key={size}>
+                        <ModalFieldLabel>{bagKindLabel(t, size)}</ModalFieldLabel>
                         <QtyInput
                           label={`${l.variant?.title ?? ''} · ${bagKindLabel(t, size) ?? ''}`}
                           value={r.bags[size] ?? 0}
                           invalid={rec.extra > 0}
                           onChange={(n) => setBag(l.variantId, size, n)}
                         />
-                      </label>
+                      </div>
                     ))}
                   </div>
-                </fieldset>
-                <label className="flex flex-col gap-1 text-xs">
-                  <span>{t('wmsHandout.finish.loose')}</span>
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('wmsHandout.finish.loose')}</ModalFieldLabel>
                   <QtyInput
                     label={t('wmsHandout.finish.loose')}
                     value={r.good}
                     invalid={rec.extra > 0}
                     onChange={(n) => patch(l.variantId, { good: n, goodTouched: true })}
                   />
-                </label>
-                <label className="flex flex-col gap-1 text-xs">
-                  <span>{t('wmsHandout.finish.damaged')}</span>
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('wmsHandout.finish.damaged')}</ModalFieldLabel>
                   <QtyInput
                     label={t('wmsHandout.finish.damaged')}
                     value={r.damaged}
                     invalid={rec.extra > 0}
                     onChange={(n) => patch(l.variantId, { damaged: n })}
                   />
-                </label>
+                </div>
               </div>
               {r.damaged > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-md bg-red-50/60 p-2 dark:bg-red-950/20">
-                  <select
-                    aria-label={t('wmsHandout.return.reason')}
-                    className={cn(control, 'w-auto min-w-[10rem]', !r.reason && 'border-amber-400')}
-                    value={r.reason}
-                    onChange={(e) => patch(l.variantId, { reason: e.target.value as HandoutDamageReason })}
-                  >
-                    <option value="">{t('wmsHandout.return.reason')}</option>
-                    {HANDOUT_DAMAGE_REASONS.map((k) => (
-                      <option key={k} value={k}>
-                        {t(`wmsHandout.reason.${k}`)}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    className={cn(control, 'min-w-[10rem] flex-1')}
-                    placeholder={t('wmsHandout.return.note')}
-                    aria-label={t('wmsHandout.return.note')}
-                    value={r.note}
-                    maxLength={500}
-                    onChange={(e) => patch(l.variantId, { note: e.target.value })}
-                  />
-                  <Button variant="secondary" size="sm" asChild disabled={r.uploading}>
-                    <label className="cursor-pointer">
-                      {r.photo ? <Check className="size-4" /> : <Camera className="size-4" />}
-                      {r.photo ? t('wmsHandout.return.photoDone') : t('wmsHandout.return.photoAdd')}
-                      <input
-                        type="file"
-                        accept={PHOTO_TYPES.join(',')}
-                        capture="environment"
-                        className="sr-only"
-                        onChange={(e) => void onPhoto(l.variantId, e.target.files?.[0])}
-                      />
-                    </label>
-                  </Button>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <ModalFieldLabel>{t('wmsHandout.return.reason')}</ModalFieldLabel>
+                    <Select
+                      value={r.reason || '__none__'}
+                      onValueChange={(v) => {
+                        if (v !== '__none__') patch(l.variantId, { reason: v as HandoutDamageReason })
+                      }}
+                    >
+                      <SelectTrigger
+                        aria-label={t('wmsHandout.return.reason')}
+                        className={cn('w-full', !r.reason && 'border-amber-400')}
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__" disabled>
+                          {t('wmsHandout.return.reason')}
+                        </SelectItem>
+                        {HANDOUT_DAMAGE_REASONS.map((k) => (
+                          <SelectItem key={k} value={k}>
+                            {t(`wmsHandout.reason.${k}`)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <ModalFieldLabel optional optionalLabel={optional}>
+                      {t('wmsHandout.return.note')}
+                    </ModalFieldLabel>
+                    <input
+                      className={control}
+                      aria-label={t('wmsHandout.return.note')}
+                      value={r.note}
+                      maxLength={500}
+                      onChange={(e) => patch(l.variantId, { note: e.target.value })}
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <ModalFieldLabel optional optionalLabel={optional}>
+                      {t('wmsHandout.return.photo')}
+                    </ModalFieldLabel>
+                    <Dropzone
+                      value={photoDrafts[l.variantId] ?? null}
+                      onChange={(next) => onDropPhoto(l.variantId, next)}
+                      accept={PHOTO_TYPES.join(',')}
+                      maxBytes={PHOTO_MAX}
+                      disabled={r.uploading}
+                      title={r.photo ? t('wmsHandout.return.photoDone') : t('wmsHandout.return.photoAdd')}
+                      hint={t('wmsHandout.return.photoTooBig')}
+                      pasteUrlLabel={t('wmsHandout.return.photo')}
+                    />
+                  </div>
                 </div>
               ) : null}
             </li>
@@ -322,71 +369,87 @@ function FinishBody({
         </ul>
 
         {!locationsOff && view.some((v) => v.r.good > 0) ? (
-          <Field label={t('wmsHandout.return.to')} className="max-w-xs">
-            <select className={control} value={toLocationId} onChange={(e) => setToLocationId(e.target.value)}>
-              <option value="">{t('wmsHandout.return.defaultLocation')}</option>
-              {locations
-                .filter((x) => !x.isDefault)
-                .map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.code}
-                  </option>
-                ))}
-            </select>
-          </Field>
+          <div className="max-w-xs">
+            <ModalFieldLabel>{t('wmsHandout.return.to')}</ModalFieldLabel>
+            <Select value={toLocationId || '__default__'} onValueChange={(v) => setToLocationId(v === '__default__' ? '' : v)}>
+              <SelectTrigger className="w-full" aria-label={t('wmsHandout.return.to')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">{t('wmsHandout.return.defaultLocation')}</SelectItem>
+                {locations
+                  .filter((x) => !x.isDefault)
+                  .map((x) => (
+                    <SelectItem key={x.id} value={x.id}>
+                      {x.code}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
         ) : null}
 
-        {extra > 0 ? <ErrorNote>{t('wmsHandout.finish.extraBlock', { n: extra })}</ErrorNote> : null}
+        {extra > 0 ? <ModalFieldHelp error>{t('wmsHandout.finish.extraBlock', { n: extra })}</ModalFieldHelp> : null}
         {missing > 0 ? (
-          <section
-            aria-label={t('wmsHandout.finish.gap.title')}
-            className="flex flex-col gap-2 rounded-lg border border-red-300 bg-red-50/60 p-3 dark:border-red-900/60 dark:bg-red-950/20"
-          >
+          <div className="grid gap-2" aria-label={t('wmsHandout.finish.gap.title')}>
             <p className="text-sm font-medium text-red-700 dark:text-red-300">
               {t('wmsHandout.finish.gap.title', { n: missing })}
             </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label={t('wmsHandout.finish.gap.reason')}
-                className={cn(control, 'w-auto min-w-[12rem]', !gapReason && 'border-amber-400')}
-                value={gapReason}
-                onChange={(e) => setGapReason(e.target.value as HandoutGapReason | '')}
+            <div>
+              <ModalFieldLabel>{t('wmsHandout.finish.gap.reason')}</ModalFieldLabel>
+              <Select
+                value={gapReason || '__none__'}
+                onValueChange={(v) => {
+                  if (v !== '__none__') setGapReason(v as HandoutGapReason)
+                }}
               >
-                <option value="">{t('wmsHandout.finish.gap.reason')}</option>
-                {HANDOUT_GAP_REASONS.map((k) => (
-                  <option key={k} value={k}>
-                    {t(`wmsHandout.finish.gap.${k}`)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger
+                  aria-label={t('wmsHandout.finish.gap.reason')}
+                  className={cn('w-full', !gapReason && 'border-amber-400')}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__" disabled>
+                    {t('wmsHandout.finish.gap.reason')}
+                  </SelectItem>
+                  {HANDOUT_GAP_REASONS.map((k) => (
+                    <SelectItem key={k} value={k}>
+                      {t(`wmsHandout.finish.gap.${k}`)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <Textarea
-              rows={2}
-              value={gapNote}
-              maxLength={900}
-              aria-label={t('wmsHandout.finish.gap.note')}
-              placeholder={gapReason === 'OTHER' ? t('wmsHandout.finish.gap.noteRequired') : t('wmsHandout.finish.gap.note')}
-              onChange={(e) => setGapNote(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">{t('wmsHandout.finish.gap.hint')}</p>
-          </section>
+            <div>
+              <ModalFieldLabel optional={gapReason !== 'OTHER'} optionalLabel={optional} htmlFor="handout-gap-note">
+                {t('wmsHandout.return.note')}
+              </ModalFieldLabel>
+              <Textarea
+                id="handout-gap-note"
+                rows={2}
+                value={gapNote}
+                maxLength={900}
+                aria-label={t('wmsHandout.finish.gap.note')}
+                placeholder={gapReason === 'OTHER' ? t('wmsHandout.finish.gap.noteRequired') : t('wmsHandout.finish.gap.note')}
+                onChange={(e) => setGapNote(e.target.value)}
+              />
+            </div>
+            <ModalFieldHelp>{t('wmsHandout.finish.gap.hint')}</ModalFieldHelp>
+          </div>
         ) : null}
-        {missingDamageReason ? <ErrorNote>{t('wmsHandout.return.reasonRequired')}</ErrorNote> : null}
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-      </div>
-      <DialogFooter>
-        <Button variant="secondary" onClick={onClose} disabled={busy}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          variant={missing > 0 ? 'destructive' : 'primary'}
-          loading={busy}
-          disabled={busy || blocked}
-          onClick={() => void submit()}
-        >
-          {t('wmsHandout.finish.submit')}
-        </Button>
-      </DialogFooter>
+        {missingDamageReason ? <ModalFieldHelp error>{t('wmsHandout.return.reasonRequired')}</ModalFieldHelp> : null}
+        {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('common.cancel')}
+        onCancel={close}
+        confirmLabel={t('wmsHandout.finish.submit')}
+        confirmTone={missing > 0 ? 'danger' : 'default'}
+        confirmDisabled={busy || blocked}
+        confirmLoading={busy}
+        onConfirm={() => void submit()}
+      />
     </>
   )
 }

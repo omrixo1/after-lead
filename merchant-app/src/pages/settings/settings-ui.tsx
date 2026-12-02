@@ -7,18 +7,19 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { AlertTriangle, Check, X } from 'lucide-react'
+import { AlertTriangle, Check } from 'lucide-react'
 import { useBlocker } from 'react-router-dom'
 
 import {
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { Button, InfoTip, toast as toastApi } from '@afterlead/ui'
+  Button,
+  InfoTip,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  toast as toastApi,
+  type ModalSize,
+} from '@afterlead/ui'
 import { ChevronDown } from 'lucide-react'
 
 import { Switch } from '@/components/ui/switch'
@@ -418,7 +419,7 @@ export function useSettingsToast() {
   return { toast: null as { message: string; tone: 'success' | 'error' } | null, showSuccess, showError, dismiss }
 }
 
-/** Polished settings modal shell (header / body / footer). */
+/** Settings modal shell → shared Modal primitives (sm 400 / md 600 / lg 760). */
 export function SettingsModalContent({
   children,
   className,
@@ -428,19 +429,11 @@ export function SettingsModalContent({
   className?: string
   size?: 'sm' | 'md' | 'lg' | 'xl'
 }) {
+  const mapped: ModalSize = size === 'xl' || size === 'lg' ? 'lg' : size === 'sm' ? 'sm' : 'md'
   return (
-    <DialogContent
-      className={cn(
-        'gap-0 overflow-hidden border-surface-border bg-surface-2 p-0 shadow-2xl',
-        size === 'sm' && 'max-w-sm',
-        size === 'md' && 'max-w-md',
-        size === 'lg' && 'max-w-lg',
-        size === 'xl' && 'max-w-2xl',
-        className,
-      )}
-    >
+    <ModalContent size={mapped} className={className}>
       {children}
-    </DialogContent>
+    </ModalContent>
   )
 }
 
@@ -449,52 +442,22 @@ export function SettingsModalHeader({
   title,
   description,
   tone = 'default',
+  onClose,
 }: {
   icon?: ReactNode
-  title: string
-  description?: string
+  title: ReactNode
+  description?: ReactNode
   tone?: 'default' | 'warning' | 'danger'
+  onClose?: () => void
 }) {
-  const { t } = useI18n()
-  const iconWrap =
-    tone === 'danger'
-      ? 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
-      : tone === 'warning'
-        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-200'
-        : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200'
-
   return (
-    <DialogHeader className="relative gap-0 border-b border-neutral-200 px-5 py-4 pe-12 text-left dark:border-neutral-700 sm:px-6 sm:py-5">
-      <div className="flex items-start gap-3">
-        {icon ? (
-          <span
-            className={cn(
-              'inline-flex size-10 shrink-0 items-center justify-center rounded-xl',
-              iconWrap,
-            )}
-          >
-            {icon}
-          </span>
-        ) : null}
-        <div className="min-w-0 space-y-1">
-          <DialogTitle className="text-[17px] font-semibold leading-6 tracking-tight text-neutral-900 dark:text-neutral-50">
-            {title}
-          </DialogTitle>
-          {description ? (
-            <DialogDescription className="text-[13px] leading-5 text-neutral-600 dark:text-neutral-300">
-              {description}
-            </DialogDescription>
-          ) : null}
-        </div>
-      </div>
-      <DialogClose
-        type="button"
-        className="absolute end-3 top-3 inline-flex size-8 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-800 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-        aria-label={t('common.close')}
-      >
-        <X className="size-4" />
-      </DialogClose>
-    </DialogHeader>
+    <ModalHeader
+      icon={icon}
+      title={title}
+      description={description}
+      tone={tone === 'danger' ? 'danger' : 'default'}
+      onClose={onClose}
+    />
   )
 }
 
@@ -505,11 +468,7 @@ export function SettingsModalBody({
   children: ReactNode
   className?: string
 }) {
-  return (
-    <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5', className)}>
-      {children}
-    </div>
-  )
+  return <ModalBody className={className}>{children}</ModalBody>
 }
 
 export function SettingsModalFooter({
@@ -519,16 +478,7 @@ export function SettingsModalFooter({
   children: ReactNode
   className?: string
 }) {
-  return (
-    <DialogFooter
-      className={cn(
-        'gap-2 border-t border-neutral-200 bg-neutral-50/80 px-5 py-3.5 dark:border-neutral-700 dark:bg-neutral-950/50 sm:px-6',
-        className,
-      )}
-    >
-      {children}
-    </DialogFooter>
-  )
+  return <ModalFooter className={className}>{children}</ModalFooter>
 }
 
 /** Selectable option row for confirm dialogs. */

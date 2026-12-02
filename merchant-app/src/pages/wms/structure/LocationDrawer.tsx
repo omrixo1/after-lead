@@ -8,7 +8,8 @@ import { typo } from '@afterlead/ui'
 import { useAuth } from '@/auth/auth-context'
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useI18n } from '@/lib/i18n'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { queryKeys } from '@/lib/query-keys'
@@ -89,28 +90,28 @@ export function LocationDrawer({
 
   return (
     <Sheet open={Boolean(locationId)} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 sm:max-w-md">
+      <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         {!d || detail.isLoading ? (
           <>
-            <SheetHeader className="sr-only">
-              <SheetTitle>{t('common.loading')}</SheetTitle>
-            </SheetHeader>
+            <ModalHeader className="sr-only" title={t('common.loading')} onClose={onClose} />
             <DrawerSkeleton />
           </>
         ) : (
           <>
-            <SheetHeader className="border-b border-neutral-200 p-5 dark:border-white/[0.08]">
-              <SheetTitle className="font-mono text-[18px]" title={position ?? undefined}>
-                {loc!.code}
-              </SheetTitle>
-              <SheetDescription>
-                {[loc!.areaName, loc!.rackType ? t(RACK_TYPE_META[loc!.rackType].label) : null]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </SheetDescription>
-            </SheetHeader>
+            <ModalHeader
+              className="border-b border-neutral-200 dark:border-white/[0.08]"
+              title={
+                <span className="font-mono text-[18px]" title={position ?? undefined}>
+                  {loc!.code}
+                </span>
+              }
+              description={[loc!.areaName, loc!.rackType ? t(RACK_TYPE_META[loc!.rackType].label) : null]
+                .filter(Boolean)
+                .join(' · ')}
+              onClose={onClose}
+            />
 
-            <div className="space-y-6 p-5">
+            <ModalBody className="space-y-6">
               {rack ? (
                 <Section title={t('wms.shelves.drawer.where')}>
                   <div className="flex items-end gap-4 rounded-xl bg-neutral-50 p-4 dark:bg-white/[0.03]">
@@ -256,7 +257,7 @@ export function LocationDrawer({
                   <p className={typo.secondary}>{t('wms.structure.drawer.noMovements')}</p>
                 )}
               </Section>
-            </div>
+            </ModalBody>
           </>
         )}
       </SheetContent>

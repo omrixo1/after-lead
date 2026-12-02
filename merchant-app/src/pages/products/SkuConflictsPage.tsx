@@ -1,19 +1,28 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { formatMoney } from '@afterlead/shared'
-import { EmptyState, FilterSelect, FilterSelectItem, toast } from '@afterlead/ui'
+import { EmptyState, toast } from '@afterlead/ui'
 import { ImageOff, ShieldCheck } from 'lucide-react'
 
 import { SkuConflictsSkeleton } from '@/components/skeletons/page-skeletons'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { dt } from '@/components/data-table'
@@ -344,29 +353,31 @@ export function SkuConflictsPage({
         )}
       </div>
 
-      <Dialog open={same != null} onOpenChange={(next) => !next && busyKey == null && setSame(null)}>
-        <DialogContent className="max-w-lg bg-surface-2">
-          <div className="min-h-0 space-y-3 overflow-y-auto p-4">
-            <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
-              {t('skuc.same.title')}
-            </DialogTitle>
-            <DialogDescription className="text-[12px] leading-relaxed text-neutral-500">{t('skuc.same.body')}</DialogDescription>
+      <Modal open={same != null} onOpenChange={(next) => !next && busyKey == null && setSame(null)}>
+        <ModalContent size="md">
+          <ModalHeader
+            icon={<ShieldCheck className="size-4" strokeWidth={2} />}
+            title={t('skuc.same.title')}
+            onClose={() => busyKey == null && setSame(null)}
+          />
+          <ModalBody>
+            <p className="text-[13px] leading-relaxed text-neutral-500">{t('skuc.same.body')}</p>
             {same ? (
               <>
-                <div className="space-y-1">
-                  <span className={cn('block text-[12px] font-medium', dt.primary)}>{t('skuc.same.base')}</span>
-                  <FilterSelect
-                    className="h-8 w-full rounded-lg border border-neutral-200 bg-white px-2.5 text-[13px] dark:border-white/10 dark:bg-white/[0.04]"
-                    value={baseId}
-                    onValueChange={(id) => changeBase(same, id)}
-                    aria-label={t('skuc.same.base')}
-                  >
-                    {same.variants.map((v) => (
-                      <FilterSelectItem key={v.variantId} value={v.variantId}>
-                        {v.productTitle} · {v.variantTitle}
-                      </FilterSelectItem>
-                    ))}
-                  </FilterSelect>
+                <div>
+                  <ModalFieldLabel>{t('skuc.same.base')}</ModalFieldLabel>
+                  <Select value={baseId || undefined} onValueChange={(id) => changeBase(same, id)}>
+                    <SelectTrigger className="h-9 w-full" aria-label={t('skuc.same.base')}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {same.variants.map((v) => (
+                        <SelectItem key={v.variantId} value={v.variantId}>
+                          {v.productTitle} · {v.variantTitle}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <ul className="space-y-2">
                   {sameOthers.map((v) => {
@@ -391,25 +402,25 @@ export function SkuConflictsPage({
                     )
                   })}
                 </ul>
-                {!sameValid ? <p className="text-[12px] text-red-600">{t('skuc.same.invalid', { max: MAX_N })}</p> : null}
+                {!sameValid ? <ModalFieldHelp error>{t('skuc.same.invalid', { max: MAX_N })}</ModalFieldHelp> : null}
                 <label className="flex items-start gap-2 text-[12px]">
                   <Checkbox checked={merge} onCheckedChange={(on) => setMerge(Boolean(on))} aria-label={t('skuc.same.merge')} />
                   <span className={dt.primary}>{t('skuc.same.merge')}</span>
                 </label>
-                {rowErrors[same.key] ? <p className="text-[12px] text-red-600">{rowErrors[same.key]}</p> : null}
+                {rowErrors[same.key] ? <ModalFieldHelp error>{rowErrors[same.key]}</ModalFieldHelp> : null}
               </>
             ) : null}
-          </div>
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => setSame(null)} disabled={busyKey != null}>
-              {t('skuc.different.cancel')}
-            </Button>
-            <Button type="button" onClick={() => void confirmSame()} loading={busyKey != null} disabled={!sameValid}>
-              {t('skuc.same.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('skuc.different.cancel')}
+            onCancel={() => setSame(null)}
+            confirmLabel={t('skuc.same.confirm')}
+            confirmDisabled={!sameValid || busyKey != null}
+            confirmLoading={busyKey != null}
+            onConfirm={() => void confirmSame()}
+          />
+        </ModalContent>
+      </Modal>
     </section>
   )
 }

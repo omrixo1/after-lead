@@ -20,12 +20,14 @@ import { integrationLabel } from '@/lib/sales-channels-api'
 import { movementTypeLabel } from '@/lib/stock-movement-types'
 import { dt, dtFont } from '@/components/data-table'
 import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatMoneyAmount } from '@afterlead/shared'
@@ -461,14 +463,20 @@ export function ProductDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        showCloseButton={false}
         className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[780px] sm:max-w-[780px] dark:text-neutral-100"
         style={dtFont}
       >
-        <SheetHeader className="sticky top-0 z-10 shrink-0 border-b border-neutral-100 bg-surface-2 px-5 pb-4 pe-14 pt-5 dark:border-white/[0.08]">
-          <SheetTitle className="sr-only">
-            {data ? String(data.title ?? '') : t('productsUi.col.product')}
-          </SheetTitle>
-          <SheetDescription className="sr-only">{t('productsUi.detail.srDesc')}</SheetDescription>
+        <ModalHeader
+          className="sticky top-0 z-10 shrink-0 border-b border-neutral-100 bg-surface-2 pb-4 pt-5 dark:border-white/[0.08]"
+          title={
+            <span className="sr-only">
+              {data ? String(data.title ?? '') : t('productsUi.col.product')}
+            </span>
+          }
+          description={<span className="sr-only">{t('productsUi.detail.srDesc')}</span>}
+          onClose={() => onOpenChange(false)}
+        >
           {data ? (
             <div className="flex items-start gap-4">
               <div className="flex size-[72px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-neutral-100 ring-1 ring-black/[0.04] dark:bg-white/10 dark:ring-white/10">
@@ -521,7 +529,7 @@ export function ProductDetailSheet({
               {loading ? t('productsUi.detail.loading') : t('productsUi.col.product')}
             </div>
           )}
-        </SheetHeader>
+        </ModalHeader>
 
         <Tabs
           value={tab}
@@ -1276,15 +1284,14 @@ export function ProductDetailSheet({
                         }}
                       />
                     </label>
-                    <label className="block">
-                      <span className={cn('text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.category')}</span>
-                      <select
-                        className="mt-1 h-9 w-full rounded-lg border border-neutral-200 px-3 text-[13px] outline-none focus:border-neutral-300 dark:border-white/10 dark:bg-white/[0.04]"
-                        value={String((data?.categoryId as string | null) ?? '')}
+                    <div>
+                      <span className={cn('mb-1.5 block text-[12px] font-medium', dt.secondary)}>{t('productsUi.detail.category')}</span>
+                      <Select
+                        value={String((data?.categoryId as string | null) ?? '') || '__none__'}
                         disabled={!canManage}
-                        onChange={(e) => {
+                        onValueChange={(next) => {
                           if (!token || !id || !canManage) return
-                          const categoryId = e.target.value || null
+                          const categoryId = next === '__none__' ? null : next
                           void patchProduct(token, id, { categoryId })
                             .then(() => {
                               setData((prev) => (prev ? { ...prev, categoryId } : prev))
@@ -1293,14 +1300,19 @@ export function ProductDetailSheet({
                             .catch((err: Error) => setError(err.message))
                         }}
                       >
-                        <option value="">{t('productsUi.detail.noCategory')}</option>
-                        {categories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                        <SelectTrigger className="h-9 w-full">
+                          <SelectValue placeholder={t('productsUi.detail.noCategory')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__">{t('productsUi.detail.noCategory')}</SelectItem>
+                          {categories.map((c) => (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     {token && id ? (
                       <SuggestedProductsField
                         token={token}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { Button, Dialog, DialogContent, DialogDescription, DialogTitle } from '@afterlead/ui'
+import { Dialog, Input, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@afterlead/ui'
 
 import { useI18n } from '@/lib/i18n'
 
@@ -13,12 +13,9 @@ type ArrayDialogProps = {
 export function ArrayDialog({ open, ...props }: ArrayDialogProps & { open: boolean }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && props.onClose()}>
-      <DialogContent
-        overlayClassName="z-[55]"
-        className="z-[55] max-w-sm border-[var(--settings-border)] bg-[var(--card-bg)] p-5"
-      >
+      <ModalContent overlayClassName="z-[55]" className="z-[55] border-[var(--settings-border)] bg-[var(--card-bg)]" size="sm">
         <ArrayForm {...props} />
-      </DialogContent>
+      </ModalContent>
     </Dialog>
   )
 }
@@ -29,40 +26,42 @@ function ArrayForm({ onConfirm, onClose, defaultSpacing = 1.2 }: ArrayDialogProp
   const [spacing, setSpacing] = useState(defaultSpacing)
   return (
     <>
-      <DialogTitle className="text-[15px] font-semibold tracking-normal text-[var(--settings-title)]">
-        {t('wms.layout.arrayTitle')}
-      </DialogTitle>
-      <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">{t('wms.layout.arrayBody')}</DialogDescription>
-      <label className="mt-4 block text-[12px] text-[var(--settings-body)]">
-        {t('wms.layout.copies')}
-        <input
-          type="number"
-          min={1}
-          max={40}
-          value={count}
-          onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
-          className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
-        />
-      </label>
-      <label className="mt-3 block text-[12px] text-[var(--settings-body)]">
-        {t('wms.layout.spacingM')}
-        <input
-          type="number"
-          min={0.5}
-          step={0.1}
-          value={spacing}
-          onChange={(e) => setSpacing(Math.max(0.5, Number(e.target.value) || 0.5))}
-          className="mt-1 h-9 w-full rounded-md border border-[var(--settings-border)] px-2 text-[13px]"
-        />
-      </label>
-      <div className="mt-5 flex justify-end gap-2">
-        <Button type="button" variant="outline" onClick={onClose}>
-          {t('wms.layout.cancel')}
-        </Button>
-        <Button type="button" onClick={() => onConfirm({ count, spacingM: spacing })}>
-          {t('wms.layout.create')}
-        </Button>
-      </div>
+      <ModalHeader
+        className="[&_[data-slot=dialog-title]]:text-[var(--settings-title)] [&_[data-slot=dialog-description]]:text-[var(--settings-body)]"
+        title={t('wms.layout.arrayTitle')}
+        description={t('wms.layout.arrayBody')}
+        onClose={onClose}
+      />
+      <ModalBody>
+        <div>
+          <ModalFieldLabel htmlFor="array-copies">{t('wms.layout.copies')}</ModalFieldLabel>
+          <Input
+            id="array-copies"
+            type="number"
+            min={1}
+            max={40}
+            value={count}
+            onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+          />
+        </div>
+        <div>
+          <ModalFieldLabel htmlFor="array-spacing">{t('wms.layout.spacingM')}</ModalFieldLabel>
+          <Input
+            id="array-spacing"
+            type="number"
+            min={0.5}
+            step={0.1}
+            value={spacing}
+            onChange={(e) => setSpacing(Math.max(0.5, Number(e.target.value) || 0.5))}
+          />
+        </div>
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('wms.layout.cancel')}
+        onCancel={onClose}
+        confirmLabel={t('wms.layout.create')}
+        onConfirm={() => onConfirm({ count, spacingM: spacing })}
+      />
     </>
   )
 }

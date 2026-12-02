@@ -28,10 +28,10 @@ import {
 
 import {
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalHeader,
   MOTION_INSTANT,
   MOTION_SPRING,
   WizardProgress,
@@ -732,11 +732,13 @@ export function DesignerWizard({
   const { t } = useI18n()
   const total = 4
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
+    <Modal open={open} onOpenChange={(next) => !next && onClose()}>
+      <ModalContent
+        size="lg"
         overlayClassName="bg-black/45 backdrop-blur-[2px]"
-        className="max-w-lg border-[var(--settings-border)] bg-[var(--card-bg)] shadow-2xl"
+        className="border-[var(--settings-border)] bg-[var(--card-bg)] shadow-2xl"
       >
+        <ModalBody className="gap-0 p-0">
         <WizardProgress
           value={step + 1}
           total={total}
@@ -747,15 +749,19 @@ export function DesignerWizard({
           <p className="text-[11px] font-medium text-[var(--settings-nav-group)]">
             {t('wms.layout.wizard.stepOf', { n: step + 1, total })}
           </p>
-          <DialogTitle className="mt-1 text-[17px] font-semibold tracking-normal text-[var(--settings-title)]">
-            {step === 0 && t('wms.layout.wizard.roomSize')}
-            {step === 1 && t('wms.layout.wizard.chooseStart')}
-            {step === 2 && t('wms.layout.wizard.placeStorage')}
-            {step === 3 && t('wms.layout.wizard.reviewLater')}
-          </DialogTitle>
-          <DialogDescription className="mt-1 text-[12px] text-[var(--settings-body)]">
-            {t('wms.layout.wizard.desc')}
-          </DialogDescription>
+          <ModalHeader
+            className="border-0 px-0 pb-0 pt-1"
+            title={
+              step === 0
+                ? t('wms.layout.wizard.roomSize')
+                : step === 1
+                  ? t('wms.layout.wizard.chooseStart')
+                  : step === 2
+                    ? t('wms.layout.wizard.placeStorage')
+                    : t('wms.layout.wizard.reviewLater')
+            }
+            description={t('wms.layout.wizard.desc')}
+          />
 
           {step === 0 ? (
             <div className="mt-4 space-y-3">
@@ -763,8 +769,8 @@ export function DesignerWizard({
                 <RoomSizePreview widthM={widthM} heightM={heightM} />
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <label className="text-[12px] text-[var(--settings-body)]">
-                  {t('wms.layout.width')} {t('wms.layout.metersShort')}
+                <label className="block text-[12px] font-medium text-[var(--settings-body)]">
+                  <span className="mb-1 block">{t('wms.layout.width')} {t('wms.layout.metersShort')}</span>
                   <input
                     type="number"
                     value={widthM}
@@ -773,8 +779,8 @@ export function DesignerWizard({
                     dir="ltr"
                   />
                 </label>
-                <label className="text-[12px] text-[var(--settings-body)]">
-                  {t('wms.layout.depth')} {t('wms.layout.metersShort')}
+                <label className="block text-[12px] font-medium text-[var(--settings-body)]">
+                  <span className="mb-1 block">{t('wms.layout.depth')} {t('wms.layout.metersShort')}</span>
                   <input
                     type="number"
                     value={heightM}
@@ -854,8 +860,9 @@ export function DesignerWizard({
             </div>
           </div>
         </WizardStep>
-      </DialogContent>
-    </Dialog>
+        </ModalBody>
+      </ModalContent>
+    </Modal>
   )
 }
 

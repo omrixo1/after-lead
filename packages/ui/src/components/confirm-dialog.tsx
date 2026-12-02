@@ -1,17 +1,7 @@
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from './dialog'
-import { Button } from './button'
+import { ConfirmModal } from './modal'
 
 /**
- * Dialogue de confirmation universel : Annuler (secondaire) puis
- * l’action — destructive en dernier, toujours explicite.
+ * Dialogue de confirmation universel (alias → ConfirmModal).
  * Les libellés sont fournis par l’appelant (i18n de l’app hôte).
  */
 function ConfirmDialog({
@@ -36,28 +26,17 @@ function ConfirmDialog({
   onConfirm: () => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <div className="p-6 pb-4">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            {description ? <DialogDescription>{description}</DialogDescription> : null}
-          </DialogHeader>
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="secondary">{cancelLabel}</Button>
-          </DialogClose>
-          <Button
-            variant={destructive ? 'destructive' : 'primary'}
-            loading={loading}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmModal
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      cancelLabel={cancelLabel}
+      tone={destructive ? 'danger' : 'default'}
+      loading={loading}
+      onConfirm={onConfirm}
+    />
   )
 }
 

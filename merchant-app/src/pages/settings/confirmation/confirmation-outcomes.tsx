@@ -16,14 +16,8 @@ import {
 } from 'lucide-react'
 
 import { Button } from '@afterlead/ui'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
@@ -229,15 +223,14 @@ export function OutcomeRuleDrawer({
 
   return (
     <Sheet open onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent side="right" className="w-full sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>{outcomeLabel(rule, t)}</SheetTitle>
-          <SheetDescription className="rounded-lg bg-neutral-50 px-3 py-2 text-[13px] text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
+      <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+        <ModalHeader title={outcomeLabel(rule, t)} onClose={onClose}>
+          <p className="mt-2 rounded-lg bg-neutral-50 px-3 py-2 text-[13px] text-neutral-700 dark:bg-neutral-800/60 dark:text-neutral-200">
             {sentence}
-          </SheetDescription>
-        </SheetHeader>
+          </p>
+        </ModalHeader>
 
-        <div className="flex flex-col gap-4 overflow-y-auto px-4">
+        <ModalBody className="flex flex-col gap-4">
           <label className="block">
             <span className="mb-1 block text-[12px] font-medium text-neutral-500">
               {t('settings.outcomes.drawer.targetStage')}
@@ -365,9 +358,9 @@ export function OutcomeRuleDrawer({
               onCheckedChange={(v) => setDraft((d) => ({ ...d, requiresReason: v }))}
             />
           </div>
-        </div>
+        </ModalBody>
 
-        <SheetFooter className="flex-row items-center gap-2">
+        <ModalFooter className="flex-row items-center gap-2">
           <Button
             type="button"
             variant="ghost"
@@ -402,7 +395,7 @@ export function OutcomeRuleDrawer({
           >
             {t('settings.outcomes.drawer.save')}
           </Button>
-        </SheetFooter>
+        </ModalFooter>
       </SheetContent>
     </Sheet>
   )

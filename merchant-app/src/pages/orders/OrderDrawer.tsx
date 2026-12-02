@@ -13,13 +13,8 @@ import {
 } from '@/components/ui/action-footer'
 import { Button, IconButton } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { OUTCOME_LABEL_KEYS } from '@/lib/confirmation-api'
 import { localizeStoredReason } from '@/lib/movement-reasons'
 import type { OrderDetail } from '@/lib/orders-api'
@@ -321,16 +316,18 @@ export function OrderDrawer({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
+        showCloseButton={false}
         className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[480px] dark:text-neutral-100"
       >
         {order ? (
           <>
-            <SheetHeader className="border-b border-neutral-100 pe-12 dark:border-neutral-800">
-              <div className="flex flex-wrap items-center gap-2">
-                <SheetTitle className="text-[16px]">{order.customer}</SheetTitle>
-                <span className={cn('font-mono text-[12px]', dt.secondary)}>
-                  #{order.id}
-                </span>
+            <ModalHeader
+              title={order.customer}
+              description={order.date}
+              onClose={() => onOpenChange(false)}
+            >
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <span className={cn('font-mono text-[12px]', dt.secondary)}>#{order.id}</span>
                 <OrderStatusPill
                   label={statusLabel}
                   tone={tone}
@@ -348,38 +345,35 @@ export function OrderDrawer({
                     if (entry.kind === 'action') onAction(entry.action, order.internalId)
                   }}
                 />
-                {detailLoading ? (
-                  <span className="text-[11px] text-neutral-400">…</span>
-                ) : null}
+                {detailLoading ? <span className="text-[11px] text-neutral-400">…</span> : null}
               </div>
-              <SheetDescription className="flex flex-wrap items-center gap-2">
-                <span>{order.date}</span>
-                <span
-                  className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
-                  title={order.channelName ?? order.source}
-                >
-                  {storeName}
+            </ModalHeader>
+            <div className="flex flex-wrap items-center gap-2 border-b border-neutral-100 px-4 py-2 text-[13px] dark:border-neutral-800">
+              <span
+                className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-neutral-300"
+                title={order.channelName ?? order.source}
+              >
+                {storeName}
+              </span>
+              {order.externalChangedAt || detail?.externalChangedAt ? (
+                <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
+                  {t('orderDrawer.changedOnShop')}
                 </span>
-                {order.externalChangedAt || detail?.externalChangedAt ? (
-                  <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
-                    {t('orderDrawer.changedOnShop')}
-                  </span>
-                ) : null}
-                {detail?.probableDuplicate ? (
-                  <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
-                    {t('orderDrawer.probableDuplicate')}
-                  </span>
-                ) : null}
-                {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
-                  <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
-                    {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
-                  </span>
-                ) : null}
-                {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
-                  <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
-                ) : null}
-              </SheetDescription>
-            </SheetHeader>
+              ) : null}
+              {detail?.probableDuplicate ? (
+                <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[11px] font-semibold text-violet-900 dark:bg-violet-950/50 dark:text-violet-200">
+                  {t('orderDrawer.probableDuplicate')}
+                </span>
+              ) : null}
+              {(order.printCount ?? detail?.printCount ?? 0) > 1 ? (
+                <span className="rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold text-sky-900 dark:bg-sky-950/50 dark:text-sky-200">
+                  {t('orderDrawer.reprinted', { count: order.printCount ?? detail?.printCount ?? 0 })}
+                </span>
+              ) : null}
+              {parcelOnly && PREPACK_STATUSES.has(order.status) ? (
+                <OrderPrepackChip orderId={order.internalId} canBeAvailable={order.status !== 'ready'} />
+              ) : null}
+            </div>
 
             {detailLoading && !detail ? <DrawerSkeleton /> : null}
 
@@ -448,7 +442,7 @@ export function OrderDrawer({
               ))}
             </div>
 
-            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4 text-[13px]">
+            <ModalBody className="flex-1 space-y-5 px-4 py-4 text-[13px]">
               {activeTab === 'summary' ? (
                 <>
                   {showPhone ? (
@@ -992,7 +986,7 @@ export function OrderDrawer({
                   </Section>
                 </>
               ) : null}
-            </div>
+            </ModalBody>
 
             {footerActions.length > 0 ? (
               <ActionFooter

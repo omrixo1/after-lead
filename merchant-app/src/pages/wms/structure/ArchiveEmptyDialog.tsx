@@ -3,15 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { toast, SkeletonText } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
-import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -63,54 +55,51 @@ export function ArchiveEmptyDialog({
     }
   }
 
+  const description =
+    !data ? t('wms.shelves.archive.checking') : n ? t('wms.shelves.archive.body', { n }) : t('wms.shelves.archive.none')
+
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent className="gap-4 sm:max-w-md">
-        <DialogHeader className="px-5 pt-5">
-          <DialogTitle>{t('wms.shelves.archive.title')}</DialogTitle>
-          <DialogDescription>
-            {!data
-              ? t('wms.shelves.archive.checking')
-              : n
-                ? t('wms.shelves.archive.body', { n })
-                : t('wms.shelves.archive.none')}
-          </DialogDescription>
-        </DialogHeader>
-        {!data ? (
-          <SkeletonText lines={3} className="px-5 py-4" />
-        ) : (
-          <div className="space-y-3 px-5">
-            {n ? (
-              <div dir="ltr" className="flex max-h-36 flex-wrap content-start gap-1.5 overflow-y-auto">
-                {data.archivable.slice(0, SHOW_CODES).map((a) => (
-                  <span
-                    key={a.locationId}
-                    className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/[0.06]"
-                  >
-                    {a.code}
-                  </span>
-                ))}
-                {n > SHOW_CODES ? (
-                  <span className="px-1 text-[11px] text-neutral-500">+{n - SHOW_CODES}</span>
-                ) : null}
-              </div>
-            ) : null}
-            {data.blocked.length ? (
-              <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-100">
-                {t('wms.shelves.archive.blocked', { n: data.blocked.length })}
-              </p>
-            ) : null}
-          </div>
-        )}
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => onOpenChange(false)} disabled={busy}>
-            {t('common.cancel')}
-          </Button>
-          <Button variant="destructive" loading={busy} disabled={!n || busy} onClick={() => void confirm()}>
-            {t('wms.shelves.archive.confirm', { n })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      <ModalContent size="md">
+        <ModalHeader tone="danger" title={t('wms.shelves.archive.title')} description={description} onClose={() => onOpenChange(false)} />
+        <ModalBody>
+          {!data ? (
+            <SkeletonText lines={3} />
+          ) : (
+            <div className="space-y-3">
+              {n ? (
+                <div dir="ltr" className="flex max-h-36 flex-wrap content-start gap-1.5 overflow-y-auto">
+                  {data.archivable.slice(0, SHOW_CODES).map((a) => (
+                    <span
+                      key={a.locationId}
+                      className="rounded-md bg-neutral-100 px-1.5 py-0.5 font-mono text-[11px] dark:bg-white/[0.06]"
+                    >
+                      {a.code}
+                    </span>
+                  ))}
+                  {Math.max(0, n - SHOW_CODES) > 0 ? (
+                    <span className="px-1 text-[11px] text-neutral-500">{`+${n - SHOW_CODES}`}</span>
+                  ) : null}
+                </div>
+              ) : null}
+              {data.blocked.length ? (
+                <p className="rounded-xl bg-amber-500/10 px-3 py-2 text-[13px] text-amber-900 dark:text-amber-100">
+                  {t('wms.shelves.archive.blocked', { n: data.blocked.length })}
+                </p>
+              ) : null}
+            </div>
+          )}
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={() => onOpenChange(false)}
+          confirmLabel={t('wms.shelves.archive.confirm', { n })}
+          confirmTone="danger"
+          confirmLoading={busy}
+          confirmDisabled={!n || busy}
+          onConfirm={() => void confirm()}
+        />
+      </ModalContent>
     </Dialog>
   )
 }

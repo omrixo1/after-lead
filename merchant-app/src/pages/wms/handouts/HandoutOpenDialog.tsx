@@ -1,20 +1,29 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { X } from 'lucide-react'
-import {
-  Button,
-  ConfirmDialog,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  ImageThumb,
-  toast,
-} from '@afterlead/ui'
+import { PackagePlus, X } from 'lucide-react'
+import { ImageThumb, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { Button } from '@/components/ui/button'
+import {
+  ConfirmModal,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
 import type { VariantSearchHit } from '@/lib/inventory-api'
 import { createEmployee } from '@/lib/team-api'
@@ -35,7 +44,7 @@ import {
 } from '@/lib/wms-handout-api'
 import { cn } from '@/lib/utils'
 
-import { ErrorNote, Field, QtyInput } from './handout-ui'
+import { QtyInput } from './handout-ui'
 import { looseUnits, plannedUnits, toPlan } from './handout-plan'
 import { bagKindLabel, control, errText, hitTitle } from './handout-utils'
 import { useLocationsOff } from './use-return-locations'
@@ -68,13 +77,23 @@ type Props = {
 }
 
 export function HandoutOpenDialog(props: Props) {
+  const { t } = useI18n()
   const [busy, setBusy] = useState(false)
+  const close = () => {
+    if (!busy) props.onClose()
+  }
   return (
-    <Dialog open={props.open} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-5xl bg-surface-2 sm:max-w-5xl">
+    <Modal open={props.open} onOpenChange={(v) => !v && close()}>
+      <ModalContent size="lg">
+        <ModalHeader
+          icon={<PackagePlus className="size-4" strokeWidth={2} />}
+          title={props.topUp ? t('wmsHandout.open.topUpTitle', { name: props.topUp.worker.name }) : t('wmsHandout.open.title')}
+          description={t('wmsHandout.subtitle')}
+          onClose={close}
+        />
         {props.open ? <OpenBody key={props.topUp?.id ?? 'new'} {...props} busy={busy} setBusy={setBusy} /> : null}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -101,6 +120,7 @@ function OpenBody({
   const [packerPhone, setPackerPhone] = useState('')
   const [packerBusy, setPackerBusy] = useState(false)
   const [reservedPrompt, setReservedPrompt] = useState<string | null>(null)
+  const optional = `(${t('address.optional')})`
 
   const workersQ = useQuery({
     queryKey: scope ? queryKeys.orders.wmsHandouts(scope, 'list', 'workers') : ['orders', 'handouts', 'workers', 'off'],
@@ -223,211 +243,240 @@ function OpenBody({
     }
   }
 
+  const floorWorkers = workers.filter((w) => w.worker)
+  const otherWorkers = workers.filter((w) => !w.worker)
+
   return (
     <>
-    <DialogHeader className="px-4 pt-4">
-      <DialogTitle>
-        {topUp ? t('wmsHandout.open.topUpTitle', { name: topUp.worker.name }) : t('wmsHandout.open.title')}
-      </DialogTitle>
-      <DialogDescription>{t('wmsHandout.subtitle')}</DialogDescription>
-    </DialogHeader>
-    <div className="flex min-h-0 flex-col gap-3 overflow-y-auto px-4 pb-4">
-      {!topUp ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label={t('wmsHandout.open.worker')}>
-            <select className={control} value={workerId} onChange={(e) => setWorkerId(e.target.value)}>
-              <option value="">{t('wmsHandout.open.pickWorker')}</option>
-              {workers.some((w) => w.worker) ? (
-                <optgroup label={t('wmsHandout.open.worker')}>
-                  {workers.filter((w) => w.worker).map((w) => (
-                    <option key={w.userId} value={w.userId}>
-                      {w.phone ? `${w.name} · ${w.phone}` : w.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-              {workers.some((w) => !w.worker) ? (
-                <optgroup label={t('wmsHandout.open.otherMembers')}>
-                  {workers.filter((w) => !w.worker).map((w) => (
-                    <option key={w.userId} value={w.userId}>
-                      {w.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </select>
-            {!addingPacker ? (
-              <button
-                type="button"
-                className="mt-1.5 text-xs font-medium text-sky-700 hover:underline dark:text-sky-300"
-                onClick={() => setAddingPacker(true)}
-              >
-                {t('wmsHandout.open.addPacker')}
-              </button>
-            ) : (
-              <div className="mt-2 grid gap-2 rounded-lg border border-surface-border p-2">
-                <input
-                  className={control}
-                  value={packerName}
-                  placeholder={t('wmsHandout.open.packerName')}
-                  aria-label={t('wmsHandout.open.packerName')}
-                  onChange={(e) => setPackerName(e.target.value)}
-                />
-                <input
-                  className={control}
-                  value={packerPhone}
-                  placeholder={t('wmsHandout.open.packerPhone')}
-                  aria-label={t('wmsHandout.open.packerPhone')}
-                  onChange={(e) => setPackerPhone(e.target.value)}
-                />
-                <div className="flex gap-2">
-                  <Button type="button" size="sm" loading={packerBusy} disabled={packerBusy || !packerName.trim()} onClick={() => void savePacker()}>
-                    {t('wmsHandout.open.packerSave')}
-                  </Button>
-                  <Button type="button" size="sm" variant="secondary" disabled={packerBusy} onClick={() => setAddingPacker(false)}>
-                    {t('common.cancel')}
-                  </Button>
+      <ModalBody>
+        {!topUp ? (
+          <div className="grid gap-3.5 sm:grid-cols-2">
+            <div>
+              <ModalFieldLabel>{t('wmsHandout.open.worker')}</ModalFieldLabel>
+              <Select value={workerId || '__pick__'} onValueChange={(v) => setWorkerId(v === '__pick__' ? '' : v)}>
+                <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.worker')}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__pick__">{t('wmsHandout.open.pickWorker')}</SelectItem>
+                  {floorWorkers.length > 0 ? (
+                    <SelectGroup>
+                      <SelectLabel>{t('wmsHandout.open.worker')}</SelectLabel>
+                      {floorWorkers.map((w) => (
+                        <SelectItem key={w.userId} value={w.userId}>
+                          {w.phone ? `${w.name} · ${w.phone}` : w.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ) : null}
+                  {otherWorkers.length > 0 ? (
+                    <SelectGroup>
+                      <SelectLabel>{t('wmsHandout.open.otherMembers')}</SelectLabel>
+                      {otherWorkers.map((w) => (
+                        <SelectItem key={w.userId} value={w.userId}>
+                          {w.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  ) : null}
+                </SelectContent>
+              </Select>
+              {!addingPacker ? (
+                <button
+                  type="button"
+                  className="mt-1.5 text-[13px] font-medium text-sky-700 hover:underline dark:text-sky-300"
+                  onClick={() => setAddingPacker(true)}
+                >
+                  {t('wmsHandout.open.addPacker')}
+                </button>
+              ) : (
+                <div className="mt-3 grid gap-3">
+                  <div>
+                    <ModalFieldLabel htmlFor="handout-packer-name">{t('wmsHandout.open.packerName')}</ModalFieldLabel>
+                    <input
+                      id="handout-packer-name"
+                      className={control}
+                      value={packerName}
+                      onChange={(e) => setPackerName(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <ModalFieldLabel htmlFor="handout-packer-phone" optional optionalLabel={optional}>
+                      {t('wmsHandout.open.packerPhone')}
+                    </ModalFieldLabel>
+                    <input
+                      id="handout-packer-phone"
+                      className={control}
+                      value={packerPhone}
+                      onChange={(e) => setPackerPhone(e.target.value)}
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" size="sm" loading={packerBusy} disabled={packerBusy || !packerName.trim()} onClick={() => void savePacker()}>
+                      {t('wmsHandout.open.packerSave')}
+                    </Button>
+                    <Button type="button" size="sm" variant="secondary" disabled={packerBusy} onClick={() => setAddingPacker(false)}>
+                      {t('common.cancel')}
+                    </Button>
+                  </div>
                 </div>
+              )}
+            </div>
+            {warehouses.length > 1 ? (
+              <div>
+                <ModalFieldLabel>{t('wmsHandout.open.warehouse')}</ModalFieldLabel>
+                <Select value={warehouseId} disabled={lines.length > 0} onValueChange={setWarehouseId}>
+                  <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.warehouse')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {warehouses.map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        {w.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-            )}
-          </Field>
-          {warehouses.length > 1 ? (
-            <Field label={t('wmsHandout.open.warehouse')}>
-              <select
-                className={control}
-                value={warehouseId}
-                disabled={lines.length > 0}
-                onChange={(e) => setWarehouseId(e.target.value)}
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          ) : null}
-        </div>
-      ) : null}
-      {existing ? (
-        <p className="rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-900/40 dark:bg-sky-950/30 dark:text-sky-200">
-          {t('wmsHandout.open.existing', { name: existing.worker.name })}
-        </p>
-      ) : null}
+            ) : null}
+          </div>
+        ) : null}
+        {existing ? (
+          <p className="text-[13px] text-sky-800 dark:text-sky-200">
+            {t('wmsHandout.open.existing', { name: existing.worker.name })}
+          </p>
+        ) : null}
 
-      <VariantPicker
-        warehouseId={warehouseId}
-        onPick={(h) => void addHit(h)}
-        autoFocus={Boolean(topUp)}
-        inlineResults
-        blockOutOfStock
+        <VariantPicker
+          warehouseId={warehouseId}
+          onPick={(h) => void addHit(h)}
+          autoFocus={Boolean(topUp)}
+          inlineResults
+          blockOutOfStock
+        />
+
+        {lines.length > 0 ? (
+          <ul className="grid gap-2">
+            {lines.map((l) => {
+              const physical = physicalOf(l)
+              const over = l.fromLocationId != null && l.qty > physical
+              return (
+                <li key={l.variantId} className="grid gap-2 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]">
+                  <div className="flex items-center gap-2">
+                    <ImageThumb src={l.imageUrl ?? undefined} name={l.title} size={32} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{l.title}</p>
+                      {l.sku ? <p className="truncate text-[12px] text-neutral-500">{l.sku}</p> : null}
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t('wmsHandout.open.remove')}
+                      onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
+                    >
+                      <X className="size-4" />
+                    </Button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    {locationsOff ? (
+                      <p className="text-[13px] tabular-nums text-neutral-500">
+                        {l.sources && !l.sources.length
+                          ? t('wmsHandout.open.noSource')
+                          : t('wmsHandout.open.stockOnly', { n: physical })}
+                      </p>
+                    ) : (
+                      <div>
+                        <ModalFieldLabel>{t('wmsHandout.open.from')}</ModalFieldLabel>
+                        <Select
+                          value={l.fromLocationId ?? '__none__'}
+                          disabled={!l.sources?.length}
+                          onValueChange={(v) =>
+                            setLines((prev) =>
+                              prev.map((x) => (x.variantId === l.variantId ? { ...x, fromLocationId: v === '__none__' ? null : v } : x)),
+                            )
+                          }
+                        >
+                          <SelectTrigger className="w-full" aria-label={t('wmsHandout.open.from')}>
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {l.sources && !l.sources.length ? (
+                              <SelectItem value="__none__">{t('wmsHandout.open.noSource')}</SelectItem>
+                            ) : null}
+                            {!l.fromLocationId && l.sources?.length ? (
+                              <SelectItem value="__none__" disabled>
+                                {t('wmsHandout.open.from')}
+                              </SelectItem>
+                            ) : null}
+                            {(l.sources ?? []).map((s) => (
+                              <SelectItem key={s.locationId} value={s.locationId}>
+                                {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                    <div>
+                      <ModalFieldLabel>{t('wmsHandout.open.qty')}</ModalFieldLabel>
+                      <QtyInput
+                        label={t('wmsHandout.open.qty')}
+                        value={l.qty}
+                        min={1}
+                        max={physical || undefined}
+                        invalid={over}
+                        onChange={(n) =>
+                          setLines((prev) => prev.map((x) => (x.variantId === l.variantId ? { ...x, qty: n } : x)))
+                        }
+                      />
+                    </div>
+                  </div>
+                  {over ? (
+                    <ModalFieldHelp error>{t('wmsHandout.open.over', { n: physical })}</ModalFieldHelp>
+                  ) : null}
+                  {l.formats.length > 1 ? (
+                    <SplitRow
+                      line={l}
+                      onChange={(size, bags) =>
+                        setLines((prev) =>
+                          prev.map((x) =>
+                            x.variantId === l.variantId ? { ...x, counts: { ...x.counts, [size]: bags } } : x,
+                          ),
+                        )
+                      }
+                    />
+                  ) : null}
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+        {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('common.cancel')}
+        onCancel={() => {
+          if (!busy) onClose()
+        }}
+        confirmLabel={t('wmsHandout.open.submit', { n: units })}
+        confirmDisabled={busy || !lines.length || invalid || (!topUp && (!workerId || !warehouseId))}
+        confirmLoading={busy}
+        onConfirm={() => void submit()}
       />
-
-      {lines.length > 0 ? (
-        <ul className="divide-y divide-surface-border rounded-lg border border-surface-border">
-          {lines.map((l) => {
-            const physical = physicalOf(l)
-            const over = l.fromLocationId != null && l.qty > physical
-            return (
-              <li key={l.variantId} className="flex flex-wrap items-center gap-2 px-3 py-2">
-                <ImageThumb src={l.imageUrl ?? undefined} name={l.title} size={32} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{l.title}</p>
-                  {l.sku ? <p className="truncate text-xs text-muted-foreground">{l.sku}</p> : null}
-                </div>
-                {locationsOff ? (
-                  <span className="text-xs tabular-nums text-muted-foreground">
-                    {l.sources && !l.sources.length
-                      ? t('wmsHandout.open.noSource')
-                      : t('wmsHandout.open.stockOnly', { n: physical })}
-                  </span>
-                ) : (
-                <select
-                  className={cn(control, 'w-auto min-w-[10rem]')}
-                  aria-label={t('wmsHandout.open.from')}
-                  value={l.fromLocationId ?? ''}
-                  disabled={!l.sources?.length}
-                  onChange={(e) =>
-                    setLines((prev) =>
-                      prev.map((x) => (x.variantId === l.variantId ? { ...x, fromLocationId: e.target.value } : x)),
-                    )
-                  }
-                >
-                  {l.sources && !l.sources.length ? <option value="">{t('wmsHandout.open.noSource')}</option> : null}
-                  {(l.sources ?? []).map((s) => (
-                    <option key={s.locationId} value={s.locationId}>
-                      {t('wmsHandout.open.source', { code: s.code, n: s.physical })}
-                    </option>
-                  ))}
-                </select>
-                )}
-                <QtyInput
-                  label={t('wmsHandout.open.qty')}
-                  value={l.qty}
-                  min={1}
-                  max={physical || undefined}
-                  invalid={over}
-                  onChange={(n) =>
-                    setLines((prev) => prev.map((x) => (x.variantId === l.variantId ? { ...x, qty: n } : x)))
-                  }
-                />
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t('wmsHandout.open.remove')}
-                  onClick={() => setLines((prev) => prev.filter((x) => x.variantId !== l.variantId))}
-                >
-                  <X className="size-4" />
-                </Button>
-                {over ? (
-                  <p className="w-full text-xs text-red-600 dark:text-red-400">
-                    {t('wmsHandout.open.over', { n: physical })}
-                  </p>
-                ) : null}
-                {l.formats.length > 1 ? (
-                  <SplitRow
-                    line={l}
-                    onChange={(size, bags) =>
-                      setLines((prev) =>
-                        prev.map((x) =>
-                          x.variantId === l.variantId ? { ...x, counts: { ...x.counts, [size]: bags } } : x,
-                        ),
-                      )
-                    }
-                  />
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
-      ) : null}
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-    </div>
-    <DialogFooter>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>
-        {t('common.cancel')}
-      </Button>
-      <Button
+      <ConfirmModal
+        open={reservedPrompt != null}
+        onOpenChange={(v) => !v && setReservedPrompt(null)}
+        tone="default"
+        title={t('wmsHandout.reserved.title')}
+        confirmLabel={t('wmsHandout.reserved.confirm')}
+        cancelLabel={t('common.cancel')}
         loading={busy}
-        disabled={busy || !lines.length || invalid || (!topUp && (!workerId || !warehouseId))}
-        onClick={() => void submit()}
-      >
-        {t('wmsHandout.open.submit', { n: units })}
-      </Button>
-    </DialogFooter>
-    <ConfirmDialog
-      open={reservedPrompt != null}
-      onOpenChange={(v) => !v && setReservedPrompt(null)}
-      title={t('wmsHandout.reserved.title')}
-      description={reservedPrompt ?? ''}
-      confirmLabel={t('wmsHandout.reserved.confirm')}
-      cancelLabel={t('common.cancel')}
-      loading={busy}
-      onConfirm={() => {
-        setReservedPrompt(null)
-        void submit(true)
-      }}
-    />
+        onConfirm={() => {
+          setReservedPrompt(null)
+          void submit(true)
+        }}
+        body={reservedPrompt ? <p>{reservedPrompt}</p> : null}
+      />
     </>
   )
 }
@@ -438,27 +487,29 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
   const used = plannedUnits(line.counts)
   const loose = looseUnits(line.qty, line.counts)
   return (
-    <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-surface-1 px-2 py-1.5" role="group" aria-label={t('wmsHandout.plan.title')}>
-      <span className="text-xs font-semibold text-foreground">{t('wmsHandout.plan.bagsLabel')}</span>
-      {line.formats.map((size) => {
-        const name = bagKindLabel(t, size) ?? ''
-        return (
-          <label key={size} className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-            <span>{size === 1 ? name : t('wmsHandout.plan.size', { n: size })}</span>
-            <QtyInput
-              label={t('wmsHandout.plan.formatInput', { format: name })}
-              value={line.counts[size] ?? 0}
-              min={0}
-              invalid={loose < 0}
-              className="w-16"
-              onChange={(n) => onChange(size, n)}
-            />
-          </label>
-        )
-      })}
-      <span className="text-xs text-muted-foreground">{t('wmsHandout.plan.optional')}</span>
-      <span
-        className={cn('ms-auto text-xs tabular-nums', loose < 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground')}
+    <div className="grid gap-2" role="group" aria-label={t('wmsHandout.plan.title')}>
+      <span className="text-[13px] font-medium">{t('wmsHandout.plan.bagsLabel')}</span>
+      <div className="flex flex-wrap items-end gap-3">
+        {line.formats.map((size) => {
+          const name = bagKindLabel(t, size) ?? ''
+          return (
+            <div key={size}>
+              <ModalFieldLabel>{size === 1 ? name : t('wmsHandout.plan.size', { n: size })}</ModalFieldLabel>
+              <QtyInput
+                label={t('wmsHandout.plan.formatInput', { format: name })}
+                value={line.counts[size] ?? 0}
+                min={0}
+                invalid={loose < 0}
+                className="w-16"
+                onChange={(n) => onChange(size, n)}
+              />
+            </div>
+          )
+        })}
+      </div>
+      <p className="text-[12px] text-neutral-500">{t('wmsHandout.plan.optional')}</p>
+      <p
+        className={cn('text-[12px] tabular-nums', loose < 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500')}
         aria-live="polite"
       >
         {loose < 0
@@ -466,7 +517,7 @@ function SplitRow({ line, onChange }: { line: Draft; onChange: (size: number, ba
           : used > 0
             ? `${t('wmsHandout.plan.sum', { used, qty: line.qty })} · ${t('wmsHandout.plan.loose', { n: loose })}`
             : t('wmsHandout.plan.loose', { n: loose })}
-      </span>
+      </p>
     </div>
   )
 }

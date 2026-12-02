@@ -55,21 +55,13 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -3214,12 +3206,11 @@ export function ConfirmationQueuePage() {
               side="bottom"
               className="flex max-h-[88dvh] flex-col gap-0 overflow-hidden rounded-t-2xl bg-surface-2 p-0 lg:hidden dark:text-neutral-100"
             >
-              <SheetHeader className="sr-only">
-                <SheetTitle>{t('confirmationQueue.sheetTitle')}</SheetTitle>
-                <SheetDescription>
-                  {formatOrderRef(order.externalNumber, order.id)} · {order.customerName}
-                </SheetDescription>
-              </SheetHeader>
+              <ModalHeader
+                className="sr-only"
+                title={t('confirmationQueue.sheetTitle')}
+                description={`${formatOrderRef(order.externalNumber, order.id)} · ${order.customerName}`}
+              />
               <DecisionPanel
                 okFlash={okFlash}
                 order={order}
@@ -3252,12 +3243,15 @@ export function ConfirmationQueuePage() {
         </div>
       )}
 
-      <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
-        <DialogContent className="max-w-md">
-          <div className={cn('p-5', dt.surface)}>
-            <DialogTitle className={cn('text-[16px] font-semibold', dt.primary)}>{t('confirmationQueue.help.title')}</DialogTitle>
-            <DialogDescription className={cn('mt-1 text-[13px]', dt.secondary)}>{t('confirmationQueue.help.desc')}</DialogDescription>
-            <ul className={cn('mt-3 space-y-1.5 text-[13px]', dt.secondary)}>
+      <Modal open={helpOpen} onOpenChange={setHelpOpen}>
+        <ModalContent size="md">
+          <ModalHeader
+            title={t('confirmationQueue.help.title')}
+            description={t('confirmationQueue.help.desc')}
+            onClose={() => setHelpOpen(false)}
+          />
+          <ModalBody className={cn(dt.surface, dt.secondary)}>
+            <ul className="space-y-1.5 text-[13px]">
               <li>
                 <kbd className="font-mono">C</kbd> {t('confirmationQueue.help.or')}{' '}
                 <kbd className="font-mono">{t('confirmationQueue.help.enterKey')}</kbd> — {t('confirmationQueue.help.confirm')}
@@ -3275,12 +3269,13 @@ export function ConfirmationQueuePage() {
               <li><kbd className="font-mono">{t('confirmationQueue.help.spaceKey')}</kbd> — {t('confirmationQueue.help.copyPhone')}</li>
               <li><kbd className="font-mono">?</kbd> — {t('confirmationQueue.help.thisHelp')}</li>
             </ul>
-            <Button type="button" className="mt-4" onClick={() => setHelpOpen(false)}>
-              {t('common.close')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          <ModalFooter
+            confirmLabel={t('common.close')}
+            onConfirm={() => setHelpOpen(false)}
+          />
+        </ModalContent>
+      </Modal>
 
       <Sheet
         open={editOpen}
@@ -3291,24 +3286,30 @@ export function ConfirmationQueuePage() {
       >
         <SheetContent
           side="right"
+          showCloseButton={false}
           className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 data-[side=right]:sm:max-w-[560px] dark:text-neutral-100"
         >
-          <SheetHeader className="border-b border-neutral-100 pe-12 dark:border-white/10">
-            <SheetTitle className="text-[16px]">{t('confirmationQueue.edit.title')}</SheetTitle>
-            <SheetDescription className="text-[13px]">
-              {order
+          <ModalHeader
+            title={t('confirmationQueue.edit.title')}
+            description={
+              order
                 ? `${formatOrderRef(order.externalNumber, order.id)} · ${order.customerName}`
-                : t('confirmationQueue.edit.desc')}
-            </SheetDescription>
-          </SheetHeader>
+                : t('confirmationQueue.edit.desc')
+            }
+            onClose={() => {
+              setEditOpen(false)
+              setConfirmThenSave(false)
+            }}
+          />
           <form
             id="confirmation-edit-form"
-            className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+            className="contents"
             onSubmit={(e) => {
               e.preventDefault()
               void onSaveCustomer(confirmThenSave)
             }}
           >
+            <ModalBody className="min-h-0 flex-1 space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {(
                 [
@@ -3356,95 +3357,88 @@ export function ConfirmationQueuePage() {
                 busy={busy}
               />
             ) : null}
+            </ModalBody>
+            <ModalFooter>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setEditOpen(false)
+                  setConfirmThenSave(false)
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                disabled={
+                  busy ||
+                  !order ||
+                  zoneEditInvalid(toAddressValue(order), editForm) ||
+                  zipInvalid(editForm.shippingZip)
+                }
+              >
+                {confirmThenSave ? t('confirmationQueue.edit.saveConfirm') : t('common.save')}
+              </Button>
+            </ModalFooter>
           </form>
-          <SheetFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setEditOpen(false)
-                setConfirmThenSave(false)
-              }}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              form="confirmation-edit-form"
-              disabled={
-                busy ||
-                !order ||
-                zoneEditInvalid(toAddressValue(order), editForm) ||
-                zipInvalid(editForm.shippingZip)
-              }
-            >
-              {confirmThenSave ? t('confirmationQueue.edit.saveConfirm') : t('common.save')}
-            </Button>
-          </SheetFooter>
         </SheetContent>
       </Sheet>
 
-      <Dialog open={!!endSummary} onOpenChange={(open) => { if (!open) setEndSummary(null) }}>
-        <DialogContent className="max-w-md gap-0 p-0 sm:max-w-md">
+      <Modal open={!!endSummary} onOpenChange={(open) => { if (!open) setEndSummary(null) }}>
+        <ModalContent size="md" className="gap-0 p-0">
           {endSummary ? (
             <>
-              <DialogHeader className="gap-2 border-b border-neutral-100 px-6 py-5 dark:border-white/10">
-                <div className="flex items-start gap-3">
-                  <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
-                    <Check className="size-5" strokeWidth={2.5} />
-                  </span>
-                  <div className="min-w-0 space-y-1">
-                    <DialogTitle className="text-[18px]">{t('confirmationQueue.endSummary.title')}</DialogTitle>
-                    <DialogDescription className="text-[13px] leading-relaxed">
-                      {t('confirmationQueue.endSummary.desc', { name: endSummary.agentName })}
-                    </DialogDescription>
+              <ModalHeader
+                className="gap-2 border-b border-neutral-100 px-6 py-5 dark:border-white/10"
+                icon={
+                  <Check className="size-5 text-emerald-700 dark:text-emerald-400" strokeWidth={2.5} />
+                }
+                title={t('confirmationQueue.endSummary.title')}
+                description={t('confirmationQueue.endSummary.desc', { name: endSummary.agentName })}
+                onClose={() => setEndSummary(null)}
+              />
+
+              <ModalBody className="py-5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+                    <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
+                      <Phone className="size-3.5" />
+                      {t('confirmationQueue.endSummary.processed')}
+                    </div>
+                    <p className={cn('mt-1 text-[28px] font-semibold tracking-tight', dt.primary, dt.nums)}>
+                      {endSummary.processed}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+                    <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
+                      <CheckCircle2 className="size-3.5 text-emerald-600" />
+                      {t('confirmationQueue.endSummary.confirmed')}
+                    </div>
+                    <p className={cn('mt-1 text-[28px] font-semibold tracking-tight text-emerald-600', dt.nums)}>
+                      {endSummary.confirmed}
+                    </p>
+                  </div>
+                  <div className="col-span-2 rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
+                    <div className="text-[12px] text-neutral-500">{t('confirmationQueue.endSummary.duration')}</div>
+                    <p className={cn('mt-1 text-[28px] font-semibold tracking-tight', dt.primary, dt.nums)}>
+                      {formatSessionDuration(endSummary.durationMs)}
+                    </p>
                   </div>
                 </div>
-              </DialogHeader>
-
-              <div className="grid grid-cols-2 gap-2.5 px-6 py-5">
-                <div className="rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-                  <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
-                    <Phone className="size-3.5" />
-                    {t('confirmationQueue.endSummary.processed')}
-                  </div>
-                  <p className={cn('mt-1 text-[28px] font-semibold tracking-tight', dt.primary, dt.nums)}>
-                    {endSummary.processed}
+                <div className="flex items-start gap-2 pt-3 text-[13px] text-neutral-500">
+                  <ListOrdered className="mt-0.5 size-4 shrink-0" />
+                  <p className={dt.nums}>
+                    {t('confirmationQueue.endSummary.remaining', { count: endSummary.waiting })}
                   </p>
                 </div>
-                <div className="rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-                  <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
-                    <CheckCircle2 className="size-3.5 text-emerald-600" />
-                    {t('confirmationQueue.endSummary.confirmed')}
-                  </div>
-                  <p className={cn('mt-1 text-[28px] font-semibold tracking-tight text-emerald-600', dt.nums)}>
-                    {endSummary.confirmed}
-                  </p>
-                </div>
-                <div className="col-span-2 rounded-xl border border-neutral-200 bg-[#fafafa] px-4 py-3 dark:border-white/10 dark:bg-white/[0.04]">
-                  <div className="text-[12px] text-neutral-500">{t('confirmationQueue.endSummary.duration')}</div>
-                  <p className={cn('mt-1 text-[28px] font-semibold tracking-tight', dt.primary, dt.nums)}>
-                    {formatSessionDuration(endSummary.durationMs)}
-                  </p>
-                </div>
-              </div>
+              </ModalBody>
 
-              <div className="flex items-start gap-2 px-6 pb-2 text-[13px] text-neutral-500">
-                <ListOrdered className="mt-0.5 size-4 shrink-0" />
-                <p className={dt.nums}>
-                  {t('confirmationQueue.endSummary.remaining', { count: endSummary.waiting })}
-                </p>
-              </div>
-
-              <DialogFooter>
-                <Button type="button" onClick={() => setEndSummary(null)}>
-                  {t('common.close')}
-                </Button>
-              </DialogFooter>
+              <ModalFooter confirmLabel={t('common.close')} onConfirm={() => setEndSummary(null)} />
             </>
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
     </div>
   )
 }

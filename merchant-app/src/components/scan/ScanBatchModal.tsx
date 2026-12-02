@@ -8,7 +8,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react'
-import { Camera, ScanLine, X } from 'lucide-react'
+import { AlertTriangle, Camera, ScanLine, X } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
@@ -47,7 +47,7 @@ import {
 import { WmsPackPanel } from '@/components/wms/WmsPackPanel'
 import { ActionFooter } from '@/components/ui/action-footer'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Modal, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
 import { useFreshIds, useRetainedValue } from '@afterlead/ui'
 import { getAppLocale, translate, useI18n, type MessageKey } from '@/lib/i18n'
@@ -868,10 +868,22 @@ export function ScanBatchModal({
     onRowsChange,
   ])
 
+  const scanTitle =
+    mode === 'pack' ? t('scanUi.titlePack') : mode === 'manifest' ? t('orders.scanPickupTitle') : t('scanUi.titleReturns')
+  const scanCounts = [
+    t('scanUi.countScanned', { count: counts.scanned }),
+    counts.other ? t('scanUi.countAlreadyReady', { count: counts.other }) : null,
+    counts.errors ? t('scanUi.countErrors', { count: counts.errors }) : null,
+    `${counts.ok} OK`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
-      <DialogContent
+    <Modal open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
+      <ModalContent
         ref={contentRef}
+        size="lg"
         overlayClassName="z-[90] bg-black/50"
         onOpenAutoFocus={(e) => {
           e.preventDefault()
@@ -881,44 +893,19 @@ export function ScanBatchModal({
         className="z-[90] h-dvh max-h-dvh w-screen max-w-none rounded-none border-0 bg-surface-2 shadow-2xl sm:h-[90vh] sm:max-h-[90vh] sm:w-[90vw] sm:max-w-[90vw] sm:rounded-2xl sm:border sm:border-neutral-200 dark:sm:border-white/10"
       >
         <ScanModalErrorBoundary rows={rows} onRetry={() => setCamera(false)}>
-        {/* Header */}
-        <div className="flex shrink-0 items-center gap-2 border-b border-neutral-200 px-4 py-3 dark:border-white/10">
-          <ScanLine className="size-5" />
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">
-              {mode === 'pack'
-                ? t('scanUi.titlePack')
-                : mode === 'manifest'
-                  ? t('orders.scanPickupTitle')
-                  : t('scanUi.titleReturns')}
-            </DialogTitle>
-            <DialogDescription className="text-[12px] tabular-nums text-neutral-500">
-              {t('scanUi.countScanned', { count: counts.scanned })}
-              {counts.other ? ` · ${t('scanUi.countAlreadyReady', { count: counts.other })}` : ''}
-              {counts.errors ? ` · ${t('scanUi.countErrors', { count: counts.errors })}` : ''}
-              {' · '}
-              {counts.ok} OK
-            </DialogDescription>
+        <ModalHeader
+          icon={<ScanLine className="size-4" strokeWidth={2} />}
+          title={scanTitle}
+          description={scanCounts}
+          onClose={requestClose}
+        >
+          <div className="mt-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => setCamera((v) => !v)}>
+              <Camera className="size-3.5" />
+              {camera ? t('common.close') : t('scanUi.camera')}
+            </Button>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            variant="secondary"
-            onClick={() => setCamera((v) => !v)}
-          >
-            <Camera className="size-3.5" />
-            {camera ? t('common.close') : t('scanUi.camera')}
-          </Button>
-          <Button
-            type="button"
-            size="icon"
-            variant="secondary"
-            onClick={requestClose}
-            aria-label={t('common.close')}
-          >
-            <X className="size-4" />
-          </Button>
-        </div>
+        </ModalHeader>
 
         {/* Scan zone */}
         <div
@@ -1194,57 +1181,57 @@ export function ScanBatchModal({
         />
         </ScanModalErrorBoundary>
 
-      <Dialog open={cancelBlock != null} onOpenChange={(next) => !next && setCancelBlock(null)}>
-        <DialogContent
-          overlayClassName="z-[95] bg-red-950/90"
-          className="z-[95] max-w-lg items-center border-0 bg-transparent p-6 text-center text-white shadow-none"
-        >
+      <Modal open={cancelBlock != null} onOpenChange={(next) => !next && setCancelBlock(null)}>
+        <ModalContent size="sm" overlayClassName="z-[95]" className="z-[95]">
           {cancelBlockShown ? (
             <>
-              <DialogTitle className="text-[42px] font-black tracking-tight text-white">{t('scanUi.cancelledBig')}</DialogTitle>
-              <DialogDescription className="mt-2 text-[20px] font-semibold text-white">{t('scanUi.doNotShip')}</DialogDescription>
-              <p className="mt-3 text-[14px] text-red-100">
-                {cancelBlockShown.externalNumber || cancelBlockShown.customerName || cancelBlockShown.raw}
-              </p>
-              <button
-                type="button"
-                onClick={() => setCancelBlock(null)}
-                className="mt-8 inline-flex h-11 items-center rounded-xl bg-white px-6 text-[14px] font-semibold text-red-900"
-              >
-                {t('scanUi.understood')}
-              </button>
+              <ModalHeader
+                tone="danger"
+                icon={<AlertTriangle className="size-4" strokeWidth={2.25} />}
+                title={t('scanUi.cancelledBig')}
+                description={t('scanUi.doNotShip')}
+                onClose={() => setCancelBlock(null)}
+              />
+              <ModalBody>
+                <p className="text-[14px] font-medium">
+                  {cancelBlockShown.externalNumber || cancelBlockShown.customerName || cancelBlockShown.raw}
+                </p>
+              </ModalBody>
+              <ModalFooter
+                confirmLabel={t('scanUi.understood')}
+                confirmTone="danger"
+                onConfirm={() => setCancelBlock(null)}
+              />
             </>
           ) : null}
-        </DialogContent>
-      </Dialog>
+        </ModalContent>
+      </Modal>
 
-      <Dialog open={confirmClose} onOpenChange={setConfirmClose}>
-        <DialogContent
-          overlayClassName="z-[95]"
-          className="z-[95] max-w-sm bg-surface-2 p-5"
-        >
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">{t('scanUi.leaveTitle')}</DialogTitle>
-            <DialogDescription className="mt-2 text-[13px] text-neutral-600 dark:text-neutral-300">
-              {t('scanUi.leaveBody', { count: counts.ok })}
-            </DialogDescription>
-            <div className="mt-4 flex justify-end gap-2">
-              <Button type="button" variant="secondary" onClick={() => setConfirmClose(false)}>
-                {t('scanUi.stay')}
-              </Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  setConfirmClose(false)
-                  onOpenChange(false)
-                }}
-              >
-                {t('scanUi.leave')}
-              </Button>
-            </div>
-        </DialogContent>
-      </Dialog>
+      <Modal open={confirmClose} onOpenChange={setConfirmClose}>
+        <ModalContent size="sm" overlayClassName="z-[95]" className="z-[95]">
+          <ModalHeader
+            tone="danger"
+            icon={<AlertTriangle className="size-4" strokeWidth={2.25} />}
+            title={t('scanUi.leaveTitle')}
+            onClose={() => setConfirmClose(false)}
+          />
+          <ModalBody>
+            <p>{t('scanUi.leaveBody', { count: counts.ok })}</p>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('scanUi.stay')}
+            onCancel={() => setConfirmClose(false)}
+            confirmLabel={t('scanUi.leave')}
+            confirmTone="danger"
+            onConfirm={() => {
+              setConfirmClose(false)
+              onOpenChange(false)
+            }}
+          />
+        </ModalContent>
+      </Modal>
 
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }

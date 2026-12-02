@@ -42,7 +42,8 @@ function mount(value: AddressValue, opts: { requireDelegation?: boolean; custome
 }
 
 const $ = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`)
-const combo = () => document.querySelector<HTMLInputElement>('[role="combobox"]')!
+const govCombo = () => $('address-gov')!.querySelector<HTMLInputElement>('[role="combobox"]')!
+const combo = () => $('address-deleg')!.querySelector<HTMLInputElement>('[role="combobox"]')!
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent)
 const buttonByText = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!
 function type(input: HTMLInputElement, value: string) {
@@ -51,11 +52,19 @@ function type(input: HTMLInputElement, value: string) {
     input.dispatchEvent(new Event('input', { bubbles: true }))
   })
 }
-function pick(select: HTMLSelectElement, value: string) {
+/** Pick a gouvernorat from the shared combobox (no native &lt;select&gt;). */
+function pickGov(name: string) {
+  const input = govCombo()
   act(() => {
-    Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!.call(select, value)
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+    input.focus()
+    input.dispatchEvent(new FocusEvent('focus', { bubbles: true }))
   })
+  type(input, name)
+  const opt = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
+    (o.textContent ?? '').includes(name),
+  )
+  expect(opt).toBeTruthy()
+  act(() => opt!.click())
 }
 const key = (el: HTMLElement, k: string) => act(() => void el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })))
 const submit = async () => {
@@ -169,7 +178,7 @@ describe('AddressCard', () => {
   it('changing the gouvernorat drops a délégation of another one', async () => {
     const { onSave } = mount(complete)
     act(() => buttonByText('address.edit').click())
-    pick($('address-gov') as HTMLSelectElement, 'Sfax')
+    pickGov('Sfax')
     expect(combo().value).toBe('')
     await submit()
     expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Sfax', shippingCity: '' })
@@ -185,18 +194,18 @@ describe('AddressCard', () => {
   it('saving a gouvernorat change that leaves the délégation empty keeps the editor on the délégation', async () => {
     mount(complete)
     act(() => buttonByText('address.edit').click())
-    pick($('address-gov') as HTMLSelectElement, 'Ariana')
+    pickGov('Ariana')
     await submit()
     expect($('address-fields')).not.toBeNull()
     expect(document.activeElement).toBe(combo())
   })
 
-  it('missing gouvernorat → orange card, editor already open on the gouvernorat select, délégation list filtered by it', () => {
+  it('missing gouvernorat → orange card, editor already open on the gouvernorat combobox, délégation list filtered by it', () => {
     mount({ ...complete, shippingGov: '', shippingCity: '' })
     expect($('address-card')!.dataset.incomplete).toBe('true')
     expect($('address-missing')!.textContent).toContain('address.missing.governorate')
-    expect(document.activeElement).toBe($('address-gov'))
-    pick($('address-gov') as HTMLSelectElement, 'Ariana')
+    expect(document.activeElement).toBe(govCombo())
+    pickGov('Ariana')
     act(() => combo().focus())
     type(combo(), 'Marsa')
     expect(options()).not.toContain('La Marsa')
@@ -218,7 +227,7 @@ describe('AddressCard', () => {
   it('a typed délégation outside the list of the gouvernorat cannot be saved', async () => {
     const { onSave } = mount(complete)
     act(() => buttonByText('address.edit').click())
-    pick($('address-gov') as HTMLSelectElement, 'Ariana')
+    pickGov('Ariana')
     await submit()
     expect(onSave).toHaveBeenCalledWith({ shippingGov: 'Ariana', shippingCity: '' })
   })

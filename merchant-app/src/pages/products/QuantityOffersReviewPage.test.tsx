@@ -206,7 +206,7 @@ describe('QuantityOffersReviewPage', () => {
     expect(api.confirmOfferCandidates).not.toHaveBeenCalled()
     expect(text()).toContain('Confirmer 1 offre(s) de quantité ?')
     expect(text()).toContain('8 unité(s) de stock seront fusionnées')
-    await click(button('Confirmer'))
+    await click(button('Confirmer les offres'))
     expect(api.confirmOfferCandidates).toHaveBeenCalledWith('t', [
       { productId: 'p1', offers: [{ variantId: 'v2', baseVariantId: 'v1', n: 2 }] },
     ])
@@ -224,7 +224,7 @@ describe('QuantityOffersReviewPage', () => {
       nInputs[1]!.dispatchEvent(new Event('input', { bubbles: true }))
     })
     await click(button(/Confirmer la sélection \(2\)/))
-    await click(button('Confirmer'))
+    await click(button('Confirmer les offres'))
     expect(api.confirmOfferCandidates).toHaveBeenCalledWith('t', [
       { productId: 'p1', offers: [{ variantId: 'v2', baseVariantId: 'v1', n: 2 }] },
       { productId: 'p2', offers: [{ variantId: 't2', baseVariantId: 't1', n: 3 }] },
@@ -239,7 +239,7 @@ describe('QuantityOffersReviewPage', () => {
     })
     await renderPage()
     await click(button(/Confirmer la sélection/))
-    await click(button('Confirmer'))
+    await click(button('Confirmer les offres'))
     expect(text()).toContain('Non converti :')
   })
 
@@ -311,7 +311,7 @@ describe('QuantityOffersReviewPage', () => {
       expect(api.confirmChannelUnits).not.toHaveBeenCalled()
       expect(text()).toContain('Confirmer 2 offre(s) de quantité ?')
       expect(text()).toContain('aucune variante n’est modifiée')
-      await click(button('Confirmer'))
+      await click(button('Confirmer les offres'))
       expect(api.confirmChannelUnits).toHaveBeenCalledWith('t', [
         { mappingId: 'm2', n: 2 },
         { mappingId: 'm3', n: 3 },
@@ -336,7 +336,7 @@ describe('QuantityOffersReviewPage', () => {
         nInput.dispatchEvent(new Event('input', { bubbles: true }))
       })
       await click(button(/Confirmer la sélection \(1\)/))
-      await click(button('Confirmer'))
+      await click(button('Confirmer les offres'))
       expect(api.confirmChannelUnits).toHaveBeenCalledWith('t', [{ mappingId: 'm2', n: 3 }])
     })
 
@@ -368,7 +368,7 @@ describe('QuantityOffersReviewPage', () => {
       })
       await flush()
       await click(button(/Confirmer la sélection/))
-      await click(button('Confirmer'))
+      await click(button('Confirmer les offres'))
       expect(text()).toContain('Non confirmé :')
     })
 
@@ -391,7 +391,7 @@ describe('QuantityOffersReviewPage', () => {
       expect(text()).toContain('4 variante(s) candidate(s) · 1 à vérifier')
       expect(text()).toContain('3 variante(s) de la boutique seront analysées après la prochaine synchronisation du catalogue.')
       await click(button(/Tout confirmer \(2\)/)) // 1 ERP ready + 1 shop ready
-      await click(button('Confirmer'))
+      await click(button('Confirmer les offres'))
       expect(api.confirmOfferCandidates).toHaveBeenCalledTimes(1)
       expect(api.confirmChannelUnits).toHaveBeenCalledTimes(1)
     })

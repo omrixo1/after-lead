@@ -42,7 +42,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatAppDateTime } from '@/lib/date-format'
 
@@ -615,12 +616,10 @@ export function SettingsActivityPage() {
       </AsyncBoundary>
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>{t('activity.detailTitle')}</SheetTitle>
-          </SheetHeader>
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+          <ModalHeader title={t('activity.detailTitle')} onClose={() => setDetailOpen(false)} />
           {detail ? (
-            <div className="mt-4 space-y-4 text-[13px]">
+            <ModalBody className="space-y-4 text-[13px]">
               <p className="text-[15px] font-medium leading-snug text-neutral-900 dark:text-neutral-50">
                 {summarize(detail, t as never)}
               </p>
@@ -693,7 +692,7 @@ export function SettingsActivityPage() {
                   {t('activity.copyId')}
                 </button>
               </details>
-            </div>
+            </ModalBody>
           ) : null}
         </SheetContent>
       </Sheet>

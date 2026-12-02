@@ -1,22 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeftRight, Minus, Plus, X } from 'lucide-react'
+import { ArrowLeftRight, FileSpreadsheet, Minus, Plus, X } from 'lucide-react'
 import { useRetainedValue } from '@afterlead/ui'
 
 import { ActionFooter } from '@/components/ui/action-footer'
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import {
   Sheet,
   SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
 } from '@/components/ui/sheet'
 import {
   adjustStock,
@@ -424,40 +429,50 @@ export function StockActionsDialogs({
         open={Boolean(open)}
         title={t('productsUi.stock.csvTitle')}
         subtitle={t('productsUi.stock.csvSubtitle')}
+        icon={<FileSpreadsheet className="size-4" strokeWidth={2} />}
         onClose={onClose}
         busy={busy}
         error={error}
         lockedReason={lockedReason}
+        confirmLabel={t('productsUi.stock.confirm')}
         onSubmit={() => void submit()}
       >
         {warehouses.length ? (
-          <label className="mt-3 block text-[12px]">
-            <span className="text-neutral-500">{t('productsUi.stock.warehouse')}</span>
-            <select
-              className={cn(sx.control, 'mt-1')}
-              value={fromId}
-              onChange={(e) => setFromId(e.target.value)}
-            >
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                  {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div>
+            <ModalFieldLabel>{t('productsUi.stock.warehouse')}</ModalFieldLabel>
+            <Select value={fromId || undefined} onValueChange={setFromId}>
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {warehouses.map((w) => (
+                  <SelectItem key={w.id} value={w.id}>
+                    {w.name}
+                    {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         ) : null}
-        <textarea
-          className={cn(sx.control, 'mt-3 h-40 min-h-[10rem] resize-y bg-neutral-50 p-2 font-mono text-[12px]')}
-          value={csv}
-          onChange={(e) => setCsv(e.target.value)}
-        />
-        <input
-          className={cn(sx.control, 'mt-3')}
-          placeholder={t('productsUi.stock.noteOptional')}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
+        <div>
+          <ModalFieldLabel htmlFor="stock-csv">{t('productsUi.stock.csvField')}</ModalFieldLabel>
+          <textarea
+            id="stock-csv"
+            className={cn(sx.control, 'h-40 min-h-[10rem] resize-y bg-neutral-50 p-2 font-mono text-[12px]')}
+            value={csv}
+            onChange={(e) => setCsv(e.target.value)}
+          />
+        </div>
+        <div>
+          <ModalFieldLabel htmlFor="stock-csv-note">{t('productsUi.stock.noteOptional')}</ModalFieldLabel>
+          <input
+            id="stock-csv-note"
+            className={sx.control}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </div>
       </ModalShell>
     )
   }
@@ -499,16 +514,12 @@ export function StockActionsDialogs({
     >
       <SheetContent
         side="right"
+        showCloseButton={false}
         className="flex w-full flex-col gap-0 overflow-hidden bg-surface-2 p-0 sm:max-w-[520px]"
       >
-        <SheetHeader className="shrink-0 border-b border-neutral-100 px-5 pb-4 pe-14 pt-5 dark:border-white/[0.08]">
-          <SheetTitle className="text-[16px] font-semibold text-neutral-900 dark:text-neutral-100">
-            {copy.title}
-          </SheetTitle>
-          <SheetDescription className="text-[13px] text-neutral-500">{copy.subtitle}</SheetDescription>
-        </SheetHeader>
+        <ModalHeader title={copy.title} description={copy.subtitle} onClose={onClose} />
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        <ModalBody className="min-h-0 flex-1 space-y-4">
           {lockedReason ? (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
               {lockedReason}
@@ -516,44 +527,48 @@ export function StockActionsDialogs({
           ) : null}
 
           {mode === 'adjust' ? (
-            <label className="block text-[12px]">
-              <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.reason')}</span>
-              <select
-                className={cn(sx.control, 'mt-1 h-10')}
-                value={adjustReason}
-                onChange={(e) => setAdjustReason(e.target.value)}
-              >
-                {ADJUST_REASONS.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {t(r.label)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div>
+              <ModalFieldLabel>{t('productsUi.stock.reason')}</ModalFieldLabel>
+              <Select value={adjustReason} onValueChange={setAdjustReason}>
+                <SelectTrigger className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ADJUST_REASONS.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {t(r.label)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           ) : null}
 
           {mode === 'transfer' ? (
             <div className="flex items-end gap-2">
-              <label className="min-w-0 flex-1 text-[12px]">
-                <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.from')}</span>
-                <select
-                  className={cn(sx.control, 'mt-1 h-10')}
-                  value={fromId}
-                  onChange={(e) => {
-                    const next = e.target.value
+              <div className="min-w-0 flex-1">
+                <ModalFieldLabel>{t('productsUi.stock.from')}</ModalFieldLabel>
+                <Select
+                  value={fromId || undefined}
+                  onValueChange={(next) => {
                     setFromId(next)
                     if (next === toId) {
                       setToId(warehouses.find((w) => w.id !== next)?.id || '')
                     }
                   }}
                 >
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {warehouses.map((w) => (
+                      <SelectItem key={w.id} value={w.id}>
+                        {w.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <button
                 type="button"
                 className={cn(btnSecondary, 'mb-0 size-10 shrink-0 p-0')}
@@ -563,39 +578,41 @@ export function StockActionsDialogs({
               >
                 <ArrowLeftRight className="size-4" />
               </button>
-              <label className="min-w-0 flex-1 text-[12px]">
-                <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.to')}</span>
-                <select
-                  className={cn(sx.control, 'mt-1 h-10')}
-                  value={toId}
-                  onChange={(e) => setToId(e.target.value)}
-                >
-                  {warehouses.map((w) => (
-                    <option key={w.id} value={w.id} disabled={w.id === fromId}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div className="min-w-0 flex-1">
+                <ModalFieldLabel>{t('productsUi.stock.to')}</ModalFieldLabel>
+                <Select value={toId || undefined} onValueChange={setToId}>
+                  <SelectTrigger className="h-10 w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {warehouses.map((w) => (
+                      <SelectItem key={w.id} value={w.id} disabled={w.id === fromId}>
+                        {w.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           ) : null}
 
           {showWhSelect ? (
-            <label className="block text-[12px]">
-              <span className="font-medium text-neutral-600 dark:text-neutral-300">{t('productsUi.stock.warehouse')}</span>
-              <select
-                className={cn(sx.control, 'mt-1 h-10')}
-                value={fromId}
-                onChange={(e) => setFromId(e.target.value)}
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                    {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div>
+              <ModalFieldLabel>{t('productsUi.stock.warehouse')}</ModalFieldLabel>
+              <Select value={fromId || undefined} onValueChange={setFromId}>
+                <SelectTrigger className="h-10 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {warehouses.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      {w.name}
+                      {w.isDefault ? t('productsUi.stock.defaultSuffix') : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           ) : null}
 
           <Popover
@@ -825,7 +842,7 @@ export function StockActionsDialogs({
           <p className="text-[12px] tabular-nums text-neutral-500">
             {t('productsUi.stock.totals', { units: totals.units, products: totals.products })}
           </p>
-        </div>
+        </ModalBody>
 
         <ActionFooter
           secondary={{
@@ -866,47 +883,50 @@ function ModalShell({
   open,
   title,
   subtitle,
+  icon,
   children,
   onClose,
   onSubmit,
   busy,
   error,
   lockedReason,
+  confirmLabel,
 }: {
   open: boolean
   title: string
   subtitle: string
+  icon?: React.ReactNode
   children: React.ReactNode
   onClose: () => void
   onSubmit: () => void
   busy: boolean
   error: string | null
   lockedReason?: string | null
+  confirmLabel: string
 }) {
   const { t } = useI18n()
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-lg bg-surface-2">
-        <div className="min-h-0 overflow-y-auto p-4">
-          <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">{title}</DialogTitle>
-          <DialogDescription className="mt-1 text-[12px] text-neutral-500">{subtitle}</DialogDescription>
+    <Modal open={open} onOpenChange={(next) => !next && onClose()}>
+      <ModalContent size="md">
+        <ModalHeader icon={icon} title={title} description={subtitle} onClose={onClose} />
+        <ModalBody>
           {lockedReason ? (
-            <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
               {lockedReason}
             </p>
           ) : null}
           {children}
-          {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-            {t('common.cancel')}
-          </Button>
-          <Button type="button" onClick={onSubmit} loading={busy} disabled={Boolean(lockedReason)}>
-            {t('productsUi.stock.confirm')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={onClose}
+          confirmLabel={confirmLabel}
+          confirmLoading={busy}
+          confirmDisabled={Boolean(lockedReason)}
+          onConfirm={onSubmit}
+        />
+      </ModalContent>
+    </Modal>
   )
 }

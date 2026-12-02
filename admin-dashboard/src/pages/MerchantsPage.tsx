@@ -9,12 +9,12 @@ import { Button } from '@/components/ui/button'
 import { PageHeader, SkeletonTable, SkeletonText } from '@afterlead/ui'
 import { MerchantAiQuotaTab } from '@/pages/platform/MerchantAiQuotaTab'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import {
   diagnoseShopifyWebhooks,
@@ -154,63 +154,64 @@ export function MerchantsPage() {
         </div>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Créer un marchand</DialogTitle>
-            <DialogDescription>Crée le tenant et envoie une invitation OWNER.</DialogDescription>
-          </DialogHeader>
-          {inviteLink ? (
-            <code className="block break-all rounded-md bg-neutral-100 p-2 text-xs dark:bg-neutral-800">
-              {inviteLink}
-            </code>
-          ) : (
-            <div className="space-y-3">
-              <label className="block space-y-1 text-sm">
-                <span>Nom</span>
-                <input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="h-9 w-full rounded-md border px-3"
-                />
-              </label>
-              <label className="block space-y-1 text-sm">
-                <span>Email owner</span>
-                <input
-                  type="email"
-                  value={ownerEmail}
-                  onChange={(e) => setOwnerEmail(e.target.value)}
-                  className="h-9 w-full rounded-md border px-3"
-                />
-              </label>
-            </div>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-              Fermer
-            </Button>
-            {!inviteLink ? (
-              <Button
-                type="button"
-                disabled={busy || !name.trim() || !ownerEmail.trim()}
-                onClick={() => {
-                  if (!token) return
-                  setBusy(true)
-                  createPlatformTenant(token, { name: name.trim(), ownerEmail: ownerEmail.trim() })
-                    .then((res) => {
-                      setInviteLink(res.invitation.inviteLink)
-                      void reload()
-                    })
-                    .catch((err: Error) => setError(err.message))
-                    .finally(() => setBusy(false))
-                }}
-              >
-                Créer
-              </Button>
-            ) : null}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Modal open={createOpen} onOpenChange={setCreateOpen}>
+        <ModalContent size="md">
+          <ModalHeader
+            title="Créer un marchand"
+            description="Crée le tenant et envoie une invitation OWNER."
+            onClose={() => setCreateOpen(false)}
+          />
+          <ModalBody>
+            {inviteLink ? (
+              <code className="block break-all rounded-md bg-neutral-100 p-2 text-xs dark:bg-neutral-800">
+                {inviteLink}
+              </code>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <ModalFieldLabel>Nom</ModalFieldLabel>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel>Email owner</ModalFieldLabel>
+                  <input
+                    type="email"
+                    value={ownerEmail}
+                    onChange={(e) => setOwnerEmail(e.target.value)}
+                    className="h-9 w-full rounded-md border px-3"
+                  />
+                </div>
+              </div>
+            )}
+          </ModalBody>
+          <ModalFooter
+            cancelLabel="Fermer"
+            onCancel={() => setCreateOpen(false)}
+            confirmLabel={!inviteLink ? 'Créer' : undefined}
+            confirmDisabled={busy || !name.trim() || !ownerEmail.trim()}
+            confirmLoading={busy}
+            onConfirm={
+              !inviteLink
+                ? () => {
+                    if (!token) return
+                    setBusy(true)
+                    createPlatformTenant(token, { name: name.trim(), ownerEmail: ownerEmail.trim() })
+                      .then((res) => {
+                        setInviteLink(res.invitation.inviteLink)
+                        void reload()
+                      })
+                      .catch((err: Error) => setError(err.message))
+                      .finally(() => setBusy(false))
+                  }
+                : undefined
+            }
+          />
+        </ModalContent>
+      </Modal>
     </div>
   )
 }
@@ -653,7 +654,7 @@ export function MerchantDetailPage() {
             </div>
           ) : null}
 
-          <Dialog
+          <Modal
             open={webhookRow != null}
             onOpenChange={(open) => {
               if (!open) {
@@ -663,15 +664,21 @@ export function MerchantDetailPage() {
               }
             }}
           >
-            <DialogContent className="max-w-xl">
-              <DialogHeader>
-                <DialogTitle>Webhooks Shopify</DialogTitle>
-                <DialogDescription>
-                  {webhookRow
+            <ModalContent size="lg">
+              <ModalHeader
+                title="Webhooks Shopify"
+                description={
+                  webhookRow
                     ? `${webhookRow.name} · ${webhookRow.externalAccountId}`
-                    : 'État des abonnements webhook'}
-                </DialogDescription>
-              </DialogHeader>
+                    : 'État des abonnements webhook'
+                }
+                onClose={() => {
+                  setWebhookRow(null)
+                  setWebhookCheck(null)
+                  setWebhookReregister(null)
+                }}
+              />
+              <ModalBody>
               {webhookBusy && !webhookCheck ? (
                 <SkeletonText lines={3} className="py-6" />
               ) : webhookCheck ? (
@@ -736,44 +743,37 @@ export function MerchantDetailPage() {
                   ) : null}
                 </div>
               ) : null}
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setWebhookRow(null)
-                    setWebhookCheck(null)
-                    setWebhookReregister(null)
-                  }}
-                >
-                  Fermer
-                </Button>
-                <Button
-                  type="button"
-                  disabled={!webhookRow || !token || webhookBusy}
-                  onClick={() => {
-                    if (!webhookRow || !token) return
-                    setWebhookBusy(true)
-                    reregisterConnectionWebhooks(token, webhookRow.id, tenantId)
-                      .then((res) => {
-                        setWebhookReregister(res)
-                        setWebhookCheck({
-                          expectedCallbackUrl: res.expectedCallbackUrl,
-                          subscriptions: res.subscriptions,
-                          matchExpected: res.subscriptions.every(
-                            (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
-                          ),
-                        })
+              </ModalBody>
+              <ModalFooter
+                cancelLabel="Fermer"
+                onCancel={() => {
+                  setWebhookRow(null)
+                  setWebhookCheck(null)
+                  setWebhookReregister(null)
+                }}
+                confirmLabel="Ré-enregistrer"
+                confirmDisabled={!webhookRow || !token || webhookBusy}
+                confirmLoading={webhookBusy}
+                onConfirm={() => {
+                  if (!webhookRow || !token) return
+                  setWebhookBusy(true)
+                  reregisterConnectionWebhooks(token, webhookRow.id, tenantId)
+                    .then((res) => {
+                      setWebhookReregister(res)
+                      setWebhookCheck({
+                        expectedCallbackUrl: res.expectedCallbackUrl,
+                        subscriptions: res.subscriptions,
+                        matchExpected: res.subscriptions.every(
+                          (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
+                        ),
                       })
-                      .catch((err: Error) => setError(err.message))
-                      .finally(() => setWebhookBusy(false))
-                  }}
-                >
-                  Ré-enregistrer
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                    })
+                    .catch((err: Error) => setError(err.message))
+                    .finally(() => setWebhookBusy(false))
+                }}
+              />
+            </ModalContent>
+          </Modal>
           <div className="max-w-md space-y-2 rounded-xl border border-neutral-200 p-4 dark:border-neutral-800">
             <h3 className="text-sm font-medium">Enregistrer Shopify (OAuth)</h3>
             <input

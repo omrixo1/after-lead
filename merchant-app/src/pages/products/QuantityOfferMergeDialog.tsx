@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
+import { Combine } from 'lucide-react'
 import { toast } from '@afterlead/ui'
 
-import { Button } from '@/components/ui/button'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import { applyQuantityOffers } from '@/lib/inventory-api'
 import { useI18n } from '@/lib/i18n'
@@ -78,16 +79,16 @@ export function QuantityOfferMergeDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent className="max-w-lg bg-surface-2">
-        <div className="min-h-0 overflow-y-auto p-4">
-          <DialogTitle className="text-[15px] font-semibold text-neutral-900 dark:text-neutral-100">
-            {t('qoffers.orphan.dialogTitle')}
-          </DialogTitle>
-          <DialogDescription className="mt-1 text-[12px] leading-relaxed text-neutral-500">
-            {t('qoffers.merge.help')}
-          </DialogDescription>
-          <div className="mt-3 flex flex-wrap gap-2">
+    <Modal open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+      <ModalContent size="md">
+        <ModalHeader
+          icon={<Combine className="size-4" strokeWidth={2} />}
+          title={t('qoffers.orphan.dialogTitle')}
+          onClose={onClose}
+        />
+        <ModalBody>
+          <p className="text-[13px] leading-relaxed text-neutral-500">{t('qoffers.merge.help')}</p>
+          <div className="flex flex-wrap gap-2">
             {([true, false] as const).map((m) => (
               <button
                 key={String(m)}
@@ -105,7 +106,7 @@ export function QuantityOfferMergeDialog({
               </button>
             ))}
           </div>
-          <ul className="mt-3 space-y-0.5 text-[12px] text-neutral-700 dark:text-neutral-300">
+          <ul className="space-y-0.5 text-[12px] text-neutral-700 dark:text-neutral-300">
             {offers.map((o) => (
               <li key={o.variantId}>
                 {t('qoffers.merge.line', {
@@ -117,17 +118,16 @@ export function QuantityOfferMergeDialog({
               </li>
             ))}
           </ul>
-          {error ? <p className="mt-2 text-[12px] text-red-600">{error}</p> : null}
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
-            {t('qoffers.cancel')}
-          </Button>
-          <Button type="button" onClick={() => void confirm()} loading={busy}>
-            {t('qoffers.orphan.confirm')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('qoffers.cancel')}
+          onCancel={onClose}
+          confirmLabel={t('qoffers.orphan.confirm')}
+          confirmLoading={busy}
+          onConfirm={() => void confirm()}
+        />
+      </ModalContent>
+    </Modal>
   )
 }

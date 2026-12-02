@@ -1,14 +1,5 @@
-import { Printer } from 'lucide-react'
-
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -32,43 +23,45 @@ export function PrintLabelsDialog({ request, onClose }: { request: PrintRequest;
 
   return (
     <Dialog open={Boolean(request)} onOpenChange={(o) => !o && !busy && onClose()}>
-      <DialogContent className="gap-4 sm:max-w-sm">
-        <DialogHeader className="px-5 pt-5">
-          <DialogTitle>{t('wms.labels.dialog.title', { n })}</DialogTitle>
-          <DialogDescription>{t('wms.labels.dialog.size')}</DialogDescription>
-        </DialogHeader>
-        <div className="px-5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('wms.labels.dialog.size')}>
-          {LABEL_FORMATS.map((f) => (
-            <Button
-              key={f}
-              type="button"
-              variant="ghost"
-              role="radio"
-              aria-checked={f === format}
-              onClick={() => setFormat(f)}
-              className={cn(
-                'h-14 flex-col gap-0 rounded-xl border-2 font-normal',
-                f === format
-                  ? 'border-primary bg-primary/[0.05] hover:bg-primary/[0.08]'
-                  : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]',
-              )}
-            >
-              <span className="text-[15px] font-semibold tabular-nums">{label(f)}</span>
-              <span className="text-[11px] text-neutral-500">{t(f === 'A4' ? 'wms.labels.dialog.sheet' : 'wms.labels.dialog.roll')}</span>
-            </Button>
-          ))}
-        </div>
-        <p className="px-5 text-[12px] text-neutral-500">{t('wms.labels.dialog.remember')}</p>
-        <DialogFooter>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            {t('common.cancel')}
-          </Button>
-          <Button loading={busy} disabled={!n || busy} onClick={() => void go()}>
-            <Printer className="size-4" />
-            {t('wms.labels.dialog.print', { n })}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      <ModalContent size="sm">
+        <ModalHeader
+          title={t('wms.labels.dialog.title', { n })}
+          description={t('wms.labels.dialog.size')}
+          onClose={onClose}
+        />
+        <ModalBody>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={t('wms.labels.dialog.size')}>
+            {LABEL_FORMATS.map((f) => (
+              <Button
+                key={f}
+                type="button"
+                variant="ghost"
+                role="radio"
+                aria-checked={f === format}
+                onClick={() => setFormat(f)}
+                className={cn(
+                  'h-14 flex-col gap-0 rounded-xl border-2 font-normal',
+                  f === format
+                    ? 'border-primary bg-primary/[0.05] hover:bg-primary/[0.08]'
+                    : 'border-neutral-200 hover:bg-neutral-50 dark:border-white/10 dark:hover:bg-white/[0.04]',
+                )}
+              >
+                <span className="text-[15px] font-semibold tabular-nums">{label(f)}</span>
+                <span className="text-[11px] text-neutral-500">{t(f === 'A4' ? 'wms.labels.dialog.sheet' : 'wms.labels.dialog.roll')}</span>
+              </Button>
+            ))}
+          </div>
+          <p className="text-[12px] text-neutral-500">{t('wms.labels.dialog.remember')}</p>
+        </ModalBody>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={onClose}
+          confirmLabel={t('wms.labels.dialog.print', { n })}
+          confirmLoading={busy}
+          confirmDisabled={!n || busy}
+          onConfirm={() => void go()}
+        />
+      </ModalContent>
     </Dialog>
   )
 }

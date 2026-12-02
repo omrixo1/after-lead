@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFieldLabel, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { useI18n } from '@/lib/i18n'
 import { useRetainedValue } from '@afterlead/ui'
 import { formatPosMoney } from '@/lib/pos-money'
@@ -114,12 +115,12 @@ export function PosSalesPage() {
       </div>
 
       <Dialog open={closeOpen && summary != null} onOpenChange={setCloseOpen}>
-        <DialogContent className="max-w-md bg-surface-2 p-5">
+        <ModalContent size="sm">
           {summaryShown ? (
             <>
-            <DialogTitle className="text-[16px] font-semibold tracking-normal">{t('pos.sales.close')}</DialogTitle>
-            <DialogDescription className="mt-1 text-[13px] text-neutral-500">{summaryShown.sessionDate}</DialogDescription>
-            <dl className="mt-4 space-y-2 text-[13px]">
+            <ModalHeader title={t('pos.sales.close')} description={summaryShown.sessionDate} onClose={() => setCloseOpen(false)} />
+            <ModalBody>
+            <dl className="space-y-2 text-[13px]">
               <div className="flex justify-between">
                 <dt>{t('pos.close.salesCount')}</dt>
                 <dd className="tabular-nums font-medium">{summaryShown.salesCount}</dd>
@@ -133,47 +134,41 @@ export function PosSalesPage() {
                 <dd className="tabular-nums">{formatPosMoney(summaryShown.otherExpected)}</dd>
               </div>
             </dl>
-            <label className="mt-4 block">
-              <span className="text-[12px] text-neutral-500">{t('pos.close.cashCounted')}</span>
-              <input
-                className="mt-1 h-10 w-full rounded-xl border border-neutral-200 px-3 dark:border-neutral-700 dark:bg-neutral-950"
+            <div className="mt-4">
+              <ModalFieldLabel htmlFor="pos-close-cash">{t('pos.close.cashCounted')}</ModalFieldLabel>
+              <Input
+                id="pos-close-cash"
                 type="number"
                 step="0.001"
                 value={cashCounted}
                 onChange={(e) => setCashCounted(e.target.value)}
               />
-            </label>
+            </div>
             <p className="mt-2 text-[13px]">
               {t('pos.close.difference')}:{' '}
               <strong className="tabular-nums">
                 {formatPosMoney(Number(cashCounted || 0) - summaryShown.cashExpected)}
               </strong>
             </p>
-            <div className="mt-4 flex gap-2">
-              <Button type="button" variant="secondary" className="flex-1" onClick={() => setCloseOpen(false)}>
-                {t('common.cancel')}
-              </Button>
-              <Button
-                type="button"
-                variant="primary"
-                className="flex-1"
-                onClick={() => {
-                  if (!token) return
-                  void submitPosClose(token, {
-                    deviceKey,
-                    cashCounted: Number(cashCounted),
-                  }).then(() => {
-                    setCloseOpen(false)
-                    void refresh()
-                  })
-                }}
-              >
-                {t('common.save')}
-              </Button>
-            </div>
+            </ModalBody>
+            <ModalFooter
+              cancelLabel={t('common.cancel')}
+              onCancel={() => setCloseOpen(false)}
+              confirmLabel={t('common.save')}
+              onConfirm={() => {
+                if (!token) return
+                void submitPosClose(token, {
+                  deviceKey,
+                  cashCounted: Number(cashCounted),
+                }).then(() => {
+                  setCloseOpen(false)
+                  void refresh()
+                })
+              }}
+            />
             </>
           ) : null}
-        </DialogContent>
+        </ModalContent>
       </Dialog>
 
       {/* keep can referenced for cancel on detail */}

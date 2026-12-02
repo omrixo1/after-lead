@@ -19,16 +19,8 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { useAuth } from '@/auth/auth-context'
 import { ActionFooter } from '@/components/ui/action-footer'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@afterlead/ui'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Switch } from '@/components/ui/switch'
 import {
   fetchConfirmationSettings,
@@ -447,17 +439,13 @@ export function PriorityCriteriaDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-md gap-0 overflow-y-auto p-0 sm:max-w-lg">
-        <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-          <DialogTitle className="text-[16px]">{t('callPriority.dialog.title')}</DialogTitle>
-          <DialogDescription className="text-[12px]">
-            {readOnly
-              ? t('callPriority.dialog.managed')
-              : t('callPriority.dialog.desc')}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="px-5 py-4">
+      <ModalContent size="lg" className="max-h-[90vh]">
+        <ModalHeader
+          title={t('callPriority.dialog.title')}
+          description={readOnly ? t('callPriority.dialog.managed') : t('callPriority.dialog.desc')}
+          onClose={() => onOpenChange(false)}
+        />
+        <ModalBody>
           {loading || !settings ? (
             <div className="space-y-2" aria-busy aria-label={t('callPriority.loading')}>
               {[0, 1, 2, 3].map((i) => (
@@ -478,14 +466,10 @@ export function PriorityCriteriaDialog({
               ) : null}
             </>
           )}
-        </div>
+        </ModalBody>
 
         {readOnly ? (
-          <DialogFooter>
-            <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
-              {t('callPriority.close')}
-            </Button>
-          </DialogFooter>
+          <ModalFooter cancelLabel={t('callPriority.close')} onCancel={() => onOpenChange(false)} />
         ) : (
           <ActionFooter
             primary={{
@@ -508,7 +492,7 @@ export function PriorityCriteriaDialog({
             ]}
           />
         )}
-      </DialogContent>
+      </ModalContent>
     </Dialog>
   )
 }

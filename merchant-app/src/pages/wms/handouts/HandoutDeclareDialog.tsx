@@ -1,18 +1,19 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Printer } from 'lucide-react'
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  toast,
-} from '@afterlead/ui'
+import { PackagePlus, Printer } from 'lucide-react'
+import { Button, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -26,8 +27,8 @@ import {
 
 import { declareRows, type DeclareRow } from './handout-plan'
 import { printTemplateLabels } from './handout-print'
-import { ErrorNote, Field, QtyInput } from './handout-ui'
-import { bagKindLabel, control, errText, makeableTemplates, templateContents } from './handout-utils'
+import { QtyInput } from './handout-ui'
+import { bagKindLabel, errText, makeableTemplates, templateContents } from './handout-utils'
 
 type Props = {
   open: boolean
@@ -42,13 +43,13 @@ type Props = {
 export function HandoutDeclareDialog(props: Props) {
   const [busy, setBusy] = useState(false)
   return (
-    <Dialog open={props.open} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-lg bg-surface-2">
+    <Modal open={props.open} onOpenChange={(v) => !v && !busy && props.onClose()}>
+      <ModalContent size="md">
         {props.open && props.handout ? (
           <DeclareBody {...props} handout={props.handout} busy={busy} setBusy={setBusy} />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -171,140 +172,143 @@ function DeclareBody({
     }
   }
 
+  const close = () => {
+    if (!busy) onClose()
+  }
+
   return (
     <>
-    <DialogHeader className="px-4 pt-4">
-      <DialogTitle>{label ? t('wmsHandout.declare.labels') : t('wmsHandout.declare.title')}</DialogTitle>
-      <DialogDescription>{label ? t('wmsHandout.declare.labelsHint') : handout.worker.name}</DialogDescription>
-    </DialogHeader>
-    <div className="flex flex-col gap-3 px-4 pb-4">
-      {label ? (
-        <>
-          <p className="text-sm">
-            <span className="font-semibold">{label.name}</span>
-          </p>
-          <Field label={t('wmsHandout.declare.labelsCount')}>
-            <QtyInput
-              label={t('wmsHandout.declare.labelsCount')}
-              value={label.count}
-              min={1}
-              max={500}
-              onChange={(n) => setLabel({ ...label, count: n })}
-            />
-          </Field>
-        </>
-      ) : (
-        <>
-        {rows.length > 0 ? (
-        <section className="flex flex-col gap-2 rounded-lg border border-surface-border p-3" aria-label={t('wmsHandout.declare.planTitle')}>
-          <div>
-            <h3 className="text-sm font-semibold">{t('wmsHandout.declare.planTitle')}</h3>
-            <p className="text-xs text-muted-foreground">{t('wmsHandout.declare.planHint')}</p>
-          </div>
-          <ul className="flex flex-col gap-1.5">
-            {rows.map((r) => (
-              <li key={r.key} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">
-                  {r.title} · <span className="font-medium">{bagKindLabel(t, r.size)}</span>
-                </span>
-                <span className="text-xs text-muted-foreground">{t('wmsHandout.declare.planTarget', { n: r.target })}</span>
-                <QtyInput
-                  label={`${r.title} · ${bagKindLabel(t, r.size) ?? ''}`}
-                  value={countOf(r)}
-                  min={0}
-                  invalid={unitsOver(r.variantId) > 0}
-                  onChange={(n) => setActual((prev) => ({ ...prev, [r.key]: n }))}
-                />
-              </li>
-            ))}
-          </ul>
-          {planOver ? (
-            <p className="text-xs text-red-600 dark:text-red-400">
-              {t('wmsHandout.declare.planOver', { title: planOver.title, n: unitsOver(planOver.variantId) })}
-            </p>
-          ) : null}
-          <Button loading={busy} disabled={busy || planBags <= 0 || Boolean(planOver)} onClick={() => void submitPlan()}>
-            {t('wmsHandout.declare.planSubmit', { n: planBags })}
-          </Button>
-        </section>
-        ) : null}
-        {rows.length > 0 && options.length > 0 ? (
-          <h3 className="text-sm font-semibold">{t('wmsHandout.declare.planOther')}</h3>
-        ) : null}
-        {templatesQ.isLoading ? null : options.length === 0 ? (
-          rows.length > 0 ? null :
-        <p className="text-sm text-muted-foreground">{t('wmsHandout.declare.none')}</p>
-      ) : (
-        <>
-          <Field label={t('wmsHandout.declare.template')}>
-            <select
-              className={control}
-              value={selected?.id ?? ''}
-              onChange={(e) => {
-                setTemplateId(e.target.value)
-                setParcels(1)
-              }}
-            >
-              {options.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {[bagKindLabel(t, o.packQty), o.name].filter(Boolean).join(' · ')}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {selected ? (
-            <p className="text-xs text-muted-foreground">
-              {templateContents(selected)}
-              {selected.packQty != null && selected.packQty > 1
-                ? ` · ${t('wmsHandout.declare.consumes', { n: selected.packQty })}`
-                : ''}
-            </p>
-          ) : null}
-          <Field
-            label={t('wmsHandout.declare.parcels')}
-            hint={selected ? t('wmsHandout.declare.max', { n: selected.maxParcels }) : undefined}
-          >
-            <QtyInput
-              label={t('wmsHandout.declare.parcels')}
-              value={parcels}
-              min={1}
-              max={selected?.maxParcels}
-              invalid={selected != null && parcels > selected.maxParcels}
-              onChange={setParcels}
-            />
-          </Field>
-        </>
+      <ModalHeader
+        icon={label ? <Printer className="size-4" strokeWidth={2} /> : <PackagePlus className="size-4" strokeWidth={2} />}
+        title={label ? t('wmsHandout.declare.labels') : t('wmsHandout.declare.title')}
+        description={label ? t('wmsHandout.declare.labelsHint') : handout.worker.name}
+        onClose={close}
+      />
+      <ModalBody>
+        {label ? (
+          <>
+            <p className="text-sm font-semibold">{label.name}</p>
+            <div>
+              <ModalFieldLabel>{t('wmsHandout.declare.labelsCount')}</ModalFieldLabel>
+              <QtyInput
+                label={t('wmsHandout.declare.labelsCount')}
+                value={label.count}
+                min={1}
+                max={500}
+                onChange={(n) => setLabel({ ...label, count: n })}
+              />
+            </div>
+          </>
+        ) : (
+          <>
+            {rows.length > 0 ? (
+              <div className="grid gap-2" aria-label={t('wmsHandout.declare.planTitle')}>
+                <div>
+                  <h3 className="text-[13px] font-semibold">{t('wmsHandout.declare.planTitle')}</h3>
+                  <p className="text-[12px] text-neutral-500">{t('wmsHandout.declare.planHint')}</p>
+                </div>
+                <ul className="grid gap-2">
+                  {rows.map((r) => (
+                    <li key={r.key} className="grid gap-1.5 rounded-[10px] border border-neutral-200 p-3 dark:border-[#222227]">
+                      <div className="flex items-center justify-between gap-2 text-sm">
+                        <span className="min-w-0 truncate">
+                          {r.title} · <span className="font-medium">{bagKindLabel(t, r.size)}</span>
+                        </span>
+                        <span className="text-[12px] text-neutral-500">{t('wmsHandout.declare.planTarget', { n: r.target })}</span>
+                      </div>
+                      <QtyInput
+                        label={`${r.title} · ${bagKindLabel(t, r.size) ?? ''}`}
+                        value={countOf(r)}
+                        min={0}
+                        invalid={unitsOver(r.variantId) > 0}
+                        onChange={(n) => setActual((prev) => ({ ...prev, [r.key]: n }))}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {planOver ? (
+                  <ModalFieldHelp error>
+                    {t('wmsHandout.declare.planOver', { title: planOver.title, n: unitsOver(planOver.variantId) })}
+                  </ModalFieldHelp>
+                ) : null}
+                <Button loading={busy} disabled={busy || planBags <= 0 || Boolean(planOver)} onClick={() => void submitPlan()}>
+                  {t('wmsHandout.declare.planSubmit', { n: planBags })}
+                </Button>
+              </div>
+            ) : null}
+            {rows.length > 0 && options.length > 0 ? (
+              <h3 className="text-[13px] font-semibold">{t('wmsHandout.declare.planOther')}</h3>
+            ) : null}
+            {templatesQ.isLoading ? null : options.length === 0 ? (
+              rows.length > 0 ? null : <p className="text-sm text-neutral-500">{t('wmsHandout.declare.none')}</p>
+            ) : (
+              <>
+                <div>
+                  <ModalFieldLabel>{t('wmsHandout.declare.template')}</ModalFieldLabel>
+                  <Select
+                    value={selected?.id}
+                    onValueChange={(v) => {
+                      setTemplateId(v)
+                      setParcels(1)
+                    }}
+                  >
+                    <SelectTrigger className="w-full" aria-label={t('wmsHandout.declare.template')}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {options.map((o) => (
+                        <SelectItem key={o.id} value={o.id}>
+                          {[bagKindLabel(t, o.packQty), o.name].filter(Boolean).join(' · ')}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {selected ? (
+                    <ModalFieldHelp>
+                      {templateContents(selected)}
+                      {selected.packQty != null && selected.packQty > 1
+                        ? ` · ${t('wmsHandout.declare.consumes', { n: selected.packQty })}`
+                        : ''}
+                    </ModalFieldHelp>
+                  ) : null}
+                </div>
+                <div>
+                  <ModalFieldLabel>{t('wmsHandout.declare.parcels')}</ModalFieldLabel>
+                  <QtyInput
+                    label={t('wmsHandout.declare.parcels')}
+                    value={parcels}
+                    min={1}
+                    max={selected?.maxParcels}
+                    invalid={selected != null && parcels > selected.maxParcels}
+                    onChange={setParcels}
+                  />
+                  {selected ? <ModalFieldHelp>{t('wmsHandout.declare.max', { n: selected.maxParcels })}</ModalFieldHelp> : null}
+                </div>
+              </>
+            )}
+          </>
         )}
-        </>
-      )}
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-    </div>
-    <DialogFooter>
+        {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+      </ModalBody>
       {label ? (
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            {t('wmsHandout.declare.skipLabels')}
-          </Button>
-          <Button loading={busy} disabled={busy || label.count < 1} onClick={() => void print()}>
-            <Printer className="size-4" />
-            {t('wmsHandout.declare.printLabels', { n: label.count })}
-          </Button>
-        </>
+        <ModalFooter
+          cancelLabel={t('wmsHandout.declare.skipLabels')}
+          onCancel={close}
+          confirmLabel={t('wmsHandout.declare.printLabels', { n: label.count })}
+          confirmDisabled={busy || label.count < 1}
+          confirmLoading={busy}
+          onConfirm={() => void print()}
+        />
       ) : (
-        <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            loading={busy}
-            disabled={busy || !selected || parcels < 1 || parcels > (selected?.maxParcels ?? 0)}
-            onClick={() => void submit()}
-          >
-            {t('wmsHandout.declare.submit')}
-          </Button>
-        </>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={close}
+          confirmLabel={t('wmsHandout.declare.submit')}
+          confirmDisabled={busy || !selected || parcels < 1 || parcels > (selected?.maxParcels ?? 0)}
+          confirmLoading={busy}
+          onConfirm={() => void submit()}
+        />
       )}
-    </DialogFooter>
     </>
   )
 }

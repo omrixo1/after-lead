@@ -14,7 +14,9 @@ import { LivreurLogo } from '@/components/livreur/LivreurLogo'
 import { QrCameraPane } from '@/components/scan/QrCameraPane'
 import { ExpeditionPageSkeleton } from '@/components/skeletons/page-skeletons'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ConfirmModal } from '@/components/ui/dialog'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { fetchExpeditionPage } from '@/lib/expedition-api'
 import { fetchOrderDetail } from '@/lib/orders-api'
@@ -699,6 +701,24 @@ export function ExpeditionPage() {
       )
       .join(' · ')
   }, [lateCards, t])
+
+  const remiseCount = lateCards.reduce((n, c) => n + c.orderCount, 0)
+  const remiseCurrency = lateCards[0]?.currency || 'TND'
+  const remiseSameCurrency = lateCards.every((c) => (c.currency || 'TND') === remiseCurrency)
+  const remiseAmount = remiseSameCurrency
+    ? formatMoney(
+        lateCards.reduce((n, c) => n + c.totalCod, 0),
+        remiseCurrency,
+      )
+    : lateCards.map((c) => formatMoney(c.totalCod, c.currency)).join(' · ')
+  const remisePickup =
+    lateCards.length <= 1
+      ? (lateCards[0]?.ref ?? '')
+      : t('exp.livreur.pickups', { n: lateCards.length })
+  const remiseCarrier =
+    lateCards.length === 1
+      ? (lateCards[0]?.carrier?.name ?? '—')
+      : [...new Set(lateCards.map((c) => c.carrier?.name ?? '—'))].join(', ')
 
   function onPickCounter(key: CounterKey) {
     setCounterFocus(key)
@@ -1417,32 +1437,51 @@ export function ExpeditionPage() {
         loading={busy === 'resume'}
         onConfirm={() => void onStartOver()}
       />
-      <ConfirmDialog
+      <ConfirmModal
         open={lateAsk}
         onOpenChange={(o) => {
           if (!o && busy !== 'lateHand') setLateAsk(false)
         }}
-        title={t('lot.handOverTitle')}
+        tone="danger"
+        title={t(remiseCount === 1 ? 'exp.remise.title.one' : 'exp.remise.title', { count: remiseCount })}
         description={
-          lateCount
-            ? `${t('exp.late.handOverConfirm', { count: lateCount, carrier: lateWho })} ${t('lot.handOverHint')}`
+          remiseCount > 0
+            ? t('exp.remise.line', { carrier: remiseCarrier, pickup: remisePickup, amount: remiseAmount })
             : undefined
         }
-        confirmLabel={t('lot.handOverAction')}
+        confirmLabel={t(remiseCount === 1 ? 'exp.remise.confirm.one' : 'exp.remise.confirm', { count: remiseCount })}
         cancelLabel={t('common.cancel')}
         loading={busy === 'lateHand'}
         onConfirm={() => void onLateHandOverAll()}
+        body={
+          <div className="grid gap-2">
+            {lateCards.length > 1
+              ? lateCards.map((c) => (
+                  <p key={c.lotId}>
+                    {t('exp.remise.line', {
+                      carrier: c.carrier?.name ?? '—',
+                      pickup: c.ref,
+                      amount: formatMoney(c.totalCod, c.currency),
+                    })}
+                  </p>
+                ))
+              : null}
+            <p>{t('lot.handOverHint')}</p>
+          </div>
+        }
       />
 
       <Sheet open={openOrderId != null} onOpenChange={(o) => !o && setOpenOrderId(null)}>
-        <SheetContent side="right" className="w-full sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>
-              {orderDetailQ.data ? `#${cleanRef(orderDetailQ.data.externalNumber ?? openOrderId ?? '')}` : t('exp.title')}
-            </SheetTitle>
-            <SheetDescription className="sr-only">{t('exp.title')}</SheetDescription>
-          </SheetHeader>
-          <div className="space-y-3 px-4 pb-4">
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
+          <ModalHeader
+            title={
+              orderDetailQ.data
+                ? `#${cleanRef(orderDetailQ.data.externalNumber ?? openOrderId ?? '')}`
+                : t('exp.title')
+            }
+            onClose={() => setOpenOrderId(null)}
+          />
+          <ModalBody className="space-y-3">
             {orderDetailQ.isPending ? (
               <div className="space-y-2" aria-busy>
                 <Skeleton className="h-5 w-2/3" />
@@ -1488,7 +1527,7 @@ export function ExpeditionPage() {
                 </Link>
               </>
             )}
-          </div>
+          </ModalBody>
         </SheetContent>
       </Sheet>
     </div>

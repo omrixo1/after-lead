@@ -44,14 +44,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { fetchOrderSources } from '@/lib/orders-api'
 import { Switch } from '@/components/ui/switch'
@@ -1131,23 +1129,15 @@ export function ProductsPage() {
         )}
       </div>
 
-      <Dialog open={compareOpen} onOpenChange={setCompareOpen}>
-        <DialogContent className="flex max-h-[88vh] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-          <DialogHeader className="shrink-0 border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-[color-mix(in_srgb,var(--brand-orange)_12%,white)] text-[var(--brand-orange)] dark:bg-[color-mix(in_srgb,var(--brand-orange)_18%,#1a1a1a)]">
-                <GitCompareArrows className="size-4" strokeWidth={2.25} />
-              </span>
-              <div className="min-w-0 space-y-1">
-                <DialogTitle className="text-[16px]">{t('productsUi.compareWithShop')}</DialogTitle>
-                <DialogDescription className="text-[12px] leading-relaxed">
-                  {t('productsUi.compare.desc')}
-                </DialogDescription>
-              </div>
-            </div>
-          </DialogHeader>
-
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+      <Modal open={compareOpen} onOpenChange={setCompareOpen}>
+        <ModalContent size="lg">
+          <ModalHeader
+            icon={<GitCompareArrows className="size-4" strokeWidth={2} />}
+            title={t('productsUi.compareWithShop')}
+            description={t('productsUi.compare.desc')}
+            onClose={() => setCompareOpen(false)}
+          />
+          <ModalBody>
             {compareBusy ? (
               <SkeletonTable rows={5} columns={4} />
             ) : compare ? (
@@ -1340,17 +1330,15 @@ export function ProductsPage() {
             ) : (
               <p className={cn('py-10 text-center text-[13px]', dt.secondary)}>{t('productsUi.compare.noResult')}</p>
             )}
-          </div>
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('productsUi.close')}
+            onCancel={() => setCompareOpen(false)}
+          />
+        </ModalContent>
+      </Modal>
 
-          <DialogFooter className="shrink-0 border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06] sm:justify-end">
-            <button type="button" className={btnSecondary} onClick={() => setCompareOpen(false)}>
-              {t('productsUi.close')}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog
+      <Modal
         open={syncOpen}
         onOpenChange={(open) => {
           setSyncOpen(open)
@@ -1360,15 +1348,14 @@ export function ProductsPage() {
           }
         }}
       >
-        <DialogContent className="max-w-md gap-0 p-0 sm:max-w-lg">
-          <DialogHeader className="border-b border-neutral-100 px-5 py-4 dark:border-white/[0.06]">
-            <DialogTitle className="text-[16px]">{t('productsUi.sync.title')}</DialogTitle>
-            <DialogDescription className="text-[12px] leading-relaxed">
-              {t('productsUi.sync.desc')}
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 px-5 py-4">
+        <ModalContent size="md">
+          <ModalHeader
+            icon={<RefreshCw className="size-4" strokeWidth={2} />}
+            title={t('productsUi.sync.title')}
+            onClose={() => setSyncOpen(false)}
+          />
+          <ModalBody>
+            <p className="text-[13px] leading-relaxed text-neutral-500">{t('productsUi.sync.desc')}</p>
             {syncResult ? (
               <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-3 dark:border-emerald-900/50 dark:bg-emerald-950/30">
                 <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
@@ -1390,7 +1377,7 @@ export function ProductsPage() {
             ) : null}
 
             <div className="space-y-2">
-              <p className="text-[12px] font-medium text-neutral-500">{t('productsUi.sync.shop')}</p>
+              <p className="mb-1.5 text-[13px] font-medium text-neutral-900 dark:text-neutral-100">{t('productsUi.sync.shop')}</p>
               {connections.length <= 1 && selectedSyncConn ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 bg-neutral-50/80 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.03]">
                   <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-neutral-700 shadow-sm ring-1 ring-neutral-200/80 dark:text-neutral-200 dark:ring-white/10">
@@ -1455,27 +1442,24 @@ export function ProductsPage() {
                 aria-label={t('productsUi.sync.importStock')}
               />
             </div>
-          </div>
-
-          <DialogFooter className="border-t border-neutral-100 px-5 py-3 dark:border-white/[0.06]">
-            {syncResult ? (
-              <Button type="button" onClick={() => setSyncOpen(false)}>
-                {t('productsUi.sync.finished')}
-              </Button>
-            ) : (
-              <>
-                <Button type="button" variant="secondary" disabled={busy} onClick={() => setSyncOpen(false)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button type="button" loading={busy} disabled={!connections.length} onClick={runSync}>
-                  <RefreshCw className="size-3.5" />
-                  {busy ? t('productsUi.sync.running') : t('productsUi.sync.run')}
-                </Button>
-              </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </ModalBody>
+          {syncResult ? (
+            <ModalFooter
+              confirmLabel={t('productsUi.close')}
+              onConfirm={() => setSyncOpen(false)}
+            />
+          ) : (
+            <ModalFooter
+              cancelLabel={t('common.cancel')}
+              onCancel={() => setSyncOpen(false)}
+              confirmLabel={t('productsUi.sync.run')}
+              confirmDisabled={busy || !connections.length}
+              confirmLoading={busy}
+              onConfirm={runSync}
+            />
+          )}
+        </ModalContent>
+      </Modal>
 
       <ImportProductsDialog
         open={importOpen}

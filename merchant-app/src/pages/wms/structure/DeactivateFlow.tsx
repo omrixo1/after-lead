@@ -6,14 +6,7 @@ import { ConfirmDialog, toast, Spinner } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { useI18n } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -96,15 +89,16 @@ export function DeactivateFlow({
   if (request && checking) {
     return (
       <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="gap-4 sm:max-w-sm">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{t('wms.structure.deactivate.checking')}</DialogTitle>
-            <DialogDescription>{t('wms.structure.deactivate.checkingDesc')}</DialogDescription>
-          </DialogHeader>
-          <div className="px-5 flex justify-center py-6">
+        <ModalContent size="sm">
+          <ModalHeader
+            title={t('wms.structure.deactivate.checking')}
+            description={t('wms.structure.deactivate.checkingDesc')}
+            onClose={onClose}
+          />
+          <ModalBody className="flex justify-center py-6">
             <Spinner className="size-5 text-neutral-400" />
-          </div>
-        </DialogContent>
+          </ModalBody>
+        </ModalContent>
       </Dialog>
     )
   }
@@ -112,17 +106,16 @@ export function DeactivateFlow({
   if (request && result && blocked) {
     return (
       <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="gap-4 sm:max-w-lg">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle className="flex items-center gap-2">
-              <Ban className="size-4 text-rose-600" />
-              {t('wms.structure.blocked.title', { label: request.label })}
-            </DialogTitle>
-            <DialogDescription>
-              {t('wms.structure.blocked.body', { n: result.conflicts.length })}
-            </DialogDescription>
-          </DialogHeader>
-          <ul className="mx-5 max-h-80 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-white/[0.06] dark:border-white/10">
+        <ModalContent size="lg">
+          <ModalHeader
+            icon={<Ban className="size-4" />}
+            tone="danger"
+            title={t('wms.structure.blocked.title', { label: request.label })}
+            description={t('wms.structure.blocked.body', { n: result.conflicts.length })}
+            onClose={onClose}
+          />
+          <ModalBody className="overflow-visible py-3">
+          <ul className="max-h-80 divide-y divide-neutral-100 overflow-y-auto rounded-lg border border-neutral-200 dark:divide-white/[0.06] dark:border-white/10">
             {result.conflicts.map((c) => (
               <li key={c.locationId} className="flex items-start gap-3 px-3 py-2.5">
                 <div className="min-w-0 flex-1">
@@ -149,12 +142,9 @@ export function DeactivateFlow({
               </li>
             ))}
           </ul>
-          <DialogFooter>
-            <Button variant="secondary" onClick={onClose}>
-              {t('common.close')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+          </ModalBody>
+          <ModalFooter cancelLabel={t('common.close')} onCancel={onClose} />
+        </ModalContent>
       </Dialog>
     )
   }

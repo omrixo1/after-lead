@@ -1,17 +1,24 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import {
-  Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  SkeletonForm,
-  toast,
-} from '@afterlead/ui'
+import { ClipboardCheck } from 'lucide-react'
+import { SkeletonForm, toast } from '@afterlead/ui'
 
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useAuth } from '@/auth/auth-context'
 import { useI18n } from '@/lib/i18n'
 import {
@@ -24,8 +31,8 @@ import {
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
 import { cn } from '@/lib/utils'
-import { ErrorNote, Field, QtyInput } from '@/pages/wms/handouts/handout-ui'
-import { bagKindLabel, control, errText } from '@/pages/wms/handouts/handout-utils'
+import { ErrorNote, QtyInput } from '@/pages/wms/handouts/handout-ui'
+import { bagKindLabel, errText } from '@/pages/wms/handouts/handout-utils'
 
 export type StockCountTarget = {
   variantId: string
@@ -41,13 +48,13 @@ export type StockCountTarget = {
 export function StockCountDialog(props: { target: StockCountTarget | null; onClose: () => void; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   return (
-    <Dialog open={props.target != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-xl bg-surface-2 sm:max-w-xl">
+    <Modal open={props.target != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
+      <ModalContent size="md">
         {props.target ? (
           <CountBody key={props.target.variantId} {...props} target={props.target} busy={busy} setBusy={setBusy} />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -77,36 +84,47 @@ function CountBody({
     staleTime: 0,
   })
 
+  const warehouseField =
+    target.warehouses.length > 1 ? (
+      <div>
+        <ModalFieldLabel>{t('productsUi.count.warehouse')}</ModalFieldLabel>
+        <Select value={warehouseId} onValueChange={setWarehouseId} disabled={busy}>
+          <SelectTrigger className="h-9 w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {target.warehouses.map((w) => (
+              <SelectItem key={w.id} value={w.id}>
+                {w.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+    ) : null
+
   return (
     <>
-      <DialogHeader className="px-4 pt-4">
-        <DialogTitle>{t('productsUi.count.title')}</DialogTitle>
-        <DialogDescription>
-          {target.title} — {t('productsUi.count.description')}
-        </DialogDescription>
-      </DialogHeader>
-      {target.warehouses.length > 1 ? (
-        <div className="px-4">
-          <Field label={t('productsUi.count.warehouse')}>
-            <select className={control} value={warehouseId} disabled={busy} onChange={(e) => setWarehouseId(e.target.value)}>
-              {target.warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-      ) : null}
+      <ModalHeader
+        icon={<ClipboardCheck className="size-4" strokeWidth={2} />}
+        title={t('productsUi.count.title')}
+        description={target.title}
+        onClose={onClose}
+      />
       {q.isLoading || !q.data ? (
-        <div className="px-4 pb-4">
-          {q.error ? <ErrorNote>{errText(q.error, t('common.error'))}</ErrorNote> : <SkeletonForm fields={4} />}
-        </div>
+        <>
+          <ModalBody>
+            {warehouseField}
+            {q.error ? <ErrorNote>{errText(q.error, t('common.error'))}</ErrorNote> : <SkeletonForm fields={4} />}
+          </ModalBody>
+          <ModalFooter cancelLabel={t('common.cancel')} onCancel={onClose} />
+        </>
       ) : (
         <CountForm
           key={warehouseId}
           sheet={q.data}
           busy={busy}
+          warehouseField={warehouseField}
           onCancel={onClose}
           onSubmit={async (body) => {
             if (!token) return
@@ -135,11 +153,13 @@ type CountBodyInput = {
 function CountForm({
   sheet,
   busy,
+  warehouseField,
   onCancel,
   onSubmit,
 }: {
   sheet: StockCountSheet
   busy: boolean
+  warehouseField: ReactNode
   onCancel: () => void
   onSubmit: (body: CountBodyInput) => Promise<void>
 }) {
@@ -163,6 +183,7 @@ function CountForm({
     sheet.locations.some((l) => (loose[l.locationId] ?? 0) < l.qualityControl + l.damaged) ||
     sheet.bags.some((b) => (bags[b.templateId] ?? 0) < b.reserved)
   const { staging, withPacker } = sheet.outOfCount
+  const hasChange = looseChanges.length > 0 || bagChanges.length > 0
 
   async function submit() {
     setError(null)
@@ -175,7 +196,9 @@ function CountForm({
 
   return (
     <>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-4">
+      <ModalBody>
+        <p className="text-[13px] leading-relaxed text-neutral-500">{t('productsUi.count.description')}</p>
+        {warehouseField}
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">{t('productsUi.count.loose')}</h3>
           <ul className="divide-y divide-surface-border rounded-lg border border-surface-border">
@@ -217,29 +240,31 @@ function CountForm({
         {staging + withPacker > 0 ? (
           <p className="text-xs text-muted-foreground">{t('productsUi.count.outOfCount', { staging, withPacker })}</p>
         ) : null}
-        <Field label={t('productsUi.count.motive')}>
-          <select className={control} value={motive} onChange={(e) => setMotive(e.target.value as StockCountMotive)}>
-            {STOCK_COUNT_MOTIVES.map((m) => (
-              <option key={m} value={m}>
-                {t(`productsUi.count.motive.${m}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {error ? <ErrorNote>{error}</ErrorNote> : null}
-      </div>
-      <DialogFooter>
-        <Button variant="secondary" onClick={onCancel} disabled={busy}>
-          {t('common.cancel')}
-        </Button>
-        <Button
-          loading={busy}
-          disabled={busy || invalid || (!looseChanges.length && !bagChanges.length)}
-          onClick={() => void submit()}
-        >
-          {looseChanges.length || bagChanges.length ? t('productsUi.count.submit') : t('productsUi.count.noChange')}
-        </Button>
-      </DialogFooter>
+        <div>
+          <ModalFieldLabel>{t('productsUi.count.motive')}</ModalFieldLabel>
+          <Select value={motive} onValueChange={(v) => setMotive(v as StockCountMotive)}>
+            <SelectTrigger className="h-9 w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STOCK_COUNT_MOTIVES.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {t(`productsUi.count.motive.${m}`)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('common.cancel')}
+        onCancel={onCancel}
+        confirmLabel={hasChange ? t('productsUi.count.submit') : t('productsUi.count.noChange')}
+        confirmDisabled={busy || invalid || !hasChange}
+        confirmLoading={busy}
+        onConfirm={() => void submit()}
+      />
     </>
   )
 }

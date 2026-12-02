@@ -14,13 +14,8 @@ import { canManageTeam } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   deleteWorkTeam,
   fetchSettingsUsers,
@@ -466,15 +461,15 @@ function TeamDrawer({
         onClose()
       }}
     >
-      <SheetContent className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
-        <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
-          <SheetTitle className="text-[16px] font-semibold">
-            {draft.id ? t('settings.teams.editTeam') : t('settings.teams.create')}
-          </SheetTitle>
-          <SheetDescription className="text-[13px] text-neutral-500">
-            {t('settings.teams.drawerSubtitle')}
-          </SheetDescription>
-        </SheetHeader>
+      <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
+        <ModalHeader
+          title={draft.id ? t('settings.teams.editTeam') : t('settings.teams.create')}
+          description={t('settings.teams.drawerSubtitle')}
+          onClose={() => {
+            if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
+            onClose()
+          }}
+        />
 
         <div className="flex shrink-0 items-center justify-between px-5 pt-3">
           <span className="text-[12px] text-neutral-400">{dirty ? t('settings.common.unsavedChanges') : ''}</span>
@@ -483,7 +478,7 @@ function TeamDrawer({
           </Button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-2">
+        <ModalBody className="min-h-0 flex-1 px-5 py-2">
           <Section title={t('settings.teams.sectionName')} open={openSections.name} onToggle={() => setOpenSections({ ...openSections, name: !openSections.name })}>
             <input
               className={sx.control}
@@ -737,21 +732,19 @@ function TeamDrawer({
           {formError ? (
             <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{formError}</p>
           ) : null}
-        </div>
+        </ModalBody>
 
-        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
-          <Button variant="secondary" type="button"
-            onClick={() => {
-              if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
-              onClose()
-            }}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button variant="primary" type="button" disabled={busy || !draft.name.trim()} onClick={() => void save()} loading={busy}>
-            {t('common.save')}
-          </Button>
-        </div>
+        <ModalFooter
+          cancelLabel={t('common.cancel')}
+          onCancel={() => {
+            if (dirty && !window.confirm(t('settings.teams.closeConfirm'))) return
+            onClose()
+          }}
+          confirmLabel={t('common.save')}
+          confirmDisabled={busy || !draft.name.trim()}
+          confirmLoading={busy}
+          onConfirm={() => void save()}
+        />
       </SheetContent>
     </Sheet>
   )

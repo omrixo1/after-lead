@@ -12,6 +12,16 @@ export {
   DialogHeader,
   DialogTitle,
   DialogDescription,
+  submitDialogOnEnter,
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalFieldLabel,
+  ModalFieldHelp,
+  ConfirmModal,
+  ConfirmDialog,
 } from '@afterlead/ui'
 
 /** Pied de modale console : boutons empilés sur mobile, alignés à droite au-delà. */

@@ -1,22 +1,21 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { MoreHorizontal, PackageOpen } from 'lucide-react'
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  EmptyState,
-  toast,
-} from '@afterlead/ui'
+import { Button, Checkbox, EmptyState, toast } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { TablePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { queryKeys } from '@/lib/query-keys'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -30,7 +29,7 @@ import {
 } from '@/lib/wms-handout-api'
 
 import { usePrepackStock } from './handout-queries'
-import { ErrorNote, Field, QtyInput } from './handout-ui'
+import { QtyInput } from './handout-ui'
 import { bagKindLabel, control, errText } from './handout-utils'
 import { useLocationsOff, useReturnLocations } from './use-return-locations'
 
@@ -164,15 +163,25 @@ export function PrepackStockPanel({ warehouseId, canManage }: { warehouseId: str
 }
 
 function UnpackDialog(props: { item: UnpackTarget | null; onClose: () => void; onDone: () => void }) {
+  const { t } = useI18n()
   const [busy, setBusy] = useState(false)
+  const close = () => {
+    if (!busy) props.onClose()
+  }
   return (
-    <Dialog open={props.item != null} onOpenChange={(v) => !v && !busy && props.onClose()}>
-      <DialogContent className="max-w-md bg-surface-2">
+    <Modal open={props.item != null} onOpenChange={(v) => !v && close()}>
+      <ModalContent size="md">
+        <ModalHeader
+          icon={<PackageOpen className="size-4" strokeWidth={2} />}
+          title={t('wmsHandout.unpack.title')}
+          description={props.item?.product}
+          onClose={close}
+        />
         {props.item != null ? (
           <UnpackDialogBody key={`${props.item.cell.warehouse.id}:${props.item.cell.template.id}`} {...props} busy={busy} setBusy={setBusy} />
         ) : null}
-      </DialogContent>
-    </Dialog>
+      </ModalContent>
+    </Modal>
   )
 }
 
@@ -224,74 +233,88 @@ function UnpackDialogBody({
     }
   }
 
+  const optional = `(${t('address.optional')})`
+  const close = () => {
+    if (!busy) onClose()
+  }
+
   return (
     <>
-    <DialogHeader className="px-4 pt-4">
-      <DialogTitle>{t('wmsHandout.unpack.title')}</DialogTitle>
-      <DialogDescription>{item?.product ?? null}</DialogDescription>
-    </DialogHeader>
-    <div className="flex flex-col gap-3 px-4 pb-4">
-      <Field label={t('wmsHandout.unpack.parcels')} hint={t('wmsHandout.unpack.max', { n: cell?.free ?? 0 })}>
-        <QtyInput
-          label={t('wmsHandout.unpack.parcels')}
-          value={parcels}
-          min={1}
-          max={cell?.free}
-          invalid={cell != null && parcels > cell.free}
-          onChange={setParcels}
-        />
-      </Field>
-      {cell ? (
-        <p className="rounded-lg bg-neutral-50 px-3 py-2 text-sm font-medium dark:bg-white/[0.05]" data-testid="unpack-confirm">
-          {unpackSummary(t, parcels, unitsPerBag)}
-        </p>
-      ) : null}
-      <label className="flex items-center gap-2 text-sm">
-        <Checkbox checked={damaged} onCheckedChange={(v) => setDamaged(v === true)} />
-        {t('wmsHandout.unpack.damaged')}
-      </label>
-      {damaged ? (
-        <Field label={t('wmsHandout.return.reason')}>
-          <select className={control} value={reason} onChange={(e) => setReason(e.target.value as HandoutDamageReason)}>
-            <option value="">{t('wmsHandout.return.reason')}</option>
-            {HANDOUT_DAMAGE_REASONS.map((k) => (
-              <option key={k} value={k}>
-                {t(`wmsHandout.reason.${k}`)}
-              </option>
-            ))}
-          </select>
-        </Field>
-      ) : locationsOff ? null : (
-        <Field label={t('wmsHandout.unpack.to')}>
-          <select className={control} value={toLocationId} onChange={(e) => setToLocationId(e.target.value)}>
-            <option value="">{t('wmsHandout.return.defaultLocation')}</option>
-            {locations
-              .filter((l) => !l.isDefault)
-              .map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.code}
-                </option>
-              ))}
-          </select>
-        </Field>
-      )}
-      <Field label={t('wmsHandout.return.note')}>
-        <input className={control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-    </div>
-    <DialogFooter>
-      <Button variant="secondary" onClick={onClose} disabled={busy}>
-        {t('common.cancel')}
-      </Button>
-      <Button
-        loading={busy}
-        disabled={busy || !cell || parcels < 1 || parcels > cell.free || (damaged && !reason)}
-        onClick={() => void submit()}
-      >
-        {t('wmsHandout.unpack.submit')}
-      </Button>
-    </DialogFooter>
+      <ModalBody>
+        <div>
+          <ModalFieldLabel>{t('wmsHandout.unpack.parcels')}</ModalFieldLabel>
+          <QtyInput
+            label={t('wmsHandout.unpack.parcels')}
+            value={parcels}
+            min={1}
+            max={cell?.free}
+            invalid={cell != null && parcels > cell.free}
+            onChange={setParcels}
+          />
+          <ModalFieldHelp>{t('wmsHandout.unpack.max', { n: cell?.free ?? 0 })}</ModalFieldHelp>
+        </div>
+        {cell ? (
+          <p className="text-sm font-medium" data-testid="unpack-confirm">
+            {unpackSummary(t, parcels, unitsPerBag)}
+          </p>
+        ) : null}
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox checked={damaged} onCheckedChange={(v) => setDamaged(v === true)} />
+          {t('wmsHandout.unpack.damaged')}
+        </label>
+        {damaged ? (
+          <div>
+            <ModalFieldLabel>{t('wmsHandout.return.reason')}</ModalFieldLabel>
+            <Select value={reason || '__none__'} onValueChange={(v) => setReason(v === '__none__' ? '' : (v as HandoutDamageReason))}>
+              <SelectTrigger className="w-full" aria-label={t('wmsHandout.return.reason')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">{t('wmsHandout.return.reason')}</SelectItem>
+                {HANDOUT_DAMAGE_REASONS.map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {t(`wmsHandout.reason.${k}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : locationsOff ? null : (
+          <div>
+            <ModalFieldLabel>{t('wmsHandout.unpack.to')}</ModalFieldLabel>
+            <Select value={toLocationId || '__default__'} onValueChange={(v) => setToLocationId(v === '__default__' ? '' : v)}>
+              <SelectTrigger className="w-full" aria-label={t('wmsHandout.unpack.to')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">{t('wmsHandout.return.defaultLocation')}</SelectItem>
+                {locations
+                  .filter((l) => !l.isDefault)
+                  .map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.code}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        <div>
+          <ModalFieldLabel optional optionalLabel={optional} htmlFor="unpack-note">
+            {t('wmsHandout.return.note')}
+          </ModalFieldLabel>
+          <input id="unpack-note" className={control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        {error ? <ModalFieldHelp error>{error}</ModalFieldHelp> : null}
+      </ModalBody>
+      <ModalFooter
+        cancelLabel={t('common.cancel')}
+        onCancel={close}
+        confirmLabel={t('wmsHandout.unpack.submit')}
+        confirmDisabled={busy || !cell || parcels < 1 || parcels > cell.free || (damaged && !reason)}
+        confirmLoading={busy}
+        onConfirm={() => void submit()}
+      />
     </>
   )
 }

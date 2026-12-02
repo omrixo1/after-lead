@@ -162,7 +162,7 @@ describe('QuantityOffersDialog — unsaved changes', () => {
     })
     await click(button('Annuler'))
     // The prompt is a second dialog stacked over the first: its Save is the last one in the DOM.
-    const saves = [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Enregistrer')
+    const saves = [...document.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Enregistrer les offres')
     expect(saves.length).toBe(2)
     await click(saves[saves.length - 1])
     expect(api.applyQuantityOffers).toHaveBeenCalledTimes(1)
@@ -177,7 +177,7 @@ describe('QuantityOffersDialog — stock merge', () => {
   it('merging is the default when the converted variant holds stock', async () => {
     await open(withStock())
     expect(dialogText()).toContain('Fusionner le stock des offres dans le produit de base')
-    await click(button('Enregistrer'))
+    await click(button('Enregistrer les offres'))
     expect(api.applyQuantityOffers.mock.calls[0]![2]).toMatchObject({ mergeStock: true, multiplyByQuantity: true })
   })
 
@@ -187,7 +187,7 @@ describe('QuantityOffersDialog — stock merge', () => {
     const mergeSwitch = switches().find((s) => s.getAttribute('aria-checked') === 'true' && !s.getAttribute('aria-label'))
     await click(mergeSwitch)
     expect(dialogText()).toContain('non vendables')
-    await click(button('Enregistrer'))
+    await click(button('Enregistrer les offres'))
     expect(api.applyQuantityOffers.mock.calls[0]![2]).toMatchObject({ mergeStock: false })
   })
 

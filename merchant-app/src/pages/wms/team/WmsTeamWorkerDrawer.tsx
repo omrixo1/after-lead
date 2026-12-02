@@ -6,7 +6,8 @@ import { Avatar, StatusBadge } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { formatAppTime } from '@/lib/date-format'
 import { formatOrderRef } from '@/lib/format-order-ref'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -70,18 +71,25 @@ export function WmsTeamWorkerDrawer({
 
   return (
     <Sheet open={Boolean(userId)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[640px]">
-        <SheetHeader className="px-5 pb-3 pt-5">
-          <SheetTitle className="flex items-center gap-2">
-            <Avatar name={name || '?'} size="sm" />
-            {name}
-          </SheetTitle>
-          <SheetDescription>{d ? formatRange(t, d.range) : null}</SheetDescription>
-        </SheetHeader>
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="flex w-full flex-col gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[640px]"
+      >
+        <ModalHeader
+          title={
+            <span className="flex items-center gap-2">
+              <Avatar name={name || '?'} size="sm" />
+              {name}
+            </span>
+          }
+          description={d ? formatRange(t, d.range) : undefined}
+          onClose={onClose}
+        />
         {!d ? (
           <DrawerSkeleton />
         ) : (
-          <>
+          <ModalBody className="block gap-0 overflow-y-auto px-0 py-0">
             <Section title={t('wmsTeam.drawer.timeline')} count={d.timeline.length}>
               {d.timeline.length === 0 ? (
                 <Empty />
@@ -206,7 +214,7 @@ export function WmsTeamWorkerDrawer({
                 </table>
               )}
             </Section>
-          </>
+          </ModalBody>
         )}
       </SheetContent>
     </Sheet>

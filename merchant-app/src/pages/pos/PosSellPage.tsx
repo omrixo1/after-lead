@@ -9,12 +9,11 @@ import {
   Star,
   Trash2,
   UserRound,
-  X,
 } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, ModalContent, ModalHeader } from '@/components/ui/dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/lib/i18n'
 import { formatPosAmount, formatPosMoney } from '@/lib/pos-money'
@@ -1073,18 +1072,10 @@ function Modal({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-w-sm bg-surface-2 p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="min-w-0">
-            <DialogTitle className="text-[15px] font-semibold tracking-normal">{title}</DialogTitle>
-            <DialogDescription className="mt-0.5 text-[12px] text-neutral-500">{description}</DialogDescription>
-          </div>
-          <button type="button" className="flex size-11 items-center justify-center" onClick={onClose}>
-            <X className="size-4" />
-          </button>
-        </div>
+      <ModalContent size="sm">
+        <ModalHeader title={title} description={description} onClose={onClose} />
         {children}
-      </DialogContent>
+      </ModalContent>
     </Dialog>
   )
 }

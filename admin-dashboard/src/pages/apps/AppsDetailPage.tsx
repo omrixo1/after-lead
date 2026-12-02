@@ -6,7 +6,7 @@ import { ArrowLeft, Copy, Plug, RefreshCw, RotateCcw, Stethoscope, Store, Webhoo
 import { useAuth } from '@/auth/auth-context'
 import { DataTable, DataTableCell, DataTableRow, dt as tone, dtFont, type DataColumn } from '@/components/data-table'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmModal, Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import {
   connectApp,
   diagnoseShopifyWebhooks,
@@ -546,32 +546,26 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
         </div>
       </div>
 
-      <Dialog open={pendingDelete != null} onOpenChange={(open) => { if (!open) setPendingDelete(null) }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('apps.disconnectTitle')}</DialogTitle>
-            <DialogDescription>{pendingDelete ? t('apps.disconnectBody', { name: pendingDelete.name }) : ''}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setPendingDelete(null)}>{t('common.cancel')}</Button>
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                if (!pendingDelete || !token) return
-                disconnectAppConnection(token, pendingDelete.id, tenantHint)
-                  .then(() => {
-                    setPendingDelete(null)
-                    return reload()
-                  })
-                  .catch((err: Error) => setError(err.message))
-              }}
-            >
-              {t('apps.disconnect')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={pendingDelete != null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null)
+        }}
+        title={t('apps.disconnectTitle')}
+        description={pendingDelete ? t('apps.disconnectBody', { name: pendingDelete.name }) : undefined}
+        confirmLabel={t('apps.disconnect')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onConfirm={() => {
+          if (!pendingDelete || !token) return
+          disconnectAppConnection(token, pendingDelete.id, tenantHint)
+            .then(() => {
+              setPendingDelete(null)
+              return reload()
+            })
+            .catch((err: Error) => setError(err.message))
+        }}
+      />
 
       <Dialog
         open={webhookCheckRow != null}
@@ -583,13 +577,19 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
           }
         }}
       >
-        <DialogContent className="max-w-xl">
-          <DialogHeader>
-            <DialogTitle>{t('apps.verifyWebhooksTitle')}</DialogTitle>
-            <DialogDescription>
-              {webhookCheckRow ? `${webhookCheckRow.name} · ${webhookCheckRow.externalAccountId}` : t('apps.verifyWebhooksLead')}
-            </DialogDescription>
-          </DialogHeader>
+        <ModalContent size="lg">
+          <ModalHeader
+            title={t('apps.verifyWebhooksTitle')}
+            description={
+              webhookCheckRow ? `${webhookCheckRow.name} · ${webhookCheckRow.externalAccountId}` : t('apps.verifyWebhooksLead')
+            }
+            onClose={() => {
+              setWebhookCheckRow(null)
+              setWebhookCheck(null)
+              setWebhookReregister(null)
+            }}
+          />
+          <ModalBody>
           {webhookBusy && !webhookCheck ? (
             <SkeletonText lines={3} className="py-6" />
           ) : webhookCheck ? (
@@ -659,46 +659,37 @@ export function AppsDetailPage({ scope }: { scope: AppsScope }) {
               ) : null}
             </div>
           ) : null}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setWebhookCheckRow(null)
-                setWebhookCheck(null)
-                setWebhookReregister(null)
-              }}
-            >
-              {t('common.cancel')}
-            </Button>
-            <Button
-              type="button"
-              disabled={!webhookCheckRow || !token || webhookBusy}
-              onClick={() => {
-                if (!webhookCheckRow || !token) return
-                setWebhookBusy(true)
-                reregisterConnectionWebhooks(token, webhookCheckRow.id, tenantHint)
-                  .then((res) => {
-                    setWebhookReregister(res)
-                    setWebhookCheck({
-                      expectedCallbackUrl: res.expectedCallbackUrl,
-                      subscriptions: res.subscriptions,
-                      matchExpected: res.subscriptions.every(
-                        (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
-                      ),
-                    })
-                    return reload()
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => {
+              setWebhookCheckRow(null)
+              setWebhookCheck(null)
+              setWebhookReregister(null)
+            }}
+            confirmLabel={t('apps.reregisterWebhooks')}
+            confirmDisabled={!webhookCheckRow || !token || webhookBusy}
+            confirmLoading={webhookBusy}
+            onConfirm={() => {
+              if (!webhookCheckRow || !token) return
+              setWebhookBusy(true)
+              reregisterConnectionWebhooks(token, webhookCheckRow.id, tenantHint)
+                .then((res) => {
+                  setWebhookReregister(res)
+                  setWebhookCheck({
+                    expectedCallbackUrl: res.expectedCallbackUrl,
+                    subscriptions: res.subscriptions,
+                    matchExpected: res.subscriptions.every(
+                      (s) => !s.callbackUrl || s.callbackUrl === res.expectedCallbackUrl,
+                    ),
                   })
-                  .catch((err: Error) => setError(err.message))
-                  .finally(() => setWebhookBusy(false))
-              }}
-              loading={webhookBusy}
-            >
-              <RefreshCw className="size-4" />
-              {t('apps.reregisterWebhooks')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
+                  return reload()
+                })
+                .catch((err: Error) => setError(err.message))
+                .finally(() => setWebhookBusy(false))
+            }}
+          />
+        </ModalContent>
       </Dialog>
     </section>
   )

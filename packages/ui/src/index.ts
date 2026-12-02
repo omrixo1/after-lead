@@ -25,6 +25,18 @@ export { EmptyState } from './components/empty-state'
 export { Avatar, AvatarGroup, type AvatarPresence } from './components/avatar'
 export { KpiCard } from './components/kpi-card'
 export { ConfirmDialog } from './components/confirm-dialog'
+export {
+  Modal,
+  ModalContent,
+  ModalHeader,
+  ModalBody,
+  ModalFooter,
+  ModalFieldLabel,
+  ModalFieldHelp,
+  ConfirmModal,
+  type ModalSize,
+} from './components/modal'
+export { Dropzone, type DropzoneValue } from './components/dropzone'
 export { PageShell, SurfaceCard } from './components/surface'
 export { StatusPill } from './components/status-pill'
 export { Spinner, RefreshIcon } from './components/spinner'
@@ -86,15 +98,9 @@ export {
   DialogContent,
   DialogHeader,
   DialogFooter,
-  ModalFooter,
   DialogTitle,
   DialogDescription,
-  /** Alias demandé — même primitive Dialog. */
-  Dialog as Modal,
-  DialogContent as ModalContent,
-  DialogHeader as ModalHeader,
-  DialogTitle as ModalTitle,
-  DialogDescription as ModalDescription,
+  submitDialogOnEnter,
 } from './components/dialog'
 export {
   ActionFooter,

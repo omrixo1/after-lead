@@ -23,13 +23,8 @@ import {
 import { Switch } from '@/components/ui/switch'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import {
   createWorkTeamQuick,
   createEmployee,
@@ -69,7 +64,7 @@ import {
 import { canManageTeam } from '@/auth/access'
 import { AgentTierBadge } from '@/components/shared/AgentTierBadge'
 import { UnassignedStaffBanner } from '@/components/wms/UnassignedStaffBanner'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { ConfirmModal } from '@/components/ui/dialog'
 import { ConfirmDialog, useRetainedValue, FilterSelect, FilterSelectItem } from '@afterlead/ui'
 import {
   GrantAccessDialog,
@@ -776,39 +771,30 @@ export function SettingsUsersPage() {
             })
         }}
       />
-      <Dialog open={Boolean(confirmDeactivate)} onOpenChange={(open) => !open && setConfirmDeactivate(null)}>
-        <DialogContent className="max-w-md bg-surface-2">
-          {confirmDeactivateShown ? (
-            <div className="min-h-0 overflow-y-auto p-5">
-              <DialogTitle className="text-[15px] font-semibold">{t('settings.employee.deactivateTitle')}</DialogTitle>
-              <DialogDescription className="mt-1 text-[13px] leading-5 text-neutral-500">
-                {t('settings.employee.deactivateBody', { name: memberLabel(confirmDeactivateShown) })}
-              </DialogDescription>
-              <div className="mt-5 flex justify-end gap-2">
-                <Button variant="secondary" type="button" onClick={() => setConfirmDeactivate(null)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button
-                  variant="destructive"
-                  onClick={async () => {
-                    if (!token) return
-                    try {
-                      await disableTeamMember(token, confirmDeactivateShown.id)
-                      setConfirmDeactivate(null)
-                      await reload()
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : t('common.error'))
-                      setConfirmDeactivate(null)
-                    }
-                  }}
-                >
-                  {t('settings.employee.deactivate')}
-                </Button>
-              </div>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      <ConfirmModal
+        open={Boolean(confirmDeactivateShown)}
+        onOpenChange={(open) => !open && setConfirmDeactivate(null)}
+        title={t('settings.employee.deactivateTitle')}
+        description={
+          confirmDeactivateShown
+            ? t('settings.employee.deactivateBody', { name: memberLabel(confirmDeactivateShown) })
+            : undefined
+        }
+        confirmLabel={t('settings.employee.deactivate')}
+        cancelLabel={t('common.cancel')}
+        tone="danger"
+        onConfirm={async () => {
+          if (!token || !confirmDeactivateShown) return
+          try {
+            await disableTeamMember(token, confirmDeactivateShown.id)
+            setConfirmDeactivate(null)
+            await reload()
+          } catch (err) {
+            setError(err instanceof Error ? err.message : t('common.error'))
+            setConfirmDeactivate(null)
+          }
+        }}
+      />
 
     </div>
   )
@@ -1128,19 +1114,16 @@ function UserDrawer({
 
   return (
     <Sheet open={Boolean(state)} onOpenChange={(open) => { if (!open) onClose() }}>
-      <SheetContent className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
+      <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[480px]">
         {state ? (
           <>
-            <SheetHeader className="shrink-0 border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
-              <SheetTitle className="text-[16px] font-semibold">
-                {state.mode === 'add' ? t('settings.employee.add') : t('settings.users.drawerEditTitle')}
-              </SheetTitle>
-              <SheetDescription className="text-[13px] text-neutral-500">
-                {state.mode === 'add' ? t('settings.employee.drawerDesc') : t('settings.users.drawerEditDesc')}
-              </SheetDescription>
-            </SheetHeader>
+            <ModalHeader
+              title={state.mode === 'add' ? t('settings.employee.add') : t('settings.users.drawerEditTitle')}
+              description={state.mode === 'add' ? t('settings.employee.drawerDesc') : t('settings.users.drawerEditDesc')}
+              onClose={onClose}
+            />
 
-            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <ModalBody className="min-h-0 flex-1 space-y-5">
               {member ? (
                 <div className="flex items-center gap-3 rounded-xl border border-neutral-200 px-3.5 py-3 dark:border-neutral-700">
                   <Avatar
@@ -1500,24 +1483,20 @@ function UserDrawer({
               {formError ? (
                 <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-800">{formError}</p>
               ) : null}
-            </div>
+            </ModalBody>
 
-            <div className="flex shrink-0 items-center justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
-              <Button variant="secondary" type="button" onClick={onClose}>
-                {t('common.cancel')}
-              </Button>
-              <Button variant="primary" type="button"
-                disabled={
-                  busy ||
-                  (state.mode === 'add' &&
-                    (!fullName.trim() || !phone.trim() || password.length < 8 || teamIds.length === 0))
-                }
-                onClick={() => void save()}
-                loading={busy}
-              >
-                {t('common.save')}
-              </Button>
-            </div>
+            <ModalFooter
+              cancelLabel={t('common.cancel')}
+              onCancel={onClose}
+              confirmLabel={t('common.save')}
+              confirmDisabled={
+                busy ||
+                (state.mode === 'add' &&
+                  (!fullName.trim() || !phone.trim() || password.length < 8 || teamIds.length === 0))
+              }
+              confirmLoading={busy}
+              onConfirm={() => void save()}
+            />
           </>
         ) : null}
       </SheetContent>

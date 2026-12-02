@@ -3,7 +3,8 @@ import { ClipboardCheck, PackagePlus, Plus, Printer } from 'lucide-react'
 import { Avatar, Button, ImageThumb, StatusBadge } from '@afterlead/ui'
 
 import { DrawerSkeleton } from '@/components/skeletons/page-skeletons'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { formatAppTime } from '@/lib/date-format'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -79,17 +80,19 @@ export function HandoutDrawer({
 
   return (
     <Sheet open={Boolean(handoutId)} onOpenChange={(v) => !v && onClose()}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]">
-        <SheetHeader className="px-5 pb-3 pt-5">
-          <SheetTitle className="flex items-center gap-2">
-            {h ? <Avatar name={h.worker.name} size="sm" /> : null}
-            {h?.worker.name ?? ''}
-            {h ? (
-              <StatusBadge tone={isOpen ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
-            ) : null}
-          </SheetTitle>
-          <SheetDescription>
-            {h
+      <SheetContent side="right" showCloseButton={false} className="w-full gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[720px]">
+        <ModalHeader
+          title={
+            <span className="flex min-w-0 items-center gap-2">
+              {h ? <Avatar name={h.worker.name} size="sm" /> : null}
+              <span className="truncate">{h?.worker.name ?? t('common.loading')}</span>
+              {h ? (
+                <StatusBadge tone={isOpen ? 'blue' : 'green'}>{t(`wmsHandout.status.${h.status}`)}</StatusBadge>
+              ) : null}
+            </span>
+          }
+          description={
+            h
               ? [
                   h.warehouse.name,
                   `${h.shiftDate} · ${t(`wmsHandout.shift.${h.shift}`)}`,
@@ -97,9 +100,11 @@ export function HandoutDrawer({
                     ? t('wmsHandout.drawer.with', { name: h.worker.name })
                     : t('wmsHandout.drawer.location', { code: h.location.code }),
                 ].join(' · ')
-              : null}
-          </SheetDescription>
-        </SheetHeader>
+              : undefined
+          }
+          onClose={onClose}
+        />
+        <ModalBody className="block px-0 py-0">
         {!h ? (
           <DrawerSkeleton />
         ) : (
@@ -152,7 +157,7 @@ export function HandoutDrawer({
                 <p className="text-xs text-neutral-500">{t('wmsHandout.drawer.empty')}</p>
               ) : (
                 <table className="w-full min-w-[560px] text-sm">
-                  <thead className="text-xs uppercase tracking-[0.04em] text-neutral-500">
+                  <thead className="text-xs text-neutral-500">
                     <tr>
                       <th className="py-1.5 text-start font-medium">{t('wmsHandout.col.product')}</th>
                       {COLS.map((c) => (
@@ -281,6 +286,7 @@ export function HandoutDrawer({
             </Section>
           </>
         )}
+        </ModalBody>
       </SheetContent>
     </Sheet>
   )

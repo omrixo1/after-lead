@@ -19,7 +19,8 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -114,6 +115,7 @@ export function AddShelvesWizard(props: WizardProps) {
       <Sheet open={props.open} onOpenChange={(o) => (o ? props.onOpenChange(true) : requestClose())}>
         <SheetContent
           side="right"
+          showCloseButton={false}
           className="w-full gap-0 p-0 data-[side=right]:sm:max-w-[1040px]"
           onEscapeKeyDown={(e) => {
             const el = document.activeElement
@@ -126,6 +128,7 @@ export function AddShelvesWizard(props: WizardProps) {
             busy={busy}
             setBusy={setBusy}
             dirtyRef={dirtyRef}
+            onRequestClose={requestClose}
           />
         </SheetContent>
       </Sheet>
@@ -185,7 +188,8 @@ function WizardBody({
   busy,
   setBusy,
   dirtyRef,
-}: WizardProps & { busy: Busy; setBusy: (b: Busy) => void; dirtyRef: RefObject<boolean> }) {
+  onRequestClose,
+}: WizardProps & { busy: Busy; setBusy: (b: Busy) => void; dirtyRef: RefObject<boolean>; onRequestClose: () => void }) {
   /** Snapshot: the refetch after "Create" must not turn the closing sheet into "Extend aisle". */
   const [structure] = useState(liveStructure)
   const { token } = useAuth()
@@ -383,20 +387,21 @@ function WizardBody({
 
   return (
     <form onSubmit={onFormSubmit} onKeyDown={onFormKeyDown} className="flex h-full min-h-0 flex-col">
-      <SheetHeader className="gap-3 border-b border-neutral-200 px-6 py-4 dark:border-white/[0.08]">
-        <SheetTitle className="text-[17px] font-semibold">
-          {existingAisle ? t('wms.shelves.wiz.extendTitle', { aisle: existingAisle.aisle }) : t('wms.shelves.add')}
-        </SheetTitle>
-        <SheetDescription className="sr-only">{t(question[step])}</SheetDescription>
-        <div className="flex items-center gap-3 pe-8">
+      <ModalHeader
+        className="gap-3 border-b border-neutral-200 dark:border-white/[0.08]"
+        title={existingAisle ? t('wms.shelves.wiz.extendTitle', { aisle: existingAisle.aisle }) : t('wms.shelves.add')}
+        description={<span className="sr-only">{t(question[step])}</span>}
+        onClose={onRequestClose}
+      >
+        <div className="flex items-center gap-3">
           <WizardProgress segments value={index + 1} total={STEPS.length} className="flex-1" />
           <span className="shrink-0 text-[12px] tabular-nums text-neutral-500">
             {t('wms.shelves.wiz.step', { n: index + 1, total: STEPS.length })}
           </span>
         </div>
-      </SheetHeader>
+      </ModalHeader>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 md:px-8 md:py-6">
+      <ModalBody className="flex min-h-0 flex-1 flex-col gap-5 p-5 md:px-8 md:py-6">
         <WizardStep stepKey={step} index={index} className="flex shrink-0 flex-col gap-4">
           <div className="space-y-1">
             <h2 className="text-[22px] font-semibold leading-7 text-neutral-900 dark:text-neutral-50">
@@ -737,7 +742,7 @@ function WizardBody({
             </p>
           ) : null}
         </div>
-      </div>
+      </ModalBody>
 
       <div className="flex shrink-0 items-center justify-between gap-2 border-t border-neutral-200 px-6 py-3 dark:border-white/[0.08]">
         <Button type="button" variant="ghost" disabled={index === 0 || Boolean(busy)} onClick={() => go(-1)}>

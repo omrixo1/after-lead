@@ -11,13 +11,8 @@ import {
   RowActions,
 } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 import type { OrderStatusApi } from '@/lib/orders-api'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useStageLabel } from '@/lib/stage-label'
@@ -374,18 +369,15 @@ export function SettingsStockRulesPage() {
 
       {/* Tiroir nouvelle règle / modification */}
       <Sheet open={Boolean(draft)} onOpenChange={(open) => { if (!open) setDraft(null) }}>
-        <SheetContent className="w-full gap-0 overflow-y-auto p-0 max-sm:w-full! sm:max-w-[520px]">
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 max-sm:w-full! sm:max-w-[520px]">
           {draft ? (
             <div className="flex min-h-full flex-col">
-              <SheetHeader className="border-b border-neutral-200 px-5 py-4 pe-12 dark:border-neutral-700">
-                <SheetTitle className="text-[16px] font-semibold">
-                  {draft.id ? t('settings.stockRules.editRule') : t('settings.stockRules.newRule')}
-                </SheetTitle>
-                <SheetDescription className="text-[13px] text-neutral-500">
-                  {t('settings.stockRules.sheetSubtitle')}
-                </SheetDescription>
-              </SheetHeader>
-              <div className="flex-1 space-y-5 px-5 py-5">
+              <ModalHeader
+                title={draft.id ? t('settings.stockRules.editRule') : t('settings.stockRules.newRule')}
+                description={t('settings.stockRules.sheetSubtitle')}
+                onClose={() => setDraft(null)}
+              />
+              <ModalBody className="flex-1 space-y-5">
                 <label className="block">
                   <span className={sx.label}>{t('settings.stockRules.whenArrives')}</span>
                   <select
@@ -486,18 +478,14 @@ export function SettingsStockRulesPage() {
                     {draftError}
                   </p>
                 ) : null}
-              </div>
-              <div className="flex justify-end gap-2 border-t border-neutral-200 px-5 py-4 dark:border-neutral-700">
-                <Button variant="secondary" type="button" onClick={() => setDraft(null)}>
-                  {t('common.cancel')}
-                </Button>
-                <Button variant="primary" type="button"
-                  loading={savingDraft}
-                  onClick={() => void saveDraft()}
-                >
-                  {draft.id ? t('common.save') : t('settings.stockRules.createRule')}
-                </Button>
-              </div>
+              </ModalBody>
+              <ModalFooter
+                cancelLabel={t('common.cancel')}
+                onCancel={() => setDraft(null)}
+                confirmLabel={draft.id ? t('common.save') : t('settings.stockRules.createRule')}
+                confirmLoading={savingDraft}
+                onConfirm={() => void saveDraft()}
+              />
             </div>
           ) : null}
         </SheetContent>

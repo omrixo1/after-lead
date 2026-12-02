@@ -34,11 +34,14 @@ import {
 } from '@/pages/finance/finance-ui'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from '@/components/ui/sheet'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { ModalBody, ModalHeader } from '@/components/ui/dialog'
+import { Sheet, SheetContent } from '@/components/ui/sheet'
 
 const STATUS_KEYS: Record<string, string> = {
   DRAFT: 'procurement.status.draft',
@@ -250,12 +253,13 @@ export function SuppliersPage() {
       </FinanceSection>
 
       <Sheet open={Boolean(drawerId)} onOpenChange={(o) => !o && setDrawerId(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-          <SheetHeader>
-            <SheetTitle>{String(detail?.name ?? '…')}</SheetTitle>
-          </SheetHeader>
+        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+          <ModalHeader
+            title={String(detail?.name ?? '…')}
+            onClose={() => setDrawerId(null)}
+          />
           {detail ? (
-            <div className="mt-4 flex flex-col gap-4 text-[13px]">
+            <ModalBody className="flex flex-col gap-4 text-[13px]">
               <p className="text-neutral-500">
                 {[detail.contactName, detail.phone, detail.email].filter(Boolean).join(' · ') || '—'}
               </p>
@@ -307,7 +311,7 @@ export function SuppliersPage() {
                   </li>
                 ))}
               </ul>
-            </div>
+            </ModalBody>
           ) : null}
         </SheetContent>
       </Sheet>
@@ -446,32 +450,36 @@ export function PurchaseOrdersPage() {
         <FinanceSection title={t('procurement.po.create')}>
           <div className="grid gap-3 md:grid-cols-3">
             <FinanceField label={t('finance.purchases.supplier')}>
-              <select
-                className={financeInputClass}
-                value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                required
+              <Select
+                value={supplierId || '__none__'}
+                onValueChange={(v) => setSupplierId(v === '__none__' ? '' : v)}
               >
-                <option value="">—</option>
-                {suppliers.map((s) => (
-                  <option key={String(s.id)} value={String(s.id)}>
-                    {String(s.name)}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">—</SelectItem>
+                  {suppliers.map((s) => (
+                    <SelectItem key={String(s.id)} value={String(s.id)}>
+                      {String(s.name)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FinanceField>
             <FinanceField label={t('procurement.po.warehouse')}>
-              <select
-                className={financeInputClass}
-                value={warehouseId}
-                onChange={(e) => setWarehouseId(e.target.value)}
-              >
-                {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>
-                    {w.name}
-                  </option>
-                ))}
-              </select>
+              <Select value={warehouseId || undefined} onValueChange={setWarehouseId}>
+                <SelectTrigger className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {warehouses.map((w) => (
+                    <SelectItem key={w.id} value={w.id}>
+                      {w.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </FinanceField>
             <FinanceField label={t('procurement.po.expectedAt')}>
               <input
@@ -493,14 +501,15 @@ export function PurchaseOrdersPage() {
               <input className={financeInputClass} type="number" step="0.001" value={other} onChange={(e) => setOther(e.target.value)} />
             </FinanceField>
             <FinanceField label={t('procurement.po.allocation')}>
-              <select
-                className={financeInputClass}
-                value={alloc}
-                onChange={(e) => setAlloc(e.target.value as 'BY_VALUE' | 'BY_QTY')}
-              >
-                <option value="BY_VALUE">{t('procurement.po.byValue')}</option>
-                <option value="BY_QTY">{t('procurement.po.byQty')}</option>
-              </select>
+              <Select value={alloc} onValueChange={(v) => setAlloc(v as 'BY_VALUE' | 'BY_QTY')}>
+                <SelectTrigger className="h-9 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="BY_VALUE">{t('procurement.po.byValue')}</SelectItem>
+                  <SelectItem value="BY_QTY">{t('procurement.po.byQty')}</SelectItem>
+                </SelectContent>
+              </Select>
             </FinanceField>
           </div>
           <div className="mt-3">
@@ -770,18 +779,22 @@ export function ReceiptsPage() {
             <p className="text-[13px] text-neutral-500 dark:text-neutral-400">{t('reception.po.noOpen')}</p>
           ) : (
           <FinanceField label={t('nav.products.purchaseOrders')}>
-            <select
-              className={financeInputClass}
-              value={selectedPo}
-              onChange={(e) => setSelectedPo(e.target.value)}
+            <Select
+              value={selectedPo || '__none__'}
+              onValueChange={(v) => setSelectedPo(v === '__none__' ? '' : v)}
             >
-              <option value="">—</option>
-              {openPos.map((p) => (
-                <option key={String(p.id)} value={String(p.id)}>
-                  {String(p.number)} — {(p.supplier as { name?: string })?.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">—</SelectItem>
+                {openPos.map((p) => (
+                  <SelectItem key={String(p.id)} value={String(p.id)}>
+                    {String(p.number)} — {(p.supplier as { name?: string })?.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </FinanceField>
           )}
           {poDetail ? (

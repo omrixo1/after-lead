@@ -10,14 +10,7 @@ import { toast, typo } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog, ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -177,9 +170,9 @@ export function NamingRuleDialog({
   const saved = settings.data?.namingRule ?? DEFAULT_STRUCTURE_NAMING_RULE
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-4 sm:max-w-md">
+      <ModalContent size="md">
         {open ? <NamingRuleDialogBody key={saved} saved={saved} canEdit={canEdit} onOpenChange={onOpenChange} /> : null}
-      </DialogContent>
+      </ModalContent>
     </Dialog>
   )
 }
@@ -217,14 +210,15 @@ function NamingRuleDialogBody({
 
   return (
     <>
-      <DialogHeader className="px-5 pt-5">
-        <DialogTitle>{t('wms.structure.rule.title')}</DialogTitle>
-        <DialogDescription>{t('wms.structure.rule.help')}</DialogDescription>
-      </DialogHeader>
-      <div className="px-5">
+      <ModalHeader
+        title={t('wms.structure.rule.title')}
+        description={t('wms.structure.rule.help')}
+        onClose={() => onOpenChange(false)}
+      />
+      <ModalBody>
         <NamingRuleField value={value} onChange={setValue} disabled={!canEdit} />
-      </div>
-      <DialogFooter className="sm:justify-between">
+      </ModalBody>
+      <ModalFooter className="sm:justify-between">
         <Button
           type="button"
           variant="ghost"
@@ -247,7 +241,7 @@ function NamingRuleDialogBody({
             {t('common.save')}
           </Button>
         </div>
-      </DialogFooter>
+      </ModalFooter>
     </>
   )
 }

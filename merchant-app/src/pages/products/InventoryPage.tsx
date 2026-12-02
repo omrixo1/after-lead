@@ -18,12 +18,13 @@ import { canManageApps } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { dt, dtFont } from '@/components/data-table'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldHelp,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
 } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -1140,46 +1141,46 @@ export function InventoryPage({ mode = 'inventory' }: { mode?: 'inventory' | 'co
         />
       ) : null}
 
-      <Dialog open={Boolean(bucketAction)} onOpenChange={(o) => { if (!o) setBucketAction(null) }}>
-        <DialogContent className="gap-4 max-w-sm">
-          <DialogHeader className="px-5 pt-5">
-            <DialogTitle>{bucketAction ? t(bucketAction.labelKey) : null}</DialogTitle>
-            <DialogDescription>
-              {bucketAction
-                ? t('productsUi.inv.bucketDesc', {
-                    product: bucketAction.row.productTitle,
-                    count: bucketAction.maxQty,
-                  })
-                : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <label className="px-5 block">
-            <span className="text-[13px] font-medium text-neutral-800 dark:text-neutral-100">{t('productsUi.inv.quantity')}</span>
-            <input
-              type="number"
-              min={1}
-              max={bucketAction?.maxQty ?? 1}
-              value={bucketQty}
-              onChange={(e) => setBucketQty(e.target.value)}
-              className="mt-1.5 h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] outline-none focus:border-neutral-500 dark:border-neutral-600 dark:bg-neutral-950"
-            />
-          </label>
-          {bucketError ? <p className="px-5 text-[13px] text-red-600">{bucketError}</p> : null}
-          <DialogFooter>
-            <button type="button" className={btnSecondary} onClick={() => setBucketAction(null)}>
-              {t('common.cancel')}
-            </button>
-            <button
-              type="button"
-              className={btnPrimary}
-              disabled={bucketBusy}
-              onClick={() => void confirmBucketAction()}
-            >
-              {bucketBusy ? t('productsUi.inv.inProgress') : t('productsUi.inv.confirm')}
-            </button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <Modal open={Boolean(bucketAction)} onOpenChange={(o) => { if (!o) setBucketAction(null) }}>
+        <ModalContent size="sm">
+          <ModalHeader
+            icon={<PackagePlus className="size-4" strokeWidth={2} />}
+            title={bucketAction ? t(bucketAction.labelKey) : ''}
+            onClose={() => setBucketAction(null)}
+          />
+          <ModalBody>
+            {bucketAction ? (
+              <p className="text-[13px] leading-relaxed text-neutral-500">
+                {t('productsUi.inv.bucketDesc', {
+                  product: bucketAction.row.productTitle,
+                  count: bucketAction.maxQty,
+                })}
+              </p>
+            ) : null}
+            <div>
+              <ModalFieldLabel htmlFor="bucket-qty">{t('productsUi.inv.quantity')}</ModalFieldLabel>
+              <input
+                id="bucket-qty"
+                type="number"
+                min={1}
+                max={bucketAction?.maxQty ?? 1}
+                value={bucketQty}
+                onChange={(e) => setBucketQty(e.target.value)}
+                className="h-9 w-full rounded-lg border border-neutral-300 bg-white px-3 text-[13px] outline-none focus:border-neutral-500 dark:border-neutral-600 dark:bg-neutral-950"
+              />
+            </div>
+            {bucketError ? <ModalFieldHelp error>{bucketError}</ModalFieldHelp> : null}
+          </ModalBody>
+          <ModalFooter
+            cancelLabel={t('common.cancel')}
+            onCancel={() => setBucketAction(null)}
+            confirmLabel={bucketAction ? t(bucketAction.labelKey) : t('productsUi.inv.confirm')}
+            confirmDisabled={bucketBusy}
+            confirmLoading={bucketBusy}
+            onConfirm={() => void confirmBucketAction()}
+          />
+        </ModalContent>
+      </Modal>
 
       <ProductDetailSheet
         productId={detailId}
