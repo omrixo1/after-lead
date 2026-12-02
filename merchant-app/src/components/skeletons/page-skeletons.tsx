@@ -57,7 +57,11 @@ export function HomePageSkeleton() {
           <Skeleton key={i} className="h-8 w-32 rounded-lg" />
         ))}
       </div>
-      <Skeleton className="h-65 w-full rounded-xl" />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Skeleton className="h-72 w-full rounded-xl" />
+        <Skeleton className="h-72 w-full rounded-xl" />
+        <Skeleton className="h-72 w-full rounded-xl xl:col-span-2" />
+      </div>
     </div>
   )
 }

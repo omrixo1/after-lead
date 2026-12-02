@@ -1,0 +1,51 @@
+/* Chart system tokens — light + dark (Vercel observability feel). */
+
+:root {
+  --chart-blue: #3b82f6;
+  --chart-yellow: #eab308;
+  --chart-pink: #ec4899;
+  --chart-purple: #a855f7;
+  --chart-teal: #14b8a6;
+  --chart-green: #22c55e;
+  --chart-orange: #f97316;
+  --chart-muted: #a3a3a3;
+
+  --chart-status-delivered: #22c55e;
+  --chart-status-return: #ec4899;
+  --chart-status-cancelled: #a3a3a3;
+  --chart-status-inDelivery: #3b82f6;
+  --chart-status-confirmed: #a855f7;
+  --chart-status-pending: #eab308;
+
+  --chart-grid: rgb(0 0 0 / 0.06);
+  --chart-tick: #737373;
+  --chart-crosshair: rgb(0 0 0 / 0.18);
+  --chart-tooltip-bg: #ffffff;
+  --chart-tooltip-border: rgb(0 0 0 / 0.08);
+  --chart-tooltip-fg: #171717;
+}
+
+.dark {
+  --chart-blue: #60a5fa;
+  --chart-yellow: #facc15;
+  --chart-pink: #f472b6;
+  --chart-purple: #c084fc;
+  --chart-teal: #2dd4bf;
+  --chart-green: #4ade80;
+  --chart-orange: #fb923c;
+  --chart-muted: #737373;
+
+  --chart-status-delivered: #4ade80;
+  --chart-status-return: #f472b6;
+  --chart-status-cancelled: #737373;
+  --chart-status-inDelivery: #60a5fa;
+  --chart-status-confirmed: #c084fc;
+  --chart-status-pending: #facc15;
+
+  --chart-grid: rgb(255 255 255 / 0.07);
+  --chart-tick: #a3a3a3;
+  --chart-crosshair: rgb(255 255 255 / 0.22);
+  --chart-tooltip-bg: #171717;
+  --chart-tooltip-border: rgb(255 255 255 / 0.1);
+  --chart-tooltip-fg: #fafafa;
+}

@@ -40,6 +40,8 @@ import {
   formatPct,
   formatPct2,
 } from '@/pages/analytics/analytics-format'
+import { AnalyticsSeriesCharts } from '@/components/charts/analytics-series-charts'
+import { chartColorForId, chartStatusColor } from '@/components/charts'
 import {
   AnalyticsKpi,
   AnalyticsReportSkeleton,
@@ -57,13 +59,13 @@ const PATH_TO_ID: Record<string, AnalyticsReportId> = Object.fromEntries(
 ) as Record<string, AnalyticsReportId>
 
 const STATUS_BAR_COLOR: Record<string, string> = {
-  green: '#16a34a',
-  red: '#dc2626',
-  amber: '#d97706',
-  blue: '#2563eb',
-  orange: '#ea580c',
-  violet: '#7c3aed',
-  neutral: '#a3a3a3',
+  green: 'var(--chart-status-delivered)',
+  red: 'var(--chart-status-return)',
+  amber: 'var(--chart-status-pending)',
+  blue: 'var(--chart-status-inDelivery)',
+  orange: 'var(--chart-orange)',
+  violet: 'var(--chart-status-confirmed)',
+  neutral: 'var(--chart-muted)',
 }
 
 function asRows(v: unknown): Array<Record<string, unknown>> {
@@ -247,17 +249,20 @@ function OrdersReport({
       ...r,
       status,
       label: status,
-      color: STATUS_BAR_COLOR[tone] ?? '#a3a3a3',
+      color: chartStatusColor(status) || STATUS_BAR_COLOR[tone] || 'var(--chart-muted)',
     }
   })
   const channels = asRows(data.byChannel)
-  const govs = asRows(data.byGovernorate).map((g) => ({
-    ...g,
-    label: govLabel(String(g.name ?? g.governorate ?? '—')),
-    count: Number(g.count ?? 0),
-    pct: g.pct != null ? Number(g.pct) : null,
-    color: '#fc5a31',
-  }))
+  const govs = asRows(data.byGovernorate).map((g) => {
+    const label = govLabel(String(g.name ?? g.governorate ?? '—'))
+    return {
+      ...g,
+      label,
+      count: Number(g.count ?? 0),
+      pct: g.pct != null ? Number(g.pct) : null,
+      color: chartColorForId(label),
+    }
+  })
 
   return (
     <>
@@ -269,6 +274,8 @@ function OrdersReport({
         <AnalyticsKpi label={t('analytics.kpi.deliveryRate')} value={delivery.value} delta={delivery.delta} kind="pct" />
         <AnalyticsKpi label={t('analytics.kpi.returnRate')} value={returns.value} delta={returns.delta} kind="pct" invert />
       </div>
+
+      <AnalyticsSeriesCharts series={data.series} />
 
       <AnalyticsSection
         title={t('analytics.section.statuses')}
@@ -287,12 +294,15 @@ function OrdersReport({
           <RatioTabs
             volume={
               <HorizontalBarList
-                items={channels.map((c) => ({
-                  label: String(c.channel ?? '—'),
-                  count: Number(c.count ?? 0),
-                  pct: c.pct != null ? Number(c.pct) : null,
-                  color: '#2563eb',
-                }))}
+                items={channels.map((c) => {
+                  const label = String(c.channel ?? '—')
+                  return {
+                    label,
+                    count: Number(c.count ?? 0),
+                    pct: c.pct != null ? Number(c.pct) : null,
+                    color: chartColorForId(label),
+                  }
+                })}
               />
             }
             ratio={
@@ -401,6 +411,8 @@ function ProductsReport({
         <AnalyticsKpi label={t('analytics.kpi.units')} value={units.value} delta={units.delta} kind="count" />
         <AnalyticsKpi label={t('analytics.kpi.avgBasket')} value={basket.value} delta={basket.delta} kind="money" />
       </div>
+
+      <AnalyticsSeriesCharts series={data.series} />
 
       <AnalyticsSection title={t('analytics.section.funnel')} tip={t('analytics.section.funnel.desc')}>
         <FunnelChart
@@ -580,7 +592,7 @@ function AgentsReport({
                   ...r,
                   status,
                   label: status,
-                  color: STATUS_BAR_COLOR[tone],
+                  color: chartStatusColor(status) || STATUS_BAR_COLOR[tone],
                 }
               })}
             />

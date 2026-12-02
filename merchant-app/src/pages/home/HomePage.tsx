@@ -1,16 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Clock, Filter, ShoppingCart } from 'lucide-react'
 import { Link, Navigate } from 'react-router-dom'
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip as RechartsTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 
 import {
   Avatar,
@@ -26,6 +16,16 @@ import {
   RefreshIcon,
 } from '@afterlead/ui'
 
+import {
+  ChartCard,
+  ChartGrid,
+  ChartLine,
+  ChartStackedBar,
+  chartStatusColor,
+  ORDER_SERIES_STATUS,
+  type ChartGroupBy,
+  type ChartSeriesDef,
+} from '@/components/charts'
 import { HomePageSkeleton } from '@/components/skeletons/page-skeletons'
 import { OverdueHandoutsBanner } from '@/components/wms/OverdueHandoutsBanner'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -90,55 +90,12 @@ function ageLabel(hours: number | null, t: (k: MessageKey, p?: Record<string, st
   return t('home.attention.ageDays', { days: Math.max(1, Math.round(hours / 24)) })
 }
 
-function chartHasData(series: DashboardSeriesPoint[], keys: Array<keyof DashboardSeriesPoint>) {
-  return series.some((d) => keys.some((k) => Number(d[k] ?? 0) > 0))
-}
-
-function OrdersStackedChart({
-  data,
-  labels,
-}: {
-  data: DashboardSeriesPoint[]
-  labels: { confirmed: string; pending: string; cancelled: string; delivered: string }
-}) {
-  const { t } = useI18n()
-  if (!chartHasData(data, ['confirmed', 'pending', 'cancelled', 'delivered'])) {
-    return (
-      <EmptyState
-        icon={ShoppingCart}
-        title={t('home.chart.emptyTitle')}
-        description={t('home.chart.emptyDesc')}
-      />
-    )
-  }
-  return (
-    <div className="h-[240px] w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" className="stroke-neutral-200 dark:stroke-neutral-700" />
-          <XAxis
-            dataKey="day"
-            tickFormatter={(v: string) => v.slice(5)}
-            tick={{ fontSize: 11 }}
-            className="text-neutral-500"
-          />
-          <YAxis allowDecimals={false} tick={{ fontSize: 11 }} width={36} />
-          <RechartsTooltip
-            contentStyle={{
-              borderRadius: 8,
-              border: '1px solid var(--border, #e5e5e5)',
-              fontSize: 12,
-            }}
-          />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Bar dataKey="confirmed" stackId="a" fill="#2563eb" name={labels.confirmed} radius={[0, 0, 0, 0]} />
-          <Bar dataKey="pending" stackId="a" fill="#f59e0b" name={labels.pending} />
-          <Bar dataKey="cancelled" stackId="a" fill="#ef4444" name={labels.cancelled} />
-          <Bar dataKey="delivered" stackId="a" fill="#10b981" name={labels.delivered} radius={[2, 2, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  )
+function rangeDaysOf(series: DashboardSeriesPoint[]): number {
+  if (series.length < 2) return series.length
+  const a = new Date(series[0]!.day).getTime()
+  const b = new Date(series[series.length - 1]!.day).getTime()
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return series.length
+  return Math.max(1, Math.round((b - a) / 86_400_000) + 1)
 }
 
 export function HomePage() {
@@ -154,6 +111,7 @@ export function HomePage() {
   const [shopId, setShopId] = useState<string | null>(null)
   const [channel, setChannel] = useState<string | null>(null)
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const [ordersGroupBy, setOrdersGroupBy] = useState<ChartGroupBy>('status')
 
   const roleLanding =
     user?.membershipRole === 'PREPARATEUR'
@@ -232,6 +190,57 @@ export function HomePage() {
   const updatedLabel = stamp ? formatRelativeAgo(new Date(stamp).getTime(), locale, nowMs) : ''
 
   const series = data?.series ?? []
+  const chartRangeDays = rangeDaysOf(series)
+  const orderSeriesDefs: ChartSeriesDef[] = useMemo(
+    () => [
+      {
+        key: 'confirmed',
+        label: t('home.chart.confirmed'),
+        color: chartStatusColor(ORDER_SERIES_STATUS.confirmed),
+      },
+      {
+        key: 'pending',
+        label: t('home.chart.pending'),
+        color: chartStatusColor(ORDER_SERIES_STATUS.pending),
+      },
+      {
+        key: 'cancelled',
+        label: t('home.chart.cancelled'),
+        color: chartStatusColor(ORDER_SERIES_STATUS.cancelled),
+      },
+      {
+        key: 'delivered',
+        label: t('home.chart.delivered'),
+        color: chartStatusColor(ORDER_SERIES_STATUS.delivered),
+      },
+    ],
+    [t],
+  )
+  const revenueSeriesDefs: ChartSeriesDef[] = useMemo(
+    () => [
+      {
+        key: 'revenue',
+        label: t('home.chart.revenueTitle'),
+        color: chartStatusColor('DELIVERED'),
+      },
+    ],
+    [t],
+  )
+  const codSeriesDefs: ChartSeriesDef[] = useMemo(
+    () => [
+      {
+        key: 'toCollect',
+        label: t('home.chart.toCollect'),
+        color: 'var(--chart-blue)',
+      },
+      {
+        key: 'collected',
+        label: t('home.chart.collected'),
+        color: chartStatusColor('DELIVERED'),
+      },
+    ],
+    [t],
+  )
   const filterCount =
     (shopId ? 1 : 0) + (channel ? 1 : 0) + (memberIds.length ? 1 : 0) + (preset === 'custom' ? 1 : 0)
   const noOrders = data ? (data.kpis.orders.value ?? 0) === 0 : false
@@ -507,11 +516,7 @@ export function HomePage() {
             </div>
           </div>
 
-          {chartLoading ? (
-            <div className={CARD}>
-              <div className="h-[240px] animate-pulse rounded-lg bg-neutral-100 dark:bg-neutral-800/60" />
-            </div>
-          ) : noOrders ? (
+          {noOrders && !chartLoading ? (
             <div className={CARD}>
               <EmptyState
                 icon={ShoppingCart}
@@ -524,22 +529,108 @@ export function HomePage() {
                 }
               />
             </div>
-          ) : data ? (
-            <div className={CARD}>
-              <h2 className="mb-3 text-[15px] font-semibold text-neutral-900 dark:text-neutral-50">
-                {t('home.chart.ordersTitle')}
-              </h2>
-              <OrdersStackedChart
-                data={series}
-                labels={{
-                  confirmed: t('home.chart.confirmed'),
-                  pending: t('home.chart.pending'),
-                  cancelled: t('home.chart.cancelled'),
-                  delivered: t('home.chart.delivered'),
-                }}
-              />
-            </div>
-          ) : null}
+          ) : (
+            <ChartGrid>
+              {(() => {
+                const ordersFlat = series.map((d) => ({
+                  day: d.day,
+                  orders: d.confirmed + d.pending + d.cancelled + d.delivered,
+                }))
+                const ordersFlatSeries: ChartSeriesDef[] = [
+                  {
+                    key: 'orders',
+                    label: t('home.chart.ordersTitle'),
+                    color: 'var(--chart-blue)',
+                  },
+                ]
+                const ordersByStatus = ordersGroupBy === 'status'
+                return (
+                  <ChartCard
+                    title={t('home.chart.ordersTitle')}
+                    series={ordersByStatus ? orderSeriesDefs : ordersFlatSeries}
+                    data={
+                      (ordersByStatus ? series : ordersFlat) as unknown as Array<
+                        Record<string, unknown>
+                      >
+                    }
+                    loading={chartLoading}
+                    error={dashQ.isError && !data ? t('home.error') : null}
+                    onRetry={() => void dashQ.refetch()}
+                    groupBy={ordersGroupBy}
+                    groupByOptions={['status', 'none']}
+                    onGroupByChange={setOrdersGroupBy}
+                    exportName="home-orders"
+                  >
+                    {({ hiddenKeys }) =>
+                      ordersByStatus ? (
+                        <ChartStackedBar
+                          data={series as unknown as Array<Record<string, unknown>>}
+                          series={orderSeriesDefs}
+                          locale={locale}
+                          rangeDays={chartRangeDays}
+                          hiddenKeys={hiddenKeys}
+                        />
+                      ) : (
+                        <ChartLine
+                          data={ordersFlat}
+                          series={ordersFlatSeries}
+                          locale={locale}
+                          rangeDays={chartRangeDays}
+                          hiddenKeys={hiddenKeys}
+                        />
+                      )
+                    }
+                  </ChartCard>
+                )
+              })()}
+
+              <ChartCard
+                title={t('home.chart.revenueTitle')}
+                series={revenueSeriesDefs}
+                data={series as unknown as Array<Record<string, unknown>>}
+                money
+                loading={chartLoading}
+                error={dashQ.isError && !data ? t('home.error') : null}
+                onRetry={() => void dashQ.refetch()}
+                emptyMessage={t('home.chart.revenueEmpty')}
+                exportName="home-revenue"
+              >
+                {({ hiddenKeys }) => (
+                  <ChartLine
+                    data={series as unknown as Array<Record<string, unknown>>}
+                    series={revenueSeriesDefs}
+                    money
+                    locale={locale}
+                    rangeDays={chartRangeDays}
+                    hiddenKeys={hiddenKeys}
+                  />
+                )}
+              </ChartCard>
+
+              <ChartCard
+                title={t('home.chart.revenueCodTitle')}
+                series={codSeriesDefs}
+                data={series as unknown as Array<Record<string, unknown>>}
+                money
+                loading={chartLoading}
+                error={dashQ.isError && !data ? t('home.error') : null}
+                onRetry={() => void dashQ.refetch()}
+                exportName="home-cod"
+                className="xl:col-span-2"
+              >
+                {({ hiddenKeys }) => (
+                  <ChartLine
+                    data={series as unknown as Array<Record<string, unknown>>}
+                    series={codSeriesDefs}
+                    money
+                    locale={locale}
+                    rangeDays={chartRangeDays}
+                    hiddenKeys={hiddenKeys}
+                  />
+                )}
+              </ChartCard>
+            </ChartGrid>
+          )}
 
           <p className="text-[12px] text-neutral-500 dark:text-neutral-400">
             <Link

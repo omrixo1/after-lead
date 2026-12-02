@@ -18,7 +18,6 @@
   "lib/date-format.ts": 1,
   "lib/locale-preferences.ts": 1,
   "lib/user-reading-preferences.ts": 2,
-  "pages/home/HomePage.tsx": 1,
   "pages/LoginPage.tsx": 3,
   "pages/settings/confirmation/confirmation-shared.ts": 6,
   "pages/settings/SettingsSecurityPage.tsx": 7,

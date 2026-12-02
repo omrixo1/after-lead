@@ -9,6 +9,7 @@
 @import '@afterlead/ui/surfaces.css';
 @import '@afterlead/ui/motion.css';
 @import '../../packages/ui/src/feedback/feedback.css';
+@import './components/charts/chart-tokens.css';
 
 @custom-variant dark (&:is(.dark *));
 

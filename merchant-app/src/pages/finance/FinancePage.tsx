@@ -44,6 +44,11 @@ import { useStoreScope } from '@/lib/use-store-scope'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
+  ChartCard,
+  ChartLine,
+  type ChartSeriesDef,
+} from '@/components/charts'
+import {
   Button,
   FINANCE_KPI_GRID,
   FinanceAgingBars,
@@ -51,7 +56,6 @@ import {
   FinanceField,
   FinanceMatchBadge,
   FinanceMoneyKpi,
-  FinanceMonthlyBars,
   FinanceNetHero,
   FinanceSection,
   FinanceSkeleton,
@@ -238,6 +242,33 @@ export function FinancePage({ section: pinned }: { section?: (typeof FINANCE_SEC
   )
 }
 
+function FinanceMonthlyChart({
+  rows,
+}: {
+  rows: Array<{ day: string; revenue: number; costs: number; net: number }>
+}) {
+  const { t, locale } = useI18n()
+  const series: ChartSeriesDef[] = [
+    { key: 'revenue', label: t('finance.chart.revenue'), color: 'var(--chart-green)' },
+    { key: 'costs', label: t('finance.chart.costs'), color: 'var(--chart-muted)' },
+    { key: 'net', label: t('finance.chart.net'), color: 'var(--chart-teal)' },
+  ]
+  return (
+    <ChartCard
+      title={t('finance.chart.monthlyTitle')}
+      series={series}
+      data={rows}
+      money
+      exportName="finance-monthly"
+      className="border-0 bg-transparent p-0 shadow-none"
+    >
+      {({ hiddenKeys }) => (
+        <ChartLine data={rows} series={series} money locale={locale} hiddenKeys={hiddenKeys} height={220} />
+      )}
+    </ChartCard>
+  )
+}
+
 function OverviewPanel({
   overview,
   loading,
@@ -296,12 +327,12 @@ function OverviewPanel({
             <FinanceEmpty title={t('finance.empty.overview')} description={t('finance.empty.overviewDesc')} />
           ) : (
             <div className="grid gap-6 lg:grid-cols-2">
-              <FinanceMonthlyBars
+              <FinanceMonthlyChart
                 rows={overview.monthly.map((r) => ({
-                  month: r.month,
-                  revenue: r.revenue.amountMillimes,
-                  costs: r.costs.amountMillimes,
-                  net: r.net.amountMillimes,
+                  day: r.month,
+                  revenue: r.revenue.amountMillimes / 1000,
+                  costs: r.costs.amountMillimes / 1000,
+                  net: r.net.amountMillimes / 1000,
                 }))}
               />
               <FinanceTable

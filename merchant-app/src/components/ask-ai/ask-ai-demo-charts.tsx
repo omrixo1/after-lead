@@ -2,7 +2,16 @@ import { useEffect, useState } from 'react'
 
 import { cn } from '@/lib/utils'
 
-/** Mini visualisations animées pour les tuiles « Décrivez, on visualise ». */
+/** Mini visualisations animées pour les tuiles « Décrivez, on visualise » — same palette as ChartCard. */
+
+const LINE_COLOR = 'var(--chart-blue)'
+const BAR_COLORS = [
+  'var(--chart-blue)',
+  'var(--chart-yellow)',
+  'var(--chart-pink)',
+  'var(--chart-purple)',
+  'var(--chart-teal)',
+] as const
 
 export function DemoLineChart({ active }: { active?: boolean }) {
   const [t, setT] = useState(0)
@@ -18,13 +27,27 @@ export function DemoLineChart({ active }: { active?: boolean }) {
     return `${x},${y}`
   }).join(' ')
   const draw = Math.min(1, (t % 24) / 16)
+  const lastX = 8 + 7 * 14
+  const lastY = 28 - Math.sin((7 + t * 0.35) * 0.7) * 10 - 7 * 1.2
   return (
     <svg viewBox="0 0 112 40" className="h-full w-full" aria-hidden>
+      {[8, 18, 28].map((y) => (
+        <line
+          key={y}
+          x1="4"
+          x2="108"
+          y1={y}
+          y2={y}
+          stroke="var(--chart-grid)"
+          strokeWidth="1"
+          strokeDasharray="2 3"
+        />
+      ))}
       <polyline
         points={pts}
         fill="none"
-        stroke="var(--brand-orange)"
-        strokeWidth="2.2"
+        stroke={LINE_COLOR}
+        strokeWidth="1.5"
         strokeLinecap="round"
         strokeLinejoin="round"
         pathLength={1}
@@ -32,10 +55,10 @@ export function DemoLineChart({ active }: { active?: boolean }) {
         strokeDashoffset={1 - draw}
       />
       <circle
-        cx={8 + 7 * 14}
-        cy={28 - Math.sin((7 + t * 0.35) * 0.7) * 10 - 7 * 1.2}
+        cx={lastX}
+        cy={lastY}
         r="2.5"
-        fill="var(--brand-orange)"
+        fill={LINE_COLOR}
         opacity={draw > 0.85 ? 1 : 0}
       />
     </svg>
@@ -55,18 +78,30 @@ export function DemoBarChart({ active }: { active?: boolean }) {
   const heights = [0.45, 0.7, 0.55, 0.9, 0.62]
   return (
     <svg viewBox="0 0 112 40" className="h-full w-full" aria-hidden>
+      {[8, 18, 28].map((y) => (
+        <line
+          key={y}
+          x1="4"
+          x2="108"
+          y1={y}
+          y2={y}
+          stroke="var(--chart-grid)"
+          strokeWidth="1"
+          strokeDasharray="2 3"
+        />
+      ))}
       {heights.map((h, i) => {
         const barH = 28 * h * grow
         return (
           <rect
             key={i}
-            x={10 + i * 20}
+            x={12 + i * 18}
             y={36 - barH}
-            width="12"
+            width="10"
             height={barH}
-            rx="2"
-            fill="var(--brand-orange)"
-            opacity={0.55 + i * 0.08}
+            rx="0"
+            fill={BAR_COLORS[i]!}
+            opacity={0.9}
           />
         )
       })}
@@ -88,7 +123,9 @@ export function DemoKpiTicker({ active }: { active?: boolean }) {
     <div className="flex h-full flex-col items-center justify-center gap-0.5">
       <span className="text-[22px] font-semibold tabular-nums tracking-tight text-[var(--ask-ai-fg)]">
         {n}
-        <span className="text-[14px] text-[var(--brand-orange)]">%</span>
+        <span className="text-[14px]" style={{ color: 'var(--chart-green)' }}>
+          %
+        </span>
       </span>
       <span className="text-[10px] uppercase tracking-wide text-[var(--ask-ai-muted)]">
         conf.

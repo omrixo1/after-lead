@@ -1,0 +1,76 @@
+import { formatMoney, formatMoneyCompact } from '@afterlead/shared'
+
+/** Compact axis number: 1,8k · 12,4 k TND · 420. */
+export function formatChartCompact(
+  value: number,
+  opts: { money?: boolean; locale?: string } = {},
+): string {
+  const n = Number.isFinite(value) ? value : 0
+  if (opts.money) return formatMoneyCompact(n, 'TND')
+  const abs = Math.abs(n)
+  const locale = opts.locale ?? 'fr-TN'
+  if (abs >= 1_000_000) {
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000_000)}M`
+  }
+  if (abs >= 1_000) {
+    return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(n / 1_000)}k`
+  }
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(n)
+}
+
+/** Full TND (3 decimals) for tooltips. */
+export function formatChartMoneyFull(value: number): string {
+  return formatMoney(value, 'TND')
+}
+
+export function formatChartCount(value: number, locale = 'fr-TN'): string {
+  return new Intl.NumberFormat(locale).format(Number.isFinite(value) ? value : 0)
+}
+
+/**
+ * Sparse X labels: "2 déc., 08:00" when the range is ≤ 2 days, else "2 déc.".
+ * `day` may be ISO date (`YYYY-MM-DD`) or datetime.
+ */
+export function formatChartXLabel(
+  day: string,
+  opts: { rangeDays?: number; locale?: string; withTime?: boolean } = {},
+): string {
+  const locale = opts.locale ?? 'fr-TN'
+  const raw = day.includes('T') ? day : `${day}T12:00:00`
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return day.slice(5)
+  const rangeDays = opts.rangeDays ?? 30
+  const withTime = opts.withTime ?? rangeDays <= 2
+  if (withTime) {
+    return new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(d)
+  }
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(d)
+}
+
+/** Tooltip header date. */
+export function formatChartTooltipDate(day: string, locale = 'fr-TN'): string {
+  const raw = day.includes('T') ? day : `${day}T12:00:00`
+  const d = new Date(raw)
+  if (Number.isNaN(d.getTime())) return day
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(d)
+}
+
+/** Pick ~maxLabels evenly spaced indices (always include first + last). */
+export function sparseTickIndices(length: number, maxLabels = 7): number[] {
+  if (length <= 0) return []
+  if (length <= maxLabels) return Array.from({ length }, (_, i) => i)
+  const out = new Set<number>([0, length - 1])
+  const step = (length - 1) / (maxLabels - 1)
+  for (let i = 1; i < maxLabels - 1; i++) out.add(Math.round(i * step))
+  return [...out].sort((a, b) => a - b)
+}

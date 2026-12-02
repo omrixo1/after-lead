@@ -286,6 +286,7 @@ export class AnalyticsService {
       callCenter: overview.calls,
       logistics: overview.logistics,
       topCustomers,
+      series: overview.series,
       ...apiHints([]),
     }
   }
