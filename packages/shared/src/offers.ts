@@ -28,11 +28,14 @@ export type ComputedOffer = {
   fixed: boolean
 }
 
-/** Built-in workspace defaults: ×2 = −20 %, ×3 = −30 % (editable per workspace, overridable per product). */
-export const BUILTIN_OFFER_DISCOUNTS: Readonly<Record<number, number>> = { 2: 20, 3: 30 }
+/**
+ * No built-in discounts: a workspace has no offers until the merchant configures them (per product, or as an explicit
+ * workspace default). Kept as an (empty) export so existing imports keep working.
+ */
+export const BUILTIN_OFFER_DISCOUNTS: Readonly<Record<number, number>> = {}
 
-/** Sizes offered when a product has no pack format yet. */
-export const DEFAULT_OFFER_UNITS: readonly number[] = [1, 2, 3]
+/** Sizes offered when a product has no offer configured: just « Unité » (×1). */
+export const DEFAULT_OFFER_UNITS: readonly number[] = [1]
 
 /** Permission that keeps the free quantity −/+ (default: owner / admin only). */
 export const EDIT_QUANTITY_PERMISSION = 'confirmation.edit_quantity'

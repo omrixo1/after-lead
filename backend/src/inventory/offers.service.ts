@@ -203,7 +203,7 @@ export class OffersService {
     return { source: 'topSellers', items: [...sellers, ...filler].slice(0, MAX_SUGGESTIONS) }
   }
 
-  /** Workspace default discount % per size ≥ 2 (built-in ×2 −20 %, ×3 −30 % until the merchant edits them). */
+  /** Workspace default discount % per size ≥ 2: only what the merchant set explicitly (no built-in discounts). */
   async getDefaults(tenantId: string): Promise<Array<{ units: number; discountPct: number }>> {
     const rows = await this.prisma.tenantOfferDefault.findMany({ where: { tenantId } })
     const map = new Map<number, number>(Object.entries(BUILTIN_OFFER_DISCOUNTS).map(([u, p]) => [Number(u), p]))

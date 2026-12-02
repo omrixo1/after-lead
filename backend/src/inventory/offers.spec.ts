@@ -1,5 +1,7 @@
 import { computeOffer, lineDiscountAmount, matchLineOffer, offerDelta } from '@afterlead/shared'
 
+import { offerSizesOf } from './offer-sizes'
+
 describe('quantity offers pricing', () => {
   const unit = 24.95
   const x2 = computeOffer(unit, { units: 2, price: null, discountPct: 20 })
@@ -29,5 +31,28 @@ describe('quantity offers pricing', () => {
     expect(matchLineOffer({ quantity: 2, unitPrice: unit, discountPct: 15 }, offers).kind).toBe('SHOP')
     expect(matchLineOffer({ quantity: 2, unitPrice: unit, discountPct: 0 }, offers).kind).toBe('PLAIN')
     expect(matchLineOffer({ quantity: 1, unitPrice: unit, discountPct: 0 }, offers).kind).toBe('OFFER')
+  })
+})
+
+describe('offers exist only where configured', () => {
+  const prismaWith = (own: Array<{ variantId: string; units: number }>, defaults: Array<{ units: number }>) =>
+    ({
+      variantOffer: { findMany: jest.fn().mockResolvedValue(own) },
+      tenantOfferDefault: { findMany: jest.fn().mockResolvedValue(defaults) },
+    }) as never
+
+  it('a workspace with nothing configured offers « Unité » only (no built-in ×2 / ×3 discounts)', async () => {
+    const sizes = await offerSizesOf(prismaWith([], []), 't1', ['v1', 'v2'])
+    expect(sizes.get('v1')).toEqual([1])
+    expect(sizes.get('v2')).toEqual([1])
+  })
+
+  it('a product offer shows on that product only; an explicit workspace default shows on all', async () => {
+    const own = await offerSizesOf(prismaWith([{ variantId: 'v1', units: 2 }], []), 't1', ['v1', 'v2'])
+    expect(own.get('v1')).toEqual([1, 2])
+    expect(own.get('v2')).toEqual([1])
+    const ws = await offerSizesOf(prismaWith([], [{ units: 3 }]), 't1', ['v1', 'v2'])
+    expect(ws.get('v1')).toEqual([1, 3])
+    expect(ws.get('v2')).toEqual([1, 3])
   })
 })

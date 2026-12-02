@@ -871,14 +871,14 @@ export const INVENTORY_API_MESSAGES = {
     ar: '{free} أكياس جاهزة متاحة فقط لـ {name}',
   },
   'prepack.bagsAtCarrier': {
-    fr: 'Le colis est déjà chez le transporteur : enregistrez son retour au lieu d’annuler.',
-    en: 'The parcel is already with the carrier: record its return instead of cancelling.',
-    ar: 'الطرد لدى شركة النقل بالفعل: سجّل إرجاعه بدلاً من الإلغاء.',
+    fr: 'Le colis est déjà chez le livreur : enregistrez son retour au lieu d’annuler.',
+    en: 'The parcel is already with the courier: record its return instead of cancelling.',
+    ar: 'الطرد لدى الموصّل بالفعل: سجّل إرجاعه بدلاً من الإلغاء.',
   },
   'prepack.carrierCancelFailed': {
-    fr: 'Impossible d’annuler le colis chez le transporteur ({error}). Annulez-le chez lui puis réessayez.',
-    en: 'Could not cancel the parcel at the carrier ({error}). Cancel it there, then try again.',
-    ar: 'تعذّر إلغاء الطرد لدى شركة النقل ({error}). ألغه لديها ثم أعد المحاولة.',
+    fr: 'Impossible d’annuler le colis chez le livreur ({error}). Annulez-le chez lui puis réessayez.',
+    en: 'Could not cancel the parcel at the courier ({error}). Cancel it there, then try again.',
+    ar: 'تعذّر إلغاء الطرد لدى الموصّل ({error}). ألغه لديها ثم أعد المحاولة.',
   },
   'etiquetage.unknownLabel': {
     fr: 'Étiquette inconnue : {label}',

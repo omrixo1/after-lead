@@ -111,6 +111,13 @@ describe('Pack formats (Unité / Pack ×2 / Pack ×3) with one-line quantity ord
     base = `http://127.0.0.1:${address.port}`
 
     tenantId = (await prisma.tenant.create({ data: { name: `PF ${stamp}`, slug: `pf-${stamp}` } })).id
+    // Offers exist only where configured: these suites exercise ×2 / ×3 offers, so the workspace sets them explicitly.
+    await prisma.tenantOfferDefault.createMany({
+      data: [
+        { tenantId, units: 2, discountPct: 20 },
+        { tenantId, units: 3, discountPct: 30 },
+      ],
+    })
     await prisma.tenantInventorySettings.create({
       data: {
         tenantId,

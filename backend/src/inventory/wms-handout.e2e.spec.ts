@@ -118,6 +118,13 @@ describe('Dotations + colis prêts', () => {
     base = `http://127.0.0.1:${address.port}`
 
     tenantId = (await prisma.tenant.create({ data: { name: `HO ${stamp}`, slug: `ho-${stamp}` } })).id
+    // Offers exist only where configured: these suites exercise ×2 / ×3 offers, so the workspace sets them explicitly.
+    await prisma.tenantOfferDefault.createMany({
+      data: [
+        { tenantId, units: 2, discountPct: 20 },
+        { tenantId, units: 3, discountPct: 30 },
+      ],
+    })
     await prisma.tenantInventorySettings.create({ data: { tenantId, wmsEnabled: true, wmsPackVerify: true } })
     const hash = await bcrypt.hash(password, 4)
     const [ownerUser, workerUser] = await Promise.all(
