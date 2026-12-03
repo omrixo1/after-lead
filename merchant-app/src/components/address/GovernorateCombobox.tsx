@@ -20,8 +20,10 @@ export const GovernorateCombobox = forwardRef<
     invalid?: boolean
     autoFocus?: boolean
     disabled?: boolean
+    /** Empty-state placeholder (defaults to address.choose « Choisir… »). */
+    placeholder?: string
   }
->(function GovernorateCombobox({ id, value, onChange, invalid, autoFocus, disabled }, ref) {
+>(function GovernorateCombobox({ id, value, onChange, invalid, autoFocus, disabled, placeholder }, ref) {
   const { t, locale } = useI18n()
   const listId = useId()
   const [open, setOpen] = useState(false)
@@ -91,7 +93,7 @@ export const GovernorateCombobox = forwardRef<
         autoFocus={autoFocus}
         disabled={disabled}
         value={shown}
-        placeholder={t('address.choose')}
+        placeholder={placeholder ?? t('address.choose')}
         onFocus={(e) => {
           setOpen(true)
           e.currentTarget.select()

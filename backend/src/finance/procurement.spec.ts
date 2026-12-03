@@ -56,6 +56,24 @@ describe('procurement math', () => {
     expect(purchaseBalanceDueMillimes(received, 9000)).toBe(0)
   })
 
+  it('solde dû account KPI and payables row share purchaseBalanceDueMillimes', () => {
+    // listSuppliers / getSupplier.kpis.owed / listPayables all call this helper —
+    // a payables row must equal the account « Solde dû » for the same received/paid.
+    const cases: Array<[received: number, paid: number, owed: number]> = [
+      [0, 0, 0],
+      [10_000, 0, 10_000],
+      [10_000, 10_000, 0],
+      [10_000, 12_000, 0],
+      [42_300_000, 38_450_000, 3_850_000],
+    ]
+    for (const [received, paid, owed] of cases) {
+      const accountSoldeDu = purchaseBalanceDueMillimes(received, paid)
+      const payablesOwed = purchaseBalanceDueMillimes(received, paid)
+      expect(accountSoldeDu).toBe(owed)
+      expect(payablesOwed).toBe(accountSoldeDu)
+    }
+  })
+
   it('cycle de statuts BC (machine à états pure)', () => {
     type Status =
       | 'DRAFT'

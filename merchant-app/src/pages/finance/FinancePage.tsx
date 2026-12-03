@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Navigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   Banknote,
   Package,
@@ -13,6 +13,9 @@ import { Switch, RefreshIcon } from '@afterlead/ui'
 
 import { ModalBody, ModalFooter, ModalHeader } from '@/components/ui/dialog'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
 import { useAuth } from '@/auth/auth-context'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
@@ -715,27 +718,21 @@ function ExpensesPanel({
           >
             <ModalBody className="flex flex-1 flex-col gap-4">
               <FinanceField label={t('finance.col.date')} className="min-w-0 flex-none">
-                <input
-                  type="date"
-                  className={financeInputClass}
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  required
-                />
+                <DatePicker value={date} onChange={setDate} />
               </FinanceField>
               <FinanceField label={t('finance.col.category')} className="min-w-0 flex-none">
-                <select
-                  className={financeInputClass}
-                  value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
-                  required
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nameFr}
-                    </option>
-                  ))}
-                </select>
+                <Select value={categoryId || undefined} onValueChange={setCategoryId}>
+                  <SelectTrigger className="h-9 w-full">
+                    <SelectValue placeholder={t('supplier.choose')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.nameFr}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </FinanceField>
               <FinanceField label={t('finance.col.amount')} className="min-w-0 flex-none">
                 <input
@@ -749,18 +746,13 @@ function ExpensesPanel({
                 />
               </FinanceField>
               <FinanceField label={t('supplier.expense.picker')} className="min-w-0 flex-none">
-                <select
-                  className={financeInputClass}
+                <SupplierCombobox
                   value={supplierId}
-                  onChange={(e) => setSupplierId(e.target.value)}
-                >
-                  <option value="">{t('supplier.expense.pickerNone')}</option>
-                  {suppliers.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+                  options={suppliers}
+                  onChange={setSupplierId}
+                  noneLabel={t('supplier.expense.pickerNone')}
+                  createLabel={t('supplier.expense.createSupplier')}
+                />
               </FinanceField>
               <FinanceField label={t('supplier.expense.fallback')} className="min-w-0 flex-none">
                 <input
@@ -1015,6 +1007,7 @@ function PayablesPanel({
   canManage: boolean
   t: TFn
 }) {
+  const navigate = useNavigate()
   const [payables, setPayables] = useState<{
     suppliers: Array<Record<string, unknown>>
     aging: Record<string, { amountMillimes: number }>
@@ -1098,19 +1091,13 @@ function PayablesPanel({
             }}
           >
             <FinanceField label={t('finance.purchases.supplier')} className="min-w-[200px]">
-              <select
-                className={financeInputClass}
+              <SupplierCombobox
                 value={supplierId}
-                onChange={(e) => setSupplierId(e.target.value)}
-                required
-              >
-                <option value="">—</option>
-                {suppliers.map((s) => (
-                  <option key={String(s.id)} value={String(s.id)}>
-                    {String(s.name)}
-                  </option>
-                ))}
-              </select>
+                options={suppliers.map((s) => ({ id: String(s.id), name: String(s.name) }))}
+                onChange={setSupplierId}
+                noneLabel="—"
+                createLabel={t('supplier.expense.createSupplier')}
+              />
             </FinanceField>
             <FinanceField label={t('finance.payables.amount')} className="min-w-[120px]">
               <input
@@ -1154,22 +1141,45 @@ function PayablesPanel({
               t('finance.purchases.owed'),
             ]}
           >
-            {suppliers.map((s) => (
-              <tr key={String(s.id)} className="hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40">
-                <td className="py-3 pe-3 font-medium">{String(s.name)}</td>
-                <td className="py-3 pe-3 tabular-nums">
-                  {millimesToLabel(
-                    Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
-                  )}
-                </td>
-                <td className="py-3 pe-3 tabular-nums text-emerald-700 dark:text-emerald-400">
-                  {millimesToLabel(Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0)}
-                </td>
-                <td className="py-3 tabular-nums font-medium">
-                  {millimesToLabel(Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0)}
-                </td>
-              </tr>
-            ))}
+            {suppliers.map((s) => {
+              const owedMillimes =
+                Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0
+              return (
+                <tr
+                  key={String(s.id)}
+                  className="cursor-pointer hover:bg-neutral-50/80 dark:hover:bg-neutral-800/40"
+                  onClick={() => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
+                >
+                  <td className="py-3 pe-3 font-medium">
+                    <Link
+                      to={`/app/products/achats/fournisseurs/${String(s.id)}`}
+                      className="hover:underline"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {String(s.name)}
+                    </Link>
+                  </td>
+                  <td className="py-3 pe-3 tabular-nums">
+                    {millimesToLabel(
+                      Number((s.received as { amountMillimes?: number })?.amountMillimes) || 0,
+                    )}
+                  </td>
+                  <td className="py-3 pe-3 tabular-nums text-emerald-700 dark:text-emerald-400">
+                    {millimesToLabel(
+                      Number((s.paid as { amountMillimes?: number })?.amountMillimes) || 0,
+                    )}
+                  </td>
+                  <td
+                    className={cn(
+                      'py-3 tabular-nums font-medium',
+                      owedMillimes > 0 ? 'text-red-600 dark:text-red-400' : undefined,
+                    )}
+                  >
+                    {millimesToLabel(owedMillimes)}
+                  </td>
+                </tr>
+              )
+            })}
           </FinanceTable>
         )}
       </FinanceSection>

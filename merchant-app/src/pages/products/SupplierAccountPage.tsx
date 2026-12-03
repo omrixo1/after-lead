@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { MessageCircle, MoreHorizontal, Phone, Plus } from 'lucide-react'
-import { Skeleton, initialsOf } from '@afterlead/ui'
+import { AnimatedTabs, Skeleton, initialsOf } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import {
   archiveFinanceSupplier,
   fetchFinanceSupplier,
@@ -279,12 +279,17 @@ export function SupplierAccountPage() {
     .join(', ')
   const contactLine = [detail.contactName, detail.phone2 ?? detail.phone].filter(Boolean).join(' · ')
 
-  const tabCountBadge = (n?: number) =>
-    n != null && n > 0 ? (
-      <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-px text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
-        {n}
-      </span>
-    ) : null
+  const tabItems = useMemo(
+    () => [
+      { id: 'overview', label: t('supplier.tab.overview') },
+      ...TAB_UI.map((x) => ({
+        id: x.id,
+        label: t(x.labelKey),
+        count: tabCounts[x.id] ?? 0,
+      })),
+    ],
+    [t, tabCounts],
+  )
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
@@ -412,21 +417,14 @@ export function SupplierAccountPage() {
       </section>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 border-b border-neutral-200 bg-transparent p-0 dark:border-neutral-800">
-          <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent text-[13px] data-[state=active]:border-brand data-[state=active]:bg-transparent">
-            {t('supplier.tab.overview')}
-          </TabsTrigger>
-          {TAB_UI.map((x) => (
-            <TabsTrigger
-              key={x.id}
-              value={x.id}
-              className="rounded-none border-b-2 border-transparent text-[13px] data-[state=active]:border-brand data-[state=active]:bg-transparent"
-            >
-              {t(x.labelKey)}
-              {tabCountBadge(tabCounts[x.id])}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <AnimatedTabs
+          variant="underline"
+          ariaLabel={t('nav.tab.fournisseurs')}
+          itemClassName="px-2.5 py-2 text-[13px] font-semibold"
+          items={tabItems}
+          value={tab}
+          onChange={setTab}
+        />
 
         <TabsContent value="overview" className="mt-4">
           <div className="grid gap-4 md:grid-cols-2">

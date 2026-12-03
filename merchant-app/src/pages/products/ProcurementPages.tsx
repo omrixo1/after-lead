@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { Building2, ChevronRight, Plus, FileDown, Send, PackageCheck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { GovernorateCombobox } from '@/components/address/GovernorateCombobox'
 import { DelegationCombobox } from '@/components/address/DelegationCombobox'
-import { Button, SegmentedControl, initialsOf } from '@afterlead/ui'
+import { Button, FilterSelect, FilterSelectItem, SegmentedControl, initialsOf } from '@afterlead/ui'
+import { normalizeSupplierMfInput } from '@/lib/supplier-mf'
 import {
   checkFinanceSupplierMf,
   createFinancePurchase,
@@ -192,6 +193,7 @@ function supplierPaymentTermLabel(t: (k: MessageKey) => string, term: string): s
 export function SuppliersPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const { token } = useAuth()
   const { ok, manage } = useProcurementGate(token)
   const govFilterId = 'supplier-list-gov-filter'
@@ -207,6 +209,14 @@ export function SuppliersPage() {
   const [listChip, setListChip] = useState<SupplierListChip>('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [createBusy, setCreateBusy] = useState(false)
+
+  useEffect(() => {
+    if (searchParams.get('new') !== '1' || !manage) return
+    setCreateOpen(true)
+    const next = new URLSearchParams(searchParams)
+    next.delete('new')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams, manage])
 
   const [supplierType, setSupplierType] = useState<'SOCIETE' | 'PERSONNE'>('SOCIETE')
   const [raisonSociale, setRaisonSociale] = useState('')
@@ -314,10 +324,18 @@ export function SuppliersPage() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {manage ? (
-          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-3.5" />
-            {t('supplier.new')}
-          </Button>
+          <>
+            <Button type="button" variant="secondary" size="sm" asChild>
+              <Link to="/app/products/achats?tab=bons">
+                <Plus className="size-3.5" />
+                {t('supplier.newPoHeader')}
+              </Link>
+            </Button>
+            <Button type="button" variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="size-3.5" />
+              {t('supplier.new')}
+            </Button>
+          </>
         ) : null}
       </div>
 
@@ -376,24 +394,26 @@ export function SuppliersPage() {
             {t('supplier.filter.chipArchived')} {summary?.archivedCount != null ? summary.archivedCount : ''}
           </button>
           <div className="ms-auto flex flex-wrap items-center gap-2">
-            <select
-              className={cn(financeInputClass, 'h-9 w-[150px] text-[13px]')}
+            <FilterSelect
               value={activiteFilter}
-              onChange={(e) => setActiviteFilter(e.target.value)}
+              onValueChange={setActiviteFilter}
               aria-label={t('supplier.filter.activite')}
+              placeholder={t('supplier.filter.activite')}
+              className="w-[150px]"
             >
-              <option value="">{t('supplier.filter.activite')}</option>
+              <FilterSelectItem value="">{t('supplier.filter.activite')}</FilterSelectItem>
               {SUPPLIER_ACTIVITIES.map((a) => (
-                <option key={a} value={a}>
+                <FilterSelectItem key={a} value={a}>
                   {supplierActivityLabel(t, a)}
-                </option>
+                </FilterSelectItem>
               ))}
-            </select>
+            </FilterSelect>
             <div className="w-[160px]">
               <GovernorateCombobox
                 id={govFilterId}
                 value={governorateFilter}
                 onChange={setGovernorateFilter}
+                placeholder={t('supplier.filter.governorate')}
               />
             </div>
           </div>
@@ -533,14 +553,16 @@ export function SuppliersPage() {
             }}
           >
             <ModalBody className="flex flex-col gap-4">
-              <SegmentedControl
-                items={[
-                  { id: 'SOCIETE', label: t('supplier.type.SOCIETE') },
-                  { id: 'PERSONNE', label: t('supplier.type.PERSONNE') },
-                ]}
-                value={supplierType}
-                onChange={(id) => setSupplierType(id as 'SOCIETE' | 'PERSONNE')}
-              />
+              <div className="w-fit justify-self-start">
+                <SegmentedControl
+                  items={[
+                    { id: 'SOCIETE', label: t('supplier.type.SOCIETE') },
+                    { id: 'PERSONNE', label: t('supplier.type.PERSONNE') },
+                  ]}
+                  value={supplierType}
+                  onChange={(id) => setSupplierType(id as 'SOCIETE' | 'PERSONNE')}
+                />
+              </div>
               {supplierType === 'SOCIETE' ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
@@ -603,20 +625,24 @@ export function SuppliersPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <ModalFieldLabel>{t('supplier.activite')}</ModalFieldLabel>
-                  <select
-                    className={cn(financeInputClass, 'mt-1 h-9')}
-                    value={activite}
-                    onChange={(e) => setActivite(e.target.value)}
+                  <Select
+                    value={activite || '__none__'}
+                    onValueChange={(v) => setActivite(v === '__none__' ? '' : v)}
                   >
-                    <option value="">{t('supplier.filter.all')}</option>
-                    {SUPPLIER_ACTIVITIES.map((a) => (
-                      <option key={a} value={a}>
-                        {a === SUPPLIER_ACTIVITY_OTHER
-                          ? t('supplier.activite.other')
-                          : supplierActivityLabel(t, a)}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="mt-1 h-9 w-full">
+                      <SelectValue placeholder={t('supplier.choose')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">{t('supplier.choose')}</SelectItem>
+                      {SUPPLIER_ACTIVITIES.map((a) => (
+                        <SelectItem key={a} value={a}>
+                          {a === SUPPLIER_ACTIVITY_OTHER
+                            ? t('supplier.activite.other')
+                            : supplierActivityLabel(t, a)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   {activite === SUPPLIER_ACTIVITY_OTHER ? (
                     <Input
                       className="mt-2 h-9"
@@ -635,6 +661,7 @@ export function SuppliersPage() {
                     className="mt-1 h-9 font-mono"
                     value={mf}
                     onChange={(e) => setMf(e.target.value)}
+                    onBlur={() => setMf((prev) => normalizeSupplierMfInput(prev))}
                     placeholder={t('supplier.mfHint')}
                   />
                   {mfCheck?.conflict ? (
@@ -670,18 +697,22 @@ export function SuppliersPage() {
                   <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
                     {t('supplier.conditions')}
                   </ModalFieldLabel>
-                  <select
-                    className={cn(financeInputClass, 'mt-1 h-9')}
-                    value={paymentTermsPreset}
-                    onChange={(e) => setPaymentTermsPreset(e.target.value)}
+                  <Select
+                    value={paymentTermsPreset || '__none__'}
+                    onValueChange={(v) => setPaymentTermsPreset(v === '__none__' ? '' : v)}
                   >
-                    <option value="">—</option>
-                    {SUPPLIER_PAYMENT_TERMS.map((term) => (
-                      <option key={term} value={term}>
-                        {supplierPaymentTermLabel(t, term)}
-                      </option>
-                    ))}
-                  </select>
+                    <SelectTrigger className="mt-1 h-9 w-full">
+                      <SelectValue placeholder="—" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">—</SelectItem>
+                      {SUPPLIER_PAYMENT_TERMS.map((term) => (
+                        <SelectItem key={term} value={term}>
+                          {supplierPaymentTermLabel(t, term)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                   {paymentTermsPreset === SUPPLIER_PAYMENT_TERM_CUSTOM ? (
                     <Input
                       className="mt-2 h-9"
