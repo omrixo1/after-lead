@@ -256,6 +256,18 @@ export function SupplierAccountPage() {
     }
   }, [detail])
 
+  const tabItems = useMemo(
+    () => [
+      { id: 'overview', label: t('supplier.tab.overview') },
+      ...TAB_UI.map((x) => ({
+        id: x.id,
+        label: t(x.labelKey),
+        count: tabCounts[x.id] ?? 0,
+      })),
+    ],
+    [t, tabCounts],
+  )
+
   if (!ok) return <Navigate to="/app" replace />
   if (!id) return <Navigate to="/app/products/achats?tab=fournisseurs" replace />
   if (loading && !detail) return <div className="p-4 md:p-6"><FinanceSkeleton /></div>
@@ -278,18 +290,6 @@ export function SupplierAccountPage() {
     .filter(Boolean)
     .join(', ')
   const contactLine = [detail.contactName, detail.phone2 ?? detail.phone].filter(Boolean).join(' · ')
-
-  const tabItems = useMemo(
-    () => [
-      { id: 'overview', label: t('supplier.tab.overview') },
-      ...TAB_UI.map((x) => ({
-        id: x.id,
-        label: t(x.labelKey),
-        count: tabCounts[x.id] ?? 0,
-      })),
-    ],
-    [t, tabCounts],
-  )
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">

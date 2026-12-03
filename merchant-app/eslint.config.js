@@ -190,6 +190,8 @@ export default defineConfig([
       globals: globals.browser,
     },
     rules: {
+      // Must stay error: conditional hooks crash at runtime (« Rendered more hooks… »).
+      'react-hooks/rules-of-hooks': 'error',
       'no-restricted-imports': RAW_PRIMITIVES_GUARD,
       'no-restricted-syntax': [
         'warn',
