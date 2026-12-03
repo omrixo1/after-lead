@@ -19,7 +19,7 @@ describe('HealthController', () => {
     prisma.logPoolTimeout.mockReset()
   })
 
-  it('returns ok when AuthSession query succeeds', async () => {
+  it('returns ok when the SELECT 1 probe succeeds', async () => {
     prisma.$queryRaw.mockResolvedValue([{ '?column?': 1 }])
     const ctrl = new HealthController(prisma as never, {} as never)
     const res = await ctrl.check()
@@ -64,8 +64,8 @@ describe('HealthController', () => {
     })
   })
 
-  it('throws 503 when AuthSession query fails (schema mismatch)', async () => {
-    prisma.$queryRaw.mockRejectedValue(new Error('relation "AuthSession" does not exist'))
+  it('throws 503 when the DB probe fails', async () => {
+    prisma.$queryRaw.mockRejectedValue(new Error('Can\'t reach database server'))
     const ctrl = new HealthController(prisma as never, {} as never)
     await expect(ctrl.check()).rejects.toBeInstanceOf(ServiceUnavailableException)
   })

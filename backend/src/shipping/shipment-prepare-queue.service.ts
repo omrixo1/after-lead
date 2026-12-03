@@ -18,6 +18,7 @@ import { randomBytes } from 'crypto'
 
 import { apiMessage } from '../common/api-text'
 import { isProductionRuntime } from '../common/background-jobs'
+import { withJobSlot } from '../common/job-concurrency'
 import { jobTenantIdFilter, jobTenantIds, jobTenantIdSql } from '../common/jobs-scope'
 import { runScheduledJob } from '../common/run-job'
 import { PrismaService } from '../prisma/prisma.service'
@@ -333,13 +334,17 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
     return this.getJob(tenantId, jobId)
   }
 
-  /** Cron: drain prepare items across tenants. */
-  @Cron(CronExpression.EVERY_5_SECONDS)
+  /**
+   * Cron safety net. User-triggered work is drained by {@link kickSoon}; this
+   * tick only catches leftovers. Keep it sparse so local allowlist jobs cannot
+   * starve HTTP on a 5-connection pool (was EVERY_5_SECONDS + drain(8)).
+   */
+  @Cron(CronExpression.EVERY_30_SECONDS)
   async drainCron() {
     await runScheduledJob('shipping.prepare.drain', async () => {
       const tenantIds = await jobTenantIds(this.prisma)
       if (tenantIds && !tenantIds.length) return
-      await this.drain(8, tenantIds)
+      await this.drain(2, tenantIds)
     })
   }
 
@@ -363,11 +368,12 @@ export class ShipmentPrepareQueueService implements OnModuleInit, OnModuleDestro
       }
       const tenantIds = isProductionRuntime() ? null : [...this.kickTenants]
       this.kickTenants.clear()
-      void this.drain(8, tenantIds).catch((err) =>
-        this.logger.warn(
-          `prepare kick: ${err instanceof Error ? err.message : String(err)}`,
-        ),
-      )
+      void withJobSlot('shipping.prepare.kick', () => this.drain(2, tenantIds))
+        .catch((err) =>
+          this.logger.warn(
+            `prepare kick: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        )
     }, KICK_DELAY_MS)
     this.kickTimer.unref?.()
   }
