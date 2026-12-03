@@ -8,7 +8,8 @@ import { DelegationCombobox } from './DelegationCombobox'
 import { GovernorateCombobox } from './GovernorateCombobox'
 import { addressIssues, zipInvalid, type AddressField, type AddressValue } from './address-model'
 
-export const addressLabelCls = 'text-xs font-medium text-neutral-700 dark:text-neutral-300'
+/** Same size as ModalFieldLabel / Client fields in Créer une commande. */
+export const addressLabelCls = 'mb-1.5 block text-[13px] font-medium text-neutral-900 dark:text-neutral-100'
 
 /**
  * The address editor (labelled fields, never placeholder-only): Gouvernorat → Délégation (from the list) → Localité →

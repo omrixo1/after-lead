@@ -24,7 +24,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useManualFeeDefaultQuery } from '@/lib/config-queries'
 import { useI18n } from '@/lib/i18n'
-import { lineDiscountAmount } from '@/lib/money'
+import { lineDiscountAmount, manualCreateOrderDeliveryFee } from '@/lib/money'
 import { createManualOrder } from '@/lib/orders-api'
 import type { ChannelOptions } from '@/lib/sales-channels-api'
 import { formatOrderRef } from '@/lib/format-order-ref'
@@ -78,7 +78,8 @@ export function CreateOrderDialog({
     governorate: address.shippingGov || null,
     delegation: address.shippingCity || null,
   })
-  const shownFee = fee ?? Number(feeQ.data?.fee ?? 0)
+  // Regressed in 3e2fe301 (?? 0 while feeQ loads / returns 0). Always fall back to DEFAULT_DELIVERY_FEE_TND.
+  const shownFee = manualCreateOrderDeliveryFee({ typedFee: fee, apiFee: feeQ.data?.fee })
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0)
   const discount = lines.reduce((s, l) => s + (l.discountAmount ?? 0), 0)
   const total = Math.round((subtotal - discount + shownFee) * 1000) / 1000

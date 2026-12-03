@@ -108,7 +108,7 @@ export function OrderLinesEditor({
 
   return (
     <div data-testid="order-lines-editor">
-      <h3 className={cn('mb-1 text-[11px] font-medium uppercase tracking-[0.06em]', dt.secondary)}>
+      <h3 className="mb-1 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
         {t('orderDrawer.products')}
       </h3>
       <ul className="divide-y divide-neutral-100 dark:divide-white/[0.06]" data-testid="order-lines">

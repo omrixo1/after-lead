@@ -37,7 +37,6 @@ function Dropzone({
 }) {
   const inputRef = React.useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = React.useState(false)
-  const [urlDraft, setUrlDraft] = React.useState("")
   const [localError, setLocalError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
@@ -63,7 +62,6 @@ function Dropzone({
     setLocalError(null)
     if (value?.kind === "file") URL.revokeObjectURL(value.previewUrl)
     onChange({ kind: "url", url })
-    setUrlDraft("")
   }
 
   const preview =
@@ -98,6 +96,14 @@ function Dropzone({
           e.preventDefault()
           setDragOver(false)
           pickFile(e.dataTransfer.files?.[0])
+        }}
+        onPaste={(e) => {
+          if (disabled) return
+          const text = e.clipboardData.getData("text")
+          if (text && /^https?:\/\//i.test(text.trim())) {
+            e.preventDefault()
+            applyUrl(text)
+          }
         }}
         className={cn(
           "relative flex cursor-pointer items-center gap-3 rounded-[10px] border border-dashed border-neutral-300 bg-neutral-50/50 px-3.5 py-3.5 transition-colors dark:border-[#3f3f46] dark:bg-transparent",
@@ -150,30 +156,6 @@ function Dropzone({
             pickFile(e.target.files?.[0])
             e.target.value = ""
           }}
-        />
-      </div>
-      <div className="flex gap-2">
-        <input
-          type="url"
-          value={urlDraft}
-          disabled={disabled}
-          placeholder="https://…"
-          aria-label="URL"
-          onChange={(e) => setUrlDraft(e.target.value)}
-          onPaste={(e) => {
-            const text = e.clipboardData.getData("text")
-            if (text && /^https?:\/\//i.test(text.trim())) {
-              e.preventDefault()
-              applyUrl(text)
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault()
-              applyUrl(urlDraft)
-            }
-          }}
-          className="h-9 flex-1 rounded-lg border border-neutral-200 bg-white px-3 text-[13px] outline-none focus:border-neutral-400 focus:ring-2 focus:ring-neutral-900/10 dark:border-[#2a2a30] dark:bg-[#111113] dark:focus:border-neutral-500"
         />
       </div>
       {error || localError ? (

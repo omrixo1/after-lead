@@ -300,18 +300,22 @@ function LevelPointsTable({
   const { t } = useI18n()
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[280px] text-start text-[13px]">
+      <table className="w-auto min-w-[200px] table-fixed text-start text-[13px]">
+        <colgroup>
+          <col className="w-16" />
+          <col className="w-24" />
+        </colgroup>
         <thead>
           <tr className="border-b border-neutral-200 text-neutral-500 dark:border-neutral-700">
-            <th className="pb-2 pe-2 font-medium">{t('settings.upsell.col.level')}</th>
-            <th className="pb-2 pe-2 font-medium">{t('settings.upsell.col.levelPoints')}</th>
+            <th className="pb-2 pe-3 text-start font-medium">{t('settings.upsell.col.level')}</th>
+            <th className="pb-2 text-start font-medium">{t('settings.upsell.col.levelPoints')}</th>
           </tr>
         </thead>
         <tbody>
           {levels.map((row, i) => (
             <tr key={row.units} className="border-b border-neutral-100 dark:border-neutral-800">
-              <td className="py-2 pe-2 tabular-nums">×{row.units}</td>
-              <td className="py-2 pe-2">
+              <td className="py-2 pe-3 tabular-nums">×{row.units}</td>
+              <td className="py-2">
                 <InlineNum
                   value={row.points}
                   width="w-20"

@@ -46,6 +46,21 @@ export function resolveDeliveryFee(opts: {
 }
 
 /**
+ * Prefill on « Créer une commande »: a typed fee wins; otherwise the API /
+ * workspace fee. Never display 0,000 while the fee is still loading or unset —
+ * fall back to {@link DEFAULT_DELIVERY_FEE_TND}.
+ */
+export function manualCreateOrderDeliveryFee(opts: {
+  typedFee: number | null
+  apiFee?: number | null
+}): number {
+  if (opts.typedFee != null && Number.isFinite(Number(opts.typedFee))) {
+    return Math.round(Number(opts.typedFee) * 1000) / 1000
+  }
+  return resolveDeliveryFee({ shippingFee: opts.apiFee })
+}
+
+/**
  * Amount the courier collects = the order total (already net of discounts, includes the shipping line).
  * The stored shipping fee is shown as-is: 0 means free shipping. The default delivery fee is never injected here
  * (it is applied once, when a manual order is created, or explicitly by the "add shipping to free channel orders"

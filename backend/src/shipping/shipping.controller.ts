@@ -15,6 +15,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common'
+import { DEFAULT_DELIVERY_FEE_TND } from '@afterlead/shared'
 import { apiMessage } from '../common/api-text'
 import { assertLegacyManifestEditingOn } from '../common/feature-flags'
 import { MembershipRole, OrderStatus } from '@prisma/client'
@@ -346,7 +347,12 @@ export class ShippingController {
     if (workspaceFee > 0) return { fee: workspaceFee, source: 'workspace' as const, livreur: null }
     // Nothing configured at all: the in-house tariff (default 7 TND, editable) rather than a free delivery.
     const internal = await this.tariffs.estimateForOrder(tenantId, { scopeKey: 'internal' }, gov, deleg)
-    return { fee: internal?.deliveryFee ?? 0, source: 'workspace' as const, livreur: null }
+    const fee = Number(internal?.deliveryFee)
+    return {
+      fee: Number.isFinite(fee) && fee > 0 ? fee : DEFAULT_DELIVERY_FEE_TND,
+      source: 'workspace' as const,
+      livreur: null,
+    }
   }
 
   /** Estimés par transporteur pour le gouvernorat d’une commande (helper préparation). */

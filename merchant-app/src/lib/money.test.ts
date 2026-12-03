@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_DELIVERY_FEE_TND,
   formatMoney,
+  manualCreateOrderDeliveryFee,
   resolveCodTotal,
   resolveDeliveryFee,
 } from './money'
@@ -24,6 +25,21 @@ describe('resolveDeliveryFee', () => {
     expect(resolveDeliveryFee({ shippingFee: 0, channelFee: 5 })).toBe(5)
     expect(resolveDeliveryFee({ shippingFee: 0, channelFee: 0, settingsDefaultFee: 7 })).toBe(7)
     expect(resolveDeliveryFee({ shippingFee: 0 })).toBe(DEFAULT_DELIVERY_FEE_TND)
+  })
+})
+
+describe('manualCreateOrderDeliveryFee', () => {
+  it('uses the typed fee when set (including 0)', () => {
+    expect(manualCreateOrderDeliveryFee({ typedFee: 0, apiFee: 7 })).toBe(0)
+    expect(manualCreateOrderDeliveryFee({ typedFee: 8.5, apiFee: 7 })).toBe(8.5)
+  })
+
+  it('falls back to DEFAULT_DELIVERY_FEE_TND while the API fee is loading or 0', () => {
+    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: undefined })).toBe(
+      DEFAULT_DELIVERY_FEE_TND,
+    )
+    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: 0 })).toBe(DEFAULT_DELIVERY_FEE_TND)
+    expect(manualCreateOrderDeliveryFee({ typedFee: null, apiFee: 9 })).toBe(9)
   })
 })
 
