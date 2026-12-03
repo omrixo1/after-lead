@@ -1,27 +1,29 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Plus, FileDown, Send, PackageCheck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@afterlead/ui'
 import {
-  archiveFinanceSupplier,
   createFinancePurchase,
   createFinanceSupplier,
   fetchFinancePurchase,
   fetchFinancePurchases,
   fetchFinanceReceipts,
-  fetchFinanceSupplier,
   fetchFinanceSuppliers,
   fetchPurchaseSuggestions,
   millimesToLabel,
   receiveFinancePurchase,
   sendFinancePurchase,
-  updateFinanceSupplier,
 } from '@/lib/finance-api'
+import { formatAppDateTime } from '@/lib/date-format'
+import {
+  SUPPLIER_ACTIVITIES,
+  SUPPLIER_ACTIVITY_OTHER,
+} from '@/lib/supplier-constants'
 import { fetchWarehouses, searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
-import { useI18n } from '@/lib/i18n'
+import { useI18n, type MessageKey } from '@/lib/i18n'
 import { useMyAccess } from '@/lib/use-my-access'
 import { cn } from '@/lib/utils'
 import {
@@ -40,8 +42,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { ModalBody, ModalHeader } from '@/components/ui/dialog'
-import { Sheet, SheetContent } from '@/components/ui/sheet'
+import {
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+} from '@/components/ui/dialog'
 
 const STATUS_KEYS: Record<string, string> = {
   DRAFT: 'procurement.status.draft',
@@ -52,7 +60,7 @@ const STATUS_KEYS: Record<string, string> = {
   CANCELLED: 'procurement.status.cancelled',
 }
 
-function useProcurementGate(token: string | null) {
+export function useProcurementGate(token: string | null) {
   const { can } = useMyAccess(token)
   const { user } = useAuth()
   const ok =
@@ -138,15 +146,34 @@ function VariantCombobox({
   )
 }
 
+function supplierMoneyMillimes(v: unknown): number {
+  if (v == null) return 0
+  if (typeof v === 'number') return v
+  return Number((v as { amountMillimes?: number }).amountMillimes) || 0
+}
+
 export function SuppliersPage() {
   const { t } = useI18n()
+  const navigate = useNavigate()
   const { token } = useAuth()
   const { ok, manage } = useProcurementGate(token)
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
   const [loading, setLoading] = useState(true)
-  const [drawerId, setDrawerId] = useState<string | null>(null)
-  const [detail, setDetail] = useState<Record<string, unknown> | null>(null)
-  const [name, setName] = useState('')
+  const [q, setQ] = useState('')
+  const [activiteFilter, setActiviteFilter] = useState('')
+  const [governorateFilter, setGovernorateFilter] = useState('')
+  const [owedOnly, setOwedOnly] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createBusy, setCreateBusy] = useState(false)
+
+  const [supplierType, setSupplierType] = useState<'SOCIETE' | 'PERSONNE'>('SOCIETE')
+  const [raisonSociale, setRaisonSociale] = useState('')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [nomCommercial, setNomCommercial] = useState('')
+  const [activite, setActivite] = useState('')
+  const [activiteOther, setActiviteOther] = useState('')
+  const [mf, setMf] = useState('')
   const [phone, setPhone] = useState('')
   const [contactName, setContactName] = useState('')
 
@@ -154,167 +181,331 @@ export function SuppliersPage() {
     if (!token) return
     setLoading(true)
     try {
-      setRows((await fetchFinanceSuppliers(token)) as Array<Record<string, unknown>>)
+      const data = await fetchFinanceSuppliers(token, {
+        q: q.trim() || undefined,
+        activite: activiteFilter || undefined,
+        governorate: governorateFilter.trim() || undefined,
+        owedOnly: owedOnly || undefined,
+      })
+      setRows(data as Array<Record<string, unknown>>)
     } finally {
       setLoading(false)
     }
-  }, [token])
+  }, [token, q, activiteFilter, governorateFilter, owedOnly])
 
   useEffect(() => {
-    void reload()
+    const id = window.setTimeout(() => {
+      void reload()
+    }, 250)
+    return () => window.clearTimeout(id)
   }, [reload])
 
-  useEffect(() => {
-    if (!token || !drawerId) {
-      setDetail(null)
-      return
-    }
-    void fetchFinanceSupplier(token, drawerId).then((d) => setDetail(d as Record<string, unknown>))
-  }, [token, drawerId])
+  const resetCreateForm = () => {
+    setSupplierType('SOCIETE')
+    setRaisonSociale('')
+    setFirstName('')
+    setLastName('')
+    setNomCommercial('')
+    setActivite('')
+    setActiviteOther('')
+    setMf('')
+    setPhone('')
+    setContactName('')
+  }
+
+  const activityLabel = (a: string): string => {
+    const key = `supplier.activity.${a}` as MessageKey
+    const translated = t(key)
+    return translated === key ? a : translated
+  }
+
+  const resolvedActivite =
+    activite === SUPPLIER_ACTIVITY_OTHER ? activiteOther.trim() : activite.trim()
+
+  const canSubmitCreate =
+    supplierType === 'SOCIETE'
+      ? raisonSociale.trim().length > 0
+      : firstName.trim().length > 0 && lastName.trim().length > 0
 
   if (!ok) return <Navigate to="/app" replace />
-  if (loading) return <FinanceSkeleton />
+  if (loading && rows.length === 0) return <FinanceSkeleton />
 
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">{t('nav.products.suppliers')}</h1>
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[18px] font-semibold tracking-tight">{t('nav.products.suppliers')}</h1>
+        {manage ? (
+          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" />
+            {t('supplier.new')}
+          </Button>
+        ) : null}
       </div>
 
-      {manage ? (
-        <FinanceSection title={t('procurement.suppliers.create')}>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (!token) return
-              await createFinanceSupplier(token, { name, phone, contactName })
-              setName('')
-              setPhone('')
-              setContactName('')
-              await reload()
-            }}
-          >
-            <FinanceField label={t('procurement.suppliers.name')}>
-              <input className={financeInputClass} value={name} onChange={(e) => setName(e.target.value)} required />
-            </FinanceField>
-            <FinanceField label={t('procurement.suppliers.contact')}>
-              <input className={financeInputClass} value={contactName} onChange={(e) => setContactName(e.target.value)} />
-            </FinanceField>
-            <FinanceField label={t('procurement.suppliers.phone')}>
-              <input className={financeInputClass} value={phone} onChange={(e) => setPhone(e.target.value)} />
-            </FinanceField>
-            <Button type="submit">
-              <Plus className="size-3.5" />
-              {t('finance.form.add')}
-            </Button>
-          </form>
-        </FinanceSection>
-      ) : null}
-
       <FinanceSection title={t('nav.products.suppliers')}>
+        <div className="mb-4 flex flex-wrap items-end gap-3">
+          <FinanceField label={t('supplier.search')} className="min-w-[200px] flex-1">
+            <input
+              className={financeInputClass}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={t('supplier.search')}
+            />
+          </FinanceField>
+          <FinanceField label={t('supplier.filter.activite')}>
+            <select
+              className={financeInputClass}
+              value={activiteFilter}
+              onChange={(e) => setActiviteFilter(e.target.value)}
+            >
+              <option value="">{t('supplier.filter.all')}</option>
+              {SUPPLIER_ACTIVITIES.map((a) => (
+                <option key={a} value={a}>
+                  {activityLabel(a)}
+                </option>
+              ))}
+            </select>
+          </FinanceField>
+          <FinanceField label={t('supplier.filter.governorate')}>
+            <input
+              className={financeInputClass}
+              value={governorateFilter}
+              onChange={(e) => setGovernorateFilter(e.target.value)}
+            />
+          </FinanceField>
+          <label className="flex items-center gap-2 pb-2 text-[13px]">
+            <input
+              type="checkbox"
+              checked={owedOnly}
+              onChange={(e) => setOwedOnly(e.target.checked)}
+            />
+            {t('supplier.filter.owed')}
+          </label>
+        </div>
+
         {rows.length === 0 ? (
-          <FinanceEmpty title={t('finance.empty.suppliers')} description={t('finance.empty.suppliersDesc')} />
+          <FinanceEmpty
+            title={t('supplier.empty.list')}
+            description={t('supplier.empty.listDesc')}
+            action={
+              manage ? (
+                <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
+                  <Plus className="size-3.5" />
+                  {t('supplier.new')}
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <FinanceTable
             headers={[
-              t('procurement.suppliers.name'),
-              t('procurement.suppliers.contact'),
-              t('procurement.suppliers.phone'),
-              t('procurement.suppliers.lead'),
-              t('procurement.suppliers.products'),
-              t('procurement.suppliers.purchased'),
-              t('finance.purchases.owed'),
+              t('supplier.col.name'),
+              t('supplier.col.type'),
+              t('supplier.col.activite'),
+              t('supplier.col.phone'),
+              t('supplier.col.governorate'),
+              t('supplier.col.purchased'),
+              t('supplier.col.owed'),
+              t('supplier.col.lastPurchase'),
             ]}
           >
-            {rows.map((s) => (
-              <tr
-                key={String(s.id)}
-                className="cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
-                onClick={() => setDrawerId(String(s.id))}
-              >
-                <td className="py-3 pe-3 font-medium">{String(s.name)}</td>
-                <td className="py-3 pe-3">{String(s.contactName ?? '—')}</td>
-                <td className="py-3 pe-3">{String(s.phone ?? '—')}</td>
-                <td className="py-3 pe-3 tabular-nums">
-                  {s.avgLeadDays != null ? `${s.avgLeadDays} j` : '—'}
-                </td>
-                <td className="py-3 pe-3 tabular-nums">{Number(s.productCount) || 0}</td>
-                <td className="py-3 pe-3 tabular-nums">
-                  {millimesToLabel(Number((s.purchased as { amountMillimes?: number })?.amountMillimes) || 0)}
-                </td>
-                <td className="py-3 tabular-nums font-medium">
-                  {millimesToLabel(Number((s.owed as { amountMillimes?: number })?.amountMillimes) || 0)}
-                </td>
-              </tr>
-            ))}
+            {rows.map((s) => {
+              const owed = supplierMoneyMillimes(s.owed)
+              return (
+                <tr
+                  key={String(s.id)}
+                  className="cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
+                  onClick={() => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
+                >
+                  <td className="py-3 pe-3 font-medium">{String(s.name)}</td>
+                  <td className="py-3 pe-3">
+                    {t(`supplier.type.${String(s.type ?? 'SOCIETE')}` as MessageKey)}
+                  </td>
+                  <td className="py-3 pe-3">{String(s.activite ?? '—')}</td>
+                  <td className="py-3 pe-3">{String(s.phone ?? '—')}</td>
+                  <td className="py-3 pe-3">{String(s.governorate ?? '—')}</td>
+                  <td className="py-3 pe-3 tabular-nums">
+                    {millimesToLabel(supplierMoneyMillimes(s.purchased))}
+                  </td>
+                  <td
+                    className={cn(
+                      'py-3 pe-3 tabular-nums font-medium',
+                      owed > 0 && 'text-red-600 dark:text-red-400',
+                    )}
+                  >
+                    {millimesToLabel(owed)}
+                  </td>
+                  <td className="py-3 tabular-nums text-neutral-600">
+                    {s.lastPurchaseAt ? formatAppDateTime(s.lastPurchaseAt as string) : '—'}
+                  </td>
+                </tr>
+              )
+            })}
           </FinanceTable>
         )}
       </FinanceSection>
 
-      <Sheet open={Boolean(drawerId)} onOpenChange={(o) => !o && setDrawerId(null)}>
-        <SheetContent side="right" showCloseButton={false} className="flex w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+      <Modal
+        open={createOpen}
+        onOpenChange={(open) => {
+          setCreateOpen(open)
+          if (!open) resetCreateForm()
+        }}
+      >
+        <ModalContent size="md">
           <ModalHeader
-            title={String(detail?.name ?? '…')}
-            onClose={() => setDrawerId(null)}
+            title={t('supplier.createTitle')}
+            description={t('supplier.createDesc')}
+            onClose={() => {
+              setCreateOpen(false)
+              resetCreateForm()
+            }}
           />
-          {detail ? (
-            <ModalBody className="flex flex-col gap-4 text-[13px]">
-              <p className="text-neutral-500">
-                {[detail.contactName, detail.phone, detail.email].filter(Boolean).join(' · ') || '—'}
-              </p>
-              <p>{String(detail.address ?? '')}</p>
-              <p>
-                {t('procurement.suppliers.terms')}: {String(detail.paymentTerms ?? '—')} ·{' '}
-                {String(detail.currency ?? 'TND')}
-              </p>
-              {detail.note ? <p className="text-neutral-600">{String(detail.note)}</p> : null}
-              {manage ? (
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={async () => {
-                      if (!token || !drawerId) return
-                      const next = window.prompt(t('procurement.suppliers.terms'), String(detail.paymentTerms ?? ''))
-                      if (next == null) return
-                      await updateFinanceSupplier(token, drawerId, { paymentTerms: next })
-                      setDetail(await fetchFinanceSupplier(token, drawerId) as Record<string, unknown>)
-                    }}
-                  >
-                    {t('common.edit')}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    onClick={async () => {
-                      if (!token || !drawerId) return
-                      await archiveFinanceSupplier(token, drawerId)
-                      setDrawerId(null)
-                      await reload()
-                    }}
-                  >
-                    {t('procurement.suppliers.archive')}
-                  </Button>
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              if (!token || !canSubmitCreate) return
+              setCreateBusy(true)
+              try {
+                const created = (await createFinanceSupplier(token, {
+                  type: supplierType,
+                  raisonSociale: supplierType === 'SOCIETE' ? raisonSociale.trim() : undefined,
+                  firstName: supplierType === 'PERSONNE' ? firstName.trim() : undefined,
+                  lastName: supplierType === 'PERSONNE' ? lastName.trim() : undefined,
+                  nomCommercial: nomCommercial.trim() || undefined,
+                  activite: resolvedActivite || undefined,
+                  mf: mf.trim() || undefined,
+                  phone: phone.trim() || undefined,
+                  contactName: contactName.trim() || undefined,
+                })) as { id: string }
+                setCreateOpen(false)
+                resetCreateForm()
+                navigate(`/app/products/achats/fournisseurs/${created.id}`)
+              } finally {
+                setCreateBusy(false)
+              }
+            }}
+          >
+            <ModalBody className="flex flex-col gap-4">
+              <div>
+                <ModalFieldLabel>{t('supplier.type')}</ModalFieldLabel>
+                <select
+                  className={cn(financeInputClass, 'mt-1')}
+                  value={supplierType}
+                  onChange={(e) => setSupplierType(e.target.value as 'SOCIETE' | 'PERSONNE')}
+                >
+                  <option value="SOCIETE">{t('supplier.type.SOCIETE')}</option>
+                  <option value="PERSONNE">{t('supplier.type.PERSONNE')}</option>
+                </select>
+              </div>
+              {supplierType === 'SOCIETE' ? (
+                <div>
+                  <ModalFieldLabel htmlFor="sup-rs">{t('supplier.raisonSociale')}</ModalFieldLabel>
+                  <input
+                    id="sup-rs"
+                    className={cn(financeInputClass, 'mt-1')}
+                    value={raisonSociale}
+                    onChange={(e) => setRaisonSociale(e.target.value)}
+                    required
+                  />
                 </div>
-              ) : null}
-              <h3 className="font-semibold">{t('procurement.suppliers.history')}</h3>
-              <ul className="divide-y divide-neutral-200 dark:divide-neutral-700">
-                {((detail.purchases as Array<Record<string, unknown>>) ?? []).map((p) => (
-                  <li key={String(p.id)} className="flex justify-between py-2">
-                    <span>{String(p.number ?? p.id)}</span>
-                    <span className="tabular-nums">
-                      {millimesToLabel(Number((p.owed as { amountMillimes?: number })?.amountMillimes) || 0)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              ) : (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <ModalFieldLabel htmlFor="sup-fn">{t('supplier.firstName')}</ModalFieldLabel>
+                    <input
+                      id="sup-fn"
+                      className={cn(financeInputClass, 'mt-1')}
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <ModalFieldLabel htmlFor="sup-ln">{t('supplier.lastName')}</ModalFieldLabel>
+                    <input
+                      id="sup-ln"
+                      className={cn(financeInputClass, 'mt-1')}
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+              )}
+              <div>
+                <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                  {t('supplier.nomCommercial')}
+                </ModalFieldLabel>
+                <input
+                  className={cn(financeInputClass, 'mt-1')}
+                  value={nomCommercial}
+                  onChange={(e) => setNomCommercial(e.target.value)}
+                />
+              </div>
+              <div>
+                <ModalFieldLabel>{t('supplier.activite')}</ModalFieldLabel>
+                <select
+                  className={cn(financeInputClass, 'mt-1')}
+                  value={activite}
+                  onChange={(e) => setActivite(e.target.value)}
+                >
+                  <option value="">{t('supplier.filter.all')}</option>
+                  {SUPPLIER_ACTIVITIES.map((a) => (
+                    <option key={a} value={a}>
+                      {a === SUPPLIER_ACTIVITY_OTHER ? t('supplier.activite.other') : activityLabel(a)}
+                    </option>
+                  ))}
+                </select>
+                {activite === SUPPLIER_ACTIVITY_OTHER ? (
+                  <input
+                    className={cn(financeInputClass, 'mt-2')}
+                    value={activiteOther}
+                    onChange={(e) => setActiviteOther(e.target.value)}
+                    placeholder={t('supplier.activite.other')}
+                  />
+                ) : null}
+              </div>
+              <div>
+                <ModalFieldLabel htmlFor="sup-mf">{t('supplier.mf')}</ModalFieldLabel>
+                <input
+                  id="sup-mf"
+                  className={cn(financeInputClass, 'mt-1')}
+                  value={mf}
+                  onChange={(e) => setMf(e.target.value)}
+                  placeholder={t('supplier.mfHint')}
+                />
+              </div>
+              <div>
+                <ModalFieldLabel htmlFor="sup-phone">{t('supplier.phone')}</ModalFieldLabel>
+                <input
+                  id="sup-phone"
+                  className={cn(financeInputClass, 'mt-1')}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
+              </div>
+              <div>
+                <ModalFieldLabel htmlFor="sup-contact">{t('supplier.contactName')}</ModalFieldLabel>
+                <input
+                  id="sup-contact"
+                  className={cn(financeInputClass, 'mt-1')}
+                  value={contactName}
+                  onChange={(e) => setContactName(e.target.value)}
+                />
+              </div>
             </ModalBody>
-          ) : null}
-        </SheetContent>
-      </Sheet>
+            <ModalFooter
+              cancelLabel={t('common.cancel')}
+              onCancel={() => setCreateOpen(false)}
+              confirmLabel={createBusy ? t('common.saving') : t('supplier.createSubmit')}
+              confirmType="submit"
+              confirmDisabled={createBusy || !canSubmitCreate}
+              confirmLoading={createBusy}
+            />
+          </form>
+        </ModalContent>
+      </Modal>
     </div>
   )
 }

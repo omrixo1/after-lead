@@ -44,6 +44,7 @@ import { PRODUCTS_UI_I18N } from '@/lib/products-messages'
 import { FINANCE_UI_I18N } from '@/lib/finance-messages'
 import { CHART_I18N } from '@/lib/chart-messages'
 import { WORKSPACE_I18N } from '@/lib/workspace-messages'
+import { SUPPLIER_I18N } from '@/lib/supplier-messages'
 import { APPS_FLOW_I18N } from '@/lib/apps-flow-messages'
 
 const messages = {
@@ -715,6 +716,7 @@ const messages = {
     ...FINANCE_UI_I18N.fr,
     ...CHART_I18N.fr,
     ...WORKSPACE_I18N.fr,
+    ...SUPPLIER_I18N.fr,
     ...APPS_FLOW_I18N.fr,
 
     'finance.payables.title': 'Fournisseurs à payer',
@@ -2226,6 +2228,8 @@ const messages = {
     'activity.action.finance.supplier.create': 'Fournisseur créé',
     'activity.action.finance.supplier.payment': 'Paiement fournisseur enregistré',
     'activity.action.finance.supplier.update': 'Fournisseur modifié',
+    'activity.action.finance.supplier.rib.reveal': 'RIB fournisseur affiché',
+    'activity.action.finance.supplier.document.add': 'Document fournisseur ajouté',
     'activity.action.intigo.payment_request': 'Demande de paiement Intigo',
     'activity.action.inventory.force_prepare_adjust': 'Ajustement de stock forcé (préparation)',
     'activity.action.inventory.source_switch': 'Source de stock changée',
@@ -4017,6 +4021,7 @@ const messages = {
     ...FINANCE_UI_I18N.en,
     ...CHART_I18N.en,
     ...WORKSPACE_I18N.en,
+    ...SUPPLIER_I18N.en,
     ...APPS_FLOW_I18N.en,
 
     'finance.payables.title': 'Payables',
@@ -5528,6 +5533,8 @@ const messages = {
     'activity.action.finance.supplier.create': 'Supplier created',
     'activity.action.finance.supplier.payment': 'Supplier payment recorded',
     'activity.action.finance.supplier.update': 'Supplier updated',
+    'activity.action.finance.supplier.rib.reveal': 'Supplier RIB revealed',
+    'activity.action.finance.supplier.document.add': 'Supplier document added',
     'activity.action.intigo.payment_request': 'Intigo payment request',
     'activity.action.inventory.force_prepare_adjust': 'Forced stock adjustment (preparation)',
     'activity.action.inventory.source_switch': 'Stock source switched',
@@ -7316,6 +7323,7 @@ const messages = {
     ...FINANCE_UI_I18N.ar,
     ...CHART_I18N.ar,
     ...WORKSPACE_I18N.ar,
+    ...SUPPLIER_I18N.ar,
     ...APPS_FLOW_I18N.ar,
 
     'finance.payables.title': 'الموردون المستحقون',
@@ -8826,6 +8834,8 @@ const messages = {
     'activity.action.finance.supplier.create': 'تم إنشاء مورد',
     'activity.action.finance.supplier.payment': 'تم تسجيل دفعة للمورد',
     'activity.action.finance.supplier.update': 'تم تعديل المورد',
+    'activity.action.finance.supplier.rib.reveal': 'تم عرض RIB المورد',
+    'activity.action.finance.supplier.document.add': 'تمت إضافة مستند مورد',
     'activity.action.intigo.payment_request': 'طلب دفع Intigo',
     'activity.action.inventory.force_prepare_adjust': 'تعديل مخزون قسري (التحضير)',
     'activity.action.inventory.source_switch': 'تم تغيير مصدر المخزون',

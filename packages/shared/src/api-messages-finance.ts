@@ -10,6 +10,26 @@ export const FINANCE_API_MESSAGES = {
     en: 'Lines required',
     ar: 'الأسطر مطلوبة',
   },
+  'finance.supplier.mfInvalid': {
+    fr: 'Matricule fiscal invalide (ex. 1234567/A/M/000).',
+    en: 'Invalid tax ID (e.g. 1234567/A/M/000).',
+    ar: 'المعرف الجبائي غير صالح (مثال 1234567/A/M/000).',
+  },
+  'finance.supplier.mfDuplicate': {
+    fr: 'Ce matricule fiscal est déjà utilisé pour un autre fournisseur.',
+    en: 'This tax ID is already used by another supplier.',
+    ar: 'هذا المعرف الجبائي مستخدم لمورد آخر.',
+  },
+  'finance.supplier.nameRequired': {
+    fr: 'Indiquez la raison sociale ou le nom du fournisseur.',
+    en: 'Enter the company or person name for this supplier.',
+    ar: 'أدخل الاسم التجاري أو اسم المورد.',
+  },
+  'finance.supplier.ribForbidden': {
+    fr: 'Seul un propriétaire ou administrateur peut voir le RIB complet.',
+    en: 'Only an owner or admin can view the full RIB.',
+    ar: 'يمكن للمالك أو المسؤول فقط رؤية الـ RIB كاملاً.',
+  },
   'finance.supplierNotFound': {
     fr: 'Fournisseur introuvable',
     en: 'Supplier not found',

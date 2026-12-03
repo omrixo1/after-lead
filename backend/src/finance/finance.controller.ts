@@ -213,6 +213,7 @@ export class FinanceController {
       boutiqueId,
       paymentMethod: body.paymentMethod as never,
       supplier: body.supplier as string | undefined,
+      supplierId: (body.supplierId as string | undefined) || null,
       note: body.note as string | undefined,
       attachmentId: body.attachmentId as string | undefined,
     })
@@ -247,6 +248,7 @@ export class FinanceController {
       boutiqueId,
       paymentMethod: body.paymentMethod as never,
       supplier: body.supplier as string | undefined,
+      supplierId: (body.supplierId as string | undefined) || null,
       note: body.note as string | undefined,
     })
   }
@@ -355,16 +357,38 @@ export class FinanceController {
   // ─── Approvisionnement / payables ─────────────────────────────────
   @RequirePermission('procurement.view')
   @Get('suppliers')
-  async suppliers(@Req() req: AuthedRequest) {
-    const { tenantId } = await this.ctx(req)
-    return this.procurement.listSuppliers(tenantId)
+  async suppliers(
+    @Req() req: AuthedRequest,
+    @Query('q') q?: string,
+    @Query('activite') activite?: string,
+    @Query('governorate') governorate?: string,
+    @Query('owedOnly') owedOnly?: string,
+    @Query('status') status?: string,
+  ) {
+    const { tenantId, actor } = await this.ctx(req)
+    return this.procurement.listSuppliers(
+      tenantId,
+      {
+        q,
+        activite,
+        governorate,
+        owedOnly: owedOnly === '1' || owedOnly === 'true',
+        status:
+          status === 'ARCHIVED'
+            ? ('ARCHIVED' as const)
+            : status === 'ACTIVE'
+              ? ('ACTIVE' as const)
+              : undefined,
+      },
+      actor.role,
+    )
   }
 
   @RequirePermission('procurement.view')
   @Get('suppliers/:id')
   async supplier(@Req() req: AuthedRequest, @Param('id') id: string) {
-    const { tenantId } = await this.ctx(req)
-    return this.procurement.getSupplier(tenantId, id)
+    const { tenantId, actor } = await this.ctx(req)
+    return this.procurement.getSupplier(tenantId, id, actor.role)
   }
 
   @RequirePermission('procurement.manage')
@@ -382,7 +406,7 @@ export class FinanceController {
     @Body() body: Record<string, unknown>,
   ) {
     const { tenantId, actor } = await this.ctx(req)
-    return this.procurement.updateSupplier(tenantId, actor, id, body as never)
+    return this.procurement.updateSupplier(tenantId, actor, id, body)
   }
 
   @RequirePermission('procurement.manage')
@@ -390,6 +414,147 @@ export class FinanceController {
   async archiveSupplier(@Req() req: AuthedRequest, @Param('id') id: string) {
     const { tenantId, actor } = await this.ctx(req)
     return this.procurement.archiveSupplier(tenantId, actor, id)
+  }
+
+  @RequirePermission('procurement.view')
+  @Post('suppliers/:id/reveal-rib')
+  async revealSupplierRib(@Req() req: AuthedRequest, @Param('id') id: string) {
+    const { tenantId, actor } = await this.ctx(req)
+    return this.procurement.revealSupplierRib(tenantId, actor, id)
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/purchases')
+  async supplierPurchases(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierPurchases(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    )
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/receipts')
+  async supplierReceipts(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierReceipts(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    )
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/payments')
+  async supplierPaymentsTab(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierPaymentsPage(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    )
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/products')
+  async supplierProducts(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierProducts(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    )
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/expenses')
+  async supplierExpenses(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierExpenses(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    )
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/documents')
+  async supplierDocuments(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierDocuments(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 20,
+    )
+  }
+
+  @RequirePermission('procurement.manage')
+  @Post('suppliers/:id/documents')
+  async addSupplierDocument(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    const { tenantId, actor } = await this.ctx(req)
+    return this.procurement.addSupplierDocument(tenantId, actor, id, {
+      kind: String(body.kind ?? 'OTHER'),
+      attachmentId: String(body.attachmentId ?? ''),
+      note: body.note as string | undefined,
+    })
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/:id/history')
+  async supplierHistory(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.listSupplierHistory(
+      tenantId,
+      id,
+      Number(page) || 1,
+      Number(pageSize) || 30,
+    )
   }
 
   @RequirePermission('procurement.view')

@@ -104,6 +104,11 @@ const PurchasingWorkspacePage = lazy(() =>
     default: m.PurchasingWorkspacePage,
   })),
 )
+const SupplierAccountPage = lazy(() =>
+  import('@/pages/products/SupplierAccountPage').then((m) => ({
+    default: m.SupplierAccountPage,
+  })),
+)
 const WmsPickPage = lazy(() =>
   import('@/pages/wms/WmsPickPage').then((m) => ({ default: m.WmsPickPage })),
 )
@@ -796,6 +801,16 @@ export const appRoutes: RouteObject[] = [
                   <PermissionGate anyOf={['procurement.view']}>
                     <LazyOutlet fallback={procurementFallback}>
                       <PurchasingWorkspacePage />
+                    </LazyOutlet>
+                  </PermissionGate>
+                ),
+              },
+              {
+                path: 'products/achats/fournisseurs/:id',
+                element: (
+                  <PermissionGate anyOf={['procurement.view']}>
+                    <LazyOutlet fallback={financeFallback}>
+                      <SupplierAccountPage />
                     </LazyOutlet>
                   </PermissionGate>
                 ),

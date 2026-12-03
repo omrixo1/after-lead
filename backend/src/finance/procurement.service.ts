@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common'
@@ -7,6 +9,9 @@ import {
   FinanceCostAllocation,
   FinancePaymentMethod,
   FinancePurchaseStatus,
+  FinanceSupplierDocumentKind,
+  FinanceSupplierStatus,
+  FinanceSupplierType,
   MembershipRole,
   Prisma,
 } from '@prisma/client'
@@ -27,6 +32,15 @@ import {
 import { dinarsToMillimes, money } from './money'
 import { NOT_HELD_LEVEL } from '../inventory/stock-position'
 import { moneyAmountText, moneyText } from '../common/money-text'
+import {
+  canSeeFullRib,
+  isValidMf,
+  maskRib,
+  normalizeMf,
+  parsePreferredPaymentMethod,
+  parseSupplierType,
+  resolveSupplierDisplayName,
+} from './supplier-identity'
 
 type Actor = { userId: string; role: MembershipRole }
 
@@ -70,92 +84,150 @@ export class ProcurementService {
 
   // ─── Suppliers ────────────────────────────────────────────────────
 
-  async listSuppliers(tenantId: string) {
+  async listSuppliers(
+    tenantId: string,
+    filters?: {
+      q?: string
+      activite?: string
+      governorate?: string
+      owedOnly?: boolean
+      status?: FinanceSupplierStatus
+    },
+    actorRole?: MembershipRole,
+  ) {
+    const status = filters?.status ?? FinanceSupplierStatus.ACTIVE
+    const where: Prisma.FinanceSupplierWhereInput = {
+      tenantId,
+      deletedAt: status === FinanceSupplierStatus.ARCHIVED ? { not: null } : null,
+      status,
+      ...(filters?.activite ? { activite: filters.activite } : {}),
+      ...(filters?.governorate ? { governorate: filters.governorate } : {}),
+      ...(filters?.q?.trim()
+        ? {
+            OR: [
+              { name: { contains: filters.q.trim(), mode: 'insensitive' } },
+              { raisonSociale: { contains: filters.q.trim(), mode: 'insensitive' } },
+              { nomCommercial: { contains: filters.q.trim(), mode: 'insensitive' } },
+              { mf: { contains: filters.q.trim().toUpperCase(), mode: 'insensitive' } },
+              { phone: { contains: filters.q.trim() } },
+              { contactName: { contains: filters.q.trim(), mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    }
     const suppliers = await this.prisma.financeSupplier.findMany({
-      where: { tenantId, deletedAt: null },
+      where,
       include: {
         purchases: {
           where: { deletedAt: null, status: { not: FinancePurchaseStatus.CANCELLED } },
           include: { lines: true },
+          orderBy: { date: 'desc' },
         },
         variantLinks: { where: { isPreferred: true } },
         payments: { where: { deletedAt: null } },
       },
       orderBy: { name: 'asc' },
     })
-    return suppliers.map((s) => this.mapSupplierRow(s))
+    let rows = suppliers.map((s) => this.mapSupplierRow(s, actorRole))
+    if (filters?.owedOnly) {
+      rows = rows.filter((r) => (r.owed.amountMillimes ?? 0) > 0)
+    }
+    return rows
   }
 
-  async getSupplier(tenantId: string, id: string) {
+  async getSupplier(tenantId: string, id: string, actorRole?: MembershipRole) {
     const s = await this.prisma.financeSupplier.findFirst({
-      where: { id, tenantId, deletedAt: null },
+      where: { id, tenantId },
       include: {
         purchases: {
-          where: { deletedAt: null },
+          where: { deletedAt: null, status: { not: FinancePurchaseStatus.CANCELLED } },
           include: { lines: true },
           orderBy: { date: 'desc' },
-          take: 50,
         },
-        payments: {
-          where: { deletedAt: null },
-          orderBy: { date: 'desc' },
-          take: 50,
-        },
+        payments: { where: { deletedAt: null } },
         variantLinks: true,
       },
     })
     if (!s) throw new NotFoundException()
+    const base = this.mapSupplierRow(s, actorRole)
+    const lastPurchase = s.purchases[0]?.date ?? null
     return {
-      ...this.mapSupplierRow(s),
+      ...base,
+      type: s.type,
+      raisonSociale: s.raisonSociale,
+      firstName: s.firstName,
+      lastName: s.lastName,
+      nomCommercial: s.nomCommercial,
+      activite: s.activite,
+      mf: s.mf,
+      rne: s.rne,
+      phone2: s.phone2,
+      whatsapp: s.whatsapp,
+      email: s.email,
+      contactName: s.contactName,
       address: s.address,
+      governorate: s.governorate,
+      delegation: s.delegation,
+      locality: s.locality,
+      addressLine: s.addressLine,
+      landmark: s.landmark,
+      zip: s.zip,
       paymentTerms: s.paymentTerms,
+      preferredPaymentMethod: s.preferredPaymentMethod,
       currency: s.currency,
       note: s.note,
-      contactName: s.contactName,
-      purchases: s.purchases.map((p) => this.mapPurchaseSummary(p)),
-      payments: s.payments.map((pay) => ({
-        id: pay.id,
-        date: pay.date,
-        amount: money(pay.amountMillimes),
-        paymentMethod: pay.paymentMethod,
-        reference: pay.reference,
-        note: pay.note,
-      })),
-      products: s.variantLinks.map((v) => ({
-        variantId: v.variantId,
-        lastUnitCostMillimes: v.lastUnitCostMillimes,
-        isPreferred: v.isPreferred,
-      })),
+      status: s.status,
+      lastPurchaseAt: lastPurchase,
+      kpis: {
+        purchased: base.purchased,
+        paid: base.paid,
+        owed: base.owed,
+        lastPurchaseAt: lastPurchase,
+        avgLeadDays: s.avgLeadDays,
+      },
     }
   }
 
-  private mapSupplierRow(s: {
-    id: string
-    name: string
-    contactName: string | null
-    phone: string | null
-    email: string | null
-    avgLeadDays: number | null
-    purchases: Array<{
-      paidMillimes: number
-      status: FinancePurchaseStatus
-      lines: Array<{
-        qty: number
-        qtyReceived: number
-        unitCostMillimes: number
-        landedUnitCostMillimes: number | null
-        variantId: string
+  private mapSupplierRow(
+    s: {
+      id: string
+      name: string
+      type?: FinanceSupplierType
+      activite?: string | null
+      governorate?: string | null
+      contactName: string | null
+      phone: string | null
+      phone2?: string | null
+      whatsapp?: string | null
+      email: string | null
+      mf?: string | null
+      rib?: string | null
+      avgLeadDays: number | null
+      status?: FinanceSupplierStatus
+      purchases: Array<{
+        paidMillimes: number
+        date?: Date
+        status: FinancePurchaseStatus
+        lines: Array<{
+          qty: number
+          qtyReceived: number
+          unitCostMillimes: number
+          landedUnitCostMillimes: number | null
+          variantId: string
+        }>
       }>
-    }>
-    variantLinks?: Array<{ variantId: string }>
-    payments?: Array<{ amountMillimes: number }>
-  }) {
+      variantLinks?: Array<{ variantId: string }>
+      payments?: Array<{ amountMillimes: number }>
+    },
+    actorRole?: MembershipRole,
+  ) {
     let purchased = 0
     let received = 0
     let paid = 0
     const variantIds = new Set<string>()
+    let lastPurchaseAt: Date | null = null
     for (const p of s.purchases) {
-      paid += p.paidMillimes
+      if (p.date && (!lastPurchaseAt || p.date > lastPurchaseAt)) lastPurchaseAt = p.date
       for (const l of p.lines) {
         variantIds.add(l.variantId)
         purchased += l.qty * l.unitCostMillimes
@@ -163,22 +235,36 @@ export class ProcurementService {
         received += l.qtyReceived * unit
       }
     }
+    // Balance = received/invoiced − payments (same everywhere).
     if (s.payments) {
       paid = s.payments.reduce((acc, p) => acc + p.amountMillimes, 0)
+    } else {
+      paid = s.purchases.reduce((acc, p) => acc + p.paidMillimes, 0)
     }
     for (const v of s.variantLinks ?? []) variantIds.add(v.variantId)
+    const showRib = canSeeFullRib(actorRole)
     return {
       id: s.id,
       name: s.name,
+      type: s.type ?? FinanceSupplierType.SOCIETE,
+      activite: s.activite ?? null,
+      governorate: s.governorate ?? null,
       contactName: s.contactName,
       phone: s.phone,
+      phone2: s.phone2 ?? null,
+      whatsapp: s.whatsapp ?? null,
       email: s.email,
+      mf: s.mf ?? null,
       avgLeadDays: s.avgLeadDays,
+      status: s.status ?? FinanceSupplierStatus.ACTIVE,
       productCount: variantIds.size,
       purchased: money(purchased),
       received: money(received),
       paid: money(paid),
       owed: money(purchaseBalanceDueMillimes(received, paid)),
+      lastPurchaseAt,
+      ribMasked: maskRib(s.rib),
+      rib: showRib ? s.rib ?? null : undefined,
     }
   }
 
@@ -207,33 +293,103 @@ export class ProcurementService {
     }
   }
 
+  private async assertMfUnique(tenantId: string, mf: string | null, exceptId?: string) {
+    if (!mf) return
+    const clash = await this.prisma.financeSupplier.findFirst({
+      where: {
+        tenantId,
+        mf,
+        deletedAt: null,
+        ...(exceptId ? { id: { not: exceptId } } : {}),
+      },
+      select: { id: true, name: true },
+    })
+    if (clash) {
+      throw new ConflictException(apiMessage('finance.supplier.mfDuplicate'))
+    }
+  }
+
   async createSupplier(
     tenantId: string,
     actor: Actor,
     body: {
-      name: string
+      type?: string
+      name?: string
+      raisonSociale?: string
+      firstName?: string
+      lastName?: string
+      nomCommercial?: string
+      activite?: string
+      mf?: string
+      rne?: string
       contactName?: string
       phone?: string
+      phone2?: string
+      whatsapp?: string
       email?: string
       address?: string
+      governorate?: string
+      delegation?: string
+      locality?: string
+      addressLine?: string
+      landmark?: string
+      zip?: string
       paymentTerms?: string
+      preferredPaymentMethod?: string | null
+      rib?: string
       currency?: string
       avgLeadDays?: number
       note?: string
     },
   ) {
+    const type = parseSupplierType(body.type)
+    const mf = normalizeMf(body.mf)
+    if (body.mf?.trim() && !isValidMf(body.mf)) {
+      throw new BadRequestException(apiMessage('finance.supplier.mfInvalid'))
+    }
+    await this.assertMfUnique(tenantId, mf)
+    const name = resolveSupplierDisplayName({
+      type,
+      name: body.name,
+      raisonSociale: body.raisonSociale,
+      firstName: body.firstName,
+      lastName: body.lastName,
+      nomCommercial: body.nomCommercial,
+    })
+    if (!name) throw new BadRequestException(apiMessage('finance.supplier.nameRequired'))
+    const preferred = parsePreferredPaymentMethod(body.preferredPaymentMethod)
+    const addressLine = body.addressLine?.trim() || body.address?.trim() || null
     const row = await this.prisma.financeSupplier.create({
       data: {
         tenantId,
-        name: body.name.trim(),
+        type,
+        name,
+        raisonSociale: body.raisonSociale?.trim() || (type === FinanceSupplierType.SOCIETE ? name : null),
+        firstName: body.firstName?.trim() || null,
+        lastName: body.lastName?.trim() || null,
+        nomCommercial: body.nomCommercial?.trim() || null,
+        activite: body.activite?.trim() || null,
+        mf,
+        rne: body.rne?.trim() || null,
         contactName: body.contactName?.trim() || null,
-        phone: body.phone || null,
-        email: body.email || null,
-        address: body.address || null,
-        paymentTerms: body.paymentTerms || null,
+        phone: body.phone?.trim() || null,
+        phone2: body.phone2?.trim() || null,
+        whatsapp: body.whatsapp?.trim() || null,
+        email: body.email?.trim() || null,
+        address: addressLine,
+        governorate: body.governorate?.trim() || null,
+        delegation: body.delegation?.trim() || null,
+        locality: body.locality?.trim() || null,
+        addressLine,
+        landmark: body.landmark?.trim() || null,
+        zip: body.zip?.trim() || null,
+        paymentTerms: body.paymentTerms?.trim() || null,
+        preferredPaymentMethod: preferred === undefined ? null : preferred,
+        rib: body.rib?.trim() || null,
         currency: body.currency || 'TND',
         avgLeadDays: body.avgLeadDays ?? null,
-        note: body.note || null,
+        note: body.note?.trim() || null,
+        status: FinanceSupplierStatus.ACTIVE,
       },
     })
     await auditFinanceWrite(this.prisma, {
@@ -242,52 +398,151 @@ export class ProcurementService {
       action: 'finance.supplier.create',
       entityType: 'FinanceSupplier',
       entityId: row.id,
+      metadata: { name: row.name, type: row.type },
     })
-    return row
+    return this.getSupplier(tenantId, row.id, actor.role)
   }
 
   async updateSupplier(
     tenantId: string,
     actor: Actor,
     id: string,
-    body: Partial<{
-      name: string
-      contactName: string | null
-      phone: string | null
-      email: string | null
-      address: string | null
-      paymentTerms: string | null
-      currency: string
-      avgLeadDays: number | null
-      note: string | null
-    }>,
+    body: Record<string, unknown>,
   ) {
     const existing = await this.prisma.financeSupplier.findFirst({
       where: { id, tenantId, deletedAt: null },
     })
     if (!existing) throw new NotFoundException()
-    const row = await this.prisma.financeSupplier.update({
-      where: { id },
-      data: {
-        ...(body.name != null ? { name: body.name.trim() } : {}),
-        ...(body.contactName !== undefined ? { contactName: body.contactName } : {}),
-        ...(body.phone !== undefined ? { phone: body.phone } : {}),
-        ...(body.email !== undefined ? { email: body.email } : {}),
-        ...(body.address !== undefined ? { address: body.address } : {}),
-        ...(body.paymentTerms !== undefined ? { paymentTerms: body.paymentTerms } : {}),
-        ...(body.currency !== undefined ? { currency: body.currency } : {}),
-        ...(body.avgLeadDays !== undefined ? { avgLeadDays: body.avgLeadDays } : {}),
-        ...(body.note !== undefined ? { note: body.note } : {}),
-      },
-    })
+    const type =
+      body.type !== undefined ? parseSupplierType(body.type) : existing.type
+    const mf =
+      body.mf !== undefined ? normalizeMf(body.mf as string | null) : existing.mf
+    if (typeof body.mf === 'string' && body.mf.trim() && !isValidMf(body.mf)) {
+      throw new BadRequestException(apiMessage('finance.supplier.mfInvalid'))
+    }
+    if (mf !== existing.mf) await this.assertMfUnique(tenantId, mf, id)
+
+    const nextIdentity = {
+      type,
+      name: typeof body.name === 'string' ? body.name : existing.name,
+      raisonSociale:
+        body.raisonSociale !== undefined
+          ? ((body.raisonSociale as string | null) ?? null)
+          : existing.raisonSociale,
+      firstName:
+        body.firstName !== undefined
+          ? ((body.firstName as string | null) ?? null)
+          : existing.firstName,
+      lastName:
+        body.lastName !== undefined
+          ? ((body.lastName as string | null) ?? null)
+          : existing.lastName,
+      nomCommercial:
+        body.nomCommercial !== undefined
+          ? ((body.nomCommercial as string | null) ?? null)
+          : existing.nomCommercial,
+    }
+    const name = resolveSupplierDisplayName(nextIdentity) || existing.name
+    const preferred = parsePreferredPaymentMethod(body.preferredPaymentMethod)
+    const addressLine =
+      body.addressLine !== undefined
+        ? String(body.addressLine ?? '').trim() || null
+        : body.address !== undefined
+          ? String(body.address ?? '').trim() || null
+          : undefined
+
+    const data: Prisma.FinanceSupplierUpdateInput = {
+      type,
+      name,
+      ...(body.raisonSociale !== undefined
+        ? { raisonSociale: (body.raisonSociale as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.firstName !== undefined
+        ? { firstName: (body.firstName as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.lastName !== undefined
+        ? { lastName: (body.lastName as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.nomCommercial !== undefined
+        ? { nomCommercial: (body.nomCommercial as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.activite !== undefined
+        ? { activite: (body.activite as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.mf !== undefined ? { mf } : {}),
+      ...(body.rne !== undefined
+        ? { rne: (body.rne as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.contactName !== undefined
+        ? { contactName: (body.contactName as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.phone !== undefined
+        ? { phone: (body.phone as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.phone2 !== undefined
+        ? { phone2: (body.phone2 as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.whatsapp !== undefined
+        ? { whatsapp: (body.whatsapp as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.email !== undefined
+        ? { email: (body.email as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.governorate !== undefined
+        ? { governorate: (body.governorate as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.delegation !== undefined
+        ? { delegation: (body.delegation as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.locality !== undefined
+        ? { locality: (body.locality as string | null)?.toString().trim() || null }
+        : {}),
+      ...(addressLine !== undefined ? { addressLine, address: addressLine } : {}),
+      ...(body.landmark !== undefined
+        ? { landmark: (body.landmark as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.zip !== undefined
+        ? { zip: (body.zip as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.paymentTerms !== undefined
+        ? { paymentTerms: (body.paymentTerms as string | null)?.toString().trim() || null }
+        : {}),
+      ...(preferred !== undefined ? { preferredPaymentMethod: preferred } : {}),
+      ...(body.rib !== undefined
+        ? { rib: (body.rib as string | null)?.toString().trim() || null }
+        : {}),
+      ...(body.currency !== undefined ? { currency: String(body.currency) } : {}),
+      ...(body.avgLeadDays !== undefined
+        ? { avgLeadDays: body.avgLeadDays === null ? null : Number(body.avgLeadDays) }
+        : {}),
+      ...(body.note !== undefined
+        ? { note: (body.note as string | null)?.toString().trim() || null }
+        : {}),
+    }
+
+    if (body.rib !== undefined && !canSeeFullRib(actor.role)) {
+      throw new ForbiddenException(apiMessage('finance.supplier.ribForbidden'))
+    }
+
+    const changed: Record<string, { from: unknown; to: unknown }> = {}
+    for (const key of Object.keys(data) as Array<keyof typeof data>) {
+      const next = (data as Record<string, unknown>)[key as string]
+      const prev = (existing as Record<string, unknown>)[key as string]
+      if (JSON.stringify(prev) !== JSON.stringify(next)) {
+        changed[key as string] = { from: prev, to: next }
+      }
+    }
+
+    await this.prisma.financeSupplier.update({ where: { id }, data })
     await auditFinanceWrite(this.prisma, {
       tenantId,
       actorUserId: actor.userId,
       action: 'finance.supplier.update',
       entityType: 'FinanceSupplier',
       entityId: id,
+      metadata: { fields: changed } as Prisma.InputJsonValue,
     })
-    return row
+    return this.getSupplier(tenantId, id, actor.role)
   }
 
   async archiveSupplier(tenantId: string, actor: Actor, id: string) {
@@ -297,7 +552,7 @@ export class ProcurementService {
     if (!existing) throw new NotFoundException()
     await this.prisma.financeSupplier.update({
       where: { id },
-      data: { deletedAt: new Date() },
+      data: { deletedAt: new Date(), status: FinanceSupplierStatus.ARCHIVED },
     })
     await auditFinanceWrite(this.prisma, {
       tenantId,
@@ -307,6 +562,340 @@ export class ProcurementService {
       entityId: id,
     })
     return { ok: true }
+  }
+
+  async revealSupplierRib(tenantId: string, actor: Actor, id: string) {
+    if (!canSeeFullRib(actor.role)) {
+      throw new ForbiddenException(apiMessage('finance.supplier.ribForbidden'))
+    }
+    const row = await this.prisma.financeSupplier.findFirst({
+      where: { id, tenantId },
+      select: { id: true, rib: true, name: true },
+    })
+    if (!row) throw new NotFoundException()
+    await auditFinanceWrite(this.prisma, {
+      tenantId,
+      actorUserId: actor.userId,
+      action: 'finance.supplier.rib.reveal',
+      entityType: 'FinanceSupplier',
+      entityId: id,
+      metadata: { name: row.name },
+    })
+    return { rib: row.rib ?? null }
+  }
+
+  async listSupplierPurchases(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = { tenantId, supplierId, deletedAt: null }
+    const [total, rows] = await Promise.all([
+      this.prisma.financePurchase.count({ where }),
+      this.prisma.financePurchase.findMany({
+        where,
+        include: { lines: true },
+        orderBy: { date: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ])
+    return {
+      total,
+      page,
+      pageSize,
+      items: rows.map((p) => this.mapPurchaseSummary(p)),
+    }
+  }
+
+  async listSupplierReceipts(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = { tenantId, purchase: { supplierId, deletedAt: null } }
+    const [total, rows] = await Promise.all([
+      this.prisma.financePurchaseReceipt.count({ where }),
+      this.prisma.financePurchaseReceipt.findMany({
+        where,
+        include: {
+          purchase: { select: { id: true, number: true } },
+          lines: true,
+        },
+        orderBy: { receivedAt: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ])
+    return {
+      total,
+      page,
+      pageSize,
+      items: rows.map((r) => ({
+        id: r.id,
+        receivedAt: r.receivedAt,
+        note: r.note,
+        purchaseId: r.purchase.id,
+        purchaseNumber: r.purchase.number,
+        qtyReceived: r.lines.reduce((a, l) => a + l.qtyReceived, 0),
+      })),
+    }
+  }
+
+  async listSupplierPaymentsPage(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = { tenantId, supplierId, deletedAt: null }
+    const [total, rows] = await Promise.all([
+      this.prisma.financeSupplierPayment.count({ where }),
+      this.prisma.financeSupplierPayment.findMany({
+        where,
+        orderBy: { date: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ])
+    return {
+      total,
+      page,
+      pageSize,
+      items: rows.map((pay) => ({
+        id: pay.id,
+        date: pay.date,
+        amount: money(pay.amountMillimes),
+        paymentMethod: pay.paymentMethod,
+        reference: pay.reference,
+        note: pay.note,
+      })),
+    }
+  }
+
+  async listSupplierProducts(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = { tenantId, supplierId }
+    const [total, links] = await Promise.all([
+      this.prisma.financeSupplierVariant.count({ where }),
+      this.prisma.financeSupplierVariant.findMany({
+        where,
+        orderBy: { updatedAt: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ])
+    const variantIds = links.map((l) => l.variantId)
+    const variants = variantIds.length
+      ? await this.prisma.variant.findMany({
+          where: { id: { in: variantIds }, tenantId },
+          select: {
+            id: true,
+            sku: true,
+            title: true,
+            product: { select: { title: true } },
+          },
+        })
+      : []
+    const byId = new Map(variants.map((v) => [v.id, v]))
+    return {
+      total,
+      page,
+      pageSize,
+      items: links.map((l) => {
+        const v = byId.get(l.variantId)
+        return {
+          variantId: l.variantId,
+          label: v
+            ? [v.product.title, v.title].filter(Boolean).join(' · ')
+            : l.variantId,
+          sku: v?.sku ?? null,
+          lastUnitCostMillimes: l.lastUnitCostMillimes,
+          lastUnitCost: l.lastUnitCostMillimes != null ? money(l.lastUnitCostMillimes) : null,
+          isPreferred: l.isPreferred,
+          updatedAt: l.updatedAt,
+        }
+      }),
+    }
+  }
+
+  async listSupplierExpenses(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = { tenantId, supplierId, deletedAt: null }
+    const [total, rows] = await Promise.all([
+      this.prisma.financeExpense.count({ where }),
+      this.prisma.financeExpense.findMany({
+        where,
+        include: { category: { select: { nameFr: true } } },
+        orderBy: { date: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ])
+    return {
+      total,
+      page,
+      pageSize,
+      items: rows.map((e) => ({
+        id: e.id,
+        date: e.date,
+        category: e.category.nameFr,
+        amount: money(e.amountMillimes),
+        note: e.note,
+        supplierLabel: e.supplier,
+      })),
+    }
+  }
+
+  async listSupplierDocuments(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 20,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = { tenantId, supplierId, deletedAt: null }
+    const [total, rows] = await Promise.all([
+      this.prisma.financeSupplierDocument.count({ where }),
+      this.prisma.financeSupplierDocument.findMany({
+        where,
+        include: { attachment: true },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take: pageSize,
+      }),
+    ])
+    return {
+      total,
+      page,
+      pageSize,
+      items: rows.map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        note: d.note,
+        createdAt: d.createdAt,
+        fileName: d.attachment.fileName,
+        mimeType: d.attachment.mimeType,
+        sizeBytes: d.attachment.sizeBytes,
+        attachmentId: d.attachmentId,
+      })),
+    }
+  }
+
+  async addSupplierDocument(
+    tenantId: string,
+    actor: Actor,
+    supplierId: string,
+    body: { kind: string; attachmentId: string; note?: string },
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const kind = (Object.values(FinanceSupplierDocumentKind) as string[]).includes(body.kind)
+      ? (body.kind as FinanceSupplierDocumentKind)
+      : FinanceSupplierDocumentKind.OTHER
+    const att = await this.prisma.financeAttachment.findFirst({
+      where: { id: body.attachmentId, tenantId, deletedAt: null },
+    })
+    if (!att) throw new NotFoundException()
+    const row = await this.prisma.financeSupplierDocument.create({
+      data: {
+        tenantId,
+        supplierId,
+        kind,
+        attachmentId: att.id,
+        note: body.note?.trim() || null,
+        createdById: actor.userId,
+      },
+    })
+    await auditFinanceWrite(this.prisma, {
+      tenantId,
+      actorUserId: actor.userId,
+      action: 'finance.supplier.document.add',
+      entityType: 'FinanceSupplier',
+      entityId: supplierId,
+      metadata: { documentId: row.id, kind },
+    })
+    return row
+  }
+
+  async listSupplierHistory(
+    tenantId: string,
+    supplierId: string,
+    page = 1,
+    pageSize = 30,
+  ) {
+    await this.requireSupplier(tenantId, supplierId)
+    const skip = Math.max(0, (page - 1) * pageSize)
+    const where = {
+      tenantId,
+      OR: [
+        { entityType: 'FinanceSupplier', entityId: supplierId },
+        {
+          action: {
+            in: [
+              'finance.supplier.create',
+              'finance.supplier.update',
+              'finance.supplier.archive',
+              'finance.supplier.payment',
+              'finance.supplier.rib.reveal',
+              'finance.supplier.document.add',
+              'finance.purchase.create',
+              'finance.purchase.receive',
+              'finance.purchase.send',
+            ],
+          },
+          metadata: { path: ['supplierId'], equals: supplierId },
+        },
+      ],
+    }
+    const [total, rows] = await Promise.all([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: { occurredAt: 'desc' },
+        skip,
+        take: pageSize,
+        select: {
+          id: true,
+          action: true,
+          occurredAt: true,
+          actorUserId: true,
+          metadata: true,
+          summaryKey: true,
+          description: true,
+        },
+      }),
+    ])
+    return { total, page, pageSize, items: rows }
+  }
+
+  private async requireSupplier(tenantId: string, id: string) {
+    const s = await this.prisma.financeSupplier.findFirst({
+      where: { id, tenantId },
+      select: { id: true },
+    })
+    if (!s) throw new NotFoundException()
+    return s
   }
 
   // ─── Purchase orders ──────────────────────────────────────────────

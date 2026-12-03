@@ -96,8 +96,24 @@ export async function markFinancePayrollPaid(token: string, id: string) {
   })
 }
 
-export async function fetchFinanceSuppliers(token: string) {
-  return apiFetch('/finance/suppliers', { token })
+export async function fetchFinanceSuppliers(
+  token: string,
+  q?: {
+    q?: string
+    activite?: string
+    governorate?: string
+    owedOnly?: boolean
+    status?: string
+  },
+) {
+  const params = new URLSearchParams()
+  if (q?.q) params.set('q', q.q)
+  if (q?.activite) params.set('activite', q.activite)
+  if (q?.governorate) params.set('governorate', q.governorate)
+  if (q?.owedOnly) params.set('owedOnly', '1')
+  if (q?.status) params.set('status', q.status)
+  const qs = params.toString()
+  return apiFetch(`/finance/suppliers${qs ? `?${qs}` : ''}`, { token })
 }
 
 export async function fetchFinanceSupplier(token: string, id: string) {
@@ -122,6 +138,39 @@ export async function updateFinanceSupplier(
 
 export async function archiveFinanceSupplier(token: string, id: string) {
   return apiFetch(`/finance/suppliers/${id}`, { token, method: 'DELETE' })
+}
+
+export async function revealFinanceSupplierRib(token: string, id: string) {
+  return apiFetch<{ rib: string | null }>(`/finance/suppliers/${id}/reveal-rib`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+}
+
+export async function fetchSupplierTab(
+  token: string,
+  id: string,
+  tab: 'purchases' | 'receipts' | 'payments' | 'products' | 'expenses' | 'documents' | 'history',
+  page = 1,
+  pageSize = 20,
+) {
+  return apiFetch(
+    `/finance/suppliers/${id}/${tab}?page=${page}&pageSize=${pageSize}`,
+    { token },
+  )
+}
+
+export async function addFinanceSupplierDocument(
+  token: string,
+  id: string,
+  body: { kind: string; attachmentId: string; note?: string },
+) {
+  return apiFetch(`/finance/suppliers/${id}/documents`, {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
 }
 
 export async function createFinancePurchase(token: string, body: Record<string, unknown>) {

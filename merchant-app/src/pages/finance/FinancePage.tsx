@@ -20,6 +20,7 @@ import {
   createFinanceExpense,
   createFinanceRemittance,
   fetchFinanceCategories,
+  fetchFinanceSuppliers,
   fetchFinanceEmployees,
   fetchFinanceExpenses,
   fetchFinanceOverview,
@@ -566,6 +567,9 @@ function ExpensesPanel({
   const [categoryId, setCategoryId] = useState('')
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [note, setNote] = useState('')
+  const [supplierId, setSupplierId] = useState('')
+  const [supplierLabel, setSupplierLabel] = useState('')
+  const [suppliers, setSuppliers] = useState<Array<{ id: string; name: string }>>([])
   const [busy, setBusy] = useState(false)
   const { boutiqueId: storeId } = useStoreScope()
 
@@ -584,11 +588,24 @@ function ExpensesPanel({
     void reload()
   }, [reload])
 
+  useEffect(() => {
+    void fetchFinanceSuppliers(token).then((list) => {
+      setSuppliers(
+        (list as Array<Record<string, unknown>>).map((s) => ({
+          id: String(s.id),
+          name: String(s.name),
+        })),
+      )
+    })
+  }, [token])
+
   const total = rows.reduce((s, r) => s + (Number(r.amountMillimes) || 0), 0)
 
   const resetForm = () => {
     setAmount('')
     setNote('')
+    setSupplierId('')
+    setSupplierLabel('')
     setDate(new Date().toISOString().slice(0, 10))
     if (categories[0]) setCategoryId(categories[0].id)
   }
@@ -683,6 +700,8 @@ function ExpensesPanel({
                   categoryId,
                   amountTnd: Number(amount),
                   note,
+                  ...(supplierId ? { supplierId } : {}),
+                  ...(supplierLabel.trim() ? { supplier: supplierLabel.trim() } : {}),
                   // New expense lands in the active store; « Toutes » = shared (no store).
                   ...(storeId ? { boutiqueId: storeId } : {}),
                 })
@@ -727,6 +746,28 @@ function ExpensesPanel({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   required
+                />
+              </FinanceField>
+              <FinanceField label={t('supplier.expense.picker')} className="min-w-0 flex-none">
+                <select
+                  className={financeInputClass}
+                  value={supplierId}
+                  onChange={(e) => setSupplierId(e.target.value)}
+                >
+                  <option value="">{t('supplier.expense.pickerNone')}</option>
+                  {suppliers.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </FinanceField>
+              <FinanceField label={t('supplier.expense.fallback')} className="min-w-0 flex-none">
+                <input
+                  className={financeInputClass}
+                  value={supplierLabel}
+                  onChange={(e) => setSupplierLabel(e.target.value)}
+                  placeholder={t('supplier.expense.fallback')}
                 />
               </FinanceField>
               <FinanceField label={t('finance.col.note')} className="min-w-0 flex-none">

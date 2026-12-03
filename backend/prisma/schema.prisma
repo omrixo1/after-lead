@@ -97,6 +97,7 @@ model Tenant {
   financeSuppliers    FinanceSupplier[]
   financePurchases    FinancePurchase[]
   financeSupplierPayments FinanceSupplierPayment[]
+  financeSupplierDocuments FinanceSupplierDocument[]
   financeAttachments  FinanceAttachment[]
   /// Plan IA (quotas messages / tokens mensuels).
   aiPlan              AiPlan @default(FREE)
@@ -3763,7 +3764,10 @@ model FinanceExpense {
   currency        String               @default("TND")
   boutiqueId      String?
   paymentMethod   FinancePaymentMethod @default(CASH)
+  /// Free-text label kept for fallback / unlinked rows.
   supplier        String?
+  supplierId      String?
+  financeSupplier FinanceSupplier?     @relation(fields: [supplierId], references: [id], onDelete: SetNull)
   note            String?
   attachmentId    String?
   attachment      FinanceAttachment?   @relation(fields: [attachmentId], references: [id], onDelete: SetNull)
@@ -3780,6 +3784,7 @@ model FinanceExpense {
   @@index([tenantId, deletedAt])
   @@index([tenantId, categoryId])
   @@index([tenantId, boutiqueId, date])
+  @@index([tenantId, supplierId])
 }
 
 model FinanceRecurringExpense {
@@ -3793,6 +3798,8 @@ model FinanceRecurringExpense {
   boutiqueId      String?
   paymentMethod   FinancePaymentMethod @default(CASH)
   supplier        String?
+  supplierId      String?
+  financeSupplier FinanceSupplier?     @relation("RecurringExpenseSupplier", fields: [supplierId], references: [id], onDelete: SetNull)
   note            String?
   recurrence      FinanceRecurrence
   nextRunAt       DateTime
@@ -3803,6 +3810,7 @@ model FinanceRecurringExpense {
   expenses        FinanceExpense[]
 
   @@index([tenantId, nextRunAt, active])
+  @@index([tenantId, supplierId])
 }
 
 model FinanceRemittance {
@@ -3969,27 +3977,92 @@ enum FinanceCostAllocation {
   BY_VALUE
 }
 
+enum FinanceSupplierType {
+  SOCIETE
+  PERSONNE
+}
+
+enum FinanceSupplierStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum FinanceSupplierDocumentKind {
+  INVOICE
+  CONTRACT
+  PATENTE
+  OTHER
+}
+
 model FinanceSupplier {
   id              String            @id @default(cuid())
   tenantId        String
   tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// Display name (list/search); filled from identity fields on write.
   name            String
+  type            FinanceSupplierType @default(SOCIETE)
+  raisonSociale   String?
+  firstName       String?
+  lastName        String?
+  nomCommercial   String?
+  activite        String?
+  /// Matricule fiscal, stored uppercase. Unique per workspace when set & not deleted.
+  mf              String?
+  rne             String?
   contactName     String?
   phone           String?
+  phone2          String?
+  whatsapp        String?
   email           String?
+  /// Legacy free-text address (kept); structured fields preferred.
   address         String?
+  governorate     String?
+  delegation      String?
+  locality        String?
+  addressLine     String?
+  landmark        String?
+  zip             String?
   paymentTerms    String?
+  preferredPaymentMethod FinancePaymentMethod?
+  /// Plain text; API masks except OWNER/ADMIN (full reveal is audited).
+  rib             String?
   currency        String            @default("TND")
   /// Délai moyen de livraison (jours), calculé ou saisi.
   avgLeadDays     Int?
   note            String?
+  status          FinanceSupplierStatus @default(ACTIVE)
   deletedAt       DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
   purchases       FinancePurchase[]
   payments        FinanceSupplierPayment[]
   variantLinks    FinanceSupplierVariant[]
+  documents       FinanceSupplierDocument[]
+  expenses        FinanceExpense[]
+  recurringExpenses FinanceRecurringExpense[] @relation("RecurringExpenseSupplier")
 
+  @@index([tenantId, deletedAt])
+  @@index([tenantId, status])
+  @@index([tenantId, activite])
+  @@index([tenantId, governorate])
+}
+
+/// Pièces jointes du compte fournisseur (facture, contrat, patente…).
+model FinanceSupplierDocument {
+  id           String                     @id @default(cuid())
+  tenantId     String
+  tenant       Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplierId   String
+  supplier     FinanceSupplier            @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  kind         FinanceSupplierDocumentKind
+  attachmentId String
+  attachment   FinanceAttachment          @relation(fields: [attachmentId], references: [id], onDelete: Restrict)
+  note         String?
+  deletedAt    DateTime?
+  createdAt    DateTime                   @default(now())
+  createdById  String?
+
+  @@index([tenantId, supplierId])
   @@index([tenantId, deletedAt])
 }
 
@@ -4153,6 +4226,7 @@ model FinanceAttachment {
   expenses     FinanceExpense[]
   purchases    FinancePurchase[]
   payments     FinanceSupplierPayment[] @relation("PaymentAttachment")
+  supplierDocuments FinanceSupplierDocument[]
 
   @@index([tenantId, deletedAt])
 }

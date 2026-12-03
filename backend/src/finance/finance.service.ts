@@ -646,6 +646,7 @@ export class FinanceService {
       boutiqueId?: string | null
       paymentMethod?: FinancePaymentMethod
       supplier?: string
+      supplierId?: string | null
       note?: string
       attachmentId?: string
     },
@@ -654,6 +655,17 @@ export class FinanceService {
       throw new BadRequestException(apiMessage('finance.invalidAmount'))
     }
     await this.assertOwnBoutique(tenantId, body.boutiqueId)
+    let supplierId = body.supplierId?.trim() || null
+    let supplierLabel = body.supplier?.trim() || null
+    if (supplierId) {
+      const s = await this.prisma.financeSupplier.findFirst({
+        where: { id: supplierId, tenantId, deletedAt: null },
+        select: { id: true, name: true },
+      })
+      if (!s) throw new NotFoundException(apiMessage('finance.supplierNotFound'))
+      supplierId = s.id
+      if (!supplierLabel) supplierLabel = s.name
+    }
     const row = await this.prisma.financeExpense.create({
       data: {
         tenantId,
@@ -662,7 +674,8 @@ export class FinanceService {
         amountMillimes: Math.trunc(body.amountMillimes),
         boutiqueId: body.boutiqueId || null,
         paymentMethod: body.paymentMethod ?? FinancePaymentMethod.CASH,
-        supplier: body.supplier || null,
+        supplier: supplierLabel,
+        supplierId,
         note: body.note || null,
         attachmentId: body.attachmentId || null,
         createdById: actor.userId,
@@ -708,10 +721,22 @@ export class FinanceService {
       boutiqueId?: string
       paymentMethod?: FinancePaymentMethod
       supplier?: string
+      supplierId?: string | null
       note?: string
     },
   ) {
     await this.assertOwnBoutique(tenantId, body.boutiqueId)
+    let supplierId = body.supplierId?.trim() || null
+    let supplierLabel = body.supplier?.trim() || null
+    if (supplierId) {
+      const s = await this.prisma.financeSupplier.findFirst({
+        where: { id: supplierId, tenantId, deletedAt: null },
+        select: { id: true, name: true },
+      })
+      if (!s) throw new NotFoundException(apiMessage('finance.supplierNotFound'))
+      supplierId = s.id
+      if (!supplierLabel) supplierLabel = s.name
+    }
     const row = await this.prisma.financeRecurringExpense.create({
       data: {
         tenantId,
@@ -721,7 +746,8 @@ export class FinanceService {
         nextRunAt: new Date(body.nextRunAt),
         boutiqueId: body.boutiqueId || null,
         paymentMethod: body.paymentMethod ?? FinancePaymentMethod.CASH,
-        supplier: body.supplier || null,
+        supplier: supplierLabel,
+        supplierId,
         note: body.note || null,
       },
     })
