@@ -75,9 +75,23 @@ export function broadcastWorkspaceSwitch(input: {
   }
 }
 
-function scheduleHardReload(workspaceName: string) {
+function scheduleHardReload(workspaceName: string, tenantId?: string) {
   try {
     sessionStorage.setItem(WORKSPACE_SWITCH_TOAST_KEY, workspaceName)
+  } catch {
+    /* ignore */
+  }
+  try {
+    // Same overlay as the initiating tab so peers never flash the old workspace.
+    sessionStorage.setItem(
+      'erp_workspace_switching_v1',
+      JSON.stringify({
+        tenantId: tenantId || 'peer',
+        name: workspaceName,
+        logo: null,
+        startedAt: Date.now(),
+      }),
+    )
   } catch {
     /* ignore */
   }
@@ -98,7 +112,7 @@ export function installWorkspaceSwitchListener(opts: {
       opts.onReload(msg.name)
       return
     }
-    scheduleHardReload(msg.name)
+    scheduleHardReload(msg.name, msg.tenantId)
   }
 
   let bc: BroadcastChannel | null = null

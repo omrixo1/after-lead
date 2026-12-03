@@ -13,6 +13,7 @@ import { homePathForUser, isPlatformUser } from '@/auth/access'
 import { useAuth } from '@/auth/auth-context'
 import { AuthProvider } from '@/auth/auth-provider'
 import { RequireAuth } from '@/auth/RequireAuth'
+import { WorkspaceSwitchOverlayHost } from '@/components/layout/WorkspaceSwitchOverlay'
 import { setAppNavigate } from '@/lib/app-navigate'
 import { useInventorySettingsQuery } from '@/lib/config-queries'
 import { useQueryScope } from '@/lib/use-query-scope'
@@ -404,6 +405,8 @@ function LazySettings({
 function AuthProviderLayout() {
   return (
     <AuthProvider>
+      {/* Blocks the old workspace UI for the whole switch → hard-reload cycle. */}
+      <WorkspaceSwitchOverlayHost />
       {/* Above AppShell so HMR/remount of the shell never drops the bug-report bus. */}
       <BugReportProvider>
         <Outlet />

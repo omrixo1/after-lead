@@ -30,6 +30,11 @@ import {
   type WorkspaceRow,
 } from '@/lib/workspace-api'
 import { applyWorkspaceSwitch } from '@/lib/workspace-switch'
+import {
+  abortWorkspaceSwitchOverlay,
+  beginWorkspaceSwitchOverlay,
+  isWorkspaceSwitchInFlight,
+} from '@/lib/workspace-switch-state'
 
 const ROLE_KEY: Record<MembershipRole, MessageKey> = {
   OWNER: 'workspace.role.OWNER',
@@ -146,6 +151,8 @@ export function WorkspaceSwitcher({
       return
     }
     setHighlight(0)
+    // Warm Accueil JS chunk only — no tenant data.
+    void import('@/pages/home/HomePage')
     const tmr = window.setTimeout(() => {
       if (workspaces.length > 5) searchRef.current?.focus()
       else listRef.current?.querySelector<HTMLElement>('button[role="option"]')?.focus()
@@ -158,9 +165,12 @@ export function WorkspaceSwitcher({
   }, [filtered.length])
 
   const switchMut = useMutation({
-    mutationFn: (tenantId: string) => switchWorkspace(token!, tenantId),
+    mutationFn: (row: WorkspaceRow) => switchWorkspace(token!, row.tenantId),
     onSuccess: (res) => applyWorkspaceSwitch(qc, res),
-    onError: () => toast.error(t('workspace.switchError')),
+    onError: (_err, row) => {
+      abortWorkspaceSwitchOverlay()
+      toast.error(t('workspace.switchError', { name: row.name }))
+    },
   })
 
   const createMut = useMutation({
@@ -169,7 +179,8 @@ export function WorkspaceSwitcher({
     onError: () => toast.error(t('workspace.createError')),
   })
 
-  const busy = switchMut.isPending || createMut.isPending
+  const busy =
+    switchMut.isPending || createMut.isPending || isWorkspaceSwitchInFlight()
   const label = active?.name ?? user?.tenantName ?? t('workspace.switcher')
   const activeLogo = active?.logo ?? user?.tenantLogo
   const roleForClosed =
@@ -191,9 +202,14 @@ export function WorkspaceSwitcher({
   }
 
   function onSelect(row: WorkspaceRow) {
-    if (row.active || busy) return
+    if (row.active || busy || isWorkspaceSwitchInFlight()) return
     setOpen(false)
-    switchMut.mutate(row.tenantId)
+    beginWorkspaceSwitchOverlay({
+      tenantId: row.tenantId,
+      name: row.name,
+      logo: row.logo,
+    })
+    switchMut.mutate(row)
   }
 
   function onKeyDownList(e: KeyboardEvent) {

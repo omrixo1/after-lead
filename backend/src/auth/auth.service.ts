@@ -1230,6 +1230,9 @@ export class AuthService {
    * Switch active workspace: verify membership, remember on User.tenantId (next login only),
    * revoke current session, issue new access + refresh scoped to the target tenant.
    * Other sessions keep their own AuthSession.tenantId.
+   *
+   * Hot path: membership + user in parallel; revoke + pin + new session in one transaction;
+   * audit + login history fire-and-forget (do not await).
    */
   async switchWorkspace(
     userId: string,
@@ -1238,63 +1241,141 @@ export class AuthService {
     meta?: { userAgent?: string; ip?: string },
     fromTokenTenantId?: string | null,
   ) {
-    const membership = await this.prisma.membership.findFirst({
-      where: { userId, tenantId, disabledAt: null },
-      select: { tenantId: true, role: true, tenant: { select: { id: true, name: true } } },
-    })
+    const t0 = Date.now()
+    const [membership, user] = await Promise.all([
+      this.prisma.membership.findFirst({
+        where: { userId, tenantId, disabledAt: null },
+        select: {
+          tenantId: true,
+          role: true,
+          tenant: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              requireTwoFactorForAdmins: true,
+              singleSessionPerUser: true,
+            },
+          },
+        },
+      }),
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: this.authUserSelect(),
+      }),
+    ])
     if (!membership) {
       throw new ForbiddenException(apiMessage('auth.noActiveOrgContactOwner'))
     }
-    const user = await this.prisma.user.findUniqueOrThrow({
-      where: { id: userId },
-      select: this.authUserSelect(),
-    })
     this.assertCanSignIn(user)
     if (user.platformRole || user.isSuperAdmin) {
       throw new ForbiddenException(apiMessage('auth.useAdminHost'))
     }
 
     const fromTenantId = fromTokenTenantId ?? user.tenantId
-    // User.tenantId = default for the NEXT login only — does not move other live sessions.
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { tenantId: membership.tenantId },
+    const refreshToken = crypto.randomBytes(32).toString('base64url')
+    const refreshTokenHash = this.hashRefreshToken(refreshToken)
+    const userAgent = meta?.userAgent ? meta.userAgent.slice(0, 512) : null
+    const ip = meta?.ip ? meta.ip.slice(0, 128) : null
+    const membershipRef = { tenantId: membership.tenantId, role: membership.role }
+
+    // Pin default workspace + revoke old session + create new session atomically.
+    const session = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { tenantId: membership.tenantId, lastLoginAt: new Date() },
+      })
+      if (currentSessionId) {
+        await tx.authSession.updateMany({
+          where: { id: currentSessionId, userId, revokedAt: null },
+          data: { revokedAt: new Date(), refreshTokenHash: null },
+        })
+      }
+      return tx.authSession.create({
+        data: {
+          userId,
+          userAgent,
+          ip,
+          refreshTokenHash,
+          audience: AuthTokenAudience.APP,
+          tenantId: membership.tenantId,
+          lastSeenAt: new Date(),
+        },
+      })
     })
 
     if (currentSessionId) {
-      await this.revokeSession(currentSessionId, userId)
+      this.jwtAuthCache.invalidateSession(userId, currentSessionId)
     }
 
-    await this.prisma.auditLog.create({
-      data: {
-        tenantId: membership.tenantId,
-        userId,
-        actorUserId: userId,
-        action: 'auth.workspace.switch',
-        category: 'auth',
-        description: `switch workspace → ${membership.tenant.name}`,
-        method: 'POST',
-        path: '/auth/switch-workspace',
-        entityType: 'Tenant',
-        entityId: membership.tenantId,
-        metadata: { fromTenantId, toTenantId: membership.tenantId },
-        summaryKey: 'activity.action.auth.workspace.switch',
-        summaryParams: {
-          fromTenantId: fromTenantId ?? '',
-          toTenantId: membership.tenantId,
-          name: membership.tenant.name,
-        },
-        ip: meta?.ip?.slice(0, 128) ?? undefined,
-        userAgent: meta?.userAgent?.slice(0, 512) ?? undefined,
-      },
-    })
+    const [{ accessToken, expiresIn }, logoMeta] = await Promise.all([
+      this.issueAccessToken(
+        await this.accessPayload(user, session.id, TOKEN_AUDIENCE_APP, membershipRef),
+      ),
+      this.resolveTenantLogoMeta(membership.tenantId),
+      membership.tenant.singleSessionPerUser
+        ? revokeUserSessions(this.prisma, userId, {
+            exceptSessionId: session.id,
+            audience: AuthTokenAudience.APP,
+          }).then((revoked) => {
+            if (revoked) this.jwtAuthCache.invalidateUser(userId)
+          })
+        : Promise.resolve(),
+    ])
 
-    return this.issueSession(
-      { ...user, tenantId: membership.tenantId },
-      TOKEN_AUDIENCE_APP,
-      meta,
-      { membership: { tenantId: membership.tenantId, role: membership.role } },
-    )
+    // Audit + login history must not delay the response.
+    void this.prisma.auditLog
+      .create({
+        data: {
+          tenantId: membership.tenantId,
+          userId,
+          actorUserId: userId,
+          action: 'auth.workspace.switch',
+          category: 'auth',
+          description: `switch workspace → ${membership.tenant.name}`,
+          method: 'POST',
+          path: '/auth/switch-workspace',
+          entityType: 'Tenant',
+          entityId: membership.tenantId,
+          metadata: { fromTenantId, toTenantId: membership.tenantId },
+          summaryKey: 'activity.action.auth.workspace.switch',
+          summaryParams: {
+            fromTenantId: fromTenantId ?? '',
+            toTenantId: membership.tenantId,
+            name: membership.tenant.name,
+          },
+          ip: ip ?? undefined,
+          userAgent: userAgent ?? undefined,
+        },
+      })
+      .catch((err) => this.logger.warn(`workspace switch audit failed: ${String(err)}`))
+    void this.recordMerchantLogin(user.email ?? user.phone ?? user.id, user.id, true, meta)
+
+    let mustEnrollTotp = false
+    if (
+      !user.totpEnabled &&
+      (membership.role === MembershipRole.OWNER ||
+        membership.role === MembershipRole.TENANT_ADMIN) &&
+      membership.tenant.requireTwoFactorForAdmins
+    ) {
+      mustEnrollTotp = true
+    }
+
+    this.logger.log(`switchWorkspace ${Date.now() - t0}ms tenant=${membership.tenantId}`)
+
+    return {
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expiresIn,
+      user: {
+        ...this.sanitizeUser(user, membershipRef),
+        tenantName: membership.tenant.name,
+        tenantLogo: logoMeta.logo,
+        tenantSlug: membership.tenant.slug,
+        sessionId: session.id,
+        ...(mustEnrollTotp ? { mustEnrollTotp: true } : {}),
+      },
+    }
   }
 
   /** Create a new workspace (Tenant + Owner membership + defaults) and switch into it. */

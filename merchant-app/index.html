@@ -78,6 +78,69 @@
         } catch (e) {}
       })()
     </script>
+    <script>
+      // Workspace switch: paint the same blocking overlay before React boots so
+      // the hard reload never flashes the previous workspace chrome.
+      (function () {
+        try {
+          var raw = sessionStorage.getItem('erp_workspace_switching_v1')
+          if (!raw) return
+          var s = JSON.parse(raw)
+          if (!s || typeof s.name !== 'string') return
+          var dark = document.documentElement.classList.contains('dark')
+          var el = document.createElement('div')
+          el.id = 'erp-ws-switch-boot'
+          el.setAttribute('role', 'alertdialog')
+          el.setAttribute('aria-busy', 'true')
+          el.style.cssText =
+            'position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);pointer-events:all;' +
+            (dark
+              ? 'background:rgba(10,10,12,0.92);color:#fafafa;'
+              : 'background:rgba(255,255,255,0.88);color:#171717;')
+          var mark = document.createElement('div')
+          mark.style.cssText =
+            'width:56px;height:56px;border-radius:12px;overflow:hidden;display:flex;align-items:center;justify-content:center;font:600 20px/1 system-ui,sans-serif;color:#fff;background:#6366f1;flex-shrink:0;'
+          if (typeof s.logo === 'string' && s.logo) {
+            var img = document.createElement('img')
+            img.src = s.logo
+            img.alt = ''
+            img.width = 56
+            img.height = 56
+            img.style.cssText = 'width:56px;height:56px;object-fit:cover;display:block;'
+            mark.appendChild(img)
+          } else {
+            mark.textContent = (s.name.trim().slice(0, 1) || '?').toUpperCase()
+          }
+          var label = document.createElement('p')
+          label.style.cssText =
+            'margin:0;max-width:min(90vw,22rem);padding:0 1rem;text-align:center;font:500 15px/1.4 system-ui,sans-serif;letter-spacing:-0.01em;'
+          var locale = document.documentElement.lang || 'fr'
+          var opening =
+            locale.indexOf('ar') === 0
+              ? 'جارٍ فتح ' + s.name + '…'
+              : locale.indexOf('en') === 0
+                ? 'Opening ' + s.name + '…'
+                : 'Ouverture de ' + s.name + '…'
+          label.textContent = opening
+          var track = document.createElement('div')
+          track.style.cssText =
+            'height:2px;width:160px;border-radius:999px;overflow:hidden;' +
+            (dark ? 'background:rgba(255,255,255,0.12);' : 'background:#e5e5e5;')
+          var bar = document.createElement('div')
+          bar.style.cssText =
+            'height:100%;width:33%;border-radius:999px;background:#f97316;animation:erpWsSwitchBar 1.1s ease-in-out infinite;'
+          track.appendChild(bar)
+          var style = document.createElement('style')
+          style.textContent =
+            '@keyframes erpWsSwitchBar{0%{transform:translateX(-120%)}100%{transform:translateX(360%)}}'
+          el.appendChild(style)
+          el.appendChild(mark)
+          el.appendChild(label)
+          el.appendChild(track)
+          document.documentElement.appendChild(el)
+        } catch (e) {}
+      })()
+    </script>
     <meta charset="UTF-8" />
     <!-- HTML seulement : revalidation. Les assets hashés Vite gardent un cache long. -->
     <meta http-equiv="Cache-Control" content="no-cache" />
