@@ -1,18 +1,32 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { MessageCircle, MoreHorizontal, Phone, Plus } from 'lucide-react'
+import { FilePlus, MessageCircle, MoreHorizontal, Phone, Plus } from 'lucide-react'
 import { AnimatedTabs, Skeleton, initialsOf } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
+import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { Button } from '@/components/ui/button'
+import {
+  Dropzone,
+  Modal,
+  ModalBody,
+  ModalContent,
+  ModalFieldLabel,
+  ModalFooter,
+  ModalHeader,
+  type DropzoneValue,
+} from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import {
+  addFinanceSupplierDocument,
   archiveFinanceSupplier,
   fetchFinanceSupplier,
   fetchSupplierTab,
   millimesToLabel,
   revealFinanceSupplierRib,
   updateFinanceSupplier,
+  uploadFinanceAttachment,
 } from '@/lib/finance-api'
 import {
   DropdownMenu,
@@ -91,17 +105,34 @@ function SupplierHeroAvatar({ name, size = 'md' }: { name: string; size?: 'md' |
   )
 }
 
+const TAB_EMPTY: Record<
+  SupplierTab,
+  { titleKey: MessageKey; icon: 'wallet' | 'receipt' | 'users' | 'package' | 'banknote' }
+> = {
+  purchases: { titleKey: 'supplier.empty.orders', icon: 'package' },
+  receipts: { titleKey: 'supplier.empty.receipts', icon: 'package' },
+  payments: { titleKey: 'supplier.empty.payments', icon: 'banknote' },
+  products: { titleKey: 'supplier.empty.products', icon: 'package' },
+  expenses: { titleKey: 'supplier.empty.expenses', icon: 'receipt' },
+  documents: { titleKey: 'supplier.empty.documents', icon: 'receipt' },
+  history: { titleKey: 'supplier.empty.history', icon: 'wallet' },
+}
+
 function SupplierPaginatedTab({
   token,
   supplierId,
   tab,
   headers,
+  refreshKey = 0,
+  emptyAction,
   children,
 }: {
   token: string
   supplierId: string
   tab: SupplierTab
   headers: string[]
+  refreshKey?: number
+  emptyAction?: ReactNode
   children: (items: Array<Record<string, unknown>>) => ReactNode
 }) {
   const { t } = useI18n()
@@ -111,6 +142,11 @@ function SupplierPaginatedTab({
   const [loading, setLoading] = useState(true)
   const pageSize = 20
   const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const empty = TAB_EMPTY[tab]
+
+  useEffect(() => {
+    setPage(1)
+  }, [refreshKey])
 
   useEffect(() => {
     setLoading(true)
@@ -120,14 +156,14 @@ function SupplierPaginatedTab({
       setItems(data.items ?? [])
       setLoading(false)
     })
-  }, [token, supplierId, tab, page])
+  }, [token, supplierId, tab, page, refreshKey])
 
   return (
     <div className="flex flex-col gap-3">
       {loading ? (
         <Skeleton className="h-40 w-full rounded-xl" />
       ) : items.length === 0 ? (
-        <FinanceEmpty title={t('finance.empty.suppliers')} description={t('finance.empty.suppliersDesc')} />
+        <FinanceEmpty icon={empty.icon} title={t(empty.titleKey)} action={emptyAction} />
       ) : (
         <>
           <FinanceTable headers={headers}>{children(items)}</FinanceTable>
@@ -189,6 +225,12 @@ export function SupplierAccountPage() {
   const [tabCounts, setTabCounts] = useState<Partial<Record<SupplierTab, number>>>({})
   const [recentHistory, setRecentHistory] = useState<Array<Record<string, unknown>>>([])
   const [nextDue, setNextDue] = useState<Record<string, unknown> | null>(null)
+  const [tabRefreshKey, setTabRefreshKey] = useState(0)
+  const [paymentOpen, setPaymentOpen] = useState(false)
+  const [docOpen, setDocOpen] = useState(false)
+  const [docKind, setDocKind] = useState('INVOICE')
+  const [docFile, setDocFile] = useState<DropzoneValue | null>(null)
+  const [docBusy, setDocBusy] = useState(false)
 
   const [editPaymentTerms, setEditPaymentTerms] = useState('')
   const [editPreferredPayment, setEditPreferredPayment] = useState('')
@@ -216,6 +258,30 @@ export function SupplierAccountPage() {
       setLoading(false)
     }
   }, [token, id])
+
+  const refreshTabs = useCallback(async () => {
+    if (!token || !id) return
+    await reload()
+    setTabRefreshKey((k) => k + 1)
+    const pairs = await Promise.all(
+      TAB_UI.map(async (x) => {
+        const raw = await fetchSupplierTab(token, id, x.id, 1, 1)
+        const data = raw as { total?: number }
+        return [x.id, data.total ?? 0] as const
+      }),
+    )
+    const next: Partial<Record<SupplierTab, number>> = {}
+    for (const [k, v] of pairs) next[k] = v
+    setTabCounts(next)
+    const hist = (await fetchSupplierTab(token, id, 'history', 1, 3)) as {
+      items?: Array<Record<string, unknown>>
+    }
+    setRecentHistory(hist.items ?? [])
+    const purchases = (await fetchSupplierTab(token, id, 'purchases', 1, 30)) as {
+      items?: Array<Record<string, unknown>>
+    }
+    setNextDue((purchases.items ?? []).find((p) => moneyMillimes(p.owed) > 0) ?? null)
+  }, [token, id, reload])
 
   useEffect(() => {
     void reload()
@@ -349,11 +415,13 @@ export function SupplierAccountPage() {
                 </a>
               </Button>
             ) : null}
-            <Button type="button" variant="secondary" size="sm" asChild>
-              <Link to="/app/finance?tab=fournisseurs-a-payer">{t('supplier.action.payment')}</Link>
-            </Button>
+            {token && manage ? (
+              <Button type="button" variant="secondary" size="sm" onClick={() => setPaymentOpen(true)}>
+                {t('supplier.action.payment')}
+              </Button>
+            ) : null}
             <Button type="button" size="sm" asChild>
-              <Link to="/app/products/achats?tab=bons">
+              <Link to={`/app/products/achats?tab=bons&supplierId=${id}`}>
                 <Plus className="size-3.5" />
                 {t('supplier.action.newPo')}
               </Link>
@@ -579,7 +647,7 @@ export function SupplierAccountPage() {
               <FinanceSection title={t('supplier.section.recentActivity')}>
                 <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
                   {recentHistory.length === 0 ? (
-                    <li className="py-2 text-[13px] text-neutral-500">{t('finance.empty.suppliersDesc')}</li>
+                    <li className="py-2 text-[13px] text-neutral-500">{t('supplier.empty.recentActivity')}</li>
                   ) : (
                     recentHistory.map((h) => {
                       const action = String(h.action ?? '')
@@ -618,12 +686,21 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="purchases"
+                refreshKey={tabRefreshKey}
                 headers={[
                   t('finance.col.reference'),
                   t('finance.col.date'),
                   t('finance.col.status'),
                   t('finance.col.amount'),
                 ]}
+                emptyAction={
+                  <Button type="button" size="sm" asChild>
+                    <Link to={`/app/products/achats?tab=bons&supplierId=${id}`}>
+                      <Plus className="size-3.5" />
+                      {t('supplier.action.newPo')}
+                    </Link>
+                  </Button>
+                }
               >
                 {(items) =>
                   items.map((p) => (
@@ -647,6 +724,7 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="receipts"
+                refreshKey={tabRefreshKey}
                 headers={[t('finance.col.date'), t('finance.col.reference'), t('finance.col.note')]}
               >
                 {(items) =>
@@ -666,7 +744,15 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="payments"
+                refreshKey={tabRefreshKey}
                 headers={[t('finance.col.date'), t('finance.col.amount'), t('finance.col.reference'), t('finance.col.note')]}
+                emptyAction={
+                  manage ? (
+                    <Button type="button" size="sm" onClick={() => setPaymentOpen(true)}>
+                      {t('supplier.action.payment')}
+                    </Button>
+                  ) : undefined
+                }
               >
                 {(items) =>
                   items.map((p) => (
@@ -686,6 +772,7 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="products"
+                refreshKey={tabRefreshKey}
                 headers={[t('supplier.col.name'), t('products.create.sku'), t('finance.col.amount')]}
               >
                 {(items) =>
@@ -707,6 +794,7 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="expenses"
+                refreshKey={tabRefreshKey}
                 headers={[t('finance.col.date'), t('finance.col.category'), t('finance.col.amount'), t('finance.col.note')]}
               >
                 {(items) =>
@@ -727,7 +815,16 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="documents"
+                refreshKey={tabRefreshKey}
                 headers={[t('finance.col.date'), t('finance.col.reference'), t('finance.col.note')]}
+                emptyAction={
+                  manage ? (
+                    <Button type="button" size="sm" onClick={() => setDocOpen(true)}>
+                      <FilePlus className="size-3.5" />
+                      {t('supplier.doc.upload')}
+                    </Button>
+                  ) : undefined
+                }
               >
                 {(items) =>
                   items.map((d) => (
@@ -749,6 +846,7 @@ export function SupplierAccountPage() {
                 token={token}
                 supplierId={id}
                 tab="history"
+                refreshKey={tabRefreshKey}
                 headers={[t('finance.col.date'), t('finance.col.note')]}
               >
                 {(items) =>
@@ -775,6 +873,107 @@ export function SupplierAccountPage() {
           </>
         ) : null}
       </Tabs>
+
+      {token ? (
+        <SupplierPaymentModal
+          open={paymentOpen}
+          onOpenChange={setPaymentOpen}
+          token={token}
+          lockedSupplierId={id}
+          lockedSupplierName={supplierName}
+          onSaved={refreshTabs}
+        />
+      ) : null}
+
+      {token && manage ? (
+        <Modal
+          open={docOpen}
+          onOpenChange={(open) => {
+            setDocOpen(open)
+            if (!open) {
+              setDocFile(null)
+              setDocKind('INVOICE')
+            }
+          }}
+        >
+          <ModalContent size="md">
+            <ModalHeader
+              title={t('supplier.doc.upload')}
+              icon={<FilePlus className="size-4 text-neutral-600" />}
+              onClose={() => setDocOpen(false)}
+            />
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault()
+                if (!token || !id || !docFile || docFile.kind !== 'file') return
+                setDocBusy(true)
+                try {
+                  const file = docFile.file
+                  const contentBase64 = await new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader()
+                    reader.onload = () => {
+                      const result = String(reader.result ?? '')
+                      const comma = result.indexOf(',')
+                      resolve(comma >= 0 ? result.slice(comma + 1) : result)
+                    }
+                    reader.onerror = () => reject(reader.error)
+                    reader.readAsDataURL(file)
+                  })
+                  const uploaded = await uploadFinanceAttachment(token, {
+                    fileName: file.name,
+                    mimeType: file.type || 'application/pdf',
+                    contentBase64,
+                  })
+                  await addFinanceSupplierDocument(token, id, {
+                    kind: docKind,
+                    attachmentId: uploaded.id,
+                  })
+                  setDocOpen(false)
+                  setDocFile(null)
+                  await refreshTabs()
+                  setTab('documents')
+                } finally {
+                  setDocBusy(false)
+                }
+              }}
+            >
+              <ModalBody className="flex flex-col gap-4">
+                <div>
+                  <ModalFieldLabel>{t('finance.col.reference')}</ModalFieldLabel>
+                  <Select value={docKind} onValueChange={setDocKind}>
+                    <SelectTrigger className="mt-1 h-9">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(['INVOICE', 'CONTRACT', 'PATENTE', 'OTHER'] as const).map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {t(`supplier.doc.${k}` as MessageKey)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Dropzone
+                  value={docFile}
+                  onChange={setDocFile}
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  maxBytes={8 * 1024 * 1024}
+                  title={t('supplier.doc.upload')}
+                  hint={t('supplier.doc.hint')}
+                />
+              </ModalBody>
+              <ModalFooter
+                cancelLabel={t('common.cancel')}
+                onCancel={() => setDocOpen(false)}
+                confirmLabel={docBusy ? t('common.saving') : t('supplier.doc.upload')}
+                confirmType="submit"
+                confirmDisabled={docBusy || !docFile || docFile.kind !== 'file'}
+                confirmLoading={docBusy}
+              />
+            </form>
+          </ModalContent>
+        </Modal>
+      ) : null}
     </div>
   )
 }

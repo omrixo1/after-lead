@@ -16,6 +16,7 @@ import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SupplierCombobox } from '@/components/finance/SupplierCombobox'
+import { SupplierPaymentModal } from '@/components/finance/SupplierPaymentModal'
 import { useAuth } from '@/auth/auth-context'
 import { UrlTabs } from '@/components/layout/UrlTabs'
 import {
@@ -1012,10 +1013,7 @@ function PayablesPanel({
     suppliers: Array<Record<string, unknown>>
     aging: Record<string, { amountMillimes: number }>
   } | null>(null)
-  const [supplierId, setSupplierId] = useState('')
-  const [amountTnd, setAmountTnd] = useState('')
-  const [reference, setReference] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [paymentOpen, setPaymentOpen] = useState(false)
 
   const reload = useCallback(async () => {
     const { fetchFinancePayables } = await import('@/lib/finance-api')
@@ -1067,62 +1065,12 @@ function PayablesPanel({
       </FinanceSection>
 
       {canManage ? (
-        <FinanceSection title={t('finance.payables.recordPayment')}>
-          <form
-            className="flex flex-wrap items-end gap-3"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              if (!supplierId || !amountTnd) return
-              setBusy(true)
-              try {
-                const { createFinanceSupplierPayment } = await import('@/lib/finance-api')
-                await createFinanceSupplierPayment(token, {
-                  supplierId,
-                  date: new Date().toISOString().slice(0, 10),
-                  amountMillimes: Math.round(Number(amountTnd) * 1000),
-                  reference: reference || undefined,
-                })
-                setAmountTnd('')
-                setReference('')
-                await reload()
-              } finally {
-                setBusy(false)
-              }
-            }}
-          >
-            <FinanceField label={t('finance.purchases.supplier')} className="min-w-[200px]">
-              <SupplierCombobox
-                value={supplierId}
-                options={suppliers.map((s) => ({ id: String(s.id), name: String(s.name) }))}
-                onChange={setSupplierId}
-                noneLabel="—"
-                createLabel={t('supplier.expense.createSupplier')}
-              />
-            </FinanceField>
-            <FinanceField label={t('finance.payables.amount')} className="min-w-[120px]">
-              <input
-                className={financeInputClass}
-                type="number"
-                step="0.001"
-                min="0"
-                value={amountTnd}
-                onChange={(e) => setAmountTnd(e.target.value)}
-                required
-              />
-            </FinanceField>
-            <FinanceField label={t('finance.payables.reference')} className="min-w-[140px]">
-              <input
-                className={financeInputClass}
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-              />
-            </FinanceField>
-            <Button type="submit" disabled={busy}>
-              <Plus className="size-3.5" />
-              {t('finance.form.add')}
-            </Button>
-          </form>
-        </FinanceSection>
+        <div className="flex justify-end">
+          <Button type="button" onClick={() => setPaymentOpen(true)}>
+            <Plus className="size-3.5" />
+            {t('finance.payables.recordPayment')}
+          </Button>
+        </div>
       ) : null}
 
       <FinanceSection title={t('finance.payables.title')}>
@@ -1183,6 +1131,15 @@ function PayablesPanel({
           </FinanceTable>
         )}
       </FinanceSection>
+
+      {canManage ? (
+        <SupplierPaymentModal
+          open={paymentOpen}
+          onOpenChange={setPaymentOpen}
+          token={token}
+          onSaved={reload}
+        />
+      ) : null}
     </div>
   )
 }

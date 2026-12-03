@@ -197,6 +197,17 @@ export async function addFinanceSupplierDocument(
   })
 }
 
+export async function uploadFinanceAttachment(
+  token: string,
+  body: { fileName: string; mimeType: string; contentBase64: string },
+) {
+  return apiFetch<{ id: string }>('/finance/attachments', {
+    token,
+    method: 'POST',
+    body: JSON.stringify(body),
+  })
+}
+
 export async function createFinancePurchase(token: string, body: Record<string, unknown>) {
   return apiFetch('/finance/purchases', { token, method: 'POST', body: JSON.stringify(body) })
 }

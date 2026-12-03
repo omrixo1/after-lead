@@ -1780,7 +1780,10 @@ export class ProcurementService {
         '16-30': money(aging['16-30']),
         '30+': money(aging['30+']),
       },
-      purchases: purchases.map((p) => this.mapPurchaseSummary(p)),
+      purchases: purchases.map((p) => ({
+        ...this.mapPurchaseSummary(p),
+        supplierId: p.supplierId,
+      })),
     }
   }
 
