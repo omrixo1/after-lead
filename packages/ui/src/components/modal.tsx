@@ -93,6 +93,7 @@ function ModalHeader({
   tone = "default",
   className,
   children,
+  truncateDescription = false,
 }: {
   icon?: React.ReactNode
   title: React.ReactNode
@@ -101,6 +102,8 @@ function ModalHeader({
   tone?: "default" | "danger"
   className?: string
   children?: React.ReactNode
+  /** When true, clamp the subtitle to one truncated line (default: wrap, never clip amounts). */
+  truncateDescription?: boolean
 }) {
   return (
     <div
@@ -133,7 +136,10 @@ function ModalHeader({
         {description != null && description !== "" ? (
           <DialogPrimitive.Description
             data-slot="dialog-description"
-            className="mt-[3px] truncate text-[13px] leading-5 text-neutral-500 dark:text-[#a1a1aa]"
+            className={cn(
+              "mt-[3px] text-[13px] leading-5 text-neutral-500 dark:text-[#a1a1aa]",
+              truncateDescription ? "truncate" : "break-words",
+            )}
           >
             {description}
           </DialogPrimitive.Description>
@@ -280,11 +286,14 @@ function ModalFieldLabel({
   return (
     <label
       htmlFor={htmlFor}
-      className={cn("mb-1.5 block text-[13px] font-medium text-neutral-900 dark:text-neutral-100", className)}
+      className={cn(
+        "mb-1.5 block whitespace-nowrap text-[13px] font-medium text-neutral-900 dark:text-neutral-100",
+        className,
+      )}
     >
       {children}
       {optional ? (
-        <span className="ms-1 font-normal text-neutral-400 dark:text-[#71717a]">{optionalLabel}</span>
+        <span className="ms-1 inline font-normal text-neutral-400 dark:text-[#71717a]">{optionalLabel}</span>
       ) : null}
     </label>
   )

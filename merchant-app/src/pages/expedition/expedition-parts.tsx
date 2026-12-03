@@ -31,38 +31,68 @@ const COUNTER_TONE: Record<CounterKey, string> = {
   handed: 'text-neutral-900 dark:text-neutral-50',
 }
 
-/** One compact late strip (never a wall of cards). */
+export type LateStripRow = {
+  key: string
+  name: string
+  count: number
+  amountLabel: string
+  onHandOver: () => void
+}
+
+/** One compact late strip — summary + one Remettre per livreur (never a wall of cards). */
 export function LateStrip({
   total,
   who,
+  rows,
   onView,
-  onHandOver,
 }: {
   total: number
   who: string
+  rows: LateStripRow[]
   onView: () => void
-  onHandOver: () => void
 }) {
   const { t } = useI18n()
   if (total <= 0) return null
   return (
     <div
       id="exp-late-section"
-      className="mb-3 flex flex-wrap items-center gap-3 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100"
+      className="mb-3 rounded-[10px] border border-red-200 bg-red-50 px-3 py-2.5 text-[13px] text-red-900 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-100"
     >
-      <span className="size-2 shrink-0 rounded-full bg-red-600 shadow-[0_0_0_4px_rgba(251,213,213,0.9)] dark:shadow-[0_0_0_4px_rgba(127,29,29,0.5)]" aria-hidden />
-      <div className="min-w-0 flex-1">
-        <b className="text-red-700 dark:text-red-300">
-          {t(total === 1 ? 'exp.late.strip.one' : 'exp.late.strip', { count: total })}
-        </b>
-        <span className="text-red-800/80 dark:text-red-200/80"> · {who}</span>
+      <div className="flex flex-wrap items-center gap-3">
+        <span
+          className="size-2 shrink-0 rounded-full bg-red-600 shadow-[0_0_0_4px_rgba(251,213,213,0.9)] dark:shadow-[0_0_0_4px_rgba(127,29,29,0.5)]"
+          aria-hidden
+        />
+        <div className="min-w-0 flex-1">
+          <b className="text-red-700 dark:text-red-300">
+            {t(total === 1 ? 'exp.late.strip.one' : 'exp.late.strip', { count: total })}
+          </b>
+          <span className="text-red-800/80 dark:text-red-200/80"> · {who}</span>
+        </div>
+        <Button type="button" size="sm" variant="secondary" onClick={onView}>
+          {t('exp.late.view')}
+        </Button>
       </div>
-      <Button type="button" size="sm" variant="secondary" onClick={onView}>
-        {t('exp.late.view')}
-      </Button>
-      <Button type="button" size="sm" onClick={onHandOver}>
-        {t('exp.late.handOverEllipsis')}
-      </Button>
+      {rows.length > 0 ? (
+        <ul className="mt-2 space-y-1.5 border-t border-red-200/80 pt-2 dark:border-red-900/40">
+          {rows.map((row) => (
+            <li key={row.key} className="flex flex-wrap items-center gap-2">
+              <span className="min-w-0 flex-1 break-words font-medium text-red-900 dark:text-red-100">
+                {row.name}
+                <span className="font-normal text-red-800/80 dark:text-red-200/80">
+                  {' '}
+                  · {row.count} · {row.amountLabel}
+                </span>
+              </span>
+              <Button type="button" size="sm" onClick={row.onHandOver}>
+                {t(row.count === 1 ? 'exp.remise.confirm.one' : 'exp.remise.confirm', {
+                  count: row.count,
+                })}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   )
 }

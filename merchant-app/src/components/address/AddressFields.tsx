@@ -39,7 +39,7 @@ export function AddressFields({
 
   return (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2" data-testid="address-fields">
-      <div className="grid gap-1">
+      <div>
         <label htmlFor={`${uid}-gov`} className={addressLabelCls}>
           {t('address.governorate')}
         </label>
@@ -56,11 +56,13 @@ export function AddressFields({
           />
         </div>
       </div>
-      <div className="grid gap-1">
+      <div>
         <label htmlFor={`${uid}-deleg`} className={addressLabelCls}>
           {t('address.delegation')}
           {requireDelegation ? null : (
-            <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
+            <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
+              ({t('address.optional')})
+            </span>
           )}
         </label>
         <div data-testid="address-deleg">
@@ -89,27 +91,33 @@ export function AddressFields({
       </div>
       {details ? (
         <>
-          <label className="grid gap-1" htmlFor={`${uid}-locality`}>
-            <span className={addressLabelCls}>
+          <div>
+            <label htmlFor={`${uid}-locality`} className={addressLabelCls}>
               {t('address.locality')}
-              <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
-            </span>
+              <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
+                ({t('address.optional')})
+              </span>
+            </label>
             <Input
               id={`${uid}-locality`}
               data-testid="address-locality"
+              className="h-9"
               value={value.shippingLocality}
               onChange={(e) => onChange({ ...value, shippingLocality: e.target.value })}
               dir="auto"
             />
-          </label>
-          <label className="grid gap-1" htmlFor={`${uid}-zip`}>
-            <span className={addressLabelCls}>
+          </div>
+          <div>
+            <label htmlFor={`${uid}-zip`} className={addressLabelCls}>
               {t('address.zip')}
-              <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
-            </span>
+              <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
+                ({t('address.optional')})
+              </span>
+            </label>
             <Input
               id={`${uid}-zip`}
               data-testid="address-zip"
+              className="h-9"
               value={value.shippingZip}
               inputMode="numeric"
               maxLength={4}
@@ -120,14 +128,17 @@ export function AddressFields({
             {showErrors && zipInvalid(value.shippingZip) ? (
               <span className="text-xs text-red-600 dark:text-red-400">{t('address.zipInvalid')}</span>
             ) : null}
-          </label>
+          </div>
         </>
       ) : null}
-      <label className="grid gap-1 sm:col-span-2" htmlFor={`${uid}-street`}>
-        <span className={addressLabelCls}>{t('address.street')}</span>
+      <div className="sm:col-span-2">
+        <label htmlFor={`${uid}-street`} className={addressLabelCls}>
+          {t('address.street')}
+        </label>
         <Input
           id={`${uid}-street`}
           data-testid="address-street"
+          className="h-9"
           value={value.shippingAddress}
           placeholder={t('address.streetHint')}
           aria-invalid={(showErrors && issues.street) || undefined}
@@ -135,22 +146,25 @@ export function AddressFields({
           onChange={(e) => onChange({ ...value, shippingAddress: e.target.value })}
           dir="auto"
         />
-      </label>
+      </div>
       {details ? (
-        <label className="grid gap-1 sm:col-span-2" htmlFor={`${uid}-landmark`}>
-          <span className={addressLabelCls}>
+        <div className="sm:col-span-2">
+          <label htmlFor={`${uid}-landmark`} className={addressLabelCls}>
             {t('address.landmark')}
-            <span className="ms-1 font-normal text-neutral-500 dark:text-neutral-400">({t('address.optional')})</span>
-          </span>
+            <span className="ms-1 whitespace-nowrap font-normal text-neutral-500 dark:text-neutral-400">
+              ({t('address.optional')})
+            </span>
+          </label>
           <Input
             id={`${uid}-landmark`}
             data-testid="address-landmark"
+            className="h-9"
             value={value.shippingLandmark}
             placeholder={t('address.landmarkHint')}
             onChange={(e) => onChange({ ...value, shippingLandmark: e.target.value })}
             dir="auto"
           />
-        </label>
+        </div>
       ) : null}
     </div>
   )

@@ -116,7 +116,7 @@ export const GovernorateCombobox = forwardRef<
           setOpen(true)
         }}
         onKeyDown={onKeyDown}
-        className="pe-8"
+        className="h-9 pe-8"
         dir="auto"
       />
       <ChevronDown

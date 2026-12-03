@@ -38,10 +38,11 @@ type VariantDraft = {
   sku: string
   barcode: string
   price: string
+  cost: string
   stock: string
 }
 
-const NEW_VARIANT: VariantDraft = { title: '', sku: '', barcode: '', price: '', stock: '0' }
+const NEW_VARIANT: VariantDraft = { title: '', sku: '', barcode: '', price: '', cost: '', stock: '0' }
 
 export function CreateProductDialog({
   open,
@@ -152,6 +153,7 @@ function CreateProductForm({
           sku: v.sku.trim(),
           barcode: v.barcode.trim() || undefined,
           price: v.price.trim() ? Number(v.price.replace(',', '.')) : undefined,
+          cost: v.cost.trim() ? Number(v.cost.replace(',', '.')) : undefined,
           stock:
             defaultWh && qty > 0
               ? [{ warehouseId: defaultWh, qty }]
@@ -286,8 +288,8 @@ function CreateProductForm({
                   </button>
                 ) : null}
               </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div>
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+                <div className="min-w-0">
                   <ModalFieldLabel>{t('products.create.sku')}</ModalFieldLabel>
                   <input
                     value={v.sku}
@@ -300,7 +302,7 @@ function CreateProductForm({
                     dir="ltr"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
                     {t('products.create.barcode')}
                   </ModalFieldLabel>
@@ -315,7 +317,7 @@ function CreateProductForm({
                     dir="ltr"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <ModalFieldLabel>{t('products.create.price')}</ModalFieldLabel>
                   <input
                     value={v.price}
@@ -328,7 +330,22 @@ function CreateProductForm({
                     inputMode="decimal"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
+                  <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
+                    {t('products.create.cost')}
+                  </ModalFieldLabel>
+                  <input
+                    value={v.cost}
+                    onChange={(e) =>
+                      setVariants((prev) =>
+                        prev.map((x, i) => (i === idx ? { ...x, cost: e.target.value } : x)),
+                      )
+                    }
+                    className={px.input}
+                    inputMode="decimal"
+                  />
+                </div>
+                <div className="min-w-0">
                   <ModalFieldLabel>{t('products.create.stock')}</ModalFieldLabel>
                   <input
                     type="number"

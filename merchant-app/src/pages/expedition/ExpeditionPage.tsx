@@ -92,9 +92,17 @@ const SCAN_RING = 20
 type RecentScanEntry = { tone: ScanTone; label: string; at: number }
 type SessionPersist = { scanned: number; dup: number; err: number; recent: RecentScanEntry[] }
 
-function expeditionSessionKey(scope: QueryScope | null): string | null {
+/** Local calendar day (YYYY-MM-DD) so counters + Derniers scans reset at midnight. */
+function localDayKey(d = new Date()): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+function expeditionSessionKey(scope: QueryScope | null, day = localDayKey()): string | null {
   if (!scope) return null
-  return `exp-scan-session:${scope.tenantId}:${scope.userId}`
+  return `exp-scan-session:${scope.tenantId}:${scope.userId}:${day}`
 }
 
 function readExpeditionSession(key: string): SessionPersist {
@@ -260,11 +268,24 @@ export function ExpeditionPage() {
   const [todayFilter, setTodayFilter] = useState<TodayFilter>(null)
   const [counterFocus, setCounterFocus] = useState<CounterKey | TodayFilterKey | null>(null)
   const [rightTab, setRightTab] = useState<RightTab>('livreurs')
-  const sessionKey = useMemo(() => expeditionSessionKey(scope), [scope])
+  const [sessionDay, setSessionDay] = useState(localDayKey)
+  useEffect(() => {
+    const sync = () => setSessionDay(localDayKey())
+    window.addEventListener('focus', sync)
+    document.addEventListener('visibilitychange', sync)
+    const id = window.setInterval(sync, 60_000)
+    return () => {
+      window.removeEventListener('focus', sync)
+      document.removeEventListener('visibilitychange', sync)
+      window.clearInterval(id)
+    }
+  }, [])
+  const sessionKey = useMemo(() => expeditionSessionKey(scope, sessionDay), [scope, sessionDay])
   /**
    * Live session mirror — we only READ from sessionStorage on key change, and WRITE from
    * mutation helpers (never a sync effect). An effect that wrote on every state tick was
    * wiping storage with the pre-hydrate zeros (Strict Mode + same-commit race).
+   * Key includes the local calendar day so counters + Derniers scans reset at midnight.
    */
   const sessionRef = useRef<SessionPersist>({ scanned: 0, dup: 0, err: 0, recent: [] })
   const [sessionStats, setSessionStats] = useState({ scanned: 0, dup: 0, err: 0 })
@@ -292,7 +313,13 @@ export function ExpeditionPage() {
     },
     [sessionKey],
   )
-  const [lateAsk, setLateAsk] = useState(false)
+  const [lateAsk, setLateAsk] = useState<{
+    key: string
+    name: string
+    count: number
+    amountLabel: string
+    lotIds: string[]
+  } | null>(null)
   const [lateOpen, setLateOpen] = useState(false)
   const [historyRequest, setHistoryRequest] = useState(0)
   const [openOrderId, setOpenOrderId] = useState<string | null>(null)
@@ -702,23 +729,50 @@ export function ExpeditionPage() {
       .join(' · ')
   }, [lateCards, t])
 
-  const remiseCount = lateCards.reduce((n, c) => n + c.orderCount, 0)
-  const remiseCurrency = lateCards[0]?.currency || 'TND'
-  const remiseSameCurrency = lateCards.every((c) => (c.currency || 'TND') === remiseCurrency)
-  const remiseAmount = remiseSameCurrency
-    ? formatMoney(
-        lateCards.reduce((n, c) => n + c.totalCod, 0),
-        remiseCurrency,
-      )
-    : lateCards.map((c) => formatMoney(c.totalCod, c.currency)).join(' · ')
-  const remisePickup =
-    lateCards.length <= 1
-      ? (lateCards[0]?.ref ?? '')
-      : t('exp.livreur.pickups', { n: lateCards.length })
-  const remiseCarrier =
-    lateCards.length === 1
-      ? (lateCards[0]?.carrier?.name ?? '—')
-      : [...new Set(lateCards.map((c) => c.carrier?.name ?? '—'))].join(', ')
+  /** One Remettre target per livreur (all late lots for that carrier). */
+  const lateByLivreur = useMemo(() => {
+    type Row = {
+      key: string
+      name: string
+      count: number
+      amountLabel: string
+      lotIds: string[]
+      currency: string
+      totalCod: number
+      sameCurrency: boolean
+      amounts: string[]
+    }
+    const map = new Map<string, Row>()
+    for (const c of lateCards) {
+      const key = c.carrier?.id ?? `name:${c.carrier?.name ?? '—'}`
+      const name = c.carrier?.name ?? '—'
+      const currency = c.currency || 'TND'
+      const cur = map.get(key)
+      if (!cur) {
+        map.set(key, {
+          key,
+          name,
+          count: c.orderCount,
+          amountLabel: formatMoney(c.totalCod, currency),
+          lotIds: [c.lotId],
+          currency,
+          totalCod: c.totalCod,
+          sameCurrency: true,
+          amounts: [formatMoney(c.totalCod, currency)],
+        })
+        continue
+      }
+      cur.count += c.orderCount
+      cur.lotIds.push(c.lotId)
+      cur.totalCod += c.totalCod
+      if (cur.currency !== currency) cur.sameCurrency = false
+      cur.amounts.push(formatMoney(c.totalCod, currency))
+      cur.amountLabel = cur.sameCurrency
+        ? formatMoney(cur.totalCod, cur.currency)
+        : cur.amounts.join(' · ')
+    }
+    return [...map.values()]
+  }, [lateCards])
 
   function onPickCounter(key: CounterKey) {
     setCounterFocus(key)
@@ -742,20 +796,20 @@ export function ExpeditionPage() {
     document.getElementById('exp-late-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
-  async function onLateHandOverAll() {
-    if (!token || lateCards.length === 0) return
+  async function onLateHandOverLivreur() {
+    if (!token || !lateAsk || lateAsk.lotIds.length === 0) return
     setBusy('lateHand')
     try {
       let handed = 0
       let failed = 0
-      for (const card of lateCards) {
-        const res = await handOverLot(token, card.lotId)
+      for (const lotId of lateAsk.lotIds) {
+        const res = await handOverLot(token, lotId)
         handed += res.handedOver
         failed += res.failed.length
       }
       if (failed) toast.warning(t('lot.handOverFailed', { count: failed }))
-      if (handed > 0) toast.success(t('lot.handOverDone', { count: handed, carrier: lateWho }))
-      setLateAsk(false)
+      if (handed > 0) toast.success(t('lot.handOverDone', { count: handed, carrier: lateAsk.name }))
+      setLateAsk(null)
       await refreshAll()
       void qc.invalidateQueries({ queryKey: ['orders'] })
     } catch (e) {
@@ -1089,10 +1143,25 @@ export function ExpeditionPage() {
           total={lateCount}
           who={lateWho}
           onView={onPickLate}
-          onHandOver={() => {
-            if (canHandOver) setLateAsk(true)
-            else onPickLate()
-          }}
+          rows={lateByLivreur.map((row) => ({
+            key: row.key,
+            name: row.name,
+            count: row.count,
+            amountLabel: row.amountLabel,
+            onHandOver: () => {
+              if (!canHandOver) {
+                onPickLate()
+                return
+              }
+              setLateAsk({
+                key: row.key,
+                name: row.name,
+                count: row.count,
+                amountLabel: row.amountLabel,
+                lotIds: row.lotIds,
+              })
+            },
+          }))}
         />
       ) : null}
       {stationOn && lateOpen && lateCards.length > 0 ? (
@@ -1438,37 +1507,31 @@ export function ExpeditionPage() {
         onConfirm={() => void onStartOver()}
       />
       <ConfirmModal
-        open={lateAsk}
+        open={lateAsk != null}
         onOpenChange={(o) => {
-          if (!o && busy !== 'lateHand') setLateAsk(false)
+          if (!o && busy !== 'lateHand') setLateAsk(null)
         }}
         tone="danger"
-        title={t(remiseCount === 1 ? 'exp.remise.title.one' : 'exp.remise.title', { count: remiseCount })}
-        description={
-          remiseCount > 0
-            ? t('exp.remise.line', { carrier: remiseCarrier, pickup: remisePickup, amount: remiseAmount })
-            : undefined
+        title={
+          lateAsk
+            ? t(lateAsk.count === 1 ? 'exp.remise.titleTo.one' : 'exp.remise.titleTo', {
+                count: lateAsk.count,
+                carrier: lateAsk.name,
+                amount: lateAsk.amountLabel,
+              })
+            : t('exp.remise.title.one')
         }
-        confirmLabel={t(remiseCount === 1 ? 'exp.remise.confirm.one' : 'exp.remise.confirm', { count: remiseCount })}
+        confirmLabel={
+          lateAsk
+            ? t(lateAsk.count === 1 ? 'exp.remise.confirm.one' : 'exp.remise.confirm', {
+                count: lateAsk.count,
+              })
+            : t('exp.remise.confirm.one')
+        }
         cancelLabel={t('common.cancel')}
         loading={busy === 'lateHand'}
-        onConfirm={() => void onLateHandOverAll()}
-        body={
-          <div className="grid gap-2">
-            {lateCards.length > 1
-              ? lateCards.map((c) => (
-                  <p key={c.lotId}>
-                    {t('exp.remise.line', {
-                      carrier: c.carrier?.name ?? '—',
-                      pickup: c.ref,
-                      amount: formatMoney(c.totalCod, c.currency),
-                    })}
-                  </p>
-                ))
-              : null}
-            <p>{t('lot.handOverHint')}</p>
-          </div>
-        }
+        onConfirm={() => void onLateHandOverLivreur()}
+        body={<p>{t('lot.handOverHint')}</p>}
       />
 
       <Sheet open={openOrderId != null} onOpenChange={(o) => !o && setOpenOrderId(null)}>
