@@ -217,7 +217,7 @@ export function CreateOrderDialog({
               {t('orderForm.client')}
             </h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
+              <div className="min-w-0">
                 <ModalFieldLabel htmlFor="co-name">{t('orderForm.name')}</ModalFieldLabel>
                 <Input
                   id="co-name"
@@ -228,7 +228,7 @@ export function CreateOrderDialog({
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <ModalFieldLabel htmlFor="co-phone">{t('orderForm.phone1')}</ModalFieldLabel>
                 <Input
                   id="co-phone"
@@ -239,7 +239,7 @@ export function CreateOrderDialog({
                   onChange={(e) => setPhone(e.target.value)}
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`} htmlFor="co-phone2">
                   {t('orderForm.phone2')}
                 </ModalFieldLabel>

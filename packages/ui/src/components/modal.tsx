@@ -287,13 +287,16 @@ function ModalFieldLabel({
     <label
       htmlFor={htmlFor}
       className={cn(
-        "mb-1.5 block whitespace-nowrap text-[13px] font-medium text-neutral-900 dark:text-neutral-100",
+        // Stay in-column (min-w-0 parent): never truncate, never spill into the next field.
+        "mb-1.5 block text-[13px] font-medium leading-4 text-neutral-900 dark:text-neutral-100",
         className,
       )}
     >
-      {children}
+      <span className="inline">{children}</span>
       {optional ? (
-        <span className="ms-1 inline font-normal text-neutral-400 dark:text-[#71717a]">{optionalLabel}</span>
+        <span className="ms-1 inline whitespace-nowrap font-normal text-neutral-400 dark:text-[#71717a]">
+          {optionalLabel}
+        </span>
       ) : null}
     </label>
   )

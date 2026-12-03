@@ -196,9 +196,9 @@ export function ImportProductsDialog({
                 <h3 className="mb-2 text-[13px] font-semibold text-neutral-900 dark:text-neutral-50">
                   {t('products.import.mappingTitle')}
                 </h3>
-                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-2 sm:grid-cols-2">
                   {FIELDS.map((field) => (
-                    <div key={field}>
+                    <div key={field} className="min-w-0">
                       <ModalFieldLabel>{t(FIELD_LABEL[field])}</ModalFieldLabel>
                       <Select
                         value={String(mapping[field])}

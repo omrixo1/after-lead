@@ -288,76 +288,81 @@ function CreateProductForm({
                   </button>
                 ) : null}
               </div>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-                <div className="min-w-0">
-                  <ModalFieldLabel>{t('products.create.sku')}</ModalFieldLabel>
-                  <input
-                    value={v.sku}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)),
-                      )
-                    }
-                    className={px.input}
-                    dir="ltr"
-                  />
+              {/* 2 rows so labels fit at 1024 / md modal (~600px) without overlapping. */}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <ModalFieldLabel>{t('products.create.sku')}</ModalFieldLabel>
+                    <input
+                      value={v.sku}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, sku: e.target.value } : x)),
+                        )
+                      }
+                      className={px.input}
+                      dir="ltr"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
+                      {t('products.create.barcode')}
+                    </ModalFieldLabel>
+                    <input
+                      value={v.barcode}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, barcode: e.target.value } : x)),
+                        )
+                      }
+                      className={px.input}
+                      dir="ltr"
+                    />
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
-                    {t('products.create.barcode')}
-                  </ModalFieldLabel>
-                  <input
-                    value={v.barcode}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, barcode: e.target.value } : x)),
-                      )
-                    }
-                    className={px.input}
-                    dir="ltr"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <ModalFieldLabel>{t('products.create.price')}</ModalFieldLabel>
-                  <input
-                    value={v.price}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, price: e.target.value } : x)),
-                      )
-                    }
-                    className={px.input}
-                    inputMode="decimal"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
-                    {t('products.create.cost')}
-                  </ModalFieldLabel>
-                  <input
-                    value={v.cost}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, cost: e.target.value } : x)),
-                      )
-                    }
-                    className={px.input}
-                    inputMode="decimal"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <ModalFieldLabel>{t('products.create.stock')}</ModalFieldLabel>
-                  <input
-                    type="number"
-                    min={0}
-                    value={v.stock}
-                    onChange={(e) =>
-                      setVariants((prev) =>
-                        prev.map((x, i) => (i === idx ? { ...x, stock: e.target.value } : x)),
-                      )
-                    }
-                    className={px.input}
-                  />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <ModalFieldLabel>{t('products.create.price')}</ModalFieldLabel>
+                    <input
+                      value={v.price}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, price: e.target.value } : x)),
+                        )
+                      }
+                      className={px.input}
+                      inputMode="decimal"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <ModalFieldLabel optional optionalLabel={`(${t('address.optional')})`}>
+                      {t('products.create.cost')}
+                    </ModalFieldLabel>
+                    <input
+                      value={v.cost}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, cost: e.target.value } : x)),
+                        )
+                      }
+                      className={px.input}
+                      inputMode="decimal"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <ModalFieldLabel>{t('products.create.stock')}</ModalFieldLabel>
+                    <input
+                      type="number"
+                      min={0}
+                      value={v.stock}
+                      onChange={(e) =>
+                        setVariants((prev) =>
+                          prev.map((x, i) => (i === idx ? { ...x, stock: e.target.value } : x)),
+                        )
+                      }
+                      className={px.input}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
