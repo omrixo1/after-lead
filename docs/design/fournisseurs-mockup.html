@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>After Lead — Fournisseurs (maquette cible)</title>
+<style>
+:root{--bg:#f6f6f7;--card:#fff;--line:#e6e6ea;--line2:#f0f0f2;--ink:#17171b;--mut:#6e6e78;--mut2:#9a9aa3;--brand:#ef5a2a;--green:#15803d;--green-50:#ecfdf3;--amber:#b45309;--amber-50:#fffbeb;--red:#c62828;--red-50:#fef2f2;--blue:#1d4ed8;--blue-50:#eff4ff;--side:#121214;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.app{display:grid;grid-template-columns:220px 1fr}
+.side{background:var(--side);color:#d6d6db;padding:14px 10px;min-height:100vh}
+.logo{display:flex;gap:8px;align-items:center;font-weight:700;font-size:17px;color:#fff;margin:2px 6px 14px}
+.logo i{width:20px;height:16px;background:var(--brand);clip-path:polygon(0 100%,45% 0,60% 0,100% 100%,72% 100%,52% 45%,30% 100%)}
+.ws{display:flex;gap:8px;align-items:center;padding:6px;border-radius:8px;margin-bottom:10px}
+.ws b{display:block;color:#fff}.ws small{color:#9a9aa3}
+.av{width:28px;height:28px;border-radius:6px;background:#7c9a3d;color:#fff;display:grid;place-items:center;font-weight:700}
+.nav a{display:block;padding:7px 10px;border-radius:7px;color:inherit}.nav a.sub{padding-left:28px;color:#a9a9b2}.nav a.on{background:#26262b;color:#fff}
+main{padding:18px 26px 40px;min-width:0}
+.screen{margin:6px 0 14px;font-size:11.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut2);font-weight:700;display:flex;gap:10px;align-items:center}
+.screen::after{content:"";flex:1;height:1px;background:var(--line)}
+.crumb{color:var(--mut);margin-bottom:8px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:14px}.top h1{margin:0;font-size:20px;font-weight:650}
+.sp{flex:1}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font:inherit;font-weight:550;color:var(--ink);display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}.btn.brand{background:var(--brand);border-color:var(--brand);color:#fff}.btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}.btn.sm{padding:4px 9px;font-size:12px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tab{padding:8px 10px;border-bottom:2px solid transparent;color:var(--mut);font-weight:550}.tab.on{color:var(--ink);border-color:var(--brand)}
+.cnt{background:#f1f1f3;border-radius:9px;padding:0 6px;font-size:11px;color:var(--mut);margin-left:4px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:14px}
+.kpis div{padding:12px 14px;border-right:1px solid var(--line2)}.kpis div:last-child{border-right:0}
+.kpis small{color:var(--mut);display:block;font-size:12px}.kpis b{font-size:20px;font-variant-numeric:tabular-nums}
+.flt{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line2)}
+.search{flex:0 0 300px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;color:var(--mut2)}
+.fc{border:1px solid var(--line);border-radius:20px;padding:3px 10px;color:var(--mut);font-weight:550;background:#fff}.fc.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:11.5px;padding:9px 14px;border-bottom:1px solid var(--line);background:#fafafa}
+td{padding:10px 14px;border-bottom:1px solid var(--line2);white-space:nowrap}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
+.nm{display:flex;gap:10px;align-items:center}.nm b{display:block}.nm small{color:var(--mut)}
+.ini{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;font-weight:700;color:#fff;font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:20px;padding:2px 9px;font-size:11.5px;font-weight:600}
+.c-n{background:#f1f1f3;color:var(--mut)}.c-g{background:var(--green-50);color:var(--green)}.c-r{background:var(--red-50);color:var(--red)}.c-b{background:var(--blue-50);color:var(--blue)}
+.red{color:var(--red);font-weight:600}.mut{color:var(--mut)}.mut2{color:var(--mut2)}.mono{font-family:var(--mono)}
+.foot{display:flex;gap:10px;align-items:center;padding:10px 14px;color:var(--mut)}
+/* modal */
+.overlay{background:rgba(23,23,27,.45);border-radius:14px;padding:40px 0;display:grid;place-items:center;margin-top:8px}
+.m{width:600px;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.25);overflow:hidden}
+.mh{display:flex;gap:12px;padding:18px 20px 14px;border-bottom:1px solid var(--line2)}
+.mh .ic{width:36px;height:36px;border-radius:10px;background:#f1f1f3;display:grid;place-items:center}
+.mh h2{margin:0;font-size:16px}.mh p{margin:2px 0 0;color:var(--mut)}
+.mb{padding:16px 20px;display:grid;gap:14px}
+.f label{display:block;font-weight:550;margin-bottom:6px}.f label span{color:var(--mut2);font-weight:400}
+.in{height:38px;border:1px solid var(--line);border-radius:9px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;color:var(--mut2)}
+.in.v{color:var(--ink)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg span{padding:6px 14px;color:var(--mut);font-weight:550}.seg span.on{background:var(--ink);color:#fff}
+.help{color:var(--mut2);font-size:12px;margin-top:5px}.warn{color:var(--amber);font-size:12px;margin-top:5px}
+.mf{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 20px;border-top:1px solid var(--line2);background:#fafafa}
+/* account */
+.hd{display:flex;gap:14px;align-items:center;padding:16px}
+.hd .ini{width:48px;height:48px;font-size:18px;border-radius:12px}
+.hd h2{margin:0;font-size:19px}.hd .meta{color:var(--mut);margin-top:3px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kp5{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line2)}
+.kp5 div{padding:12px 16px;border-right:1px solid var(--line2)}.kp5 div:last-child{border-right:0}
+.kp5 small{display:block;color:var(--mut);font-size:12px}.kp5 b{font-size:18px;font-variant-numeric:tabular-nums}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.dl{padding:4px 16px 10px}.dl div{display:grid;grid-template-columns:170px 1fr;padding:8px 0;border-bottom:1px solid var(--line2)}.dl div:last-child{border-bottom:0}
+.dl dt{color:var(--mut)}
+.ch{padding:12px 16px;border-bottom:1px solid var(--line2);display:flex;align-items:center}.ch h3{margin:0;font-size:14px}
+.tl{padding:6px 16px 12px}.tl div{display:grid;grid-template-columns:14px 1fr auto;gap:10px;padding:8px 0;border-bottom:1px solid var(--line2)}.tl div:last-child{border-bottom:0}
+.dot{width:8px;height:8px;border-radius:50%;margin-top:5px}
+.rules{margin-top:22px;background:#fff;border:1px dashed #d4d4da;border-radius:12px;padding:12px 18px}.rules li{margin:3px 0}
+</style></head><body>
+<div class="app">
+<aside class="side">
+  <div class="logo"><i></i>After Lead</div>
+  <div class="ws"><div class="av">V</div><div><b>Vea</b><small>afterlead-test.myshopify.com</small></div></div>
+  <nav class="nav"><a>Accueil</a><a>Commandes</a><a>Entrepôt</a><a>Expédition</a><a>Produits</a><a class="sub">Catalogue</a><a class="sub">Stock</a><a class="sub on">Achats</a><a>Finance</a><a>Analytique</a></nav>
+</aside>
+<main>
+
+<!-- ============ SCREEN 1: LIST ============ -->
+<div class="screen">Écran 1 — Liste des fournisseurs</div>
+<div class="crumb">Produits / Achats</div>
+<div class="top"><h1>Achats</h1><span class="sp"></span><button class="btn">Nouveau bon de commande</button><button class="btn brand">+ Nouveau fournisseur</button></div>
+<div class="tabs"><div class="tab on">Fournisseurs <span class="cnt">6</span></div><div class="tab">Bons de commande <span class="cnt">14</span></div><div class="tab">Réceptions</div><div class="tab">Paiements</div></div>
+
+<section class="card kpis">
+  <div><small>Fournisseurs actifs</small><b>6</b></div>
+  <div><small>Acheté ce mois</small><b>18 450,000</b> <span class="mut">TND</span></div>
+  <div><small>Solde dû total</small><b class="red">7 230,500</b> <span class="mut">TND</span></div>
+  <div><small>Bons en attente de réception</small><b>3</b></div>
+</section>
+
+<section class="card">
+  <div class="flt"><div class="search">🔍 Nom, MF, téléphone…</div><span class="fc on">Tous 6</span><span class="fc">Solde dû 3</span><span class="fc">Archivés 1</span><span class="sp"></span><span class="mut">Activité ▾</span><span class="mut" style="margin-left:10px">Gouvernorat ▾</span></div>
+  <table>
+    <thead><tr><th>Fournisseur</th><th>Activité</th><th>Téléphone</th><th>Gouvernorat</th><th class="r">Total acheté</th><th class="r">Solde dû</th><th>Dernier achat</th><th></th></tr></thead>
+    <tbody>
+      <tr><td><div class="nm"><span class="ini" style="background:#2563eb">EC</span><div><b>Emballages Carthage SARL</b><small class="mono">MF 1234567/A/M/000</small></div></div></td><td><span class="chip c-n">Emballage</span></td><td>71 234 567</td><td>Ben Arous</td><td class="r">42 300,000</td><td class="r red">3 850,000</td><td class="mut">28 nov.</td><td class="mut">›</td></tr>
+      <tr><td><div class="nm"><span class="ini" style="background:#7c3aed">LA</span><div><b>Laboratoire Andalous</b><small class="mono">MF 0987654/B/M/000</small></div></div></td><td><span class="chip c-n">Cosmétique</span></td><td>98 765 432</td><td>Sfax</td><td class="r">96 120,000</td><td class="r red">3 380,500</td><td class="mut">2 déc.</td><td class="mut">›</td></tr>
+      <tr><td><div class="nm"><span class="ini" style="background:#0d9488">KB</span><div><b>Karim Ben Salah</b><small>Personne physique</small></div></div></td><td><span class="chip c-n">Matière première</span></td><td>22 111 333</td><td>Nabeul</td><td class="r">12 600,000</td><td class="r mut">0,000</td><td class="mut">15 nov.</td><td class="mut">›</td></tr>
+      <tr><td><div class="nm"><span class="ini" style="background:#ea580c">IT</span><div><b>Imprimerie Tunis Print</b><small class="mono">MF 5566778/C/M/000</small></div></div></td><td><span class="chip c-n">Impression</span></td><td>70 222 444</td><td>Ariana</td><td class="r">8 940,000</td><td class="r mut">0,000</td><td class="mut">10 nov.</td><td class="mut">›</td></tr>
+    </tbody>
+  </table>
+  <div class="foot"><span>1–4 sur 6</span><span class="sp"></span><button class="btn sm">‹</button><span>1 / 2</span><button class="btn sm">›</button></div>
+</section>
+
+<!-- ============ SCREEN 2: MODAL ============ -->
+<div class="screen" style="margin-top:30px">Écran 2 — « Nouveau fournisseur » (modale md)</div>
+<div class="overlay"><div class="m">
+  <div class="mh"><div class="ic">🏢</div><div><h2>Nouveau fournisseur</h2><p>Le reste se complète dans sa fiche.</p></div><span class="sp"></span><span class="mut">✕</span></div>
+  <div class="mb">
+    <div class="seg"><span class="on">Société</span><span>Personne physique</span></div>
+    <div class="row2">
+      <div class="f"><label>Raison sociale</label><div class="in v">Emballages Carthage SARL</div></div>
+      <div class="f"><label>Nom commercial <span>(optionnel)</span></label><div class="in">—</div></div>
+    </div>
+    <div class="row2">
+      <div class="f"><label>Activité</label><div class="in v">Emballage <span>▾</span></div></div>
+      <div class="f"><label>Matricule fiscal <span>(optionnel)</span></label><div class="in v mono">1234567/A/M/000</div><div class="warn">⚠ Ce MF existe déjà : « Emballages Carthage » (archivé)</div></div>
+    </div>
+    <div class="row3">
+      <div class="f"><label>Téléphone</label><div class="in v">71 234 567</div></div>
+      <div class="f"><label>Contact <span>(optionnel)</span></label><div class="in">Nom du contact</div></div>
+      <div class="f"><label>Conditions <span>(optionnel)</span></label><div class="in v">30 jours <span>▾</span></div></div>
+    </div>
+    <div class="row2">
+      <div class="f"><label>Gouvernorat</label><div class="in v">Ben Arous <span>▾</span></div></div>
+      <div class="f"><label>Délégation</label><div class="in v">Mégrine <span>▾</span></div></div>
+    </div>
+  </div>
+  <div class="mf"><span class="help" style="margin:0">Adresse complète, RIB, documents : dans la fiche.</span><span><button class="btn ghost">Annuler</button> <button class="btn pri">Créer et ouvrir la fiche</button></span></div>
+</div></div>
+
+<!-- ============ SCREEN 3: ACCOUNT ============ -->
+<div class="screen" style="margin-top:30px">Écran 3 — Compte fournisseur</div>
+<div class="crumb">Achats / Fournisseurs / Emballages Carthage SARL</div>
+<section class="card" style="margin-bottom:14px">
+  <div class="hd">
+    <span class="ini" style="background:#2563eb">EC</span>
+    <div><h2>Emballages Carthage SARL</h2>
+      <div class="meta"><span class="chip c-n">Société</span><span class="chip c-n">Emballage</span><span class="mono">MF 1234567/A/M/000</span><span>· 71 234 567</span><span class="chip c-g">● Actif</span></div></div>
+    <span class="sp"></span>
+    <button class="btn">📞 Appeler</button><button class="btn">WhatsApp</button><button class="btn">Enregistrer un paiement</button><button class="btn pri">+ Bon de commande</button><button class="btn ghost">⋯</button>
+  </div>
+  <div class="kp5">
+    <div><small>Total acheté</small><b>42 300,000</b></div>
+    <div><small>Payé</small><b>38 450,000</b></div>
+    <div><small>Solde dû</small><b class="red">3 850,000</b></div>
+    <div><small>Dernier achat</small><b>28 nov.</b></div>
+    <div><small>Délai moyen</small><b>4 j</b></div>
+  </div>
+</section>
+
+<div class="tabs"><div class="tab on">Aperçu</div><div class="tab">Bons de commande <span class="cnt">9</span></div><div class="tab">Réceptions <span class="cnt">8</span></div><div class="tab">Paiements <span class="cnt">7</span></div><div class="tab">Produits fournis <span class="cnt">5</span></div><div class="tab">Dépenses <span class="cnt">2</span></div><div class="tab">Documents <span class="cnt">3</span></div><div class="tab">Historique</div></div>
+
+<div class="grid2">
+  <section class="card">
+    <div class="ch"><h3>Informations</h3><span class="sp"></span><button class="btn sm ghost">Modifier</button></div>
+    <dl class="dl">
+      <div><dt>Type</dt><dd>Société</dd></div>
+      <div><dt>Raison sociale</dt><dd>Emballages Carthage SARL</dd></div>
+      <div><dt>Matricule fiscal</dt><dd class="mono">1234567/A/M/000</dd></div>
+      <div><dt>RNE</dt><dd class="mono">B0123452019</dd></div>
+      <div><dt>Contact</dt><dd>Sami Trabelsi · 98 456 123</dd></div>
+      <div><dt>Email</dt><dd>contact@emballages-carthage.tn</dd></div>
+      <div><dt>Adresse</dt><dd>Zone industrielle, Mégrine, Ben Arous</dd></div>
+    </dl>
+  </section>
+  <section class="card">
+    <div class="ch"><h3>Paiement</h3><span class="sp"></span><button class="btn sm ghost">Modifier</button></div>
+    <dl class="dl">
+      <div><dt>Conditions</dt><dd>30 jours</dd></div>
+      <div><dt>Mode préféré</dt><dd>Virement</dd></div>
+      <div><dt>RIB</dt><dd class="mono">•••• •••• •••• 4521 <a class="mut" style="margin-left:8px;text-decoration:underline">Afficher</a></dd></div>
+      <div><dt>Échéance la plus proche</dt><dd><span class="chip c-r">BC-00041 · 1 850,000 · dans 3 j</span></dd></div>
+    </dl>
+    <div class="ch" style="border-top:1px solid var(--line2)"><h3>Dernière activité</h3></div>
+    <div class="tl">
+      <div><span class="dot" style="background:var(--green)"></span><span>Paiement 2 000,000 TND (virement) · BC-00039</span><span class="mut2">1 déc.</span></div>
+      <div><span class="dot" style="background:var(--blue)"></span><span>Réception BC-00041 · 1 200 sachets</span><span class="mut2">28 nov.</span></div>
+      <div><span class="dot" style="background:#a1a1aa"></span><span>MF modifié par Dali</span><span class="mut2">20 nov.</span></div>
+    </div>
+  </section>
+</div>
+
+<div class="rules"><b>Règles</b><ul>
+<li>Liste : une ligne = un fournisseur, clic → fiche. Pas de formulaire en ligne dans la page.</li>
+<li>Création : modale courte (identité + contact + adresse), bouton « Créer et ouvrir la fiche ». Le reste se complète dans la fiche.</li>
+<li>MF : format libre vérifié (1234567/A/M/000), avertissement en cas de doublon, jamais bloquant pour un archivé.</li>
+<li>Solde dû = achats reçus − paiements, même chiffre partout (liste, fiche, Finance), rouge si &gt; 0.</li>
+<li>RIB masqué, « Afficher » réservé Propriétaire/Admin et journalisé.</li>
+<li>Montants TND 3 décimales, onglets avec compteurs, listes paginées côté serveur.</li>
+</ul></div>
+</main></div>
+</body></html>

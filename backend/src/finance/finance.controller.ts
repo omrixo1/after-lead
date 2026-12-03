@@ -356,6 +356,20 @@ export class FinanceController {
 
   // ─── Approvisionnement / payables ─────────────────────────────────
   @RequirePermission('procurement.view')
+  @Get('suppliers/summary')
+  async suppliersSummary(@Req() req: AuthedRequest) {
+    const { tenantId, actor } = await this.ctx(req)
+    return this.procurement.suppliersSummary(tenantId, actor.role)
+  }
+
+  @RequirePermission('procurement.view')
+  @Get('suppliers/mf-check')
+  async supplierMfCheck(@Req() req: AuthedRequest, @Query('mf') mf?: string) {
+    const { tenantId } = await this.ctx(req)
+    return this.procurement.checkSupplierMf(tenantId, mf)
+  }
+
+  @RequirePermission('procurement.view')
   @Get('suppliers')
   async suppliers(
     @Req() req: AuthedRequest,

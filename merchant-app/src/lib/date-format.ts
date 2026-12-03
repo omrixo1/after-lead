@@ -50,6 +50,14 @@ function toDate(value: string | number | Date | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+/** Calendar date only (« 28 nov. »), without time. */
+export function formatAppDateShort(value: string | number | Date | null | undefined): string {
+  const d = toDate(value)
+  return d
+    ? d.toLocaleString(currentAppDateLocale(), { day: 'numeric', month: 'short' })
+    : '—'
+}
+
 /** Date + time without seconds (« 12 nov. 2026, 14:05 »), in the user's language and numerals. */
 export function formatAppDateTime(value: string | number | Date | null | undefined): string {
   const d = toDate(value)

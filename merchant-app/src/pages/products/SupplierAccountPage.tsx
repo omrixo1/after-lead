@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { MessageCircle, Phone } from 'lucide-react'
-import { KpiCard } from '@afterlead/ui'
-import { Skeleton } from '@afterlead/ui'
+import { MessageCircle, MoreHorizontal, Phone, Plus } from 'lucide-react'
+import { Skeleton, initialsOf } from '@afterlead/ui'
 
 import { useAuth } from '@/auth/auth-context'
 import { Button } from '@/components/ui/button'
@@ -15,14 +14,19 @@ import {
   revealFinanceSupplierRib,
   updateFinanceSupplier,
 } from '@/lib/finance-api'
-import { formatAppDateTime } from '@/lib/date-format'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { formatAppDateShort, formatAppDateTime } from '@/lib/date-format'
+import { stableLogoColor } from '@/lib/workspace-logo-color'
 import { useI18n, type MessageKey } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 import {
-  FINANCE_KPI_GRID,
   FinanceEmpty,
   FinanceField,
-  FinanceMoneyKpi,
   FinanceSection,
   FinanceSkeleton,
   FinanceTable,
@@ -59,6 +63,32 @@ function waHref(phone: string | null | undefined): string | null {
   const digits = (phone ?? '').replace(/\D/g, '')
   if (!digits) return null
   return `https://wa.me/${digits}`
+}
+
+function InfoRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,170px)_1fr] gap-2 border-b border-neutral-100 py-2 last:border-0 dark:border-neutral-800">
+      <dt className="text-neutral-500">{label}</dt>
+      <dd className="min-w-0 text-neutral-900 dark:text-neutral-100">{children}</dd>
+    </div>
+  )
+}
+
+function SupplierHeroAvatar({ name, size = 'md' }: { name: string; size?: 'md' | 'lg' }) {
+  const initials = initialsOf(name).slice(0, 2).toUpperCase()
+  const lg = size === 'lg'
+  return (
+    <span
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-xl font-bold text-white',
+        lg ? 'size-12 text-[18px]' : 'size-8 text-[12px]',
+      )}
+      style={{ backgroundColor: stableLogoColor(name) }}
+      aria-hidden
+    >
+      {initials}
+    </span>
+  )
 }
 
 function SupplierPaginatedTab({
@@ -156,6 +186,9 @@ export function SupplierAccountPage() {
   const [ribFull, setRibFull] = useState<string | null>(null)
   const [revealBusy, setRevealBusy] = useState(false)
   const [tab, setTab] = useState('overview')
+  const [tabCounts, setTabCounts] = useState<Partial<Record<SupplierTab, number>>>({})
+  const [recentHistory, setRecentHistory] = useState<Array<Record<string, unknown>>>([])
+  const [nextDue, setNextDue] = useState<Record<string, unknown> | null>(null)
 
   const [editPaymentTerms, setEditPaymentTerms] = useState('')
   const [editPreferredPayment, setEditPreferredPayment] = useState('')
@@ -188,6 +221,30 @@ export function SupplierAccountPage() {
     void reload()
   }, [reload])
 
+  useEffect(() => {
+    if (!token || !id) return
+    void Promise.all(
+      TAB_UI.map(async (x) => {
+        const raw = await fetchSupplierTab(token, id, x.id, 1, 1)
+        const data = raw as { total?: number }
+        return [x.id, data.total ?? 0] as const
+      }),
+    ).then((pairs) => {
+      const next: Partial<Record<SupplierTab, number>> = {}
+      for (const [k, v] of pairs) next[k] = v
+      setTabCounts(next)
+    })
+    void fetchSupplierTab(token, id, 'history', 1, 3).then((raw) => {
+      const data = raw as { items?: Array<Record<string, unknown>> }
+      setRecentHistory(data.items ?? [])
+    })
+    void fetchSupplierTab(token, id, 'purchases', 1, 30).then((raw) => {
+      const data = raw as { items?: Array<Record<string, unknown>> }
+      const open = (data.items ?? []).find((p) => moneyMillimes(p.owed) > 0)
+      setNextDue(open ?? null)
+    })
+  }, [token, id])
+
   const kpis = useMemo(() => {
     const k = (detail?.kpis as Record<string, unknown> | undefined) ?? detail
     return {
@@ -211,35 +268,66 @@ export function SupplierAccountPage() {
     ribFull ??
     (detail.rib != null ? String(detail.rib) : null) ??
     String(detail.ribMasked ?? t('supplier.ribHidden'))
+  const supplierName = String(detail.name)
+  const statusKey = String(detail.status ?? 'ACTIVE')
+  const addressLine = [
+    detail.addressLine ?? detail.address,
+    detail.delegation,
+    detail.governorate,
+  ]
+    .filter(Boolean)
+    .join(', ')
+  const contactLine = [detail.contactName, detail.phone2 ?? detail.phone].filter(Boolean).join(' · ')
+
+  const tabCountBadge = (n?: number) =>
+    n != null && n > 0 ? (
+      <span className="ms-1 rounded-md bg-neutral-100 px-1.5 py-px text-[11px] font-medium text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">
+        {n}
+      </span>
+    ) : null
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <Link
-            to="/app/products/achats?tab=fournisseurs"
-            className="text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
-          >
-            ← {t('nav.tab.fournisseurs')}
-          </Link>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <h1 className="text-[22px] font-semibold tracking-tight">{String(detail.name)}</h1>
-            <span className="rounded-full border border-neutral-200 px-2 py-0.5 text-[11px] font-medium dark:border-neutral-700">
-              {t(`supplier.type.${supplierType}` as MessageKey)}
-            </span>
-            {detail.activite ? (
-              <span className="text-[13px] text-neutral-500">{String(detail.activite)}</span>
-            ) : null}
-          </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-neutral-600 dark:text-neutral-400">
-            {detail.mf ? (
-              <span>
-                {t('supplier.mf')}: {String(detail.mf)}
+      <Link
+        to="/app/products/achats?tab=fournisseurs"
+        className="text-[12px] font-medium text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200"
+      >
+        ← {t('nav.tab.fournisseurs')}
+      </Link>
+
+      <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <SupplierHeroAvatar name={supplierName} size="lg" />
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[19px] font-semibold tracking-tight">{supplierName}</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px]">
+              <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                {t(`supplier.type.${supplierType}` as MessageKey)}
               </span>
-            ) : null}
-            {phone ? <span>{t('supplier.phone')}: {phone}</span> : null}
+              {detail.activite ? (
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                  {String(detail.activite)}
+                </span>
+              ) : null}
+              {detail.mf ? (
+                <span className="font-mono text-neutral-600 dark:text-neutral-400">
+                  MF {String(detail.mf)}
+                </span>
+              ) : null}
+              {phone ? <span className="text-neutral-600 dark:text-neutral-400">{phone}</span> : null}
+              <span
+                className={cn(
+                  'rounded-full px-2 py-0.5 font-semibold',
+                  statusKey === 'ACTIVE'
+                    ? 'bg-emerald-50 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300'
+                    : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800',
+                )}
+              >
+                {t(`supplier.status.${statusKey}` as MessageKey)}
+              </span>
+            </div>
           </div>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {phone ? (
               <Button type="button" variant="secondary" size="sm" asChild>
                 <a href={`tel:${phone}`}>
@@ -256,240 +344,273 @@ export function SupplierAccountPage() {
                 </a>
               </Button>
             ) : null}
+            <Button type="button" variant="secondary" size="sm" asChild>
+              <Link to="/app/finance?tab=fournisseurs-a-payer">{t('supplier.action.payment')}</Link>
+            </Button>
+            <Button type="button" size="sm" asChild>
+              <Link to="/app/products/achats?tab=bons">
+                <Plus className="size-3.5" />
+                {t('supplier.action.newPo')}
+              </Link>
+            </Button>
+            {manage ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="sm" aria-label={t('supplier.action.edit')}>
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setEditing(true)}>{t('supplier.action.edit')}</DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={async () => {
+                      if (!token) return
+                      await archiveFinanceSupplier(token, id)
+                      navigate('/app/products/achats?tab=fournisseurs')
+                    }}
+                  >
+                    {t('supplier.action.archive')}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" size="sm" asChild>
-            <Link to="/app/products/achats?tab=bons">{t('supplier.action.newPo')}</Link>
-          </Button>
-          <Button type="button" variant="secondary" size="sm" asChild>
-            <Link to="/app/finance?tab=fournisseurs-a-payer">{t('supplier.action.payment')}</Link>
-          </Button>
-          {manage ? (
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setEditing((e) => !e)
-                }}
-              >
-                {t('supplier.action.edit')}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={async () => {
-                  if (!token) return
-                  await archiveFinanceSupplier(token, id)
-                  navigate('/app/products/achats?tab=fournisseurs')
-                }}
-              >
-                {t('supplier.action.archive')}
-              </Button>
-            </>
-          ) : null}
+        <div className="grid grid-cols-2 border-t border-neutral-100 sm:grid-cols-5 dark:border-neutral-800 [&>div]:border-e [&>div]:border-neutral-100 [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-neutral-800">
+          <div className="px-4 py-3">
+            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.purchased')}</p>
+            <p className="mt-1 text-[18px] font-semibold tabular-nums">{millimesToLabel(kpis.purchased)}</p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.paid')}</p>
+            <p className="mt-1 text-[18px] font-semibold tabular-nums">{millimesToLabel(kpis.paid)}</p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.owed')}</p>
+            <p
+              className={cn(
+                'mt-1 text-[18px] font-semibold tabular-nums',
+                kpis.owed > 0 ? 'text-red-600 dark:text-red-400' : undefined,
+              )}
+            >
+              {millimesToLabel(kpis.owed)}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.lastPurchase')}</p>
+            <p className="mt-1 text-[18px] font-semibold tabular-nums">
+              {kpis.lastPurchaseAt ? formatAppDateShort(kpis.lastPurchaseAt) : '—'}
+            </p>
+          </div>
+          <div className="px-4 py-3">
+            <p className="text-[12px] text-neutral-500">{t('supplier.kpi.lead')}</p>
+            <p className="mt-1 text-[18px] font-semibold tabular-nums">
+              {kpis.avgLeadDays != null ? t('supplier.kpi.leadDays', { n: String(kpis.avgLeadDays) }) : '—'}
+            </p>
+          </div>
         </div>
-      </div>
-
-      <div className={FINANCE_KPI_GRID}>
-        <FinanceMoneyKpi label={t('supplier.kpi.purchased')} millimes={kpis.purchased} />
-        <FinanceMoneyKpi label={t('supplier.kpi.paid')} millimes={kpis.paid} tone="positive" />
-        <FinanceMoneyKpi
-          label={t('supplier.kpi.owed')}
-          millimes={kpis.owed}
-          tone={kpis.owed > 0 ? 'negative' : 'neutral'}
-        />
-        <KpiCard
-          className="h-full"
-          label={t('supplier.kpi.lastPurchase')}
-          value={0}
-          format={() => (kpis.lastPurchaseAt ? formatAppDateTime(kpis.lastPurchaseAt) : '—')}
-        />
-        <KpiCard
-          className="h-full"
-          label={t('supplier.kpi.lead')}
-          value={0}
-          format={() =>
-            kpis.avgLeadDays != null
-              ? t('supplier.kpi.leadDays', { n: String(kpis.avgLeadDays) })
-              : '—'
-          }
-        />
-      </div>
+      </section>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="h-auto flex-wrap justify-start gap-1 bg-transparent p-0">
-          <TabsTrigger value="overview" className="text-[13px]">
+        <TabsList className="h-auto w-full flex-wrap justify-start gap-1 border-b border-neutral-200 bg-transparent p-0 dark:border-neutral-800">
+          <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent text-[13px] data-[state=active]:border-brand data-[state=active]:bg-transparent">
             {t('supplier.tab.overview')}
           </TabsTrigger>
           {TAB_UI.map((x) => (
-            <TabsTrigger key={x.id} value={x.id} className="text-[13px]">
+            <TabsTrigger
+              key={x.id}
+              value={x.id}
+              className="rounded-none border-b-2 border-transparent text-[13px] data-[state=active]:border-brand data-[state=active]:bg-transparent"
+            >
               {t(x.labelKey)}
+              {tabCountBadge(tabCounts[x.id])}
             </TabsTrigger>
           ))}
         </TabsList>
 
         <TabsContent value="overview" className="mt-4">
-          <FinanceSection title={t('supplier.tab.overview')}>
-            <div className="grid gap-4 md:grid-cols-2">
-              <dl className="space-y-2 text-[13px]">
-                <div>
-                  <dt className="text-neutral-500">{t('supplier.type')}</dt>
-                  <dd>{t(`supplier.type.${supplierType}` as MessageKey)}</dd>
-                </div>
-                {detail.raisonSociale ? (
-                  <div>
-                    <dt className="text-neutral-500">{t('supplier.raisonSociale')}</dt>
-                    <dd>{String(detail.raisonSociale)}</dd>
-                  </div>
-                ) : null}
-                {detail.firstName || detail.lastName ? (
-                  <div>
-                    <dt className="text-neutral-500">{t('supplier.firstName')} / {t('supplier.lastName')}</dt>
-                    <dd>
+          <div className="grid gap-4 md:grid-cols-2">
+            <FinanceSection
+              title={t('supplier.section.information')}
+              actions={
+                manage ? (
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setEditing((e) => !e)}>
+                    {t('supplier.action.edit')}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {editing && manage ? (
+                <form
+                  className="flex flex-col gap-3"
+                  onSubmit={async (e) => {
+                    e.preventDefault()
+                    if (!token) return
+                    setSaving(true)
+                    try {
+                      await updateFinanceSupplier(token, id, {
+                        paymentTerms: editPaymentTerms.trim() || null,
+                        preferredPaymentMethod: editPreferredPayment.trim() || null,
+                        note: editNote.trim() || null,
+                        address: editAddress.trim() || null,
+                        contactName: editContactName.trim() || null,
+                        phone: editPhone.trim() || null,
+                      })
+                      setEditing(false)
+                      await reload()
+                    } finally {
+                      setSaving(false)
+                    }
+                  }}
+                >
+                  <FinanceField label={t('supplier.contactName')}>
+                    <input
+                      className={financeInputClass}
+                      value={editContactName}
+                      onChange={(e) => setEditContactName(e.target.value)}
+                    />
+                  </FinanceField>
+                  <FinanceField label={t('supplier.phone')}>
+                    <input
+                      className={financeInputClass}
+                      value={editPhone}
+                      onChange={(e) => setEditPhone(e.target.value)}
+                    />
+                  </FinanceField>
+                  <FinanceField label={t('supplier.address')}>
+                    <textarea
+                      className={cn(financeInputClass, 'min-h-20 resize-none py-2')}
+                      value={editAddress}
+                      onChange={(e) => setEditAddress(e.target.value)}
+                    />
+                  </FinanceField>
+                  <FinanceField label={t('supplier.paymentTerms')}>
+                    <input
+                      className={financeInputClass}
+                      value={editPaymentTerms}
+                      onChange={(e) => setEditPaymentTerms(e.target.value)}
+                    />
+                  </FinanceField>
+                  <FinanceField label={t('supplier.preferredPayment')}>
+                    <input
+                      className={financeInputClass}
+                      value={editPreferredPayment}
+                      onChange={(e) => setEditPreferredPayment(e.target.value)}
+                    />
+                  </FinanceField>
+                  <FinanceField label={t('supplier.note')}>
+                    <textarea
+                      className={cn(financeInputClass, 'min-h-20 resize-none py-2')}
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                    />
+                  </FinanceField>
+                  <Button type="submit" size="sm" disabled={saving}>
+                    {saving ? t('common.saving') : t('supplier.save')}
+                  </Button>
+                </form>
+              ) : (
+                <dl className="text-[13px]">
+                  <InfoRow label={t('supplier.type')}>{t(`supplier.type.${supplierType}` as MessageKey)}</InfoRow>
+                  {detail.raisonSociale ? (
+                    <InfoRow label={t('supplier.raisonSociale')}>{String(detail.raisonSociale)}</InfoRow>
+                  ) : null}
+                  {detail.firstName || detail.lastName ? (
+                    <InfoRow label={`${t('supplier.firstName')} / ${t('supplier.lastName')}`}>
                       {[detail.firstName, detail.lastName].filter(Boolean).join(' ')}
-                    </dd>
-                  </div>
-                ) : null}
-                {detail.nomCommercial ? (
-                  <div>
-                    <dt className="text-neutral-500">{t('supplier.nomCommercial')}</dt>
-                    <dd>{String(detail.nomCommercial)}</dd>
-                  </div>
-                ) : null}
-                {detail.governorate ? (
-                  <div>
-                    <dt className="text-neutral-500">{t('supplier.filter.governorate')}</dt>
-                    <dd>{String(detail.governorate)}</dd>
-                  </div>
-                ) : null}
-              </dl>
-              <dl className="space-y-2 text-[13px]">
-                {editing && manage ? (
-                  <form
-                    className="flex flex-col gap-3"
-                    onSubmit={async (e) => {
-                      e.preventDefault()
-                      if (!token) return
-                      setSaving(true)
-                      try {
-                        await updateFinanceSupplier(token, id, {
-                          paymentTerms: editPaymentTerms.trim() || null,
-                          preferredPaymentMethod: editPreferredPayment.trim() || null,
-                          note: editNote.trim() || null,
-                          address: editAddress.trim() || null,
-                          contactName: editContactName.trim() || null,
-                          phone: editPhone.trim() || null,
-                        })
-                        setEditing(false)
-                        await reload()
-                      } finally {
-                        setSaving(false)
-                      }
-                    }}
-                  >
-                    <FinanceField label={t('supplier.paymentTerms')}>
-                      <input
-                        className={financeInputClass}
-                        value={editPaymentTerms}
-                        onChange={(e) => setEditPaymentTerms(e.target.value)}
-                      />
-                    </FinanceField>
-                    <FinanceField label={t('supplier.preferredPayment')}>
-                      <input
-                        className={financeInputClass}
-                        value={editPreferredPayment}
-                        onChange={(e) => setEditPreferredPayment(e.target.value)}
-                      />
-                    </FinanceField>
-                    <FinanceField label={t('supplier.contactName')}>
-                      <input
-                        className={financeInputClass}
-                        value={editContactName}
-                        onChange={(e) => setEditContactName(e.target.value)}
-                      />
-                    </FinanceField>
-                    <FinanceField label={t('supplier.phone')}>
-                      <input
-                        className={financeInputClass}
-                        value={editPhone}
-                        onChange={(e) => setEditPhone(e.target.value)}
-                      />
-                    </FinanceField>
-                    <FinanceField label={t('supplier.address')}>
-                      <textarea
-                        className={cn(financeInputClass, 'min-h-20 resize-none py-2')}
-                        value={editAddress}
-                        onChange={(e) => setEditAddress(e.target.value)}
-                      />
-                    </FinanceField>
-                    <FinanceField label={t('supplier.note')}>
-                      <textarea
-                        className={cn(financeInputClass, 'min-h-20 resize-none py-2')}
-                        value={editNote}
-                        onChange={(e) => setEditNote(e.target.value)}
-                      />
-                    </FinanceField>
-                    <Button type="submit" size="sm" disabled={saving}>
-                      {saving ? t('common.saving') : t('supplier.save')}
-                    </Button>
-                  </form>
-                ) : (
-                  <>
-                    <div>
-                      <dt className="text-neutral-500">{t('supplier.paymentTerms')}</dt>
-                      <dd>{String(detail.paymentTerms ?? '—')}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-neutral-500">{t('supplier.preferredPayment')}</dt>
-                      <dd>{String(detail.preferredPaymentMethod ?? '—')}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-neutral-500">{t('supplier.rib')}</dt>
-                      <dd className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[12px]">{ribDisplay}</span>
-                        {canRevealRib && !ribFull && detail.rib == null ? (
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            size="sm"
-                            disabled={revealBusy}
-                            onClick={async () => {
-                              if (!token) return
-                              setRevealBusy(true)
-                              try {
-                                const res = await revealFinanceSupplierRib(token, id)
-                                setRibFull(res.rib)
-                              } finally {
-                                setRevealBusy(false)
-                              }
-                            }}
-                          >
-                            {t('supplier.ribReveal')}
-                          </Button>
-                        ) : null}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-neutral-500">{t('supplier.contactName')}</dt>
-                      <dd>{String(detail.contactName ?? '—')}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-neutral-500">{t('supplier.address')}</dt>
-                      <dd>{String(detail.address ?? '—')}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-neutral-500">{t('supplier.note')}</dt>
-                      <dd>{String(detail.note ?? '—')}</dd>
-                    </div>
-                  </>
-                )}
-              </dl>
+                    </InfoRow>
+                  ) : null}
+                  {detail.mf ? (
+                    <InfoRow label={t('supplier.mf')}>
+                      <span className="font-mono">{String(detail.mf)}</span>
+                    </InfoRow>
+                  ) : null}
+                  {detail.rne ? (
+                    <InfoRow label={t('supplier.rne')}>
+                      <span className="font-mono">{String(detail.rne)}</span>
+                    </InfoRow>
+                  ) : null}
+                  {contactLine ? <InfoRow label={t('supplier.contactName')}>{contactLine}</InfoRow> : null}
+                  {detail.email ? <InfoRow label={t('supplier.email')}>{String(detail.email)}</InfoRow> : null}
+                  {addressLine ? <InfoRow label={t('supplier.address')}>{addressLine}</InfoRow> : null}
+                </dl>
+              )}
+            </FinanceSection>
+
+            <div className="flex flex-col gap-4">
+              <FinanceSection title={t('supplier.section.payment')}>
+                <dl className="text-[13px]">
+                  <InfoRow label={t('supplier.paymentTerms')}>{String(detail.paymentTerms ?? '—')}</InfoRow>
+                  <InfoRow label={t('supplier.preferredPayment')}>
+                    {String(detail.preferredPaymentMethod ?? '—')}
+                  </InfoRow>
+                  <InfoRow label={t('supplier.rib')}>
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[12px]">{ribDisplay}</span>
+                      {canRevealRib && !ribFull && detail.rib == null ? (
+                        <button
+                          type="button"
+                          className="text-[12px] text-neutral-500 underline hover:text-neutral-800 dark:hover:text-neutral-200"
+                          disabled={revealBusy}
+                          onClick={async () => {
+                            if (!token) return
+                            setRevealBusy(true)
+                            try {
+                              const res = await revealFinanceSupplierRib(token, id)
+                              setRibFull(res.rib)
+                            } finally {
+                              setRevealBusy(false)
+                            }
+                          }}
+                        >
+                          {t('supplier.ribShow')}
+                        </button>
+                      ) : null}
+                    </span>
+                  </InfoRow>
+                  {nextDue ? (
+                    <InfoRow label={t('supplier.nextDue')}>
+                      <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                        {String(nextDue.number ?? nextDue.id)} · {millimesToLabel(moneyMillimes(nextDue.owed))}
+                      </span>
+                    </InfoRow>
+                  ) : null}
+                </dl>
+              </FinanceSection>
+
+              <FinanceSection title={t('supplier.section.recentActivity')}>
+                <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                  {recentHistory.length === 0 ? (
+                    <li className="py-2 text-[13px] text-neutral-500">{t('finance.empty.suppliersDesc')}</li>
+                  ) : (
+                    recentHistory.map((h) => {
+                      const action = String(h.action ?? '')
+                      const actionKey = `activity.action.${action}` as MessageKey
+                      const actionLabel = t(actionKey)
+                      const label =
+                        actionLabel !== actionKey
+                          ? actionLabel
+                          : h.description && h.description !== action
+                            ? String(h.description)
+                            : action
+                      return (
+                        <li
+                          key={String(h.id)}
+                          className="grid grid-cols-[10px_1fr_auto] items-start gap-2 py-2 text-[13px]"
+                        >
+                          <span className="mt-1.5 size-2 rounded-full bg-neutral-400" aria-hidden />
+                          <span>{label}</span>
+                          <span className="text-[12px] text-neutral-500">
+                            {h.occurredAt ? formatAppDateShort(h.occurredAt as string) : '—'}
+                          </span>
+                        </li>
+                      )
+                    })
+                  )}
+                </ul>
+              </FinanceSection>
             </div>
-          </FinanceSection>
+          </div>
         </TabsContent>
 
         {token ? (
@@ -637,10 +758,16 @@ export function SupplierAccountPage() {
                     const action = String(h.action ?? '')
                     const actionKey = `activity.action.${action}` as MessageKey
                     const actionLabel = t(actionKey)
+                    const label =
+                      actionLabel !== actionKey
+                        ? actionLabel
+                        : h.description && h.description !== action
+                          ? String(h.description)
+                          : action
                     return (
                       <tr key={String(h.id)}>
                         <td className="py-3 pe-3 tabular-nums">{formatAppDateTime(h.occurredAt as string)}</td>
-                        <td className="py-3">{String(h.description ?? actionLabel ?? action)}</td>
+                        <td className="py-3">{label}</td>
                       </tr>
                     )
                   })

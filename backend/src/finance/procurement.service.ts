@@ -135,6 +135,86 @@ export class ProcurementService {
     return rows
   }
 
+  async suppliersSummary(tenantId: string, actorRole?: MembershipRole) {
+    const now = new Date()
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+    const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 1)
+    const [activeCount, archivedCount, pendingReceiptCount, monthPurchases, activeSuppliers] =
+      await Promise.all([
+        this.prisma.financeSupplier.count({
+          where: { tenantId, deletedAt: null, status: FinanceSupplierStatus.ACTIVE },
+        }),
+        this.prisma.financeSupplier.count({
+          where: {
+            tenantId,
+            OR: [
+              { deletedAt: { not: null } },
+              { status: FinanceSupplierStatus.ARCHIVED },
+            ],
+          },
+        }),
+        this.prisma.financePurchase.count({
+          where: {
+            tenantId,
+            deletedAt: null,
+            status: { in: [FinancePurchaseStatus.SENT, FinancePurchaseStatus.PARTIALLY_RECEIVED] },
+          },
+        }),
+        this.prisma.financePurchase.findMany({
+          where: {
+            tenantId,
+            deletedAt: null,
+            status: { not: FinancePurchaseStatus.CANCELLED },
+            date: { gte: monthStart, lt: monthEnd },
+          },
+          include: { lines: true },
+        }),
+        this.prisma.financeSupplier.findMany({
+          where: { tenantId, deletedAt: null, status: FinanceSupplierStatus.ACTIVE },
+          include: {
+            purchases: {
+              where: { deletedAt: null, status: { not: FinancePurchaseStatus.CANCELLED } },
+              include: { lines: true },
+            },
+            payments: { where: { deletedAt: null } },
+          },
+        }),
+      ])
+    let purchasedThisMonthMillimes = 0
+    for (const p of monthPurchases) {
+      purchasedThisMonthMillimes += purchaseReceivedValueMillimes({ lines: p.lines })
+    }
+    let totalOwedMillimes = 0
+    let owedCount = 0
+    for (const s of activeSuppliers) {
+      const row = this.mapSupplierRow(s, actorRole)
+      const owed = row.owed.amountMillimes ?? 0
+      totalOwedMillimes += owed
+      if (owed > 0) owedCount += 1
+    }
+    return {
+      activeCount,
+      archivedCount,
+      owedCount,
+      purchasedThisMonthMillimes,
+      totalOwedMillimes,
+      pendingReceiptCount,
+    }
+  }
+
+  async checkSupplierMf(tenantId: string, mfRaw: string | undefined) {
+    const mf = normalizeMf(mfRaw)
+    if (!mf) return { conflict: false, archived: false }
+    const row = await this.prisma.financeSupplier.findFirst({
+      where: { tenantId, mf },
+      select: { name: true, deletedAt: true, status: true },
+    })
+    if (!row) return { conflict: false, archived: false }
+    const archived =
+      row.deletedAt != null || row.status === FinanceSupplierStatus.ARCHIVED
+    return { conflict: true, archived, name: row.name }
+  }
+
   async getSupplier(tenantId: string, id: string, actorRole?: MembershipRole) {
     const s = await this.prisma.financeSupplier.findFirst({
       where: { id, tenantId },

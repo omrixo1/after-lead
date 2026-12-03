@@ -1,26 +1,35 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { Plus, FileDown, Send, PackageCheck } from 'lucide-react'
+import { Building2, ChevronRight, Plus, FileDown, Send, PackageCheck } from 'lucide-react'
 
 import { useAuth } from '@/auth/auth-context'
-import { Button } from '@afterlead/ui'
+import { GovernorateCombobox } from '@/components/address/GovernorateCombobox'
+import { DelegationCombobox } from '@/components/address/DelegationCombobox'
+import { Button, SegmentedControl, initialsOf } from '@afterlead/ui'
 import {
+  checkFinanceSupplierMf,
   createFinancePurchase,
   createFinanceSupplier,
   fetchFinancePurchase,
   fetchFinancePurchases,
   fetchFinanceReceipts,
   fetchFinanceSuppliers,
+  fetchFinanceSuppliersSummary,
   fetchPurchaseSuggestions,
   millimesToLabel,
   receiveFinancePurchase,
   sendFinancePurchase,
+  type FinanceSupplierMfCheck,
+  type FinanceSuppliersSummary,
 } from '@/lib/finance-api'
-import { formatAppDateTime } from '@/lib/date-format'
+import { formatAppDateShort } from '@/lib/date-format'
 import {
   SUPPLIER_ACTIVITIES,
   SUPPLIER_ACTIVITY_OTHER,
+  SUPPLIER_PAYMENT_TERMS,
+  SUPPLIER_PAYMENT_TERM_CUSTOM,
 } from '@/lib/supplier-constants'
+import { stableLogoColor } from '@/lib/workspace-logo-color'
 import { fetchWarehouses, searchVariants, type VariantSearchHit } from '@/lib/inventory-api'
 import { operationalWarehouses } from '@/lib/wms-warehouse'
 import { useI18n, type MessageKey } from '@/lib/i18n'
@@ -34,6 +43,7 @@ import {
   FinanceTable,
   financeInputClass,
 } from '@/pages/finance/finance-ui'
+import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import {
   Select,
@@ -152,17 +162,49 @@ function supplierMoneyMillimes(v: unknown): number {
   return Number((v as { amountMillimes?: number }).amountMillimes) || 0
 }
 
+type SupplierListChip = 'all' | 'owed' | 'archived'
+
+function SupplierAvatar({ name }: { name: string }) {
+  const initials = initialsOf(name).slice(0, 2).toUpperCase()
+  return (
+    <span
+      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[12px] font-bold text-white"
+      style={{ backgroundColor: stableLogoColor(name) }}
+      aria-hidden
+    >
+      {initials}
+    </span>
+  )
+}
+
+function supplierActivityLabel(t: (k: MessageKey) => string, a: string): string {
+  const key = `supplier.activity.${a}` as MessageKey
+  const translated = t(key)
+  return translated === key ? a : translated
+}
+
+function supplierPaymentTermLabel(t: (k: MessageKey) => string, term: string): string {
+  const key = `supplier.paymentTerm.${term}` as MessageKey
+  const translated = t(key)
+  return translated === key ? term : translated
+}
+
 export function SuppliersPage() {
   const { t } = useI18n()
   const navigate = useNavigate()
   const { token } = useAuth()
   const { ok, manage } = useProcurementGate(token)
+  const govFilterId = 'supplier-list-gov-filter'
+  const govCreateId = 'supplier-create-gov'
+  const delCreateId = 'supplier-create-del'
+
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([])
+  const [summary, setSummary] = useState<FinanceSuppliersSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [q, setQ] = useState('')
   const [activiteFilter, setActiviteFilter] = useState('')
   const [governorateFilter, setGovernorateFilter] = useState('')
-  const [owedOnly, setOwedOnly] = useState(false)
+  const [listChip, setListChip] = useState<SupplierListChip>('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [createBusy, setCreateBusy] = useState(false)
 
@@ -174,24 +216,37 @@ export function SuppliersPage() {
   const [activite, setActivite] = useState('')
   const [activiteOther, setActiviteOther] = useState('')
   const [mf, setMf] = useState('')
+  const [mfCheck, setMfCheck] = useState<FinanceSupplierMfCheck | null>(null)
   const [phone, setPhone] = useState('')
   const [contactName, setContactName] = useState('')
+  const [paymentTermsPreset, setPaymentTermsPreset] = useState('')
+  const [paymentTermsCustom, setPaymentTermsCustom] = useState('')
+  const [governorate, setGovernorate] = useState('')
+  const [delegation, setDelegation] = useState('')
+
+  const owedOnly = listChip === 'owed'
+  const listStatus = listChip === 'archived' ? 'ARCHIVED' : 'ACTIVE'
 
   const reload = useCallback(async () => {
     if (!token) return
     setLoading(true)
     try {
-      const data = await fetchFinanceSuppliers(token, {
-        q: q.trim() || undefined,
-        activite: activiteFilter || undefined,
-        governorate: governorateFilter.trim() || undefined,
-        owedOnly: owedOnly || undefined,
-      })
+      const [data, sum] = await Promise.all([
+        fetchFinanceSuppliers(token, {
+          q: q.trim() || undefined,
+          activite: activiteFilter || undefined,
+          governorate: governorateFilter.trim() || undefined,
+          owedOnly: owedOnly || undefined,
+          status: listStatus,
+        }),
+        fetchFinanceSuppliersSummary(token),
+      ])
       setRows(data as Array<Record<string, unknown>>)
+      setSummary(sum)
     } finally {
       setLoading(false)
     }
-  }, [token, q, activiteFilter, governorateFilter, owedOnly])
+  }, [token, q, activiteFilter, governorateFilter, owedOnly, listStatus])
 
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -199,6 +254,17 @@ export function SuppliersPage() {
     }, 250)
     return () => window.clearTimeout(id)
   }, [reload])
+
+  useEffect(() => {
+    if (!token || !mf.trim()) {
+      setMfCheck(null)
+      return
+    }
+    const id = window.setTimeout(() => {
+      void checkFinanceSupplierMf(token, mf.trim()).then(setMfCheck).catch(() => setMfCheck(null))
+    }, 350)
+    return () => window.clearTimeout(id)
+  }, [token, mf])
 
   const resetCreateForm = () => {
     setSupplierType('SOCIETE')
@@ -209,31 +275,44 @@ export function SuppliersPage() {
     setActivite('')
     setActiviteOther('')
     setMf('')
+    setMfCheck(null)
     setPhone('')
     setContactName('')
-  }
-
-  const activityLabel = (a: string): string => {
-    const key = `supplier.activity.${a}` as MessageKey
-    const translated = t(key)
-    return translated === key ? a : translated
+    setPaymentTermsPreset('')
+    setPaymentTermsCustom('')
+    setGovernorate('')
+    setDelegation('')
   }
 
   const resolvedActivite =
     activite === SUPPLIER_ACTIVITY_OTHER ? activiteOther.trim() : activite.trim()
+
+  const resolvedPaymentTerms =
+    paymentTermsPreset === SUPPLIER_PAYMENT_TERM_CUSTOM
+      ? paymentTermsCustom.trim()
+      : paymentTermsPreset.trim()
 
   const canSubmitCreate =
     supplierType === 'SOCIETE'
       ? raisonSociale.trim().length > 0
       : firstName.trim().length > 0 && lastName.trim().length > 0
 
+  const mfBlocksCreate = Boolean(mfCheck?.conflict && !mfCheck.archived)
+
   if (!ok) return <Navigate to="/app" replace />
-  if (loading && rows.length === 0) return <FinanceSkeleton />
+  if (loading && rows.length === 0 && !summary) return <FinanceSkeleton />
+
+  const chipClass = (active: boolean) =>
+    cn(
+      'rounded-full border px-2.5 py-1 text-[12px] font-semibold transition-colors',
+      active
+        ? 'border-neutral-900 bg-neutral-900 text-white dark:border-neutral-100 dark:bg-neutral-100 dark:text-neutral-900'
+        : 'border-neutral-200 bg-surface-2 text-neutral-600 hover:border-neutral-300 dark:border-neutral-700 dark:text-neutral-300',
+    )
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[18px] font-semibold tracking-tight">{t('nav.products.suppliers')}</h1>
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {manage ? (
           <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
             <Plus className="size-3.5" />
@@ -242,45 +321,82 @@ export function SuppliersPage() {
         ) : null}
       </div>
 
-      <FinanceSection title={t('nav.products.suppliers')}>
-        <div className="mb-4 flex flex-wrap items-end gap-3">
-          <FinanceField label={t('supplier.search')} className="min-w-[200px] flex-1">
-            <input
-              className={financeInputClass}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={t('supplier.search')}
-            />
-          </FinanceField>
-          <FinanceField label={t('supplier.filter.activite')}>
+      <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <div className="grid grid-cols-2 sm:grid-cols-4 [&>div]:border-e [&>div]:border-neutral-100 [&>div:nth-child(2n)]:border-e-0 sm:[&>div:nth-child(2n)]:border-e sm:[&>div:last-child]:border-e-0 dark:[&>div]:border-neutral-800">
+          <div className="px-3.5 py-3">
+            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.activeSuppliers')}</p>
+            <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+              {summary?.activeCount ?? '—'}
+            </p>
+          </div>
+          <div className="px-3.5 py-3">
+            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.purchasedMonth')}</p>
+            <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+              {summary ? millimesToLabel(summary.purchasedThisMonthMillimes) : '—'}
+            </p>
+          </div>
+          <div className="px-3.5 py-3">
+            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.totalOwed')}</p>
+            <p
+              className={cn(
+                'mt-1 text-[20px] font-semibold tabular-nums',
+                (summary?.totalOwedMillimes ?? 0) > 0
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-neutral-900 dark:text-neutral-50',
+              )}
+            >
+              {summary ? millimesToLabel(summary.totalOwedMillimes) : '—'}
+            </p>
+          </div>
+          <div className="px-3.5 py-3">
+            <p className="text-[12px] text-neutral-500 dark:text-neutral-400">{t('supplier.kpi.pendingReceipts')}</p>
+            <p className="mt-1 text-[20px] font-semibold tabular-nums text-neutral-900 dark:text-neutral-50">
+              {summary?.pendingReceiptCount ?? '—'}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section className="overflow-hidden rounded-xl border border-surface-border bg-surface-2 shadow-card">
+        <div className="p-4">
+        <div className="mb-3 flex flex-wrap items-center gap-2 border-b border-neutral-100 pb-3 dark:border-neutral-800">
+          <Input
+            className="h-9 max-w-[300px] flex-1 text-[13px]"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('supplier.search')}
+          />
+          <button type="button" className={chipClass(listChip === 'all')} onClick={() => setListChip('all')}>
+            {t('supplier.filter.chipAll')} {summary?.activeCount != null ? summary.activeCount : ''}
+          </button>
+          <button type="button" className={chipClass(listChip === 'owed')} onClick={() => setListChip('owed')}>
+            {t('supplier.filter.chipOwed')} {summary?.owedCount != null ? summary.owedCount : ''}
+          </button>
+          <button type="button" className={chipClass(listChip === 'archived')} onClick={() => setListChip('archived')}>
+            {t('supplier.filter.chipArchived')} {summary?.archivedCount != null ? summary.archivedCount : ''}
+          </button>
+          <div className="ms-auto flex flex-wrap items-center gap-2">
             <select
-              className={financeInputClass}
+              className={cn(financeInputClass, 'h-9 w-[150px] text-[13px]')}
               value={activiteFilter}
               onChange={(e) => setActiviteFilter(e.target.value)}
+              aria-label={t('supplier.filter.activite')}
             >
-              <option value="">{t('supplier.filter.all')}</option>
+              <option value="">{t('supplier.filter.activite')}</option>
               {SUPPLIER_ACTIVITIES.map((a) => (
                 <option key={a} value={a}>
-                  {activityLabel(a)}
+                  {supplierActivityLabel(t, a)}
                 </option>
               ))}
             </select>
-          </FinanceField>
-          <FinanceField label={t('supplier.filter.governorate')}>
-            <input
-              className={financeInputClass}
-              value={governorateFilter}
-              onChange={(e) => setGovernorateFilter(e.target.value)}
-            />
-          </FinanceField>
-          <label className="flex items-center gap-2 pb-2 text-[13px]">
-            <input
-              type="checkbox"
-              checked={owedOnly}
-              onChange={(e) => setOwedOnly(e.target.checked)}
-            />
-            {t('supplier.filter.owed')}
-          </label>
+            <div className="w-[160px]">
+              <GovernorateCombobox
+                id={govFilterId}
+                value={governorateFilter}
+                onChange={setGovernorateFilter}
+              />
+            </div>
+          </div>
         </div>
 
         {rows.length === 0 ? (
@@ -299,51 +415,77 @@ export function SuppliersPage() {
         ) : (
           <FinanceTable
             headers={[
-              t('supplier.col.name'),
-              t('supplier.col.type'),
+              t('supplier.col.supplier'),
               t('supplier.col.activite'),
               t('supplier.col.phone'),
               t('supplier.col.governorate'),
               t('supplier.col.purchased'),
               t('supplier.col.owed'),
               t('supplier.col.lastPurchase'),
+              '',
             ]}
           >
             {rows.map((s) => {
+              const name = String(s.name)
               const owed = supplierMoneyMillimes(s.owed)
+              const purchased = supplierMoneyMillimes(s.purchased)
+              const type = String(s.type ?? 'SOCIETE')
               return (
                 <tr
                   key={String(s.id)}
                   className="cursor-pointer hover:bg-neutral-50 dark:hover:bg-neutral-800/40"
                   onClick={() => navigate(`/app/products/achats/fournisseurs/${String(s.id)}`)}
                 >
-                  <td className="py-3 pe-3 font-medium">{String(s.name)}</td>
                   <td className="py-3 pe-3">
-                    {t(`supplier.type.${String(s.type ?? 'SOCIETE')}` as MessageKey)}
+                    <div className="flex items-center gap-2.5">
+                      <SupplierAvatar name={name} />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium">{name}</p>
+                        <p className="truncate text-[11px] text-neutral-500">
+                          {type === 'PERSONNE' ? (
+                            t('supplier.personPhysique')
+                          ) : s.mf ? (
+                            <span className="font-mono">MF {String(s.mf)}</span>
+                          ) : (
+                            '—'
+                          )}
+                        </p>
+                      </div>
+                    </div>
                   </td>
-                  <td className="py-3 pe-3">{String(s.activite ?? '—')}</td>
+                  <td className="py-3 pe-3">
+                    {s.activite ? (
+                      <span className="inline-flex rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-semibold text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
+                        {supplierActivityLabel(t, String(s.activite))}
+                      </span>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td className="py-3 pe-3">{String(s.phone ?? '—')}</td>
                   <td className="py-3 pe-3">{String(s.governorate ?? '—')}</td>
-                  <td className="py-3 pe-3 tabular-nums">
-                    {millimesToLabel(supplierMoneyMillimes(s.purchased))}
-                  </td>
+                  <td className="py-3 pe-3 text-end tabular-nums">{millimesToLabel(purchased)}</td>
                   <td
                     className={cn(
-                      'py-3 pe-3 tabular-nums font-medium',
-                      owed > 0 && 'text-red-600 dark:text-red-400',
+                      'py-3 pe-3 text-end tabular-nums font-medium',
+                      owed > 0 ? 'text-red-600 dark:text-red-400' : 'text-neutral-500',
                     )}
                   >
                     {millimesToLabel(owed)}
                   </td>
-                  <td className="py-3 tabular-nums text-neutral-600">
-                    {s.lastPurchaseAt ? formatAppDateTime(s.lastPurchaseAt as string) : '—'}
+                  <td className="py-3 pe-3 text-neutral-500 dark:text-neutral-400">
+                    {s.lastPurchaseAt ? formatAppDateShort(s.lastPurchaseAt as string) : '—'}
+                  </td>
+                  <td className="py-3 text-neutral-400">
+                    <ChevronRight className="size-4" aria-hidden />
                   </td>
                 </tr>
               )
             })}
           </FinanceTable>
         )}
-      </FinanceSection>
+        </div>
+      </section>
 
       <Modal
         open={createOpen}
@@ -356,6 +498,7 @@ export function SuppliersPage() {
           <ModalHeader
             title={t('supplier.createTitle')}
             description={t('supplier.createDesc')}
+            icon={<Building2 className="size-4 text-neutral-600" />}
             onClose={() => {
               setCreateOpen(false)
               resetCreateForm()
@@ -364,7 +507,7 @@ export function SuppliersPage() {
           <form
             onSubmit={async (e) => {
               e.preventDefault()
-              if (!token || !canSubmitCreate) return
+              if (!token || !canSubmitCreate || mfBlocksCreate) return
               setCreateBusy(true)
               try {
                 const created = (await createFinanceSupplier(token, {
@@ -377,6 +520,9 @@ export function SuppliersPage() {
                   mf: mf.trim() || undefined,
                   phone: phone.trim() || undefined,
                   contactName: contactName.trim() || undefined,
+                  paymentTerms: resolvedPaymentTerms || undefined,
+                  governorate: governorate.trim() || undefined,
+                  delegation: delegation.trim() || undefined,
                 })) as { id: string }
                 setCreateOpen(false)
                 resetCreateForm()
@@ -387,122 +533,202 @@ export function SuppliersPage() {
             }}
           >
             <ModalBody className="flex flex-col gap-4">
-              <div>
-                <ModalFieldLabel>{t('supplier.type')}</ModalFieldLabel>
-                <select
-                  className={cn(financeInputClass, 'mt-1')}
-                  value={supplierType}
-                  onChange={(e) => setSupplierType(e.target.value as 'SOCIETE' | 'PERSONNE')}
-                >
-                  <option value="SOCIETE">{t('supplier.type.SOCIETE')}</option>
-                  <option value="PERSONNE">{t('supplier.type.PERSONNE')}</option>
-                </select>
-              </div>
+              <SegmentedControl
+                items={[
+                  { id: 'SOCIETE', label: t('supplier.type.SOCIETE') },
+                  { id: 'PERSONNE', label: t('supplier.type.PERSONNE') },
+                ]}
+                value={supplierType}
+                onChange={(id) => setSupplierType(id as 'SOCIETE' | 'PERSONNE')}
+              />
               {supplierType === 'SOCIETE' ? (
-                <div>
-                  <ModalFieldLabel htmlFor="sup-rs">{t('supplier.raisonSociale')}</ModalFieldLabel>
-                  <input
-                    id="sup-rs"
-                    className={cn(financeInputClass, 'mt-1')}
-                    value={raisonSociale}
-                    onChange={(e) => setRaisonSociale(e.target.value)}
-                    required
-                  />
-                </div>
-              ) : (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <ModalFieldLabel htmlFor="sup-fn">{t('supplier.firstName')}</ModalFieldLabel>
-                    <input
-                      id="sup-fn"
-                      className={cn(financeInputClass, 'mt-1')}
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
+                    <ModalFieldLabel htmlFor="sup-rs">{t('supplier.raisonSociale')}</ModalFieldLabel>
+                    <Input
+                      id="sup-rs"
+                      className="mt-1 h-9"
+                      value={raisonSociale}
+                      onChange={(e) => setRaisonSociale(e.target.value)}
                       required
                     />
                   </div>
                   <div>
-                    <ModalFieldLabel htmlFor="sup-ln">{t('supplier.lastName')}</ModalFieldLabel>
-                    <input
-                      id="sup-ln"
-                      className={cn(financeInputClass, 'mt-1')}
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      required
+                    <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                      {t('supplier.nomCommercial')}
+                    </ModalFieldLabel>
+                    <Input
+                      className="mt-1 h-9"
+                      value={nomCommercial}
+                      onChange={(e) => setNomCommercial(e.target.value)}
                     />
                   </div>
                 </div>
+              ) : (
+                <>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <ModalFieldLabel htmlFor="sup-fn">{t('supplier.firstName')}</ModalFieldLabel>
+                      <Input
+                        id="sup-fn"
+                        className="mt-1 h-9"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <ModalFieldLabel htmlFor="sup-ln">{t('supplier.lastName')}</ModalFieldLabel>
+                      <Input
+                        id="sup-ln"
+                        className="mt-1 h-9"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        required
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                      {t('supplier.nomCommercial')}
+                    </ModalFieldLabel>
+                    <Input
+                      className="mt-1 h-9"
+                      value={nomCommercial}
+                      onChange={(e) => setNomCommercial(e.target.value)}
+                    />
+                  </div>
+                </>
               )}
-              <div>
-                <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
-                  {t('supplier.nomCommercial')}
-                </ModalFieldLabel>
-                <input
-                  className={cn(financeInputClass, 'mt-1')}
-                  value={nomCommercial}
-                  onChange={(e) => setNomCommercial(e.target.value)}
-                />
-              </div>
-              <div>
-                <ModalFieldLabel>{t('supplier.activite')}</ModalFieldLabel>
-                <select
-                  className={cn(financeInputClass, 'mt-1')}
-                  value={activite}
-                  onChange={(e) => setActivite(e.target.value)}
-                >
-                  <option value="">{t('supplier.filter.all')}</option>
-                  {SUPPLIER_ACTIVITIES.map((a) => (
-                    <option key={a} value={a}>
-                      {a === SUPPLIER_ACTIVITY_OTHER ? t('supplier.activite.other') : activityLabel(a)}
-                    </option>
-                  ))}
-                </select>
-                {activite === SUPPLIER_ACTIVITY_OTHER ? (
-                  <input
-                    className={cn(financeInputClass, 'mt-2')}
-                    value={activiteOther}
-                    onChange={(e) => setActiviteOther(e.target.value)}
-                    placeholder={t('supplier.activite.other')}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <ModalFieldLabel>{t('supplier.activite')}</ModalFieldLabel>
+                  <select
+                    className={cn(financeInputClass, 'mt-1 h-9')}
+                    value={activite}
+                    onChange={(e) => setActivite(e.target.value)}
+                  >
+                    <option value="">{t('supplier.filter.all')}</option>
+                    {SUPPLIER_ACTIVITIES.map((a) => (
+                      <option key={a} value={a}>
+                        {a === SUPPLIER_ACTIVITY_OTHER
+                          ? t('supplier.activite.other')
+                          : supplierActivityLabel(t, a)}
+                      </option>
+                    ))}
+                  </select>
+                  {activite === SUPPLIER_ACTIVITY_OTHER ? (
+                    <Input
+                      className="mt-2 h-9"
+                      value={activiteOther}
+                      onChange={(e) => setActiviteOther(e.target.value)}
+                      placeholder={t('supplier.activite.other')}
+                    />
+                  ) : null}
+                </div>
+                <div>
+                  <ModalFieldLabel htmlFor="sup-mf" optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                    {t('supplier.mf')}
+                  </ModalFieldLabel>
+                  <Input
+                    id="sup-mf"
+                    className="mt-1 h-9 font-mono"
+                    value={mf}
+                    onChange={(e) => setMf(e.target.value)}
+                    placeholder={t('supplier.mfHint')}
                   />
-                ) : null}
+                  {mfCheck?.conflict ? (
+                    <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">
+                      {mfCheck.archived
+                        ? t('supplier.mfConflictArchived', { name: mfCheck.name ?? '' })
+                        : t('supplier.mfConflictActive', { name: mfCheck.name ?? '' })}
+                    </p>
+                  ) : null}
+                </div>
               </div>
-              <div>
-                <ModalFieldLabel htmlFor="sup-mf">{t('supplier.mf')}</ModalFieldLabel>
-                <input
-                  id="sup-mf"
-                  className={cn(financeInputClass, 'mt-1')}
-                  value={mf}
-                  onChange={(e) => setMf(e.target.value)}
-                  placeholder={t('supplier.mfHint')}
-                />
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <ModalFieldLabel htmlFor="sup-phone">{t('supplier.phone')}</ModalFieldLabel>
+                  <Input
+                    id="sup-phone"
+                    className="mt-1 h-9"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                    {t('supplier.contactName')}
+                  </ModalFieldLabel>
+                  <Input
+                    className="mt-1 h-9"
+                    value={contactName}
+                    onChange={(e) => setContactName(e.target.value)}
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel optional optionalLabel={t('supplier.nomCommercialOptional')}>
+                    {t('supplier.conditions')}
+                  </ModalFieldLabel>
+                  <select
+                    className={cn(financeInputClass, 'mt-1 h-9')}
+                    value={paymentTermsPreset}
+                    onChange={(e) => setPaymentTermsPreset(e.target.value)}
+                  >
+                    <option value="">—</option>
+                    {SUPPLIER_PAYMENT_TERMS.map((term) => (
+                      <option key={term} value={term}>
+                        {supplierPaymentTermLabel(t, term)}
+                      </option>
+                    ))}
+                  </select>
+                  {paymentTermsPreset === SUPPLIER_PAYMENT_TERM_CUSTOM ? (
+                    <Input
+                      className="mt-2 h-9"
+                      value={paymentTermsCustom}
+                      onChange={(e) => setPaymentTermsCustom(e.target.value)}
+                      placeholder={t('supplier.paymentTerm.customPh')}
+                    />
+                  ) : null}
+                </div>
               </div>
-              <div>
-                <ModalFieldLabel htmlFor="sup-phone">{t('supplier.phone')}</ModalFieldLabel>
-                <input
-                  id="sup-phone"
-                  className={cn(financeInputClass, 'mt-1')}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
-              <div>
-                <ModalFieldLabel htmlFor="sup-contact">{t('supplier.contactName')}</ModalFieldLabel>
-                <input
-                  id="sup-contact"
-                  className={cn(financeInputClass, 'mt-1')}
-                  value={contactName}
-                  onChange={(e) => setContactName(e.target.value)}
-                />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <ModalFieldLabel htmlFor={govCreateId}>{t('supplier.filter.governorate')}</ModalFieldLabel>
+                  <GovernorateCombobox
+                    id={govCreateId}
+                    value={governorate}
+                    onChange={(v) => {
+                      setGovernorate(v)
+                      setDelegation('')
+                    }}
+                  />
+                </div>
+                <div>
+                  <ModalFieldLabel htmlFor={delCreateId}>{t('supplier.filter.delegation')}</ModalFieldLabel>
+                  <DelegationCombobox
+                    id={delCreateId}
+                    governorate={governorate}
+                    value={delegation}
+                    onChange={setDelegation}
+                    disabled={!governorate}
+                  />
+                </div>
               </div>
             </ModalBody>
-            <ModalFooter
-              cancelLabel={t('common.cancel')}
-              onCancel={() => setCreateOpen(false)}
-              confirmLabel={createBusy ? t('common.saving') : t('supplier.createSubmit')}
-              confirmType="submit"
-              confirmDisabled={createBusy || !canSubmitCreate}
-              confirmLoading={createBusy}
-            />
+            <ModalFooter>
+              <p className="me-auto hidden text-[12px] text-neutral-500 sm:block">{t('supplier.createFooterHint')}</p>
+              <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+                {t('common.cancel')}
+              </Button>
+              <Button
+                type="submit"
+                disabled={createBusy || !canSubmitCreate || mfBlocksCreate}
+                loading={createBusy}
+              >
+                {createBusy ? t('common.saving') : t('supplier.createAndOpen')}
+              </Button>
+            </ModalFooter>
           </form>
         </ModalContent>
       </Modal>

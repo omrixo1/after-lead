@@ -96,6 +96,30 @@ export async function markFinancePayrollPaid(token: string, id: string) {
   })
 }
 
+export type FinanceSuppliersSummary = {
+  activeCount: number
+  archivedCount: number
+  owedCount: number
+  purchasedThisMonthMillimes: number
+  totalOwedMillimes: number
+  pendingReceiptCount: number
+}
+
+export type FinanceSupplierMfCheck = {
+  conflict: boolean
+  archived: boolean
+  name?: string
+}
+
+export async function fetchFinanceSuppliersSummary(token: string) {
+  return apiFetch<FinanceSuppliersSummary>('/finance/suppliers/summary', { token })
+}
+
+export async function checkFinanceSupplierMf(token: string, mf: string) {
+  const qs = new URLSearchParams({ mf })
+  return apiFetch<FinanceSupplierMfCheck>(`/finance/suppliers/mf-check?${qs}`, { token })
+}
+
 export async function fetchFinanceSuppliers(
   token: string,
   q?: {
