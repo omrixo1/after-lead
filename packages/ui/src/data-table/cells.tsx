@@ -27,13 +27,13 @@ export function CellPrimarySecondary({
         className={cn(
           dt.truncate,
           'leading-5 font-semibold',
-          primarySize === 'sm' ? 'text-[13px]' : 'text-[14px]',
+          primarySize === 'sm' ? 'text-body-md' : 'text-body-md',
           dt.primary,
         )}
       >
         {primary}
       </div>
-      <div className={cn('flex min-w-0 items-center gap-1 text-[12px] leading-4 font-normal', dt.secondary, dt.nums)}>
+      <div className={cn('flex min-w-0 items-center gap-1 text-body-sm font-normal', dt.secondary, dt.nums)}>
         <span className={cn('min-w-0 font-mono', dt.truncate)} title={secondaryTitle}>
           {secondary}
         </span>
@@ -58,12 +58,12 @@ export function CellAmount({
   return (
     <div className={cn('text-end', dt.nums, dt.nowrap)}>
       <div className={cn('inline-flex items-baseline gap-0.5 leading-5', zero ? dt.tertiary : dt.primary)}>
-        <span className={zero ? 'text-[14px] font-normal' : 'text-[14px] font-semibold'}>{value}</span>
+        <span className={zero ? 'text-body-md font-normal' : 'text-body-md font-semibold'}>{value}</span>
         {currency ? (
-          <span className={cn('text-[11px] font-normal', zero ? dt.tertiary : dt.secondary)}>{currency}</span>
+          <span className={cn('text-body-xs font-normal', zero ? dt.tertiary : dt.secondary)}>{currency}</span>
         ) : null}
       </div>
-      {detail ? <div className={cn('text-[12px] leading-4 font-normal', dt.secondary)}>{detail}</div> : null}
+      {detail ? <div className={cn('text-body-sm font-normal', dt.secondary)}>{detail}</div> : null}
     </div>
   )
 }
@@ -108,7 +108,7 @@ export function CellDate({ label, title, urgent = false }: { label: string; titl
   return (
     <span
       title={title}
-      className={cn('inline-flex items-center gap-1.5 text-[12px] leading-4 font-normal', dt.secondary, dt.nums, dt.nowrap)}
+      className={cn('inline-flex items-center gap-1.5 text-body-sm font-normal', dt.secondary, dt.nums, dt.nowrap)}
     >
       {urgent ? <span className="size-1.5 shrink-0 rounded-full bg-amber-500" aria-hidden /> : null}
       {label}
@@ -138,13 +138,13 @@ export function EntityCell({
   const body = (
     <span className="min-w-0 flex-1">
       <span className="flex min-w-0 items-center gap-1">
-        <span className={cn('min-w-0 text-[14px] leading-5 font-semibold', dt.truncate, dt.primary)} title={name}>
+        <span className={cn('min-w-0 text-heading-md', dt.truncate, dt.primary)} title={name}>
           {name}
         </span>
         {flags ? <span className="inline-flex shrink-0 items-center gap-0.5">{flags}</span> : null}
       </span>
       {secondary ? (
-        <span className={cn('mt-0.5 flex items-center gap-1 text-[12px] leading-4', dt.secondary, dt.nums)}>
+        <span className={cn('mt-0.5 flex items-center gap-1 text-body-sm', dt.secondary, dt.nums)}>
           {secondary}
         </span>
       ) : null}
@@ -178,7 +178,7 @@ export function PhoneCell({
   const label = formatPhoneGroups(phone)
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <span className={cn('text-[13px] text-neutral-600 dark:text-neutral-400', dt.nums, dt.truncate)} title={phone}>
+      <span className={cn('text-heading-md text-neutral-600 dark:text-neutral-400', dt.nums, dt.truncate)} title={phone}>
         {label}
       </span>
       <button
@@ -207,11 +207,11 @@ export function LocationCell({
   const cityLabel = city && city !== '—' ? city : null
   return (
     <div className="min-w-0">
-      <div className={cn('text-[13px] font-medium', dt.truncate, dt.primary)} title={gov}>
+      <div className={cn('text-heading-md', dt.truncate, dt.primary)} title={gov}>
         {gov}
       </div>
       {cityLabel ? (
-        <div className={cn('text-[12px]', dt.truncate, dt.secondary)} title={cityLabel}>
+        <div className={cn('text-label-sm', dt.truncate, dt.secondary)} title={cityLabel}>
           {cityLabel}
         </div>
       ) : null}
@@ -276,7 +276,7 @@ export function ProductStack({
           />
         ))}
       </span>
-      <span className={cn('min-w-0 text-[13px]', dt.truncate, dt.primary)} title={first.name}>
+      <span className={cn('min-w-0 text-heading-md', dt.truncate, dt.primary)} title={first.name}>
         {first.name}
       </span>
       {extraLabel}

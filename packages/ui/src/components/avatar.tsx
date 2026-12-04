@@ -34,10 +34,10 @@ function Avatar({
     size === 'sm'
       ? 'size-7 text-[10px]'
       : size === 'lg'
-        ? 'size-11 text-[15px]'
+        ? 'size-11 text-heading-lg'
         : size === 'table'
-          ? 'size-8 text-[12px]'
-          : 'size-9 text-[12px]'
+          ? 'size-8 text-body-sm'
+          : 'size-9 text-body-sm'
   return (
     <span className={cn('relative inline-flex shrink-0', className)} title={ring ? ringTitle ?? name : name}>
       {src ? (

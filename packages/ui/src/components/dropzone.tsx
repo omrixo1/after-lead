@@ -124,11 +124,11 @@ function Dropzone({
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-semibold text-neutral-900 dark:text-[#f4f4f5]">
+          <div className="text-heading-md text-neutral-900 dark:text-[#f4f4f5]">
             {title}
             <span className="font-normal text-neutral-500 dark:text-[#a1a1aa]"> · {pasteUrlLabel}</span>
           </div>
-          <div className="mt-0.5 text-[12px] text-neutral-500 dark:text-[#71717a]">{hint}</div>
+          <div className="mt-0.5 text-label-sm text-neutral-500 dark:text-[#71717a]">{hint}</div>
         </div>
         {value ? (
           <button
@@ -159,7 +159,7 @@ function Dropzone({
         />
       </div>
       {error || localError ? (
-        <p className="text-[12px] text-red-500">{error || localError}</p>
+        <p className="text-body-sm text-red-500">{error || localError}</p>
       ) : null}
     </div>
   )

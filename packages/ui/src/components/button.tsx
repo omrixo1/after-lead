@@ -229,7 +229,7 @@ function ButtonKbd({ children, className }: { children: React.ReactNode; classNa
   return (
     <kbd
       className={cn(
-        "ms-1 inline-flex h-[18px] items-center rounded px-1 text-[11px] font-normal leading-none text-neutral-400 dark:text-neutral-500",
+        "ms-1 inline-flex h-[18px] items-center rounded px-1 text-body-xs font-normal leading-none text-neutral-400 dark:text-neutral-500",
         className,
       )}
     >

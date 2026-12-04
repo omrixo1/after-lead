@@ -47,7 +47,7 @@ export function ListToolbar({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full bg-transparent text-[13px] outline-none placeholder:text-neutral-400"
+          className="w-full bg-transparent text-label outline-none placeholder:text-neutral-400"
         />
       </label>
       {onFiltersOpenChange ? (
@@ -56,7 +56,7 @@ export function ListToolbar({
           aria-expanded={filtersOpen}
           onClick={() => onFiltersOpenChange(!filtersOpen)}
           className={cn(
-            'inline-flex items-center gap-1.5 border px-2.5 text-[13px] font-medium',
+            'inline-flex items-center gap-1.5 border px-2.5 text-body-md',
             control.height,
             control.radius,
             filterCount
@@ -67,7 +67,7 @@ export function ListToolbar({
           <Filter className="size-3.5" />
           {filtersLabel}
           {filterCount ? (
-            <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white/20 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-black/10">
+            <span className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-white/20 px-1.5 text-body-xs font-semibold tabular-nums dark:bg-black/10">
               {filterCount}
             </span>
           ) : null}

@@ -37,7 +37,7 @@ export function FieldError({
             id={id}
             key={error}
             role="alert"
-            className="al-field-error mt-1 text-[12px] text-red-600 dark:text-red-300"
+            className="al-field-error mt-1 text-body-sm text-red-600 dark:text-red-300"
             initial={enabled ? { opacity: 0, y: -4 } : false}
             animate={{ opacity: 1, y: 0 }}
             exit={enabled ? { opacity: 0, y: -2 } : { opacity: 0 }}

@@ -99,7 +99,7 @@ function ToastCard({
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       className={cn(
-        'pointer-events-auto relative w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl border px-3.5 py-2.5 text-[13px] shadow-lg',
+        'pointer-events-auto relative w-[min(360px,calc(100vw-24px))] overflow-hidden rounded-xl border px-3.5 py-2.5 text-body-md shadow-lg',
         TONE_CLASS[item.tone],
         item.tone === 'error' && 'al-shake',
       )}
@@ -111,7 +111,7 @@ function ToastCard({
         <p className="min-w-0 flex-1 leading-5">
           {item.message}
           {item.count > 1 ? (
-            <span className="ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-black/10 px-1.5 text-[11px] font-semibold tabular-nums dark:bg-white/15">
+            <span className="ms-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-black/10 px-1.5 text-body-xs font-semibold tabular-nums dark:bg-white/15">
               ×{item.count}
             </span>
           ) : null}

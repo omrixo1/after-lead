@@ -22,7 +22,7 @@ export function StatusFade({
         <motion.span
           key="status"
           className={cn(
-            'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
+            'inline-flex items-center rounded-full px-2 py-0.5 text-body-xs',
             className,
           )}
           initial={enabled ? { opacity: 0, y: -2 } : false}

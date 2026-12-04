@@ -120,7 +120,7 @@ function ModalHeader({
         <div
           data-slot="modal-icon"
           className={cn(
-            "grid size-9 shrink-0 place-items-center rounded-[10px] text-[16px]",
+            "grid size-9 shrink-0 place-items-center rounded-[10px] text-heading-lg",
             tone === "danger"
               ? "bg-red-500/10 text-red-500"
               : "bg-neutral-100 text-neutral-700 dark:bg-[#26262b] dark:text-neutral-200",
@@ -188,7 +188,7 @@ function ModalBody({
     <div
       data-slot="modal-body"
       className={cn(
-        "grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-5 py-4 text-[14px] text-neutral-800 dark:text-neutral-100",
+        "grid min-h-0 flex-1 gap-3.5 overflow-y-auto px-5 py-4 text-body-md text-neutral-800 dark:text-neutral-100",
         className,
       )}
       {...props}

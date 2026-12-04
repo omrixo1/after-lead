@@ -139,7 +139,7 @@ export function AsyncBoundary({
       <div
         role="alert"
         className={cn(
-          'flex flex-col items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-[13px] text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200',
+          'flex flex-col items-start gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3.5 text-body-md text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200',
           className,
         )}
       >

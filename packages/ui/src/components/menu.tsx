@@ -144,7 +144,7 @@ function MenuSearch({
           onChange={(e) => onChange(e.target.value)}
           placeholder={strings.search}
           aria-label={strings.search}
-          className="h-6 w-full min-w-0 bg-transparent text-[13px] text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
+          className="h-6 w-full min-w-0 bg-transparent text-label text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
           onKeyDown={(e) => {
             if (e.key === 'Escape' || e.key === 'Tab') return
             if (e.key === 'ArrowDown' || e.key === 'Enter') {
@@ -195,7 +195,7 @@ function DropdownMenuContent({
         sideOffset={sideOffset}
         align={align}
         className={cn(
-          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-1 text-[13px] text-popover-foreground shadow-pop',
+          'z-50 max-h-(--radix-dropdown-menu-content-available-height) min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
           className,
         )}
         data-al-pop=""
@@ -214,7 +214,7 @@ function DropdownMenuContent({
         {visible.length || !q ? (
           visible
         ) : (
-          <div className="px-2 py-3 text-center text-[12px] text-neutral-500 dark:text-neutral-400">{strings.noResults}</div>
+          <div className="px-2 py-3 text-center text-body-sm text-neutral-500 dark:text-neutral-400">{strings.noResults}</div>
         )}
       </DropdownMenuPrimitive.Content>
     </DropdownMenuPrimitive.Portal>
@@ -226,7 +226,7 @@ function DropdownMenuGroup({ ...props }: React.ComponentProps<typeof DropdownMen
 }
 
 const ITEM_CLASS =
-  'group/dropdown-menu-item relative flex h-8 cursor-default items-center gap-2 rounded-[7px] px-2 text-[13px] outline-hidden select-none transition-colors duration-100 focus:bg-black/[0.05] focus:text-neutral-900 data-inset:pl-8 data-disabled:pointer-events-none data-disabled:opacity-50 dark:focus:bg-white/[0.08] dark:focus:text-neutral-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-neutral-400 focus:[&_svg]:text-neutral-600 dark:[&_svg]:text-neutral-500 dark:focus:[&_svg]:text-neutral-300'
+  'group/dropdown-menu-item relative flex h-8 cursor-default items-center gap-2 rounded-[7px] px-2 text-body-md outline-hidden select-none transition-colors duration-100 focus:bg-black/[0.05] focus:text-neutral-900 data-inset:pl-8 data-disabled:pointer-events-none data-disabled:opacity-50 dark:focus:bg-white/[0.08] dark:focus:text-neutral-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-neutral-400 focus:[&_svg]:text-neutral-600 dark:[&_svg]:text-neutral-500 dark:focus:[&_svg]:text-neutral-300'
 
 function DropdownMenuItem({
   className,
@@ -312,7 +312,7 @@ function DropdownMenuLabel({
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
-      className={cn('px-2 pt-1.5 pb-1 text-[11px] font-medium tracking-[0.04em] text-neutral-500 uppercase dark:text-neutral-400 data-inset:pl-8', className)}
+      className={cn('px-2 pt-1.5 pb-1 text-body-xs tracking-[0.04em] text-neutral-500 uppercase dark:text-neutral-400 data-inset:pl-8', className)}
       {...props}
     />
   )
@@ -367,7 +367,7 @@ function DropdownMenuSubContent({ className, ...props }: React.ComponentProps<ty
     <DropdownMenuPrimitive.SubContent
       data-slot="dropdown-menu-sub-content"
       className={cn(
-        'z-50 min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-2xl border-0 bg-popover p-1 text-[13px] text-popover-foreground shadow-pop',
+        'z-50 min-w-[200px] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden rounded-2xl border-0 bg-popover p-1 text-body-md text-popover-foreground shadow-pop',
         className,
       )}
       data-al-pop=""

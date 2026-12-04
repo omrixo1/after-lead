@@ -351,7 +351,7 @@ export function DataTable({
         : isEmpty
           ? (
               <tr>
-                <td colSpan={shownColumns.length} className="px-3 py-16 text-center text-[13px] leading-5 text-neutral-500">
+                <td colSpan={shownColumns.length} className="px-3 py-16 text-center text-body-md text-neutral-500">
                   {empty}
                 </td>
               </tr>
@@ -440,7 +440,7 @@ export function DataTable({
                   className="overflow-x-auto overflow-y-clip [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                   onScroll={() => syncScroll('header')}
                 >
-                  <table className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal">
+                  <table className="w-full table-fixed border-separate border-spacing-0 text-body-md font-normal">
                     {colgroup}
                     {theadRow}
                   </table>
@@ -454,7 +454,7 @@ export function DataTable({
               onScroll={() => syncScroll('body')}
             >
               <table
-                className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
+                className="w-full table-fixed border-separate border-spacing-0 text-label"
                 aria-label={label}
                 aria-busy={loading || dimmed}
               >
@@ -472,7 +472,7 @@ export function DataTable({
             */}
             <div className="overflow-x-auto overflow-y-clip">
               <table
-                className="w-full table-fixed border-separate border-spacing-0 text-[13px] leading-5 font-normal"
+                className="w-full table-fixed border-separate border-spacing-0 text-label"
                 aria-label={label}
                 aria-busy={loading || dimmed}
               >

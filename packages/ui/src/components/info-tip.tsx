@@ -49,7 +49,7 @@ function InfoTip({
       <TooltipContent
         side={side}
         sideOffset={4}
-        className="max-w-[240px] text-[12px] leading-[18px]"
+        className="max-w-[240px] text-body-sm"
       >
         {text}
       </TooltipContent>

@@ -136,7 +136,7 @@ export function AnimatedTabs({
             {item.count != null ? (
               <span
                 className={cn(
-                  'relative z-10 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-medium',
+                  'relative z-10 inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-body-xs',
                   underline
                     ? active
                       ? 'bg-primary/12 text-primary'
