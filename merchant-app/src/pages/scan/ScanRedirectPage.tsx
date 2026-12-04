@@ -65,7 +65,7 @@ export function ScanRedirectPage() {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-red-600 p-6 text-center text-white">
         <div>
-          <p className="text-2xl font-bold tracking-wide">{t('scanUi.cancelledBig')}</p>
+          <p className="text-2xl font-medium tracking-wide">{t('scanUi.cancelledBig')}</p>
           <p className="mt-2 text-lg">{t('scanUi.redirect.doNotDeliver')}</p>
           <p className="mt-4 text-sm opacity-90">{message}</p>
           <Link to="/app/orders" className="mt-8 inline-block underline">
@@ -77,7 +77,7 @@ export function ScanRedirectPage() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center p-6 text-[14px] text-neutral-600">
+    <div className="flex min-h-dvh items-center justify-center p-6 text-body-md text-neutral-600">
       {message}
     </div>
   )
